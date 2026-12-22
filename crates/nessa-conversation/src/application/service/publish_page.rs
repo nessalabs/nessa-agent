@@ -52,10 +52,13 @@ impl ConversationService {
         let ready = pages.prepare(&source.caller, publish, version).await?;
         let agent = format!("{}/{}", source.source, source.execution.as_str());
         pages.asked(&source.caller, &agent, &ready).await?;
-        match self.ask_to_publish(&source, &ready, call, stop).await {
+        match self
+            .ask_to_publish(&source, &ready, call, stop.clone())
+            .await
+        {
             Ok(approved) => {
                 pages
-                    .publish(&source.caller, &agent, &ready, &approved)
+                    .publish(&source.caller, &agent, &ready, &approved, stop)
                     .await
             }
             Err(why) => {

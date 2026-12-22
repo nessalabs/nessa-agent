@@ -4,12 +4,14 @@ use nessa_publish_core::{
     content::{files, kind_of, File, Kind},
     decide, Ask, Begin, Decided, PageNow, Request, Slot, Switch,
 };
+use tokio::sync::watch;
 
 use super::{
     files::{private_version, public_version, Version},
     first::{first_is_allowed, Mine},
     service::Acting,
-    ArtifactVersion, AuditRecord, Caller, Outcome, PageAct, PageView, Pages, PublishFirst, Session,
+    After, ArtifactVersion, AuditRecord, Caller, Outcome, PageAct, PageView, Pages, PublishFirst,
+    Session,
 };
 use crate::domain::{
     digest, has_access, is_made_as, mode_of, name_of, request_id, same_address, Asked, Elsewhere,
@@ -23,7 +25,7 @@ pub enum Want {
     Again { page: String, change: u64 },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Publish {
     pub request: String,
     pub artifact: String,
@@ -33,10 +35,11 @@ pub struct Publish {
     pub shown: Option<Shown>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Shown {
     pub account: String,
     pub url: Option<String>,
+    pub stop: watch::Receiver<bool>,
 }
 
 struct Ready {
@@ -89,6 +92,20 @@ impl Publish {
         }
     }
 
+    fn still_wanted(&self) -> Result<(), PageProblem> {
+        match &self.shown {
+            Some(shown) if *shown.stop.borrow() => Err(PageProblem::TurnEnded),
+            _ => Ok(()),
+        }
+    }
+
+    pub(super) fn change(&self) -> Option<u64> {
+        match &self.want {
+            Want::First(_) => None,
+            Want::Again { change, .. } => Some(*change),
+        }
+    }
+
     fn page(&self) -> Option<&str> {
         match &self.want {
             Want::First(_) => None,
@@ -130,6 +147,8 @@ impl Pages {
                     account: shown.account.clone(),
                     caller: caller.clone(),
                     page: publish.page().map(str::to_owned),
+                    decided_on: publish.change(),
+                    found: None,
                     act,
                     outcome: Outcome::Failed {
                         cause: problem.cause(),
@@ -146,6 +165,8 @@ impl Pages {
                 session: &session,
                 operation: &publish.request,
                 page: publish.page(),
+                decided_on: publish.change(),
+                found: None,
                 act: &act,
                 again: false,
             })
@@ -163,7 +184,7 @@ impl Pages {
                     ..acting
                 },
                 ended,
-                |page| Some(page.revision),
+                After::of,
             )
             .await?;
         self.after(caller, &session, &page.page).await
@@ -217,6 +238,7 @@ impl Pages {
                 };
                 let ready = self.first_ready(caller, publish, first).await?;
                 Self::shown_can_be_made(session, publish, first)?;
+                publish.still_wanted()?;
                 let record = self.claim(asked, fresh).await?;
                 let tried_before = making.is_some();
                 let making = making.cloned().unwrap_or_else(|| Making {
@@ -251,6 +273,7 @@ impl Pages {
                     Want::First(first) => self.first_ready(caller, publish, first).await?,
                     Want::Again { .. } => self.ready(caller, publish).await?,
                 };
+                publish.still_wanted()?;
                 let record = self.claim(asked, fresh).await?;
                 let mine = match (
                     self.mine(session, &publish.artifact, page, publish, record.again)
@@ -397,6 +420,7 @@ impl Pages {
                 ));
             }
         }
+        publish.still_wanted()?;
         let release = self
             .send_files(caller, session, &publish.request, &mine, &ready.files)
             .await?;
@@ -426,6 +450,7 @@ impl Pages {
             revision,
             release,
         };
+        publish.still_wanted()?;
         let record = self.save_switch(&publish.request, record, &switch).await?;
         self.send_switch(session, &publish.request, &record, &switch, false)
             .await

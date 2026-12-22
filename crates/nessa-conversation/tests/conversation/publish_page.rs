@@ -76,6 +76,7 @@ impl AgentPages for Pages {
         agent: &str,
         ready: &ReadyToPublish,
         approved: &ReviewAnswerer,
+        _stop: tokio::sync::watch::Receiver<bool>,
     ) -> Result<AgentPublished, String> {
         self.published
             .lock()

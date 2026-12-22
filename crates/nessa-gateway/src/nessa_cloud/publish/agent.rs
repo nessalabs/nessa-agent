@@ -21,6 +21,7 @@ use nessa_publish::{
     domain::{public_address, PageProblem},
 };
 use nessa_publish_core::bounds::{is_name, is_note};
+use tokio::sync::watch;
 use url::Url;
 
 use crate::{
@@ -119,6 +120,8 @@ impl PagesForAgents {
                 account: ready.account.clone(),
                 caller: caller(asking, principal, credential, agent),
                 page: ready.shown.page_id.clone(),
+                decided_on: ready.change,
+                found: None,
                 act: PageAct::Publish {
                     artifact: ready.shown.artifact_id.clone(),
                     version: ready.shown.version,
@@ -329,6 +332,7 @@ impl AgentPages for PagesForAgents {
         agent: &str,
         ready: &ReadyToPublish,
         approved: &ReviewAnswerer,
+        stop: watch::Receiver<bool>,
     ) -> Result<AgentPublished, String> {
         let may = self.approvers.may_publish(asking, approved).await;
         let how = match may {
@@ -357,6 +361,7 @@ impl AgentPages for PagesForAgents {
             shown: Some(Shown {
                 account: ready.account.clone(),
                 url: ready.shown.url.clone().filter(|_| ready.change.is_none()),
+                stop,
             }),
         };
         let person = caller(

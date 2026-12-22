@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
     DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, MemberPage, Mode, Page, PageKind,
-    PagePage, PageVisits, Release, ReleaseSummaryPage, StartReleaseRequest, SwitchPageRequest,
-    TakeDownPageRequest,
+    PageOptions, PagePage, PageStanding, PageVisits, Release, ReleaseSummaryPage,
+    StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
 };
 use nessa_cloud_sealing::ArtifactSecret;
 
@@ -371,9 +371,7 @@ pub struct Opened {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Requested,
-    Done {
-        change: Option<u64>,
-    },
+    Done(After),
     Failed {
         cause: &'static str,
     },
@@ -382,6 +380,41 @@ pub enum Outcome {
         how: CardAnswer,
         answer: Option<String>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub change: u64,
+    pub mode: Mode,
+    pub url: String,
+    pub options: PageOptions,
+    pub standing: PageStanding,
+    pub live: Option<FoundLive>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FoundLive {
+    pub change: u64,
+    pub together: bool,
+    pub anyone: Option<AnyoneMay>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct After {
+    pub change: Option<u64>,
+    pub release: Option<String>,
+}
+
+impl After {
+    pub fn of(page: &Page) -> Self {
+        Self {
+            change: Some(page.revision),
+            release: match &page.standing {
+                PageStanding::Live { release, .. } => Some(release.clone()),
+                _ => None,
+            },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -401,6 +434,8 @@ pub struct AuditRecord {
     pub account: String,
     pub caller: Caller,
     pub page: Option<String>,
+    pub decided_on: Option<u64>,
+    pub found: Option<Found>,
     pub act: PageAct,
     pub outcome: Outcome,
 }

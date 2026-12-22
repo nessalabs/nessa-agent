@@ -2,6 +2,8 @@ use async_trait::async_trait;
 use nessa_protocol::conversation::view::ConversationPublishAsk;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
+use tokio::sync::watch;
+
 use super::{app_reviews::ReviewAnswerer, ConversationCaller};
 
 pub const PUBLISH_PAGE_TOOL: &str = "publish_page";
@@ -74,5 +76,6 @@ pub trait AgentPages: Send + Sync {
         agent: &str,
         ready: &ReadyToPublish,
         approved: &ReviewAnswerer,
+        stop: watch::Receiver<bool>,
     ) -> Result<AgentPublished, String>;
 }

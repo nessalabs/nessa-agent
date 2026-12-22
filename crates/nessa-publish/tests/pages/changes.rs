@@ -4,7 +4,7 @@ use nessa_cloud_contract::{
 };
 use nessa_publish::{
     application::{
-        ArtifactProblem, ChangeAsk, KeyProblem, LiveSettings, Outcome, PageView, SetAccess,
+        After, ArtifactProblem, ChangeAsk, KeyProblem, LiveSettings, Outcome, PageView, SetAccess,
     },
     domain::PageProblem,
     infrastructure::stand_in::{Fault, Operation},
@@ -638,9 +638,10 @@ async fn spec_pagepub_010_a_refusal_after_the_move_is_not_told_as_nothing_change
     assert_eq!(
         ends,
         [
-            Outcome::Done {
-                change: Some(view.page.revision + 1)
-            },
+            Outcome::Done(After {
+                change: Some(view.page.revision + 1),
+                release: None
+            }),
             Outcome::Failed {
                 cause: "publishing_paused"
             },
@@ -716,7 +717,13 @@ async fn spec_pagepub_006_a_used_request_id_changes_nothing_else() {
     let fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;
     let used = ask("request_first", &view);
-    let calls = fixture.cloud.calls().len();
+    let changes = || {
+        let calls = fixture.cloud.calls().into_iter();
+        calls
+            .filter(|call| !matches!(call, Operation::Read | Operation::Live))
+            .count()
+    };
+    let before = changes();
     let conflict = Err(PageProblem::RequestConflict);
     let pages = &fixture.pages;
     assert_eq!(pages.take_down(&caller(), &used).await, conflict);
@@ -744,7 +751,7 @@ async fn spec_pagepub_006_a_used_request_id_changes_nothing_else() {
         pages.delete(&caller(), &used).await,
         Err(PageProblem::RequestConflict)
     );
-    assert_eq!(fixture.cloud.calls().len(), calls);
+    assert_eq!(changes(), before);
 }
 
 #[tokio::test]
@@ -1277,4 +1284,61 @@ async fn spec_pagepub_004_repeated_options_are_not_refused_for_what_happened_sin
         .set_mode_elsewhere(&view.page.page, PageAccess::Private);
     let repeated = fixture.pages.set_options(&caller(), &list, &options).await;
     assert_ne!(repeated, Err(PageProblem::InvalidRequest));
+}
+
+#[tokio::test]
+async fn spec_pagepub_008_going_back_to_what_is_live_uses_up_its_request() {
+    let fixture = fixture();
+    let view = fixture.published("planner", public("trip")).await;
+    let back = ask("request_back", &view);
+    let release = live(&view);
+    fixture
+        .pages
+        .restore(&caller(), &back, &release)
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.pages.take_down(&caller(), &back).await,
+        Err(PageProblem::RequestConflict)
+    );
+    let update = again("request_update", "planner", 2, &view);
+    let updated = fixture.pages.publish(&caller(), &update).await.unwrap();
+    let repeated = fixture
+        .pages
+        .restore(&caller(), &back, &release)
+        .await
+        .unwrap();
+    assert_eq!(repeated.page.standing, updated.page.standing);
+    assert_eq!(fixture.cloud.switches().len(), 2);
+}
+
+#[tokio::test]
+async fn spec_pagepub_007_a_record_says_what_was_there_before_and_after() {
+    let fixture = fixture();
+    let old = fixture.published("planner", public("trip")).await;
+    let update = again("request_update", "planner", 2, &old);
+    let new = fixture.pages.publish(&caller(), &update).await.unwrap();
+    let back = ask("request_back", &new);
+    fixture
+        .pages
+        .restore(&caller(), &back, &live(&old))
+        .await
+        .unwrap();
+    let kept = fixture.audit.kept.lock().unwrap().clone();
+    let [asked, done] = &kept[kept.len() - 2..] else {
+        panic!("a change has two records");
+    };
+    for record in [asked, done] {
+        assert_eq!(record.decided_on, Some(new.page.revision));
+        let found = record.found.as_ref().unwrap();
+        assert_eq!(found.change, new.page.revision);
+        assert_eq!(found.standing, new.page.standing);
+    }
+    assert_eq!(
+        done.outcome,
+        Outcome::Done(After {
+            change: Some(new.page.revision + 1),
+            release: Some(live(&old)),
+        })
+    );
 }

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_publish::application::{
-    AuditRecord, AuditUnavailable, CardAnswer, Outcome, PageAct, PagesAudit,
+    AuditRecord, AuditUnavailable, CardAnswer, Found, Outcome, PageAct, PagesAudit,
 };
 use serde_json::{json, Value};
 
@@ -28,6 +28,8 @@ impl DurablePagesAudit {
             "operationId": record.operation,
             "account": record.account,
             "page": record.page,
+            "decidedOnChange": record.decided_on,
+            "before": record.found.as_ref().map(before),
             "initiator": {
                 "kind": if record.caller.agent.is_some() { "agent" } else { "person" },
                 "organizationId": record.caller.organization,
@@ -45,6 +47,19 @@ impl DurablePagesAudit {
         file.publish(&self.directory.join(format!("{id}.json")))?;
         sync_directory(&self.directory)
     }
+}
+
+fn before(found: &Found) -> Value {
+    json!({
+        "change": found.change,
+        "access": found.mode,
+        "url": found.url,
+        "options": found.options,
+        "standing": found.standing,
+        "live": found.live.map(|live| json!({
+            "change": live.change, "together": live.together, "anyone": live.anyone
+        })),
+    })
 }
 
 fn act(act: &PageAct) -> Value {
@@ -85,7 +100,9 @@ fn act(act: &PageAct) -> Value {
 fn outcome(outcome: &Outcome) -> Value {
     match outcome {
         Outcome::Requested => json!({"state": "requested"}),
-        Outcome::Done { change } => json!({"state": "done", "change": change}),
+        Outcome::Done(after) => json!({
+            "state": "done", "change": after.change, "liveRelease": after.release
+        }),
         Outcome::Failed { cause } => json!({"state": "failed", "cause": cause}),
         Outcome::Asked => json!({"state": "asked"}),
         Outcome::Answered { how, answer } => json!({

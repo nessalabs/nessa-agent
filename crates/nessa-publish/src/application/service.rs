@@ -6,9 +6,9 @@ use nessa_cloud_contract::{Page, PageRole, PageStanding};
 use tokio::sync::OwnedMutexGuard;
 
 use super::{
-    turns::Turns, Accounts, ArtifactVersions, AuditRecord, Builders, Caller, Ledger,
-    LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses, Session,
-    SharedContent,
+    turns::Turns, Accounts, After, ArtifactVersions, AuditRecord, Builders, Caller, Found,
+    FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses,
+    Session, SharedContent,
 };
 use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
 
@@ -32,12 +32,14 @@ pub struct Pages {
     turns: Turns,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Acting<'a> {
     pub(super) caller: &'a Caller,
     pub(super) session: &'a Session,
     pub(super) operation: &'a str,
     pub(super) page: Option<&'a str>,
+    pub(super) decided_on: Option<u64>,
+    pub(super) found: Option<Found>,
     pub(super) act: &'a PageAct,
     pub(super) again: bool,
 }
@@ -287,6 +289,27 @@ impl Pages {
         self.view(caller, session, page, Some(live), seen).await
     }
 
+    async fn found(&self, acting: &Acting<'_>) -> Option<Found> {
+        let pages = &acting.session.pages;
+        let page = pages.read_page(acting.page?).await.ok()?;
+        let live = match acting.act {
+            PageAct::SetLive { .. } => pages.live_page(&page.page).await.ok(),
+            _ => None,
+        };
+        Some(Found {
+            change: page.revision,
+            mode: page.mode,
+            url: page.url,
+            options: page.options,
+            standing: page.standing,
+            live: live.map(|live| FoundLive {
+                change: live.revision,
+                together: live.together,
+                anyone: live.anyone,
+            }),
+        })
+    }
+
     pub(super) async fn asked<'a>(&self, acting: Acting<'a>) -> Result<Acting<'a>, PageProblem> {
         let held = self
             .world
@@ -296,6 +319,7 @@ impl Pages {
             .map_err(|problem| unread(problem.into()))?;
         let acting = Acting {
             again: held.is_some_and(|held| held.account == acting.session.account.id),
+            found: self.found(&acting).await,
             ..acting
         };
         self.record(&acting, Outcome::Requested)
@@ -308,13 +332,11 @@ impl Pages {
         &self,
         acting: &Acting<'_>,
         ended: Result<Answer, PageProblem>,
-        change: impl Fn(&Answer) -> Option<u64>,
+        after: impl Fn(&Answer) -> After,
     ) -> Result<Answer, PageProblem> {
         let ended = ended.map_err(|problem| acting.known(problem));
         let outcome = match &ended {
-            Ok(answer) => Outcome::Done {
-                change: change(answer),
-            },
+            Ok(answer) => Outcome::Done(after(answer)),
             Err(problem) => Outcome::Failed {
                 cause: problem.cause(),
             },
@@ -335,6 +357,8 @@ impl Pages {
             account: acting.session.account.id.clone(),
             caller: acting.caller.clone(),
             page: acting.page.map(str::to_owned),
+            decided_on: acting.decided_on,
+            found: acting.found.clone(),
             act: acting.act.clone(),
             outcome,
         };

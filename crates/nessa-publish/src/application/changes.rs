@@ -6,8 +6,8 @@ use nessa_publish_core::Request;
 use serde::Serialize;
 
 use super::{
-    first::Mine, publishing::Want, service::Acting, Caller, PageAct, PageView, Pages, Publish,
-    Session,
+    first::Mine, publishing::Want, service::Acting, After, Caller, PageAct, PageView, Pages,
+    Publish, Session,
 };
 use crate::domain::{
     digest, has_access, mode_of, name_of, request_id, Moving, PageProblem, PageRecord, Refused,
@@ -55,6 +55,8 @@ impl ChangeAsk {
             session,
             operation: &self.request,
             page: Some(&self.page),
+            decided_on: Some(self.change),
+            found: None,
             act,
             again: false,
         }
@@ -147,7 +149,17 @@ impl Pages {
                 self.elsewhere(session, &ask.page).await?,
             ));
         }
+        let switch = SwitchCall {
+            page: ask.page.clone(),
+            revision: ask.change,
+            release: release.to_owned(),
+        };
         if matches!(&page.standing, PageStanding::Live { release: live, .. } if live == release) {
+            let kept = RequestRecord {
+                state: Request::Published(switch),
+                ..self.claim(&ask.request, fresh).await?
+            };
+            self.world.ledger.save_request(&ask.request, &kept).await?;
             return Ok(page);
         }
         let found = self
@@ -157,11 +169,6 @@ impl Pages {
         if found.last_live_at_ms.is_none() {
             return Err(PageProblem::ReleaseNotFound);
         }
-        let switch = SwitchCall {
-            page: ask.page.clone(),
-            revision: ask.change,
-            release: release.to_owned(),
-        };
         let claimed = self.claim(&ask.request, fresh).await?;
         let record = RequestRecord {
             live_before: found.last_live_at_ms,
@@ -177,7 +184,7 @@ impl Pages {
         acting: &Acting<'_>,
         ended: Result<Page, PageProblem>,
     ) -> Result<Page, PageProblem> {
-        self.ended(acting, ended, |page| Some(page.revision)).await
+        self.ended(acting, ended, After::of).await
     }
 
     pub async fn take_down(
@@ -301,8 +308,11 @@ impl Pages {
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
         let ended = self.set_live_in_turn(&session, ask, settings).await;
-        self.ended(&acting, ended, |live| Some(live.revision))
-            .await?;
+        self.ended(&acting, ended, |live| After {
+            change: Some(live.revision),
+            ..After::default()
+        })
+        .await?;
         self.after(caller, &session, &ask.page).await
     }
 
@@ -362,7 +372,7 @@ impl Pages {
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
         let ended = self.delete_in_turn(&session, ask, record.is_some()).await;
-        self.ended(&acting, ended, |()| None).await
+        self.ended(&acting, ended, |()| After::default()).await
     }
 
     async fn delete_in_turn(
@@ -419,7 +429,10 @@ impl Pages {
             None => Err(PageProblem::ArtifactNotFound),
         };
         let moved = self
-            .ended(&acting, ended, |moved| Some(moved.revision))
+            .ended(&acting, ended, |moved| After {
+                change: Some(moved.revision),
+                ..After::default()
+            })
             .await?;
         self.settle_and_publish(caller, &session, set, &moved)
             .await
@@ -571,7 +584,10 @@ impl Pages {
             access: Some(record.mode),
             opened: None,
         };
-        let acting = ask.acting(caller, session, &act);
+        let acting = Acting {
+            decided_on: Some(moved.revision),
+            ..ask.acting(caller, session, &act)
+        };
         let acting = self.asked(acting).await?;
         let publish = Publish {
             request: request_id(&ask.request, "again"),

@@ -459,6 +459,10 @@ fn wants(artifact: &str) -> AgentPublish {
     }
 }
 
+fn going() -> tokio::sync::watch::Receiver<bool> {
+    tokio::sync::watch::channel(false).1
+}
+
 fn answered_by(principal: &str, credential: &str) -> ReviewAnswerer {
     ReviewAnswerer {
         principal_id: PrincipalId::new(principal).unwrap(),
@@ -481,7 +485,7 @@ async fn spec_pagepub_015_the_card_says_what_will_be_published_and_that_is_publi
     assert_eq!(publishing.cloud.created(), 0);
     let person = answered_by("principal", "credential");
     let done = agents
-        .publish(&turn(), "chat/turn", &ready, &person)
+        .publish(&turn(), "chat/turn", &ready, &person, going())
         .await
         .unwrap();
     assert_eq!(done.version, 1);
@@ -507,7 +511,7 @@ async fn spec_pagepub_015_the_card_says_what_will_be_published_and_that_is_publi
         ..turn()
     };
     assert_eq!(
-        agents.publish(&later, "chat/turn", &again, &person).await,
+        agents.publish(&later, "chat/turn", &again, &person, going()).await,
         Err("stale_change".into())
     );
     let page = publishing.told("page.read", json!({"pageId": done.page})).await["page"].clone();
@@ -530,7 +534,7 @@ async fn spec_pagepub_007_an_answer_that_could_not_be_checked_is_recorded() {
     let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
     let person = answered_by("principal", "credential");
     assert_eq!(
-        agents.publish(&turn(), "chat/turn", &ready, &person).await,
+        agents.publish(&turn(), "chat/turn", &ready, &person, going()).await,
         Err("page_storage_unavailable".into())
     );
     let kept = publishing.audit.0.lock().unwrap();
@@ -568,7 +572,7 @@ async fn spec_pagepub_007_the_the_question_and_who_answered_it_are_recorded() {
     }
     let someone = answered_by("someone", "credential");
     for by in [&someone, &person] {
-        let _ = agents.publish(&asking, "chat/turn", &ready, by).await;
+        let _ = agents.publish(&asking, "chat/turn", &ready, by, going()).await;
     }
     let kept = publishing.audit.0.lock().unwrap();
     let told: Vec<_> = kept
@@ -579,7 +583,7 @@ async fn spec_pagepub_007_the_the_question_and_who_answered_it_are_recorded() {
         how,
         answer: answer.map(str::to_owned),
     };
-    let [told @ .., (_, Outcome::Done { change: Some(_) })] = told.as_slice() else {
+    let [told @ .., (_, Outcome::Done(_))] = told.as_slice() else {
         panic!("{told:?}");
     };
     assert_eq!(
@@ -611,7 +615,7 @@ async fn spec_pagepub_014_another_account_signed_in_meanwhile_publishes_nothing(
     }
     let person = answered_by("principal", "credential");
     assert_eq!(
-        agents.publish(&turn(), "chat/turn", &ready, &person).await,
+        agents.publish(&turn(), "chat/turn", &ready, &person, going()).await,
         Err("stale_change".into())
     );
     assert_eq!(publishing.cloud.created(), 0);
@@ -641,7 +645,7 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
     };
     for (asking, by) in [(&asking, &someone), (&elsewhere, &person)] {
         assert_eq!(
-            agents.publish(asking, "chat/turn", &ready, by).await,
+            agents.publish(asking, "chat/turn", &ready, by, going()).await,
             refused
         );
     }
@@ -652,7 +656,7 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
         *publishing.authority.snapshot.lock().unwrap() =
             snapshot_with(role, MembershipStatus::Active, grants);
         assert_eq!(
-            agents.publish(&asking, "chat/turn", &ready, &person).await,
+            agents.publish(&asking, "chat/turn", &ready, &person, going()).await,
             refused
         );
     }
@@ -686,4 +690,20 @@ async fn spec_pagepub_015_a_first_publish_needs_an_access_and_a_username() {
         agents.prepare(&turn(), wants(APP), 1).await,
         Err("username_needed".into())
     );
+}
+
+#[tokio::test]
+async fn spec_pagepub_014_an_agent_whose_turn_ended_after_the_answer_publishes_nothing() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents();
+    let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
+    let person = answered_by("principal", "credential");
+    let stopped = tokio::sync::watch::channel(true).1;
+    assert_eq!(
+        agents
+            .publish(&turn(), "chat/turn", &ready, &person, stopped)
+            .await,
+        Err("lease_ended".into())
+    );
+    assert_eq!(publishing.cloud.created(), 0);
 }

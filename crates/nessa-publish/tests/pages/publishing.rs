@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use crate::support::*;
 use nessa_cloud_contract::{LimitName, Mode, PageAccess, PageStanding, Refusal, ReleaseContent};
 use nessa_cloud_sealing::{open_content, Field};
 use nessa_publish::{
-    application::{Outcome, Publish, PublishFirst, Shown, Want},
+    application::{Outcome, Pauses, Publish, PublishFirst, Shown, Want},
     domain::PageProblem,
     infrastructure::stand_in::{Fault, Operation},
 };
@@ -187,6 +189,7 @@ async fn spec_pagepub_014_what_was_shown_for_another_account_or_address_is_not_p
     let shown = |account: &str, url: &str| Shown {
         account: account.to_owned(),
         url: Some(url.to_owned()),
+        stop: tokio::sync::watch::channel(false).1,
     };
     let publish = |request: &str, shown| Publish {
         shown: Some(shown),
@@ -472,7 +475,7 @@ async fn spec_pagepub_007_every_publish_is_recorded_before_and_after() {
     let kept = fixture.audit.kept.lock().unwrap().clone();
     assert_eq!(kept.len(), 2);
     assert_eq!(kept[0].outcome, Outcome::Requested);
-    assert!(matches!(kept[1].outcome, Outcome::Done { change: Some(_) }));
+    assert!(matches!(kept[1].outcome, Outcome::Done(_)));
     assert!(!format!("{kept:?}").contains("Secret"));
 }
 
@@ -678,4 +681,47 @@ async fn spec_pagepub_005_any_title_makes_a_link_of_the_agreed_shape() {
         .await
         .unwrap();
     assert!(now.url.ends_with("#notes%5Cplan-%3Cb%3E"));
+}
+
+struct StopsHere(tokio::sync::watch::Sender<bool>);
+
+#[async_trait::async_trait]
+impl Pauses for StopsHere {
+    async fn pause(&self, _time: std::time::Duration) {
+        self.0.send_replace(true);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_014_a_turn_that_ends_while_publishing_puts_nothing_live() {
+    for (step, left) in [(None, 0), (Some(Operation::Upload), 1)] {
+        let mut fixture = fixture();
+        let (stops, stop) = tokio::sync::watch::channel(step.is_none());
+        fixture.world.pauses = Arc::new(StopsHere(stops));
+        fixture.restart();
+        if let Some(step) = step {
+            fixture.cloud.next(step, Fault::NeverSent);
+        }
+        let publish = Publish {
+            shown: Some(Shown {
+                account: ACCOUNT.to_owned(),
+                url: None,
+                stop,
+            }),
+            ..first("request_a", "planner", public("trip"))
+        };
+        assert_eq!(
+            fixture.pages.publish(&caller(), &publish).await,
+            Err(PageProblem::TurnEnded)
+        );
+        assert_eq!(fixture.cloud.created(), left);
+        assert!(fixture.cloud.switches().is_empty());
+        let kept = fixture.audit.kept.lock().unwrap().clone();
+        assert_eq!(
+            kept.last().unwrap().outcome,
+            Outcome::Failed {
+                cause: "lease_ended"
+            }
+        );
+    }
 }
