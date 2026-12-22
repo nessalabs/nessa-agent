@@ -1,3 +1,4 @@
+import { giveKeyboardBack } from "../../../widgets/app/adapters/dom/frame-focus"
 import {
   Fragment,
   useEffect,
@@ -194,7 +195,7 @@ export function QuickSwitcher({
     return () => {
       document.removeEventListener("focusin", keep)
       if (picked.current) handToComposer()
-      else restore?.focus?.()
+      else if (restore) giveKeyboardBack(restore)
     }
   }, [])
   const choose = (row: SwitcherRow, beside: boolean) => {

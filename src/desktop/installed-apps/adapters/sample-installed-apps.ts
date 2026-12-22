@@ -38,20 +38,24 @@ const labViews: readonly DeclaredView[] = [
   },
 ]
 
-async function labManifest(): Promise<string> {
+async function pageManifest(
+  appId: string,
+  html: string,
+  views?: readonly DeclaredView[],
+): Promise<string> {
   return JSON.stringify({
     schemaVersion: 1,
-    appId: LAB,
+    appId,
     packageVersion: "0.4.2",
     entrypoint: "index.html",
     icon: null,
     requestedCapabilities: ["artifacts", "tabs"],
-    views: labViews,
+    ...(views ? { views } : {}),
     assets: [
       {
         path: "index.html",
-        sizeBytes: new TextEncoder().encode(labHtml).length,
-        sha256: await sha256Hex(labHtml),
+        sizeBytes: new TextEncoder().encode(html).length,
+        sha256: await sha256Hex(html),
       },
     ],
   })
@@ -89,6 +93,13 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
   }
 }
 
+export async function samplePage(
+  appId: string,
+  html: string,
+): Promise<CheckedAppPackage> {
+  return buildPackage(await pageManifest(appId, html), html)
+}
+
 export function sampleInstalledApps({
   installed: before = [STUDENT],
   pinned = before,
@@ -102,7 +113,9 @@ export function sampleInstalledApps({
   const packages = () =>
     (cached ??= Promise.all([
       buildPackage(studentManifest, studentHtml),
-      labManifest().then((manifest) => buildPackage(manifest, labHtml)),
+      pageManifest(LAB, labHtml, labViews).then((manifest) =>
+        buildPackage(manifest, labHtml),
+      ),
     ]).then((built) => new Map(built.map((each) => [each.review.appId, each]))))
   const packageOf = async (appId: string): Promise<CheckedAppPackage> => {
     const found = (await packages()).get(appId)

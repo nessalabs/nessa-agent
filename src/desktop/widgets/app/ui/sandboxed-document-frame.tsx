@@ -12,6 +12,7 @@ export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
+export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = "nessa/host-context"
 export const pageCall = "nessa/call"
 export const pageListening = "nessa/ready"
@@ -123,12 +124,20 @@ parent.postMessage({jsonrpc:"2.0",method:"${pageOpenLink}",params:{url:url.href}
 function pressScript(proof: string): string {
   return `<script>(function(){
 document.currentScript.remove();
-var proof=${JSON.stringify(proof)};
+var host=parent,proof=${JSON.stringify(proof)},field=null;
+window.addEventListener("focusin",function(event){field=event.target},true);
+window.addEventListener("message",function(event){
+if(event.source!==host||!event.data||event.data.method!=="${keyboardReturned}")return;
+event.stopImmediatePropagation();
+window.focus();
+if(field&&field.isConnected)field.focus({preventScroll:true})
+},true);
 window.addEventListener("pointerdown",function(event){
-if(event.isTrusted)parent.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+field=null;
+if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
 },true);
 window.addEventListener("focus",function(){
-parent.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
+host.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
 })
 })()</script>`
 }
@@ -136,12 +145,12 @@ parent.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
 function keyScript(key: ChordEvent, proof: string): string {
   return `<script>(function(){
 document.currentScript.remove();
-var key=${JSON.stringify(key)},proof=${JSON.stringify(proof)};
+var host=parent,key=${JSON.stringify(key)},parts=Object.keys(key),proof=${JSON.stringify(proof)};
 window.addEventListener("keydown",function(event){
-for(var part in key)if(event[part]!==key[part])return;
+for(var at=0;at<parts.length;at+=1)if(event[parts[at]]!==key[parts[at]])return;
 event.preventDefault();
 event.stopImmediatePropagation();
-if(event.isTrusted&&!event.repeat)parent.postMessage({jsonrpc:"2.0",method:"${pageKey}",params:{proof:proof}},"*")
+if(event.isTrusted&&!event.repeat)host.postMessage({jsonrpc:"2.0",method:"${pageKey}",params:{proof:proof}},"*")
 },true)
 })()</script>`
 }
@@ -284,12 +293,15 @@ export function SandboxedDocumentFrame({
     onCrashed,
     bridge,
   }
+  const poster = useRef<((message: unknown) => void) | undefined>(undefined)
   const guard = useRef<FrameFocusGuard | undefined>(undefined)
   const guarded = onPressed !== undefined
   useEffect(() => {
     if (!guarded || !frame.current) return
     const made = guardFrameFocus(frame.current, {
       held: () => callbacks.current.onPressed?.(),
+      returned: () =>
+        poster.current?.({ jsonrpc: "2.0", method: keyboardReturned, params: {} }),
       keepsTaking: () => callbacks.current.onKeepsTakingKeys?.(),
     })
     guard.current = made
@@ -299,7 +311,6 @@ export function SandboxedDocumentFrame({
     }
   }, [guarded, sandbox, html, remounts])
 
-  const poster = useRef<((message: unknown) => void) | undefined>(undefined)
   const listening = useRef(false)
 
   useEffect(() => {
@@ -350,6 +361,7 @@ export function SandboxedDocumentFrame({
               }),
               policy: cspPolicy(noNetwork),
               allow: "",
+              ...(hostTheme ? { scheme: hostTheme.theme } : {}),
               checkWithin: 10_000,
             },
           },
@@ -379,7 +391,7 @@ export function SandboxedDocumentFrame({
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
       } else if (message.method === pagePressed) {
-        if (proven(message.params)) guard.current?.pressed(event.timeStamp)
+        if (proven(message.params)) guard.current?.pressed()
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
       } else if (message.method === pageKey) {

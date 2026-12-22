@@ -45,7 +45,7 @@ export const AppPane = memo(function AppPane({
         multi={multi}
         name={
           <>
-            <AppFace face={{ kind: "app", name }} size={16} />
+            <AppFace face={{ kind: "app", name }} size={13} />
             <span className="workspace-pane-title workspace-truncate" {...tooltip(title)}>
               {title}
             </span>

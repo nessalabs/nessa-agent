@@ -1271,10 +1271,21 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
     let untouched = String::from_utf8(plain.manifest().json().to_vec()).unwrap();
     let (sidebar, contents) = placed("pinned", json!("sidebar"));
     let (nowhere, _) = placed("nowhere", serde_json::Value::Null);
+    let script = b"export {}".to_vec();
+    let (program, _) = placed("program", json!("sidebar"));
+    let mut program = serde_json::from_str::<serde_json::Value>(&program).unwrap();
+    program["server"] = json!({"entry": "main.mjs", "runtime": "node"});
+    program["assets"].as_array_mut().unwrap().push(json!({
+        "path": "main.mjs",
+        "sizeBytes": script.len(),
+        "sha256": hex::encode(Sha256::digest(&script)),
+    }));
+    let program = program.to_string();
     for (app, trust, manifest) in [
         ("pinned", "team", &sidebar),
         ("nowhere", "local", &nowhere),
         ("plain", "team", &untouched),
+        ("program", "local", &program),
     ] {
         connection
             .execute(
@@ -1300,6 +1311,13 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
     }
     connection
         .execute(
+            "INSERT INTO installed_app_assets (app_id, path, bytes)
+             VALUES ('program', 'main.mjs', ?1)",
+            params![script],
+        )
+        .unwrap();
+    connection
+        .execute(
             "INSERT INTO installed_app_mounts (app_id, sidebar) VALUES ('pinned', 1)",
             [],
         )
@@ -1314,6 +1332,15 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
                 params![app, digest, manifest.as_bytes()],
             )
             .unwrap();
+        for (name, bytes) in contents.assets() {
+            connection
+                .execute(
+                    "INSERT INTO team_approved_package_assets (app_id, digest, path, bytes)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![app, digest, name, bytes],
+                )
+                .unwrap();
+        }
     }
     drop(connection);
 
@@ -1321,7 +1348,8 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
     let app = |id: &str| ExtensionAppId::new(id).unwrap();
     let listed = store.inventory().unwrap();
     let ids: Vec<_> = listed.iter().map(|each| each.app_id().as_str()).collect();
-    assert_eq!(ids, ["nowhere", "pinned", "plain"]);
+    assert_eq!(ids, ["nowhere", "pinned", "plain", "program"]);
+    assert!(listed[3].views().is_empty());
     let pinned = &listed[1];
     assert!(pinned.mounted_sidebar());
     assert_eq!(pinned.views().len(), 1);

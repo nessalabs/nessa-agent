@@ -185,6 +185,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                   }
                   count=""
                   trailing={
+                    shown.kind === "project" &&
                     sidebarView(app)?.places.includes("pane") ? (
                       <OpenAppBeside appId={app.appId} />
                     ) : undefined

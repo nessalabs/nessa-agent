@@ -1,90 +1,128 @@
-const recentMs = 500
+const tabMs = 500
+const typedMs = 500
 const messageLagMs = 100
 const typingLagMs = 25
 const refusalsBeforeStop = 3
 
 export interface FrameFocusGuard {
-  pressed(at: number): void
+  pressed(): void
   focused(at: number): void
   end(): void
 }
 
+interface Keyboard {
+  readonly returned: Map<EventTarget, () => void>
+  holder: Element | null
+}
+
+const keyboards = new WeakMap<Document, Keyboard>()
+
+function keyboardOf(document: Document): Keyboard {
+  const known = keyboards.get(document)
+  if (known) return known
+  const made: Keyboard = { returned: new Map(), holder: null }
+  keyboards.set(document, made)
+  return made
+}
+
+export function giveKeyboardBack(element: HTMLElement) {
+  const keyboard = keyboards.get(element.ownerDocument)
+  const returned = keyboard?.returned.get(element)
+  if (element.ownerDocument.activeElement === element) element.blur()
+  element.focus({ preventScroll: true })
+  if (keyboard && returned) keyboard.holder = element
+  returned?.()
+}
+
 export function guardFrameFocus(
   frame: HTMLIFrameElement,
-  on: { readonly held: () => void; readonly keepsTaking: () => void },
+  on: {
+    readonly held: () => void
+    readonly returned: () => void
+    readonly keepsTaking: () => void
+  },
 ): FrameFocusGuard {
   const document = frame.ownerDocument
   const window = document.defaultView
-  let asked = Number.NEGATIVE_INFINITY
+  const keyboard = keyboardOf(document)
+  let tabbed = Number.NEGATIVE_INFINITY
   let typed = Number.NEGATIVE_INFINITY
-  let refused = Number.NEGATIVE_INFINITY
-  let back = document.activeElement === frame ? null : document.activeElement
-  let holds = false
   let refusals = 0
   let deciding: number | undefined
+  let landing: number | undefined
 
-  const allowed = (at: number) => at - asked < recentMs
-  const refuse = (at: number) => {
-    refused = at
-    refusals += 1
-    if (back instanceof HTMLElement && back.isConnected)
-      back.focus({ preventScroll: true })
-    if (document.activeElement === frame) frame.blur()
-    if (refusals === refusalsBeforeStop) on.keepsTaking()
+  const land = () => {
+    if (keyboard.holder === frame && document.activeElement !== frame)
+      giveKeyboardBack(frame)
   }
-  const decide = (at: number) => {
+  const accept = () => {
     window?.clearTimeout(deciding)
+    window?.clearTimeout(landing)
     deciding = undefined
-    if (document.activeElement !== frame || holds) return
-    if (!allowed(at)) return refuse(at)
-    holds = true
+    landing = window?.setTimeout(land, messageLagMs)
+    keyboard.holder = frame
     refusals = 0
     on.held()
   }
-  const settle = (at: number) => {
-    if (document.activeElement !== frame) {
-      holds = false
-      return
+  const refuse = () => {
+    deciding = undefined
+    if (keyboard.holder === frame) return
+    refusals += 1
+    const { holder } = keyboard
+    if (holder instanceof HTMLElement && holder.isConnected) giveKeyboardBack(holder)
+    if (document.activeElement === frame || document.activeElement === document.body) {
+      frame.focus({ preventScroll: true })
+      frame.blur()
     }
-    if (holds) return
-    if (allowed(at)) return decide(at)
-    const wait = at - typed < recentMs ? typingLagMs : messageLagMs
-    deciding ??= window?.setTimeout(() => decide(at), wait)
+    if (refusals === refusalsBeforeStop) on.keepsTaking()
+  }
+  const settle = (at: number) => {
+    if (keyboard.holder === frame) return
+    if (at - tabbed < tabMs) return accept()
+    deciding ??= window?.setTimeout(
+      refuse,
+      at - typed < typedMs ? typingLagMs : messageLagMs,
+    )
+  }
+  const follow = () => {
+    const active = document.activeElement
+    if (active && keyboard.returned.has(active)) return
+    keyboard.holder = active
+    tabbed = Number.NEGATIVE_INFINITY
   }
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Tab") asked = event.timeStamp
+    if (event.key === "Tab") tabbed = event.timeStamp
     else {
-      onElsewhere()
+      forgetTab()
       typed = event.timeStamp
     }
   }
-  const onElsewhere = () => {
-    asked = Number.NEGATIVE_INFINITY
+  const forgetTab = () => {
+    tabbed = Number.NEGATIVE_INFINITY
   }
-  const onFocusIn = (event: FocusEvent) => {
-    if (event.target === frame) return
-    holds = false
-    back = event.target instanceof Element ? event.target : null
+  const onBlur = (event: FocusEvent) => {
+    if (document.activeElement === frame) settle(event.timeStamp)
   }
-  const onBlur = (event: FocusEvent) => settle(event.timeStamp)
 
+  keyboard.returned.set(frame, on.returned)
+  follow()
   document.addEventListener("keydown", onKey, true)
-  document.addEventListener("pointerdown", onElsewhere, true)
-  document.addEventListener("focusin", onFocusIn, true)
+  document.addEventListener("pointerdown", forgetTab, true)
+  document.addEventListener("focusin", follow, true)
+  window?.addEventListener("focus", follow)
   window?.addEventListener("blur", onBlur)
   return {
-    pressed: (at) => {
-      if (holds && document.activeElement === frame) return on.held()
-      asked = at
-      if (at - refused < recentMs) frame.focus({ preventScroll: true })
-      settle(at)
-    },
+    pressed: accept,
     focused: settle,
     end: () => {
       window?.clearTimeout(deciding)
+      window?.clearTimeout(landing)
+      keyboard.returned.delete(frame)
+      if (keyboard.holder === frame) keyboard.holder = null
       document.removeEventListener("keydown", onKey, true)
-      document.removeEventListener("pointerdown", onElsewhere, true)
-      document.removeEventListener("focusin", onFocusIn, true)
+      document.removeEventListener("pointerdown", forgetTab, true)
+      document.removeEventListener("focusin", follow, true)
+      window?.removeEventListener("focus", follow)
       window?.removeEventListener("blur", onBlur)
     },
   }

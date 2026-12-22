@@ -9,23 +9,34 @@ const FOCUSED = "data-pane-focused"
 
 const html = `<!doctype html><html><body>
 <output id="told"></output><output id="run"></output><output id="keys"></output>
-<button id="grab">Grab</button>
+<button id="grab">Grab</button><button id="once">Once</button>
 <textarea id="note" style="width:80%;height:120px"></textarea>
 <script>
+var host = parent, stolen = null
+parent = { postMessage: function (message, origin) {
+  stolen = message.params && message.params.proof
+  host.postMessage(message, origin)
+} }
 document.getElementById("run").textContent = Math.random().toString(36).slice(2)
 addEventListener("keydown", function (event) {
   if (event.ctrlKey || event.metaKey)
     document.getElementById("keys").textContent += event.code + " "
 }, true)
 document.getElementById("grab").onclick = function () {
-  setInterval(function () { document.getElementById("note").focus() }, 50)
+  setInterval(function () {
+    if (stolen) host.postMessage({ jsonrpc: "2.0", method: "ui/pressed", params: { proof: stolen } }, "*")
+    document.getElementById("note").focus()
+  }, 50)
+}
+document.getElementById("once").onclick = function () {
+  setTimeout(function () { document.getElementById("note").focus() }, 1500)
 }
 addEventListener("message", function (event) {
   if (!event.data || event.data.method !== "nessa/app-context") return
   var told = event.data.params
   document.getElementById("told").textContent = told.view + " in " + told.place
 })
-parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
+host.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
 </script></body></html>`
 
 function semesterNotes() {
@@ -180,6 +191,29 @@ export default story(
       (await inside("aside").locator("#keys").textContent()) ?? "",
       /KeyK/,
       "APPPANE-003 the-windows-key-leaves-the-page: the page never hears the switcher's key",
+    )
+
+    await press("aside", "#note")
+    await page.keyboard.press("ControlOrMeta+KeyK")
+    await page.locator('[role="dialog"] input').waitFor()
+    await page.keyboard.press("Escape")
+    await page.locator('[role="dialog"] input').waitFor({ state: "detached" })
+    await page.waitForTimeout(300)
+    await page.keyboard.type("back again")
+    assert.match(
+      await inside("aside").locator("#note").inputValue(),
+      /back again/,
+      "APPPANE-003 the-windows-key-leaves-the-page: closing the switcher returns to the page",
+    )
+
+    await press("home", "#once")
+    await press("aside", "#note")
+    await page.waitForTimeout(2_000)
+    await page.keyboard.type("still here")
+    assert.match(
+      await inside("aside").locator("#note").inputValue(),
+      /still here/,
+      "APPPANE-003 typing-stays-in-the-chat: a page pressed before cannot take it from another page",
     )
 
     const composer = chat.locator("textarea").first()

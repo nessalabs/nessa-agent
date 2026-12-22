@@ -165,7 +165,7 @@ describe("a press in the page (APPPANE-003)", () => {
     return proof
   }
 
-  it("[APPPANE-003|unit|press-focuses-pane] is heard only while the page holds the keyboard", () => {
+  it("[APPPANE-003|unit|press-focuses-pane] is heard only from Nessa's own script in this page", () => {
     let presses = 0
     act(() =>
       root.render(
@@ -177,12 +177,8 @@ describe("a press in the page (APPPANE-003)", () => {
         />,
       ),
     )
-    const frame = container.querySelector("iframe")
     const proof = proofGiven()
     const pressed = { jsonrpc: "2.0", method: pagePressed, params: { proof } }
-    say(pressed)
-    expect(presses).toBe(0)
-    frame?.focus()
     say({ jsonrpc: "2.0", method: pagePressed })
     say({ ...pressed, params: { proof: "guessed" } })
     expect(presses).toBe(0)

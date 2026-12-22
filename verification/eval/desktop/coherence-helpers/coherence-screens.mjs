@@ -1530,6 +1530,22 @@ export const screens = [
     sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
   },
   {
+    name: "apps-mounted-app-stopped",
+    page: "/__lightbox/?state=apps-mounted-app--took-keyboard",
+    ready: "[data-mounted-app-frame]",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      const input = page
+        .frameLocator("[data-mounted-app-frame]")
+        .frameLocator("iframe")
+        .locator("input")
+      await input.click()
+      await page.getByRole("heading").first().click()
+      await page.locator('[data-mounted-app-state="took_keyboard"]').waitFor()
+    },
+    sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
+  },
+  {
     name: "settings-outside-key",
     page: "/settings-preview.html?view=apps",
     ready: "[data-outside-key-open]:not([disabled])",

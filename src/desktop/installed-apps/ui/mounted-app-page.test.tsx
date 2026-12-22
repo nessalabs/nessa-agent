@@ -461,6 +461,10 @@ describe("MountedAppPage (MNTAPP-003)", () => {
 
     await renderPage("pane-notes", gateway, { kind: "reading" }, pane)
     await vi.waitFor(() => expect(frame()).not.toBeNull())
+
+    const other = { ...pane, view: "aside" }
+    await renderPage("pane-notes", gateway, { kind: "reading" }, other)
+    await vi.waitFor(() => expect(state()).toBe("view_removed"))
   })
 
   it("renders a single Open standalone action for dynamic apps and prepares missing credentials", async () => {

@@ -39,7 +39,8 @@ Sources:
   show. Converting changes the package's digest, so a team approval of such a
   version is dropped and its install becomes a local one, each recorded.
 - A page proves a press with a secret only Nessa's own script in the page
-  holds, so a page cannot claim one. Rejected: following the pointer, which the
+  holds, sent by a path the page cannot reach, so a page cannot claim one. The
+  window keeps one record of what has the keyboard, shared by every page in it. Rejected: following the pointer, which the
   window does not see move from one page to another.
 - An update never moves a page or pins one: the person did that.
 
@@ -59,7 +60,8 @@ Sources:
 - **APPPANE-002**: Every installed view that a pane can show can be found in the
   quick switcher by its title, or its app's name when it has none; like
   sessions, the best few matches are listed. A pinned app's sidebar row offers
-  Open Beside when its view can show in a pane. A view
+  Open Beside when its view can show in a pane, and in the project view only
+  while a project is in front. A view
   opens in the focused pane, or beside it when the person asked or the view
   `opens` beside and there is room. A view already in a pane is focused there
   and never drawn twice.
@@ -69,7 +71,8 @@ Sources:
   focuses its pane. A page gets the keyboard only from a press in it or from Tab.
   One that takes it any other way loses it at once, back to what had it, though
   a key typed in that moment can be lost; the third time in a row Nessa stops
-  the page and says so, with Reload. The quick switcher's shortcut opens the switcher while a page has
+  the page and says so, with Reload. Closing the switcher returns the keyboard
+  to the page, in the field it was in. The quick switcher's shortcut opens the switcher while a page has
   the keyboard, and the page does not hear it. The window's other shortcuts do
   not reach the window from inside a page.
   Required scenarios: page-kept-while-moved, press-focuses-pane,
