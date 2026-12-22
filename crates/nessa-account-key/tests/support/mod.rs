@@ -10,17 +10,23 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Initiator,
-    KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, LockedCopies, Order,
-    Outcome, PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads,
-    StoreProblem, Trust, VaultCode, World,
+    KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, KnownPerson, LockedCopies,
+    Order, Outcome, PeopleStore, RecoveryCodes, SeenKey, Session, Sessions, StillReads,
+    StoreProblem, Trust, TypedCode, Uploaded, VaultCode, World,
 };
-use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem};
+use nessa_account_key::domain::{
+    next_version, staying, AccountKeyProblem, CodeHalves, DeviceCard, Draft, Kept,
+    KeyServiceProblem, OwnKey, Replacing,
+};
 use nessa_account_key::infrastructure::stand_in::{
     AlwaysTo, Pause, StandInDirectory, StandInKeyService,
 };
-use nessa_account_key_core::CopyLock;
-use nessa_cloud_contract::KeyUse;
-use nessa_cloud_sealing::{public_half, Entropy, SealingProblem, SealingSecret};
+use nessa_account_key_core::{CopyLock, Seen};
+use nessa_cloud_contract::{AccountKey, DeviceIntroduction, KeyUse, SaveAccountKeyRequest};
+use nessa_cloud_sealing::{
+    public_half, sign_as_device, signing_half, AccountSecret, Entropy, SealingProblem,
+    SealingSecret, SigningSecret,
+};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
@@ -96,12 +102,48 @@ pub fn half(number: u8) -> [u8; 32] {
     public_half(&code(number)).unwrap()
 }
 
+pub fn halves(number: u8) -> CodeHalves {
+    Typed::new(number).halves()
+}
+
+pub struct Typed {
+    sealing: SealingSecret,
+    signing: SigningSecret,
+}
+
+impl Typed {
+    pub fn new(number: u8) -> Self {
+        Self {
+            sealing: code(number),
+            signing: SigningSecret::from_bytes(Zeroizing::new([number.wrapping_add(100); 32])),
+        }
+    }
+}
+
+impl TypedCode for Typed {
+    fn halves(&self) -> CodeHalves {
+        CodeHalves {
+            sealing: public_half(&self.sealing).unwrap(),
+            approver: signing_half(&self.signing),
+        }
+    }
+
+    fn sealing(&self) -> &SealingSecret {
+        &self.sealing
+    }
+
+    fn approve(&self, statement: &[u8]) -> Option<[u8; 64]> {
+        Some(sign_as_device(&self.signing, statement))
+    }
+}
+
 #[derive(Default)]
 pub struct Vault {
     locked: AtomicBool,
+    times_locked: AtomicU64,
     writes_left: Mutex<Option<u32>>,
     kept: Mutex<BTreeMap<String, Kept>>,
-    people: Mutex<BTreeMap<(String, String), Person>>,
+    people: Mutex<BTreeMap<(String, String), KnownPerson>>,
     keys_seen: Mutex<BTreeMap<[String; 3], KeySeen>>,
     code: Mutex<Option<VaultCode>>,
     may_take: AtomicBool,
@@ -114,7 +156,7 @@ impl Vault {
         let vault = Self::default();
         vault.may_take.store(true, Ordering::SeqCst);
         *vault.code.lock().unwrap() = number.map(|number| VaultCode {
-            half: half(number),
+            halves: halves(number),
             needs_locking: true,
         });
         Arc::new(vault)
@@ -122,6 +164,8 @@ impl Vault {
 
     pub fn lock(&self, locked: bool) {
         self.locked.store(locked, Ordering::SeqCst);
+        self.times_locked
+            .fetch_add(u64::from(locked), Ordering::SeqCst);
     }
 
     pub fn fail_after(&self, writes: Option<u32>) {
@@ -138,7 +182,7 @@ impl Vault {
 
     pub fn new_code(&self, number: u8) {
         *self.code.lock().unwrap() = Some(VaultCode {
-            half: half(number),
+            halves: halves(number),
             needs_locking: true,
         });
     }
@@ -184,7 +228,8 @@ impl Vault {
 #[async_trait]
 impl KeptStore for Vault {
     fn generation(&self) -> Option<u64> {
-        (!self.locked.load(Ordering::SeqCst)).then_some(1)
+        let times = self.times_locked.load(Ordering::SeqCst);
+        (!self.locked.load(Ordering::SeqCst)).then_some(times + 1)
     }
 
     async fn load(&self, generation: u64, account: &str) -> Result<Option<Kept>, StoreProblem> {
@@ -206,7 +251,7 @@ impl PeopleStore for Vault {
         generation: u64,
         account: &str,
         person: &str,
-    ) -> Result<Option<Person>, StoreProblem> {
+    ) -> Result<Option<KnownPerson>, StoreProblem> {
         self.opened(generation)?;
         let key = (account.to_owned(), person.to_owned());
         Ok(self.people.lock().unwrap().get(&key).cloned())
@@ -217,8 +262,8 @@ impl PeopleStore for Vault {
         generation: u64,
         account: &str,
         person: &str,
-        had: Option<&Person>,
-        key: &Person,
+        had: Option<&KnownPerson>,
+        now: &KnownPerson,
     ) -> Result<Trust, StoreProblem> {
         self.writes(generation)?;
         if self.full_of_people.load(Ordering::SeqCst) {
@@ -229,7 +274,7 @@ impl PeopleStore for Vault {
         if people.get(&name) != had {
             return Ok(Trust::Changed);
         }
-        people.insert(name, key.clone());
+        people.insert(name, now.clone());
         Ok(Trust::Kept)
     }
 }
@@ -277,30 +322,31 @@ impl RecoveryCodes for Vault {
         Ok(self.code())
     }
 
-    async fn locked(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem> {
+    async fn locked(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem> {
         self.writes(generation)?;
         let mut code = self.code.lock().unwrap();
-        let Some(code) = code.as_mut().filter(|code| code.half == *half) else {
+        let Some(code) = code.as_mut().filter(|code| code.halves == *halves) else {
             return Ok(false);
         };
         code.needs_locking = false;
         Ok(true)
     }
 
-    async fn take(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem> {
+    async fn take(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem> {
         self.writes(generation)?;
         if !self.may_take.load(Ordering::SeqCst) {
             return Ok(false);
         }
         *self.code.lock().unwrap() = Some(VaultCode {
-            half: *half,
+            halves: *halves,
             needs_locking: false,
         });
         Ok(true)
     }
 
-    fn read(&self, typed: &str) -> Option<SealingSecret> {
-        typed.strip_prefix("code ")?.parse().ok().map(code)
+    fn read(&self, typed: &str) -> Option<Box<dyn TypedCode>> {
+        let number = typed.strip_prefix("code ")?.parse().ok()?;
+        Some(Box::new(Typed::new(number)))
     }
 }
 
@@ -330,6 +376,7 @@ pub struct CopiesOf {
     copies: Arc<Copies>,
     service: Arc<StandInKeyService>,
     account: String,
+    pub keeps: Mutex<Vec<String>>,
 }
 
 impl CopiesOf {
@@ -386,6 +433,18 @@ impl LockedCopies for CopiesOf {
     async fn sign_again(&self, artifact: &str, key: &KeySecret) -> Result<(), KeyServiceProblem> {
         self.copies.put(artifact, key, self.newest());
         Ok(())
+    }
+
+    async fn upload_again(
+        &self,
+        artifact: &str,
+        key: &KeySecret,
+    ) -> Result<Uploaded, KeyServiceProblem> {
+        if !self.keeps.lock().unwrap().iter().any(|one| one == artifact) {
+            return Ok(Uploaded::NotKeptHere);
+        }
+        self.copies.put(artifact, key, self.newest());
+        Ok(Uploaded::Yes)
     }
 }
 
@@ -482,6 +541,7 @@ impl Cloud {
                 copies: self.copies.clone(),
                 service: self.service.clone(),
                 account: session.account,
+                keeps: Mutex::default(),
             }),
             readers: self.readers.clone(),
         };
@@ -513,7 +573,7 @@ pub struct Device {
     pub vault: Arc<Vault>,
     pub audit: Arc<Audit>,
     clock: Arc<TestClock>,
-    copies: Arc<CopiesOf>,
+    pub copies: Arc<CopiesOf>,
     pub readers: Arc<Readers>,
 }
 
@@ -589,7 +649,7 @@ impl Device {
         self.vault
             .kept(&self.account)
             .held
-            .map(|held| *held.secret.expose())
+            .map(|held| *held.key.secret.expose())
     }
 }
 
@@ -633,6 +693,57 @@ pub async fn lets_in(on: &Device, new: &Device) {
     new.keys().status().await.unwrap();
 }
 
+pub fn stores_unchecked(cloud: &Cloud, account: &str, request: SaveAccountKeyRequest) {
+    let mut history = cloud.service.history(account);
+    history.push(AccountKey {
+        public_key: request.public_key,
+        revision: history.last().unwrap().revision + 1,
+        server_access: request.server_access,
+        earlier: request.earlier,
+        locks: request.locks,
+        signature: request.signature,
+    });
+    cloud.service.replace_account(account, history);
+}
+
 pub fn key_id() -> String {
     nessa_account_key::domain::new_id(&OsEntropy, "key_").unwrap()
+}
+
+fn staying_in(record: &AccountKey) -> Vec<(DeviceCard, Vec<DeviceIntroduction>)> {
+    let nobody = DeviceCard {
+        device: "nobody".to_owned(),
+        sealing: [0; 32],
+        signing: [0; 32],
+    };
+    staying(record, &["nobody".to_owned()], &nobody).unwrap()
+}
+
+pub fn next_draft(
+    follows: &AccountKey,
+    secret: &AccountSecret,
+    newest: &AccountKey,
+    next: &AccountSecret,
+    (new_code, approver): (u8, Option<u8>),
+) -> Draft {
+    let approve = |statement: &[u8]| {
+        Ok(approver.map(|number| Typed::new(number).approve(statement).unwrap()))
+    };
+    next_version(
+        &OsEntropy,
+        &Replacing {
+            account: &follows.public_key.account,
+            follows: &OwnKey::opened(follows, secret.clone(), &[]).unwrap(),
+            newest: Seen {
+                version: newest.public_key.version,
+                revision: newest.revision,
+            },
+            server_access: follows.server_access,
+            next,
+            code: halves(new_code),
+            devices: &staying_in(follows),
+            approve: &approve,
+        },
+    )
+    .unwrap()
 }

@@ -3865,6 +3865,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AccountKeyRecover
         | ProductMethod::AccountKeyDevices
         | ProductMethod::AccountKeyRemoveDevice
+        | ProductMethod::AccountKeyReplaceCode
+        | ProductMethod::AccountKeyAcceptReplaced
         | ProductMethod::AccountKeySetServerAccess
         | ProductMethod::AccountKeyUnlocks => {
             Box::pin(async move { super::account_key::dispatch(state, session, frame).await })

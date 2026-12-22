@@ -125,6 +125,10 @@ pub fn router(directory: Arc<StandInDirectory>) -> Router {
             ),
         )
         .route(
+            "/account/approved",
+            get(|State(to): Served| async move { found(to.approved_account_key().await) }),
+        )
+        .route(
             "/people/{account}",
             get(
                 |State(to): Served, Path(account): Path<String>, Query(asked): Asked| async move {

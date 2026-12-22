@@ -11871,7 +11871,7 @@ export interface CopiesReadParams {
   /** First byte wanted. */
   offset: number
 }
-/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. account_key_replaced: somebody made a new key without the recovery code, and the person has to decide first. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_needed: only the recovery code can do this; ask for it and send it along. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
 export const AccountKeyErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -11881,9 +11881,11 @@ export const AccountKeyErrorCode = {
   NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
   AccountKeyExists: "account_key_exists",
   AccountKeyMissing: "account_key_missing",
+  AccountKeyReplaced: "account_key_replaced",
   ApprovalNotFound: "approval_not_found",
   ApprovalNumberWrong: "approval_number_wrong",
   RecoveryCodeMissing: "recovery_code_missing",
+  RecoveryCodeNeeded: "recovery_code_needed",
   RecoveryCodeWrong: "recovery_code_wrong",
   DeviceNotFound: "device_not_found",
   LastDevice: "last_device",
@@ -11894,13 +11896,14 @@ export const AccountKeyErrorCode = {
 } as const
 export type AccountKeyErrorCode =
   (typeof AccountKeyErrorCode)[keyof typeof AccountKeyErrorCode]
-/** none: the account has no key yet. missing: it has one, and this device does not hold it. waiting: this device asked for approval. ready: this device holds the key. changing: new keys are being made after server access was turned off. */
+/** none: the account has no key yet. missing: it has one, and this device does not hold it. waiting: this device asked for approval. ready: this device holds the key. changing: the keys of the account's things are being locked again. replaced: somebody made a new account key without the recovery code. This device keeps the one it has and uses neither until the person says it was them (accountKey.acceptReplaced) or takes the key back with the code (accountKey.recover). */
 export const AccountKeyState = {
   None: "none",
   Missing: "missing",
   Waiting: "waiting",
   Ready: "ready",
   Changing: "changing",
+  Replaced: "replaced",
 } as const
 export type AccountKeyState = (typeof AccountKeyState)[keyof typeof AccountKeyState]
 /** One device's request for the account key. */
@@ -11920,10 +11923,14 @@ export interface AccountKeyRequest {
 export interface AccountKeyStatus {
   /** Where this device stands. */
   state: AccountKeyState
-  /** Whether the account lets Nessa's servers unlock its things. False while state is none. */
+  /** Whether the account lets Nessa's servers unlock its things. False while state is none or replaced. */
   serverAccess: boolean
   /** Present while state is waiting. */
   request?: AccountKeyRequest
+  /** Present while state is replaced: which key somebody made. */
+  version?: number
+  /** Present and true while the vault has a new recovery code that the account key does not know yet. accountKey.replaceCode puts it in place. */
+  newCodeWaiting?: boolean
 }
 /** One change to the account key that names nothing else. */
 export interface AccountKeyRequestParams {
@@ -12034,6 +12041,22 @@ export interface AccountKeyRemoveDeviceParams {
   requestId: string
   /** The device. */
   deviceId: CloudDeviceId
+  /** The vault's recovery code. Without it the answer is recovery_code_needed. Case, spaces and dashes do not matter. */
+  code?: string
+}
+/** Put the vault's new recovery code in place of the account key's old one. With the old code, every other device goes on by itself. Without it, for someone who lost it, each other device says that the key was replaced and asks. */
+export interface AccountKeyReplaceCodeParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The old recovery code, unless it is lost. Case, spaces and dashes do not matter. */
+  code?: string
+}
+/** Say on this device that the person made the new account key themselves. It counts only for the version named. A device the new key leaves out lets go of the one it has. */
+export interface AccountKeyAcceptReplacedParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The version that AccountKeyStatus showed. */
+  version: number
 }
 /** Let Nessa's servers unlock the account's things, or stop it. Stopping makes new keys and deletes the servers' copies. */
 export interface AccountKeySetServerAccessParams {
@@ -12209,7 +12232,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 441,
+  maxReadyMethods: 443,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12888,6 +12911,8 @@ export const ProductMethod = {
   AccountKeyRecover: "accountKey.recover",
   AccountKeyDevices: "accountKey.devices",
   AccountKeyRemoveDevice: "accountKey.removeDevice",
+  AccountKeyReplaceCode: "accountKey.replaceCode",
+  AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
   AccountKeySetServerAccess: "accountKey.setServerAccess",
   AccountKeyUnlocks: "accountKey.unlocks",
   NessaCloudUsage: "nessaCloud.usage",
@@ -13358,6 +13383,8 @@ export const productReadyMethods = [
   "accountKey.recover",
   "accountKey.devices",
   "accountKey.removeDevice",
+  "accountKey.replaceCode",
+  "accountKey.acceptReplaced",
   "accountKey.setServerAccess",
   "accountKey.unlocks",
   "nessaCloud.usage",
@@ -13803,6 +13830,8 @@ export const productMethodGrants = {
   "accountKey.recover": "accountKey.manage",
   "accountKey.devices": "accountKey.read",
   "accountKey.removeDevice": "accountKey.manage",
+  "accountKey.replaceCode": "accountKey.manage",
+  "accountKey.acceptReplaced": "accountKey.manage",
   "accountKey.setServerAccess": "accountKey.manage",
   "accountKey.unlocks": "accountKey.read",
   "nessaCloud.usage": "credential.manage",

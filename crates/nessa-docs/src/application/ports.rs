@@ -112,6 +112,14 @@ pub trait DocLog: Send + Sync {
         person: &PersonId,
     ) -> Result<WriterId, DocLogError>;
 
+    async fn hold_outside_writer(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        writer: WriterId,
+        person: &PersonId,
+    ) -> Result<PersonId, DocLogError>;
+
     async fn holder(&self, doc: &DocId, writer: WriterId) -> Result<Option<PersonId>, DocLogError>;
 
     async fn receipt(

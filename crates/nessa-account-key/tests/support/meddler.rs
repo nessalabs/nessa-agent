@@ -115,6 +115,9 @@ impl KeyDirectory for Meddler {
         self.at("account_key").await;
         self.inner.account_key().await
     }
+    async fn approved_account_key(&self) -> Answer<Option<AccountKey>> {
+        self.inner.approved_account_key().await
+    }
     async fn save_account_key(&self, r: &SaveAccountKeyRequest) -> Answer<AccountKey> {
         self.at("save").await;
         if let Some(saved) = self.saved.lock().unwrap().take() {

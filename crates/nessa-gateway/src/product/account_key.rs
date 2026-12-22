@@ -150,6 +150,19 @@ fn change_of(params: ProductParams) -> Option<(String, Change)> {
             asked.request_id,
             Change::RemoveDevice {
                 device: a_token(asked.device_id, 64)?,
+                code: a_code_if_any(asked.code)?,
+            },
+        ),
+        ProductParams::AccountKeyReplaceCode(asked) => (
+            asked.request_id,
+            Change::ReplaceCode {
+                code: a_code_if_any(asked.code)?,
+            },
+        ),
+        ProductParams::AccountKeyAcceptReplaced(asked) => (
+            asked.request_id,
+            Change::AcceptReplaced {
+                version: a_version(asked.version)?,
             },
         ),
         ProductParams::AccountKeySetServerAccess(asked) => (
@@ -174,6 +187,10 @@ fn a_token(text: String, most: usize) -> Option<String> {
     fits.then_some(text)
 }
 
+fn a_version(version: u64) -> Option<u32> {
+    u32::try_from(version).ok().filter(|version| *version > 0)
+}
+
 fn a_number(text: String) -> Option<String> {
     let fits = text.len() == 6 && text.bytes().all(|byte| byte.is_ascii_digit());
     fits.then_some(text)
@@ -185,6 +202,13 @@ fn a_code(text: Zeroizing<String>) -> Option<Zeroizing<String>> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b' ' || byte == b'-');
     fits.then_some(text)
+}
+
+fn a_code_if_any(text: Option<String>) -> Option<Option<Zeroizing<String>>> {
+    match text {
+        Some(text) => a_code(Zeroizing::new(text)).map(Some),
+        None => Some(None),
+    }
 }
 
 async fn approvals(
@@ -286,12 +310,18 @@ fn kind(kind: NamedKind) -> AccountDeviceKind {
 
 fn status(view: StatusView) -> AccountKeyStatus {
     AccountKeyStatus {
+        version: match view.status {
+            Status::Replaced { version } => Some(version.into()),
+            _ => None,
+        },
+        new_code_waiting: view.new_code_waits.then_some(true),
         state: match view.status {
             Status::NoneYet => AccountKeyState::None,
             Status::Missing => AccountKeyState::Missing,
             Status::Waiting => AccountKeyState::Waiting,
             Status::Ready => AccountKeyState::Ready,
             Status::Changing => AccountKeyState::Changing,
+            Status::Replaced { .. } => AccountKeyState::Replaced,
         },
         server_access: view.server_access.unwrap_or(false),
         request: view.joining.map(|joining| AccountKeyRequest {
@@ -328,6 +358,8 @@ fn code_of(problem: AccountKeyProblem) -> AccountKeyErrorCode {
         }
         Problem::AlreadyExists => Code::AccountKeyExists,
         Problem::Missing => Code::AccountKeyMissing,
+        Problem::Replaced { .. } => Code::AccountKeyReplaced,
+        Problem::RecoveryCodeNeeded => Code::RecoveryCodeNeeded,
         Problem::RecoveryCodeMissing => Code::RecoveryCodeMissing,
         Problem::RecoveryCodeWrong => Code::RecoveryCodeWrong,
         Problem::ApprovalNotFound => Code::ApprovalNotFound,

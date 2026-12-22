@@ -3,18 +3,21 @@ mod support;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use nessa_account_key::application::{KeyDirectory, KeySeen, KeysSeen, SeenKey, Upkept};
-use nessa_account_key::domain::{next_version, AccountKeyProblem, KeyServiceProblem};
+use nessa_account_key::application::{KeyDirectory, KeySeen, KeysSeen, SeenKey, TypedCode, Upkept};
+use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Lie, Pause};
 use nessa_cloud_contract::{
-    AccountPublicKey, ArtifactKey, KeyHolder, KeyRef, KeyUse, LockedKey, ServerAccess,
+    AccountPublicKey, ArtifactKey, FollowedKey, KeyHolder, KeyRef, KeyUse, LockedKey,
 };
 use nessa_cloud_sealing::{
     artifact_key_statement, from_text_32, lock_artifact_key, next_account_key_statement,
     open_artifact_key, to_text, AccountKeys as KeyPairs, AccountSecret, ArtifactKeyLock,
     ArtifactSecret,
 };
-use support::{by_person, meddler::Meddler, numbers, order, order_by, Cloud, Device, OsEntropy};
+use support::{
+    by_person, meddler::Meddler, next_draft, numbers, order, order_by, Cloud, Device, OsEntropy,
+    Typed,
+};
 
 fn names(record: &ArtifactKey, person: &str) -> bool {
     record
@@ -24,7 +27,7 @@ fn names(record: &ArtifactKey, person: &str) -> bool {
 }
 
 fn pairs(who: &Device) -> KeyPairs {
-    KeyPairs::of(&who.vault.kept(&who.account).held.unwrap().secret).unwrap()
+    KeyPairs::of(&who.vault.kept(&who.account).held.unwrap().key.secret).unwrap()
 }
 
 fn opens(keys: &KeyPairs, person: &str, record: &ArtifactKey) -> bool {
@@ -65,7 +68,8 @@ fn signed(
         version: 1,
         sealing: to_text(&halves.sealing),
         signing: to_text(&halves.signing),
-        continues: None,
+        approver: None,
+        follows: None,
     };
     let mut all = vec![&me];
     all.extend(people);
@@ -120,7 +124,9 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_page_through_an_earl
     let theirs = pairs(&thief);
     let id = laptop.new_key().await.key.key;
     let (service, keys) = Meddler::over(&laptop);
-    keys.remove_device(order(&keys), &thief.name).await.unwrap();
+    keys.remove_device(order(&keys), &thief.name, Some("code 1"))
+        .await
+        .unwrap();
     assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
     let newest = cloud.service.versions(&id).pop().unwrap();
     assert_eq!((newest.r#use, newest.key.version), (KeyUse::Copy, 2));
@@ -159,7 +165,9 @@ async fn spec_acctkey_017_a_removed_device_never_puts_back_a_person_taken_off_wi
     keys.share_artifact_key(order_by(&keys, by_person()), &id, &friend.account)
         .await
         .unwrap();
-    keys.remove_device(order(&keys), &thief.name).await.unwrap();
+    keys.remove_device(order(&keys), &thief.name, Some("code 1"))
+        .await
+        .unwrap();
     assert!(keys.keep_up().await.is_err());
     let list = cloud.service.versions(&id).pop().unwrap();
     assert_eq!(list.key.version, 2);
@@ -211,7 +219,9 @@ async fn spec_acctkey_017_a_run_never_signs_back_a_person_taken_off_while_it_wai
         keys.stop_sharing_artifact_key(order_by(&keys, by_person()), &id, &friend.account),
         async {
             change.reached.notified().await;
-            keys.remove_device(order(&keys), &phone.name).await.unwrap();
+            keys.remove_device(order(&keys), &phone.name, Some("code 1"))
+                .await
+                .unwrap();
             let _ = tokio::join!(keys.keep_up(), async {
                 for _ in 0..1_000 {
                     tokio::task::yield_now().await;
@@ -243,15 +253,16 @@ async fn spec_acctkey_017_a_person_with_an_unusable_key_is_left_out_and_stops_no
         .await
         .unwrap();
     let now = cloud.service.history(&friend.account).pop().unwrap();
-    let old = friend.vault.kept(&friend.account).held.unwrap().secret;
+    let old = friend.vault.kept(&friend.account).held.unwrap().key.secret;
     let next = AccountSecret::random(&OsEntropy).unwrap();
-    let mut draft = next_version(&OsEntropy, &now, &old, &next, &[], ServerAccess::Off).unwrap();
+    let mut draft = next_draft(&now, &old, &now, &next, (2, Some(2)));
     draft.public_key.sealing = to_text(&[0; 32]);
-    draft.public_key.continues = None;
-    draft.public_key.continues =
-        Some(to_text(&KeyPairs::of(&old).unwrap().sign(
-            &next_account_key_statement(&draft.public_key).unwrap(),
-        )));
+    let statement = next_account_key_statement(&draft.public_key).unwrap();
+    draft.public_key.follows = Some(FollowedKey {
+        version: 1,
+        continues: to_text(&KeyPairs::of(&old).unwrap().sign(&statement)),
+        approved: Some(to_text(&Typed::new(2).approve(&statement).unwrap())),
+    });
     let request = draft
         .sign(
             "request_00000000000000000000000000000001".to_owned(),
@@ -325,7 +336,7 @@ async fn spec_acctkey_023_a_yes_is_written_also_when_the_device_is_named_already
     cloud.service.hold_back_saves(true);
     assert!(desktop
         .keys()
-        .remove_device(order(desktop.keys()), &phone.name)
+        .remove_device(order(desktop.keys()), &phone.name, Some("code 1"))
         .await
         .is_err());
     cloud.service.hold_back_saves(false);
@@ -394,7 +405,7 @@ async fn spec_acctkey_017_sharing_again_never_goes_back_to_a_key_the_person_left
     let first = public(&cloud, &friend);
     friend
         .keys()
-        .remove_device(order(friend.keys()), &lost.name)
+        .remove_device(order(friend.keys()), &lost.name, Some("code 2"))
         .await
         .unwrap();
     laptop
@@ -428,7 +439,9 @@ async fn spec_acctkey_017_a_full_store_of_people_stops_no_key_from_being_replace
     let keys = laptop.keys();
     let shared = keys.share_artifact_key(order_by(keys, by_person()), &id, &friend.account);
     shared.await.unwrap();
-    keys.remove_device(order(keys), &phone.name).await.unwrap();
+    keys.remove_device(order(keys), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
     desktop.vault.full_of_people.store(true, Ordering::SeqCst);
     assert_eq!(desktop.keys().keep_up().await, Ok(Upkept::Resting));
     let newest = cloud.service.versions(&id).pop().unwrap();
@@ -525,7 +538,7 @@ async fn spec_acctkey_021_a_run_that_ends_late_settles_nothing_for_a_newer_accou
         pause.reached.notified().await;
         let removing = laptop.keys();
         removing
-            .remove_device(order(removing), &phone.name)
+            .remove_device(order(removing), &phone.name, Some("code 1"))
             .await
             .unwrap();
         let mut kept = laptop.vault.kept(&laptop.account);
@@ -568,7 +581,7 @@ async fn spec_acctkey_017_sharing_never_puts_an_older_key_in_the_place_of_one_it
     desktop.keys().check_code(&friend.account).await.unwrap();
     let theirs = friend.keys();
     theirs
-        .remove_device(order(theirs), &lost.name)
+        .remove_device(order(theirs), &lost.name, Some("code 2"))
         .await
         .unwrap();
     let keys = laptop.keys();

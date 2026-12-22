@@ -4,6 +4,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_docs::application::{LiveDocs, LiveEnd, LiveEvent, LiveEvents, LiveId, Piece};
 use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId, WriterId};
 use nessa_protocol::product::generated::DocPersonKind;
+use nessa_shared_docs::application::is_guest;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot};
@@ -100,6 +101,8 @@ impl DocHub {
                 (DocPersonKind::Person, name)
             }
             AuthorKind::Agent { .. } => (DocPersonKind::Agent, Ok(Some(AGENT.to_owned()))),
+            AuthorKind::Outside if is_guest(&author.person) => (DocPersonKind::Guest, Ok(None)),
+            AuthorKind::Outside => (DocPersonKind::Invited, Ok(None)),
         };
         let answered = name.is_ok();
         let name = name.ok().flatten();

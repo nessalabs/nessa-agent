@@ -15,9 +15,9 @@ use zeroize::Zeroizing;
 
 use super::kept_row::{from_row, to_row};
 use crate::application::{
-    KeptStore, KeySeen, KeysSeen, PeopleStore, Person, SeenKey, StoreProblem, Trust,
+    KeptStore, KeySeen, KeysSeen, KnownPerson, PeopleStore, SeenKey, StoreProblem, Trust,
 };
-use crate::domain::Kept;
+use crate::domain::{Kept, KnownKey};
 
 const KEY_ENTRY: &str = "nessa-cloud.account-key";
 const MOST_PEOPLE: i64 = 10_000;
@@ -160,21 +160,32 @@ impl KeptStore for EncryptedStore {
     }
 }
 
+fn known_key(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result<KnownKey> {
+    Ok(KnownKey {
+        version: row.get(at)?,
+        halves: Halves {
+            sealing: row.get(at + 1)?,
+            signing: row.get(at + 2)?,
+        },
+        approver: row.get(at + 3)?,
+    })
+}
+
 fn person_in(
     on: &Transaction<'_>,
     account: &str,
     person: &str,
-) -> Result<Option<Person>, StoreProblem> {
+) -> Result<Option<KnownPerson>, StoreProblem> {
     on.query_row(
-        "SELECT version, sealing, signing FROM people WHERE account = ? AND person = ?",
+        "SELECT version, sealing, signing, approver,
+                approved_version, approved_sealing, approved_signing, approved_approver
+         FROM people WHERE account = ? AND person = ?",
         params![account, person],
         |row| {
-            Ok(Person {
-                version: row.get(0)?,
-                halves: Halves {
-                    sealing: row.get(1)?,
-                    signing: row.get(2)?,
-                },
+            let approved: Option<u32> = row.get(4)?;
+            Ok(KnownPerson {
+                newest: known_key(row, 0)?,
+                approved: approved.map(|_| known_key(row, 4)).transpose()?,
             })
         },
     )
@@ -189,7 +200,7 @@ impl PeopleStore for EncryptedStore {
         generation: u64,
         account: &str,
         person: &str,
-    ) -> Result<Option<Person>, StoreProblem> {
+    ) -> Result<Option<KnownPerson>, StoreProblem> {
         let (account, person) = (account.to_owned(), person.to_owned());
         self.run(generation, move |on| person_in(on, &account, &person))
             .await
@@ -200,11 +211,11 @@ impl PeopleStore for EncryptedStore {
         generation: u64,
         account: &str,
         person: &str,
-        had: Option<&Person>,
-        key: &Person,
+        had: Option<&KnownPerson>,
+        now: &KnownPerson,
     ) -> Result<Trust, StoreProblem> {
         let (account, person) = (account.to_owned(), person.to_owned());
-        let (had, key) = (had.cloned(), key.clone());
+        let (had, now) = (had.cloned(), now.clone());
         self.run(generation, move |on| {
             if person_in(on, &account, &person)? != had {
                 return Ok(Trust::Changed);
@@ -219,18 +230,22 @@ impl PeopleStore for EncryptedStore {
             if had.is_none() && known >= MOST_PEOPLE {
                 return Ok(Trust::Full);
             }
+            let approved = now.approved.as_ref();
             on.execute(
-                "INSERT INTO people(account, person, version, sealing, signing)
-                 VALUES(?, ?, ?, ?, ?)
-                 ON CONFLICT(account, person) DO UPDATE SET
-                 version = excluded.version, sealing = excluded.sealing,
-                 signing = excluded.signing",
+                "INSERT OR REPLACE INTO people(account, person, version, sealing, signing, approver,
+                 approved_version, approved_sealing, approved_signing, approved_approver)
+                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     account,
                     person,
-                    key.version,
-                    key.halves.sealing,
-                    key.halves.signing
+                    now.newest.version,
+                    now.newest.halves.sealing,
+                    now.newest.halves.signing,
+                    now.newest.approver,
+                    approved.map(|one| one.version),
+                    approved.map(|one| one.halves.sealing),
+                    approved.map(|one| one.halves.signing),
+                    approved.and_then(|one| one.approver),
                 ],
             )
             .map_err(unavailable)?;
