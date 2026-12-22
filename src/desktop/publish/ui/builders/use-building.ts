@@ -28,6 +28,7 @@ const absent = () => Promise.reject(new CloudRefused({ kind: "not_available" }))
 export interface PressedNote {
   readonly about: "press" | "read" | "elsewhere"
   readonly words: string
+  readonly isRefused: boolean
   readonly again?: () => void
   readonly aside?: () => void
 }
@@ -51,13 +52,16 @@ function noteOf<C>(
   { read, change, retry, dismiss }: Holding<unknown, C>,
   heldBy: string | undefined,
 ): PressedNote | undefined {
-  if (change.kind === "unsure")
+  if (change.kind === "unsure") {
+    const isInvited = change.refusal.kind === "already_invited"
     return {
       about: heldBy === undefined ? "press" : "elsewhere",
       words: heldBy ?? refusalWords(change.refusal),
-      ...(change.refusal.kind === "already_invited" ? {} : { again: retry }),
+      isRefused: isInvited && heldBy === undefined,
+      ...(isInvited ? {} : { again: retry }),
       aside: dismiss,
     }
+  }
   const refused =
     change.kind === "refused" && heldBy === undefined
       ? refusalWords(change.refusal)
@@ -67,9 +71,12 @@ function noteOf<C>(
     return {
       about: refused ? "press" : "read",
       words: refused ? `${refused} ${outOfDate}` : outOfDate,
+      isRefused: refused !== undefined,
       again: stale.retry,
     }
-  return refused === undefined ? undefined : { about: "press", words: refused }
+  return refused === undefined
+    ? undefined
+    : { about: "press", words: refused, isRefused: true }
 }
 
 function usePressed<T, C>(

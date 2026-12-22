@@ -132,7 +132,7 @@ const tab = (
 )
 
 const names = () =>
-  [...document.querySelectorAll(".building-row-name")].map((each) => each.textContent)
+  [...document.querySelectorAll(".publish-row-name")].map((each) => each.textContent)
 
 describe("the two-changes box", () => {
   it("[BUILDUI-002|test|behind] says who published first and offers the merge", async () => {
@@ -242,6 +242,24 @@ describe("the Builders tab", () => {
     expect(button(/^Remove/)).toBeUndefined()
   })
 
+  it("[BUILDUI-003|test|waiting-builder] shows the number to compare for a builder waiting for access", async () => {
+    const { publish } = worldOf("build-builders")
+    const { source, show } = worldOf("build-builders", {
+      people: async (id, after) => {
+        const { people } = await publish.people(id, after)
+        return {
+          people: people.map((each) =>
+            each.role === "build"
+              ? { ...each, state: "waiting_for_key", here: false, checkCode: "7319" }
+              : each,
+          ),
+        }
+      },
+    })
+    await show(tab(await source.page(pageId)))
+    expect(shown()).toContain("Waiting for access · Number 7319")
+  })
+
   it("[BUILDUI-003|test|whole-list] reads every part of a long list, and refuses one that repeats", async () => {
     const { source, publish } = worldOf("build-builders")
     const [first] = (await publish.people(pageId)).people
@@ -285,6 +303,7 @@ describe("the Builders tab", () => {
     type("Invite a builder by email", "priya@example.com")
     await press("Invite")
     expect(shown()).toContain("Change what they can do under People.")
+    expect(document.querySelector("[data-refused]")).not.toBeNull()
     expect(document.querySelector("input")?.value).toBe("priya@example.com")
   })
 
@@ -744,6 +763,21 @@ describe("what a press says when it does not go through", () => {
     await show(tab(await source.page(pageId)))
     await press("Test it first")
     expect(shown()).toContain(refusalWords({ kind: "paused" }))
+    expect(document.querySelector("[data-refused]")).not.toBeNull()
+  })
+
+  it("[BUILDUI-006|test|every-refusal] a refusal in the strip looks refused", async () => {
+    const { show } = worldOf("build-draft", {
+      change: async () => {
+        throw new CloudRefused({ kind: "paused" })
+      },
+    })
+    await show(strip)
+    expect(document.querySelector("[data-refused]")).toBeNull()
+    await press("Publish draft")
+    expect(document.querySelector("[data-refused]")?.textContent).toContain(
+      refusalWords({ kind: "paused" }),
+    )
   })
 
   it("[BUILDUI-003|test|who-builds] someone who only views gets no draft controls", async () => {

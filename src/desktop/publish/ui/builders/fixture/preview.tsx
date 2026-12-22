@@ -24,6 +24,11 @@ const answers: Record<string, SourceChange> = {
       throw new CloudRefused({ kind: "unanswered" })
     },
   }),
+  refused: () => ({
+    change: async () => {
+      throw new CloudRefused({ kind: "paused" })
+    },
+  }),
   waiting: () => ({ bring: never }),
 }
 const named = <T,>(table: Record<string, T>, name: string | null): T | undefined =>
@@ -36,7 +41,7 @@ const changes = (page: PublishedPage, sharing: Sharing) => (
 )
 const screens: Record<string, (page: PublishedPage, sharing: Sharing) => ReactNode> = {
   builders: (page, sharing) => (
-    <main style={{ maxWidth: 640, padding: 24 }}>
+    <main className="publish-page" style={{ maxWidth: 640, padding: 24 }}>
       <PageBuilders
         sharing={sharing}
         page={page}
