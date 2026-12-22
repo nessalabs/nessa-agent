@@ -1,6 +1,6 @@
 use nessa_cloud_contract::{
     AccountKeyHolder, AccountKeyLock, AccountPublicKey, ContentsDigest, EarlierSecret, KeyHolder,
-    KeyRef, LockedKey, ServerAccess,
+    KeyRef, KeyUse, LockedKey, ServerAccess,
 };
 
 use crate::{bound, from_text, text::digest_bytes, Field, SealingProblem};
@@ -94,10 +94,14 @@ fn holder_fields(held: &LockedKey) -> Result<Vec<u8>, SealingProblem> {
         KeyHolder::Account {
             account,
             account_key_version,
+            sealing,
+            signing,
         } => bound(&[
             Field::Text("account"),
             Field::Text(account),
             Field::Number((*account_key_version).into()),
+            Field::Bytes(&from_text(sealing)?),
+            Field::Bytes(&from_text(signing)?),
             Field::Bytes(&locked),
         ]),
         KeyHolder::Server { master_key } => bound(&[
@@ -111,6 +115,7 @@ fn holder_fields(held: &LockedKey) -> Result<Vec<u8>, SealingProblem> {
 pub fn artifact_key_statement(
     owner: &str,
     key: &KeyRef,
+    key_use: KeyUse,
     revision: u64,
     holders: &[LockedKey],
 ) -> Result<Vec<u8>, SealingProblem> {
@@ -123,6 +128,10 @@ pub fn artifact_key_statement(
         Field::Text(owner),
         Field::Text(&key.key),
         Field::Number(key.version.into()),
+        Field::Text(match key_use {
+            KeyUse::Copy => "copy",
+            KeyUse::Page => "page",
+        }),
         Field::Number(revision),
     ];
     fields.extend(held.iter().map(|one| Field::Bytes(one)));

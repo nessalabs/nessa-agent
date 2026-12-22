@@ -14,15 +14,15 @@ pub use approval::{approval_number, approval_promise, Answering, Asking};
 pub use bound::{bound, Field};
 pub use content::{open_content, seal_content, CONTENT_OVERHEAD};
 pub use locks::{
-    lock_account_secret, lock_artifact_key, open_account_secret, open_artifact_key,
-    AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
+    can_be_locked_for, lock_account_secret, lock_artifact_key, open_account_secret,
+    open_artifact_key, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
 };
 pub use secrets::{AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret};
 pub use statements::{
     account_key_statement, artifact_key_statement, copy_statement, next_account_key_statement,
     CopyStatement,
 };
-pub use text::{from_text, from_text_32, to_text};
+pub use text::{digest_bytes, from_text, from_text_32, to_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SealingProblem {
