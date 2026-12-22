@@ -875,37 +875,34 @@ fn validate_asset_metadata(
 fn validate_shape(connection: &Connection) -> Result<(), OpenError> {
     let mut query = connection.prepare(
         "SELECT sql FROM sqlite_schema
-         WHERE name NOT GLOB 'sqlite_*'
-         ORDER BY sql",
+         WHERE name NOT GLOB 'sqlite_*'",
     )?;
-    let mut rows = query.query([])?;
     // The same definition owns creation and validation. SQLite stores each
     // CREATE statement without its terminating semicolon.
-    let mut expected = SCHEMA
+    let mut found = query
+        .query_map([], |row| row.get::<_, Option<String>>(0))?
+        .map(|sql| sql.map(|sql| sql.map(|sql| sql.replace("\r\n", "\n"))))
+        .collect::<Result<Vec<_>, _>>()?;
+    let schema = SCHEMA.replace("\r\n", "\n");
+    let mut expected = schema
         .split(';')
         .map(str::trim)
         .filter(|statement| statement.starts_with("CREATE TABLE "))
+        .map(|statement| Some(statement.to_owned()))
         .collect::<Vec<_>>();
+    found.sort_unstable();
     expected.sort_unstable();
-    for definition in expected {
-        let Some(row) = rows.next()? else {
-            return Err(OpenError::Damaged(
-                "installed app schema is incomplete".into(),
-            ));
-        };
-        let found: Option<String> = row.get(0)?;
-        if found.as_deref() != Some(definition) {
-            return Err(OpenError::Damaged(
-                "installed app schema does not match its definition".into(),
-            ));
+    if found == expected {
+        return Ok(());
+    }
+    Err(OpenError::Damaged(
+        match found.len().cmp(&expected.len()) {
+            std::cmp::Ordering::Less => "installed app schema is incomplete",
+            std::cmp::Ordering::Equal => "installed app schema does not match its definition",
+            std::cmp::Ordering::Greater => "installed app schema has unexpected entries",
         }
-    }
-    if rows.next()?.is_some() {
-        return Err(OpenError::Damaged(
-            "installed app schema has unexpected entries".into(),
-        ));
-    }
-    Ok(())
+        .into(),
+    ))
 }
 
 fn stored_manifest(

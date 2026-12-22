@@ -137,9 +137,12 @@ export function sampleInstalledApps({
       installed.add(app.review.appId)
       return listed(app.review.appId)
     },
-    update: async () => {
-      const { review } = await studentPackage()
-      return { kind: "updated", app: await listed(STUDENT), review }
+    update: async (pkg) => {
+      const app = [...(await packages()).values()].find(
+        (each) => each.package.manifest === pkg.manifest,
+      )
+      if (!app) throw new NessaRpcError("app_not_installed", "App is not installed")
+      return { kind: "updated", app: await listed(app.review.appId), review: app.review }
     },
     installed: async () =>
       Promise.all(
