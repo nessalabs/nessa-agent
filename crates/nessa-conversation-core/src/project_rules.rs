@@ -12,6 +12,9 @@ pub const MAX_RULE_HISTORY_PER_RULE: usize = 64;
 /// Maximum UTF-8 byte length of one rule or proposal statement.
 pub const MAX_RULE_TEXT_BYTES: usize = 240;
 
+/// Maximum UTF-8 byte length of a rule source's label.
+pub const MAX_RULE_SOURCE_LABEL_BYTES: usize = 128;
+
 /// Maximum UTF-8 byte length of a rule identifier.
 pub const MAX_RULE_ID_BYTES: usize = 64;
 

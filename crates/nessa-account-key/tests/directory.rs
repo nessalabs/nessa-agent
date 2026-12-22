@@ -1,0 +1,365 @@
+mod support;
+
+use std::sync::Arc;
+
+use axum::routing::any;
+use axum::Router;
+use nessa_account_key::application::{Initiator, KeyDirectory, Session, Status, Upkept};
+use nessa_account_key::domain::{Kept, KeyServiceProblem};
+use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory};
+use nessa_cloud_contract::{
+    AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
+    AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef, KeyUse,
+    LockForServersRequest, MakeArtifactKeyRequest, RemoveArtifactKeyRequest, SaveAccountKeyRequest,
+    ShowApprovalRequest,
+};
+use nessa_cloud_sealing::{approval_promise, to_text, ApprovalNonce, Asking};
+use support::served::{over_http, serve, served, signed_in_as, TOKEN};
+use support::{account, caller, device, Cloud, OsEntropy};
+
+fn request(number: u8) -> String {
+    format!("request_{number:032x}")
+}
+
+async fn both(stand_in: Arc<StandInDirectory>) -> [Arc<dyn KeyDirectory>; 2] {
+    [stand_in.clone(), served(stand_in).await]
+}
+
+#[tokio::test]
+async fn an_account_key_is_stored_once_and_changed_by_revision() {
+    for at in 0..2 {
+        let cloud = Cloud::new();
+        let laptop = cloud.device(1, 1, Some(1));
+        let to = &both(laptop.directory.clone()).await[at];
+        assert_eq!(to.account_key().await, Ok(None));
+        assert_eq!(to.account_public_key(&account(1), None).await, Ok(None));
+        let keys = laptop.keys_over(to.clone());
+        keys.create(caller()).await.unwrap();
+        let stored = to.account_key().await.unwrap().unwrap();
+        assert_eq!(
+            to.account_public_key(&account(1), Some(1)).await,
+            Ok(Some(stored.public_key.clone()))
+        );
+        assert_eq!(to.account_public_key(&account(1), Some(2)).await, Ok(None));
+        let mut save = SaveAccountKeyRequest {
+            request_id: request(1),
+            revision: None,
+            public_key: stored.public_key.clone(),
+            server_access: stored.server_access,
+            earlier: stored.earlier.clone(),
+            locks: stored.locks.clone(),
+            signature: stored.signature.clone(),
+        };
+        assert_eq!(
+            to.save_account_key(&save).await,
+            Err(KeyServiceProblem::Changed { current: 1 })
+        );
+        save.revision = Some(1);
+        assert_eq!(
+            to.save_account_key(&save).await,
+            Err(KeyServiceProblem::ProofRefused)
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_approval_goes_asked_answered_shown_and_closed() {
+    for at in 0..2 {
+        let cloud = Cloud::new();
+        let to = &both(cloud.service.directory(&account(1))).await[at];
+        let nonce = ApprovalNonce::random(&OsEntropy).unwrap();
+        let sealing = support::half(3);
+        let ask = AskForApprovalRequest {
+            request_id: request(1),
+            device: device(2),
+            promise: approval_promise(Asking {
+                account: &account(1),
+                device: &device(2),
+                sealing: &sealing,
+                nonce: &nonce,
+            }),
+        };
+        let asked = to.ask_for_approval(&ask).await.unwrap();
+        assert_eq!(to.ask_for_approval(&ask).await.unwrap(), asked);
+        let reused = AskForApprovalRequest {
+            device: device(3),
+            ..ask.clone()
+        };
+        assert_eq!(
+            to.ask_for_approval(&reused).await,
+            Err(KeyServiceProblem::RequestReused)
+        );
+        let Approval::Asked { approval, .. } = &asked else {
+            panic!("a new approval is asked");
+        };
+        let show = |number, nonce: &[u8; 32]| ShowApprovalRequest {
+            request_id: request(number),
+            revision: 2,
+            shown: ApprovalShown {
+                sealing: to_text(&sealing),
+                nonce: to_text(nonce),
+            },
+        };
+        assert_eq!(
+            to.show_approval(approval, &show(2, nonce.expose())).await,
+            Err(KeyServiceProblem::Changed { current: 1 })
+        );
+        let answer = |by, number| AnswerApprovalRequest {
+            request_id: request(number),
+            revision: 1,
+            answer: ApprovalAnswer {
+                by,
+                nonce: to_text(&[5; 32]),
+                account_key: AccountKeyHalves {
+                    version: 1,
+                    sealing: to_text(&support::half(4)),
+                    signing: to_text(&support::half(5)),
+                },
+            },
+        };
+        assert_eq!(
+            to.answer_approval(approval, &answer(device(2), 3)).await,
+            Err(KeyServiceProblem::Forbidden)
+        );
+        to.answer_approval(approval, &answer(device(1), 4))
+            .await
+            .unwrap();
+        assert_eq!(
+            to.show_approval(approval, &show(5, &[1; 32])).await,
+            Err(KeyServiceProblem::ProofRefused)
+        );
+        let shown = to
+            .show_approval(approval, &show(6, nonce.expose()))
+            .await
+            .unwrap();
+        assert!(matches!(shown, Approval::Shown { .. }));
+        assert_eq!(to.approval(approval).await, Ok(Some(shown.clone())));
+        assert_eq!(to.approvals().await, Ok(vec![shown]));
+        let close = CloseApprovalRequest {
+            request_id: request(7),
+            revision: 3,
+        };
+        to.close_approval(approval, &close).await.unwrap();
+        assert!(matches!(
+            to.approval(approval).await,
+            Ok(Some(Approval::Closed { .. }))
+        ));
+        cloud.clock.pass_ms(10 * 60 * 1000);
+        assert_eq!(to.approval(approval).await, Ok(None));
+        assert_eq!(to.approvals().await, Ok(Vec::new()));
+    }
+}
+
+#[tokio::test]
+async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
+    for at in 0..2 {
+        let cloud = Cloud::new();
+        let laptop = cloud.first_device(1, 1, 1).await;
+        let to = &both(laptop.directory.clone()).await[at];
+        let mut made = Vec::new();
+        for _ in 0..5 {
+            made.push(
+                laptop
+                    .keys()
+                    .artifact_key_for(Initiator::Upkeep, &support::key_id(), KeyUse::Copy)
+                    .await
+                    .unwrap()
+                    .key,
+            );
+        }
+        let mut listed = Vec::new();
+        let mut after = None;
+        loop {
+            let page = to.artifact_keys(after.as_deref()).await.unwrap();
+            listed.extend(page.items.into_iter().map(|one| one.key));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        made.sort_by(|one, other| one.key.cmp(&other.key));
+        assert_eq!(listed, made);
+        let key = made[0].clone();
+        let record = to.artifact_key(&key.key, None).await.unwrap().unwrap();
+        assert_eq!(
+            to.artifact_key(&key.key, Some(1)).await,
+            Ok(Some(record.clone()))
+        );
+        assert_eq!(to.artifact_key(&key.key, Some(2)).await, Ok(None));
+        let change = ChangeArtifactKeyRequest {
+            request_id: request(1),
+            revision: 9,
+            holders: record.holders.clone(),
+            signature: record.signature.clone(),
+        };
+        assert_eq!(
+            to.change_artifact_key(&key, &change).await,
+            Err(KeyServiceProblem::Changed { current: 1 })
+        );
+        let make = MakeArtifactKeyRequest {
+            request_id: request(2),
+            key: KeyRef {
+                key: format!("key_{:032x}", 1),
+                version: 1,
+            },
+            r#use: KeyUse::Copy,
+            previous_revision: None,
+            holders: record.holders,
+            signature: record.signature,
+        };
+        assert_eq!(
+            to.make_artifact_key(&make).await,
+            Err(KeyServiceProblem::ProofRefused)
+        );
+        let remove = RemoveArtifactKeyRequest {
+            request_id: request(3),
+            revision: 1,
+        };
+        to.remove_artifact_key(&key, &remove).await.unwrap();
+        assert_eq!(to.artifact_key(&key.key, None).await, Ok(None));
+        let to_account = to.account_key().await.unwrap().unwrap();
+        let lock = LockForServersRequest {
+            key: made[1].clone(),
+            secret: to_text(&[1; 32]),
+            signing: to_account.public_key.signing,
+        };
+        assert!(to.lock_for_servers(&lock).await.is_ok());
+    }
+}
+
+#[tokio::test]
+async fn every_failure_reads_the_same_over_the_network() {
+    let cloud = Cloud::new();
+    let stand_in = cloud.service.directory(&account(1));
+    for to in both(stand_in.clone()).await {
+        for (fault, problem) in [
+            (Fault::Offline, KeyServiceProblem::Unavailable),
+            (Fault::AnswerLost, KeyServiceProblem::Unavailable),
+            (Fault::Malformed, KeyServiceProblem::Malformed),
+            (Fault::SlowDown, KeyServiceProblem::SlowDown { seconds: 1 }),
+            (Fault::SignedOut, KeyServiceProblem::SignInRequired),
+        ] {
+            stand_in.fail_next([fault]);
+            assert_eq!(to.account_key().await, Err(problem));
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_answer_that_is_not_the_services_is_refused_and_bounded() {
+    let huge = serve(Router::new().fallback(any(|| async { vec![b' '; 3 * 1024 * 1024] }))).await;
+    let page = serve(Router::new().fallback(any(|| async { "<html></html>" }))).await;
+    let broken = serve(Router::new().fallback(any(|| async {
+        (axum::http::StatusCode::BAD_GATEWAY, "<html></html>")
+    })))
+    .await;
+    let moved = serve(Router::new().fallback(any(|| async {
+        axum::response::Redirect::temporary("http://127.0.0.1:1/")
+    })))
+    .await;
+    for (base, problem) in [
+        (huge, KeyServiceProblem::Malformed),
+        (page, KeyServiceProblem::Malformed),
+        (broken, KeyServiceProblem::Unavailable),
+        (moved, KeyServiceProblem::Malformed),
+        (
+            "http://127.0.0.1:1".to_owned(),
+            KeyServiceProblem::Unavailable,
+        ),
+    ] {
+        let to = over_http(Some((base, TOKEN)));
+        assert_eq!(to.account_key().await, Err(problem));
+    }
+    assert_eq!(
+        over_http(None).account_key().await,
+        Err(KeyServiceProblem::SignInRequired)
+    );
+}
+
+#[tokio::test]
+async fn a_wrong_token_or_a_path_in_an_id_goes_nowhere() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let base = serve(support::served::router(laptop.directory.clone())).await;
+    assert_eq!(
+        over_http(Some((base.clone(), "another")))
+            .account_key()
+            .await,
+        Err(KeyServiceProblem::SignInRequired)
+    );
+    let to = over_http(Some((base, TOKEN)));
+    assert_eq!(
+        to.account_public_key("..", None).await,
+        Err(KeyServiceProblem::Refused)
+    );
+    assert_eq!(to.account_public_key("../account", None).await, Ok(None));
+}
+
+#[tokio::test]
+async fn a_whole_life_runs_over_the_network() {
+    let cloud = Cloud::new();
+    let laptop = cloud.device(1, 1, Some(1));
+    let desktop = cloud.device(1, 2, None);
+    let here = laptop.keys_over(served(laptop.directory.clone()).await);
+    let there = desktop.keys_over(served(desktop.directory.clone()).await);
+    here.create(caller()).await.unwrap();
+    let key = here
+        .artifact_key_for(Initiator::Upkeep, &support::key_id(), KeyUse::Copy)
+        .await
+        .unwrap();
+    let asked = there.ask_to_be_let_in(caller()).await.unwrap();
+    here.approvals().await.unwrap();
+    let number = there
+        .status()
+        .await
+        .unwrap()
+        .joining
+        .unwrap()
+        .number
+        .unwrap();
+    here.approvals().await.unwrap();
+    here.let_in(caller(), &asked.approval, &number)
+        .await
+        .unwrap();
+    there
+        .confirm_number(caller(), &asked.approval, &number)
+        .await
+        .unwrap();
+    assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
+    assert_eq!(there.status().await.unwrap().status, Status::Ready);
+    there.remove_device(caller(), &laptop.name).await.unwrap();
+    assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
+    assert_eq!(here.status().await.unwrap().status, Status::Missing);
+    let opened = there
+        .open_artifact_key(&account(1), &key.key.key, KeyUse::Copy, None)
+        .await
+        .unwrap();
+    assert_eq!(opened.key.version, 2);
+}
+
+#[test]
+fn no_secret_is_printed() {
+    let mut next = Kept::new(&OsEntropy).unwrap();
+    next.first = Some(nessa_cloud_sealing::AccountSecret::from_bytes(
+        zeroize::Zeroizing::new([171; 32]),
+    ));
+    assert!(!format!("{next:?}").contains("171"));
+}
+
+#[tokio::test]
+async fn a_connection_never_speaks_for_another_person() {
+    let services = support::served::services(Some(("http://127.0.0.1:1".to_owned(), TOKEN)));
+    let mine = services.of(&signed_in_as());
+    let theirs = services.of(&Session {
+        account: account(2),
+        ..signed_in_as()
+    });
+    assert_eq!(
+        mine.account_key().await,
+        Err(KeyServiceProblem::Unavailable)
+    );
+    assert_eq!(
+        theirs.account_key().await,
+        Err(KeyServiceProblem::SignInRequired)
+    );
+}

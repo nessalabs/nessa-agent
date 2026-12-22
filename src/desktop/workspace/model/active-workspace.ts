@@ -1,5 +1,6 @@
 import {
   LOCAL_GATEWAY_ID,
+  readsFrom,
   type GatewayConnectionState,
   type GatewaySnapshot,
 } from "./gateway-id"
@@ -111,6 +112,22 @@ export function stepActiveWorkspace(
       }
       return state
   }
+}
+
+export function gatewaysReadIn(
+  activeGatewayId: string,
+  gateways: readonly GatewaySnapshot[],
+  organizationIds: ReadonlySet<string>,
+): readonly string[] {
+  const readable = gateways
+    .filter(
+      (gateway) =>
+        gateway.gatewayId !== activeGatewayId &&
+        readsFrom(gateway) &&
+        belongsToActiveWorkspace(gateway.gatewayId, activeGatewayId, organizationIds),
+    )
+    .map((gateway) => gateway.gatewayId)
+  return [activeGatewayId, ...readable]
 }
 
 export function belongsToActiveWorkspace(

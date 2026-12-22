@@ -158,6 +158,25 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
         AppsEvent::SetupFailed { reason } => {
             ("setup_failed", "app_setup", json!({ "reason": reason }))
         }
+        AppsEvent::RecordDeleteRequested { key, revision } => (
+            "requested",
+            "app_record_delete",
+            json!({ "key": key, "before": revision, "after": "absent" }),
+        ),
+        AppsEvent::RecordDeleted { key, revision } => (
+            "deleted",
+            "app_record_delete",
+            json!({ "key": key, "before": revision, "after": "absent" }),
+        ),
+        AppsEvent::RecordDeleteFailed {
+            key,
+            revision,
+            reason,
+        } => (
+            "failed",
+            "app_record_delete",
+            json!({ "key": key, "before": revision, "reason": reason }),
+        ),
         AppsEvent::UninstallFailed { reason } => (
             "failed",
             "app_uninstall",

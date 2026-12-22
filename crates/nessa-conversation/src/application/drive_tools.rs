@@ -247,6 +247,40 @@ pub fn refusal(
     decision(drive, admitted, initiation, call).and_then(|decided| decided.refusal)
 }
 
+pub fn helper_tool_call<'a>(source: ToolSource, raw_name: &'a str) -> ToolCall<'a> {
+    let (server, tool) = mcp_tool(raw_name);
+    if server == Some(DIRECTORY_TOOL_SERVER) {
+        ToolCall::new(ToolSource::Gateway, tool)
+    } else {
+        ToolCall::new(source, raw_name)
+    }
+}
+
+pub fn helper_refusal(drive: &OnceLock<DriveTools>, call: ToolCall<'_>) -> Option<String> {
+    let Some(drive) = drive.get() else {
+        return Some(format!(
+            "the decision helper tool policy is unavailable, so {:?} is refused",
+            call.name()
+        ));
+    };
+    match drive.evaluator.evaluate(ToolInitiator::Helper, call) {
+        Ok(ToolDecision::Allow { .. }) => None,
+        Ok(ToolDecision::Refuse { rules }) => Some(format!(
+            "the decision helper does not allow {:?} (rules: {})",
+            call.name(),
+            if rules.is_empty() {
+                "none allows it".to_owned()
+            } else {
+                rules.join(", ")
+            }
+        )),
+        Err(_) => Some(format!(
+            "the decision helper tool policy could not be evaluated, so {:?} is refused",
+            call.name()
+        )),
+    }
+}
+
 /// Checks every call a conversation's agent asks permission for against the
 /// tool policy of the Drive grant that started its turn, before a person is
 /// asked. A refused call is answered as the hook and the turn goes on; the
@@ -264,6 +298,7 @@ pub struct DriveToolHook {
     pub admitted: Arc<AdmittedPolicies>,
     pub source: ToolSource,
     pub shared: Arc<dyn SharedCalls>,
+    pub is_helper: bool,
 }
 
 /// Whether a share still lets `person` use `conversation` for the tool call
@@ -307,6 +342,13 @@ impl InvocationHook for DriveToolHook {
         call: &ProposedToolCall<'_>,
         _: &InvocationObservationWindow<'_>,
     ) -> Result<ToolVerdict, HookError> {
+        if self.is_helper {
+            let normalized = helper_tool_call(self.source, call.name());
+            return Ok(match helper_refusal(&self.drive, normalized) {
+                None => ToolVerdict::Allow,
+                Some(reason) => ToolVerdict::refuse(reason, RefusalOutcome::Continue),
+            });
+        }
         if let Initiator::Shared(person) = call.initiation().initiator() {
             let verdict = shared_verdict(
                 self.shared.as_ref(),

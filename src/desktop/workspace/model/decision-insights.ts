@@ -6,6 +6,8 @@ export interface HelperSettings {
   readonly answer: boolean
   readonly askWhy: boolean
   readonly ruleQuestions: boolean
+  readonly agent?: string
+  readonly model?: string
 }
 
 export const helperSettingKeys = [
@@ -18,12 +20,34 @@ export const helperSettingKeys = [
 
 export type HelperSettingKey = (typeof helperSettingKeys)[number]
 
+export function isHelperSettingEnabled(key: HelperSettingKey): boolean {
+  return key !== "answer"
+}
+
+export function agreementCopy(guessed: number, predicted: number): string {
+  const count = agreementCount(guessed, predicted)
+  return predicted <= 0 ? count : `Guessed your choice in ${count}`
+}
+
+export function agreementCount(guessed: number, predicted: number): string {
+  if (predicted <= 0) return "No predictions yet"
+  return `${guessed} of ${predicted} decision${predicted === 1 ? "" : "s"}`
+}
+
 export const helperOff: HelperSettings = {
   screen: false,
   sendBack: false,
   answer: false,
   askWhy: false,
   ruleQuestions: false,
+}
+
+export const helperDefault: HelperSettings = {
+  screen: true,
+  sendBack: false,
+  answer: false,
+  askWhy: true,
+  ruleQuestions: true,
 }
 
 export interface DecisionTotals {
@@ -81,16 +105,21 @@ export interface HelperNote {
   readonly id: string
   readonly text: string
   readonly source: string
+  readonly projectId?: string
+  readonly ruleId?: string
+  readonly ruleRev?: number
 }
 
 export type DecidedBy = "you" | "helper" | "sent-back"
 
 export interface RecentDecision {
   readonly askId: string
+  readonly sessionId?: string
   readonly question: string
   readonly answer: string
   readonly by: DecidedBy
   readonly against: boolean
+  readonly canShowAnyway?: true
   readonly taught?: string
 }
 
@@ -110,12 +139,9 @@ export interface DecisionInsights {
   readonly days: readonly DecisionDay[]
   readonly totals: DecisionTotals
   readonly projects: readonly ProjectRow[]
-  readonly helper: {
-    readonly defaults: HelperSettings
-    readonly own?: HelperSettings
-    readonly rev: number
-  }
+  readonly helper: HelperScopeState
   readonly notes: readonly HelperNote[]
+  readonly notesTruncated?: boolean
   readonly proposals: readonly RuleProposal[]
   readonly guesses: readonly AgentGuess[]
   readonly nextQuestion?: RuleQuestion
@@ -143,9 +169,27 @@ export interface HelperQueue {
   readonly screening: number
   readonly answered: readonly HelperAnswer[]
   readonly returned: readonly HelperReturn[]
+  readonly truncated: boolean
+  readonly failed: boolean
 }
 
-export const emptyHelperQueue: HelperQueue = { screening: 0, answered: [], returned: [] }
+export const emptyHelperQueue: HelperQueue = {
+  screening: 0,
+  answered: [],
+  returned: [],
+  truncated: false,
+  failed: false,
+}
+
+export function joinHelperQueues(queues: readonly HelperQueue[]): HelperQueue {
+  return {
+    screening: queues.reduce((all, each) => all + each.screening, 0),
+    answered: queues.flatMap((each) => each.answered),
+    returned: queues.flatMap((each) => each.returned),
+    truncated: queues.some((each) => each.truncated),
+    failed: queues.some((each) => each.failed),
+  }
+}
 
 export type RuleChange =
   | { readonly kind: "confirm"; readonly text: string; readonly from?: RuleOrigin }
@@ -176,6 +220,8 @@ export type HelperChange =
   | { readonly kind: "set"; readonly key: HelperSettingKey; readonly on: boolean }
   | { readonly kind: "inherit" }
   | { readonly kind: "own" }
+  | { readonly kind: "setModel"; readonly agent: string; readonly model: string }
+  | { readonly kind: "clearModel" }
 
 export type RuleAnswer = "done" | "stale" | "refused" | "unavailable"
 
@@ -183,12 +229,167 @@ export type ReasonAnswer = "saved" | "late" | "refused" | "unavailable"
 
 export type ChangeAnswer = "sent" | "gone" | "refused" | "unavailable"
 
+export type ForgetAnswer = "done" | "gone" | "refused" | "unavailable"
+
+export type HelperSaved =
+  | { readonly status: "done"; readonly helper: HelperScopeState }
+  | { readonly status: "stale" | "refused" | "unavailable" }
+
+export type ShowAnywayAnswer =
+  "shown" | "not-returned" | "another-open" | "deleted" | "refused" | "unavailable"
+
+export type ShownAnyway =
+  | { readonly answer: "shown"; readonly askId: string }
+  | { readonly answer: Exclude<ShowAnywayAnswer, "shown"> }
+
+export const showAnywayWords: Readonly<Record<ShowAnywayAnswer, string>> = {
+  shown: "It is back in Decisions.",
+  "not-returned": "This was already shown again.",
+  "another-open": "Another question is open in that chat. Answer it, then try again.",
+  deleted: "That chat is no longer there.",
+  refused: "That is not yours to change.",
+  unavailable: "Could not reach the gateway. Try again.",
+}
+
+export function canRetryShowAnyway(answer: ShowAnywayAnswer | undefined): boolean {
+  return answer === undefined || answer === "another-open" || answer === "unavailable"
+}
+
+export const helperSaveWords: Readonly<
+  Record<Exclude<HelperSaved["status"], "done">, string>
+> = {
+  stale: "Not saved: these settings changed elsewhere. Check them, then try again.",
+  refused: "Not saved: that change is not allowed here.",
+  unavailable: "Could not reach the gateway to save that. Try again.",
+}
+
+export const noteWords: Readonly<Record<Exclude<ForgetAnswer, "done">, string>> = {
+  gone: "That note was already gone.",
+  refused: "Not deleted: that note is not yours to change.",
+  unavailable: "Could not reach the gateway to delete that. Try again.",
+}
+
+export function latestHelper(
+  read: HelperScopeState,
+  saved: HelperScopeState | undefined,
+): HelperScopeState {
+  return saved !== undefined && saved.rev > read.rev ? saved : read
+}
+
 export function helperFor(insights: Pick<DecisionInsights, "helper">): HelperSettings {
   return insights.helper.own ?? insights.helper.defaults
 }
 
 export function inherits(insights: Pick<DecisionInsights, "helper">): boolean {
   return insights.helper.own === undefined
+}
+
+export interface HelperScopeState {
+  readonly defaults: HelperSettings
+  readonly own?: HelperSettings
+  readonly rev: number
+}
+
+export type HelperTransitionResult =
+  | { readonly status: "done"; readonly next: HelperScopeState }
+  | { readonly status: "stale" | "refused"; readonly next: HelperScopeState }
+
+function applyFlagToSettings(
+  settings: HelperSettings,
+  key: HelperSettingKey,
+  on: boolean,
+): HelperSettings | undefined {
+  if (key === "answer" && on) return undefined
+  return { ...settings, [key]: on }
+}
+
+function dropModel(settings: HelperSettings): HelperSettings {
+  const { agent: _agent, model: _model, ...rest } = settings
+  return rest
+}
+
+export function applyHelperSettingsChange(
+  state: HelperScopeState,
+  scopedProject: boolean,
+  change: HelperChange,
+  baseRev: number,
+): HelperTransitionResult {
+  if (baseRev !== state.rev) {
+    return { status: "stale", next: state }
+  }
+  const nextRev = state.rev + 1
+  if (!scopedProject) {
+    if (change.kind === "inherit" || change.kind === "own") {
+      return { status: "refused", next: state }
+    }
+    if (change.kind === "set") {
+      const updated = applyFlagToSettings(state.defaults, change.key, change.on)
+      if (!updated) return { status: "refused", next: state }
+      return {
+        status: "done",
+        next: { ...state, defaults: updated, rev: nextRev },
+      }
+    }
+    if (change.kind === "setModel") {
+      if (!change.agent.trim() || !change.model.trim()) {
+        return { status: "refused", next: state }
+      }
+      return {
+        status: "done",
+        next: {
+          ...state,
+          defaults: { ...state.defaults, agent: change.agent, model: change.model },
+          rev: nextRev,
+        },
+      }
+    }
+    return {
+      status: "done",
+      next: { ...state, defaults: dropModel(state.defaults), rev: nextRev },
+    }
+  }
+  if (change.kind === "inherit") {
+    return {
+      status: "done",
+      next: { defaults: state.defaults, rev: nextRev },
+    }
+  }
+  if (change.kind === "own") {
+    return {
+      status: "done",
+      next: {
+        defaults: state.defaults,
+        own: state.own ?? state.defaults,
+        rev: nextRev,
+      },
+    }
+  }
+  const base = state.own ?? state.defaults
+  if (change.kind === "set") {
+    const updated = applyFlagToSettings(base, change.key, change.on)
+    if (!updated) return { status: "refused", next: state }
+    return {
+      status: "done",
+      next: { defaults: state.defaults, own: updated, rev: nextRev },
+    }
+  }
+  if (change.kind === "setModel") {
+    if (!change.agent.trim() || !change.model.trim()) {
+      return { status: "refused", next: state }
+    }
+    return {
+      status: "done",
+      next: {
+        defaults: state.defaults,
+        own: { ...base, agent: change.agent, model: change.model },
+        rev: nextRev,
+      },
+    }
+  }
+  return {
+    status: "done",
+    next: { defaults: state.defaults, own: dropModel(base), rev: nextRev },
+  }
 }
 
 export function percent(part: number, whole: number): number | undefined {

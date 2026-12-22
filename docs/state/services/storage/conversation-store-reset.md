@@ -17,7 +17,7 @@ model:
   config: tla/services/storage/ConversationStoreReset.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T23:13:37.461Z
+  date: 2026-12-22T07:24:35.231Z
   config: tla/services/storage/ConversationStoreReset.cfg
   modelDigest: 2af1e8d488f58946de3cbc592f5edeea27f5aed0d76468da4d3ef3ca86bfb036
   states: 106
@@ -48,10 +48,13 @@ and a newer build can still read it. A crash at any point leaves either the old
 folder in place (the next start resets again) or a moved-aside folder (the next
 start removes it).
 
-Metadata version 19 adds the selection journal fields for model handoffs.
-Starting this build with version 18 and no newer channels file removes the
-conversations folder, including channels and session history. The regression
-`version_23_resets_to_version_24` exercises the reset and reopens an empty store.
+Metadata version 25 adds the decision helper's tables and columns: the hidden
+helper conversation's role, the helper bound to each project and person, the
+helper's notes, each ask's screening deadline, verdict and learn markers, and
+the helper's screen, send-back, answer, agent and model settings. Starting this
+build with version 24 and no newer channels file removes the conversations
+folder, including channels and session history. The regression
+`version_24_resets_to_version_25` exercises the reset and reopens an empty store.
 
 The reset is the first thing gateway start does with the folder, before any
 service opens a file in it (installed apps, issues, grants, channels,

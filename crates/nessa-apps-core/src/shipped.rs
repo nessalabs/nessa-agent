@@ -6,13 +6,22 @@ pub struct ShippedVersion<Id> {
     pub description: &'static str,
 }
 
-pub const SHIPPED: &[ShippedVersion<&str>] = &[ShippedVersion {
+pub const SHIPPED: &[ShippedVersion<&str>] = &[
+    ShippedVersion {
     app: "student-workspace",
     digest: "a65e7ce281728b2da4d31e09996c3f63371c9b981aa957191c9d73672d7e3ed5",
     name: "Student workspace",
     description:
         "Courses, deadlines and study cards in one place, with an agent to help on any course.",
-}];
+},
+    ShippedVersion {
+        app: "experiments",
+        digest: "f15025c5542cda4a41bd3748857d2c40a77df2f790dc0eb1415cd7bbf384f535",
+        name: "Experiments",
+        description:
+            "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
+    },
+];
 
 pub const MAX_SHIPPED_VERSIONS: usize = 8;
 pub const MAX_SHIPPED_NAME_BYTES: usize = 64;
