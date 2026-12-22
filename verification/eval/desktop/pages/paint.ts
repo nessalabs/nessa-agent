@@ -71,8 +71,3 @@ export async function clickAt(
   if (typeof at !== "number") throw new Error("the click was not seen by the page")
   return at
 }
-
-export function percentile(values: readonly number[], share: number): number {
-  const sorted = [...values].sort((left, right) => left - right)
-  return sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)] ?? Number.NaN
-}

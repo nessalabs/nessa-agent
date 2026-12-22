@@ -5,9 +5,10 @@ import type { Window } from "../../src/api.ts"
 import { openHostPage } from "../../src/host-window.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { realTimer } from "../../src/time.ts"
-import { clickAt, pageClock, paintedAt, percentile, watchPaint } from "../pages/paint.ts"
+import { clickAt, pageClock, paintedAt, watchPaint } from "../pages/paint.ts"
+import { percentile } from "../pages/frame-budget.ts"
 import { chatRow } from "../pages/rows.ts"
-import { shapedLink } from "../shaped-link.ts"
+import { shapedLink } from "../../src/shaped-link.ts"
 
 const SAMPLES = 40
 const LIMIT_MS = 350
@@ -122,8 +123,12 @@ export default story(
         behind.push(shown - (first + here.offsetMs))
         await nextAnswer()
       }
+      const inOrder = (taken: readonly number[]) =>
+        [...taken].sort((left, right) => left - right)
       const said = (taken: readonly number[]) =>
-        [0.5, 0.95, 1].map((share) => percentile(taken, share).toFixed(0)).join("/")
+        [0.5, 0.95, 1]
+          .map((share) => percentile(inOrder(taken), share).toFixed(0))
+          .join("/")
       const report = `second window behind the first ${said(behind)} ms, behind the click ${said(sent)} ms (p50/p95/worst of ${sent.length}), clocks within ${uncertainty.toFixed(1)} ms`
       console.info(`[CHATSPEED-001] ${report}`)
       assert.ok(
@@ -132,7 +137,7 @@ export default story(
       )
       assert.ok(Number.isFinite(Math.max(...sent)), `a message never arrived: ${report}`)
       assert.ok(
-        percentile(behind, 0.5) <= LIMIT_MS,
+        percentile(inOrder(behind), 0.5) <= LIMIT_MS,
         `over ${LIMIT_MS} ms behind: ${report}`,
       )
       for (const window of opened) assert.deepEqual(window.errors(), [])

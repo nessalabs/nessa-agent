@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readlinkSync } from "node:fs"
 import { join } from "node:path"
-import { updaterTarget } from "../../../../scripts/desktop/updater-manifest.mjs"
+import { updaterArtifacts } from "../../../../scripts/desktop/release-assets.mjs"
 import type { World } from "../../src/api.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { waitFor } from "../../src/index.ts"
@@ -14,6 +14,11 @@ import { type BuiltApp, builtApp, NESSA, PANEL } from "./built-app.ts"
 import { type ReleaseServer, serveRelease } from "./release-server.ts"
 import { ENTER, type NativePage } from "./webdriver.ts"
 
+const [{ key: RELEASE_KEY }] = updaterArtifacts(
+  "Nessa",
+  NATIVE_VERSIONS.newer,
+  "x86_64-unknown-linux-gnu",
+)
 const INSTALL = `button[aria-label="Install update ${NATIVE_VERSIONS.newer}"]`
 
 export type OfferedUpdate = {
@@ -32,7 +37,7 @@ export async function withOfferedUpdate(
   const packages = nativePackages(nativeAppDirectory(process.env, repoRoot))
   const releases = await serveRelease({
     version: NATIVE_VERSIONS.newer,
-    target: `${updaterTarget("linux", "x64")}-deb`,
+    target: RELEASE_KEY,
     package: packages.newer,
     signature: readFileSync(packages[signedBy], "utf8").trim(),
     publishedAt: world.clock.wallNow(),

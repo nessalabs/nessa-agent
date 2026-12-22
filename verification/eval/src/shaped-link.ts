@@ -1,5 +1,5 @@
 import { connect, createServer, type AddressInfo, type Socket } from "node:net"
-import { realTimer } from "../src/time.ts"
+import { realTimer } from "./time.ts"
 
 const WINDOW_BYTES = 256 * 1024
 

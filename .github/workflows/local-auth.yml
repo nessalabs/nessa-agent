@@ -753,7 +753,7 @@ jobs:
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
         run: >-
-          xvfb-run --auto-servernum pnpm eval --require world.window.native
+          xvfb-run --auto-servernum pnpm eval --tier pr --require world.window.native
           --only APPUPDATE-001 --only BUILTAPP-001 --only BUILTAPP-002 --only BUILTAPP-003
           --out ${{ runner.temp }}/nessa-native-smoke-artifacts
       - name: Exercise the desktop window in Chromium

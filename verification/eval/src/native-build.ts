@@ -10,21 +10,26 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { cargoTargetDirectory } from "../../../scripts/cargo-target.mjs"
+import { bundleResources } from "../../../scripts/desktop/build-command.mjs"
+import { verifyDeb } from "../../../scripts/desktop/verify-linux-bundle.mjs"
 import { linuxBundles } from "../../../scripts/desktop/bundle-architecture.mjs"
 import { repoRoot, webWindowDirectory } from "./capabilities.ts"
 import {
-  NATIVE_UPDATE_PORT,
+  localUpdater,
   NATIVE_VERSIONS,
   nativeAppDirectory,
   nativePackages,
-  VERSION_QUESTION,
 } from "./native-app.ts"
 import { systemProcesses } from "./process.ts"
 
 const processes = systemProcesses()
 const host: Record<string, string> = {}
 for (const [name, value] of Object.entries(process.env))
-  if (value !== undefined) host[name] = value
+  if (value !== undefined && !name.startsWith("TAURI_SIGNING_")) host[name] = value
+
+const inRepo = (path: string) => existsSync(join(repoRoot, path))
+const assembled = inRepo("src-tauri/runtime/nessa")
+let building: number | undefined
 
 async function run(
   command: string,
@@ -40,7 +45,9 @@ async function run(
     onStdout: (chunk) => process.stdout.write(chunk),
     onStderr: (chunk) => process.stderr.write(chunk),
   })
+  building = child.pid
   const { code, signal } = await child.exited
+  building = undefined
   if (code !== 0) throw new Error(`${command} ${args[0]} ended with ${code ?? signal}`)
 }
 
@@ -48,13 +55,13 @@ function updateConfig(version: string, web: string, publicKey: string): string {
   return JSON.stringify({
     version,
     build: { beforeBuildCommand: null, frontendDist: web },
+    ...(assembled
+      ? { bundle: { resources: bundleResources({ environment: {}, present: inRepo }) } }
+      : {}),
     plugins: {
       updater: {
         pubkey: publicKey,
-        endpoints: [
-          `http://127.0.0.1:${NATIVE_UPDATE_PORT}/latest.json?${VERSION_QUESTION}={{current_version}}`,
-        ],
-        dangerousInsecureTransportProtocol: true,
+        ...localUpdater(),
       },
     },
   })
@@ -70,6 +77,13 @@ const target = cargoTargetDirectory(repoRoot)
 const out = nativeAppDirectory(process.env, repoRoot)
 const packages = nativePackages(out)
 const keys = mkdtempSync(join(tmpdir(), "nessa-eval-native-keys-"))
+const forgetKeys = () => rmSync(keys, { recursive: true, force: true })
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.once(signal, () => {
+    if (building !== undefined) processes.signalGroup(building, "SIGTERM")
+    forgetKeys()
+    process.exit(1)
+  })
 const stage = { NESSA_STAGE: "ci", VITE_NESSA_STAGE: "ci" }
 
 async function signingKey(name: string) {
@@ -155,6 +169,7 @@ try {
   )
   for (const path of Object.values(packages))
     process.stdout.write(`${path} ${statSync(path).size} bytes\n`)
+  if (assembled) verifyDeb(packages.older, { productName: "Nessa" })
 } finally {
-  rmSync(keys, { recursive: true, force: true })
+  forgetKeys()
 }

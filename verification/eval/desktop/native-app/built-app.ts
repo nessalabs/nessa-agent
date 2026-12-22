@@ -38,6 +38,11 @@ export async function builtApp(world: World, abort: AbortSignal): Promise<BuiltA
   for (const directory of [installed, tools, config])
     mkdirSync(directory, { recursive: true, mode: 0o700 })
   const bus = join(root, "bus")
+  const busConfig = join(root, "bus.conf")
+  writeFileSync(
+    busConfig,
+    `<busconfig><type>session</type><listen>unix:path=${bus}</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`,
+  )
   const port = Number(new URL(gateway.url).port)
   const env: Record<string, string> = {
     PATH: [tools, process.env.PATH].filter(Boolean).join(delimiter),
@@ -121,12 +126,7 @@ export async function builtApp(world: World, abort: AbortSignal): Promise<BuiltA
   )
   if (unpacked.status !== 0)
     throw new Error(`could not unpack the built app: ${unpacked.stderr}`)
-  spawn("dbus-daemon", [
-    "--session",
-    "--nofork",
-    "--nopidfile",
-    `--address=unix:path=${bus}`,
-  ])
+  spawn("dbus-daemon", [`--config-file=${busConfig}`, "--nofork", "--nopidfile"])
   try {
     await waitFor(
       () => existsSync(bus),

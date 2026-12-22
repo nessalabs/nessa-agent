@@ -1,4 +1,11 @@
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, statSync } from "node:fs"
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { parseArgs } from "node:util"
@@ -9,10 +16,10 @@ import {
   updaterTarget,
 } from "../../../../scripts/desktop/updater-manifest.mjs"
 import { repoRoot } from "../../src/capabilities.ts"
-import { NATIVE_VERSIONS } from "../../src/native-app.ts"
+import { localUpdater, NATIVE_VERSIONS } from "../../src/native-app.ts"
 import { systemProcesses } from "../../src/process.ts"
 import { realTimer } from "../../src/time.ts"
-import { RELEASE_ORIGIN, serveRelease } from "./release-server.ts"
+import { serveRelease } from "./release-server.ts"
 
 const { values } = parseArgs({
   options: { artifact: { type: "string" }, "check-only": { type: "boolean" } },
@@ -21,10 +28,7 @@ const { values } = parseArgs({
 const { version } = JSON.parse(
   readFileSync(join(repoRoot, "src-tauri/tauri.conf.json"), "utf8"),
 ) as { version: string }
-const updater = {
-  endpoints: [`${RELEASE_ORIGIN}/latest.json`],
-  dangerousInsecureTransportProtocol: true,
-}
+const updater = localUpdater()
 
 function builtPackage(): string {
   const places = values.artifact
@@ -35,7 +39,11 @@ function builtPackage(): string {
     throw new Error(
       `no release at ${places.join(" or ")} (build it with pnpm app:build, or pass --artifact)`,
     )
-  const kept = join(mkdtempSync(join(tmpdir(), "nessa-update-")), basename(found))
+  const directory = mkdtempSync(join(tmpdir(), "nessa-update-"))
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }))
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.once(signal, () => process.exit(1))
+  const kept = join(directory, basename(found))
   copyFileSync(found, kept)
   return kept
 }

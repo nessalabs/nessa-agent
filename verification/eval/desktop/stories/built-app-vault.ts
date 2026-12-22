@@ -7,11 +7,11 @@ import {
   VAULT_SETUP as SETUP,
   WORK_HERE,
 } from "../native-app/built-app.ts"
+import { UNLOCK_DIALOG as UNLOCK } from "../pages/vault.ts"
 import { CONTROL, type NativePage } from "../native-app/webdriver.ts"
 
 const FIRST = "cobalt orchard lantern for the built app"
 const SECOND = "amber harbour compass for the built app"
-const UNLOCK = '[data-vault-dialog="unlock"]'
 const CHANGE = "[data-vault-change]"
 const shown = `return document.querySelectorAll(arguments[0]).length`
 

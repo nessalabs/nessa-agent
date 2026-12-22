@@ -18,14 +18,6 @@ export function releaseManifest(release: {
   readonly published: string
 }): ReleaseManifest
 
-export function checkOnlyManifest(release: {
-  readonly version: string
-  readonly notes: string
-  readonly target: string
-  readonly origin: string
-  readonly published: string
-}): ReleaseManifest
-
 export function defaultArtifacts(
   platform: string,
   version: string,

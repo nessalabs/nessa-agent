@@ -257,7 +257,7 @@ test("native Linux verification matches the release distribution and retains smo
     assert.match(native, /run: node scripts\/desktop\/prepare\.mjs/)
     assert.match(native, /run: xvfb-run --auto-servernum pnpm desktop:smoke/)
     assert.match(native, /run: pnpm eval:native/)
-    assert.match(native, /pnpm eval --require world\.window\.native/)
+    assert.match(native, /pnpm eval --tier pr --require world\.window\.native/)
     for (const rule of ["APPUPDATE-001", "BUILTAPP-001", "BUILTAPP-002", "BUILTAPP-003"])
       assert.ok(native.includes(`--only ${rule}`), `${rule} runs in linux-desktop`)
   }
