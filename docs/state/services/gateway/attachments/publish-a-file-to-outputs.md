@@ -15,7 +15,7 @@ sources:
   - crates/nessa-artifacts/src/application/store.rs
   - crates/nessa-conversation/src/application/publish_file.rs
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
-sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/attachments/PublishFile.tla

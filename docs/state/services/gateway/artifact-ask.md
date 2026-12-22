@@ -24,7 +24,7 @@ sources:
   - crates/nessa-gateway/src/product/conversation.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactAsk.tla
