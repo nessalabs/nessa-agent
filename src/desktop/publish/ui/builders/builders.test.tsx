@@ -382,7 +382,9 @@ describe("a draft", () => {
     expect(button("Update draft")).toBeUndefined()
     await press("Merge…")
     expect(onMerge).toHaveBeenCalled()
-    await act(async () => source.change("merge", { kind: "merge", pageId, overClash: 1 }))
+    await act(async () =>
+      source.change("merge", { kind: "merge", pageId, overClash: 1, access: "public" }),
+    )
     act(passTime)
     await settle()
     await press("Update draft")
@@ -504,6 +506,39 @@ describe("bringing an app here", () => {
     await press("Get the app")
     const { artifact } = await source.page(pageId)
     expect(onOpenArtifact.mock.calls).toEqual([[{ artifact, version: 1 }]])
+  })
+
+  const shownPrivate = (name: string, sending: Partial<PublishSource>) => {
+    const { publish } = worldOf(name)
+    return worldOf(name, {
+      ...sending,
+      standing: async (artifact) => {
+        const standing = await publish.standing(artifact)
+        return standing.kind === "page"
+          ? { ...standing, page: { ...standing.page, access: "private" } }
+          : standing
+      },
+      page: async (id) => ({ ...(await publish.page(id)), access: "private" }),
+    })
+  }
+
+  it("[BUILDUI-005|test|get-app-access-seen] getting the app says how the page was shown", async () => {
+    const bring = vi.fn<PublishSource["bring"]>(() => new Promise(() => {}))
+    const { source, show } = shownPrivate("build-invited", { bring })
+    await show(tab(await source.page(pageId)))
+    await press("Get the app")
+    expect(bring.mock.calls.map(([, from]) => from)).toEqual([
+      { kind: "live", pageId, access: "private" },
+    ])
+  })
+
+  it("[BUILDUI-001|test|merge-access-seen] asking for a merge says how the page was shown", async () => {
+    const change = vi.fn<PublishSource["change"]>(() => new Promise(() => {}))
+    await shownPrivate("build-merge", { change }).show(clashBox())
+    await press("Merge with agent")
+    expect(change.mock.calls.map(([, sent]) => sent)).toEqual([
+      { kind: "merge", pageId, overClash: 1, access: "private" },
+    ])
   })
 
   it("[BUILDUI-005|test|unpublished-versions] changes that were never published are not replaced", async () => {

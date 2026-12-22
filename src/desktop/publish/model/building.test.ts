@@ -335,7 +335,7 @@ describe("whether the page still waits for a lost press", () => {
     ...settled,
     clash: { ...clashWith(cloud, merge), change },
   })
-  const merge = { kind: "merge", pageId: "page", overClash: 5 } as const
+  const merge = { kind: "merge", pageId: "page", overClash: 5, access: "public" } as const
   const update = { kind: "update", pageId: "page", version: 7, over: 3 } as const
   const live = {
     kind: "make_live",
@@ -358,6 +358,15 @@ describe("whether the page still waits for a lost press", () => {
     ["a merge that ran and failed", merge, clashing({ kind: "failed" }, 7), false],
     ["a merge over an older clash", merge, clashing({ kind: "not_started" }, 9), false],
     ["a merge of nothing", merge, settled, false],
+    [
+      "a merge from before the page went private",
+      merge,
+      {
+        ...clashing({ kind: "not_started" }),
+        page: { ...settled.page, access: "private" },
+      },
+      false,
+    ],
     ["a publish", update, clashing({ kind: "merged", version: 7 }), true],
     [
       "a publish of an older merge",

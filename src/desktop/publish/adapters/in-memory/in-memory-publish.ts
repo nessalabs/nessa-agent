@@ -18,6 +18,7 @@ import type { BringFrom, Brought } from "../../model/bring"
 import type { FirstPublish, PageChange } from "../../model/page-change"
 import {
   changedPage,
+  checkAccessSeen,
   checkMayChange,
   draftOf,
   hasSharedContent,
@@ -176,10 +177,14 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     if (!found.page.options.copies) refuse({ kind: "copies_off" })
     return { artifact: newArtifact(), version: 1 }
   }
-  const liveHere = (pageId: string): Brought => {
+  const liveHere = ({
+    pageId,
+    access,
+  }: Extract<BringFrom, { kind: "live" }>): Brought => {
     const now = held(pageId)
     const { artifact, yourRole } = now.page
     if (yourRole !== "owner" && yourRole !== "build") refuse({ kind: "not_allowed" })
+    checkAccessSeen(now, access)
     if (!artifact) {
       const made = newArtifact()
       const { what, at } = liveRelease(now)
@@ -202,7 +207,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     artifactId: newId("artifact"),
   })
   const brought = (from: BringFrom) =>
-    from.kind === "copy" ? copied(from.url) : liveHere(from.pageId)
+    from.kind === "copy" ? copied(from.url) : liveHere(from)
   return {
     count,
     standing: (artifact) =>

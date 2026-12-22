@@ -1,8 +1,9 @@
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
+import type { PageAccess } from "./page"
 
 export type BringFrom =
   | { readonly kind: "copy"; readonly url: string }
-  | { readonly kind: "live"; readonly pageId: string }
+  | { readonly kind: "live"; readonly pageId: string; readonly access: PageAccess }
 
 export interface Brought {
   readonly artifact: ArtifactRef
