@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_account_key::application::Sessions;
+use nessa_account_key::application::SignedIn;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_cloud_contract::{Mode, PageKind, PageRole};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
@@ -16,7 +16,7 @@ const SURFACE: &str = "nessa-cloud";
 
 #[derive(Clone)]
 pub struct LedgerPages {
-    pub sessions: Arc<dyn Sessions>,
+    pub signed_in: Arc<SignedIn>,
     pub ledger: Arc<dyn Ledger>,
     pub artifacts: ArtifactStore,
 }
@@ -62,8 +62,12 @@ impl LedgerPages {
 #[async_trait]
 impl SharedPages for LedgerPages {
     async fn shared(&self) -> Result<SharedNow, NotKnown> {
-        let account = self.sessions.current().ok_or(NotKnown)?.account;
-        let records = self.ledger.pages(&account).await.map_err(|_| NotKnown)?;
+        let looked = self.signed_in.look().await.map_err(|_| NotKnown)?;
+        let Some(session) = looked else {
+            return Ok(SharedNow::default());
+        };
+        let records = self.ledger.pages(&session.account).await;
+        let records = records.map_err(|_| NotKnown)?;
         let mut now = SharedNow::default();
         for record in records {
             if record.role != PageRole::Owner {

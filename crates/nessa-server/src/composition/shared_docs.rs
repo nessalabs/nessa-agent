@@ -33,7 +33,7 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
         }
     };
     let pages = LedgerPages {
-        sessions: account.signed_in.clone(),
+        signed_in: account.signed_in.clone(),
         ledger,
         artifacts,
     };
