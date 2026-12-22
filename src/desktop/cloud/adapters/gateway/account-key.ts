@@ -19,7 +19,10 @@ import {
 } from "../../model/refusal"
 
 export interface CloudAccountKeyClient {
-  readonly accountKey?: Omit<AccountKeyApi, "devices" | "removeDevice">
+  readonly accountKey?: Omit<
+    AccountKeyApi,
+    "acceptReplaced" | "devices" | "removeDevice" | "replaceCode"
+  >
 }
 
 export const askedPollMs = 3_000
@@ -287,6 +290,8 @@ const refusals: Readonly<
   [AccountKeyErrorCode.ApprovalNumberWrong]: { kind: "wrong_code" },
   [AccountKeyErrorCode.RecoveryCodeMissing]: { kind: "recovery_code_missing" },
   [AccountKeyErrorCode.RecoveryCodeWrong]: { kind: "wrong_code" },
+  [AccountKeyErrorCode.RecoveryCodeNeeded]: { kind: "wrong_code" },
+  [AccountKeyErrorCode.AccountKeyReplaced]: { kind: "changed_since" },
   [AccountKeyErrorCode.DeviceNotFound]: { kind: "gone" },
   [AccountKeyErrorCode.LastDevice]: { kind: "not_allowed" },
   [AccountKeyErrorCode.NotConfirmed]: { kind: "not_allowed" },

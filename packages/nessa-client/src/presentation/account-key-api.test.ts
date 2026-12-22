@@ -3,6 +3,7 @@ import { NessaRpcError } from "../application/rpc-error.js"
 import { createAccountKeyApi, NessaAccountKeyError } from "./account-key-api.js"
 
 const ready = { state: "ready", serverAccess: false }
+const code = "AAAA-BBBB-CCCC-DDDD"
 const device = "device_00000000000000000000000000000001"
 
 describe("account key API", () => {
@@ -24,9 +25,11 @@ describe("account key API", () => {
     await api.approvals()
     await api.approve({ ...approval, number: "123456" })
     await api.deny(approval)
-    await api.recover({ ...asked, recoveryCode: "AAAA-BBBB-CCCC-DDDD" })
+    await api.recover({ ...asked, recoveryCode: code })
     await api.devices("after-this")
-    await api.removeDevice({ ...asked, deviceId: device })
+    await api.removeDevice({ ...asked, deviceId: device, code })
+    await api.replaceCode({ ...asked, code })
+    await api.acceptReplaced({ ...asked, version: 2 })
     await api.setServerAccess({ ...asked, on: true, confirmed: true })
     expect(request.mock.calls).toEqual([
       ["accountKey.status", {}],
@@ -37,9 +40,11 @@ describe("account key API", () => {
       ["accountKey.approvals", {}],
       ["accountKey.approve", { ...approval, number: "123456" }],
       ["accountKey.deny", approval],
-      ["accountKey.recover", { ...asked, recoveryCode: "AAAA-BBBB-CCCC-DDDD" }],
+      ["accountKey.recover", { ...asked, recoveryCode: code }],
       ["accountKey.devices", { cursor: "after-this" }],
-      ["accountKey.removeDevice", { ...asked, deviceId: device }],
+      ["accountKey.removeDevice", { ...asked, deviceId: device, code }],
+      ["accountKey.replaceCode", { ...asked, code }],
+      ["accountKey.acceptReplaced", { ...asked, version: 2 }],
       ["accountKey.setServerAccess", { ...asked, on: true, confirmed: true }],
     ])
   })

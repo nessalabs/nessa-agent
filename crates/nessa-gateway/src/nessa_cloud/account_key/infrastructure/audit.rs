@@ -92,7 +92,16 @@ fn action_json(action: &Action) -> (&'static str, Value) {
         Action::RemoveDevice { device } => ("remove-device", json!({ "device": device })),
         Action::LeaveOutDevices { devices } => ("leave-out-devices", json!({ "devices": devices })),
         Action::SetServerAccess { on } => ("set-server-access", json!({ "on": on })),
-        Action::LockForRecoveryCode => ("lock-for-recovery-code", nothing),
+        Action::ReplaceRecoveryCode { approved } => (
+            "replace-recovery-code",
+            json!({ "withTheOldCode": approved }),
+        ),
+        Action::NoticeReplaced { version } => {
+            ("notice-replaced-key", json!({ "version": version }))
+        }
+        Action::AcceptReplaced { version } => {
+            ("accept-replaced-key", json!({ "version": version }))
+        }
         Action::TakeRecoveryCode => ("take-recovery-code", nothing),
         Action::ClearRecoveryMark => ("clear-recovery-mark", nothing),
         Action::AskForApproval => ("ask-for-approval", nothing),
