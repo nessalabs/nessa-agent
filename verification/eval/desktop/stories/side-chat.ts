@@ -90,6 +90,22 @@ export default story(
       "completed",
       "the side chat answers",
     )
+    const { conversations: listed } = await owner.conversation.list()
+    const titleOf = (id: string) =>
+      listed.find((each) => each.conversationId === id)?.title
+    assert.equal(
+      titleOf(side.conversationId),
+      `Side chat: ${titleOf(chat)}`,
+      "SIDECHAT-001 named-after-its-chat",
+    )
+    const sideView = await owner.conversation.read(side.conversationId)
+    assert.equal(sideView.sideOf, chat, "SIDECHAT-003 names-its-chat")
+    const sidePane = page.locator("[data-pane-focused]")
+    assert.equal(
+      await sidePane.locator('[data-handoff], [data-role="user"]').count(),
+      1,
+      "SIDECHAT-003 only-its-own-messages: just the question",
+    )
     const asked = page.getByText(QUESTION)
     assert.ok(
       (await page.locator("[data-pane-focused]").filter({ has: asked }).count()) > 0,

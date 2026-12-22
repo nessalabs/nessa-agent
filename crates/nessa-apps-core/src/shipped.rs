@@ -23,7 +23,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
     },
     ShippedVersion {
         app: "side-chat",
-        digest: "ec357465c900c67d5cfa4342cf30698d9c893b130c3a81a1f5946c04c931ad80",
+        digest: "cdd26b46a829c6b5be92c1aefc00b0186b52df9e912c9794d355cf6e9d36d9e9",
         name: "Side chat",
         description: "Ask on the side. Opens a copy of a chat beside it and leaves the chat as it was.",
     },

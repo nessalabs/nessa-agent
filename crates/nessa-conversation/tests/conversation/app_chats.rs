@@ -180,6 +180,8 @@ impl Chats {
                 fork.clone(),
                 caller(APP, "fork"),
                 source.clone(),
+                None,
+                false,
             )
             .await
             .ok()

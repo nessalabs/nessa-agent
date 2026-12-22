@@ -617,6 +617,12 @@ async fn answer(
                 {
                     return Ok(failure(&frame.id, code));
                 }
+                let title = params
+                    .title
+                    .as_deref()
+                    .map(ConversationTitle::new)
+                    .transpose()
+                    .map_err(|_| ConversationError::InvalidInput)?;
                 let store = service.commands().ok_or(ConversationError::Unavailable)?;
                 service
                     .fork(
@@ -624,6 +630,8 @@ async fn answer(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
                         source,
+                        title,
+                        params.side.unwrap_or(false),
                     )
                     .await
                     .map_err(creation_failure)?;

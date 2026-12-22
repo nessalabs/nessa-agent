@@ -277,6 +277,7 @@ async fn a_fork_starts_a_conversation_from_the_turns_it_copied() {
     )
     .unwrap();
     let intent = HandoffIntent::Fork {
+        side: false,
         root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: copied.clone(),
@@ -309,6 +310,7 @@ async fn a_fork_starts_a_conversation_from_the_turns_it_copied() {
     // Another fork into it is refused.
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
+        side: false,
         root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: copied,
@@ -334,6 +336,7 @@ async fn a_fork_is_saved_by_a_later_opening_while_nothing_came_before_it() {
     drop(agent);
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
+        side: false,
         root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: CarriedHistory::new(
@@ -402,6 +405,7 @@ async fn agent_origin_survives_provider_switch_and_a_fork_of_that_history() {
     let fork_storage = MemoryStorage::default();
     let mut manager = fork_storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
+        side: false,
         root: SessionId::new("source-chat").unwrap(),
         source: SessionId::new("source-chat").unwrap(),
         history: copied.clone(),

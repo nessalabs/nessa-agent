@@ -16,7 +16,7 @@ use crate::application::{
 use crate::domain::Conversation;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
 };
 use nessa_sdk::application::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
@@ -865,10 +865,12 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         source: ConversationId,
+        title: Option<ConversationTitle>,
+        side: bool,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let asking = caller.clone();
         let created = self
-            .fork_conversation(storage, id.clone(), caller, source.clone())
+            .fork_conversation(storage, id.clone(), caller, source.clone(), title, side)
             .await?;
         self.inherit_profile(&asking, &source, &id)
             .await
@@ -882,6 +884,8 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         source: ConversationId,
+        title: Option<ConversationTitle>,
+        side: bool,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let target = CreationFailure::Target;
         if id == source {
@@ -997,6 +1001,7 @@ impl ConversationService {
                 source: super::conversation_session(&source),
                 root,
                 history,
+                side,
                 actor,
                 at_ms,
             },
@@ -1050,13 +1055,17 @@ impl ConversationService {
         });
         drop(unused);
         let created = created?;
-        self.copy_summary(&source, &id, at_ms).await;
+        self.copy_summary(&source, &id, title, at_ms).await;
         Ok(created)
     }
 
-    /// List a new fork as its source is listed, unless it has a summary of
-    /// its own already: a retry after something was said in it.
-    async fn copy_summary(&self, source: &ConversationId, id: &ConversationId, at_ms: u64) {
+    async fn copy_summary(
+        &self,
+        source: &ConversationId,
+        id: &ConversationId,
+        title: Option<ConversationTitle>,
+        at_ms: u64,
+    ) {
         let copied = match self.inner.summaries.load(source).await {
             Ok(Some(summary)) => summary,
             Ok(None) => return,
@@ -1068,7 +1077,7 @@ impl ConversationService {
         self.change_summary(id, None, |previous| {
             previous
                 .is_none()
-                .then(|| ConversationSummary::after_forking(&copied, at_ms))
+                .then(|| ConversationSummary::after_forking(&copied, title, at_ms))
         })
         .await;
     }

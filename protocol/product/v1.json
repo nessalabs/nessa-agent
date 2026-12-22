@@ -6146,6 +6146,13 @@
           "x-utf8MaxBytes": 256,
           "description": "The conversation's selected catalog model, present whether or not an agent is open."
         },
+        "sideOf": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's turns, and `handoffs` does not list them. Absent for any other conversation."
+        },
         "sandbox": {
           "$ref": "#/$defs/ConversationSandbox",
           "description": "The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox."
@@ -18596,6 +18603,17 @@
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The conversation to copy, which must be the caller's own."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "x-utf8MaxBytes": 192,
+          "description": "What the new conversation is called, as conversation.rename takes a title. Omitted, it has the source's title. A retry of the request does not rename it."
+        },
+        "side": {
+          "type": "boolean",
+          "description": "Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false."
         }
       },
       "required": ["conversationId", "requestId", "sourceConversationId"]

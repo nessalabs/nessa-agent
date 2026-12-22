@@ -311,7 +311,7 @@ fn an_ask_lifts_its_conversation_to_the_top_of_the_list() {
     let replied = ConversationSummary::after_reply(Some(&asking), "Done.", 50).unwrap();
     assert!(replied.ask().is_some());
     assert!(replied.after_archiving(true).ask().is_some());
-    assert!(ConversationSummary::after_forking(&asking, 60)
+    assert!(ConversationSummary::after_forking(&asking, None, 60)
         .ask()
         .is_none());
 }
