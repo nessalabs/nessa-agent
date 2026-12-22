@@ -39,15 +39,18 @@ import {
   type Role,
   type Version,
 } from "./model"
+import { tripArtifactId } from "./sample-ids"
+import { approvalCode } from "./recovery-code"
 import "./publish.css"
 
-const close = () => setMock({ dialog: null, takingDown: false })
+const close = () => setMock({ dialog: null })
 
 export function PublishDialog() {
   const dialog = useMock((state) => state.dialog)
   const browsing = useMock((state) => state.browser !== null)
   if (dialog === null || browsing) return null
-  if (dialog === "password") return <LibraryPassword />
+  if (dialog === "password") return <VaultPassword />
+  if (dialog === "approve") return <ApproveComputer />
   return dialog === "doc" ? <DocShare /> : <AppPublish />
 }
 
@@ -112,6 +115,7 @@ function First() {
         published: [
           {
             id: "trip-planner",
+            artifactId: tripArtifactId,
             name: "Trip planner",
             kind: "app",
             address: addressOf(name),
@@ -162,27 +166,53 @@ function First() {
   )
 }
 
+export interface AccessChoices {
+  readonly reach: Reach
+  readonly together: boolean
+  readonly remix: boolean
+}
+
 function Access({ remix = false }: { remix?: boolean }) {
   const reach = useMock((state) => state.reach)
   const together = useMock((state) => state.together)
   const copies = useMock((state) => state.remix)
   return (
     <div className="pm-rows">
+      <AccessRows
+        choices={{ reach, together, remix: copies }}
+        onChoices={setMock}
+        remix={remix}
+      />
+    </div>
+  )
+}
+
+export function AccessRows({
+  choices,
+  onChoices,
+  remix,
+}: {
+  choices: AccessChoices
+  onChoices: (change: Partial<AccessChoices>) => void
+  remix: boolean
+}) {
+  return (
+    <>
       <div className="pm-row">
         <span className="pm-row-name">Who can open it</span>
         <Pick<Reach>
-          value={reach}
+          value={choices.reach}
           names={reachNames}
           label="Who can open it"
-          onPick={(next) => setMock({ reach: next })}
+          onPick={(reach) => onChoices({ reach })}
         />
       </div>
       <div className="pm-row">
         <span className="pm-row-name">Use it together, live</span>
         <Switch
           aria-label="Use it together, live"
-          checked={together}
-          onCheckedChange={(next) => setMock({ together: next })}
+          checked={choices.together}
+          onCheckedChange={(together) => onChoices({ together })}
         />
       </div>
       {remix ? (
@@ -190,12 +220,12 @@ function Access({ remix = false }: { remix?: boolean }) {
           <span className="pm-row-name">Let others make their own copy</span>
           <Switch
             aria-label="Let others make their own copy"
-            checked={copies}
-            onCheckedChange={(next) => setMock({ remix: next })}
+            checked={choices.remix}
+            onCheckedChange={(next) => onChoices({ remix: next })}
           />
         </div>
       ) : null}
-    </div>
+    </>
   )
 }
 
@@ -248,15 +278,11 @@ export function Pick<T extends string>({
 const tabNames: Readonly<Record<DialogTab, string>> = {
   link: "Link",
   people: "People",
-  builders: "Builders",
-  versions: "Versions",
 }
 
 const tabScenes: Readonly<Record<DialogTab, string>> = {
   link: "publish-live",
   people: "people-list",
-  builders: "build-builders",
-  versions: "publish-versions",
 }
 
 function Live() {
@@ -269,7 +295,7 @@ function Live() {
           const found = (Object.keys(tabNames) as DialogTab[]).find(
             (each) => each === next,
           )
-          if (found) setMock({ tab: found, history: false, takingDown: false })
+          if (found) setMock({ tab: found, history: false })
         }}
       >
         <TabsList aria-label="Trip planner" className="pm-tabs-list">
@@ -283,8 +309,6 @@ function Live() {
       <div className="pm-panel">
         {tab === "link" ? <LinkTab /> : null}
         {tab === "people" ? <PeopleTab /> : null}
-        {tab === "builders" ? <BuildersTab /> : null}
-        {tab === "versions" ? <VersionsTab /> : null}
       </div>
     </Frame>
   )
@@ -300,7 +324,7 @@ function useCopied(): readonly [boolean, () => void] {
   return [copied, () => setCopied(true)]
 }
 
-function LinkRow({
+export function LinkRow({
   address,
   onOpen,
   what = "Copy link",
@@ -331,7 +355,6 @@ function LinkTab() {
   const live = useMock((state) => state.live)
   const latest = useMock(newest)
   const what = useMock((state) => state.versions[0]?.what ?? "")
-  const takingDown = useMock((state) => state.takingDown)
   const [updating, setUpdating] = useState(false)
   useEffect(() => {
     if (!updating) return
@@ -366,38 +389,22 @@ function LinkTab() {
       ) : null}
       <Access remix />
       <div className="pm-foot">
-        {takingDown ? (
-          <>
-            <span>The link stops working for everyone. Everything in it is kept.</span>
-            <Button
-              variant="tinted"
-              size="28"
-              onClick={() => setMock({ takingDown: false })}
-            >
-              Keep it
-            </Button>
-            <Button variant="danger" size="28" onClick={() => showScene("publish-down")}>
-              Take down
-            </Button>
-          </>
-        ) : (
-          <>
-            <span>Version {live} is live.</span>
-            <button
-              type="button"
-              className="pm-text"
-              onClick={() => setMock({ takingDown: true })}
-            >
-              Take down…
-            </button>
-          </>
-        )}
+        <span>Version {live} is live.</span>
+        <AllSettings scene="page-general" />
       </div>
     </>
   )
 }
 
-function Avatar({ member }: { member: Member }) {
+function AllSettings({ scene }: { scene: string }) {
+  return (
+    <button type="button" className="pm-text" onClick={() => showScene(scene)}>
+      All settings
+    </button>
+  )
+}
+
+export function Avatar({ member }: { member: Member }) {
   return member.kind === "agent" ? (
     <span className="pm-agent">
       <Sparkle />
@@ -451,7 +458,7 @@ function whereabouts(member: Member): string {
   return member.here ? `Here now · ${kind}` : `Away · ${kind}`
 }
 
-function PeopleTab() {
+export function PeopleTab() {
   const people = useMock((state) => state.people)
   const history = useMock((state) => state.history)
   const change = (next: readonly Member[]) => setMock({ people: next })
@@ -574,7 +581,7 @@ function Copies() {
   )
 }
 
-function BuildersTab() {
+export function BuildersTab() {
   const builders = useMock((state) => state.builders)
   const [email, setEmail] = useState("")
   const invite = () => {
@@ -655,7 +662,7 @@ function BuildersTab() {
   )
 }
 
-function VersionsTab() {
+export function VersionsTab() {
   const versions = useMock((state) => state.versions)
   const live = useMock((state) => state.live)
   return (
@@ -667,7 +674,7 @@ function VersionsTab() {
   )
 }
 
-function VersionRow({ version, live }: { version: Version; live: boolean }) {
+export function VersionRow({ version, live }: { version: Version; live: boolean }) {
   const current = useMock((state) => state.live)
   return (
     <li className="pm-row">
@@ -879,9 +886,21 @@ function Behind() {
 }
 
 function DocShare() {
-  const people = useMock((state) => state.docPeople)
   return (
     <Frame title="Share Lisbon notes">
+      <DocPeople />
+      <div className="pm-foot">
+        <span>Guests don’t need an account.</span>
+        <AllSettings scene="page-doc" />
+      </div>
+    </Frame>
+  )
+}
+
+export function DocPeople() {
+  const people = useMock((state) => state.docPeople)
+  return (
+    <>
       <Invite />
       <ul className="pm-rows">
         {people.map((member) => (
@@ -902,8 +921,7 @@ function DocShare() {
           />
         ))}
       </ul>
-      <p className="pm-note">Guests open it in a browser and don’t need an account.</p>
-    </Frame>
+    </>
   )
 }
 
@@ -939,39 +957,67 @@ export function PublishAsk() {
   )
 }
 
-export function LibraryPassword() {
+function ApproveComputer() {
+  return (
+    <Frame
+      title="Approve MacBook Air?"
+      footer={
+        <>
+          <Button variant="ghost" size="30" onClick={() => setMock({ dialog: null })}>
+            Not me
+          </Button>
+          <Button variant="inverse" size="30" onClick={() => setMock({ dialog: null })}>
+            Approve
+          </Button>
+        </>
+      }
+    >
+      <p className="pm-lead">
+        It will be able to open your vault and synced artifacts. Check that it shows the
+        same number.
+      </p>
+      <p className="pm-code">{approvalCode}</p>
+    </Frame>
+  )
+}
+
+const easy = (password: string) =>
+  new Set(password).size === 1 ||
+  "01234567890".includes(password) ||
+  "09876543210".includes(password)
+
+function VaultPassword() {
   const [password, setPassword] = useState("")
   const [again, setAgain] = useState("")
   const [code, setCode] = useState(false)
-  const words = password.trim().split(/\s+/).length
-  const strong = password.length >= 14 || (words >= 3 && password.length >= 11)
-  const done = () => showScene("library-copies")
+  const good = password.length >= 4 && !easy(password)
   if (code)
     return (
       <Frame
         title="Keep your recovery code"
         footer={
-          <Button variant="inverse" size="30" onClick={done}>
+          <Button variant="inverse" size="30" onClick={() => showScene("library-synced")}>
             I’ve saved it
           </Button>
         }
       >
         <p className="pm-lead">
-          It opens your Library if you forget the password. We can’t show it again.
+          If you lose all your devices, only this code can open your artifacts. We can’t
+          show it again.
         </p>
         <LinkRow address="7KQM-4TXD-91RA-VH3E" what="Copy" />
       </Frame>
     )
   return (
     <Frame
-      title="Choose a Library password"
+      title="Set your Nessa vault password"
       footer={
         <>
           <Cancel />
           <Button
             variant="inverse"
             size="30"
-            disabled={!strong || again !== password}
+            disabled={!good || again !== password}
             onClick={() => setCode(true)}
           >
             Continue
@@ -980,13 +1026,13 @@ export function LibraryPassword() {
       }
     >
       <p className="pm-lead">
-        It opens your copies on other computers. Nessa never sees it and can’t reset it.
+        One password for everything Nessa keeps safe, synced artifacts included.
       </p>
       <div className="pm-fields">
         <div className="pm-link">
           <input
             type="password"
-            aria-label="Library password"
+            aria-label="Vault password"
             placeholder="Password"
             autoComplete="new-password"
             value={password}
@@ -1005,13 +1051,13 @@ export function LibraryPassword() {
         </div>
       </div>
       <p className="pm-note" role="status">
-        {password === "" || !strong
-          ? password === ""
-            ? "Three or four random words work well."
-            : "Too easy to guess. Make it longer."
-          : again !== "" && again !== password
-            ? "These don’t match."
-            : "Strong enough."}
+        {password.length < 4
+          ? "4 digits or more."
+          : !good
+            ? "Too easy to guess."
+            : again !== "" && again !== password
+              ? "These don’t match."
+              : "Nessa never sees it and can’t reset it."}
       </p>
     </Frame>
   )

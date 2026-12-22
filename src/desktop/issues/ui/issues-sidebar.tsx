@@ -1,3 +1,5 @@
+import { GraduationCap } from "lucide-react"
+import { pagesMockOn } from "../../pages-mock/flag"
 import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import {
   useContext,
@@ -172,7 +174,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               current={sidebar.state.view === "library" && !reading}
               count=""
               onClick={() => {
-                setMock({ front: null })
+                setMock({ front: null, page: null, folder: null })
                 sidebar.dispatch({ type: "showLibrary" })
               }}
             />
@@ -182,6 +184,13 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                 <PlaceRow
                   key={app.appId}
                   glyph="library"
+                  icon={
+                    pagesMockOn ? (
+                      <span className="issues-side-slot">
+                        <GraduationCap size={16} strokeWidth={1.6} aria-hidden="true" />
+                      </span>
+                    ) : undefined
+                  }
                   label={appName(app.appId)}
                   current={
                     sidebar.state.view === "app" && sidebar.state.appId === app.appId

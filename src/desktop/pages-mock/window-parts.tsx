@@ -13,18 +13,12 @@ import {
   useWorkspaceSelector,
 } from "../workspace/adapters/store/hooks"
 import { useSidebarView } from "../workspace/ui/chrome/sidebar-view"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-} from "../ui/menu"
-import { DesktopIcon } from "../ui/icons"
 import { BrowserStage } from "./browser"
 import { pagesMockOn } from "./flag"
 import { showScene, startScenes } from "./driver"
-import { CloudUsage } from "./cloud-library"
+import { CloudUsage, setSync, statusOf } from "./cloud-status"
 import { isLive, newest, setMock, useMock, you, type Member } from "./model"
+import { approvalCode, RecoveryCode } from "./recovery-code"
 import { PublishDialog } from "./publish-dialog"
 import { TripApp } from "./trip-app"
 import "./publish.css"
@@ -51,6 +45,7 @@ export function PagesMockWindow() {
       closeView: () => dispatch(closeView()),
       showLibrary: () => showing.current?.dispatch({ type: "showLibrary" }),
       leaveLibrary: () => showing.current?.dispatch({ type: "workspaceMoved" }),
+      showApp: (appId) => showing.current?.dispatch({ type: "showApp", appId }),
       openSettings: (page) =>
         window.dispatchEvent(
           new CustomEvent("nessa:open-settings", {
@@ -191,12 +186,8 @@ export function MockLibraryNotice() {
           Read these when this computer is off
           <small>Nessa Cloud keeps encrypted copies only you can open.</small>
         </span>
-        <Button
-          variant="tinted"
-          size="28"
-          onClick={() => setMock({ dialog: "password" })}
-        >
-          Keep copies
+        <Button variant="tinted" size="28" onClick={() => setSync(true)}>
+          Sync
         </Button>
       </div>
     )
@@ -204,21 +195,19 @@ export function MockLibraryNotice() {
 }
 
 function Unlock() {
-  const [asked, setAsked] = useState(false)
-  const [password, setPassword] = useState("")
+  const [way, setWay] = useState<"ask" | "asked" | "code">("ask")
   useEffect(() => {
-    if (!asked) return
-    const timer = window.setTimeout(() => showScene("library-asleep"), 2600)
+    if (way !== "asked") return
+    const timer = window.setTimeout(() => showScene("library-asleep"), 4000)
     return () => window.clearTimeout(timer)
-  }, [asked])
-  const unlock = () => showScene("library-asleep")
-  if (asked)
+  }, [way])
+  if (way === "asked")
     return (
       <div className="pm-asleep">
         <Laptop aria-hidden="true" />
         <span>
           Approve this computer on MacBook Pro
-          <small>Check that both show 4182.</small>
+          <small>Check that both show {approvalCode}.</small>
         </span>
       </div>
     )
@@ -226,53 +215,43 @@ function Unlock() {
     <div className="pm-asleep">
       <LockKeyhole aria-hidden="true" />
       <span>
-        Your other computers’ copies are locked
-        <small>Your Library password opens them here.</small>
+        Synced artifacts are locked on this computer
+        <small>
+          {way === "code"
+            ? "Enter the recovery code you saved."
+            : "Approve it once from a device you already use."}
+        </small>
       </span>
-      <span className="pm-password">
-        <input
-          type="password"
-          aria-label="Library password"
-          placeholder="Password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && password !== "") unlock()
-          }}
-        />
-        <Button variant="inverse" size="28" disabled={password === ""} onClick={unlock}>
-          Unlock
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" label="Other ways to unlock">
-              <DesktopIcon name="moreHorizontal" size={15} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem onSelect={() => setAsked(true)}>Ask MacBook Pro</MenuItem>
-            <MenuItem onSelect={unlock}>Use the recovery code</MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </span>
+      {way === "code" ? (
+        <RecoveryCode onOpen={() => showScene("library-asleep")} />
+      ) : (
+        <span className="pm-password">
+          <Button variant="ghost" size="28" onClick={() => setWay("code")}>
+            Use recovery code
+          </Button>
+          <Button variant="inverse" size="28" onClick={() => setWay("asked")}>
+            Ask MacBook Pro
+          </Button>
+        </span>
+      )}
     </div>
   )
 }
 
-const awake = new Set(["trip-planner.html", "lisbon-notes.md"])
-
-export function useCopyMeta(name: string): string | null {
-  const mode = useMock((state) => state.library)
-  const live = useMock(isLive) && pagesMockOn
-  if (mode === "asleep" && !awake.has(name)) return "Copy from MacBook Pro"
-  if (live && name === "trip-planner.html") return "Live on nessa.page"
-  return null
+function useStatusElsewhere(id: string) {
+  return useMock((state) => pagesMockOn && statusOf(state, id) === "synced")
 }
 
-export function useCardLocked(name: string): boolean {
-  const mode = useMock((state) => state.library)
-  return mode === "locked" && !awake.has(name)
+export function useCopyMeta(id: string): string | null {
+  const asleep = useMock((state) => state.library === "asleep")
+  const elsewhere = useStatusElsewhere(id)
+  return asleep && elsewhere ? "Copy from MacBook Pro" : null
+}
+
+export function useCardLocked(id: string): boolean {
+  const locked = useMock((state) => state.library === "locked")
+  const elsewhere = useStatusElsewhere(id)
+  return locked && elsewhere
 }
 
 export function MockCloudAccount({

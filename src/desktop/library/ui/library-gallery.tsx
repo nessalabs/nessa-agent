@@ -5,6 +5,9 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { useNow } from "../../../clock"
+import { Movable, MoveItems, useArranged } from "../../pages-mock/library-folders"
+import { CloudItems, CloudMark, WhereFilter } from "../../pages-mock/cloud-status"
+import { useMock } from "../../pages-mock/model"
 import { useCardLocked, useCopyMeta } from "../../pages-mock/window-parts"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import {
@@ -98,6 +101,7 @@ export function LibraryFilters({
         nameOf={(from) => fromNames[from]}
         onChoose={(from: LibraryFrom) => onQuestion({ ...question, from })}
       />
+      <WhereFilter />
       <SegmentedControl
         mode="radio"
         aria-label="Show artifacts as"
@@ -173,7 +177,9 @@ export function LibraryResults({
   scoped,
   actions,
   onMore,
+  flat = false,
 }: {
+  flat?: boolean
   question: LibraryQuestion
   feed: LibraryFeed
   layout: LibraryLayout
@@ -181,7 +187,7 @@ export function LibraryResults({
   actions: RowActions
   onMore: () => void
 }) {
-  const rows = rowsDrawn(feed)
+  const rows = useArranged(rowsDrawn(feed), flat)
   const now = useNow(60_000)
   const channels = useWorkspaceSelector(selectChannels)
   const whereOf = (row: LibraryRow) =>
@@ -195,11 +201,13 @@ export function LibraryResults({
     return where ? `${where} · ${when}` : when
   }
   const loading = reading(feed)
+  const placed = useMock((state) => state.where !== "any")
   return (
     <>
       {rows.length === 0 && !loading && !hasMore(feed) ? (
         <p className="library-empty">
-          {question.query !== "" ||
+          {placed ||
+          question.query !== "" ||
           question.type !== "any" ||
           question.from !== "anyone" ||
           question.app !== null
@@ -211,7 +219,9 @@ export function LibraryResults({
         <ul role="list" className="library-grid" data-library-results="grid">
           {rows.map((row) => (
             <li key={rowKey(row)}>
-              <ArtifactCard row={row} meta={metaOf(row)} actions={actions} />
+              <Movable id={row.artifactId} onOpen={() => actions.open(row)}>
+                <ArtifactCard row={row} meta={metaOf(row)} actions={actions} />
+              </Movable>
             </li>
           ))}
         </ul>
@@ -219,12 +229,14 @@ export function LibraryResults({
         <ul role="list" className="library-list" data-library-results="list">
           {rows.map((row) => (
             <li key={rowKey(row)}>
-              <ArtifactListRow
-                row={row}
-                project={whereOf(row)}
-                when={whenOf(row, question.sort, now)}
-                actions={actions}
-              />
+              <Movable id={row.artifactId} onOpen={() => actions.open(row)}>
+                <ArtifactListRow
+                  row={row}
+                  project={whereOf(row)}
+                  when={whenOf(row, question.sort, now)}
+                  actions={actions}
+                />
+              </Movable>
             </li>
           ))}
         </ul>
@@ -282,8 +294,8 @@ function ArtifactCard({
   actions: RowActions
 }) {
   const title = artifactTitleOf(row.name)
-  const copied = useCopyMeta(row.name)
-  const locked = useCardLocked(row.name)
+  const copied = useCopyMeta(row.artifactId)
+  const locked = useCardLocked(row.artifactId)
   return (
     <div
       className="library-card"
@@ -302,7 +314,10 @@ function ArtifactCard({
         </span>
         <span className="library-card-text">
           <span className="library-card-title">{title}</span>
-          <span className="library-card-meta">{copied ?? meta}</span>
+          <span className="library-card-meta">
+            <CloudMark id={row.artifactId} />
+            {copied ?? meta}
+          </span>
         </span>
       </button>
       <RowMenu row={row} actions={actions} className="library-card-more" />
@@ -334,7 +349,10 @@ function ArtifactListRow({
         </span>
         <span className="library-row-text">
           <span className="library-row-title">{title}</span>
-          <span className="library-row-chat">{row.chatTitle ?? kindNames[row.kind]}</span>
+          <span className="library-row-chat">
+            <CloudMark id={row.artifactId} />
+            {row.chatTitle ?? kindNames[row.kind]}
+          </span>
         </span>
         <span className="library-row-project">{project}</span>
         <span className="library-row-when">{when}</span>
@@ -384,6 +402,8 @@ function RowMenu({
             <DesktopIcon name="newSession" size={16} aria-hidden="true" />
             <span>Go to chat</span>
           </DropdownMenuItem>
+          <CloudItems id={row.artifactId} />
+          <MoveItems id={row.artifactId} />
           {menu ? <DropdownMenuSeparator /> : null}
           {menu}
         </DropdownMenuContent>

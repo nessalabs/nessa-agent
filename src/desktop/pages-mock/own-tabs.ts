@@ -1,8 +1,4 @@
-import {
-  notesArtifactId,
-  tripArtifactId,
-  tripSessionId,
-} from "../workspace/adapters/in-memory/sample-pages"
+import { notesArtifactId, tripArtifactId, tripSessionId } from "./sample-ids"
 import type { ArtifactTab } from "./model"
 
 export const tripTab: ArtifactTab = {

@@ -3,6 +3,7 @@ body {
 }
 
 .pm-dialog,
+.pm-page,
 .pm-ask {
   --pm-surface: color-mix(in oklab, var(--foreground) 4%, transparent);
   --pm-line: color-mix(in oklab, var(--foreground) 8%, transparent);
@@ -14,7 +15,8 @@ body {
   outline: none;
 }
 
-.pm-dialog :is(ul, p) {
+.pm-dialog :is(ul, p),
+.pm-page :is(ul, p) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -27,7 +29,6 @@ body {
 
 .pm-panel {
   display: flex;
-  min-height: 312px;
   flex-direction: column;
   padding-top: 14px;
 }
@@ -435,7 +436,7 @@ a.pm-text {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 22px;
-  padding: 14px 14px 18px;
+  padding: 14px 16px 18px;
 }
 
 .pm-meter {
@@ -461,34 +462,8 @@ a.pm-text {
   outline-offset: 6px;
 }
 
-.pm-cloud-library .pm-meters {
-  max-width: 620px;
-  padding: 26px 0 30px;
-}
-
-.pm-meters[data-choosing] .pm-meter {
-  opacity: 0.5;
-  transition: opacity var(--desktop-fast) ease;
-}
-
-.pm-meters[data-choosing] .pm-meter[aria-pressed="true"] {
-  opacity: 1;
-}
-
-.pm-hours {
-  width: 64px;
-  flex: none;
-  color: var(--desktop-muted);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .pm-meters[data-choosing] .pm-meter:hover {
-    opacity: 1;
-  }
-
-  .pm-meter:hover > span {
+  button.pm-meter:hover > span {
     color: var(--foreground);
   }
 }
@@ -565,7 +540,7 @@ a.pm-text {
 }
 
 .settings-group .pm-row {
-  padding: 8px 14px;
+  padding: 8px 16px;
 }
 
 .pm-ask {
@@ -605,15 +580,6 @@ a.pm-text {
   [data-slot="focus-view-side-chat"],
   [data-slot="focus-view-side-chat-toggle"] {
     display: none !important;
-  }
-
-  .pm-cloud-library .pm-meters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
-
-  .pm-cloud-library .pm-meter strong small {
-    display: block;
   }
 
   .pm-asleep {
@@ -668,25 +634,283 @@ a.pm-text {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 30%, transparent);
 }
 
-.pm-keep {
-  display: flex;
-  max-width: 620px;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 26px;
-  cursor: pointer;
+.settings-page:has(> .pm-environment) {
+  position: relative;
 }
-
 .pm-environment {
-  flex: none;
-  margin-inline-end: -8px;
-}
-.settings[data-sidebar="closed"] .settings-bar:has(.pm-environment) {
-  padding-right: max(calc((100cqw - var(--settings-column-w)) / 2), 60px);
+  position: absolute;
+  top: calc(var(--desktop-page-top) + 4px);
+  right: -6px;
 }
 .pm-settings-close {
   position: absolute;
   top: 50%;
   right: 12px;
   transform: translateY(-50%);
+}
+
+.pm-dialog:has(.pm-tabs-list) {
+  align-self: flex-start;
+  margin-top: max(0px, calc(50dvh - 230px));
+}
+
+.pm-page-body {
+  display: flex;
+  max-width: 640px;
+  flex-direction: column;
+  padding-top: 26px;
+}
+.pm-page-body .pm-lead {
+  display: none;
+}
+.pm-page-title {
+  flex: 1;
+}
+.pm-stats {
+  display: flex;
+  align-items: flex-start;
+  gap: 40px;
+}
+.pm-stats > span {
+  display: grid;
+  gap: 2px;
+  color: var(--desktop-muted);
+}
+.pm-stats strong {
+  color: var(--foreground);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.pm-stats > .pm-pick {
+  margin-inline: auto -6px;
+}
+.pm-bars {
+  display: flex;
+  height: 150px;
+  align-items: stretch;
+  margin-top: 26px;
+  border-bottom: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+.pm-bars > button {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.pm-bars i {
+  width: min(24px, calc(100% - 2px));
+  height: var(--tall);
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in oklab, var(--foreground) 38%, transparent);
+  transition: background-color 120ms ease;
+}
+.pm-bars > button:is(:hover, :focus-visible) i {
+  background: var(--foreground);
+}
+.pm-bars > button:focus-visible {
+  outline: none;
+}
+.pm-bars span {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(var(--tall) + 8px);
+  left: 50%;
+  display: none;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--popover, var(--background));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
+  font-size: 12px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.pm-bars > button:first-child span,
+.pm-bars > button:nth-child(2) span {
+  left: 0;
+  transform: none;
+}
+.pm-bars > button:last-child span,
+.pm-bars > button:nth-last-child(2) span {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.pm-bars > button:is(:hover, :focus-visible) span {
+  display: block;
+}
+.pm-bar-ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0 24px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+.pm-number {
+  color: var(--desktop-muted);
+  font-variant-numeric: tabular-nums;
+}
+.library-page[data-arranging] {
+  min-height: 100%;
+}
+.pm-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.pm-folder {
+  display: flex;
+  width: 100%;
+  height: 46px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--desktop-radius-md);
+  background: var(--library-tile);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.pm-folder svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--desktop-muted);
+}
+.pm-folder > :is(span, input) {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pm-folder input {
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.pm-folder:is(:hover, [data-over], :focus-within, :focus-visible) {
+  background: var(--library-tile-hover);
+  outline: none;
+}
+.pm-folder:is([data-over], :focus-within:has(input), :focus-visible) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 30%, transparent);
+}
+.pm-plugin {
+  display: flex;
+  width: calc(100% + 20px);
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  margin-inline: -10px;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--desktop-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.pm-plugin > svg {
+  flex: none;
+  color: var(--desktop-muted);
+}
+.pm-plugin:focus-visible {
+  outline: var(--desktop-focus-outline);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pm-plugin:hover {
+    background: var(--desktop-hover);
+  }
+}
+.pm-plugin-page {
+  padding-top: calc(var(--desktop-page-top) - 20px);
+}
+.pm-plugin-page .settings-plugin-head {
+  margin-bottom: 28px;
+}
+.pm-plugin-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.pm-plugin-leave {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm-plugin-pick {
+  margin-inline-end: -6px;
+}
+
+.pm-mark {
+  display: inline-flex;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+.pm-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pm-mark[data-status="published"] {
+  color: var(--foreground);
+}
+
+.pm-code {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.pm-page-body .pm-rows + .pm-rows {
+  margin-top: 0 !important;
+}
+
+@media (max-width: 640px) {
+  .library-page[data-arranging] .library-search {
+    width: 150px;
+  }
+
+  .library-page[data-arranging] .library-filters {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-left: -8px;
+  }
+
+  .library-page[data-arranging] .library-layout {
+    margin-left: auto;
+  }
+
+  .pm-page .library-tabs.library-tabs {
+    gap: 14px;
+  }
+}
+
+.pm-sample-page {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  border: 0;
+  color-scheme: inherit;
 }

@@ -4,6 +4,7 @@ import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
 import { NessaCloudRow } from "./nessa-cloud-row"
 import { pagesMockOn } from "../../pages-mock/flag"
+import { OutsideKeys } from "../../pages-mock/plugins"
 import { MockCloudAccount } from "../../pages-mock/window-parts"
 import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
@@ -354,9 +355,7 @@ function WorkspacePage() {
       <Section id="keyboard">
         <ShortcutsPreview />
       </Section>
-      <Section id="installed-apps">
-        <InstalledAppsTab />
-      </Section>
+      <Section id="installed-apps">{pagesMockOn ? null : <InstalledAppsTab />}</Section>
     </>
   )
 }
@@ -535,6 +534,7 @@ function AdvancedPage() {
       <Section id="setup">
         <SetupTab />
       </Section>
+      {pagesMockOn ? <OutsideKeys /> : null}
     </>
   )
 }

@@ -23,21 +23,13 @@
 .pm-space-tabs .project-tabs-space {
   flex: 1;
 }
-.pm-tab-add {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--desktop-radius-sm);
-  color: var(--desktop-muted);
-}
-.pm-tab-add:hover {
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+.pm-chat-toggle[data-shown] {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
-.pm-chat-toggle {
-  flex: none;
+.pm-chat-toggle svg {
+  width: 18px;
+  height: 18px;
 }
 .pm-tab-panes {
   display: flex;
@@ -182,38 +174,7 @@
     --project-tab-width: 104px;
   }
 }
-[data-slot="focus-view-side-chat-toggle"][data-slot] {
-  width: auto;
-  gap: 6px;
-  padding-inline: 9px;
-}
-[data-slot="focus-view-side-chat-toggle"] svg {
-  display: none;
-}
-[data-slot="focus-view-side-chat-toggle"]::before {
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  content: "";
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-}
-[data-slot="focus-view-side-chat-toggle"]::after {
-  font-size: 13px;
-  content: "Chat";
-}
-@media (max-width: 760px) {
-  .pm-chat-toggle {
-    width: 30px;
-    padding: 0;
-    font-size: 0;
-  }
-  .pm-space-tabs .project-tab-close.project-tab-close {
-    display: none;
-  }
-}
-
-.pm-tab-chat-about + .chat-views-side-chat .workspace-heading {
+.pm-tab-chat[data-fresh] .workspace-heading {
   display: none;
 }
 .pm-space-tabs .project-tab[aria-selected="true"] {
@@ -224,4 +185,19 @@
 }
 .workspace:not([data-panes-alone]) .project-tabs.pm-space-tabs {
   padding-left: 10px;
+}
+.pm-new-tab {
+  display: grid;
+  width: min(420px, calc(100% - 48px));
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: max(48px, 24vh) auto 0;
+}
+.pm-new-tab .project-new-tab-tile {
+  padding-block: 22px 18px;
+}
+.pm-tab-library {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
 }

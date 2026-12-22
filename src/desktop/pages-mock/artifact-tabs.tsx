@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import { ArrowLeft, Columns2, MessageCircle, RotateCw, X } from "lucide-react"
-import { Button } from "@nessa-ui/react/button"
+import { ArrowLeft, RotateCw, X } from "lucide-react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-  MenuSeparator,
-} from "../ui/menu"
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem } from "../ui/menu"
 import { DesktopIcon } from "../ui/icons"
 import { IconButton } from "../ui/icon-button"
-import { openSession } from "../workspace/adapters/store/commands"
+import { holdSession } from "../workspace/adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../workspace/adapters/store/hooks"
 import { selectSession, selectTranscript } from "../workspace/adapters/store/selectors"
-import { freshSessionId } from "../workspace/adapters/in-memory/sample-pages"
+import { freshSessionId, untitledIds } from "./sample-ids"
 import {
   firstArtifactChoices,
   type ArtifactChoices,
@@ -31,10 +24,12 @@ import {
   setMock,
   useMock,
   type ArtifactTab,
+  type NewTab,
   type OpenTab,
   type WebTab,
 } from "./model"
-import { notesTab, sintra, tripTab } from "./own-tabs"
+import { sintra } from "./own-tabs"
+import "../issues/ui/new-tab.css"
 import "./artifact-tabs.css"
 
 const ignoreHeading = () => {}
@@ -44,16 +39,68 @@ const isArtifact = (tab: OpenTab | undefined): tab is ArtifactTab =>
 
 export function openTab(tab: OpenTab) {
   const { tabs, front, beside } = mockState()
+  const at = tabs.find((each) => each.id === front)
+  const open = tabs.some((each) => each.id === tab.id)
+  const rest = at?.kind === "new" && open ? tabs.filter((each) => each !== at) : tabs
   setMock({
-    tabs: tabs.some((each) => each.id === tab.id) ? tabs : [...tabs, tab],
+    folder: null,
+    page: null,
+    tabs: open
+      ? rest
+      : at?.kind === "new"
+        ? tabs.map((each) => (each === at ? tab : each))
+        : [...tabs, tab],
     front: tab.id,
     beside: tab.id === beside ? front : beside,
   })
 }
 
+function openNew() {
+  const { tabs, opened } = mockState()
+  const id = `new-${opened}`
+  setMock({
+    opened: opened + 1,
+    tabs: [...tabs, { id, kind: "new", title: "New tab", picking: false }],
+    front: id,
+    tabChat: false,
+  })
+}
+
 function openWeb() {
-  const taken = mockState().tabs.length + 1
-  openTab({ id: `web-${taken}-${Date.now()}`, kind: "web", title: "New page", page: "" })
+  const { opened } = mockState()
+  setMock({ opened: opened + 1 })
+  openTab({ id: `web-${opened}`, kind: "web", title: "New page", page: "" })
+}
+
+export function openBlank(): string | undefined {
+  const { made, folders, folder } = mockState()
+  const id = untitledIds.find((each) => !made.includes(each))
+  if (id === undefined) return
+  setMock({
+    made: [...made, id],
+    folders: folders.map((each) =>
+      each.id === folder ? { ...each, holds: [...each.holds, id] } : each,
+    ),
+  })
+  openTab({ id, kind: "document", title: "Untitled", sessionId: freshSessionId })
+  return id
+}
+
+function ChatPanelGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect
+        x="3"
+        y="4"
+        width="14"
+        height="12"
+        rx="2.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M12 4.5v11" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  )
 }
 
 function closeTab(id: string) {
@@ -75,14 +122,14 @@ function choose(id: string) {
 }
 
 function TabGlyph({ tab }: { tab: OpenTab }) {
-  return tab.kind === "web" ? (
-    <DesktopIcon name="site" />
+  return tab.kind === "web" || tab.kind === "new" ? (
+    <DesktopIcon name={tab.kind === "web" ? "site" : "add"} />
   ) : (
     <ArtifactGlyph kind={tab.kind} />
   )
 }
 
-export function ArtifactTabs() {
+export function ArtifactTabs({ library }: { library: ReactNode }) {
   const tabs = useMock((state) => state.tabs)
   const front = useMock((state) => state.front)
   const beside = useMock((state) => state.beside)
@@ -90,80 +137,68 @@ export function ArtifactTabs() {
   const shown = tabs.find((each) => each.id === front)
   const other = tabs.find((each) => each.id === beside)
   const about = [shown, other].find(isArtifact)
-  const next = tabs.find((each) => each.id !== front)
   return (
     <div className="pm-space">
       <div className="project-tabs pm-space-tabs">
         <div className="project-tabs-list" role="tablist" aria-label="Open artifacts">
           {tabs.map((tab) => (
-            <div
-              key={tab.id}
-              role="tab"
-              tabIndex={tab.id === front ? 0 : -1}
-              className="project-tab"
-              aria-selected={tab.id === front}
-              data-beside={tab.id === beside || undefined}
-              onClick={() => choose(tab.id)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") choose(tab.id)
-              }}
-            >
-              <span className="project-tab-icon">
-                <TabGlyph tab={tab} />
-              </span>
-              <span className="project-tab-label">{tab.title}</span>
-              <button
-                type="button"
-                className="project-tab-close"
-                aria-label={`Close ${tab.title}`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeTab(tab.id)
-                }}
-              >
-                <DesktopIcon name="close" size={10} />
-              </button>
-            </div>
+            <ContextMenu key={tab.id}>
+              <ContextMenuTrigger asChild>
+                <div
+                  role="tab"
+                  tabIndex={tab.id === front ? 0 : -1}
+                  className="project-tab"
+                  aria-selected={tab.id === front}
+                  data-beside={tab.id === beside || undefined}
+                  onClick={() => choose(tab.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") choose(tab.id)
+                  }}
+                >
+                  <span className="project-tab-icon">
+                    <TabGlyph tab={tab} />
+                  </span>
+                  <span className="project-tab-label">{tab.title}</span>
+                  <button
+                    type="button"
+                    className="project-tab-close"
+                    aria-label={`Close ${tab.title}`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      closeTab(tab.id)
+                    }}
+                  >
+                    <DesktopIcon name="close" size={10} />
+                  </button>
+                </div>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                {tab.id === front ? null : (
+                  <MenuItem
+                    onSelect={() =>
+                      setMock(
+                        tab.id === beside
+                          ? { beside: null }
+                          : { beside: tab.id, tabChat: false },
+                      )
+                    }
+                  >
+                    {tab.id === beside ? "Stop showing beside" : "Show beside"}
+                  </MenuItem>
+                )}
+                <MenuItem onSelect={() => closeTab(tab.id)}>Close tab</MenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
           ))}
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className="pm-tab-add" aria-label="Open a tab">
-              <DesktopIcon name="add" size={14} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <MenuItem onSelect={openWeb}>
-              <DesktopIcon name="site" />
-              Web page
-            </MenuItem>
-            <MenuSeparator />
-            {[tripTab, notesTab].map((tab) => (
-              <MenuItem key={tab.id} onSelect={() => openTab(tab)}>
-                <ArtifactGlyph kind={tab.kind} />
-                {tab.title}
-              </MenuItem>
-            ))}
-            <MenuItem onSelect={() => setMock({ front: null })}>
-              <DesktopIcon name="library" />
-              All artifacts
-            </MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <IconButton icon="add" label="New tab" className="pm-tab-add" onClick={openNew} />
         <span className="project-tabs-space" />
-        {next ? (
-          <IconButton
-            icon={<Columns2 />}
-            label={other ? "Show one tab" : "Side by side"}
-            aria-pressed={other !== undefined}
-            onClick={() => setMock({ beside: other ? null : next.id, tabChat: false })}
-          />
-        ) : null}
         {about ? (
-          <Button
-            variant="ghost"
-            size="28"
+          <IconButton
+            icon={<ChatPanelGlyph />}
+            label={chat ? "Hide chat" : "Show chat"}
             className="pm-chat-toggle"
+            data-shown={chat || undefined}
             aria-expanded={chat}
             onClick={() =>
               setMock(
@@ -172,10 +207,7 @@ export function ArtifactTabs() {
                   : { tabChat: true, front: about.id, beside: null },
               )
             }
-          >
-            <MessageCircle />
-            {chat ? "Hide chat" : "Show chat"}
-          </Button>
+          />
         ) : null}
       </div>
       <div className="pm-tab-panes">
@@ -183,7 +215,15 @@ export function ArtifactTabs() {
           .filter((tab) => tab === shown || tab === other)
           .map((tab) => (
             <section key={tab.id} className="pm-tab-pane" aria-label={tab.title}>
-              {isArtifact(tab) ? <ArtifactPane tab={tab} /> : <WebPane tab={tab} />}
+              {isArtifact(tab) ? (
+                <ArtifactPane tab={tab} />
+              ) : tab.kind === "web" ? (
+                <WebPane tab={tab} />
+              ) : tab.picking ? (
+                <div className="pm-tab-library">{library}</div>
+              ) : (
+                <NewTabPane tab={tab} />
+              )}
             </section>
           ))}
         {chat && about ? <TabChat tab={about} /> : null}
@@ -192,15 +232,40 @@ export function ArtifactTabs() {
   )
 }
 
+function NewTabPane({ tab }: { tab: NewTab }) {
+  const pick = () =>
+    setMock({
+      tabs: mockState().tabs.map((each) =>
+        each.id === tab.id ? { ...tab, title: "Artifacts", picking: true } : each,
+      ),
+    })
+  return (
+    <div className="pm-new-tab">
+      <button type="button" className="project-new-tab-tile" onClick={pick}>
+        <span className="project-new-tab-tile-icon">
+          <DesktopIcon name="library" />
+        </span>
+        <span className="project-new-tab-tile-label">Artifacts</span>
+      </button>
+      <button type="button" className="project-new-tab-tile" onClick={openWeb}>
+        <span className="project-new-tab-tile-icon">
+          <DesktopIcon name="site" />
+        </span>
+        <span className="project-new-tab-tile-label">Web browser</span>
+      </button>
+    </div>
+  )
+}
+
 function ArtifactPane({ tab }: { tab: ArtifactTab }) {
   const dispatch = useWorkspaceDispatch()
-  const editing = useMock((state) => state.tabEditing)
+  const editing = useMock((state) => state.tabEditing) || tab.sessionId === freshSessionId
   const [choices, setChoices] = useState<ArtifactChoices>({
     ...firstArtifactChoices,
     mode: editing && tab.kind === "document" ? "editing" : "viewing",
   })
   useEffect(() => {
-    void dispatch(openSession({ sessionId: tab.sessionId }))
+    void dispatch(holdSession({ sessionId: tab.sessionId }))
   }, [dispatch, tab.sessionId])
   const published = useWorkspaceSelector(
     (state) => selectTranscript(state, tab.sessionId)?.published,
@@ -243,11 +308,16 @@ function ArtifactPane({ tab }: { tab: ArtifactTab }) {
 function TabChat({ tab }: { tab: ArtifactTab }) {
   const gone = useMock((state) => state.chatGone)
   const from = useWorkspaceSelector((state) => selectSession(state, tab.sessionId)?.title)
+  const blank = tab.sessionId === freshSessionId
   const sessionId = gone ? freshSessionId : tab.sessionId
   return (
-    <aside className="pm-tab-chat" aria-label="Chat">
+    <aside
+      className="pm-tab-chat"
+      data-fresh={gone || blank || undefined}
+      aria-label="Chat"
+    >
       <header>
-        {gone ? (
+        {gone || blank ? (
           <strong>New chat</strong>
         ) : (
           <span>
@@ -263,7 +333,7 @@ function TabChat({ tab }: { tab: ArtifactTab }) {
           <X aria-hidden="true" />
         </button>
       </header>
-      {gone ? (
+      {gone && !blank ? (
         <p className="pm-tab-chat-about">
           <ArtifactGlyph kind={tab.kind} />
           <span>

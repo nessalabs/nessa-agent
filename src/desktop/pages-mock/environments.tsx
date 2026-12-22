@@ -50,7 +50,21 @@ export function useHereNote(id: string) {
     : undefined
 }
 
-export function EnvironmentPicker({
+export function EnvironmentPicker() {
+  const environment = useMock((state) => state.environment)
+  return (
+    <div className="pm-environment">
+      <Pick
+        value={environment}
+        names={names}
+        label="Environment"
+        onPick={(next) => setMock({ environment: next })}
+      />
+    </div>
+  )
+}
+
+export function SettingsBarEnd({
   sidebarOpen,
   toggleSidebar,
   onClose,
@@ -61,7 +75,6 @@ export function EnvironmentPicker({
   toggleSidebar: () => void
   onClose: () => void
 }) {
-  const environment = useMock((state) => state.environment)
   const scene = useMock((state) => state.scene)
   const bare = useMock((state) => state.bareSettings)
   const settle = useRef(() => {})
@@ -73,26 +86,15 @@ export function EnvironmentPicker({
     if (found) chooseCategory(found.id)
   }
   useEffect(() => settle.current(), [scene])
+  if (sidebarOpen) return null
   return (
-    <>
-      <span className="pm-environment">
-        <Pick
-          value={environment}
-          names={names}
-          label="Environment"
-          onPick={(next) => setMock({ environment: next })}
-        />
-      </span>
-      {sidebarOpen ? null : (
-        <button
-          type="button"
-          className="settings-titlebar-button pm-settings-close"
-          aria-label="Close Settings"
-          onClick={onClose}
-        >
-          <X aria-hidden="true" />
-        </button>
-      )}
-    </>
+    <button
+      type="button"
+      className="settings-titlebar-button pm-settings-close"
+      aria-label="Close Settings"
+      onClick={onClose}
+    >
+      <X aria-hidden="true" />
+    </button>
   )
 }

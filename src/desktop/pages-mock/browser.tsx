@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,8 +12,9 @@ import {
 } from "lucide-react"
 import { DocumentEditor } from "@nessa-ui/react/lazy/document-editor"
 import type { DocumentEditorHandle } from "@nessa-ui/react/document-editor"
+import { approvalCode, RecoveryCode } from "./recovery-code"
 import { LibraryPage } from "../library/ui/library-page"
-import { lisbonNotes } from "../workspace/adapters/in-memory/sample-pages"
+import { lisbonNotes } from "./sample-ids"
 import nessaMark from "../../../src-tauri/icons/nessa-icon.svg"
 import { addressOf, setMock, useMock, you, type BrowserPage } from "./model"
 import { DocCursors, useDocTyping } from "./doc-live"
@@ -26,31 +27,29 @@ const tomSees = [you, "Maya"] as const
 const nobody: readonly string[] = []
 
 const docPages: readonly BrowserPage[] = ["doc", "doc-join"]
-const webPages: readonly BrowserPage[] = ["web", "web-locked"]
+const endPages: readonly BrowserPage[] = ["full", "removed", "gone"]
+const webPages: readonly BrowserPage[] = ["web", "web-locked", "sample"]
 
 export function BrowserStage() {
   const page = useMock((state) => state.browser)
   const address = useMock((state) => state.address)
-  const sample = useMock((state) => state.sample)
   if (page === null) return null
   const web = webPages.includes(page)
   const doc = docPages.includes(page)
-  const where =
-    page === "sample" && sample
-      ? sample.address
-      : web
-        ? "cloud.nessalabs.ai/library"
-        : doc
-          ? "lisbon-notes-saurav.nessa.page"
-          : addressOf(address)
-  const title =
-    page === "sample" && sample
-      ? sample.name
-      : web
-        ? "Library · Nessa"
-        : doc
-          ? "Lisbon notes"
-          : "Lisbon, June"
+  const where = web
+    ? "cloud.nessalabs.ai/library"
+    : doc
+      ? "lisbon-notes-saurav.nessa.page"
+      : page === "home"
+        ? "nessa.page"
+        : addressOf(address)
+  const title = web
+    ? "Library · Nessa"
+    : doc
+      ? "Lisbon notes"
+      : page === "home" || page === "gone" || page === "removed"
+        ? "Nessa pages"
+        : "Lisbon, June"
   return (
     <div className="pm-stage" data-browser-page={page}>
       <div className="pm-window">
@@ -61,7 +60,13 @@ export function BrowserStage() {
             <i />
           </span>
           <span className="pm-tab">
-            {web ? <img src={nessaMark} alt="" /> : doc ? <FileText /> : <TripIcon />}
+            {web || title === "Nessa pages" ? (
+              <img src={nessaMark} alt="" />
+            ) : doc ? (
+              <FileText />
+            ) : (
+              <TripIcon />
+            )}
             {title}
           </span>
         </div>
@@ -76,6 +81,9 @@ export function BrowserStage() {
         </div>
         <div className="pm-content">
           <Page page={page} />
+          {web || page === "home" ? null : (
+            <MadeWithNessa quiet={endPages.includes(page)} />
+          )}
         </div>
       </div>
     </div>
@@ -137,8 +145,9 @@ function Page({ page }: { page: BrowserPage }) {
     case "full":
       return (
         <Notice
+          art={<Faces names={tenPeople} size={40} />}
           title="It’s full right now"
-          text="Ten people are here already. The page lets you in when someone leaves."
+          text="Ten people are inside. You’ll go in as soon as someone leaves."
           action="Try again"
           onAction={() => showScene("open-join")}
         />
@@ -146,14 +155,21 @@ function Page({ page }: { page: BrowserPage }) {
     case "removed":
       return (
         <Notice
+          art={<Sheet mark={<LockKeyhole />} />}
           title="You no longer have access"
           text="Ask the person who invited you if that was a mistake."
         />
       )
     case "gone":
       return (
-        <Notice title="Nothing is published here" text="The owner took this page down." />
+        <Notice
+          art={<Sheet />}
+          title="This page was taken down"
+          text="If its owner brings it back, this same link will work."
+        />
       )
+    case "home":
+      return <NessaPagesHome />
     case "doc-join":
       return (
         <>
@@ -267,12 +283,27 @@ function CopyCard() {
   )
 }
 
+const tenPeople = [
+  "Saurav",
+  "Maya",
+  "Tom",
+  "Priya",
+  "Rita",
+  "Ken",
+  "Ana",
+  "Joao",
+  "Lena",
+  "Omar",
+] as const
+
 function Notice({
+  art,
   title,
   text,
   action,
   onAction,
 }: {
+  art: ReactNode
   title: string
   text: string
   action?: string
@@ -280,6 +311,7 @@ function Notice({
 }) {
   return (
     <div className="pm-notice">
+      {art}
       <h2>{title}</h2>
       <p>{text}</p>
       {action ? (
@@ -287,6 +319,49 @@ function Notice({
           {action}
         </button>
       ) : null}
+    </div>
+  )
+}
+
+function Sheet({ mark }: { mark?: ReactNode }) {
+  return (
+    <span className="pm-sheet" data-gone={mark ? undefined : ""} aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+      {mark ? <b>{mark}</b> : null}
+    </span>
+  )
+}
+
+function MadeWithNessa({ quiet }: { quiet: boolean }) {
+  return (
+    <button
+      type="button"
+      className="pm-made"
+      data-quiet={quiet || undefined}
+      aria-label="Made with Nessa"
+      onClick={() => showScene("open-home")}
+    >
+      <img src={nessaMark} alt="" />
+      <span>Made with Nessa</span>
+    </button>
+  )
+}
+
+function NessaPagesHome() {
+  return (
+    <div className="pm-home">
+      <img src={nessaMark} alt="" />
+      <h2>Make it, share the link, use it together</h2>
+      <p>Ask Nessa for an app or a doc. Anyone you send it to can join in.</p>
+      <button type="button" className="pm-solid">
+        Get Nessa
+      </button>
+      <div className="pm-home-shot" inert>
+        <TripApp me="" others={everyone} readOnly />
+      </div>
     </div>
   )
 }
@@ -401,52 +476,34 @@ function GuestDoc({
 }
 
 function WebUnlock(): ReactNode {
-  const [busy, setBusy] = useState(false)
-  const [password, setPassword] = useState("")
-  const [other, setOther] = useState(false)
-  const unlock = useCallback(() => {
-    setBusy(true)
-    window.setTimeout(() => showScene("library-web"), 900)
-  }, [])
+  const [way, setWay] = useState<"ask" | "asked" | "code">("ask")
+  useEffect(() => {
+    if (way !== "asked") return
+    const timer = window.setTimeout(() => showScene("library-web"), 4000)
+    return () => window.clearTimeout(timer)
+  }, [way])
   return (
     <div className="pm-web pm-web-center" data-surface="desktop">
       <img src={nessaMark} alt="" />
-      <h2>Unlock your Library</h2>
-      <div className="pm-unlock">
-        <input
-          type="password"
-          aria-label="Library password"
-          placeholder="Library password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && password !== "") unlock()
-          }}
-        />
-        <button
-          type="button"
-          className="pm-solid"
-          disabled={busy || password === ""}
-          onClick={unlock}
-        >
-          {busy ? "Unlocking…" : "Unlock"}
-        </button>
-      </div>
-      {other ? (
+      <h2>{way === "asked" ? "Approve on MacBook Pro" : "Open your artifacts here"}</h2>
+      {way === "asked" ? <p>Check that both show {approvalCode}.</p> : null}
+      {way === "ask" ? (
         <>
-          <button type="button" className="pm-quiet" onClick={unlock}>
-            Use a passkey
+          <p>Approve this browser from a device you already use.</p>
+          <button type="button" className="pm-solid" onClick={() => setWay("asked")}>
+            Ask MacBook Pro
           </button>
-          <button type="button" className="pm-quiet" onClick={unlock}>
-            Use the recovery code
+          <button type="button" className="pm-quiet" onClick={() => setWay("code")}>
+            Use recovery code
           </button>
         </>
-      ) : (
-        <button type="button" className="pm-quiet" onClick={() => setOther(true)}>
-          Another way in
+      ) : null}
+      {way === "code" ? <RecoveryCode onOpen={() => showScene("library-web")} /> : null}
+      {way !== "ask" ? (
+        <button type="button" className="pm-quiet" onClick={() => setWay("ask")}>
+          Cancel
         </button>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -455,12 +512,12 @@ function SamplePage() {
   const sample = useMock((state) => state.sample)
   return (
     <div className="pm-notice">
-      <h2>{sample?.name}</h2>
+      <h2>{sample}</h2>
       <p>This one isn’t drawn in the mock.</p>
       <button
         type="button"
         className="pm-solid"
-        onClick={() => setMock({ browser: null, sample: null })}
+        onClick={() => setMock({ browser: "web", sample: null })}
       >
         Back to Library
       </button>

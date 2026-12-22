@@ -1,3 +1,10 @@
+import {
+  notesArtifactId,
+  paneNotesId,
+  sharedIds,
+  stormReportId,
+  tripArtifactId,
+} from "./sample-ids"
 import { useSyncExternalStore } from "react"
 import type { ArtifactKind } from "../workspace/model/artifacts"
 
@@ -14,7 +21,8 @@ export type PublishStep =
   | "behind"
   | "merging"
   | "merged"
-export type DialogTab = "link" | "people" | "builders" | "versions"
+export type DialogTab = "link" | "people"
+export type PageTab = "general" | "people" | "visits" | "versions" | "builders"
 export type BrowserPage =
   | "join"
   | "app"
@@ -22,6 +30,7 @@ export type BrowserPage =
   | "offline"
   | "removed"
   | "gone"
+  | "home"
   | "full"
   | "remix"
   | "doc-join"
@@ -29,7 +38,8 @@ export type BrowserPage =
   | "web-locked"
   | "web"
   | "sample"
-export type CloudShelf = "published" | "live" | "copies"
+export type Where = "any" | "published" | "synced" | "here"
+export type LibraryTab = "recents" | "artifacts" | "projects"
 export type LibraryMode = "normal" | "asleep" | "locked"
 
 export interface Version {
@@ -53,14 +63,7 @@ export interface PublishedItem {
   readonly kind: "app" | "doc"
   readonly address: string
   readonly when: string
-}
-
-export interface CloudCopy {
-  readonly id: string
-  readonly name: string
-  readonly kind: "document" | "spreadsheet" | "video" | "image" | "page"
-  readonly from: string
-  readonly megabytes: number
+  readonly artifactId: string
 }
 
 export interface ArtifactTab {
@@ -77,7 +80,21 @@ export interface WebTab {
   readonly page: string
 }
 
-export type OpenTab = ArtifactTab | WebTab
+export interface NewTab {
+  readonly id: string
+  readonly kind: "new"
+  readonly title: string
+  readonly picking: boolean
+}
+
+export type OpenTab = ArtifactTab | WebTab | NewTab
+
+export interface OwnFolder {
+  readonly id: string
+  readonly name: string
+  readonly place: string
+  readonly holds: readonly string[]
+}
 
 export type Environment = "all" | "mac" | "box"
 
@@ -85,15 +102,25 @@ export interface MockState {
   readonly tabs: readonly OpenTab[]
   readonly front: string | null
   readonly beside: string | null
+  readonly opened: number
   readonly tabChat: boolean
   readonly tabEditing: boolean
   readonly chatGone: boolean
+  readonly made: readonly string[]
+  readonly folders: readonly OwnFolder[]
+  readonly folder: string | null
+  readonly naming: string | null
+  readonly page: string | null
+  readonly plugin: string | null
+  readonly plugins: readonly string[]
+  readonly pluginAsks: Readonly<Record<string, boolean>>
+  readonly pageTab: PageTab
   readonly environment: Environment
   readonly onlyHere: Readonly<Record<string, boolean>>
   readonly bareSettings: boolean
   readonly settingsPage: string
   readonly scene: string
-  readonly dialog: "app" | "doc" | "password" | null
+  readonly dialog: "app" | "doc" | "password" | "approve" | null
   readonly step: PublishStep
   readonly tab: DialogTab
   readonly address: string
@@ -102,7 +129,6 @@ export interface MockState {
   readonly remix: boolean
   readonly live: number
   readonly versions: readonly Version[]
-  readonly takingDown: boolean
   readonly people: readonly Member[]
   readonly history: boolean
   readonly docRole: Role
@@ -117,9 +143,10 @@ export interface MockState {
   readonly library: LibraryMode
   readonly copyOpen: boolean
   readonly docLive: boolean
-  readonly cloud: CloudShelf | null
-  readonly cloudCopies: readonly CloudCopy[]
-  readonly sample: PublishedItem | null
+  readonly where: Where
+  readonly libraryTab: LibraryTab
+  readonly unsynced: readonly string[]
+  readonly sample: string | null
 }
 
 export const you = "Saurav"
@@ -146,13 +173,13 @@ const people: readonly Member[] = [
 ]
 
 const publishedSeven: readonly PublishedItem[] = [
-  item("trip-planner", "Trip planner", "app", "2 h ago"),
-  item("lisbon-notes", "Lisbon notes", "doc", "2 h ago"),
-  item("sprint-board", "Sprint board", "app", "Monday"),
-  item("standup-notes", "Standup notes", "doc", "Last week"),
-  item("word-duel", "Word duel", "app", "2 weeks ago"),
-  item("potluck", "Potluck sign-up", "app", "3 weeks ago"),
-  item("reading-club", "Reading club", "doc", "Last month"),
+  item("trip-planner", "Trip planner", "app", "2 h ago", tripArtifactId),
+  item("lisbon-notes", "Lisbon notes", "doc", "2 h ago", notesArtifactId),
+  item("sprint-board", "Sprint board", "app", "Monday", sharedIds.sprint),
+  item("standup-notes", "Standup notes", "doc", "Last week", sharedIds.standup),
+  item("word-duel", "Word duel", "app", "2 weeks ago", sharedIds.duel),
+  item("potluck", "Potluck sign-up", "app", "3 weeks ago", sharedIds.potluck),
+  item("reading-club", "Reading club", "doc", "Last month", sharedIds.reading),
 ]
 
 const older: readonly PublishedItem[] = [
@@ -166,17 +193,9 @@ function item(
   name: string,
   kind: PublishedItem["kind"],
   when: string,
+  artifactId = id,
 ): PublishedItem {
-  return { id, name, kind, address: `${id}-saurav.nessa.page`, when }
-}
-
-function copy(
-  id: string,
-  name: string,
-  kind: CloudCopy["kind"],
-  megabytes: number,
-): CloudCopy {
-  return { id, name, kind, megabytes, from: "MacBook Pro" }
+  return { id, name, kind, address: `${id}-saurav.nessa.page`, when, artifactId }
 }
 
 export const publishLimit = 10
@@ -192,9 +211,19 @@ export const initial: MockState = {
   tabs: [],
   front: null,
   beside: null,
+  opened: 0,
   tabChat: false,
   tabEditing: false,
   chatGone: false,
+  made: [],
+  folders: [],
+  folder: null,
+  naming: null,
+  page: null,
+  plugin: null,
+  plugins: ["student", "github"],
+  pluginAsks: {},
+  pageTab: "general",
   environment: "all",
   onlyHere: {},
   bareSettings: false,
@@ -209,7 +238,6 @@ export const initial: MockState = {
   remix: false,
   live: 3,
   versions,
-  takingDown: false,
   people,
   history: false,
   docRole: "edit",
@@ -231,15 +259,9 @@ export const initial: MockState = {
   library: "normal",
   copyOpen: false,
   docLive: false,
-  cloud: null,
-  cloudCopies: [
-    copy("lisbon-notes", "Lisbon notes", "document", 4),
-    copy("research", "Adr and spec research", "document", 3),
-    copy("cells", "Cells study sheet", "spreadsheet", 38),
-    copy("panes", "Pane layout notes", "document", 5),
-    copy("launch", "Launch clip", "video", 61),
-    copy("photos", "Alfama flat", "image", 29),
-  ],
+  where: "any",
+  libraryTab: "recents",
+  unsynced: [paneNotesId, stormReportId],
   sample: null,
 }
 

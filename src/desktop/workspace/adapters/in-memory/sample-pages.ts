@@ -1,33 +1,17 @@
+import {
+  tripArtifactId,
+  notesArtifactId,
+  tripSessionId,
+  freshSessionId,
+  askSessionId,
+  lisbonNotes,
+  untitledIds,
+  sharedIds,
+  sharedSessionId,
+} from "../../../pages-mock/sample-ids"
 import { edited, models, ran, text, type SampleSession } from "./sample-content"
 import type { FilePart } from "../../model/transcript"
 import type { SeededArtifact } from "./in-memory-artifacts"
-
-export const tripArtifactId = "7a1bbc00a1b2c3d4e5f60718293a4b5c"
-export const notesArtifactId = "7a1bbc01a1b2c3d4e5f60718293a4b5c"
-export const tripSessionId = "trip-planner"
-export const freshSessionId = "trip-fresh-chat"
-export const askSessionId = "trip-publish-ask"
-
-export const lisbonNotes = `# Lisbon notes
-
-Three days in June, four people. The trip planner has the ideas and votes; this page keeps what we have decided.
-
-## Where we stay
-
-A two-bedroom flat in Alfama, a short walk from the cathedral. Check-in is from 15:00 on Friday, and the host can hold bags from noon.
-
-## Getting around
-
-- Metro from the airport takes about half an hour, with one change.
-- Tram 28 is lovely and very full. Go before nine.
-- Alfama is steep, so pack flat shoes.
-
-## Still to decide
-
-- [ ] Sintra on Sunday, or a slow morning by the river?
-- [ ] Who cooks on Friday night?
-- [x] Everyone lands before 14:00
-`
 
 const tripHtml = `<!doctype html>
 <html lang="en">
@@ -50,10 +34,119 @@ const file = (id: string, name: string, mimeType: string, body: string): FilePar
 
 const trip = file(tripArtifactId, "trip-planner.html", "text/html", tripHtml)
 const notes = file(notesArtifactId, "lisbon-notes.md", "text/markdown", lisbonNotes)
+const untitledText = "# Untitled\n"
+const untitled = untitledIds.map((id) =>
+  file(id, "untitled.md", "text/markdown", untitledText),
+)
 const chatTitle = "Plan the Lisbon trip"
 const minute = 60_000
+const day = 24 * 60 * minute
+
+const simplePage = (title: string, rows: readonly string[]) => `<!doctype html>
+<html lang="en">
+<title>${title}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 460px; margin: 56px auto; padding: 0 24px; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 24px; }
+  li { padding: 8px 0; }
+</style>
+<h1>${title}</h1>
+<ul>${rows.map((row) => `<li>${row}</li>`).join("")}</ul>
+</html>
+`
+const simpleDoc = (title: string, rows: readonly string[]) =>
+  `# ${title}\n\n${rows.map((row) => `- ${row}`).join("\n")}\n`
+
+const shared = (
+  [
+    [
+      "sprint",
+      "sprint-board",
+      "Sprint board",
+      "page",
+      1,
+      ["Publish flow: Maya", "Fix sign-in on phones: Tom", "Release notes: Saurav"],
+    ],
+    [
+      "standup",
+      "standup-notes",
+      "Standup notes",
+      "document",
+      6,
+      ["Maya finished the publish flow", "Tom is testing on phones"],
+    ],
+    [
+      "duel",
+      "word-duel",
+      "Word duel",
+      "page",
+      14,
+      ["Saurav: 42 points", "Priya: 39 points"],
+    ],
+    [
+      "potluck",
+      "potluck-sign-up",
+      "Potluck sign-up",
+      "page",
+      21,
+      ["Salad: Priya", "Bread: Tom", "Dessert: open"],
+    ],
+    [
+      "reading",
+      "reading-club",
+      "Reading club",
+      "document",
+      30,
+      ["Next book: The Dispossessed", "We meet on the first Tuesday"],
+    ],
+  ] as const
+).map(([key, name, title, kind, days, rows]) => {
+  const page = kind === "page"
+  const body = page ? simplePage(title, rows) : simpleDoc(title, rows)
+  return {
+    kind,
+    days,
+    body,
+    file: file(
+      sharedIds[key],
+      `${name}.${page ? "html" : "md"}`,
+      page ? "text/html" : "text/markdown",
+      body,
+    ),
+  }
+})
+const sharedTitle = "Pages for friends and the team"
 
 export const pagesSeeds: readonly SeededArtifact[] = [
+  ...shared.map((each): SeededArtifact => ({
+    sessionId: sharedSessionId,
+    file: each.file,
+    text: each.body,
+    listed: {
+      kind: each.kind,
+      reach: "own",
+      publisher: "agent",
+      agoMs: each.days * day,
+      channelId: "trips",
+      chatTitle: sharedTitle,
+    },
+    comments: [],
+  })),
+  ...untitled.map((each): SeededArtifact => ({
+    sessionId: freshSessionId,
+    file: each,
+    text: untitledText,
+    listed: {
+      kind: "document",
+      reach: "own",
+      publisher: "agent",
+      agoMs: 0,
+      channelId: "trips",
+      chatTitle: "New chat",
+    },
+    comments: [],
+  })),
   {
     sessionId: tripSessionId,
     file: trip,
@@ -92,6 +185,20 @@ const runtime = {
 
 export const pagesSamples: readonly SampleSession[] = [
   {
+    id: sharedSessionId,
+    channelId: "trips",
+    title: sharedTitle,
+    model: models.opus,
+    status: "idle",
+    updated: 1440,
+    started: 43200,
+    preview: "The sprint board is up.",
+    runtime,
+    lease: { state: "live", environment: "here" },
+    published: shared.map((each) => each.file),
+    messages: [["agent", 1440, [text("The sprint board is up.")]]],
+  },
+  {
     id: freshSessionId,
     channelId: "trips",
     title: "New chat",
@@ -102,7 +209,7 @@ export const pagesSamples: readonly SampleSession[] = [
     preview: "",
     runtime,
     lease: { state: "live", environment: "here" },
-    published: [],
+    published: untitled,
     messages: [],
   },
   {

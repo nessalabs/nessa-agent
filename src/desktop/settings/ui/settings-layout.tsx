@@ -48,7 +48,7 @@ import {
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
 import { pagesMockOn } from "../../pages-mock/flag"
-import { EnvironmentPicker } from "../../pages-mock/environments"
+import { EnvironmentPicker, SettingsBarEnd } from "../../pages-mock/environments"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
 import "./settings.css"
 import { tooltip } from "../../ui/tooltip"
@@ -432,7 +432,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
               {ownHeader ? null : pageTitle}
             </span>
             {pagesMockOn ? (
-              <EnvironmentPicker
+              <SettingsBarEnd
                 chooseCategory={chooseCategory}
                 sidebarOpen={sidebarOpen}
                 toggleSidebar={toggleSidebar}
@@ -508,6 +508,7 @@ function SettingsPage({
           {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
         </SettingsMasthead>
       )}
+      {pagesMockOn ? <EnvironmentPicker /> : null}
       <div
         id="settings-panel"
         className="settings-panel"

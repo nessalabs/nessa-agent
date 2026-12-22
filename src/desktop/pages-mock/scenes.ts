@@ -1,4 +1,5 @@
 import { notesTab, sintra, tripTab } from "./own-tabs"
+import { freshSessionId, untitledIds } from "./sample-ids"
 import {
   fullShelf,
   initial,
@@ -6,6 +7,7 @@ import {
   type BrowserPage,
   type MockState,
   type OpenTab,
+  type PageTab,
 } from "./model"
 
 export type Place = "chat" | "agent-ask" | "app" | "doc" | "library" | "settings"
@@ -23,11 +25,30 @@ const browser = (page: BrowserPage, more: Partial<MockState> = {}): Scene => ({
   state: { ...live, browser: page, ...more },
 })
 
+const page = (id: string, pageTab: PageTab): Partial<MockState> => ({
+  ...live,
+  page: id,
+  pageTab,
+})
+
 const sintraTab: OpenTab = {
   id: "web-sintra",
   kind: "web",
   title: "Sintra in a day",
   page: sintra,
+}
+
+const newTab: OpenTab = {
+  id: "new-scene",
+  kind: "new",
+  title: "New tab",
+  picking: false,
+}
+const blankTab: OpenTab = {
+  id: untitledIds[0] ?? "",
+  kind: "document",
+  title: "Untitled",
+  sessionId: freshSessionId,
 }
 
 const inTabs = (...tabs: readonly OpenTab[]) => ({ tabs, front: tabs[0]?.id ?? null })
@@ -45,8 +66,8 @@ export const scenes: Readonly<Record<string, Scene>> = {
     },
   },
   "publish-versions": {
-    place: "app",
-    state: { ...live, dialog: "app", tab: "versions" },
+    place: "library",
+    state: page("trip-planner", "versions"),
   },
   "publish-down": { place: "app", state: { ...live, dialog: "app", step: "down" } },
   "publish-agent": { place: "agent-ask", state: fresh },
@@ -62,6 +83,7 @@ export const scenes: Readonly<Record<string, Scene>> = {
   "open-full": browser("full"),
   "open-removed": browser("removed"),
   "open-gone": browser("gone"),
+  "open-home": browser("home"),
 
   "people-list": { place: "app", state: { ...live, dialog: "app", tab: "people" } },
   "people-history": {
@@ -75,8 +97,8 @@ export const scenes: Readonly<Record<string, Scene>> = {
   "doc-guest": { place: "doc", state: { ...live, browser: "doc", guest: "Tom" } },
 
   "build-builders": {
-    place: "app",
-    state: { ...live, dialog: "app", tab: "builders", draft: true },
+    place: "library",
+    state: { ...page("trip-planner", "builders"), draft: true },
   },
   "build-draft": { place: "app", state: { ...live, draft: true } },
   "build-merge": {
@@ -112,6 +134,15 @@ export const scenes: Readonly<Record<string, Scene>> = {
       onlyHere: { "box:cmd-click-beside": false },
     },
   },
+  "plugins-list": { place: "settings", state: { ...live, settingsPage: "plugins" } },
+  "plugins-one": {
+    place: "settings",
+    state: { ...live, settingsPage: "plugins", plugin: "student" },
+  },
+  "plugins-add": {
+    place: "settings",
+    state: { ...live, settingsPage: "plugins", plugin: "ops" },
+  },
   "settings-closed": {
     place: "settings",
     state: { ...live, settingsPage: "appearance", bareSettings: true },
@@ -140,9 +171,49 @@ export const scenes: Readonly<Record<string, Scene>> = {
     },
   },
 
-  "library-published": { place: "library", state: { ...live, cloud: "published" } },
-  "library-live": { place: "library", state: { ...live, cloud: "live" } },
-  "library-copies": { place: "library", state: { ...live, cloud: "copies" } },
+  "tab-new": {
+    place: "library",
+    state: {
+      ...live,
+      tabs: [notesTab, newTab],
+      front: newTab.id,
+    },
+  },
+  "tab-blank": {
+    place: "library",
+    state: { ...live, ...inTabs(blankTab), made: [blankTab.id], tabChat: true },
+  },
+  "library-folders": {
+    place: "library",
+    state: {
+      ...live,
+      folders: [
+        {
+          id: "folder-lisbon",
+          name: "Lisbon",
+          place: "",
+          holds: [tripTab.id, notesTab.id],
+        },
+        { id: "folder-new", name: "", place: "", holds: [] },
+      ],
+      libraryTab: "artifacts",
+      naming: "folder-new",
+      opened: 1,
+    },
+  },
+  "page-general": { place: "library", state: page("trip-planner", "general") },
+  "page-visits": { place: "library", state: page("trip-planner", "visits") },
+  "page-doc": { place: "library", state: page("lisbon-notes", "general") },
+
+  "library-all": { place: "library", state: { ...live, libraryTab: "artifacts" } },
+  "library-published": {
+    place: "library",
+    state: { ...live, libraryTab: "artifacts", where: "published" },
+  },
+  "library-synced": {
+    place: "library",
+    state: { ...live, libraryTab: "artifacts", where: "synced" },
+  },
   "library-asleep": { place: "library", state: { ...live, library: "asleep" } },
   "library-copy": {
     place: "library",
@@ -150,19 +221,22 @@ export const scenes: Readonly<Record<string, Scene>> = {
   },
   "library-offer": {
     place: "library",
-    state: { ...live, keepCopies: false, cloudCopies: [] },
+    state: { ...live, libraryTab: "artifacts", keepCopies: false },
   },
   "library-password": {
     place: "library",
     state: {
       ...live,
-      cloud: "copies",
+      libraryTab: "artifacts",
       dialog: "password",
       keepCopies: false,
-      cloudCopies: [],
     },
   },
   "library-new-computer": { place: "library", state: { ...live, library: "locked" } },
+  "library-approve": {
+    place: "library",
+    state: { ...live, libraryTab: "artifacts", dialog: "approve" },
+  },
   "library-web-unlock": {
     place: "library",
     state: { ...live, library: "asleep", browser: "web-locked" },

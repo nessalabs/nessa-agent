@@ -20,7 +20,13 @@ import { sampleAsks, sampleQuestions } from "./sample-asks"
 import { artifactsSample, dashboardSample } from "./sample-artifacts"
 
 const minute = 60_000
-const samples = [...(pagesMockOn ? pagesSamples : []), artifactsSample, dashboardSample, ...starredSamples, ...labsSamples]
+const samples = [
+  ...(pagesMockOn ? pagesSamples : []),
+  artifactsSample,
+  dashboardSample,
+  ...starredSamples,
+  ...labsSamples,
+]
 
 const sections: Section[] = [
   { id: "starred", name: "Starred" },

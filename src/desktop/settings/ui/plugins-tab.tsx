@@ -64,6 +64,8 @@ import {
   useOwnHeader,
 } from "./settings-controls"
 import { serverIcons, useMcpServerList } from "./use-mcp-servers"
+import { pagesMockOn } from "../../pages-mock/flag"
+import { MockPlugins } from "../../pages-mock/plugins"
 import "./plugins-tab.css"
 
 const kindIcons: Record<PluginPartKind, DesktopIconRole> = {
@@ -148,6 +150,10 @@ function ownerTrail(tab: SettingsTabId): string {
 }
 
 export function PluginsTab() {
+  return pagesMockOn ? <MockPlugins /> : <PluginsPage />
+}
+
+function PluginsPage() {
   const catalogue = useAppCatalogue()
   const sources = usePluginSources(catalogue.reading)
   const listing = pluginsListing(sources)

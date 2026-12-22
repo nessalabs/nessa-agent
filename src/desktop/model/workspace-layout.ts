@@ -15,9 +15,8 @@ export const workspaceLayouts = [
 
 export type WorkspaceLayoutId = (typeof workspaceLayouts)[number]["id"]
 
-export const defaultWorkspaceLayout: WorkspaceLayoutId = projectMockOn || pagesMockOn
-  ? "issues"
-  : "columns"
+export const defaultWorkspaceLayout: WorkspaceLayoutId =
+  projectMockOn || pagesMockOn ? "issues" : "columns"
 
 /** Reads a stored or requested layout, falling back to the default for anything unknown. */
 export function parseWorkspaceLayout(value: unknown): WorkspaceLayoutId {

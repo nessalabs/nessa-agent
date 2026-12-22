@@ -3,7 +3,7 @@ import {
   notesArtifactId,
   tripArtifactId,
   tripSessionId,
-} from "../workspace/adapters/in-memory/sample-pages"
+} from "./sample-ids"
 import { mockState, initial, setMock, type MockState } from "./model"
 import { scenes, type Place } from "./scenes"
 
@@ -15,9 +15,15 @@ export interface WindowHands {
   readonly showLibrary: () => void
   readonly leaveLibrary: () => void
   readonly closeSettings: () => void
+  readonly showApp: (appId: string) => void
 }
 
 let hands: WindowHands | undefined
+
+export function openMountedApp(appId: string) {
+  hands?.closeSettings()
+  hands?.showApp(appId)
+}
 
 function go(place: Place) {
   if (!hands) return

@@ -77,10 +77,7 @@ import {
   useCopyOpen,
   useDocTogether,
 } from "../../../pages-mock/window-parts"
-import {
-  notesArtifactId,
-  tripArtifactId,
-} from "../../adapters/in-memory/sample-pages"
+import { notesArtifactId, tripArtifactId } from "../../../pages-mock/sample-ids"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
@@ -590,6 +587,8 @@ export function ArtifactDocument({
         />
       ) : mocked === "app" ? (
         <MockTripPage />
+      ) : pagesMockOn && kind === "page" ? (
+        <iframe className="pm-sample-page" title={title} sandbox="" srcDoc={shownText} />
       ) : kind === "page" ? (
         <HtmlPage
           key={heldVersion?.digest}

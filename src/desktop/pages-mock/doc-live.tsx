@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type RefObject } from "react"
 import type { DocumentEditorHandle } from "@nessa-ui/react/document-editor"
-import { lisbonNotes } from "../workspace/adapters/in-memory/sample-pages"
+import { lisbonNotes } from "./sample-ids"
 import { inkOf } from "./trip-app"
 
 const line = "Friday’s dinner is on Maya: bacalhau à Brás."

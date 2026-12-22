@@ -3,10 +3,17 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { storedPreference } from "../../adapters/stored-preference"
-import { CloudLibrary } from "../../pages-mock/cloud-library"
 import { pagesMockOn } from "../../pages-mock/flag"
 import { ArtifactTabs, openTab } from "../../pages-mock/artifact-tabs"
-import { mockState, setMock, useMock } from "../../pages-mock/model"
+import {
+  LibraryAdd,
+  LibraryMenu,
+  newFolder,
+  OwnFolders,
+  useOwnFolder,
+} from "../../pages-mock/library-folders"
+import { PageSettings } from "../../pages-mock/page-settings"
+import { mockState, setMock, useMock, type LibraryTab } from "../../pages-mock/model"
 import { MockLibraryNotice } from "../../pages-mock/window-parts"
 import { DesktopIcon } from "../../ui/icons"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
@@ -38,23 +45,16 @@ export const layoutPreference = storedPreference<LibraryLayout>({
   serialize: (layout) => layout,
 })
 
-type LibraryTab = "recents" | "artifacts" | "projects" | "cloud"
-
 const libraryTabs: Readonly<Record<LibraryTab, string>> = {
   recents: "Recents",
   artifacts: "Artifacts",
   projects: "Projects",
-  cloud: "Nessa Cloud",
 }
 
-const tabsShown = (Object.keys(libraryTabs) as LibraryTab[]).filter(
-  (each) => pagesMockOn || each !== "cloud",
-)
+const tabsShown = Object.keys(libraryTabs) as LibraryTab[]
 
 function tabOf(value: unknown): LibraryTab {
-  return value === "artifacts" || value === "projects" || value === "cloud"
-    ? value
-    : "recents"
+  return value === "artifacts" || value === "projects" ? value : "recents"
 }
 
 export function useTypedQuery(
@@ -87,6 +87,10 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
           })
           return
         }
+        if (mockState().browser !== null) {
+          setMock({ browser: "sample", sample: artifactTitleOf(row.name) })
+          return
+        }
         dispatch(openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }))
         leave()
       },
@@ -101,16 +105,16 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
 }
 
 export function LibraryPage() {
+  const page = useMock((state) => state.page)
+  return page === null ? <LibraryList /> : <PageSettings id={page} />
+}
+
+function LibraryList() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const [chosen, setChosen] = useState<LibraryTab>("recents")
-  const inCloud = useMock((state) => state.cloud !== null)
-  const tab = inCloud ? "cloud" : chosen
-  const setTab = (next: LibraryTab) => {
-    if (next !== "cloud") setChosen(next)
-    setMock({ cloud: next === "cloud" ? "published" : null })
-  }
+  const tab = useMock((state) => state.libraryTab)
+  const setTab = (next: LibraryTab) => setMock({ libraryTab: next })
   const [folder, setFolder] = useState<string | null>(null)
   const [question, setQuestion] = useState<LibraryQuestion>(everything)
   const [layout, setLayout] = layoutPreference.usePreference()
@@ -123,33 +127,54 @@ export function LibraryPage() {
     [question, folder, tab],
   )
   const browsing = tab === "projects" && folder === null
-  const { feed, wantMore, refresh } = useLibraryFeed(
-    scoped,
-    browsing || inCloud ? [] : gateways,
-  )
+  const { feed, wantMore, refresh } = useLibraryFeed(scoped, browsing ? [] : gateways)
   const leave = useCallback(
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
   )
   const actions = useRowActions(refresh, leave)
   const [typed, setTyped] = useTypedQuery(question, setQuestion)
+  const addFolder = () => {
+    if (folder === null) setTab("artifacts")
+    newFolder(folder ?? "")
+  }
   const folderName = channels.find((channel) => channel.id === folder)?.name
-  return (
-    <div className="library-page" data-library-page>
+  const own = useOwnFolder()
+  const list = (
+    <div
+      className="library-page"
+      data-library-page
+      data-arranging={pagesMockOn || undefined}
+    >
       <div className="library-head">
-        {folder !== null ? (
+        {folder !== null || own ? (
           <nav className="library-crumb" aria-label="Library">
             <button
               type="button"
               className="library-crumb-back"
-              onClick={() => setFolder(null)}
+              onClick={() => {
+                setFolder(null)
+                setMock({ folder: null })
+              }}
             >
               Library
             </button>
             <DesktopIcon name="chevronRight" size={14} />
+            {own && folderName ? (
+              <>
+                <button
+                  type="button"
+                  className="library-crumb-back"
+                  onClick={() => setMock({ folder: null })}
+                >
+                  {folderName}
+                </button>
+                <DesktopIcon name="chevronRight" size={14} />
+              </>
+            ) : null}
           </nav>
         ) : null}
-        <h1 className="library-title">{folderName ?? "Library"}</h1>
+        <h1 className="library-title">{own?.name ?? folderName ?? "Library"}</h1>
         <SearchField
           className="library-search"
           aria-label="Search artifacts"
@@ -158,8 +183,9 @@ export function LibraryPage() {
           value={typed}
           onValueChange={setTyped}
         />
+        <LibraryAdd onFolder={addFolder} />
       </div>
-      {folder === null ? (
+      {folder === null && !own ? (
         <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
           <TabsList aria-label="Library" className="library-tabs">
             {tabsShown.map((each) => (
@@ -170,10 +196,8 @@ export function LibraryPage() {
           </TabsList>
         </Tabs>
       ) : null}
-      {inCloud ? null : <MockLibraryNotice />}
-      {inCloud ? (
-        <CloudLibrary query={typed} />
-      ) : browsing ? (
+      <MockLibraryNotice />
+      {browsing ? (
         <ProjectFolders
           projects={channels}
           query={question.query}
@@ -188,7 +212,11 @@ export function LibraryPage() {
             layout={layout}
             onLayout={setLayout}
           />
+          {own || (tab === "recents" && folder === null) ? null : (
+            <OwnFolders place={folder ?? ""} query={question.query} />
+          )}
           <LibraryResults
+            flat={tab === "recents" && folder === null && !own}
             question={scoped}
             feed={feed}
             layout={layout}
@@ -200,6 +228,7 @@ export function LibraryPage() {
       )}
     </div>
   )
+  return <LibraryMenu onFolder={addFolder}>{list}</LibraryMenu>
 }
 
 function ProjectFolders({
@@ -248,5 +277,10 @@ function ProjectFolders({
 
 export default function LibraryPlace() {
   const reading = useMock((state) => state.front !== null)
-  return reading ? <ArtifactTabs /> : <LibraryPage />
+  const scene = useMock((state) => state.scene)
+  return reading ? (
+    <ArtifactTabs library={<LibraryPage />} />
+  ) : (
+    <LibraryPage key={scene} />
+  )
 }
