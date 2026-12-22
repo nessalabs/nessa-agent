@@ -7,6 +7,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AppCallAsk, AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
@@ -401,7 +402,11 @@ impl Call<'_> {
             return;
         };
         let caller = self.lead_caller("delete", &id);
-        if conversations.delete(id, caller).await.is_err() {
+        if conversations
+            .delete_with(id, caller, ChatArtifacts::Delete)
+            .await
+            .is_err()
+        {
             tracing::warn!(
                 thread = thread.as_str(),
                 "a thread started for an issue that was refused could not be deleted"

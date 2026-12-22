@@ -8,8 +8,9 @@ pub use schema::SCHEMA;
 use crate::application::{
     owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
     AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
-    FacetsBound, LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark,
-    Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, Written,
+    FacetsBound, FencedChat, LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked,
+    OpenedMark, Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -18,7 +19,10 @@ use nessa_artifacts_core::{
     decide_link, decide_release, decide_write, room_left, Held, LinkDecision, LinkFacts, Receipt,
     Release, ReleaseFacts, Room, RoomLeft, Standing, Target, WriteDecision,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth::{
+    application::{group_admin::GroupResources, ports::AccessError},
+    domain::{GroupRefusal, Owner},
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
@@ -58,6 +62,24 @@ impl SqlArtifactRecords {
         }
     }
 
+    pub fn restored(
+        &self,
+        fenced: &[FencedChat],
+        to: Option<&Owner>,
+        by: &ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError> {
+        self.store.write(|tx| {
+            for chat in fenced {
+                release_fenced(tx, chat, by, at_ms)?;
+            }
+            match to {
+                Some(to) => give_all(tx, to, by, at_ms),
+                None => Ok(()),
+            }
+        })
+    }
+
     async fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&SqlStore) -> Result<T, RecordsError> + Send + 'static,
@@ -89,6 +111,31 @@ impl SqlArtifactRecords {
         work: impl FnOnce(&mut dyn Tx) -> Result<T, RecordsError> + Send + 'static,
     ) -> Result<T, RecordsError> {
         self.run(move |store| store.read(work)).await
+    }
+}
+
+impl GroupResources for SqlArtifactRecords {
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        let owns: Result<bool, SqlError> = self.store.read(|tx| {
+            Ok(tx
+                .query_opt(
+                    "SELECT id FROM artifacts
+                     WHERE organization = ? AND owner_kind = ? AND owner = ? LIMIT 1",
+                    params![
+                        owner.organization().as_str(),
+                        owner.subject().kind(),
+                        owner.subject().id()
+                    ],
+                )?
+                .is_some())
+        });
+        match owns {
+            Ok(owns) => Ok(owns.then_some(GroupRefusal::OwnsResources)),
+            Err(error) => {
+                tracing::warn!(%error, "the artifact store did not answer");
+                Err(AccessError::Unavailable)
+            }
+        }
     }
 }
 
@@ -303,6 +350,18 @@ fn kept_answer(
     .transpose()
 }
 
+fn answered(kept: Receipt<Kept>) -> Result<Written, RecordsError> {
+    if !kept.same_ask {
+        return Err(RecordsError::Refused(Refusal::RequestConflict));
+    }
+    Ok(Written {
+        id: kept.answer.artifact,
+        version: kept.answer.version,
+        change: kept.answer.change,
+        added: false,
+    })
+}
+
 fn keep_answer(
     tx: &mut dyn Tx,
     scope: &str,
@@ -345,11 +404,8 @@ fn write(
     write: &ArtifactWrite,
     file: &StoredFile,
 ) -> Result<Written, RecordsError> {
-    let conversation = match &write.target {
-        WriteTarget::Named { conversation, .. } => Some(conversation),
-        WriteTarget::Artifact { conversation, .. } => conversation.as_ref(),
-        WriteTarget::Unlinked { .. } => None,
-    };
+    let chat = write.target.chat();
+    let conversation = chat.map(|(conversation, _)| conversation);
     let scope = match (&write.target, conversation) {
         (_, Some(conversation)) => chat_scope(conversation),
         (WriteTarget::Unlinked { owner, .. } | WriteTarget::Named { owner, .. }, None) => {
@@ -357,17 +413,19 @@ fn write(
         }
         (WriteTarget::Artifact { id, .. }, None) => artifact_scope(id),
     };
-    let chat_gone = if matches!(
-        write.target,
-        WriteTarget::Artifact {
-            conversation: None,
-            ..
-        }
-    ) {
-        false
-    } else {
-        lock_scope(tx, &scope)?
+    let chat_gone = match write.target {
+        WriteTarget::Artifact { chat: None, .. } => false,
+        _ => lock_scope(tx, &scope)?,
     };
+    if let (false, Some((conversation, owner))) = (chat_gone, chat) {
+        let event = Event {
+            conversation: Some(conversation),
+            chat_deleted: false,
+            by: &write.version.author,
+            at_ms: write.version.recorded_at_ms,
+        };
+        follow_chat(tx, conversation, owner, &event)?;
+    }
     let named = match &write.target {
         WriteTarget::Named {
             conversation, name, ..
@@ -388,7 +446,7 @@ fn write(
     if let (
         WriteTarget::Artifact {
             id,
-            conversation: Some(conversation),
+            chat: Some(WritingChat { conversation, .. }),
         },
         Some(_),
     ) = (&write.target, &head)
@@ -642,10 +700,28 @@ fn unlink(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed
         return Err(RecordsError::Refused(Refusal::NotFound));
     };
     match link_name(tx, conversation, id)? {
-        None => Ok(Changed {
-            id: head.id,
-            change: head.change,
-        }),
+        None => {
+            let change = tx
+                .query_opt(
+                    "SELECT change FROM audit
+                     WHERE artifact = ? AND action = ? AND conversation = ? AND principal = ?
+                       AND request = ?
+                     ORDER BY position DESC LIMIT 1",
+                    params![
+                        id.to_string(),
+                        AuditAction::Unlinked.as_str(),
+                        conversation.to_string(),
+                        event.by.principal_id(),
+                        event.by.request_id()
+                    ],
+                )?
+                .ok_or(RecordsError::Refused(Refusal::NotFound))?
+                .get(0)?;
+            Ok(Changed {
+                id: head.id,
+                change,
+            })
+        }
         Some(name) => take_link(tx, &head, conversation, name.as_deref(), event),
     }
 }
@@ -801,6 +877,28 @@ fn release_chat(
     artifacts: ChatArtifacts,
     event: &Event<'_>,
 ) -> Result<Released, RecordsError> {
+    if lock_scope(tx, &chat_scope(conversation))? {
+        return released_before(tx, conversation);
+    }
+    follow_chat(
+        tx,
+        conversation,
+        &owner.owner,
+        &Event {
+            chat_deleted: false,
+            ..*event
+        },
+    )?;
+    take_chat(tx, conversation, Some(owner), artifacts, event)
+}
+
+fn take_chat(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    owner: Option<&ArtifactOwner>,
+    artifacts: ChatArtifacts,
+    event: &Event<'_>,
+) -> Result<Released, RecordsError> {
     let scope = chat_scope(conversation);
     if lock_scope(tx, &scope)? {
         return released_before(tx, conversation);
@@ -830,7 +928,7 @@ fn release_chat(
             .get(0)?;
         match decide_release(ReleaseFacts {
             delete_asked: artifacts == ChatArtifacts::Delete,
-            same_owner: &head.owner == owner,
+            same_owner: Some(&head.owner) == owner,
             other_chats,
         }) {
             Release::Delete => released.removed.push(remove(tx, &head, event)?),
@@ -847,39 +945,128 @@ fn release_chat(
 fn move_owner(
     tx: &mut dyn Tx,
     conversation: &ConversationId,
-    from: &Owner,
     to: &Owner,
     event: &Event<'_>,
 ) -> Result<Vec<Changed>, RecordsError> {
-    lock_scope(tx, &chat_scope(conversation))?;
+    if lock_scope(tx, &chat_scope(conversation))? {
+        return Ok(Vec::new());
+    }
+    follow_chat(tx, conversation, to, event)
+}
+
+fn release_fenced(
+    tx: &mut dyn Tx,
+    chat: &FencedChat,
+    by: &ActionContext,
+    at_ms: u64,
+) -> Result<(), RecordsError> {
+    let owner = match tx.query_opt(
+        "SELECT id FROM artifacts WHERE made_in = ? ORDER BY id LIMIT 1",
+        params![chat.conversation.to_string()],
+    )? {
+        Some(row) => {
+            lock_artifact(tx, &rows::artifact_id(&row.get::<String>(0)?)?)?.map(|head| head.owner)
+        }
+        None => None,
+    };
+    let event = Event {
+        conversation: Some(&chat.conversation),
+        chat_deleted: true,
+        by,
+        at_ms,
+    };
+    take_chat(
+        tx,
+        &chat.conversation,
+        owner.as_ref(),
+        chat.artifacts,
+        &event,
+    )
+    .map(drop)
+}
+
+fn give_all(
+    tx: &mut dyn Tx,
+    to: &Owner,
+    by: &ActionContext,
+    at_ms: u64,
+) -> Result<(), RecordsError> {
+    let others = tx.query(
+        "SELECT id, made_in FROM artifacts
+         WHERE NOT (organization = ? AND owner_kind = ? AND owner = ?) ORDER BY id",
+        params![
+            to.organization().as_str(),
+            to.subject().kind(),
+            to.subject().id()
+        ],
+    )?;
+    for row in others {
+        let id = rows::artifact_id(&row.get::<String>(0)?)?;
+        let made_in = row
+            .get::<Option<String>>(1)?
+            .map(|chat| rows::conversation(&chat))
+            .transpose()?;
+        let event = Event {
+            conversation: made_in.as_ref(),
+            chat_deleted: false,
+            by,
+            at_ms,
+        };
+        give(tx, &id, to, &event)?;
+    }
+    Ok(())
+}
+
+fn give(
+    tx: &mut dyn Tx,
+    id: &ArtifactId,
+    to: &Owner,
+    event: &Event<'_>,
+) -> Result<Option<Changed>, RecordsError> {
+    let Some(head) = lock_artifact(tx, id)?.filter(|head| &head.owner.owner != to) else {
+        return Ok(None);
+    };
+    tx.execute(
+        "UPDATE artifacts SET organization = ?, owner_kind = ?, owner = ? WHERE id = ?",
+        params![
+            to.organization().as_str(),
+            to.subject().kind(),
+            to.subject().id(),
+            id.to_string()
+        ],
+    )?;
+    let changed = bump(tx, &head)?;
+    event.keep(
+        tx,
+        AuditAction::OwnerMoved,
+        changed,
+        Some(&owner_text(&head.owner.owner)),
+        Some(&owner_text(to)),
+    )?;
+    Ok(Some(changed))
+}
+
+fn follow_chat(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    to: &Owner,
+    event: &Event<'_>,
+) -> Result<Vec<Changed>, RecordsError> {
     let made = tx.query(
-        "SELECT id FROM artifacts WHERE made_in = ? ORDER BY id",
-        params![conversation.to_string()],
+        "SELECT id FROM artifacts
+         WHERE made_in = ? AND NOT (organization = ? AND owner_kind = ? AND owner = ?)
+         ORDER BY id",
+        params![
+            conversation.to_string(),
+            to.organization().as_str(),
+            to.subject().kind(),
+            to.subject().id()
+        ],
     )?;
     let mut moved = Vec::new();
     for row in made {
         let id = rows::artifact_id(&row.get::<String>(0)?)?;
-        let Some(head) = lock_artifact(tx, &id)?.filter(|head| &head.owner.owner == from) else {
-            continue;
-        };
-        tx.execute(
-            "UPDATE artifacts SET organization = ?, owner_kind = ?, owner = ? WHERE id = ?",
-            params![
-                to.organization().as_str(),
-                to.subject().kind(),
-                to.subject().id(),
-                id.to_string()
-            ],
-        )?;
-        let changed = bump(tx, &head)?;
-        event.keep(
-            tx,
-            AuditAction::OwnerMoved,
-            changed,
-            Some(&owner_text(from)),
-            Some(&owner_text(to)),
-        )?;
-        moved.push(changed);
+        moved.extend(give(tx, &id, to, event)?);
     }
     Ok(moved)
 }
@@ -888,6 +1075,21 @@ fn move_owner(
 impl ArtifactRecords for SqlArtifactRecords {
     async fn write(&self, asked: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
         self.write_with(move |tx| write(tx, &asked, &file)).await
+    }
+
+    async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, RecordsError> {
+        self.read_with(move |tx| {
+            let scope = chat_scope(&conversation);
+            kept_answer(tx, &scope, author.principal_id(), Some(&request))?
+                .map(answered)
+                .transpose()
+        })
+        .await
     }
 
     async fn link(
@@ -969,7 +1171,6 @@ impl ArtifactRecords for SqlArtifactRecords {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
@@ -981,7 +1182,7 @@ impl ArtifactRecords for SqlArtifactRecords {
                 by: &by,
                 at_ms,
             };
-            move_owner(tx, &conversation, &from, &to, &event)
+            move_owner(tx, &conversation, &to, &event)
         })
         .await
     }

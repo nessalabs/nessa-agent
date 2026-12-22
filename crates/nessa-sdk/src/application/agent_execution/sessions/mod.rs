@@ -119,18 +119,14 @@ pub use transcript::{
 };
 pub(crate) mod validation;
 pub use artifacts::{
-    is_document, published_files, ArtifactId, ArtifactName, ArtifactReceipt, ArtifactRecord,
-    ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactValueError, ArtifactWrite,
-    NewArtifact, PublishedFile, WholeWriter, MAX_HELD_BYTES,
+    is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, ArtifactValueError,
+    LeaseWrite, LeaseWriteRefusal, PublishedFile, ShownArtifacts,
 };
 pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason};
 pub use handoffs::{CommittedHandoff, HandoffId, HandoffIntent, HandoffKind, HandoffRecord};
 pub use leases::{CurrentLease, CurrentLeaseState, LeaseRecord};
-pub use manager::{
-    ArtifactRecordError, ArtifactRemoval, ArtifactRemoveError, LeaseCommit, LeaseRecordError,
-    ListedArtifact, ListedVersion, NoteRecordError, NoteWithdrawal, SessionManager,
-};
 pub(crate) use manager::{AttachedProvider, AttachmentOpenFailureSource, NoteIntake};
+pub use manager::{LeaseCommit, LeaseRecordError, NoteRecordError, NoteWithdrawal, SessionManager};
 pub use message_commit_clock::{MessageCommitClock, MessageCommitSleep};
 pub use notes::{
     HostMark, NoteCandidates, NoteDelivery, NoteId, NoteIdentity, NoteRecord, NoteRequest,

@@ -19,6 +19,7 @@ pub enum StoreKind {
     RelayConfiguration,
     LeaseRecords,
     ArtifactHolds,
+    Artifacts,
     DeviceCredentials,
     PeerCredentials,
     EnvironmentPeerCredentials,
@@ -49,6 +50,7 @@ impl StoreKind {
             Self::RelayConfiguration => "relay-configuration",
             Self::LeaseRecords => "lease-records",
             Self::ArtifactHolds => "artifact-holds",
+            Self::Artifacts => "artifacts",
             Self::DeviceCredentials => "device-credentials",
             Self::PeerCredentials => "peer-credentials",
             Self::EnvironmentPeerCredentials => "environment-peer-credentials",
@@ -98,6 +100,7 @@ pub const WRITER_INVENTORY: &[StoreKind] = &[
     StoreKind::RelayConfiguration,
     StoreKind::LeaseRecords,
     StoreKind::ArtifactHolds,
+    StoreKind::Artifacts,
     StoreKind::DeviceCredentials,
     StoreKind::PeerCredentials,
     StoreKind::EnvironmentPeerCredentials,
@@ -128,7 +131,7 @@ mod tests {
             .iter()
             .filter(|kind| !kind.requires_every_row())
             .all(|kind| !kind.as_str().contains("outbox")));
-        assert_eq!(WRITER_INVENTORY.len(), 24);
+        assert_eq!(WRITER_INVENTORY.len(), 25);
         let mut ordered = WRITER_INVENTORY.to_vec();
         ordered.sort();
         ordered.dedup();
@@ -152,6 +155,7 @@ mod tests {
                 | StoreKind::RelayConfiguration
                 | StoreKind::LeaseRecords
                 | StoreKind::ArtifactHolds
+                | StoreKind::Artifacts
                 | StoreKind::DeviceCredentials
                 | StoreKind::PeerCredentials
                 | StoreKind::EnvironmentPeerCredentials

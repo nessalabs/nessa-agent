@@ -5,22 +5,21 @@ kind: statechart
 status: implemented
 parent: gateway
 summary: artifact.opened writes the person's opened mark of an artifact in the
-  listing file, from the gateway clock, only when it moves forward by the limit artifact.opened_mark_forward and
-  only while the row is listed. artifact.library with sort recent walks rows by
+  artifact store, from the gateway clock, only when it moves forward by the limit artifact.opened_mark_forward and
+  only while the artifact is there. artifact.library with sort recent walks rows by
   max(the row's recent_ms, the person's mark), newest first, seq breaking ties,
   with a cursor of that key and seq. A row's recent_ms and a mark only move
   forward, and a new head takes a new seq, so a row only moves toward the front;
   a walk never gives a row twice and gives every row that did not move.
 sources:
-  - crates/nessa-conversation/src/application/artifact_listing/mod.rs
+  - design/features/gateway/artifact-store.md
   - crates/nessa-conversation/src/application/service/artifact_library.rs
   - crates/nessa-conversation/src/application/service/artifact_opened.rs
   - crates/nessa-gateway/src/product/artifact_library.rs
   - crates/nessa-gateway/src/product/artifact_opened.rs
   - crates/nessa-gateway/src/product/read_access.rs
-  - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
-  - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
-sourceRevision: "d851e2c34223c5117743c8a531c9f1cd611649f0"
+  - crates/nessa-artifacts/src/infrastructure/sql
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactRecents.tla
@@ -44,21 +43,21 @@ modelCheck:
 The Library's Recents tab (the desktop, phase 4) shows the artifacts a
 person opened or that were published lately, the latest first. This page
 covers the gateway side; the window's call of `artifact.opened` comes with
-the desktop. The listing
-([Index a catalogue's artifacts for the Library](artifact-index.md)) owns the
-rows and who may read them; this page owns the person's opened marks and the
-order and cursor of `artifact.library` with `sort: recent`.
+the desktop. The
+[artifact store](../../../../design/features/gateway/artifact-store.md) owns
+the rows, the marks and their order; this page owns what the order promises a
+walk of `artifact.library` with `sort: recent`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Unmarked: row listed / place = recent_ms
-    Unmarked --> Marked: artifact.opened, admitted and row listed / mark = now
+    [*] --> Unmarked: first version / place = recent_ms
+    Unmarked --> Marked: artifact.opened, admitted and artifact there / mark = now
     Marked --> Marked: artifact.opened past the forward limit / mark = now
     Marked --> Marked: artifact.opened sooner, or clock behind the mark / nothing written
     Unmarked --> Unmarked: new head / recent_ms = max(recent_ms, recorded_at), next seq
     Marked --> Marked: new head / recent_ms = max(recent_ms, recorded_at), next seq
-    Unmarked --> [*]: row deleted
-    Marked --> [*]: row deleted / its marks deleted with it
+    Unmarked --> [*]: artifact deleted
+    Marked --> [*]: artifact deleted / its marks deleted with it
 ```
 
 ## Opened marks
@@ -69,9 +68,8 @@ window to call when it opens an artifact. The readers
 (`read_access.rs`), which owns that rule. The chat is admitted with Cedar
 `ArtifactRead` for the person, the one authority on who reads a chat.
 
-The mark is written in one listing transaction that checks the row is still
-listed. A mark is `artifact_opened(person, conversation, artifact,
-opened_at_ms)`, keyed by the person, beside the rows in the listing file. The
+The mark is written in one transaction of the store that checks the artifact
+is still there. A mark is keyed by the person and the artifact. The
 time is the gateway's wall clock, never the client's. It is written only when
 there is none yet or it moves forward by at least the limit `artifact.opened_mark_forward`
 ([limits](../../../limits.md)), so opening an artifact again and again
@@ -80,14 +78,10 @@ stepped back never moves a mark back. The answer says whether it was
 written.
 
 The share lives in another store, so a revoke can land between the admission
-and the write. That mark is written but never shown; where marks are shown
-and when they go is [artifact-index.md](artifact-index.md#opened-marks). A
-new listing file drops every mark: they are a hint for the order, not a
-record.
-
-An unpublished artifact never comes back under its id
-([artifact-index.md](artifact-index.md), `RemovedStaysRemoved`), so a row
-the drain deleted never returns with a lower place to be given twice.
+and the write. That mark is written but never shown: a mark is shown only with
+its row, and a row only through the reader's admission. It goes with its
+artifact, in the same transaction, and a deleted artifact's id is never used
+again, so no row returns with a lower place to be given twice.
 
 ## The order
 
@@ -98,7 +92,7 @@ gateway clock stepped back between two versions.
 
 `artifact.library {sort: recent}` walks the rows by key `max(recent_ms, the
 caller's mark)`, newest first, with `seq` breaking ties. The cursor is the
-file's incarnation, the last row's key (`at`) and its `seq`; a page asked
+store's incarnation, the last row's key (`at`) and its `seq`; a page asked
 with another incarnation's cursor is refused, as for `sort: newest`, and a
 cursor without `at` (or one with `at` for `sort: newest`) is refused with
 `invalid_request`. Each row says the caller's `openedAt` when there is one, and its key as
@@ -114,8 +108,8 @@ that moved during the walk lands above the cursor and is seen on the next
 page-1 fetch, as with `sort: newest`.
 
 The price is a clock that steps forward: a mark or a head recorded on it
-keeps its row at the front of Recents until the row is deleted or the file
-is made again, because neither value moves back.
+keeps its row at the front of Recents until the artifact is deleted, because
+neither value moves back.
 
 The store reads the order from two indexed parts merged in SQL: rows whose
 own `recent_ms` is their key (no mark of the caller later than it), in
@@ -126,8 +120,9 @@ own `recent_ms` is their key (no mark of the caller later than it), in
 
 The model follows one reader's Recents walk over two rows, one row a page,
 with new heads and opens landing during it at any time, since each write
-reads a wall clock that can step back. Admission, the drain, removal and the
-file's incarnation are left to [artifact-index.md](artifact-index.md).
+reads a wall clock that can step back. Admission, deletion and the store's
+incarnation are left to the tests of
+[artifact-library.md](../../../../design/features/gateway/artifact-library.md).
 
 | Rule | Meaning |
 |---|---|
@@ -157,5 +152,5 @@ row nor the mark).
 
 ## Further reading
 
-- [Index a catalogue's artifacts for the Library](artifact-index.md): the
-  listing, admission and the mark rules the index model checks.
+- [Keep an artifact's versions and their bytes together](artifact-store.md):
+  the store the rows are read from.

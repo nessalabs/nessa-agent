@@ -264,8 +264,8 @@ fn malformed_listing_grammar_is_refused() {
 
 #[test]
 fn deletion_decoder_reuses_live_grammar_without_tightening_it() {
-    let (log, _) =
-        DeletionLog::default().append(DeletionFence::conversation("conversation/name").unwrap());
+    let (log, _) = DeletionLog::default()
+        .append(DeletionFence::conversation("conversation/name", false).unwrap());
     let (log, _) = log.append(
         DeletionFence::credential(CredentialKind::Device, "old", Fingerprint::of(b"synthetic"))
             .unwrap(),

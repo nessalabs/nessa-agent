@@ -12,10 +12,10 @@ use nessa_protocol::conversation::plan::{
     checked, finished, ConversationAgentPlan, ConversationPlanStep,
 };
 use nessa_protocol::conversation::view::{
-    ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifact,
-    ConversationArtifactAsk, ConversationAsked, ConversationBound, ConversationBudgetExhausted,
-    ConversationBudgetPeriod, ConversationBudgetScope, ConversationCapabilities,
-    ConversationEarlier, ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
+    ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifactAsk,
+    ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
+    ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
+    ConversationHandoffKind, ConversationLeaseCause, ConversationLeaseCleanup,
     ConversationLeaseEnvironment, ConversationLeaseRefusal, ConversationLeaseSandbox,
     ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
@@ -1093,26 +1093,9 @@ impl Projection {
                     .and_then(|snapshot| snapshot.lease.as_ref())
                     .map(lease_view),
                 setup: Vec::new(),
-                artifacts: snapshot.map_or_else(Vec::new, |snapshot| {
-                    let published =
-                        nessa_sdk::application::agent_execution::sessions::published_files(
-                            &snapshot.artifacts,
-                        );
-                    published[nessa_projection_core::window::tail_window_start(
-                        published.len(),
-                        MAX_VIEW_ARTIFACTS,
-                    )..]
-                        .iter()
-                        .map(|record| ConversationArtifact::view_of(*record))
-                        .collect()
-                }),
-                artifacts_total: snapshot.map_or(0, |snapshot| {
-                    let published =
-                        nessa_sdk::application::agent_execution::sessions::published_files(
-                            &snapshot.artifacts,
-                        );
-                    u32::try_from(published.len()).unwrap_or(u32::MAX)
-                }),
+                artifacts: Vec::new(),
+                artifacts_total: 0,
+                artifacts_unread: false,
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     let shown = nessa_projection_core::window::tail_window_start(
                         snapshot.notes.len(),

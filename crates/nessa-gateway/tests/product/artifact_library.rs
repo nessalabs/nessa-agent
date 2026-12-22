@@ -1,25 +1,37 @@
 use super::*;
-use crate::conversation::application::{ListedArtifact, ListingPlace};
+use nessa_artifacts::application::{ArtifactOwner, LibraryPlace, ListedArtifact};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::{
+    ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
+};
+use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 
-fn row(seq: i64, name: &str) -> LibraryRow {
+fn row(seq: u64, name: &str) -> LibraryRow {
     LibraryRow {
-        conversation: ConversationId::new("6f1c2c9e-5a0b-4b5e-9a39-7c2f1d0e8b11").unwrap(),
-        seq,
-        at: 1_000 + seq.unsigned_abs(),
-        opened_at_ms: None,
+        conversation: Some(ConversationId::new("6f1c2c9e-5a0b-4b5e-9a39-7c2f1d0e8b11").unwrap()),
         artifact: ListedArtifact {
-            artifact: "0".repeat(32),
-            name: name.to_owned(),
-            name_folded: name.to_lowercase(),
-            media_type: "text/markdown".to_owned(),
-            size: 3,
+            id: ArtifactId::from_bytes([0; 16]),
+            owner: ArtifactOwner {
+                owner: Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("person").unwrap(),
+                ),
+                app: AppNamespace::DEFAULT,
+            },
+            name: ArtifactName::new(name).unwrap(),
+            made_in: None,
+            chats: Vec::new(),
+            change: 1,
             version: 1,
-            digest: format!("sha256:{}", "a".repeat(64)),
+            file: file("text/markdown", 3),
+            source: ArtifactSource::Person,
             recorded_at_ms: 7,
-            actor: ListedActor::Person,
-            app: None,
-            turn: None,
+            opened_at_ms: None,
+            place: LibraryPlace {
+                at: 1_000 + seq,
+                seq,
+            },
         },
         kind: Kind::Document,
         reach: LibraryReach::Own,
@@ -28,12 +40,21 @@ fn row(seq: i64, name: &str) -> LibraryRow {
     }
 }
 
-fn page(rows: Vec<LibraryRow>, next: Option<i64>) -> LibraryPage {
+fn file(media_type: &str, size: u64) -> PublishedFile {
+    PublishedFile::new(
+        Sha256Digest::from_bytes([0xaa; 32]),
+        MediaType::parse(media_type).unwrap(),
+        size,
+    )
+    .unwrap()
+}
+
+fn page(rows: Vec<LibraryRow>, next: Option<u64>) -> LibraryPage {
     LibraryPage {
         incarnation: "f".repeat(32),
         rows,
-        next: next.map(|seq| ListingPlace {
-            at: 1_000 + seq.unsigned_abs(),
+        next: next.map(|seq| LibraryPlace {
+            at: 1_000 + seq,
             seq,
         }),
         whole: true,
@@ -55,7 +76,7 @@ fn spec_library_007_a_page_stops_before_its_rows_pass_the_byte_budget_and_names_
         .sum();
     assert!(used <= LIBRARY_PAGE_BYTES);
     let next = answer.next.expect("a cut page names where the next starts");
-    assert_eq!(next.seq, 200 - answer.rows.len() as u64 + 1);
+    assert_eq!(next.seq, 201 - answer.rows.len() as u64);
     assert_eq!(next.incarnation, "f".repeat(32));
 }
 
@@ -80,7 +101,7 @@ fn spec_library_007_a_page_that_fits_keeps_the_walks_next() {
 #[test]
 fn spec_library_010_a_recent_page_names_its_next_by_place_and_says_the_open() {
     let mut opened = row(9, "a.md");
-    opened.opened_at_ms = Some(5_000);
+    opened.artifact.opened_at_ms = Some(5_000);
     let answer = fitted(
         LibrarySort::Recent,
         page(vec![opened, row(4, "b.md")], Some(4)),
@@ -206,7 +227,9 @@ fn spec_library_011_a_first_pages_kinds_reach_the_wire_and_a_byte_cut_keeps_them
 fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
     let app = |id: &str| nessa_types::app_identity::ExtensionAppId::new(id).unwrap();
     let mut saved = row(9, "Sheet.md");
-    saved.artifact.app = Some(app("student-workspace"));
+    saved.artifact.source = ArtifactSource::App {
+        app: app("student-workspace"),
+    };
     let answer = fitted(
         LibrarySort::Newest,
         LibraryPage {
@@ -247,19 +270,21 @@ fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
 #[test]
 fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
     let app = |index: usize| ExtensionAppId::new(format!("{index:0>64}")).unwrap();
-    let rows: Vec<LibraryRow> = (1..=MAX_LIBRARY_PAGE as i64)
+    let rows: Vec<LibraryRow> = (1..=MAX_LIBRARY_PAGE as u64)
         .rev()
         .map(|seq| {
             let base = row(seq, &"\"".repeat(255));
             LibraryRow {
-                at: i64::MAX.unsigned_abs(),
-                opened_at_ms: Some(u64::MAX),
                 artifact: ListedArtifact {
-                    media_type: "\"".repeat(127),
-                    size: 67_108_864,
+                    file: file(&format!("a/{}", "b".repeat(125)), 67_108_864),
                     version: u32::MAX,
                     recorded_at_ms: u64::MAX,
-                    app: Some(app(0)),
+                    source: ArtifactSource::App { app: app(0) },
+                    opened_at_ms: Some(u64::MAX),
+                    place: LibraryPlace {
+                        at: i64::MAX.unsigned_abs(),
+                        seq,
+                    },
                     ..base.artifact
                 },
                 reach: LibraryReach::Group,
@@ -272,9 +297,9 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
     let answer = fitted(
         LibrarySort::Recent,
         LibraryPage {
-            next: Some(ListingPlace {
+            next: Some(LibraryPlace {
                 at: i64::MAX.unsigned_abs(),
-                seq: i64::MAX,
+                seq: i64::MAX.unsigned_abs(),
             }),
             kinds: Some(Kind::ALL.to_vec()),
             apps: Some((0..64).map(app).collect()),
@@ -290,4 +315,16 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
         "{} bytes",
         wire.len()
     );
+}
+
+#[test]
+fn spec_library_005_a_row_whose_chat_is_gone_names_no_chat() {
+    let mut left = row(9, "Plan.md");
+    left.conversation = None;
+    left.title = None;
+    let answer = fitted(LibrarySort::Newest, page(vec![left], None)).unwrap();
+    let wire = serde_json::to_value(&answer.rows[0]).unwrap();
+    assert!(wire.get("conversationId").is_none());
+    assert!(wire.get("chatTitle").is_none());
+    assert_eq!(wire["name"], "Plan.md");
 }

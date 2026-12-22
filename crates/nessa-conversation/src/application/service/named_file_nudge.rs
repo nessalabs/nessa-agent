@@ -14,7 +14,7 @@ use nessa_protocol::conversation::{domain::ConversationId, nudge};
 use nessa_sdk::application::agent_execution::{
     agents::resumed_turn_id,
     executions::ExecutionUpdate,
-    sessions::{published_files, CurrentLease, InvocationRecord},
+    sessions::{CurrentLease, InvocationRecord},
 };
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
@@ -379,9 +379,16 @@ impl ConversationService {
                 return;
             }
         }
-        let shown: HashSet<&Sha256Digest> = published_files(&snapshot.artifacts)
-            .into_iter()
-            .map(|artifact| artifact.file.digest())
+        let linked = match self.linked(conversation).await {
+            Ok(linked) => linked,
+            Err(error) => {
+                tracing::warn!(conversation_id = %conversation, %error, "a chat's files could not be read: no named-file nudge");
+                return;
+            }
+        };
+        let shown: HashSet<&Sha256Digest> = linked
+            .iter()
+            .map(|linked| linked.artifact.newest.file.digest())
             .collect();
         let asked: Vec<&Named> = unshown
             .iter()

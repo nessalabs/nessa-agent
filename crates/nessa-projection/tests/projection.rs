@@ -419,14 +419,10 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
             result: None,
         }],
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -3681,167 +3677,54 @@ mod artifacts {
         ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
         ConversationArtifactSource, ConversationArtifactSourceKind,
     };
-    use nessa_sdk::application::agent_execution::sessions::{
-        ArtifactId, ArtifactName, ArtifactRecord, ArtifactSource, PublishedFile,
-    };
-    use nessa_sdk::domain::agent_execution::leases::LeaseId;
-    use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 
-    fn artifact(index: usize, turn: Option<&str>) -> ArtifactRecord {
-        ArtifactRecord {
-            id: ArtifactId::from_bytes([index as u8; 16]),
+    fn artifact(index: usize) -> ConversationArtifact {
+        ConversationArtifact {
+            artifact_id: format!("{index:032x}"),
             version: 1,
-            source: ArtifactSource::Lease {
-                lease: LeaseId::new("lease-1").unwrap(),
-                turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
+            source: ConversationArtifactSource {
+                kind: ConversationArtifactSourceKind::Lease,
+                lease: Some("lease-1".into()),
+                app: None,
             },
-            name: ArtifactName::new(format!("file-{index}.txt")).unwrap(),
-            file: PublishedFile::new(
-                Sha256Digest::from_bytes([1; 32]),
-                MediaType::parse("text/plain").unwrap(),
-                index as u64 + 1,
-            )
-            .unwrap(),
-            actor: ActionContext::new("person", "panel", "send").unwrap(),
-            recorded_at_ms: 1_700_000_000_000 + index as u64,
-            replaced: None,
-            request: None,
-            comment: None,
+            actor: ConversationArtifactActor {
+                kind: ConversationArtifactActorKind::Agent,
+                person: "person".into(),
+                surface: "panel".into(),
+                person_name: None,
+                execution_id: Some("execution".into()),
+            },
+            recorded_at: 1_700_000_000_000 + index as u64,
+            execution_id: Some("execution".into()),
+            name: format!("file-{index}.txt"),
+            digest: format!("sha256:{}", "01".repeat(32)),
+            mime_type: "text/plain".into(),
+            size: 1,
+            comment_id: None,
         }
     }
-    fn holding(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
-        let mut snapshot = completed_snapshot("execution", Vec::new());
-        snapshot.artifacts = artifacts;
-        snapshot
-    }
-    fn names(view: &ConversationView) -> Vec<String> {
-        view.artifacts.iter().map(|a| a.name.clone()).collect()
+    fn holding(count: usize) -> ConversationView {
+        let mut view = shown_snapshot(&completed_snapshot("execution", Vec::new()));
+        view.artifacts = (0..count).map(artifact).collect();
+        view.artifacts_total = count as u32;
+        view
     }
 
     #[test]
-    fn the_view_lists_each_artifact_as_recorded_in_camel_case() {
-        let view = shown_snapshot(&holding(vec![
-            artifact(0, Some("execution")),
-            artifact(1, None),
-        ]));
-        assert_eq!(
-            view.artifacts[0],
-            ConversationArtifact {
-                artifact_id: "00".repeat(16),
-                version: 1,
-                source: ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::Lease,
-                    lease: Some("lease-1".into()),
-                    app: None,
-                },
-                actor: ConversationArtifactActor {
-                    kind: ConversationArtifactActorKind::Agent,
-                    person: "person".into(),
-                    surface: "panel".into(),
-                    person_name: None,
-                    execution_id: Some("execution".into()),
-                },
-                recorded_at: 1_700_000_000_000,
-                execution_id: Some("execution".into()),
-                name: "file-0.txt".into(),
-                digest: format!("sha256:{}", "01".repeat(32)),
-                mime_type: "text/plain".into(),
-                size: 1,
-                comment_id: None,
-            }
-        );
-        let wire = serde_json::to_value(&view).unwrap();
-        assert_eq!(
-            wire["artifacts"][0],
-            serde_json::json!({
-                "artifactId": "00".repeat(16),
-                "version": 1,
-                "source": { "kind": "lease", "lease": "lease-1" },
-                "actor": {
-                    "kind": "agent",
-                    "person": "person",
-                    "surface": "panel",
-                    "executionId": "execution",
-                },
-                "recordedAt": 1_700_000_000_000_u64,
-                "executionId": "execution",
-                "name": "file-0.txt",
-                "digest": format!("sha256:{}", "01".repeat(32)),
-                "mimeType": "text/plain",
-                "size": 1,
-            })
-        );
-        // No turn was running: the field is left out, not null.
-        assert!(wire["artifacts"][1].get("executionId").is_none());
-        assert!(wire["artifacts"][0].get("commentId").is_none());
-        let mut caused = artifact(2, None);
-        caused.comment = Some(
-            nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([7; 16]),
-        );
-        let wire = serde_json::to_value(shown_snapshot(&holding(vec![caused]))).unwrap();
-        assert_eq!(wire["artifacts"][0]["commentId"], "07".repeat(16));
-        assert_eq!(
-            serde_json::to_value(shown_snapshot(&holding(Vec::new()))).unwrap()["artifacts"],
-            serde_json::json!([])
-        );
-    }
-
-    #[test]
-    fn spec_plugin_010_an_apps_artifact_reads_as_the_person_with_the_app_beside() {
-        let mut saved = artifact(0, None);
-        saved.source = ArtifactSource::App {
-            app: nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap(),
-        };
-        let wire = serde_json::to_value(shown_snapshot(&holding(vec![saved]))).unwrap();
-        assert_eq!(
-            wire["artifacts"][0]["source"],
-            serde_json::json!({ "kind": "app", "app": "student-workspace" })
-        );
-        assert_eq!(
-            wire["artifacts"][0]["actor"],
-            serde_json::json!({ "kind": "person", "person": "person", "surface": "panel" })
-        );
-    }
-
-    #[test]
-    fn the_view_lists_the_newest_artifacts_in_the_order_they_were_recorded() {
-        let count = MAX_VIEW_ARTIFACTS + 3;
-        let view = shown_snapshot(&holding((0..count).map(|i| artifact(i, None)).collect()));
-        let expected: Vec<String> = (3..count).map(|i| format!("file-{i}.txt")).collect();
-        assert_eq!(names(&view), expected);
-        assert_eq!(view.artifacts_total as usize, count);
-        // The list is a window, not a transcript cut: nothing says it was.
-        assert!(!view.truncated);
-    }
-
-    #[test]
-    fn the_artifact_total_counts_a_republished_name_once() {
-        let mut again = artifact(0, None);
-        again.version = 2;
-        again.file = PublishedFile::new(
-            Sha256Digest::from_bytes([2; 32]),
-            MediaType::parse("text/plain").unwrap(),
-            9,
-        )
-        .unwrap();
-        let view = shown_snapshot(&holding(vec![artifact(0, None), artifact(1, None), again]));
-        assert_eq!(names(&view), ["file-1.txt", "file-0.txt"]);
-        assert_eq!(view.artifacts_total, 2);
+    fn a_session_record_shows_no_artifacts_of_its_own() {
+        let view = shown_snapshot(&completed_snapshot("execution", Vec::new()));
+        assert_eq!((view.artifacts.len(), view.artifacts_total), (0, 0));
     }
 
     #[test]
     fn artifacts_yield_oldest_first_after_the_transcript_and_before_tools() {
-        let view = bound_view(shown_snapshot(&holding(
-            (0..MAX_VIEW_ARTIFACTS).map(|i| artifact(i, None)).collect(),
-        )));
+        let view = bound_view(holding(MAX_VIEW_ARTIFACTS));
         let full = serde_json::to_vec(&view).unwrap().len();
-        // An older message yields before any artifact does.
         let mut longer = view.clone();
         let older = longer.messages[0].clone();
         longer.messages.insert(0, older);
         let bounded = bound_view_within(longer, full, true);
         assert_eq!(bounded.artifacts.len(), MAX_VIEW_ARTIFACTS);
-        // With the transcript given up, the oldest artifact goes next.
         let mut bare = view;
         bare.messages.clear();
         let full = serde_json::to_vec(&bare).unwrap().len();
@@ -3850,8 +3733,7 @@ mod artifacts {
         assert_eq!(bounded.artifacts.len(), MAX_VIEW_ARTIFACTS - 1);
         assert_eq!(bounded.artifacts[0].name, "file-1.txt");
         assert_eq!(bounded.artifacts_total as usize, MAX_VIEW_ARTIFACTS);
-        // Kept back for its interactions, a bound still gives artifacts up.
-        let mut bare = shown_snapshot(&holding(vec![artifact(0, None)]));
+        let mut bare = holding(1);
         bare.messages.clear();
         let full = serde_json::to_vec(&bare).unwrap().len();
         assert!(bound_view_within(bare, full - 1, false)

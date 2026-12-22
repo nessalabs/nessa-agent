@@ -12,6 +12,7 @@ use nessa_sdk::{
 };
 use std::collections::HashMap;
 
+#[derive(Clone)]
 struct Answer {
     principal: String,
     request: String,
@@ -20,7 +21,7 @@ struct Answer {
     reply: Option<CommentId>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Comments {
     threads: Vec<CommentThread>,
     answers: Vec<Answer>,

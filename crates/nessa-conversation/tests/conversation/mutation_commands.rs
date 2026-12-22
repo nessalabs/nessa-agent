@@ -2037,32 +2037,6 @@ async fn a_stop_whose_cancel_meets_the_turn_ending_is_answered_by_its_end() {
 mod background_tasks;
 
 #[tokio::test]
-async fn unpublish_waits_for_a_message_being_sent() {
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path().join("data");
-    let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let target = id();
-    opened(&service, &provider, &target).await;
-    let submission = service.inner.records.mode_changes().lock(&target).await;
-    let artifact =
-        nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([7; 16]);
-    let task = {
-        let service = service.clone();
-        let target = target.clone();
-        tokio::spawn(async move { service.unpublish(target, caller("delete"), artifact).await })
-    };
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!task.is_finished());
-    drop(submission);
-    let _ = tokio::time::timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap();
-    retire(service, storage, metadata).await;
-}
-
-#[tokio::test]
 async fn a_replacement_during_preparation_refuses_the_answer() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");

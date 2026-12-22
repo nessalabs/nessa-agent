@@ -44,10 +44,15 @@ fn parse_entry(line: &str, sequence: u64) -> Result<DeletionFence, ()> {
     match parts.next().ok_or(())? {
         "conversation" => {
             let id = decode(parts.next().ok_or(())?)?;
+            let with_artifacts = match parts.next() {
+                None => false,
+                Some("with-artifacts") => true,
+                Some(_) => return Err(()),
+            };
             if parts.next().is_some() {
                 return Err(());
             }
-            DeletionFence::conversation(id).map_err(|_| ())
+            DeletionFence::conversation(id, with_artifacts).map_err(|_| ())
         }
         "grant" => {
             let conversation_id = decode(parts.next().ok_or(())?)?;
