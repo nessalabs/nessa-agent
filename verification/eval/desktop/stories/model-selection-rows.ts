@@ -416,7 +416,10 @@ export default story(
         await pane.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
         await decide.waitFor({ timeout: STEP_MS })
         assert.ok(await decide.isDisabled(), "Decisions enabled during transcript Retry")
-        assert.equal(await decide.innerText(), "Sending")
+        assert.equal(
+          await decide.locator(".decision-pill-go-words").innerText(),
+          "Sending",
+        )
         await page.keyboard.press("Escape")
         await decisions.waitFor({ state: "detached", timeout: STEP_MS })
         await pane.locator("[data-chat-context-button]").click({ timeout: STEP_MS })

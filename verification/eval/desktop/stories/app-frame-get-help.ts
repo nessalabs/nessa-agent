@@ -18,10 +18,14 @@ export default story(
     world: appWorld(),
   },
   async ({ people, abort }) => {
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const pkg = await loadStudentWorkspacePackage()
     const review = await owner.apps.review(pkg)
-    assert.deepEqual(review.requestedCapabilities, ["artifacts", "issues", "tabs"])
+    assert.deepEqual([...review.requestedCapabilities].sort(), [
+      "artifacts",
+      "issues",
+      "tabs",
+    ])
     await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
     await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
     const own = (await owner.apps.installed()).find(

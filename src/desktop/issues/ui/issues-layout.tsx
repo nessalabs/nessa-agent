@@ -6,6 +6,7 @@ import {
   selectIssuesShown,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { projectLanding } from "../adapters/store/link-landing"
 import { IssuesContent } from "./issues-view"
 import { IssuesSidebar } from "./issues-sidebar"
 import { TitlebarNewTab } from "./general-tabs"
@@ -25,6 +26,7 @@ const region: SidebarRegion = {
   titlebarNewSession: false,
   titlebarExtra: TitlebarNewTab,
   newItem: () => issuesActions.newTaskAsked(),
+  links: projectLanding,
   activeChannel: (state) => {
     const shown = selectIssuesShown(state as { issues: IssuesState })
     if (shown.kind === "project" || shown.kind === "page") return shown.project

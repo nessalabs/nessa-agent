@@ -1,4 +1,4 @@
-import { isAnyOf, type Action } from "@reduxjs/toolkit"
+import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
   selectFocusedSessionId,
@@ -12,11 +12,22 @@ import {
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
 import {
+  pageItem,
   paneItemKey,
   paneItemOf,
   terminalItem,
   type PaneItem,
 } from "../../../workspace/model/pane-item"
+import {
+  heldPages,
+  layoutAt,
+  onePlaceEach,
+  pagesOf,
+  projectOfKey,
+  tabIdOf,
+  type HeldPages,
+  type PaneHomes,
+} from "../../model/page-panes"
 import { chatSessions, leadTab, terminalTabs } from "../../model/project-tabs"
 import {
   paneCount,
@@ -31,6 +42,11 @@ import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
   followed,
+  frontsUnheld,
+  pageClosed,
+  openPages,
+  pageProject,
+  pagesWithHolders,
   placesActions,
   projectsGone,
   sessionsGone,
@@ -68,16 +84,30 @@ const opens = isAnyOf(
   workspaceActions.openTerminal,
   workspaceActions.openedBeside,
   workspaceActions.openedTerminalBeside,
+  workspaceActions.openPage,
+  workspaceActions.openedPageBeside,
+  workspaceActions.pageDropped,
   workspaceActions.draftCreated,
   workspaceActions.widgetOpened,
   workspaceActions.channelOpened,
   workspaceActions.revealSession,
 )
 
+const namesItsTab = isAnyOf(
+  placesActions.tabSelected,
+  placesActions.browserOpened,
+  placesActions.newTabChosen,
+  placesActions.parkedUnparked,
+  placesActions.parkedShown,
+)
+
+const closesPane = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeInFront)
+
 type Drawn =
   | { readonly kind: "lead"; readonly project: string }
   | { readonly kind: "chat"; readonly project: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
+  | { readonly kind: "page"; readonly project: string; readonly pageId: string }
 
 export function drawnConversation(places: PlacesState): Drawn | null {
   const shown = shownTab(places)
@@ -88,6 +118,7 @@ export function drawnConversation(places: PlacesState): Drawn | null {
     return { kind: "chat", project, sessionId: tab.peek }
   if (tab.kind === "terminal")
     return { kind: "terminal", project, terminalId: tab.terminalId }
+  if (tab.kind === "browser") return { kind: "page", project, pageId: tab.id }
   return tab.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
 }
 
@@ -107,7 +138,28 @@ function focusedPaneItem(root: Root): PaneItem | null {
   return inFront ? paneItemOf(inFront) : null
 }
 
-function whereIs(workspace: WorkspaceState, item: PaneItem): FollowedTarget | null {
+function homesOf(root: Root): PaneHomes {
+  return {
+    front: tabKeyOf(root.issues.places),
+    panes: root.workspace.panes,
+    layouts: root.workspace.tabLayouts,
+  }
+}
+
+export const selectHeldPages = createSelector(
+  [
+    (root: Root) => tabKeyOf(root.issues.places),
+    (root: Root) => root.workspace.panes,
+    (root: Root) => root.workspace.tabLayouts,
+  ],
+  (front, panes, layouts): HeldPages => heldPages({ front, panes, layouts }),
+)
+
+function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | null {
+  if (item.kind === "page") {
+    const project = pageProject(issues.places, item.pageId)
+    return project === null ? null : { kind: "page", project, pageId: item.pageId }
+  }
   if (item.kind === "session") {
     const project = channelOfItem(workspace, item.sessionId)
     if (
@@ -141,6 +193,10 @@ function withPlaces(root: Root, places: PlacesState): Root {
 }
 
 function showsIt(root: Root, drawn: Drawn): boolean {
+  if (drawn.kind === "page") {
+    const focused = focusedPaneItem(root)
+    return focused?.kind === "page" && focused.pageId === drawn.pageId
+  }
   if (drawn.kind === "terminal") {
     const focused = focusedPaneItem(root)
     return focused?.kind === "terminal" && focused.terminalId === drawn.terminalId
@@ -155,6 +211,11 @@ function showsIt(root: Root, drawn: Drawn): boolean {
 }
 
 function stillShown(root: Root, drawn: Drawn): boolean {
+  if (drawn.kind === "page")
+    return (
+      root.workspace.panes !== null &&
+      paneShowingItem(root.workspace.panes, pageItem(drawn.pageId)) !== undefined
+    )
   if (drawn.kind === "terminal")
     return (
       root.workspace.panes !== null &&
@@ -175,6 +236,8 @@ function openDrawn(
   draftId: string | undefined,
 ): Root {
   if (showsIt(root, drawn)) return root
+  if (drawn.kind === "page")
+    return reducer(root, workspaceActions.openPage({ pageId: drawn.pageId }))
   if (drawn.kind === "terminal")
     return reducer(root, workspaceActions.openTerminal({ terminalId: drawn.terminalId }))
   if (drawn.kind === "lead")
@@ -279,14 +342,6 @@ function liveLayout(
     kept = removePane(kept, pane.key)
   }
   return kept
-}
-
-function projectOfKey(key: string): string {
-  return key.slice(0, key.lastIndexOf("/"))
-}
-
-function tabIdOf(key: string): string {
-  return key.slice(key.lastIndexOf("/") + 1)
 }
 
 export function placeKeys(places: PlacesState): ReadonlySet<string> {
@@ -401,19 +456,105 @@ function newDraftBeside(
   return sessionId === null ? null : { kind: "chat", project, lead: false, sessionId }
 }
 
+function besidePage(state: Root, action: Action, project: string): Action {
+  const panes = state.workspace.panes
+  const beside = (panes ? panesOf(panes) : []).flatMap((pane) => {
+    const item = paneItemOf(pane.item)
+    const at = item && item.kind !== "page" ? whereIs(state, item) : null
+    return at?.project === project ? [at.kind === "chat" && at.lead] : []
+  })
+  if (beside.length === 0) return action
+  const draft = newDraftBeside(state.workspace, action, project)
+  const item = splitOf(action)
+  const target = draft ?? (item ? whereIs(state, item) : null)
+  if (target === null || target.project !== project) return action
+  const lead = target.kind === "chat" && target.lead
+  return beside.some((each) => each !== lead) ? placesActions.splitToTab(target) : action
+}
+
 function coordinatorAlone(state: Root, action: Action): Action {
   const drawn = drawnConversation(state.issues.places)
   if (drawn === null) return action
+  if (drawn.kind === "page") return besidePage(state, action, drawn.project)
   const draft =
     drawn.kind === "lead" ? newDraftBeside(state.workspace, action, drawn.project) : null
   if (draft !== null) return placesActions.splitToTab(draft)
   const item = splitOf(action)
   if (item === null) return action
-  const target = whereIs(state.workspace, item)
+  const target = whereIs(state, item)
   if (target === null || target.project !== drawn.project) return action
   const toLead = target.kind === "chat" && target.lead
   if (drawn.kind === "lead" ? toLead : !toLead) return action
   return placesActions.splitToTab(target)
+}
+
+function closedWith(state: Root, action: Action): Root {
+  const key = placesActions.tabClosed.match(action)
+    ? `${action.payload.project}/${action.payload.tab}`
+    : placesActions.parkedClosed.match(action)
+      ? action.payload.key
+      : null
+  if (key === null || !placeKeys(state.issues.places).has(key)) return state
+  const pages = pagesOf(layoutAt(homesOf(state), key))
+  return withPlaces(
+    state,
+    pages
+      .filter((page) => page !== tabIdOf(key))
+      .reduce((places, page) => pageClosed(places, page), state.issues.places),
+  )
+}
+
+function settled(before: Root, after: Root, action: Action): Root {
+  if (
+    before.issues.places === after.issues.places &&
+    before.workspace.panes === after.workspace.panes &&
+    before.workspace.tabLayouts === after.workspace.tabLayouts
+  )
+    return after
+  const shown = new Set(pagesOf(after.workspace.panes))
+  const closed = closesPane(action)
+    ? pagesOf(before.workspace.panes).filter((page) => !shown.has(page))
+    : []
+  const open = closed.reduce(
+    (places, page) => pageClosed(places, page),
+    after.issues.places,
+  )
+  const homes = onePlaceEach(
+    {
+      front: tabKeyOf(open),
+      panes: after.workspace.panes,
+      layouts:
+        closed.length === 0
+          ? after.workspace.tabLayouts
+          : followLayouts(
+              after.workspace.tabLayouts,
+              placeKeys(after.issues.places),
+              placeKeys(open),
+            ),
+    },
+    openPages(open),
+  )
+  const places = pagesWithHolders(open, heldPages(homes))
+  const next = withPlaces(after, places)
+  return homes.panes === next.workspace.panes &&
+    homes.layouts === next.workspace.tabLayouts
+    ? next
+    : {
+        ...next,
+        workspace: {
+          ...next.workspace,
+          panes: homes.panes,
+          tabLayouts: homes.layouts,
+        },
+      }
+}
+
+function keepingPages(reducer: RootReducer): RootReducer {
+  return (state, action) => {
+    if (state?.issues === undefined) return reducer(state, action)
+    const before = closedWith(state, action)
+    return settled(before, reducer(before, action), action)
+  }
 }
 
 function projectTabs(reducer: RootReducer): RootReducer {
@@ -421,7 +562,14 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const action = state?.issues === undefined ? given : coordinatorAlone(state, given)
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
-    const gone = forgetGone(state, reduced)
+    const forgot = forgetGone(state, reduced)
+    const gone =
+      namesItsTab(action) || forgot.issues.places === state.issues.places
+        ? forgot
+        : withPlaces(
+            forgot,
+            frontsUnheld(forgot.issues.places, heldPages(homesOf(state))),
+          )
     const next = swapPanes(state, gone)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
@@ -438,10 +586,28 @@ function projectTabs(reducer: RootReducer): RootReducer {
     else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
     const moved = withPlaces(
       next,
-      followed(next.issues.places, focused ? whereIs(next.workspace, focused) : null),
+      followed(
+        next.issues.places,
+        focused
+          ? closesPane(action) && drawn?.kind === "page"
+            ? leftBesidePage(next, focused, drawn.project)
+            : whereIs(next, focused)
+          : null,
+      ),
     )
     return followPanes(state, next, moved, focused)
   }
+}
+
+function leftBesidePage(
+  root: Root,
+  item: PaneItem,
+  project: string,
+): FollowedTarget | null {
+  const at = whereIs(root, item)
+  return at === null && item.kind === "session"
+    ? { kind: "chat", project, lead: false, sessionId: item.sessionId }
+    : at
 }
 
 function leftBehind(panes: PaneLayout | null, item: string): PaneLayout | null {
@@ -477,5 +643,5 @@ function followPanes(
 }
 
 export function withProjectTabs<R>(reducer: R): R {
-  return projectTabs(reducer as unknown as RootReducer) as unknown as R
+  return keepingPages(projectTabs(reducer as unknown as RootReducer)) as unknown as R
 }

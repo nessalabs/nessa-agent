@@ -23,8 +23,15 @@ export default story(
     const page = window.page
     await openProject(page, name)
 
-    const initial = (await tabIds(page)).length
-    const added = 7
+    await page.keyboard.press("ControlOrMeta+t")
+    const opened = await waitFor(
+      () => tabIds(page),
+      (ids) => ids.length === 2,
+      AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+      "the lead and the first new tab to show",
+    )
+    const initial = opened.length
+    const added = 6
     for (let count = 0; count < added; count += 1)
       await page.keyboard.press("ControlOrMeta+t")
     await waitFor(

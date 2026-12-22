@@ -1409,7 +1409,7 @@ mod committed_tests {
         CommittedCompleteness, CommittedFreshness,
     };
     use crate::domain::agent_execution::executions::GrantInitiator;
-    use crate::domain::agent_execution::prompts::{PromptText, UserMessage};
+    use crate::domain::agent_execution::prompts::{ProjectRuleContext, PromptText, UserMessage};
     #[test]
     fn typed_shutdown_tree_limits_and_iterative_rejection() {
         let aggregate = |read, runtime| {
@@ -1560,6 +1560,18 @@ mod committed_tests {
         assert_eq!(
             super::super::retained::snapshot(&snapshot) - before,
             "share-grant".len()
+        );
+        let before = super::super::retained::snapshot(&snapshot);
+        let message = &mut snapshot.invocations[0].request.user_message;
+        *message = message
+            .clone()
+            .with_project_rules(vec![
+                ProjectRuleContext::new("rule-1", 1, "Use tabs.").unwrap()
+            ])
+            .unwrap();
+        assert_eq!(
+            super::super::retained::snapshot(&snapshot) - before,
+            mem::size_of::<ProjectRuleContext>() + "rule-1".len() + "Use tabs.".len()
         );
         let mut diagnostic = String::with_capacity(8192);
         diagnostic.push('x');

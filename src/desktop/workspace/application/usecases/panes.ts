@@ -45,6 +45,7 @@ import {
 import {
   paneItemKey,
   roomProbeKey,
+  pageItem,
   sessionItem,
   terminalItem,
   type PaneItem,
@@ -74,6 +75,7 @@ import {
  */
 function showable(state: WorkspaceState, item: PaneItem): boolean {
   if (item.kind === "widget") return false
+  if (item.kind === "page") return true
   if (item.kind === "terminal") return Object.hasOwn(state.terminals, item.terminalId)
   return (
     sessionOf(state, item.sessionId) !== undefined ||
@@ -190,6 +192,20 @@ export function openTerminalBeside(
     room,
     replace,
   })
+}
+
+export function openPage(
+  state: WorkspaceState,
+  { pageId, pane }: { pageId: string; pane?: PaneKey },
+): WorkspaceState {
+  return openItem(state, { item: pageItem(pageId), pane })
+}
+
+export function openPageBeside(
+  state: WorkspaceState,
+  { pageId, room }: { pageId: string; room: PaneRoom | undefined },
+): WorkspaceState {
+  return openItemBeside(state, { item: pageItem(pageId), room, replace: false })
 }
 
 /**
@@ -315,7 +331,28 @@ export function dropSession(
     room,
   }: { sessionId: string; target: PaneKey; zone: Zone; room: PaneRoom | undefined },
 ): WorkspaceState {
-  const item = sessionItem(sessionId)
+  return dropItem(state, { item: sessionItem(sessionId), target, zone, room })
+}
+
+export function dropPage(
+  state: WorkspaceState,
+  {
+    pageId,
+    ...at
+  }: { pageId: string; target: PaneKey; zone: Zone; room: PaneRoom | undefined },
+): WorkspaceState {
+  return dropItem(state, { item: pageItem(pageId), ...at })
+}
+
+function dropItem(
+  state: WorkspaceState,
+  {
+    item,
+    target,
+    zone,
+    room,
+  }: { item: PaneItem; target: PaneKey; zone: Zone; room: PaneRoom | undefined },
+): WorkspaceState {
   if (!state.panes || !showable(state, item)) return state
   const outcome = dropOutcome(
     state.panes,

@@ -5,7 +5,7 @@ import { describe, test } from "node:test"
 import type { Page } from "playwright"
 import { UndeclaredError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
-import { person } from "./fixtures.ts"
+import { mock, person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
 import { advancedMode, openSettingsTab, settingsPanel } from "./window-settings.ts"
 import { browserSignedIn, principalOf } from "./person.ts"
@@ -186,10 +186,10 @@ describe("a live world", { skip: noGateway }, () => {
       )
       try {
         const ada = world.person("ada")
-        assert.match(ada.principalId, /^ext_principal_/)
+        assert.match(ada.principalId, /^pe_/)
         assert.equal(ada.role, "admin")
         const bea = world.person("bea")
-        assert.match(bea.principalId, /^ext_principal_/)
+        assert.match(bea.principalId, /^pe_/)
         assert.notEqual(ada.principalId, bea.principalId)
 
         const adaApp = await ada.app()
@@ -439,8 +439,14 @@ describe("a live world", { skip: noGateway }, () => {
       }
       const world = await startWorld(
         {
-          needs: ["world.local", "world.window.chromium", "world.window.host"],
+          needs: [
+            "world.local",
+            "world.window.chromium",
+            "world.window.host",
+            "agent.mock",
+          ],
           gateway: gateway.local(),
+          agents: { codex: mock.codex() },
         },
         systemWorldDependencies(),
       )

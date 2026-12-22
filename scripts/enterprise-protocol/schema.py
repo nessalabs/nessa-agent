@@ -80,7 +80,7 @@ def build(codes, transport):
      req("enterprise.admin.people",obj({"person":ref("PersonId"),"query":{"type":"string","maxLength":256},"after":ref("PersonId"),"standing":ref("Standing")},["person"])),
     ]}
     defs["ProviderRole"]={"enum":["admin","member"]}
-    defs["Person"]=obj({"id":ref("PersonId"),"bindings":arr(ref("Binding"),16,1,True),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"displayName":ref("PersonName"),"standing":ref("Standing"),"providerRole":{"oneOf":[ref("ProviderRole"),{"type":"null"}]},"changedAt":ref("Revision")})
+    defs["Person"]=obj({"id":ref("PersonId"),"bindings":arr(ref("Binding"),16,1,True),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"displayName":ref("PersonName"),"standing":ref("Standing"),"awaitsListing":{"const":True,"description":"Only on a suspended person the identity provider has never listed; left out for everyone else."},"providerRole":{"oneOf":[ref("ProviderRole"),{"type":"null"}]},"changedAt":ref("Revision")},["id","bindings","email","displayName","standing","providerRole","changedAt"])
     defs["AdminPersonOrg"]=obj({"organization":ref("OrganizationId"),"name":ref("OrgName")})
     defs["AdminPerson"]=obj({"person":ref("PersonId"),"name":ref("PersonName"),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"standing":ref("Standing"),"organizations":arr(ref("AdminPersonOrg"),None,None,True)})
     defs["OrgEntry"]=obj({"organization":ref("OrganizationId"),"name":ref("OrgName"),"keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"state":ref("OrgState"),"effectivePolicy":ref("OrgPolicy")})

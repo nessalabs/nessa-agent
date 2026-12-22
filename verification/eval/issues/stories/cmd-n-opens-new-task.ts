@@ -4,7 +4,7 @@ import { asApp } from "../client.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
 import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
-import { frontTab, openProject, waitForFront } from "../window/projects.ts"
+import { PROJECT_PAGE, openProject, tabIds, waitForFront } from "../window/projects.ts"
 
 export default story(
   {
@@ -22,12 +22,16 @@ export default story(
     const window = await ownerWindow(people)
     const page = window.page
     await openProject(page, name)
-    assert.equal(await waitForFront(page, "lead", abort), "lead")
+    await page
+      .locator(`${PROJECT_PAGE} .project-chat`)
+      .first()
+      .waitFor({ timeout: 10_000 })
+    assert.deepEqual(await tabIds(page), [], "a project with only its lead shows no tabs")
 
     await page.keyboard.press("ControlOrMeta+n")
     const dialog = page.getByRole("dialog", { name: "New task" })
     await dialog.waitFor({ timeout: 10_000 })
-    assert.equal(await frontTab(page), "tasks", "Cmd+N on a project must front Tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     await page.keyboard.press("Escape")
     await dialog.waitFor({ state: "detached", timeout: 5_000 })
     assert.deepEqual(window.errors(), [])

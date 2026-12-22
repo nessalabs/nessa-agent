@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { FRAME_BUDGET_MS, measureFrames } from "../pages/frame-budget.ts"
+import {
+  type FrameStats,
+  LONG_TASK_BUDGET_MS,
+  measureFrames,
+} from "../pages/frame-budget.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
@@ -16,17 +20,19 @@ async function busyLoop(page: Page): Promise<void> {
   })
 }
 
-function assertWithinBudget(
-  label: string,
-  stats: { readonly frames: number; readonly maxDeltaMs: number },
-): void {
+function assertWithinBudget(label: string, stats: FrameStats): void {
+  console.info(
+    `[PERFBUDGET-001] ${label}: frames=${stats.frames} longestFrame=${stats.maxDeltaMs.toFixed(1)}ms longestTask=${stats.longestTaskMs.toFixed(1)}ms`,
+  )
   assert.ok(
-    stats.frames >= 2 && Number.isFinite(stats.maxDeltaMs),
+    stats.frames >= 2 &&
+      Number.isFinite(stats.maxDeltaMs) &&
+      Number.isFinite(stats.longestTaskMs),
     `${label}: missing frame samples (${JSON.stringify(stats)})`,
   )
   assert.ok(
-    stats.maxDeltaMs <= FRAME_BUDGET_MS,
-    `${label}: longest frame ${stats.maxDeltaMs.toFixed(1)}ms exceeded ${FRAME_BUDGET_MS}ms budget`,
+    stats.longestTaskMs <= LONG_TASK_BUDGET_MS,
+    `${label}: longest main-thread task ${stats.longestTaskMs.toFixed(1)}ms exceeded ${LONG_TASK_BUDGET_MS}ms budget`,
   )
 }
 

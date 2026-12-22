@@ -34,8 +34,8 @@ modelCheck:
 ---
 # Count every project's open issues for the sidebar
 
-In the Issues layout the sidebar shows **Issues** with the open count of
-every project, and each project with its own open count. Following every
+In the Issues layout the sidebar shows **Tasks** with the open count of
+every project, and lists the projects without counts. Following every
 project's feed to count them does not scale, so each gateway offers one
 **owner-wide feed**: `issue.subscribe` without a project. It carries the
 same `issue.changed` frames as a project's feed, for every project the

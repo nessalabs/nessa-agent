@@ -298,6 +298,7 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
         }),
         "a held lease refuses recreate"
     );
+    assert_eq!(lease.keep_alive(&before).await.unwrap(), Held::Yours);
     for store in &stores {
         assert_eq!(
             harness.write(store, before.epoch, "kept").await,
@@ -306,6 +307,7 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
     }
     let neighbour = harness.neighbour_rows().await;
     let address = crate::RelayAddress::new("10.0.0.1:7443").unwrap();
+    assert_eq!(lease.keep_alive(&before).await.unwrap(), Held::Yours);
     assert_eq!(
         harness.route().publish(&before, &address).await.unwrap(),
         Published::Landed

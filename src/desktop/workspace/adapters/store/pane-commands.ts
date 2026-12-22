@@ -25,6 +25,7 @@ const {
   closeInFront: closedInFront,
   draftCreated,
   openedBeside,
+  pageDropped,
   paneClosed,
   paneMoved,
   paneNudged,
@@ -126,10 +127,11 @@ export function commitDrop({ carried, target, zone, room }: Drop): WorkspaceComm
       dispatch(paneMoved({ pane: carried.pane, target, zone, room }))
       return
     }
-    // Carried from outside the grid: a session's row. Nothing carries a widget in.
     const item = paneItemOf(carried.item)
     if (item?.kind === "session")
       dispatch(sessionDropped({ sessionId: item.sessionId, target, zone, room }))
+    else if (item?.kind === "page")
+      dispatch(pageDropped({ pageId: item.pageId, target, zone, room }))
   }
 }
 

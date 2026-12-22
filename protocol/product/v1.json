@@ -11226,7 +11226,7 @@
         "step": {
           "type": "string",
           "enum": ["row", "project", "live"],
-          "description": "The last step recorded: row (installed), project (its project made), live (set up)."
+          "description": "How far setup got: row (installed), project (its project made), live (set up and ready to use). A gateway that runs no conversations has nothing more to set up, so it answers live once the app is installed."
         },
         "projectId": {
           "type": "string",

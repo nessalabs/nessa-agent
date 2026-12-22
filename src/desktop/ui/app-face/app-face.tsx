@@ -10,11 +10,13 @@ export type FaceKind =
   | { readonly kind: "terminal" }
   | { readonly kind: "draft" }
   | { readonly kind: "newTab" }
+  | { readonly kind: "site"; readonly icon: string | null }
   | { readonly kind: "project"; readonly id: string; readonly name: string }
 
 export function faceKey(face: FaceKind): string {
   if (face.kind === "agent") return `agent:${face.agent}`
   if (face.kind === "project") return `project:${face.id}`
+  if (face.kind === "site") return `site:${face.icon ?? ""}`
   return face.kind
 }
 
@@ -105,6 +107,22 @@ export const AppFace = memo(function AppFace({
       </span>
     )
   }
+  if (face.kind === "site")
+    return (
+      <span
+        className="app-face"
+        role="img"
+        aria-hidden="true"
+        data-face="site"
+        style={style}
+      >
+        {face.icon ? (
+          <img src={face.icon} alt="" draggable={false} style={glyph} />
+        ) : (
+          <DesktopIcon name="site" size={glyph.width} />
+        )}
+      </span>
+    )
   if (face.kind === "terminal")
     return (
       <span

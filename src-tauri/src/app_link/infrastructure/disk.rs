@@ -92,12 +92,7 @@ mod tests {
     #[test]
     fn the_link_file_reads_back_and_is_private() {
         let root = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
-        let path = root.path().join("panel-link.json");
+        let path = root.path().join("private/panel-link.json");
         let link = LinkFile {
             port: 4242,
             token: new_token().unwrap(),
@@ -126,12 +121,7 @@ mod tests {
     #[test]
     fn withdrawing_leaves_a_link_file_that_is_not_ours() {
         let root = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
-        let files = DiskLinkFiles::new(Some(root.path().join("panel-link.json")));
+        let files = DiskLinkFiles::new(Some(root.path().join("private/panel-link.json")));
         let ours = LinkFile {
             port: 1,
             token: "ours".to_owned(),

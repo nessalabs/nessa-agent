@@ -31,14 +31,25 @@ it("reads a permission and a visit only when both fields are present", () => {
   expect(visitRow({ url: "https://example.com/a" })).toBeNull()
 })
 
-it("keeps a private open-tab and drops a payload with no address", () => {
+it("keeps a private open-tab, says which asks for a preview, and drops a payload with no address", () => {
   expect(
-    openTabFrom({ key: "view", url: "https://example.com/a", private: true }),
-  ).toEqual({ key: "view", url: "https://example.com/a", private: true })
+    openTabFrom({
+      key: "view",
+      url: "https://example.com/a",
+      private: true,
+      preview: true,
+    }),
+  ).toEqual({
+    key: "view",
+    url: "https://example.com/a",
+    private: true,
+    preview: true,
+  })
   expect(openTabFrom({ key: "view", url: "https://example.com/a" })).toEqual({
     key: "view",
     url: "https://example.com/a",
     private: false,
+    preview: false,
   })
   expect(openTabFrom({ key: "view", private: true })).toBeNull()
 })

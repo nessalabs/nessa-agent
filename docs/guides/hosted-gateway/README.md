@@ -62,6 +62,11 @@ token, sandbox or leftover process of the old one is accepted.
 `recreate` writes a `deployment.recreated` row to the deployment's audit schema
 (`a_<D>.audit_events`), which it never wipes.
 
+Empty each replica's data folder before you run `nessa auth init` or start a
+replica again. The folder still holds the old gateway's private key, which
+belongs to the old gateway id, so a new deployment on it is refused with
+`native pairing gateway key unavailable: PrivateState(Conflict)`.
+
 `recreate` does not destroy the deployment's sandbox machines. Destroy them at
 the provider before you run it.
 

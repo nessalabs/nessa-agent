@@ -230,6 +230,9 @@ impl BrowserLoop {
                     if let Action::Show { tab: Some(tab), .. } = &action {
                         self.agent.note_show(&key, tab);
                     }
+                    if let Action::Adopt { tab } = &action {
+                        self.adopt(&key, tab);
+                    }
                     if matches!(action, Action::Close) {
                         self.agent.note_close(&key);
                     }
@@ -650,6 +653,16 @@ impl BrowserLoop {
         }
     }
 
+    fn adopt(&mut self, key: &str, tab: &str) {
+        let Ok(id) = nessa_browser_contracts::identity::TabId::parse(tab) else {
+            return;
+        };
+        if let Some(child) = self.children.child_mut(key) {
+            child.tab = Some(id);
+            self.agent.note_show(key, tab);
+        }
+    }
+
     fn note(&mut self, key: &str, url: &str, title: &str) {
         if let Some(child) = self.children.child_mut(key) {
             child.note_visit(url, title);
@@ -715,12 +728,16 @@ pub enum Action {
         scope: String,
         tabs: Vec<ListedTab>,
     },
+    Adopt {
+        tab: String,
+    },
     Navigate {
         url: String,
     },
     Place {
         bounds: Option<Bounds>,
     },
+    Yield,
     Read,
     Snapshot {
         #[serde(default)]
@@ -1663,6 +1680,11 @@ impl NativeBrowser for WryBrowser {
                     view.set_visible(false)
                 }
             }
+            Action::Yield => {
+                let shell: &tauri::Webview = child.window.as_ref();
+                shell.set_focus().map_err(|error| error.to_string())?;
+                return Ok((None, None));
+            }
             Action::ClosePopup => {
                 child.popups.close_one();
                 return Ok((None, None));
@@ -1715,6 +1737,7 @@ impl NativeBrowser for WryBrowser {
             Action::Navigate { .. }
             | Action::Show { .. }
             | Action::Publish { .. }
+            | Action::Adopt { .. }
             | Action::Close => unreachable!(),
         }
         .map_err(|e| e.to_string())?;

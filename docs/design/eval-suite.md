@@ -4,8 +4,9 @@ Every e2e-like check of Nessa lives in one place, `verification/eval/`, behind
 one API. This page is the contract every later piece of work builds on: the
 folder layout, the API, the capability names, the receipt format, the control
 interfaces for the clock, the mock agents and faults, the census of what the
-suite must own, and the list of old test places that are deleted as each area
-moves in.
+suite must own, and how the old test places were replaced. Every area has moved
+in: the old places are deleted, and every `old-places.json` and `legacy.json` is
+empty.
 
 The plan and its review log are in the project's eval-suite plan. The models
 behind the world and the clock are the state pages
@@ -28,20 +29,9 @@ PR tier cannot place reaches every area ([`reach.json`](#reachjson)); an old
 place leaves only with a receipt naming what replaces it
 ([deletion receipts](#deletion-receipts)).
 
-Until the repository ships both `agent.mock` and `world.window.chromium`, a
-feature whose check cannot run yet may still add its step as a new
-`verification/desktop/scripts/stress-steps/<kind>.mjs`, or an enterprise chaos
-action as a new `verification/desktop/scripts/chaos-actions/<name>.mjs`, listed
-in its area's `old-places.json` and `legacy.json`, so gate 19 is met by a check
-that runs. How to write one is in
-[Old steps and chaos actions](../../CODING_STANDARDS.md#old-steps-and-chaos-actions-during-the-transition).
-`scripts/architecture/eval-old-places.mjs` decides "ships" from the
-repository, not from an install: `world.window.chromium` when its registry
-entry has a provider, and `agent.mock` when `verification/eval/package.json`
-pins mock-agents at or after the seam commit (`SEAM_COMMIT`, mock-agents#5)
-and `AGENT_HANDLES` is on. The pin bump and E4's flag can land in either
-order; the transition ends with the second. Then the check refuses new steps
-and actions there.
+The transition is over. The repository ships `agent.mock` and
+`world.window.chromium`, so `scripts/architecture/eval-old-places.mjs` refuses
+new stress steps and chaos actions.
 
 ## Layout
 
@@ -50,7 +40,6 @@ verification/eval/
   src/              the core: api.ts, the world, the runner, receipts
   census/           scripts that print the census tables; old-places.json for the shared pieces
   fixtures/         receipt samples for spec-test
-  legacy/           the bridge that runs old runners (deleted last)
   turns/            area A1
   enterprise/       area A2
   issues/           area A3
@@ -71,7 +60,7 @@ Each area folder holds:
 | `invariants/*.ts` | invariants and their oracle controls, one per file |
 | `reach.json` | what a diff must touch for this area's PR checks to run |
 | `ci.json` | which checks run in which tier, with a minutes budget |
-| `legacy.json` | the old steps and checks the bridge still runs for this area |
+| `legacy.json` | the old steps and checks still run for this area: none, and it must stay empty |
 | `old-places.json` | the old files this area deletes when it moves them in |
 
 An area thread edits only its own folder. The core in `src/` changes only
@@ -90,7 +79,7 @@ behind the signatures in `src/api.ts`.
 {
   "area": "turns",
   "crates": ["nessa-conversation", "nessa-sdk"],
-  "paths": ["src/desktop/chat/**", "scripts/mcp-test-server/**"]
+  "paths": ["src/desktop/chat/**"]
 }
 ```
 
@@ -192,41 +181,10 @@ and bounds the step at the budget plus the same headroom.
 
 ### `legacy.json`
 
-```json
-{
-  "area": "turns",
-  "stress": ["reply", "steer"],
-  "stressArgs": { "refused-access": ["--accessScenario", "ask-only"] },
-  "nested": ["signInRefusal"],
-  "placeholders": [],
-  "pair": [],
-  "checks": ["verification/desktop/scripts/turn-outcomes.mjs"],
-  "chaos": ["conversation"],
-  "chaosActions": []
-}
-```
-
-`stressArgs` are the extra flags a step needs, `nested` are steps that run
-only inside another step, `placeholders` are the "not built" stubs, and
-`chaosActions` are the enterprise chaos actions the store-contract job runs
-(which needs `"chaos": ["enterprise"]`). Every step file in `stress-steps/` is
-named in exactly one `legacy.json`, and every entry names an existing old
-place of the same area. Run the bridge with
-`node verification/eval/legacy/run.ts --area <area>|all [--tier t]`.
-
-The bridge in `legacy/` is the local entry point: it runs these through the
-old runners and reports each as a `LEGACY` case. CI does not go through the
-bridge; its workflows run the same listed runners directly, and
-`scripts/architecture/eval-old-places.mjs` refuses a workflow line that runs
-an old check, the scripted runner's checks or a chaos runner (directly or
-through a `pnpm` script) that no `legacy.json` lists. `run-all.mjs` reads its checks
-and their order from each `legacy.json`'s `runAll` field. An area pull request
-that moves a step in deletes the old file, its entry and the workflow lines
-that run it in the same change. The pull request that empties the last
-area list also deletes the bridge and every shared (`final`) old place, so no
-separate cleanup waits on the last area: the architecture check fails while
-every area list is empty and a `final` entry or the bridge remains. Once the
-bridge is gone, every `legacy.json` must be empty.
+While areas were moving in, this file named the old steps and checks that still
+ran. The old runners and the bridge that started them are deleted, so every
+list in it must be empty; `scripts/architecture/eval-old-places.mjs` fails
+otherwise.
 
 ## API
 
@@ -259,9 +217,7 @@ const world = await World.start({
   servers start with a cleared environment, so the tag alone misses them), a crash nobody
   asked for fails the run, a death during start ends the run as "could not
   start", and a process found alive at the end fails the run even after it is
-  cleaned up. The legacy bridge gives each old runner its own root and sets
-  `TMPDIR` to it, so a gateway an old runner starts with a cleared environment
-  is still found by the sweep. A process the product keeps on purpose past
+  cleaned up. A process the product keeps on purpose past
   its parent and records (the gateway's terminal helper, under a `kept`
   folder in the gateway directory) is ended with that parent when the world
   stops, through the spec's `leaves()`, and is not a leak; a restart leaves it.
@@ -564,7 +520,7 @@ alone leaves them absent.
 | `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
 | `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
 | `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
-| `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
+| `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the deleted bridge to old runners; always absent |
 | `legacy.junit` | S1 | rule tags on stress results |
 
 `clock.warp.*` is present only when every workspace crate `nessa-server`
@@ -892,17 +848,18 @@ What the census changed in the plan:
 
 ## Old places
 
+Every list below is empty now. The rules stay, so a deleted place cannot come
+back without a check refusing it.
+
 Each area's `verification/eval/<area>/old-places.json` lists the old files that
-area deletes, with their replacement; `verification/eval/census/old-places.json`
+area still has to delete, with their replacement; `verification/eval/census/old-places.json`
 lists the shared pieces (phase `final`). The
 [old places table](eval-suite/census-old-places.md) counts them. An area pull
 request edits only its own list. The lists only shrink: an entry missing from
 the lists at the base branch's tip is refused (CI fetches the base and checks
 the pull request's merge commit against it, and fails if it cannot read the
 base; a push to main does not compare; a local branch behind `origin/main`
-merges main first), and folders are listed file by file, except
-`verification/desktop/evidence/`, where review screenshots still go until the
-desktop area moves. `scripts/architecture/eval-old-places.mjs` refuses a new
+merges main first), and folders are listed file by file. `scripts/architecture/eval-old-places.mjs` refuses a new
 file in any listed place, in `verification/` outside `eval/` (the three review
 evidence folders `bounded-persistence/`, `external-events/` and
 `state-models/` excepted, and the product test fixtures

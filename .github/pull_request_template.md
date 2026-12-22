@@ -59,10 +59,10 @@ visible change:" and why. "None" when no view or style file changes.
 <!--
 Short bullets in plain English: what was asked, what we did to show it now
 works, and what we did not run and why. No test-name lists.
-Screenshots for anything a person sees; a diagram where it helps.
-For a change to UI, gateway, ACP, or MCP behavior, paste the summary from
-`pnpm test:e2e:scripted` and link its evidence directory; what it contains is
-in CODING_STANDARDS.md, "Browser verification for UI".
+A diagram where it helps. No screenshots: describe what a person sees in words.
+Start with the change's size, small or full, and why. For a full UI change, add
+the UX note. For a change to UI, gateway, ACP, or MCP behavior, add the
+evaluation run. CODING_STANDARDS.md says what each holds.
 -->
 
 ## What we missed

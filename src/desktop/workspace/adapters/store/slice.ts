@@ -1,5 +1,6 @@
 import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
+import { stepPreview, type LinkPreviewEvent } from "../../../browser/model/link-preview"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import {
@@ -50,6 +51,7 @@ import {
   entry,
   initialWorkspace,
   keepShownFailures,
+  without,
   type ComposerSelection,
   type ContentView,
   type WorkspaceState,
@@ -224,6 +226,23 @@ const workspaceSlice = createSlice({
         replace?: boolean
       }>,
     ) => panes.openTerminalBeside(state, payload),
+    openPage: (state, { payload }: Payload<{ pageId: string; pane?: PaneKey }>) =>
+      panes.openPage(state, payload),
+    openedPageBeside: (
+      state,
+      { payload }: Payload<{ pageId: string; room: PaneRoom | undefined }>,
+    ) => panes.openPageBeside(state, payload),
+    pageDropped: (
+      state,
+      {
+        payload,
+      }: Payload<{
+        pageId: string
+        target: PaneKey
+        zone: Zone
+        room: PaneRoom | undefined
+      }>,
+    ) => panes.dropPage(state, payload),
     sessionDropped: (
       state,
       {
@@ -269,6 +288,25 @@ const workspaceSlice = createSlice({
       navigation.closeInFront(state, payload),
     widgetOpened: (state, { payload }: Payload<{ widget: WidgetRef; origin?: string }>) =>
       chatPanel.openWidgetInPanel(state, payload),
+    pageOpenedInPanel: (
+      state,
+      {
+        payload,
+      }: Payload<{ id: string; url: string; private: boolean; origin?: string }>,
+    ) => chatPanel.openPageInPanel(state, payload),
+    panelPagePrivacy: (
+      state,
+      { payload }: Payload<{ id: string; private: boolean }>,
+    ) => ({
+      ...state,
+      pageStarts: payload.private
+        ? { ...state.pageStarts, [payload.id]: { url: "", private: true } }
+        : without(state.pageStarts, payload.id),
+    }),
+    linkPreviewStepped: (state, { payload }: Payload<LinkPreviewEvent>) => {
+      const linkPreview = stepPreview(state.linkPreview, payload)
+      return linkPreview === state.linkPreview ? state : { ...state, linkPreview }
+    },
     draftCreated: (
       state,
       {
@@ -813,8 +851,12 @@ const goesSomewhere: ReadonlySet<string> = new Set(
     workspaceActions.openedBeside,
     workspaceActions.openedTerminalBeside,
     workspaceActions.sessionDropped,
+    workspaceActions.openPage,
+    workspaceActions.openedPageBeside,
+    workspaceActions.pageDropped,
     workspaceActions.draftCreated,
     workspaceActions.widgetOpened,
+    workspaceActions.pageOpenedInPanel,
     workspaceActions.selectChannel,
     workspaceActions.channelOpened,
   ].map((action) => action.type),

@@ -16,7 +16,7 @@ export function browserViewport(slot: HTMLElement): PreviewBounds | null {
 }
 
 export function browserPlace(slot: HTMLElement): BrowserPlace {
-  if (slot.closest("[inert], [hidden], [aria-hidden=true]")) return none
+  if (slot.closest("[inert], [hidden]")) return none
   const rect = slot.getBoundingClientRect()
   let left = Math.max(0, rect.left)
   let top = Math.max(0, rect.top)
@@ -51,13 +51,19 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
     if (right - left < 2 || bottom - top < 2) return none
   }
   const overlays = document.querySelectorAll(
-    '[role="dialog"],[role="menu"],[role="listbox"],[data-browser-card]',
+    '[role="dialog"],[role="menu"],[role="listbox"],[data-browser-card],.split-panes-shield',
   )
   const over: Element[] = []
+  const within = slot.closest('[role="dialog"]')
   for (const overlay of overlays) {
     // The expanded panel covers inert workspace columns. Their listboxes
     // still have layout rectangles underneath the browser.
-    if (overlay.closest("[inert]")) continue
+    if (overlay.closest("[inert]") || overlay.contains(slot)) continue
+    if (
+      within &&
+      overlay.compareDocumentPosition(within) & Node.DOCUMENT_POSITION_FOLLOWING
+    )
+      continue
     const box = overlay.getBoundingClientRect()
     if (
       box.width &&
@@ -71,6 +77,7 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
       over.push(overlay.closest('[data-slot="dialog-overlay"]') ?? overlay)
   }
   if (over.length > 0) return { kind: "overlay", over }
+  if (slot.closest("[aria-hidden=true]")) return none
   if (document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== slot)
     return none
   const zoom = Number(document.documentElement.dataset.zoom ?? 1)
