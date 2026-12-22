@@ -6,7 +6,7 @@ import {
   defaultChannelOf,
   initialWorkspace,
 } from "../../../workspace/application/workspace-state"
-import { channelOfPlace } from "./project-tabs-commands"
+import { channelOfPlace } from "./project-tabs-root"
 import {
   type PlacesState,
   placesActions,

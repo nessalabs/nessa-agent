@@ -1,0 +1,26 @@
+[
+  {
+    "random": "00000000000000000000000000000000",
+    "code": "0000-0000-0000-0000-0000-0000-0000",
+    "private_key": "cf0c11648efeb37cb0fd50b585834d6a04274ea1ef9994e2b8277f79b518ff86",
+    "public_key": "ff334e444ec570946d6c1db8f6cedff487364eeda2548b9e7fc5a3268db1c908"
+  },
+  {
+    "random": "000102030405060708090a0b0c0d0e0f",
+    "code": "000G-40R4-0M30-E209-185G-R38E-1W0H",
+    "private_key": "66aace08659cb9ebc889b68254884b609aadb039cc2a82524e7a15c5969d777d",
+    "public_key": "49fd42da74d41bf59593e72b3914d4e61a09f2a02382cc7bde57993b0d1cab74"
+  },
+  {
+    "random": "ffffffffffffffffffffffffffffffff",
+    "code": "ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZWT2",
+    "private_key": "eb44e27dc72e78a28310b0994de69588ab92d366bee710679b2d959bc593496f",
+    "public_key": "b681d6d28e94a2b4c9bfa90669622d2f0d861ebe411768dff6ee4344a926774a"
+  },
+  {
+    "random": "9f3c5a7710e4b8d2660fa1c93be87d42",
+    "code": "KWY5-MXRG-WJWD-4SGF-M74K-QT3X-899R",
+    "private_key": "76cc3d6615914ff9ac5958a800ed1a18bbece7b82d64984588125b197d57b0fa",
+    "public_key": "d4a0340653168e7106f4392c6a45249892e6c75dc0a2c22b470ca9d524c9b44e"
+  }
+]

@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 428,
+          "maxItems": 431,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -19203,9 +19203,25 @@
         "state": {
           "$ref": "#/$defs/VaultState",
           "description": "Whether protected local credentials are unconfigured, locked, or available to this app session."
+        },
+        "shortPassword": {
+          "type": "boolean",
+          "description": "Whether this computer has a key store, so a password under minimumAloneCharacters (defaults/vault-contract.json) is taken once a recovery code is saved."
+        },
+        "retryAfterSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Seconds until the gateway takes another password after wrong ones. A recovery code never waits."
+        },
+        "recoveryCodeSetAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the recovery code that opens this vault was set, in milliseconds since the Unix epoch. Absent when it has none."
         }
       },
-      "required": ["state"]
+      "required": ["state", "shortPassword", "retryAfterSeconds"]
     },
     "VaultPassphraseChangeState": {
       "description": "A confirmed passphrase change seals the vault; explicitly unlock again with the new phrase.",
@@ -19236,6 +19252,34 @@
       },
       "required": ["passphrase"]
     },
+    "VaultRecoveryCode": {
+      "description": "A new recovery code for the person to write down. It opens nothing until vault.confirmRecoveryCode is sent the same code on this connection.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Seven groups of four letters and digits joined by dashes. Never logged or saved by the gateway."
+        }
+      },
+      "required": ["code"]
+    },
+    "VaultRecoveryCodeParams": {
+      "description": "A recovery code the person typed. Case, spaces, dashes and look-alike letters are forgiven.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Transient secret input, never logged or saved."
+        }
+      },
+      "required": ["code"]
+    },
     "VaultErrorCode": {
       "type": "string",
       "enum": [
@@ -19256,9 +19300,16 @@
         "vault_change_unchanged_audit_unavailable",
         "vault_change_not_confirmed",
         "vault_change_not_confirmed_audit_unavailable",
-        "vault_changed_audit_unavailable"
+        "vault_changed_audit_unavailable",
+        "vault_device_key_missing",
+        "vault_device_key_unavailable",
+        "vault_recovery_code_needed",
+        "vault_recovery_code_invalid",
+        "vault_wrong_recovery_code",
+        "vault_recovery_code_not_confirmed",
+        "vault_password_change_needed"
       ],
-      "description": "Redacted local-vault failures. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault."
+      "description": "Redacted local-vault failures. vault_device_key_missing: this computer's key store has no key for this vault, so only the recovery code opens it. vault_device_key_unavailable: this computer has no key store, or it would not answer. vault_recovery_code_needed: a short password needs a recovery code made and typed back first. vault_recovery_code_invalid: the code was mistyped. vault_wrong_recovery_code: a well-formed code for something else. vault_recovery_code_not_confirmed: the new code may or may not open the vault, which is locked now. vault_password_change_needed: this vault was opened with a recovery code or has an older password, so set a password first. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault."
     },
     "BoatSaveParams": {
       "type": "object",

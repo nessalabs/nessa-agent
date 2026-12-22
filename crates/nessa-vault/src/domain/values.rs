@@ -54,14 +54,30 @@ impl EntryName {
         &self.0
     }
 }
-/// Derived key is visible only to the encrypted repository implementation.
-pub struct VaultKey(pub(crate) Zeroizing<[u8; 32]>);
+pub struct VaultKey {
+    pub(crate) data: Zeroizing<[u8; 32]>,
+    pub(crate) password: Option<Zeroizing<[u8; 32]>>,
+}
+impl VaultKey {
+    pub(crate) fn keeps_its_password(&self) -> bool {
+        self.password.is_some()
+    }
+}
 /// State without any secret or stored entry metadata.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Unconfigured,
     Locked,
     Unlocked,
+}
+impl Status {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unconfigured => "unconfigured",
+            Self::Locked => "locked",
+            Self::Unlocked => "unlocked",
+        }
+    }
 }
 /// Redacted failures are typed; wrong input and damaged ciphertext do not reset data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,4 +95,11 @@ pub enum Failure {
     Capacity,
     AuditUnavailable,
     MigrationUnavailable,
+    DeviceKeyMissing,
+    DeviceKeyUnavailable,
+    RecoveryCodeNeeded,
+    RecoveryCodeMistyped,
+    WrongRecoveryCode,
+    RecoveryCodeNotConfirmed,
+    PasswordChangeNeeded,
 }

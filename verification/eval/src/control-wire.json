@@ -24,7 +24,8 @@
       "flags",
       "login-shell",
       "model-choices",
-      "catalog-agents"
+      "catalog-agents",
+      "key-store"
     ],
     "clock": 2,
     "faults": 1,
