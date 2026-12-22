@@ -311,7 +311,7 @@ const sharingScreens = [
   [
     "builders",
     "build-builders",
-    ".building-row",
+    ".publish-row",
     openTrip,
     pressShare,
     allSettings,
@@ -320,7 +320,7 @@ const sharingScreens = [
   [
     "merge",
     "build-merge",
-    ".building-row",
+    ".publish-row",
     openTrip,
     pressShare,
     'button:has-text("Merge…")',
@@ -2233,7 +2233,7 @@ export const screens = [
     sources: sharingSources,
   })),
   ...[
-    ["builders", "?cloud=build-builders&view=builders", ".building-row"],
+    ["builders", "?cloud=build-builders&view=builders", ".publish-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
     ["two-changes", "?cloud=build-merge"],
     ["two-changes-merged", "?cloud=build-merged"],

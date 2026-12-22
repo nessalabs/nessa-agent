@@ -1,7 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { clashStep, draftStep, isSamePress, mayBuild } from "../../model/building"
 import type { PageDraft } from "../../model/page"
-import { isBusy, NoteWords } from "./press-note"
+import { isBusy, NoteWords, refused } from "./press-note"
 import type { Sharing } from "../use-sharing"
 import { useBuilding } from "./use-building"
 import "./builders.css"
@@ -30,7 +30,7 @@ export function DraftBar({
     <div className="building-strip" role="group" aria-label="Draft">
       <span>
         {draftName(step.draft)}{" "}
-        <small role="status">
+        <small role="status" {...refused(note)}>
           {note ? (
             <NoteWords note={note} isRetriedBelow={isAgain} />
           ) : step.kind === "old" ? (
