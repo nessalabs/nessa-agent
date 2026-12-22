@@ -73,7 +73,7 @@ or that had already shipped and this one fixes. Classes, who, and what counts
 are in CODING_STANDARDS.md, "What we missed":
 - **stale** (codex, 9f1a51e): a slot call could post after its page closed.
 - **ui** (shipped, #2233): toolbar icons sat under the Add button.
-Write "None" until something is found, and "None: why" when a reviewer
+Write "None" until something is found, and "None: why" when a review bot
 commented but every comment was rejected.
 -->
 

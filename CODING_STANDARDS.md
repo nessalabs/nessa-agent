@@ -310,8 +310,8 @@ Every pull request records the real problems its author did not catch, so we can
 see which kinds keep coming back and fix the cause.
 
 **Before marking a pull request ready,** ask each question below of the diff.
-They are ordered by how often reviews have found each class. For real examples,
-list recent pull requests with a class's label:
+The most frequent classes in December 2026 come first. For real examples, list
+recent pull requests with a class's label:
 
 ```sh
 gh api "repos/nessalabs/nessa-agent/issues?state=closed&labels=miss:stale&per_page=5" --jq '.[].html_url'
@@ -332,23 +332,32 @@ gh api "repos/nessalabs/nessa-agent/issues?state=closed&labels=miss:stale&per_pa
 | `other` | None of the above, such as a document that says something untrue | |
 
 **After a problem is found,** add one line under **What we missed** in the pull
-request, in the same push as the fix:
+request description when you push its fix:
 
 ```markdown
 - **stale** (codex, 9f1a51e): a slot call could post after its page closed.
 - **ui** (shipped, #2233): toolbar icons sat under the Add button.
 ```
 
+| Who found it | When | Then name |
+| --- | --- | --- |
+| `codex` | Codex's review | The commit that fixes it |
+| `coderabbit` | CodeRabbit's review | The commit that fixes it |
+| `agent` | Another agent's review, posted on the pull request | The commit that fixes it |
+| `ci` | A CI check this change broke | The commit that fixes it |
+| `person` | A person looking at the pull request or trying the build | The commit that fixes it |
+| `shipped` | Anyone, once the bug had reached `main` | The pull request that brought it in, or nothing when unknown |
+
 - **Class:** the first cause, one per line. Two reviewers finding the same
-  problem is one line.
-- **Who found it:** `codex`, `coderabbit`, `agent` (another agent's review
-  posted on the pull request), `ci`, or `person`, then the commit that fixes it.
-  Use `shipped` for a bug that had already reached `main`, then the pull request
-  that brought it in, or `shipped` alone when that is not known.
+  problem is one line, for whoever found it first.
 - **What counts:** real problems only. Leave out rejected findings, failures
-  inherited from `main`, and what your own local review caught before the pull
-  request opened. Write `None` when there is nothing, and `None: <why>` when a
-  review bot commented and every comment was rejected.
+  inherited from `main`, and anything your own local reviews caught, whenever
+  they ran. A problem found after the merge goes in the pull request that fixes
+  it, as `shipped`.
+- **Nothing to list:** write `None` alone, and `None: <why>` when a review bot
+  commented and every comment was rejected.
+- **Only these lines.** The section holds entries, with any extra detail indented
+  under them, or the `None` line. The check refuses anything else.
 - **Labels follow the list.** The `What we missed` workflow
   ([`scripts/pr-misses.mjs`](scripts/pr-misses.mjs)) reads the section and sets
   the `miss:<class>` and `miss:shipped` labels. Do not set them by hand.
