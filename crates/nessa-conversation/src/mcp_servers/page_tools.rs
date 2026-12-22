@@ -4,7 +4,7 @@ use crate::application::{
 use crate::mcp_servers::owner_ask::{parse, supplied, supplied_word};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_publish_core::bounds::{MOST_NAME_BYTES, MOST_NOTE_BYTES};
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactRecord};
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -17,7 +17,7 @@ pub(super) fn definitions() -> Vec<Value> {
             "type": "object",
             "properties": {
                 "artifactId": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$", "description": "The artifact, as publish_file or list_artifacts answered it."},
-                "version": {"type": "integer", "minimum": 1, "maximum": ArtifactRecord::MAX_VERSIONS, "description": "The version to publish. Leave it out for the newest."},
+                "version": {"type": "integer", "minimum": 1, "maximum": ArtifactId::MAX_VERSIONS, "description": "The version to publish. Leave it out for the newest."},
                 "note": {"type": "string", "minLength": 1, "maxLength": MOST_NOTE_BYTES, "description": "What changed, in a few words."},
                 "access": {"type": "string", "enum": ["public", "private"], "description": "Who can open it, the first time only."},
                 "name": {"type": "string", "minLength": 1, "maxLength": MOST_NAME_BYTES, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The first part of a public page's address."},

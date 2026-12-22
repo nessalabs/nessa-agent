@@ -200,7 +200,7 @@ async fn a_release_beside_a_move_over_the_same_artifacts_does_not_lock_up() {
             };
             let moved = world
                 .store
-                .move_owner(chat(made_in), ann().owner, team().owner, by("move"), 3)
+                .move_owner(chat(made_in), team().owner, by("move"), 3)
                 .await;
             assert_eq!(moved.unwrap().len(), 6, "{}", world.kind);
             let released = release.await.unwrap().unwrap();

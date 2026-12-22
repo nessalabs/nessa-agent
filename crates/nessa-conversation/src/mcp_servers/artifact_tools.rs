@@ -9,7 +9,7 @@ use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAuthorKind, CommentId, CommentReply, CommentText,
 };
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactRecord};
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -52,7 +52,7 @@ pub(super) fn definitions() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "artifactId": identity("The artifact, as publish_file or the person's message named it."),
-                    "version": {"type": "integer", "minimum": 1, "maximum": ArtifactRecord::MAX_VERSIONS, "description": "The version to read. Leave it out for the newest, then name the version it answered for the next pages."},
+                    "version": {"type": "integer", "minimum": 1, "maximum": nessa_artifacts::domain::MAX_VERSIONS, "description": "The version to read. Leave it out for the newest, then name the version it answered for the next pages."},
                     "offset": {"type": "integer", "minimum": 0, "description": "The byte to start at: 0, or the next of the previous answer."},
                 },
                 "required": ["artifactId"],

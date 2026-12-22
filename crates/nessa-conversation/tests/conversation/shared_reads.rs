@@ -121,6 +121,68 @@ async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_
     service.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
+    use crate::conversation_test_support::{bind_memory_artifacts, publish_named};
+    use nessa_sdk::application::agent_execution::{
+        permissions::ActionContext, sessions::ArtifactId,
+    };
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(Arc::new(SharedWithKai));
+    let (service, _provider) = fixture_with_policy(Arc::new(policy));
+    let store = bind_memory_artifacts(&service);
+    let id = ConversationId::new(&uuid::Uuid::from_u128(83).to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let record = super::super::load_conversation(service.inner.metadata.as_ref(), &id)
+        .await
+        .unwrap()
+        .unwrap();
+    publish_named(&store, &record, 1).await;
+    let artifact = ArtifactId::from_bytes([1; 16]);
+    let read = |who: &'static str| {
+        let (service, id) = (service.clone(), id.clone());
+        async move {
+            service
+                .artifact_versions(
+                    &id,
+                    &as_person(who, "read"),
+                    crate::application::CommentReader::Checked,
+                    &artifact,
+                )
+                .await
+        }
+    };
+    assert!(read("kai").await.is_ok());
+    assert!(matches!(
+        read("ana").await,
+        Err(ConversationError::NotFound)
+    ));
+    store
+        .unlink(
+            artifact,
+            id.clone(),
+            ActionContext::new("person", "panel", "unlink").unwrap(),
+            2,
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        read("kai").await,
+        Err(ConversationError::ArtifactNotFound)
+    ));
+    assert!(store.artifact(artifact).await.unwrap().is_some());
+    service.shutdown().await.unwrap();
+}
+
 #[derive(Default)]
 struct CountedShares(
     std::sync::atomic::AtomicUsize,

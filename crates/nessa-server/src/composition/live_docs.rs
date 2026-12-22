@@ -3,7 +3,7 @@ use crate::conversation::application::{ConversationAccessPolicyEvaluator, MAX_DO
 use nessa_artifacts::application::ArtifactStore;
 use nessa_docs::{
     application::{keep_tended, DocPorts, LiveDocs},
-    infrastructure::{ArtifactVersions, SqlDocLog, WallClock, YrsMerge},
+    infrastructure::{follow_removals, ArtifactVersions, SqlDocLog, WallClock, YrsMerge},
 };
 use nessa_gateway::live_docs::ArtifactAccess;
 use std::sync::Arc;
@@ -24,6 +24,8 @@ pub(super) fn open(
     }));
     let tended = Box::pin(keep_tended(docs.clone()));
     leader.scheduler().spawn("live_docs", tended);
+    let removals = Box::pin(follow_removals(docs.clone(), store.removals()));
+    leader.scheduler().spawn("live_docs_removals", removals);
     Some(docs)
 }
 
@@ -37,8 +39,10 @@ mod tests {
         ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     };
     use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
-    use nessa_docs::application::{DocMerge, Piece};
-    use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId};
+    use nessa_docs::application::{DocMerge, LiveEvent, Piece};
+    use nessa_docs::domain::{
+        Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,
+    };
     use nessa_docs_core::edits::Splice;
     use nessa_sdk::application::agent_execution::permissions::ActionContext;
     use nessa_sdk::application::agent_execution::sessions::{
@@ -144,5 +148,26 @@ mod tests {
             store.read(id, 2, 0, 64).await.unwrap().1
         });
         assert_eq!(read.await.unwrap(), b"plan A");
+    }
+
+    #[tokio::test]
+    async fn spec_livedoc_011_a_deletion_in_the_store_ends_the_document_at_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let (_leader, store, docs) = gateway(directory.path()).await;
+        let id = plan(&store).await;
+        let doc = DocId::new(id.to_string());
+        let mut joined = docs.join(&doc, caller("ana"), None).await.unwrap();
+        let by = ActionContext::new("ana", "desktop", "delete").unwrap();
+        store.delete(id, by, 2).await.unwrap();
+        let ended = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let Some(LiveEvent::Ended(reason)) = joined.events.next().await {
+                    return reason;
+                }
+            }
+        });
+        assert_eq!(ended.await.unwrap(), ConnectionEnd::Removed);
+        let again = docs.join(&doc, caller("ana"), None).await;
+        assert_eq!(again.err(), Some(DocRefusal::NotFound));
     }
 }

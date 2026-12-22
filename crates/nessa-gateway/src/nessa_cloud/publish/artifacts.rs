@@ -1,29 +1,21 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_attachments::{
-    application::{HeldReadError, HeldReads},
-    domain::{Attachment, MediaType},
-};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_publish::application::{ArtifactProblem, ArtifactVersion, ArtifactVersions, Caller};
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 use crate::conversation::application::{
-    CommentReader, ConversationCaller, ConversationError, ConversationService,
+    ConversationCaller, ConversationError, ConversationService,
 };
 
 pub struct ConversationArtifacts {
     conversations: Arc<ConversationService>,
-    files: HeldReads,
 }
 
 impl ConversationArtifacts {
-    pub fn new(conversations: Arc<ConversationService>, files: HeldReads) -> Self {
-        Self {
-            conversations,
-            files,
-        }
+    pub fn new(conversations: Arc<ConversationService>) -> Self {
+        Self { conversations }
     }
 }
 
@@ -59,59 +51,14 @@ impl ArtifactVersions for ConversationArtifacts {
         version: u32,
     ) -> Result<ArtifactVersion, ArtifactProblem> {
         let artifact = ArtifactId::read(artifact).ok_or(ArtifactProblem::NotFound)?;
-        let reader = reader(caller)?;
-        let home = self
+        let (artifact, version, bytes) = self
             .conversations
-            .artifact_home(&reader, &artifact)
+            .readable_artifact_version(&reader(caller)?, artifact, version)
             .await
             .map_err(problem)?;
-        let record = self
-            .conversations
-            .artifact_versions(
-                &home.conversation,
-                &reader,
-                CommentReader::Checked,
-                &artifact,
-            )
-            .await
-            .map_err(problem)?
-            .versions
-            .into_iter()
-            .find(|record| record.version == version)
-            .ok_or(ArtifactProblem::NotFound)?;
-        let media_type = record.file.media_type().as_str().to_owned();
-        let stored = Attachment::new(
-            *record.file.digest(),
-            MediaType::parse(&media_type).map_err(unavailable)?,
-            record.file.size(),
-        )
-        .map_err(unavailable)?;
-        let mut bytes = Vec::new();
-        while (bytes.len() as u64) < stored.size() {
-            let part = self
-                .files
-                .read_admitted(
-                    &reader.organization_id,
-                    &home.conversation,
-                    &stored,
-                    bytes.len() as u64,
-                    HeldReads::MAX_RANGE_BYTES,
-                )
-                .await
-                .map_err(|error| match error {
-                    HeldReadError::NotHeld
-                    | HeldReadError::ConversationNotFound
-                    | HeldReadError::ConversationDeleted => ArtifactProblem::NotFound,
-                    _ => ArtifactProblem::Unavailable,
-                })?;
-            if part.as_bytes().is_empty() {
-                return Err(ArtifactProblem::Unavailable);
-            }
-            bytes.extend_from_slice(part.as_bytes());
-        }
         Ok(ArtifactVersion {
-            title: record.name.as_str().to_owned(),
-            media_type,
+            title: artifact.name.as_str().to_owned(),
+            media_type: version.file.media_type().as_str().to_owned(),
             bytes,
         })
     }
@@ -124,11 +71,11 @@ impl ArtifactVersions for ConversationArtifacts {
         let artifact = ArtifactId::read(artifact).ok_or(ArtifactProblem::NotFound)?;
         match self
             .conversations
-            .artifact_home(&reader(caller)?, &artifact)
+            .readable_artifact(&reader(caller)?, artifact)
             .await
             .map_err(problem)
         {
-            Ok(home) => Ok(Some(home.name)),
+            Ok(artifact) => Ok(Some(artifact.name.as_str().to_owned())),
             Err(ArtifactProblem::NotFound) => Ok(None),
             Err(problem) => Err(problem),
         }

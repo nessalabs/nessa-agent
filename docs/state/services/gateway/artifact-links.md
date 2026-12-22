@@ -54,7 +54,7 @@ stateDiagram-v2
 - A write from a chat reads the store's mark in its own transaction, so one
   that checked the chat before the deletion is refused.
 - Each transaction gives the artifact its next change number, the removal
-  too ([Number an artifact's changes](artifact-change-numbers.md)).
+  too.
 
 ## Rules the model checks
 

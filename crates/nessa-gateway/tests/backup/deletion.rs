@@ -410,7 +410,7 @@ impl ExportClock for FenceClock {
 #[tokio::test]
 async fn a_repeated_fence_does_not_advance_the_sequence() {
     let log = DeletionLog::default();
-    let fence = DeletionFence::conversation("conversation-1").unwrap();
+    let fence = DeletionFence::conversation("conversation-1", false).unwrap();
     let (once, first) = log.append(fence.clone());
     let (twice, second) = once.append(fence);
     assert_eq!(once.entries().len(), 1);
@@ -433,7 +433,9 @@ async fn a_failed_inventory_append_leaves_the_fence_and_the_log() {
     capture_fences(&[&source], &log).await.unwrap();
     log.fail.store(true, Ordering::SeqCst);
     let error = capture_fences(
-        &[&OneFence(DeletionFence::conversation("other").unwrap())],
+        &[&OneFence(
+            DeletionFence::conversation("other", false).unwrap(),
+        )],
         &log,
     )
     .await
@@ -446,8 +448,8 @@ async fn a_failed_inventory_append_leaves_the_fence_and_the_log() {
 
 #[tokio::test]
 async fn a_stale_log_is_reconciled_again() {
-    let other = DeletionFence::conversation("other-writer").unwrap();
-    let ours = DeletionFence::conversation("this-writer").unwrap();
+    let other = DeletionFence::conversation("other-writer", false).unwrap();
+    let ours = DeletionFence::conversation("this-writer", false).unwrap();
     let log = StaleOnce::new(other.clone());
     let recorded = capture_fences(&[&OneFence(ours.clone())], &log)
         .await
@@ -674,7 +676,7 @@ impl DeletionLogStore for StaleOnce {
 
 #[tokio::test]
 async fn the_cut_includes_the_deletion_inventory() {
-    let fence = DeletionFence::conversation("gone").unwrap();
+    let fence = DeletionFence::conversation("gone", false).unwrap();
     let source = OneFence(fence);
     let log = MemLog::default();
     let recorded = capture_fences(&[&source], &log).await.unwrap();

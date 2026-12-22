@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, runTurn } from "../artifacts.ts"
 import {
+  artifactStoreFile,
   libraryRows,
-  listingFile,
   plantUnreadableChats,
   type LibraryRow,
 } from "../library.ts"
@@ -48,7 +48,7 @@ export default story(
       await owner.artifacts.opened({ conversationId: chat, artifactId: one.artifactId }),
       { marked: true },
     )
-    plantUnreadableChats(listingFile(world.server.directory), UNREADABLE_CHATS)
+    plantUnreadableChats(artifactStoreFile(world.server.directory), UNREADABLE_CHATS)
 
     const expected = {
       newest: ["two.md", "one.md"],

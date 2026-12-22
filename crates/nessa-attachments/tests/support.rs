@@ -188,10 +188,6 @@ fn record_conversation(record: &AttachmentAuditRecord) -> ConversationId {
         AttachmentAuditRecord::BlobRemoved { removed } => {
             removed.retirements()[0].hold().conversation_id().clone()
         }
-        AttachmentAuditRecord::AlreadyPublished { published, .. }
-        | AttachmentAuditRecord::PublishRejected { published, .. } => {
-            published.conversation_id().clone()
-        }
     }
 }
 
@@ -512,21 +508,6 @@ impl MemoryState {
     }
 }
 impl AttachmentStore for MemoryStore {
-    fn stands<'a>(
-        &'a self,
-        organization_id: &'a OrganizationId,
-        conversation_id: &'a ConversationId,
-        stored: &'a Attachment,
-    ) -> PortFuture<'a, bool, StoreUnavailable> {
-        Box::pin(async move {
-            self.check()?;
-            let state = self.state.lock().unwrap();
-            Ok(state
-                .records
-                .iter()
-                .any(|record| record.hold.keeps(organization_id, conversation_id, stored)))
-        })
-    }
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,

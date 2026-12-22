@@ -227,7 +227,6 @@ pub(super) fn continuation(
             terminal_prefix(&snapshot.invocations),
         )
         .map_err(corrupt)?;
-    super::artifacts::validate_saved(snapshot)?;
     super::notes::validate_saved(snapshot)?;
     super::handoffs::validate_saved(snapshot)?;
     super::plans::validate_saved(snapshot)?;

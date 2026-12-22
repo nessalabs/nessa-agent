@@ -3,49 +3,58 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
+import { libraryRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
 export default story(
   {
     rule: "ARTIFACT-011",
-    scenario: "chat-delete-removes-comments",
-    needs: ["world.local", "agent.mock", "artifact.comments"],
+    scenario: "chat-delete-keeps-or-takes-artifacts",
+    needs: ["world.local", "agent.mock", "artifact.comments", "artifact.library"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const owner = await people.owner.app()
-    const chat = await openChat(owner)
-    await runTurn(
-      owner,
-      world.agent("codex"),
-      chat,
-      "publish the plan",
-      [writeFile("outputs/plan.md", "# Plan\\n\\nOne.\\n"), publish("outputs/plan.md")],
-      "published",
-      abort,
-    )
-    const [plan] = await artifactsNamed(owner, chat, "plan.md")
-    assert.ok(plan)
+    const owner = await people.owner.client()
+    const published = async (name: string) => {
+      const chat = await openChat(owner)
+      await runTurn(
+        owner,
+        world.agent("codex"),
+        chat,
+        `publish ${name}`,
+        [writeFile(`outputs/${name}`, `# ${name}\n`), publish(`outputs/${name}`)],
+        "published",
+        abort,
+      )
+      const [artifact] = await artifactsNamed(owner, chat, name)
+      assert.ok(artifact)
+      return { chat, artifactId: artifact.artifactId }
+    }
+    const kept = await published("kept.md")
+    const taken = await published("taken.md")
     const comment = {
-      conversationId: chat,
+      conversationId: kept.chat,
       requestId: randomUUID(),
-      artifactId: plan.artifactId,
+      artifactId: kept.artifactId,
       version: 1,
-      text: "kept until the chat goes",
+      text: "stays with the artifact",
     }
     await owner.artifacts.comment(comment)
-    await owner.conversation.delete(chat)
+
+    await owner.conversation.delete(kept.chat)
+    await owner.conversation.delete(taken.chat, { deleteArtifacts: true })
+
+    const { rows, whole } = await libraryRows(owner)
+    assert.equal(whole, true)
+    assert.deepEqual(
+      rows.map((row) => [row.name, row.artifactId, row.conversationId, row.reach]),
+      [["kept.md", kept.artifactId, undefined, "own"]],
+      "the artifact outlives its chat, unless it was asked to go too",
+    )
     assert.equal(
       await refusal(owner.artifacts.comment({ ...comment, requestId: randomUUID() })),
       "conversation_deleted",
-      "no comment is written for a deleted chat",
-    )
-    assert.equal(
-      await refusal(
-        owner.artifacts.comments({ conversationId: chat, artifactId: plan.artifactId }),
-      ),
-      "conversation_deleted",
-      "a deleted chat's comments are gone",
+      "no comment is written through a deleted chat",
     )
   },
 )

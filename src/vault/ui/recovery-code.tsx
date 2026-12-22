@@ -221,11 +221,13 @@ function TypedCode({
 
 export function CodeField({
   id,
+  label = "Recovery code",
   value,
   disabled,
   onChange,
 }: {
   id: string
+  label?: string
   value: string
   disabled: boolean
   onChange: (value: string) => void
@@ -236,7 +238,7 @@ export function CodeField({
   }, [disabled])
   return (
     <>
-      <label htmlFor={`${id}-code`}>Recovery code</label>
+      <label htmlFor={`${id}-code`}>{label}</label>
       <Input
         ref={field}
         id={`${id}-code`}

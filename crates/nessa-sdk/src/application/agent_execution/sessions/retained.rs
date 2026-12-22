@@ -1,8 +1,8 @@
 //! Conservatively account owned continuation allocations, using payload owners' byte accounting.
 use super::{
-    ArtifactRecord, CurrentLease, CurrentLeaseState, FetchOutcome, HandoffKind, HandoffRecord,
+    CurrentLease, CurrentLeaseState, FetchOutcome, HandoffKind, HandoffRecord,
     InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent, LeaseRecord, NoteId,
-    NoteRecord, PublishedFile, QueueHistoryRecord, SessionChange, SessionSnapshot, StorageError,
+    NoteRecord, QueueHistoryRecord, SessionChange, SessionSnapshot, StorageError,
     SubmissionAcknowledgement,
 };
 use crate::application::agent_execution::providers::ProviderIdentity;
@@ -57,19 +57,12 @@ pub(super) fn snapshot(value: &SessionSnapshot) -> usize {
     for entry in &value.queue_history {
         bytes = bytes.saturating_add(queue_entry(entry));
     }
-    for record in &value.artifacts {
-        bytes = bytes.saturating_add(artifact(record));
-    }
     for record in &value.notes {
         bytes = bytes.saturating_add(note(record));
     }
     for record in &value.handoffs {
         bytes = bytes.saturating_add(handoff(record));
     }
-    for file in &value.unreleased {
-        bytes = bytes.saturating_add(published_file(file));
-    }
-    bytes = bytes.saturating_add(receipts(&value.receipts));
     bytes.saturating_add(lease(value.lease.as_ref()))
 }
 
@@ -140,46 +133,6 @@ pub(super) fn handoff(record: &HandoffRecord) -> usize {
                 .map_or(0, |turn| turn.as_str().len()),
         )
         .saturating_add(kind)
-}
-
-/// One artifact record's payload beyond its slot in the list.
-pub(super) fn artifact(record: &ArtifactRecord) -> usize {
-    let source = match &record.source {
-        super::ArtifactSource::Lease { lease, turn } => lease
-            .as_str()
-            .len()
-            .saturating_add(turn.as_ref().map_or(0, |turn| turn.as_str().len())),
-        super::ArtifactSource::Person => 0,
-        super::ArtifactSource::App { app } => app.as_str().len(),
-    };
-    source
-        .saturating_add(record.name.as_str().len())
-        .saturating_add(record.file.media_type().as_str().len())
-        .saturating_add(actor(&record.actor))
-        .saturating_add(record.request.as_deref().map_or(0, str::len))
-        .saturating_add(record.replaced.as_ref().map_or(0, |replaced| {
-            replaced
-                .overridden()
-                .len()
-                .saturating_mul(std::mem::size_of::<u32>())
-        }))
-}
-
-/// One receipt's payload beyond its slot in the list.
-pub(super) fn receipt(receipt: &super::ArtifactReceipt) -> usize {
-    receipt
-        .principal
-        .len()
-        .saturating_add(receipt.request.len())
-}
-
-fn receipts(receipts: &[super::ArtifactReceipt]) -> usize {
-    receipts.iter().map(receipt).fold(0, usize::saturating_add)
-}
-
-/// One removed file's payload beyond its slot in the list.
-pub(super) fn published_file(file: &PublishedFile) -> usize {
-    file.media_type().as_str().len()
 }
 
 /// The latest lease and its records, which a lease change replaces whole.
@@ -376,12 +329,6 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
         )
         .saturating_add(
             value
-                .artifacts
-                .capacity()
-                .saturating_mul(size_of::<ArtifactRecord>()),
-        )
-        .saturating_add(
-            value
                 .notes
                 .capacity()
                 .saturating_mul(size_of::<NoteRecord>()),
@@ -391,24 +338,6 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .handoffs
                 .capacity()
                 .saturating_mul(size_of::<HandoffRecord>()),
-        )
-        .saturating_add(
-            value
-                .unreleased
-                .capacity()
-                .saturating_mul(size_of::<PublishedFile>()),
-        )
-        .saturating_add(
-            value
-                .comments_owed
-                .capacity()
-                .saturating_mul(size_of::<super::ArtifactId>()),
-        )
-        .saturating_add(
-            value
-                .receipts
-                .capacity()
-                .saturating_mul(size_of::<super::ArtifactReceipt>()),
         )
         .saturating_add(
             value
@@ -604,8 +533,7 @@ pub(super) fn touched(
         | SessionChange::ProviderIdentityChanged { .. }
         | SessionChange::Handoff(_)
         | SessionChange::Plan(_)
-        | SessionChange::TurnOutcome(_)
-        | SessionChange::ArtifactCommentsRemoved(_) => snapshot_header(snapshot),
+        | SessionChange::TurnOutcome(_) => snapshot_header(snapshot),
         SessionChange::InputAccepted(_) => {
             if include_input {
                 record.map_or(0, invocation)
@@ -664,13 +592,6 @@ pub(super) fn touched(
             .map_or(0, |id| id.as_str().len()),
         SessionChange::QueueDecision(_) => 0,
         SessionChange::Lease(_) => lease(snapshot.lease.as_ref()),
-        SessionChange::ArtifactRemoved { .. } | SessionChange::ArtifactReleased(_) => snapshot
-            .artifacts
-            .iter()
-            .map(artifact)
-            .chain(snapshot.unreleased.iter().map(published_file))
-            .fold(0, usize::saturating_add),
-        SessionChange::Artifact(_) => receipts(&snapshot.receipts),
         SessionChange::Note(_) | SessionChange::NoteRetired(_) => 0,
     })
 }
@@ -679,7 +600,6 @@ pub(super) fn append_payload(change: &SessionChange) -> usize {
         SessionChange::QueueDecision(entry) => queue_entry(entry),
         SessionChange::SchedulingTransition { event, .. } => scheduling_payload(event),
         SessionChange::ProviderObservation(event) => observation_payload(event),
-        SessionChange::Artifact(record) => artifact(record),
         SessionChange::Note(record) => note(record),
         SessionChange::Handoff(record) => handoff(record),
         _ => 0,

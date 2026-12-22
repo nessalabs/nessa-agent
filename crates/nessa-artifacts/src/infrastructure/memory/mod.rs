@@ -5,7 +5,8 @@ use crate::application::{
     owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
     LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released,
-    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written,
+    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -33,12 +34,14 @@ enum Scope {
     Artifact(ArtifactId),
 }
 
+#[derive(Clone)]
 struct Answer {
     principal: String,
     request: WriteRequest,
     written: Written,
 }
 
+#[derive(Clone)]
 struct Kept {
     owner: ArtifactOwner,
     name: ArtifactName,
@@ -64,7 +67,7 @@ impl Kept {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct State {
     artifacts: BTreeMap<String, (ArtifactId, Kept)>,
     links: Vec<(ArtifactId, ChatLink)>,
@@ -189,6 +192,15 @@ impl State {
     }
 
     fn write(&mut self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
+        if let Some((conversation, owner)) = write.target.chat() {
+            let event = Event {
+                conversation: Some(conversation),
+                chat_deleted: false,
+                by: &write.version.author,
+                at_ms: write.version.recorded_at_ms,
+            };
+            self.move_owner(conversation, owner, &event)?;
+        }
         let (scope, conversation, found) = match &write.target {
             WriteTarget::Named {
                 conversation,
@@ -204,16 +216,13 @@ impl State {
             WriteTarget::Unlinked { owner, .. } => (Scope::Owner(owner.clone()), None, None),
             WriteTarget::Artifact {
                 id,
-                conversation: Some(conversation),
+                chat: Some(WritingChat { conversation, .. }),
             } => (
                 Scope::Chat(conversation.clone()),
                 Some(conversation.clone()),
                 self.link_of(conversation, id).map(|_| *id),
             ),
-            WriteTarget::Artifact {
-                id,
-                conversation: None,
-            } => (
+            WriteTarget::Artifact { id, chat: None } => (
                 Scope::Artifact(*id),
                 None,
                 self.get(id).is_some().then_some(*id),
@@ -521,6 +530,14 @@ impl State {
         if let Some(released) = self.gone.get(conversation) {
             return Ok(released.clone());
         }
+        self.move_owner(
+            conversation,
+            &owner.owner,
+            &Event {
+                chat_deleted: false,
+                ..*event
+            },
+        )?;
         let mut released = Released::default();
         self.receipts.remove(&Scope::Chat(conversation.clone()));
         let mut linked: Vec<ArtifactId> = self
@@ -558,25 +575,27 @@ impl State {
     fn move_owner(
         &mut self,
         conversation: &ConversationId,
-        from: &Owner,
         to: &Owner,
         event: &Event<'_>,
     ) -> Result<Vec<Changed>, RecordsError> {
+        if self.gone.contains_key(conversation) {
+            return Ok(Vec::new());
+        }
         let mut made = Vec::new();
         for (id, kept) in self.artifacts.values_mut() {
-            if kept.made_in.as_ref() == Some(conversation) && &kept.owner.owner == from {
+            if kept.made_in.as_ref() == Some(conversation) && &kept.owner.owner != to {
+                made.push((*id, kept.owner.owner.clone()));
                 kept.owner.owner = to.clone();
-                made.push(*id);
             }
         }
         made.into_iter()
-            .map(|id| {
+            .map(|(id, from)| {
                 let changed = self.bump(&id)?;
                 self.keep(
                     event,
                     AuditAction::OwnerMoved,
                     changed,
-                    Some(owner_text(from)),
+                    Some(owner_text(&from)),
                     Some(owner_text(to)),
                 );
                 Ok(changed)
@@ -626,7 +645,39 @@ impl MemoryRecords {
 #[async_trait]
 impl ArtifactRecords for MemoryRecords {
     async fn write(&self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
-        self.state().write(write, file)
+        let mut state = self.state();
+        let before = state.clone();
+        let written = state.write(write, file);
+        if written.is_err() {
+            *state = before;
+        }
+        written
+    }
+
+    async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, RecordsError> {
+        let state = self.state();
+        let kept = state
+            .receipts
+            .get(&Scope::Chat(conversation))
+            .into_iter()
+            .flatten()
+            .find(|kept| {
+                kept.principal == author.principal_id() && kept.request.id() == request.id()
+            });
+        match kept {
+            Some(kept) if kept.request.ask() != request.ask() => {
+                Err(RecordsError::Refused(Refusal::RequestConflict))
+            }
+            kept => Ok(kept.map(|kept| Written {
+                added: false,
+                ..kept.written.clone()
+            })),
+        }
     }
 
     async fn link(
@@ -659,11 +710,24 @@ impl ArtifactRecords for MemoryRecords {
             at_ms,
         };
         let mut state = self.state();
-        let Some(change) = state.get(&id).map(|kept| kept.change) else {
-            return refused(Refusal::NotFound);
-        };
         if state.link_of(&conversation, &id).is_none() {
-            return Ok(Changed { id, change });
+            return state
+                .audit
+                .iter()
+                .rev()
+                .find(|entry| {
+                    entry.artifact == id
+                        && entry.action == AuditAction::Unlinked
+                        && entry.conversation.as_ref() == Some(&conversation)
+                        && entry.by.principal_id() == by.principal_id()
+                        && entry.by.request_id() == by.request_id()
+                })
+                .filter(|_| state.get(&id).is_some())
+                .map(|entry| Changed {
+                    id,
+                    change: entry.change,
+                })
+                .ok_or(RecordsError::Refused(Refusal::NotFound));
         }
         state.take_link(id, &conversation, &event)
     }
@@ -732,7 +796,6 @@ impl ArtifactRecords for MemoryRecords {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
@@ -743,7 +806,7 @@ impl ArtifactRecords for MemoryRecords {
             by: &by,
             at_ms,
         };
-        self.state().move_owner(&conversation, &from, &to, &event)
+        self.state().move_owner(&conversation, &to, &event)
     }
 
     async fn owned(
@@ -809,7 +872,7 @@ impl ArtifactRecords for MemoryRecords {
                 })
             })
             .collect();
-        linked.sort_by_key(|linked| (linked.link.linked_at_ms, linked.artifact.id.to_string()));
+        linked.sort_by_key(|linked| state.get(&linked.artifact.id).map(|kept| kept.seq));
         Ok(linked)
     }
 

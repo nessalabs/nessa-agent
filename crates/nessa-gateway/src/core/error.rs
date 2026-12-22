@@ -281,8 +281,6 @@ pub enum Dataset {
     ConnectorCredentials,
     Secrets,
     Artifacts,
-    ArtifactComments,
-    ArtifactListing,
     CloudCopies,
     LiveDocs,
 }
@@ -303,8 +301,6 @@ impl fmt::Display for Dataset {
             Self::ConnectorCredentials => "connector credentials",
             Self::Secrets => "secrets",
             Self::Artifacts => "artifacts",
-            Self::ArtifactComments => "artifact comments",
-            Self::ArtifactListing => "artifact listing",
             Self::CloudCopies => "cloud copies",
             Self::LiveDocs => "live documents",
         })

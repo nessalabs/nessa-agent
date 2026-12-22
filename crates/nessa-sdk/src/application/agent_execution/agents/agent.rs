@@ -1872,12 +1872,15 @@ impl Agent {
         let Some(ask) = input.user_message.artifact() else {
             return Ok(input);
         };
-        let shown = self
+        let Some(shown) = self
             .inner
             .manager
             .artifact_shown(ask)
             .await
-            .ok_or(AgentError::Storage(StorageError::Closed))?;
+            .map_err(AgentError::Storage)?
+        else {
+            return Ok(input);
+        };
         Ok(ExecutionRequest {
             user_message: input.user_message.with_artifact_shown(shown),
             ..input

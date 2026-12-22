@@ -17,7 +17,7 @@
 //! create in a channel ──▶ OwnersSteady held ──▶ channel owner read
 //!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
-use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
+use super::{to_its_end, ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{AccessAction, AccessResource, OwnerTransfer};
 use crate::domain::{Channel, ChannelId, Conversation};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
@@ -162,6 +162,23 @@ impl ConversationService {
         to: Owner,
         profile: Option<&crate::domain::ProfileId>,
     ) -> Result<OwnerTransferred, ChannelError> {
+        let service = self.clone();
+        let (caller, work, profile) = (caller.clone(), work.clone(), profile.cloned());
+        to_its_end(async move {
+            let profile = profile.as_ref();
+            service.move_owner(&caller, &work, to, profile).await
+        })
+        .await
+        .map_err(|_| ChannelError::Unavailable)?
+    }
+
+    async fn move_owner(
+        &self,
+        caller: &ConversationCaller,
+        work: &TransferredWork,
+        to: Owner,
+        profile: Option<&crate::domain::ProfileId>,
+    ) -> Result<OwnerTransferred, ChannelError> {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         let moving = self.inner.owner_moves.moving().await;
         caller.actor().map_err(|_| ChannelError::InvalidInput)?;
@@ -292,8 +309,7 @@ impl ConversationService {
                     let Some(record) = self.inner.metadata.load(&conversation).await? else {
                         continue;
                     };
-                    if record.owner() != &to
-                        && record.deletion().is_none()
+                    if record.deletion().is_none()
                         && self
                             .move_conversation(caller, &record, &to, &moving)
                             .await?
@@ -319,12 +335,14 @@ impl ConversationService {
         to: &Owner,
         moving: &OwnerMoving,
     ) -> Result<bool, ConversationError> {
-        self.inner
+        let from = record.owner().clone();
+        let moved = self
+            .inner
             .metadata
             .transfer(
                 record.id(),
                 &OwnerTransfer {
-                    from: record.owner().clone(),
+                    from: from.clone(),
                     to: to.clone(),
                     initiator: caller.principal_id.clone(),
                     surface: caller.surface_id.clone(),
@@ -333,7 +351,11 @@ impl ConversationService {
                 },
                 moving,
             )
-            .await
+            .await?;
+        if moved || &from == to {
+            self.move_artifacts(caller, record.id(), to).await?;
+        }
+        Ok(moved)
     }
 
     /// Whether `id` is no longer a live conversation of `owner`'s: never
