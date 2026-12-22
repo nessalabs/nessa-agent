@@ -100,6 +100,8 @@ export const RUST_TEST_PACKAGES = [
   "nessa-docs",
   "nessa-shared-docs-core",
   "nessa-shared-docs",
+  "nessa-copies-core",
+  "nessa-copies",
   "nessa-https-archives",
   "nessa-attachments",
   "nessa-peer-gateways",

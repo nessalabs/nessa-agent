@@ -106,7 +106,11 @@
     "id": "S18q",
     "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
     "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
-    "parts": [{ "outcome": "replica" }],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
     "text": "Per replica",
     "note": "Which CLI on this machine each agent runs and its status under the current catalog snapshot; each replica resolves the programs on its own computer."
   },
@@ -114,7 +118,11 @@
     "id": "S18r",
     "item": "Artifact files being written (in memory)",
     "sites": ["crates/nessa-artifacts/src/application/store.rs"],
-    "parts": [{ "outcome": "replica" }],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
     "text": "Per replica",
     "note": "Which files this process has written and not yet recorded, so its own sweep leaves them; the records that name a file are durable."
   },
@@ -1112,6 +1120,21 @@
   },
   {
     "id": "A45",
+    "item": "Cloud copies: `Copies`, the one follower that sends and removes them",
+    "sites": [
+      "crates/nessa-copies/src/application/follower.rs",
+      "crates/nessa-copies/src/application/standing.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "What is on, owed and copied is in `cloud_copies` on `nessa-sql`, and a write for another run is refused. The memory holds only why it waits and for how long. A new leader starts by comparing with the cloud. Two at once could only refuse each other, because the cloud takes the newest attempt."
+  },
+  {
+    "id": "A46",
     "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page and the room it was last in, and `KeyKeeper`'s turn for each page",
     "sites": [
       "crates/nessa-shared-docs/src/application/shared_docs.rs",
