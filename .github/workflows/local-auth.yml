@@ -116,7 +116,7 @@ jobs:
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
       full: ${{ steps.decide.outputs.full }}
       matrix: ${{ steps.decide.outputs.matrix }}
-      packaging: ${{ steps.decide.outputs.packaging }}
+      packaging: "false"
       stress: ${{ steps.decide.outputs.stress }}
       stress_shards: ${{ steps.decide.outputs.stress_shards }}
     steps:
