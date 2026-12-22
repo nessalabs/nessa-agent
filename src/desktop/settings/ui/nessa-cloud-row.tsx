@@ -56,7 +56,7 @@ export function useNessaCloudConnection(
   const reading = useRef(false)
   const wanted = useRef(false)
   const readError = useRef(false)
-  const lastState = useRef<NessaCloudStatus["state"]>(undefined)
+  const last = useRef<NessaCloudStatus>(undefined)
   const mounted = useRef(true)
   const prevGatewayRef = useRef(gateway)
   const activeGatewayRef = useRef(gateway)
@@ -87,7 +87,7 @@ export function useNessaCloudConnection(
     acting.current = false
     reading.current = false
     setBusy(false)
-    lastState.current = undefined
+    last.current = undefined
     setStatus(undefined)
     setError("")
     setReadFailed(false)
@@ -111,8 +111,8 @@ export function useNessaCloudConnection(
         .then((value) => {
           if (!current || revision !== reads.current) return
           reading.current = false
-          const moved = lastState.current !== value.state
-          lastState.current = value.state
+          const moved = signInMoved(last.current, value)
+          last.current = value
           setStatus((before) => {
             if (before?.state !== value.state) heard.current?.(value)
             return value
@@ -122,7 +122,7 @@ export function useNessaCloudConnection(
           } else if (value.state === "connected") {
             if (moved || readError.current) setError("")
             readError.current = false
-            setDialogOpen(false)
+            if (moved && value.signIn?.state !== "waiting") setDialogOpen(false)
           }
           if (wanted.current) readNow.current()
         })
@@ -155,12 +155,9 @@ export function useNessaCloudConnection(
 
   const answered = (owner: NessaCloudGateway, value: NessaCloudStatus): boolean => {
     if (!mounted.current || activeGatewayRef.current !== owner) return false
-    lastState.current = value.state
+    last.current = value
     setStatus(value)
     heard.current?.(value)
-    if (value.state === "connected") {
-      setDialogOpen(false)
-    }
     return true
   }
 
@@ -227,6 +224,8 @@ export function useNessaCloudConnection(
     act(async (activeGateway) => {
       const value = await activeGateway.signIn(provider)
       if (!answered(activeGateway, value)) return
+      if (value.state === "connected" && value.signIn?.state !== "waiting")
+        setDialogOpen(false)
       if (value.signIn?.state === "waiting" && value.signIn.url) {
         activeGateway.open(value.signIn.url)
       }
@@ -282,6 +281,10 @@ export function useNessaCloudConnection(
   }
 }
 
+function signInMoved(before: NessaCloudStatus | undefined, now: NessaCloudStatus) {
+  return before?.state !== now.state || before.signIn?.state !== now.signIn?.state
+}
+
 export function NessaCloudRow({
   onChange,
 }: {
@@ -292,8 +295,11 @@ export function NessaCloudRow({
   const cloud = useNessaCloudConnection(onChange)
   const { gateway, status, unread, busy, error } = cloud
   const connected = status?.state === "connected"
-  const accountId = connected ? status.account?.userId : undefined
-  const account = useAccountCloud(accountId, cloud.reread)
+  const signedIn = connected ? status.account : undefined
+  const account = useAccountCloud(
+    signedIn && { accountId: signedIn.userId, until: signedIn.expiresAt },
+    cloud.reread,
+  )
   const locked = status?.state === "locked"
   const waiting = status?.signIn?.state === "waiting"
   const detail =
@@ -362,7 +368,11 @@ export function NessaCloudRow({
           </p>
         ) : undefined}
         {account.usage ? (
-          <CloudUsageMeters view={account.usage} readAgain={account.readAgain} />
+          <CloudUsageMeters
+            view={account.usage}
+            readAgain={account.readAgain}
+            signInAgain={() => void cloud.openDialog()}
+          />
         ) : undefined}
       </ItemRow>
       {account.sync ? <CloudSyncRow view={account.sync} account={account} /> : null}
@@ -384,8 +394,7 @@ export function NessaCloudRow({
   )
 }
 
-function planLine({ usage }: AccountCloud): string | null | undefined {
-  if (usage === undefined) return undefined
-  const value = usage.usage
-  return value ? planText(value, tierLabel(value.tier)) : null
+function planLine({ usage }: AccountCloud): string | undefined {
+  const value = usage?.usage
+  return value && planText(value, tierLabel(value.tier))
 }

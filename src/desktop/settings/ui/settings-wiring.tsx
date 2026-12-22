@@ -27,6 +27,8 @@ export const CookieHelpersContext = createContext<CookieHelpersSource | undefine
   undefined,
 )
 
+export const LeaveSettings = createContext<() => void>(() => undefined)
+
 export interface McpServersWiring {
   readonly gateway: McpServersGateway | undefined
   readonly openConfig: (() => Promise<void>) | undefined

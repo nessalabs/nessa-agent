@@ -133,6 +133,14 @@ describe("what the account's cloud group says and offers", () => {
     )
   })
 
+  it("[CLOUDPLAN-004|property|session-ended] offers Sign in exactly when the said reason is an ended session", () => {
+    never(
+      ({ figures }) =>
+        figures?.line !== undefined &&
+        figures.signIn !== figures.line.includes("session expired."),
+    )
+  })
+
   it("[CLOUDPLAN-005|property|unread] draws a switch only for a known state, or the one asked for", () => {
     never(({ at, change, sync }) => {
       const moving = change.kind === "sending" || change.kind === "confirming"
