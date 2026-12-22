@@ -5978,9 +5978,11 @@ impl ConversationService {
     /// it — one opened only to hold an upload, say — and a list of what was
     /// said has nothing to show for it
     /// (`a_conversation_nothing_was_said_in_is_not_listed`). Only something
-    /// said makes a summary — archiving makes none
+    /// said, or a file an app saved in it
+    /// (`spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it`),
+    /// makes a summary — archiving makes none
     /// (`archiving_a_conversation_nothing_was_said_in_changes_nothing`) — so
-    /// "has a summary" and "something was said" are the one rule. That includes
+    /// "has a summary" is the one rule. That includes
     /// conversations from before summaries were kept, which are not given a
     /// summary after the fact. A conversation naming an agent this build
     /// cannot open is listed like any other: it is its owner's to see and to

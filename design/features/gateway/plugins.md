@@ -215,7 +215,7 @@ trust tag, and the app then shows under Installed.
   there as version 1 of a new artifact (`ConversationService::save_for_app`,
   `conversation.act` as the app, so only `app.made_for_act` admits it).
   Lists show only chats that have a summary, so the save writes one, titled
-  with the file's name, before it answers: a sheet the app called saved is in
+  with the file's name (a later message keeps that title), before it answers: a sheet the app called saved is in
   the Library and its chat in the project. If the summary can't be written the
   save is refused, and the same request asked again writes it. The
   bytes are kept as the person's own upload into their chat (begun and

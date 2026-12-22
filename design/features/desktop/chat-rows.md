@@ -22,7 +22,7 @@ Sources, each quoted where a rule below rests on it:
 
 - The window is the gateway's web window in Chromium, signed in as the
   owner. Each chat gets one message first, because the list holds only chats
-  something was said in.
+  something was said in or an app saved a file in.
 - The gateway's view is read through `@nessa/client`: a deleted chat's read
   is refused `conversation_deleted`.
 - [Rename a tab and inspect conversation details](../../../docs/state/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md)

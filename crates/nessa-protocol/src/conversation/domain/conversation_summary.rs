@@ -205,6 +205,12 @@ impl ConversationSummary {
             settled: None,
         }
     }
+    /// After an app saved a file named `name` in a conversation that has no
+    /// summary. The file's name is its title, and the preview is
+    /// [`ConversationPreview::attachment`].
+    pub fn after_saving(name: &str, at_ms: u64) -> Self {
+        Self::after_message(None, "", Some(name), at_ms)
+    }
     #[must_use]
     pub fn answering(
         mut self,
@@ -287,10 +293,12 @@ impl ConversationSummary {
     /// After somebody archived the conversation, or unarchived it. Nothing
     /// else changes, and nothing was said, so the time does not move.
     ///
-    /// Only of a summary: a conversation nothing was said in has none, is not
-    /// listed, and so has no listing to archive — a summary exists exactly
-    /// when something was said, which is the one rule a list is drawn by
-    /// (`archiving_a_conversation_nothing_was_said_in_changes_nothing`).
+    /// Only of a summary: a conversation nothing was said in and no app saved
+    /// a file in has none, is not listed, and so has no listing to archive — a
+    /// summary exists exactly when one of those happened, which is the one
+    /// rule a list is drawn by
+    /// (`archiving_a_conversation_nothing_was_said_in_changes_nothing`,
+    /// `spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it`).
     pub fn after_archiving(&self, archived: bool) -> Self {
         Self {
             archived,

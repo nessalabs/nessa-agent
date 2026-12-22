@@ -3491,6 +3491,30 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         .unwrap();
     held.ownership.give(&chat.to_string(), "org", "person");
 
+    let database = fixture._directory.path().join("gateway/metadata.sqlite3");
+    let store = nessa_local_database::rusqlite::Connection::open(&database).unwrap();
+    store
+        .execute_batch(
+            "CREATE TRIGGER no_summary BEFORE INSERT ON summaries
+             BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        .unwrap();
+    for attempt in ["a new save", "its retry"] {
+        assert!(
+            fixture
+                .service
+                .save_for_app(
+                    chat.clone(),
+                    caller(app.as_str(), "save-1"),
+                    save("person", b"# Cells\n"),
+                )
+                .await
+                .is_err(),
+            "{attempt} the lists can't show is refused"
+        );
+    }
+    store.execute_batch("DROP TRIGGER no_summary").unwrap();
+    drop(store);
     let written = fixture
         .service
         .save_for_app(
@@ -3514,9 +3538,6 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     };
     let shown = vec![(chat.to_string(), Some("Cells study sheet.md".to_owned()))];
     assert_eq!(titles().await, shown, "the person's lists show its chat");
-    crate::application::ConversationSummaries::erase(fixture.metadata.as_ref(), &chat)
-        .await
-        .unwrap();
     let listing = fixture
         .service
         .artifact_versions(
@@ -3556,11 +3577,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
             .unwrap(),
         written
     );
-    assert_eq!(
-        titles().await,
-        shown,
-        "a retry lists what the first try did not"
-    );
+    assert_eq!(titles().await, shown, "asked again, it is listed once");
 
     let other = PrincipalId::new("app:person:other").unwrap();
     assert!(fixture

@@ -513,7 +513,7 @@ impl ConversationService {
             return Ok(());
         }
         let at_ms = self.inner.clock.unix_milliseconds();
-        let summary = ConversationSummary::after_message(None, "", Some(name), at_ms);
+        let summary = ConversationSummary::after_saving(name, at_ms);
         self.record_summary(id, summary, None).await
     }
 
