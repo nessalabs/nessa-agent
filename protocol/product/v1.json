@@ -3274,7 +3274,11 @@
           "minLength": 7,
           "maxLength": 13,
           "pattern": "^(default|ch_[a-z2-7]{10})$",
-          "description": "Only artifacts of chats in this project's channel; default is the default channel."
+          "description": "Only artifacts in this project, in a folder or not; default is outside any project. An artifact another person shared counts where its chat is."
+        },
+        "folderId": {
+          "$ref": "#/$defs/ArtifactFolderId",
+          "description": "Only artifacts directly in this folder."
         },
         "reach": {
           "$ref": "#/$defs/ArtifactReach",
@@ -3375,7 +3379,17 @@
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The project channel its chat is in. Absent for a chat in the default channel."
+          "description": "The project it is in, or, for one another person shared, the project its chat is in. Absent outside any project."
+        },
+        "place": {
+          "$ref": "#/$defs/ArtifactPlace",
+          "description": "Where it is. Absent for one another person shared, which the caller can't move."
+        },
+        "change": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The artifact's change number, which artifact.rename names."
         },
         "chatTitle": {
           "type": "string",
@@ -3405,7 +3419,8 @@
         "digest",
         "recordedAt",
         "publisher",
-        "reach"
+        "reach",
+        "change"
       ]
     },
     "ArtifactLibraryResult": {
@@ -27605,18 +27620,19 @@
         "conversation_not_found",
         "stale_change",
         "folder_cycle",
+        "different_owner",
+        "type_changed",
         "library_limit_reached",
         "links_full",
         "subscription_capacity",
         "subscription_duplicate",
         "unknown_subscription",
         "request_conflict",
-        "attachment_not_found",
         "attachment_cleanup_unavailable",
         "library_storage_unavailable",
         "library_audit_unavailable"
       ],
-      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_not_found: the upload named is not held here, or no longer. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, folders inside each other, or artifact bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "ArtifactPlace": {
       "type": "object",
@@ -27671,7 +27687,7 @@
     "ArtifactCreateParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed.",
+      "description": "Make an artifact without a chat. It is a document that holds one empty line, so only a Markdown name is allowed (invalid_request otherwise). It belongs to the owner of the folder or project it is made in, and to the caller elsewhere. The same request again answers the same artifact, as it is then.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -27688,11 +27704,7 @@
           "pattern": "^[^\\u0000-\\u001f\\u007f/]+$",
           "description": "Its file name."
         },
-        "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where to put it." },
-        "upload": {
-          "$ref": "#/$defs/ArtifactUpload",
-          "description": "Its first version's bytes."
-        }
+        "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where to put it." }
       },
       "required": ["requestId", "name", "place"]
     },
@@ -27934,14 +27946,14 @@
     "FolderListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List every folder in the Library outside projects, or in one project, at any depth. Each names the folder it is in.",
+      "description": "List the folders the caller may read, at any depth, everywhere or in one project. Each names where it is. A page can hold fewer folders while next is present: page on next, never on the count.",
       "properties": {
         "channelId": {
           "type": "string",
           "minLength": 13,
           "maxLength": 13,
           "pattern": "^ch_[a-z2-7]{10}$",
-          "description": "The project. Absent for the Library outside projects."
+          "description": "Only folders in this project."
         },
         "cursor": {
           "$ref": "#/$defs/ListCursor",

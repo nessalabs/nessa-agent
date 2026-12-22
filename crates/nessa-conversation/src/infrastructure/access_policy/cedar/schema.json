@@ -512,6 +512,31 @@
           "additionalAttributes": false
         }
       },
+      "Library": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "Entity",
+              "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
+            "appNamespace": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
       "AgentTurn": {
         "memberOfTypes": ["Owner"],
         "shape": {
@@ -883,6 +908,33 @@
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Artifact"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "artifact.arrange": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Artifact"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "library.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Library"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "library.edit": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Library"],
           "context": {
             "type": "Ask"
           }

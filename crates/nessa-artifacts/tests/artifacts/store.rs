@@ -264,10 +264,14 @@ async fn spec_artstore_003_the_same_request_is_answered_once() {
         assert_eq!((again.id, again.version, again.added), (first.id, 1, false));
         let kept = |request: &str, ask: &[u8]| {
             let request = WriteRequest::new(request, ask).unwrap();
-            world.store.answered(chat(1), by("another action"), request)
+            world
+                .store
+                .answered(Some(chat(1)), by("another action"), request)
         };
         let ask = write().request.unwrap();
-        let answer = world.store.answered(chat(1), by("another action"), ask);
+        let answer = world
+            .store
+            .answered(Some(chat(1)), by("another action"), ask);
         assert_eq!(answer.await.unwrap(), Some(again));
         assert_eq!(kept("r9", b"").await.unwrap(), None);
         assert_eq!(

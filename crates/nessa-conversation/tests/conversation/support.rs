@@ -3708,6 +3708,7 @@ pub async fn publish_named(
                     },
                     name: ArtifactName::new(format!("file-{id}.txt")).unwrap(),
                     fresh: ArtifactId::from_bytes([id; 16]),
+                    project: None,
                 },
                 ask: VersionAsk::Publish,
                 request: None,

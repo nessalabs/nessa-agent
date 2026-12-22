@@ -11,7 +11,9 @@ use crate::application::{
     WritingChat, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, FolderId, Place, Refusal, MAX_RECEIPTS};
+use crate::domain::{
+    BlobName, CommentId, FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS,
+};
 use async_trait::async_trait;
 use comments::Comments;
 use folders::Folders;
@@ -34,7 +36,7 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Scope {
     Chat(ConversationId),
-    Owner(ArtifactOwner),
+    Maker(String),
     Artifact(ArtifactId),
 }
 
@@ -229,7 +231,11 @@ impl State {
                 self.linked_as(conversation, name)
                     .filter(|id| self.get(id).is_some_and(|kept| &kept.owner == owner)),
             ),
-            WriteTarget::Unlinked { owner, .. } => (Scope::Owner(owner.clone()), None, None),
+            WriteTarget::Unlinked { .. } => (
+                Scope::Maker(write.version.author.principal_id().to_owned()),
+                None,
+                None,
+            ),
             WriteTarget::Artifact {
                 id,
                 chat: Some(WritingChat { conversation, .. }),
@@ -788,14 +794,18 @@ impl ArtifactRecords for MemoryRecords {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        conversation: Option<ConversationId>,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError> {
         let state = self.state();
+        let scope = conversation.map_or_else(
+            || Scope::Maker(author.principal_id().to_owned()),
+            Scope::Chat,
+        );
         let kept = state
             .receipts
-            .get(&Scope::Chat(conversation))
+            .get(&scope)
             .into_iter()
             .flatten()
             .find(|kept| {
@@ -924,6 +934,25 @@ impl ArtifactRecords for MemoryRecords {
 
     async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError> {
         self.state().arrange(&ask)
+    }
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError> {
+        self.state().arranged_before(&ask)
+    }
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError> {
+        let event = Event {
+            conversation: None,
+            chat_deleted: false,
+            by: &by,
+            at_ms,
+        };
+        self.state().leave_project(&project, &event)
     }
 
     async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError> {

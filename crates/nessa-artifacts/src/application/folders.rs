@@ -1,4 +1,4 @@
-use super::{owner_text, Changed};
+use super::Changed;
 use crate::domain::{FolderId, Place, ProjectId};
 use nessa_auth::domain::Owner;
 use nessa_sdk::application::agent_execution::{
@@ -66,11 +66,8 @@ pub enum Arrange {
 impl Arrange {
     pub(crate) fn digest(&self) -> Sha256Digest {
         let ask = match self {
-            Self::NewFolder {
-                owner, name, place, ..
-            } => vec![
+            Self::NewFolder { name, place, .. } => vec![
                 "new_folder".into(),
-                owner_text(owner),
                 name.as_str().to_owned(),
                 place.to_string(),
             ],

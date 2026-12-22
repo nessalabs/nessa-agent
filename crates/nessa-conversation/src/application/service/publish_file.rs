@@ -295,7 +295,7 @@ impl ConversationService {
         if let Some(written) = self
             .artifacts()
             .map_err(PublishFileError::of_service)?
-            .answered(source.source.clone(), author.clone(), request.clone())
+            .answered(Some(source.source.clone()), author.clone(), request.clone())
             .await
             .map_err(PublishFileError::of_store)?
         {
@@ -347,6 +347,10 @@ impl ConversationService {
             }
         };
         let fresh = fresh_id().ok_or(PublishFileError::Unavailable)?;
+        let project = self
+            .project_of_chat(&source.source)
+            .await
+            .map_err(PublishFileError::of_service)?;
         let (conversation, under, media_type) =
             (source.source.clone(), name.clone(), media.clone());
         let published_by = Self::agent_source(&source);
@@ -358,6 +362,7 @@ impl ConversationService {
                         owner,
                         name: under,
                         fresh,
+                        project,
                     },
                     Some(id) => WriteTarget::Artifact {
                         id,

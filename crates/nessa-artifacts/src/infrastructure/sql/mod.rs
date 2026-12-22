@@ -7,12 +7,12 @@ mod schema;
 pub use schema::SCHEMA;
 
 use crate::application::{
-    owned_text, owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion,
-    ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite,
-    CommentWritten, CommentsRead, FacetsBound, FencedChat, Folder, FolderAuditEntry, FolderWalk,
-    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked,
-    OpenedMark, Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest, WriteTarget,
-    WritingChat, Written,
+    owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite,
+    AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten,
+    CommentsRead, FacetsBound, FencedChat, Folder, FolderAuditEntry, FolderWalk, LibraryFacet,
+    LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark,
+    Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{
@@ -190,8 +190,8 @@ fn chat_scope(conversation: &ConversationId) -> String {
     format!("chat:{conversation}")
 }
 
-fn owner_scope(owner: &ArtifactOwner) -> String {
-    format!("owner:{}", owned_text(owner))
+fn maker_scope(principal: &str) -> String {
+    format!("maker:{principal}")
 }
 
 fn artifact_scope(id: &ArtifactId) -> String {
@@ -417,8 +417,8 @@ fn write(
     let conversation = chat.map(|(conversation, _)| conversation);
     let scope = match (&write.target, conversation) {
         (_, Some(conversation)) => chat_scope(conversation),
-        (WriteTarget::Unlinked { owner, .. } | WriteTarget::Named { owner, .. }, None) => {
-            owner_scope(owner)
+        (WriteTarget::Unlinked { .. } | WriteTarget::Named { .. }, None) => {
+            maker_scope(write.version.author.principal_id())
         }
         (WriteTarget::Artifact { id, .. }, None) => artifact_scope(id),
     };
@@ -1196,13 +1196,17 @@ impl ArtifactRecords for SqlArtifactRecords {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        conversation: Option<ConversationId>,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError> {
         self.read_with(move |tx| {
-            let scope = chat_scope(&conversation);
-            kept_answer(tx, &scope, author.principal_id(), Some(&request))?
+            let principal = author.principal_id();
+            let scope = match &conversation {
+                Some(conversation) => chat_scope(conversation),
+                None => maker_scope(principal),
+            };
+            kept_answer(tx, &scope, principal, Some(&request))?
                 .map(answered)
                 .transpose()
         })
@@ -1307,6 +1311,28 @@ impl ArtifactRecords for SqlArtifactRecords {
 
     async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError> {
         self.write_with(move |tx| folders::arrange(tx, &ask)).await
+    }
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError> {
+        self.read_with(move |tx| folders::answered(tx, &ask)).await
+    }
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError> {
+        self.write_with(move |tx| {
+            let event = Event {
+                conversation: None,
+                chat_deleted: false,
+                by: &by,
+                at_ms,
+            };
+            folders::leave_project(tx, &project, &event)
+        })
+        .await
     }
 
     async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError> {

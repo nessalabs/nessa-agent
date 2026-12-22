@@ -158,6 +158,9 @@ pub enum AccessAction {
     ArtifactUnlink,
     ArtifactRevise,
     ArtifactEdit,
+    ArtifactArrange,
+    LibraryRead,
+    LibraryEdit,
     ArtifactComment,
     /// Deliver a note a grant holder left.
     NoteDeliver,
@@ -226,7 +229,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 65] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -252,6 +255,9 @@ impl AccessAction {
         Self::ArtifactUnlink,
         Self::ArtifactRevise,
         Self::ArtifactEdit,
+        Self::ArtifactArrange,
+        Self::LibraryRead,
+        Self::LibraryEdit,
         Self::ArtifactComment,
         Self::NoteDeliver,
         Self::ReviewNotice,
@@ -319,6 +325,9 @@ impl AccessAction {
             Self::ArtifactUnlink => "artifact.unlink",
             Self::ArtifactRevise => "artifact.revise",
             Self::ArtifactEdit => "artifact.edit",
+            Self::ArtifactArrange => "artifact.arrange",
+            Self::LibraryRead => "library.read",
+            Self::LibraryEdit => "library.edit",
             Self::ArtifactComment => "artifact.comment",
             Self::NoteDeliver => "note.deliver",
             Self::ReviewNotice => "review.notice",
@@ -405,6 +414,10 @@ pub enum AccessResource<'a> {
         setting: Setting,
     },
     Artifact {
+        owner: &'a Owner,
+        app_namespace: &'a AppNamespace,
+    },
+    Library {
         owner: &'a Owner,
         app_namespace: &'a AppNamespace,
     },

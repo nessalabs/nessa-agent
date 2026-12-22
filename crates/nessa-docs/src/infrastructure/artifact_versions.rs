@@ -49,7 +49,12 @@ fn refused(doc: &DocId, error: ArtifactStoreError) -> VersionRefusal {
             Refusal::ChatGone
             | Refusal::CommentGone
             | Refusal::RequestConflict
-            | Refusal::LinksFull => VersionRefusal::Unavailable,
+            | Refusal::LinksFull
+            | Refusal::FolderGone
+            | Refusal::FolderLoop
+            | Refusal::FoldersFull
+            | Refusal::OtherOwner
+            | Refusal::KindChanged => VersionRefusal::Unavailable,
         },
         ArtifactStoreError::Size
         | ArtifactStoreError::Records(_)

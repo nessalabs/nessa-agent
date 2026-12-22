@@ -1,16 +1,20 @@
 use super::*;
 use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
-    ConversationDependencies, ConversationFuture, ConversationLimits, ProviderSessionEraser,
-    ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
+    ChannelFolders, ConversationDependencies, ConversationFuture, ConversationLimits,
+    FolderRefusal, ProviderSessionEraser, ProviderSessionErasers, RequestedConversation,
+    SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
     bind_memory_artifacts, only, AcceptingCreationAudit, AcceptingDeletionAudit,
     AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
+use crate::domain::ChannelPath;
 use crate::domain::ProviderSessionErasure;
-use crate::infrastructure::{CedarConversationAccessPolicy, LocalConversationStore};
+use crate::infrastructure::{
+    CedarConversationAccessPolicy, LocalChannelStore, LocalConversationStore,
+};
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_artifacts::{
     application::{
@@ -21,7 +25,7 @@ use nessa_artifacts::{
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
@@ -41,9 +45,16 @@ use std::time::Duration;
 
 #[path = "artifact_library/kept.rs"]
 mod kept;
+#[path = "artifact_library/places.rs"]
+mod places;
 
 const OWNER: &str = "person";
 const READER: &str = "kai";
+const MATE: &str = "bea";
+
+fn team() -> GroupId {
+    GroupId::new("team").unwrap()
+}
 
 struct Erased;
 
@@ -56,14 +67,32 @@ impl ProviderSessionEraser for Erased {
     }
 }
 
-struct NoTeams;
+struct Team;
 
-impl GroupClosureReader for NoTeams {
-    fn closure(&self, _: &OrganizationId, _: &PrincipalId) -> Result<GroupClosure, AccessError> {
+impl GroupClosureReader for Team {
+    fn closure(&self, _: &OrganizationId, who: &PrincipalId) -> Result<GroupClosure, AccessError> {
+        let member = who.as_str() == OWNER || who.as_str() == MATE;
         Ok(GroupClosure {
             revision: 1,
-            groups: Vec::new(),
+            groups: member.then(team).into_iter().collect(),
         })
+    }
+}
+
+struct Anywhere;
+
+impl ChannelFolders for Anywhere {
+    fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        Ok(chosen.clone())
+    }
+    fn accept_resource(&self, path: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        Ok(path.clone())
+    }
+    fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
+        ChannelPath::new(std::env::temp_dir().join(id.as_str())).map_err(|_| FolderRefusal::Refused)
+    }
+    fn let_go(&self, _: &ChannelId) -> Result<(), FolderRefusal> {
+        Ok(())
     }
 }
 
@@ -126,7 +155,7 @@ fn library(bound: bool) -> Library {
     let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .unwrap()
-            .with_groups(Arc::new(NoTeams))
+            .with_groups(Arc::new(Team))
             .with_shares(shared.clone()),
     );
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
@@ -164,6 +193,10 @@ fn library(bound: bool) -> Library {
         None,
     )
     .unwrap();
+    service.bind_channels(
+        Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
+        Arc::new(Anywhere),
+    );
     let store = if bound {
         bind_memory_artifacts(&service)
     } else {
@@ -255,6 +288,7 @@ impl Library {
                         owner,
                         name: ArtifactName::new(name).unwrap(),
                         fresh: artifact_id(artifact),
+                        project: None,
                     },
                     ask: VersionAsk::Publish,
                     request: None,

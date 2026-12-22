@@ -1,6 +1,7 @@
 use super::{
     artifact_comments::{self, CommentTarget},
     conversation::{artifact_read, caller, conversation_failure, conversation_id, read_ask},
+    folders,
     not_available::refuse,
     read_access::library_reader,
     socket::{failure, is_guest, success},
@@ -8,12 +9,13 @@ use super::{
 };
 use crate::conversation::application::{
     error_code, ArtifactChatRow, ArtifactChatsPage, ArtifactReach, CommentAsk, ConversationError,
-    ConversationService,
+    ConversationService, LibraryChange, LibraryRefusal,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactCommentParams,
-    ArtifactCommentsParams, ArtifactDeleteParams, ArtifactLinkParams, ArtifactReadParams,
+    ArtifactCommentsParams, ArtifactCreateParams, ArtifactDeleteParams, ArtifactLinkParams,
+    ArtifactMoveParams, ArtifactPlacement, ArtifactReadParams, ArtifactRenameParams,
     ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, LibraryChangeResult,
     LibraryErrorCode, ProductMethod,
 };
@@ -33,7 +35,10 @@ pub(super) async fn dispatch(
         return failure(&frame.id, code);
     }
     let Some(
-        method @ (ProductMethod::ArtifactDelete
+        method @ (ProductMethod::ArtifactCreate
+        | ProductMethod::ArtifactRename
+        | ProductMethod::ArtifactMove
+        | ProductMethod::ArtifactDelete
         | ProductMethod::ArtifactLink
         | ProductMethod::ArtifactUnlink
         | ProductMethod::ArtifactChats),
@@ -80,6 +85,41 @@ async fn change(
                 .await?;
             return Ok(success(frame_id, &chats(params.artifact_id, page)));
         }
+        ProductMethod::ArtifactCreate => {
+            let params: ArtifactCreateParams = read(params)?;
+            let made = service
+                .create_artifact(
+                    caller(session, params.request_id.clone()),
+                    folders::name(params.name)?,
+                    folders::place(params.place)?,
+                )
+                .await?;
+            let placement = ArtifactPlacement {
+                request_id: params.request_id,
+                artifact_id: made.id.to_string(),
+                name: made.name.as_str().to_owned(),
+                place: folders::wire_place(&made.place),
+                change: made.change,
+            };
+            return Ok(success(frame_id, &placement));
+        }
+        ProductMethod::ArtifactRename => {
+            let params: ArtifactRenameParams = read(params)?;
+            let change = LibraryChange::RenameArtifact {
+                id: artifact_comments::artifact(&params.artifact_id)?,
+                expected: params.expected_change,
+                name: folders::name(params.name)?,
+            };
+            return arrange(service, session, frame_id, params.request_id, change).await;
+        }
+        ProductMethod::ArtifactMove => {
+            let params: ArtifactMoveParams = read(params)?;
+            let change = LibraryChange::MoveArtifact {
+                id: artifact_comments::artifact(&params.artifact_id)?,
+                place: folders::place(params.place)?,
+            };
+            return arrange(service, session, frame_id, params.request_id, change).await;
+        }
         method => {
             let params: ArtifactLinkParams = read(params)?;
             let artifact = artifact_comments::artifact(&params.artifact_id)?;
@@ -102,6 +142,28 @@ async fn change(
     ))
 }
 
+async fn arrange(
+    service: &ConversationService,
+    session: &AuthenticatedSession,
+    frame_id: &str,
+    request_id: String,
+    change: LibraryChange,
+) -> Result<OutgoingMessage, ConversationError> {
+    let arranged = service
+        .change_library(caller(session, request_id.clone()), change)
+        .await?;
+    Ok(success(
+        frame_id,
+        &ArtifactPlacement {
+            request_id,
+            artifact_id: arranged.item,
+            name: arranged.name.as_str().to_owned(),
+            place: folders::wire_place(&arranged.place),
+            change: arranged.change,
+        },
+    ))
+}
+
 fn chats(artifact_id: String, page: ArtifactChatsPage) -> ArtifactChatsResult {
     ArtifactChatsResult {
         artifact_id,
@@ -119,13 +181,23 @@ fn chats(artifact_id: String, page: ArtifactChatsPage) -> ArtifactChatsResult {
     }
 }
 
-fn library_code(error: &ConversationError) -> LibraryErrorCode {
+pub(super) fn library_code(error: &ConversationError) -> LibraryErrorCode {
     match error {
         ConversationError::ArtifactNotFound => LibraryErrorCode::ArtifactNotFound,
         ConversationError::NotFound | ConversationError::Deleted => {
             LibraryErrorCode::ConversationNotFound
         }
         ConversationError::OutputsFull => LibraryErrorCode::LinksFull,
+        ConversationError::ChannelNotFound => LibraryErrorCode::ProjectNotFound,
+        ConversationError::StaleVersion => LibraryErrorCode::StaleChange,
+        ConversationError::Library(refusal) => match refusal {
+            LibraryRefusal::FolderNotFound => LibraryErrorCode::FolderNotFound,
+            LibraryRefusal::FolderLoop => LibraryErrorCode::FolderCycle,
+            LibraryRefusal::Full => LibraryErrorCode::LibraryLimitReached,
+            LibraryRefusal::OtherOwner => LibraryErrorCode::DifferentOwner,
+            LibraryRefusal::KindChanged => LibraryErrorCode::TypeChanged,
+        },
+        ConversationError::Quota => LibraryErrorCode::LibraryLimitReached,
         ConversationError::IdempotencyConflict => LibraryErrorCode::RequestConflict,
         ConversationError::Audit => LibraryErrorCode::LibraryAuditUnavailable,
         ConversationError::InvalidInput => LibraryErrorCode::InvalidRequest,
@@ -278,11 +350,11 @@ fn named_file(params: &ArtifactReadParams) -> Option<PublishedFile> {
     .ok()
 }
 
-fn read<T: DeserializeOwned>(params: Value) -> Result<T, ConversationError> {
+pub(super) fn read<T: DeserializeOwned>(params: Value) -> Result<T, ConversationError> {
     serde_json::from_value(params).map_err(|_| ConversationError::InvalidInput)
 }
 
-fn not_configured(frame_id: &str) -> OutgoingMessage {
+pub(super) fn not_configured(frame_id: &str) -> OutgoingMessage {
     failure(
         frame_id,
         ConversationErrorCode::ConversationsNotConfigured.as_str(),

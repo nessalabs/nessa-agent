@@ -10,10 +10,6 @@ use nessa_sdk::application::agent_execution::{
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
 
-pub(crate) fn owned_text(owner: &ArtifactOwner) -> String {
-    format!("{}/{}", owner.app.as_str(), owner_text(&owner.owner))
-}
-
 pub(crate) fn owner_text(owner: &Owner) -> String {
     format!(
         "{}/{}",

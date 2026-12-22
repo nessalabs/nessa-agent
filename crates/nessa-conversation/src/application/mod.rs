@@ -277,7 +277,9 @@ pub use environment::LeaseHold;
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
-pub use error::{ConversationError, DeletionFailures, RuleBasisRefusal, StopFailure};
+pub use error::{
+    ConversationError, DeletionFailures, LibraryRefusal, RuleBasisRefusal, StopFailure,
+};
 pub use error_code::error_code;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
@@ -372,9 +374,9 @@ pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
     artifact_view, AppArtifactSave, ArtifactChatRow, ArtifactChatsPage, ArtifactIndexEntry,
-    ArtifactListing, ArtifactReach, ArtifactRevise, EditArtifactError, PlanWriteError,
-    PublishFileError, PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
-    PUBLISH_READ,
+    ArtifactListing, ArtifactReach, ArtifactRevise, EditArtifactError, FoldersPage, LibraryChange,
+    PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES,
+    MAX_DOCUMENT_BYTES, PUBLISH_READ,
 };
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,

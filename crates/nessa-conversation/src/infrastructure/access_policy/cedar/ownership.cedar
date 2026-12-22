@@ -228,12 +228,28 @@ permit (
     principal is NessaConversation::Person,
     action in [
         NessaConversation::Action::"artifact.edit",
+        NessaConversation::Action::"artifact.arrange",
         NessaConversation::Action::"artifact.comment",
         NessaConversation::Action::"artifact.delete",
         NessaConversation::Action::"artifact.link",
         NessaConversation::Action::"artifact.unlink"
     ],
     resource is NessaConversation::Artifact
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("owner.library")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"library.read",
+        NessaConversation::Action::"library.edit"
+    ],
+    resource is NessaConversation::Library
 )
 when {
     principal in resource.owner &&

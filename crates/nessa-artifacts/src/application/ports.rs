@@ -5,7 +5,9 @@ use super::{
     ListedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
     UnlinkBy, WriteRequest, Written,
 };
-use crate::domain::{BlobName, CommentId, CommentRefusal, FoldedName, FolderId, Refusal, RoomLeft};
+use crate::domain::{
+    BlobName, CommentId, CommentRefusal, FoldedName, FolderId, ProjectId, Refusal, RoomLeft,
+};
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -55,7 +57,7 @@ pub trait ArtifactRecords: Send + Sync {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        conversation: Option<ConversationId>,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError>;
@@ -102,6 +104,15 @@ pub trait ArtifactRecords: Send + Sync {
     ) -> Result<Vec<Changed>, RecordsError>;
 
     async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError>;
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError>;
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError>;
 
     async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError>;
 

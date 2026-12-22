@@ -6,7 +6,7 @@ use super::{
     UnlinkBy, WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, FolderId, RoomLeft};
+use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
@@ -256,7 +256,7 @@ impl ArtifactStore {
 
     pub async fn answered(
         &self,
-        conversation: ConversationId,
+        conversation: Option<ConversationId>,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, ArtifactStoreError> {
@@ -342,6 +342,19 @@ impl ArtifactStore {
 
     pub async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, ArtifactStoreError> {
         Ok(self.records.arrange(ask).await?)
+    }
+
+    pub async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, ArtifactStoreError> {
+        Ok(self.records.arranged(ask).await?)
+    }
+
+    pub async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), ArtifactStoreError> {
+        Ok(self.records.leave_project(project, by, at_ms).await?)
     }
 
     pub async fn folder(&self, id: FolderId) -> Result<Option<Folder>, ArtifactStoreError> {

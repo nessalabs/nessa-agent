@@ -1327,8 +1327,10 @@ export interface ArtifactLibraryParams {
   cursor?: ArtifactLibraryCursor
   /** The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB. */
   limit?: number
-  /** Only artifacts of chats in this project's channel; default is the default channel. */
+  /** Only artifacts in this project, in a folder or not; default is outside any project. An artifact another person shared counts where its chat is. */
   channelId?: string
+  /** Only artifacts directly in this folder. */
+  folderId?: ArtifactFolderId
   /** Only artifacts of chats the caller reaches this way. */
   reach?: ArtifactReach
   /** Only artifacts of this kind. */
@@ -1364,8 +1366,12 @@ export interface ArtifactLibraryRow {
   app?: string
   /** How the caller reaches its chat. */
   reach: ArtifactReach
-  /** The project channel its chat is in. Absent for a chat in the default channel. */
+  /** The project it is in, or, for one another person shared, the project its chat is in. Absent outside any project. */
   channelId?: string
+  /** Where it is. Absent for one another person shared, which the caller can't move. */
+  place?: ArtifactPlace
+  /** The artifact's change number, which artifact.rename names. */
+  change: number
   /** Its chat's title. Absent when none is on record. */
   chatTitle?: string
   /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it. */
@@ -10732,7 +10738,7 @@ export interface DirectoryTeamsResult {
 export type ListCursor = string
 /** One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused. */
 export type ArtifactFolderId = string
-/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_not_found: the upload named is not held here, or no longer. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, folders inside each other, or artifact bytes as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
 export const LibraryErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -10742,13 +10748,14 @@ export const LibraryErrorCode = {
   ConversationNotFound: "conversation_not_found",
   StaleChange: "stale_change",
   FolderCycle: "folder_cycle",
+  DifferentOwner: "different_owner",
+  TypeChanged: "type_changed",
   LibraryLimitReached: "library_limit_reached",
   LinksFull: "links_full",
   SubscriptionCapacity: "subscription_capacity",
   SubscriptionDuplicate: "subscription_duplicate",
   UnknownSubscription: "unknown_subscription",
   RequestConflict: "request_conflict",
-  AttachmentNotFound: "attachment_not_found",
   AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
   LibraryStorageUnavailable: "library_storage_unavailable",
   LibraryAuditUnavailable: "library_audit_unavailable",
@@ -10774,7 +10781,7 @@ export interface ArtifactPlacement {
   /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
 }
-/** Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed. */
+/** Make an artifact without a chat. It is a document that holds one empty line, so only a Markdown name is allowed (invalid_request otherwise). It belongs to the owner of the folder or project it is made in, and to the caller elsewhere. The same request again answers the same artifact, as it is then. */
 export interface ArtifactCreateParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -10782,8 +10789,6 @@ export interface ArtifactCreateParams {
   name: string
   /** Where to put it. */
   place: ArtifactPlace
-  /** Its first version's bytes. */
-  upload?: ArtifactUpload
 }
 /** Rename an artifact. Its id, versions, comments and links stay. */
 export interface ArtifactRenameParams {
@@ -10885,9 +10890,9 @@ export interface ArtifactFolder {
   /** The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
 }
-/** List every folder in the Library outside projects, or in one project, at any depth. Each names the folder it is in. */
+/** List the folders the caller may read, at any depth, everywhere or in one project. Each names where it is. A page can hold fewer folders while next is present: page on next, never on the count. */
 export interface FolderListParams {
-  /** The project. Absent for the Library outside projects. */
+  /** Only folders in this project. */
   channelId?: string
   /** The previous page's next; absent for the first page. */
   cursor?: ListCursor

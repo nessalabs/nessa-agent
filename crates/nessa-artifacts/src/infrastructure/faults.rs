@@ -6,7 +6,7 @@ use crate::application::{
     UnlinkBy, WriteRequest, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, FolderId, RoomLeft};
+use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -148,7 +148,7 @@ impl ArtifactRecords for FaultyRecords {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        conversation: Option<ConversationId>,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError> {
@@ -216,6 +216,20 @@ impl ArtifactRecords for FaultyRecords {
 
     async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError> {
         self.through(self.inner.arrange(ask)).await
+    }
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError> {
+        self.through(self.inner.arranged(ask)).await
+    }
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError> {
+        self.through(self.inner.leave_project(project, by, at_ms))
+            .await
     }
 
     async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError> {

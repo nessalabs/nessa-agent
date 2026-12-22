@@ -237,7 +237,10 @@ fn arranged(folder: &Folder, applied: bool) -> Arranged {
     }
 }
 
-fn answered(tx: &mut dyn Tx, ask: &ArrangeAsk) -> Result<Option<Arranged>, RecordsError> {
+pub(super) fn answered(
+    tx: &mut dyn Tx,
+    ask: &ArrangeAsk,
+) -> Result<Option<Arranged>, RecordsError> {
     let Some(row) = tx.query_opt(
         "SELECT ask, item, name, folder, project, change, applied FROM library_receipts
          WHERE principal = ? AND request = ?",
@@ -465,7 +468,7 @@ fn put(
                     )?;
                 }
             }
-            let moved = place_folder(tx, ask, folder, place)?;
+            let moved = place_folder(tx, (&ask.by, ask.at_ms), folder, place)?;
             Ok(arranged(&Folder { project, ..moved }, true))
         }
     }
@@ -473,7 +476,7 @@ fn put(
 
 fn place_folder(
     tx: &mut dyn Tx,
-    ask: &ArrangeAsk,
+    (by, at_ms): (&ActionContext, u64),
     folder: Folder,
     place: &Place,
 ) -> Result<Folder, RecordsError> {
@@ -486,9 +489,10 @@ fn place_folder(
             folder.id.to_string()
         ],
     )?;
-    keep(
+    kept_by(
         tx,
-        ask,
+        by,
+        at_ms,
         (&folder.id, change),
         FolderAction::Moved,
         Some(&folder.place.to_string()),
@@ -513,7 +517,7 @@ fn delete(tx: &mut dyn Tx, ask: &ArrangeAsk, id: &FolderId) -> Result<Arranged, 
     inside.sort_unstable();
     for each in inside {
         if let Some(each) = folder(tx, &each)? {
-            place_folder(tx, ask, each, &gone.place)?;
+            place_folder(tx, (&ask.by, ask.at_ms), each, &gone.place)?;
         }
     }
     let event = artifact_event(ask);
@@ -693,6 +697,52 @@ pub(super) fn leave_folder(
         change,
         ..head
     })
+}
+
+pub(super) fn leave_project(
+    tx: &mut dyn Tx,
+    project: &ProjectId,
+    event: &Event<'_>,
+) -> Result<(), RecordsError> {
+    let mut held = Vec::new();
+    for row in tx.query(
+        &format!("SELECT {FOLDER} FROM folders WHERE project = ? ORDER BY id"),
+        params![project.as_str()],
+    )? {
+        held.push(listed(&row)?.folder);
+    }
+    let mut owners: Vec<&Owner> = held.iter().map(|folder| &folder.owner).collect();
+    owners.sort_by_key(|owner| owner_text(owner));
+    owners.dedup();
+    for owner in owners {
+        lock_folders(tx, owner)?;
+    }
+    for id in held.iter().map(|folder| folder.id) {
+        let Some(folder) = folder(tx, &id)? else {
+            continue;
+        };
+        if folder.project.as_ref() == Some(project) {
+            tx.execute(
+                "UPDATE folders SET project = NULL WHERE id = ?",
+                params![id.to_string()],
+            )?;
+            if folder.place.project() == Some(project) {
+                place_folder(tx, (event.by, event.at_ms), folder, &Place::Top)?;
+            }
+        }
+    }
+    for row in tx.query(
+        "SELECT id FROM artifacts WHERE project = ? ORDER BY id",
+        params![project.as_str()],
+    )? {
+        let artifact = rows::artifact_id(&row.get::<String>(0)?)?;
+        if let Some(head) = lock_artifact(tx, &artifact)? {
+            if head.place.project() == Some(project) {
+                place_artifact(tx, &head, &Place::Top, event)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn give_all(

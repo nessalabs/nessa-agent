@@ -9,7 +9,10 @@ use nessa_artifacts_core::{
     NameFacts, PlaceFacts,
 };
 use nessa_auth::domain::Owner;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName};
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName},
+};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -80,7 +83,7 @@ impl Folders {
 
     fn keep(
         &mut self,
-        ask: &ArrangeAsk,
+        (by, at_ms): (&ActionContext, u64),
         folder: &Folder,
         action: FolderAction,
         before: Option<String>,
@@ -90,8 +93,8 @@ impl Folders {
             action,
             folder: folder.id,
             change: folder.change,
-            by: ask.by.clone(),
-            at_ms: ask.at_ms,
+            by: by.clone(),
+            at_ms,
             before,
             after,
         });
@@ -104,7 +107,7 @@ impl Folders {
         Some(folder.clone())
     }
 
-    fn place(&mut self, ask: &ArrangeAsk, id: FolderId, place: &Place) -> Option<Folder> {
+    fn place(&mut self, by: (&ActionContext, u64), id: FolderId, place: &Place) -> Option<Folder> {
         let before = self.get(id)?.place.to_string();
         let project = self.project_of(place);
         let moved = self.change(id, |folder| {
@@ -112,7 +115,7 @@ impl Folders {
             folder.project = project;
         })?;
         self.keep(
-            ask,
+            by,
             &moved,
             FolderAction::Moved,
             Some(before),
@@ -158,21 +161,27 @@ fn arranged(folder: Folder, applied: bool) -> Arranged {
 }
 
 impl State {
+    pub(super) fn arranged_before(
+        &self,
+        ask: &ArrangeAsk,
+    ) -> Result<Option<Arranged>, RecordsError> {
+        let answers = self.folders.receipts.get(ask.by.principal_id());
+        let before = answers
+            .into_iter()
+            .flatten()
+            .find(|answer| answer.request == ask.by.request_id());
+        match before {
+            Some(before) if before.ask != ask.arrange.digest() => refused(Refusal::RequestConflict),
+            before => Ok(before.map(|before| before.arranged.clone())),
+        }
+    }
+
     pub(super) fn arrange(&mut self, ask: &ArrangeAsk) -> Result<Arranged, RecordsError> {
+        if let Some(before) = self.arranged_before(ask)? {
+            return Ok(before);
+        }
         let principal = ask.by.principal_id().to_owned();
         let digest = ask.arrange.digest();
-        let before = self.folders.receipts.get(&principal).and_then(|answers| {
-            answers
-                .iter()
-                .find(|answer| answer.request == ask.by.request_id())
-        });
-        if let Some(before) = before {
-            return if before.ask == digest {
-                Ok(before.arranged.clone())
-            } else {
-                refused(Refusal::RequestConflict)
-            };
-        }
         let answer = match &ask.arrange {
             Arrange::NewFolder {
                 owner,
@@ -236,8 +245,13 @@ impl State {
             change: 1,
         };
         let after = format!("{place} {}", name.as_str());
-        self.folders
-            .keep(ask, &made, FolderAction::Made, None, Some(after));
+        self.folders.keep(
+            (&ask.by, ask.at_ms),
+            &made,
+            FolderAction::Made,
+            None,
+            Some(after),
+        );
         self.folders.kept.insert(
             fresh,
             ListedFolder {
@@ -273,7 +287,7 @@ impl State {
                     .change(id, |folder| folder.name = name.clone())
                     .ok_or(RecordsError::Refused(Refusal::NotFound))?;
                 self.folders.keep(
-                    ask,
+                    (&ask.by, ask.at_ms),
                     &renamed,
                     FolderAction::Renamed,
                     Some(folder.name.as_str().to_owned()),
@@ -308,7 +322,7 @@ impl State {
             Arrangement::Unchanged => Ok(arranged(folder, false)),
             Arrangement::Change => self
                 .folders
-                .place(ask, id, place)
+                .place((&ask.by, ask.at_ms), id, place)
                 .map(|moved| arranged(moved, true))
                 .ok_or(RecordsError::Refused(Refusal::NotFound)),
         }
@@ -326,7 +340,8 @@ impl State {
             .map(|listed| listed.folder.id)
             .collect();
         for folder in inside {
-            self.folders.place(ask, folder, &gone.place);
+            self.folders
+                .place((&ask.by, ask.at_ms), folder, &gone.place);
         }
         let held: Vec<ArtifactId> = self
             .artifacts
@@ -345,12 +360,46 @@ impl State {
             change: gone.change.saturating_add(1),
             ..gone
         };
-        self.folders
-            .keep(ask, &gone, FolderAction::Deleted, Some(before), None);
+        self.folders.keep(
+            (&ask.by, ask.at_ms),
+            &gone,
+            FolderAction::Deleted,
+            Some(before),
+            None,
+        );
         Ok(Arranged {
             emptied,
             ..arranged(gone, true)
         })
+    }
+
+    pub(super) fn leave_project(
+        &mut self,
+        project: &ProjectId,
+        event: &Event<'_>,
+    ) -> Result<(), RecordsError> {
+        let at_top = Place::Project(project.clone());
+        let folders: Vec<FolderId> = self
+            .folders
+            .kept
+            .values()
+            .filter(|listed| listed.folder.place == at_top)
+            .map(|listed| listed.folder.id)
+            .collect();
+        for folder in folders {
+            self.folders
+                .place((event.by, event.at_ms), folder, &Place::Top);
+        }
+        let artifacts: Vec<ArtifactId> = self
+            .artifacts
+            .values()
+            .filter(|(_, kept)| kept.place == at_top)
+            .map(|(artifact, _)| *artifact)
+            .collect();
+        for artifact in artifacts {
+            self.place_artifact(artifact, &Place::Top, event)?;
+        }
+        Ok(())
     }
 
     pub(super) fn place_artifact(

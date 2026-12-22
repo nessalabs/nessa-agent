@@ -628,3 +628,43 @@ async fn spec_folder_010_every_change_keeps_what_was_before() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_folder_002_what_was_in_a_removed_project_is_at_the_top_of_the_library() {
+    for world in worlds() {
+        let outer = make(&world, "outer", in_project("ch_gone")).await;
+        let inner = make(&world, "inner", Place::Folder(outer)).await;
+        let stays = make(&world, "stays", in_project("ch_other")).await;
+        let plan = world.publish(1, "plan.md", "text").await.id;
+        let held = world.publish(1, "held.md", "text").await.id;
+        ask(&world, "plan", move_artifact(plan, in_project("ch_gone")))
+            .await
+            .unwrap();
+        ask(&world, "held", move_artifact(held, Place::Folder(inner)))
+            .await
+            .unwrap();
+        for request in ["remove", "again"] {
+            world
+                .store
+                .leave_project(project("ch_gone"), by(request), 9)
+                .await
+                .unwrap();
+        }
+        assert_eq!(place_of(&world, plan).await, Place::Top, "{}", world.kind);
+        assert_eq!(place_of(&world, held).await, Place::Folder(inner));
+        assert_eq!(folder_place(&world, outer).await, Place::Top);
+        assert_eq!(folder_place(&world, inner).await, Place::Folder(outer));
+        assert_eq!(folder_place(&world, stays).await, in_project("ch_other"));
+        for folder in [outer, inner] {
+            let folder = world.store.folder(folder).await.unwrap().unwrap();
+            assert_eq!(folder.project, None);
+        }
+        let kept = world.store.folder_audit(outer).await.unwrap();
+        let last = kept.last().unwrap();
+        assert_eq!(kept.len(), 2, "{}", world.kind);
+        assert_eq!(last.action, FolderAction::Moved);
+        assert_eq!(last.before.as_deref(), Some("project:ch_gone"));
+        assert_eq!(last.after.as_deref(), Some("top"));
+        assert_eq!(last.by, by("remove"));
+    }
+}

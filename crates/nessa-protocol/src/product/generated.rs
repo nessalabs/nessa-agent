@@ -1621,6 +1621,8 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<ArtifactFolderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reach: Option<ArtifactReach>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
@@ -1648,6 +1650,9 @@ pub struct ArtifactLibraryRow {
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<ArtifactPlace>,
+    pub change: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11941,6 +11946,10 @@ pub enum LibraryErrorCode {
     StaleChange,
     #[serde(rename = "folder_cycle")]
     FolderCycle,
+    #[serde(rename = "different_owner")]
+    DifferentOwner,
+    #[serde(rename = "type_changed")]
+    TypeChanged,
     #[serde(rename = "library_limit_reached")]
     LibraryLimitReached,
     #[serde(rename = "links_full")]
@@ -11953,8 +11962,6 @@ pub enum LibraryErrorCode {
     UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "attachment_not_found")]
-    AttachmentNotFound,
     #[serde(rename = "attachment_cleanup_unavailable")]
     AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
@@ -11973,13 +11980,14 @@ impl LibraryErrorCode {
             Self::ConversationNotFound => "conversation_not_found",
             Self::StaleChange => "stale_change",
             Self::FolderCycle => "folder_cycle",
+            Self::DifferentOwner => "different_owner",
+            Self::TypeChanged => "type_changed",
             Self::LibraryLimitReached => "library_limit_reached",
             Self::LinksFull => "links_full",
             Self::SubscriptionCapacity => "subscription_capacity",
             Self::SubscriptionDuplicate => "subscription_duplicate",
             Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
-            Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
             Self::LibraryAuditUnavailable => "library_audit_unavailable",
@@ -12009,8 +12017,6 @@ pub struct ArtifactCreateParams {
     pub request_id: String,
     pub name: String,
     pub place: ArtifactPlace,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub upload: Option<ArtifactUpload>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

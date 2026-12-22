@@ -9,8 +9,8 @@ mod store;
 pub use artifact::{
     Artifact, ArtifactOwner, ArtifactVersion, ChatLink, LinkedArtifact, VersionDraft,
 };
+pub(crate) use change::owner_text;
 pub(crate) use change::thread_turned;
-pub(crate) use change::{owned_text, owner_text};
 pub use change::{
     ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, FencedChat, Linked, Released,
     RemovedArtifact, UnlinkBy, VersionAsk, WriteRequest, WriteTarget, WritingChat, Written,

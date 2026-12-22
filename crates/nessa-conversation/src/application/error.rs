@@ -15,6 +15,15 @@ pub struct RuleBasisRefusal {
     pub current_text: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LibraryRefusal {
+    FolderNotFound,
+    FolderLoop,
+    Full,
+    OtherOwner,
+    KindChanged,
+}
+
 /// Service errors retain internal SDK evidence. Each is answered by one safe
 /// protocol code (`error_code`), which the wire adapters expose.
 #[derive(Clone, Debug)]
@@ -34,6 +43,7 @@ pub enum ConversationError {
     VersionCap,
     Quota,
     OutputsFull,
+    Library(LibraryRefusal),
     CommentTargetGone,
     CommentsFull,
     CommentRateLimited,
