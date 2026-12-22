@@ -1,7 +1,7 @@
 use nessa_builders::application::DraftAsk;
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::Fault;
-use nessa_cloud_contract::Mode;
+use nessa_cloud_contract::{Mode, Page};
 
 use super::support::{caller, two_builders, BOTH};
 
@@ -78,14 +78,11 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
             matches!(refused, BuildersProblem::Behind(who) if who.by.as_deref() == Some("Maya"))
         );
 
-        let has_live = |page| {
+        let has_live = |page: Page| {
             let dana = &both.dana.builders;
-            let release = &draft.release;
-            async move { dana.draft_has_live(&page, release).await }
+            let release = page.draft.as_ref().unwrap().release.clone();
+            async move { dana.draft_has_live(&page, &release).await }
         };
-        assert_eq!(has_live(page).await, Ok(false));
-        both.service.take_down(&both.page);
-        let page = both.dana.read(&both.page).await;
         assert_eq!(has_live(page).await, Ok(false));
 
         let page = both
@@ -95,6 +92,15 @@ async fn spec_pagebuild_013_a_draft_without_the_live_version_does_not_go_live() 
             .await
             .unwrap();
         assert_eq!(page.draft.unwrap().over, None);
+
+        both.service.take_down(&both.page);
+        let page = both
+            .dana
+            .builders
+            .publish_draft(&caller(), "three", &ask(&both.page, 2, None))
+            .await
+            .unwrap();
+        assert_eq!(has_live(page).await, Ok(false));
     }
 }
 

@@ -271,7 +271,7 @@ async fn spec_pagepub_018_a_draft_is_made_without_going_live_and_then_goes_live_
     let draft = looked.draft.unwrap();
     assert_eq!(draft.made_here, Some(("planner".to_owned(), 2)));
     assert_eq!(draft.by.as_deref(), Some("Saurav"));
-    assert!(!draft.has_live);
+    assert!(draft.has_live);
     let live = fixture
         .pages
         .restore(&caller(), &restore, &made[0])
@@ -307,6 +307,9 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
     let PageStanding::Live { release, .. } = one.page.standing else {
         panic!("not live");
     };
+    fixture.cloud.set_draft(&two.page.page, &release);
+    let looked = fixture.pages.page(&caller(), &two.page.page).await.unwrap();
+    assert!(!looked.draft.unwrap().has_live);
     let update = again("request_three", "planner", 3, &two);
     let answers = [
         fixture.pages.publish(&caller(), &update).await,
