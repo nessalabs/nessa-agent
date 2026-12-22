@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: Someone else can take a document's last version while one is owed; the
   typing it was for goes back to being in no version, and stays in the text.
-sourceRevision: "feda754847c597df094c9068e5e59c33fdf89168"
+sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
@@ -17,7 +17,7 @@ model:
   spec: tla/services/gateway/LiveDocCap.tla
   config: tla/services/gateway/LiveDocCap.cfg
 modelCheck:
-  sourceRevision: "feda754847c597df094c9068e5e59c33fdf89168"
+  sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
   checker: tlc-1.7.4
   date: 2026-12-22T09:36:00.580Z
   config: tla/services/gateway/LiveDocCap.cfg
