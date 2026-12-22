@@ -50,13 +50,18 @@ pub struct SetupFacts {
     pub ended: bool,
 }
 
-pub fn next_effect(facts: SetupFacts) -> Result<SetupEffect, SetupRefusal> {
-    if facts.ended {
-        return Err(SetupRefusal::Ended);
-    }
-    if facts.blocked {
+pub fn admitted(blocked: bool, ended: bool) -> Result<(), SetupRefusal> {
+    if blocked {
         return Err(SetupRefusal::Blocked);
     }
+    if ended {
+        return Err(SetupRefusal::Ended);
+    }
+    Ok(())
+}
+
+pub fn next_effect(facts: SetupFacts) -> Result<SetupEffect, SetupRefusal> {
+    admitted(facts.blocked, facts.ended)?;
     Ok(match facts.recorded {
         SetupStep::Row => SetupEffect::MakeProject,
         SetupStep::Project => SetupEffect::GoLive,

@@ -1,4 +1,7 @@
-use crate::setup::{may_load, next_effect, recorded_after, SetupEffect, SetupFacts, SetupStep};
+use crate::setup::{
+    admitted, may_load, next_effect, recorded_after, SetupEffect, SetupFacts, SetupRefusal,
+    SetupStep,
+};
 
 fn any_step() -> SetupStep {
     let code: u8 = kani::any();
@@ -70,5 +73,19 @@ fn proof_plugin_001_nothing_loads_before_live_or_from_other_bytes() {
         assert!(recorded.is_live());
         assert!(!ended);
         assert!(matches);
+    }
+}
+
+#[kani::proof]
+fn proof_plugin_006_a_blocked_or_half_removed_app_is_admitted_nothing() {
+    let blocked: bool = kani::any();
+    let ended: bool = kani::any();
+    let answer = admitted(blocked, ended);
+    kani::cover!(answer.is_ok());
+    kani::cover!(answer == Err(SetupRefusal::Blocked));
+    kani::cover!(answer == Err(SetupRefusal::Ended));
+    assert_eq!(answer.is_ok(), !blocked && !ended);
+    if blocked {
+        assert_eq!(answer, Err(SetupRefusal::Blocked));
     }
 }
