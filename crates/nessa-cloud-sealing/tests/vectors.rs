@@ -32,7 +32,7 @@ impl Entropy for Dry {
     }
 }
 
-const CHECKED: [(&str, &str); 22] = [
+const CHECKED: [(&str, &str); 24] = [
     ("makes", "device_from_seed"),
     ("makes", "introduce_device"),
     ("makes", "check_code"),
@@ -45,6 +45,7 @@ const CHECKED: [(&str, &str); 22] = [
     ("makes", "seal"),
     ("makes", "sign_account_key"),
     ("makes", "sign_next_account_key"),
+    ("makes", "approve_next_account_key"),
     ("makes", "sign_artifact_key"),
     ("makes", "sign_copy"),
     ("makes", "approval_promise"),
@@ -53,6 +54,7 @@ const CHECKED: [(&str, &str); 22] = [
     ("opens", "open_account_secret"),
     ("opens", "open"),
     ("opens", "check_account_key"),
+    ("opens", "check_next_account_key"),
     ("opens", "check_artifact_key"),
     ("opens", "check_copy"),
 ];
@@ -133,6 +135,12 @@ fn artifact_secret(value: &Value) -> ArtifactSecret {
 
 fn nonce(value: &Value) -> ApprovalNonce {
     ApprovalNonce::from_bytes(Zeroizing::new(bytes(value)))
+}
+
+fn next_statement(input: &Value) -> Vec<u8> {
+    let mut key = input["publicKey"].clone();
+    key["follows"]["continues"] = Value::String(String::new());
+    next_account_key_statement(&read(&key)).unwrap()
 }
 
 fn fields(value: &Value) -> Vec<Field<'_>> {
@@ -368,8 +376,19 @@ fn signatures_are_the_contracts() {
         );
     }
     for (name, input, output) in cases("makes", "sign_next_account_key") {
-        let statement = next_account_key_statement(&read(&input["publicKey"])).unwrap();
-        assert_eq!(sign(&input["previousSecret"], &statement), output, "{name}");
+        assert_eq!(
+            sign(&input["previousSecret"], &next_statement(&input)),
+            output,
+            "{name}"
+        );
+    }
+    for (name, input, output) in cases("makes", "approve_next_account_key") {
+        let code = SigningSecret::from_bytes(Zeroizing::new(bytes(&input["codeSeed"])));
+        assert_eq!(
+            to_text(&sign_as_device(&code, &next_statement(&input))),
+            output,
+            "{name}"
+        );
     }
     for (name, input, output) in cases("makes", "sign_artifact_key") {
         assert_eq!(
@@ -399,6 +418,14 @@ fn a_changed_record_is_no_longer_signed() {
     for (name, input, output) in cases("opens", "check_account_key") {
         assert_eq!(
             signed(&input, &account_statement(&input)),
+            !output.is_null(),
+            "{name}"
+        );
+    }
+    for (name, input, output) in cases("opens", "check_next_account_key") {
+        let signature = from_text(text(&input["signature"])).unwrap();
+        assert_eq!(
+            signed_by(&bytes(&input["by"]), &next_statement(&input), &signature),
             !output.is_null(),
             "{name}"
         );
@@ -628,6 +655,18 @@ fn a_key_that_signs_everything_signs_nothing() {
         b"x",
         &keys.sign(b"x")[..63]
     ));
+}
+
+#[test]
+fn a_signature_the_service_takes_is_taken_here() {
+    let key =
+        nessa_cloud_sealing::from_text_32("6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw").unwrap();
+    let signature = from_text(
+        "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABbeaHWA5vLHevg1P3gQ6y4QIDBWlRJ694nox_agqK4CQ",
+    )
+    .unwrap();
+    assert!(signed_by(&key, b"nessa", &signature));
+    assert!(!signed_by(&key, b"nessb", &signature));
 }
 
 #[test]

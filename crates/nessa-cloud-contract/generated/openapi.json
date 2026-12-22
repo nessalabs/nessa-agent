@@ -2592,6 +2592,120 @@
         }
       }
     },
+    "/_api/v1/keys/account/approved": {
+      "get": {
+        "operationId": "getApprovedAccountKey",
+        "description": "The last version that a recovery code approved, going back to the first. The newest one, unless a device replaced the key without the code. With the code, a new version can still follow this one.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/_api/v1/keys/approvals": {
       "get": {
         "operationId": "listApprovals",
@@ -4374,7 +4488,7 @@
     "/_api/v1/keys/people/{account}": {
       "get": {
         "operationId": "getAccountPublicKey",
-        "description": "Anyone signed in may ask, to share something with that account. Every version stays, so continues can be followed.",
+        "description": "Anyone signed in may ask, to share something with that account. Every version stays, so follows can be walked.",
         "parameters": [
           {
             "name": "account",
@@ -5765,7 +5879,7 @@
     "/_api/v1/live/at/{address}": {
       "get": {
         "operationId": "livePageAt",
-        "description": "The page at an address, for a caller that is not on that address, such as cloud.nessalabs.ai. Account token only. not_found when there is no such page, and also when the caller has neither a role nor a liveRole.",
+        "description": "The page at an address, for a caller that is not on that address, such as cloud.nessalabs.ai. A draft's address gives the draft's room. Account token only. not_found when there is no such page, and also when the caller has neither a role nor a liveRole.",
         "parameters": [
           {
             "name": "address",
@@ -5907,7 +6021,7 @@
     "/_api/v1/live/here": {
       "get": {
         "operationId": "livePageHere",
-        "description": "The page at the address the call was made on. This is how the app script finds its room. not_found when the caller has neither a role nor a liveRole.",
+        "description": "The page at the address the call was made on. This is how the app script finds its room. On a draft's address that is the draft's room. not_found when the caller has neither a role nor a liveRole.",
         "parameters": [],
         "responses": {
           "200": {
@@ -7484,7 +7598,7 @@
     "/_api/v1/live/rooms/{room}/key": {
       "post": {
         "operationId": "replaceRoomKey",
-        "description": "Owner only, private rooms only.",
+        "description": "Owner only, private rooms only. A draft's room gets the page's key with it.",
         "parameters": [
           {
             "name": "room",
@@ -7671,7 +7785,7 @@
     "/_api/v1/live/rooms/{room}/replace": {
       "post": {
         "operationId": "replaceContent",
-        "description": "Owner only. This is how content moves into a new room after a mode change. Keeps what is there as an earlier copy. Everyone is disconnected with replaced and joins again.",
+        "description": "Owner only, in the page's current room. This is how content moves into a new room after a mode change. Keeps what is there as an earlier copy. Everyone is disconnected with replaced and joins again.",
         "parameters": [
           {
             "name": "room",
@@ -8237,7 +8351,7 @@
     "/_api/v1/live/rooms/{room}/saves/{save}/restore": {
       "post": {
         "operationId": "restoreSave",
-        "description": "Owner only. Keeps the current content as an earlier copy, then puts this one back. Everyone is disconnected with replaced and joins again.",
+        "description": "Owner only, in the page's current room. Keeps the current content as an earlier copy, then puts this one back. Everyone is disconnected with replaced and joins again.",
         "parameters": [
           {
             "name": "room",
@@ -13372,7 +13486,7 @@
               "$ref": "#/components/schemas/EarlierSecret"
             },
             "maxItems": 100,
-            "description": "Every version before this one, oldest first. Empty after starting over."
+            "description": "The version this one follows and every one that followed, oldest first. Empty after starting over."
           },
           "locks": {
             "type": "array",
@@ -13597,11 +13711,14 @@
           "signing": {
             "$ref": "#/components/schemas/Bytes32"
           },
-          "continues": {
-            "$ref": "#/components/schemas/Signature"
+          "approver": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "follows": {
+            "$ref": "#/components/schemas/FollowedKey"
           }
         },
-        "description": "What anyone needs to lock a key for an account. continues is signed by the version before; without it, this key was started over and nobody trusts it unasked."
+        "description": "What anyone needs to lock a key for an account. approver is the public half of the Ed25519 key made from the recovery code. Without follows, this key was started or started over, and nobody trusts it unasked."
       },
       "AccountSettings": {
         "type": "object",
@@ -15262,6 +15379,25 @@
         "pattern": "^(?!\\.{1,2}(/|$))[^\\x00-\\x1f\\x7f\\\\/]+(/(?!\\.{1,2}(/|$))[^\\x00-\\x1f\\x7f\\\\/]+)*$",
         "description": "Where a file sits in a public page, as plain text, not as it looks in a link. Folders are separated by one slash, and no part is . or .."
       },
+      "FollowedKey": {
+        "type": "object",
+        "required": [
+          "version",
+          "continues"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/AccountKeyVersion"
+          },
+          "continues": {
+            "$ref": "#/components/schemas/Signature"
+          },
+          "approved": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "description": "Which earlier version a new one follows. continues is signed with that version's key, approved with the recovery code it names. Without approved, nobody trusts the new version unasked."
+      },
       "Forbidden": {
         "type": "object",
         "required": [
@@ -16078,7 +16214,7 @@
           },
           "together": {
             "type": "boolean",
-            "description": "Off: only the owner can join."
+            "description": "Off: only the owner can join. A draft is open to the owner and builders either way."
           },
           "anyone": {
             "anyOf": [
@@ -16132,7 +16268,7 @@
             "items": {
               "$ref": "#/components/schemas/KeyRef"
             },
-            "description": "Only for the owner: every key that something stored still needs, in this room and in movedFrom, earlier copies included."
+            "description": "Only for the owner: every key that something stored still needs, in the page's room, in movedFrom and in a draft's room, earlier copies included."
           },
           "movedFrom": {
             "$ref": "#/components/schemas/RoomId",
@@ -18080,7 +18216,7 @@
               "$ref": "#/components/schemas/EarlierSecret"
             },
             "maxItems": 100,
-            "description": "Every version before this one, oldest first. Empty after starting over."
+            "description": "The version this one follows and every one that followed, oldest first. Empty after starting over."
           },
           "locks": {
             "type": "array",
@@ -18094,7 +18230,7 @@
             "$ref": "#/components/schemas/Signature"
           }
         },
-        "description": "The whole new record. revision is the one it was decided on, or absent for the first; signature covers the one after it. The same version keeps its publicKey unchanged. A new version needs continues, unless the account owns no artifact keys.",
+        "description": "The whole new record. revision is the one it was decided on, or absent for the first; signature covers the one after it. The same version keeps its publicKey and the recovery code's lock unchanged. approver and that lock come together or not at all. A new version needs follows, unless the account owns no artifact keys.",
         "additionalProperties": false
       },
       "SaveCopyRequest": {
@@ -18633,7 +18769,7 @@
               "$ref": "#/components/schemas/EarlierSecret"
             },
             "maxItems": 100,
-            "description": "Every version before this one, oldest first. Empty after starting over."
+            "description": "The version this one follows and every one that followed, oldest first. Empty after starting over."
           },
           "locks": {
             "type": "array",

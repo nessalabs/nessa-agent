@@ -199,6 +199,10 @@ impl Line {
         self.ask(self.directory.account_key()).await
     }
 
+    pub(super) async fn approved_account_key(&self) -> Answer<Option<AccountKey>> {
+        self.ask(self.directory.approved_account_key()).await
+    }
+
     pub(super) async fn account_public_key(
         &self,
         account: &str,

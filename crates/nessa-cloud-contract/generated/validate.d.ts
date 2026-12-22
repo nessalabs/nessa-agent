@@ -95,6 +95,7 @@ export declare const isFeatureState: Validator<Contract.FeatureState>
 export declare const isFeatureStates: Validator<Contract.FeatureStates>
 export declare const isFeatureSwitches: Validator<Contract.FeatureSwitches>
 export declare const isFilePath: Validator<Contract.FilePath>
+export declare const isFollowedKey: Validator<Contract.FollowedKey>
 export declare const isForbidden: Validator<Contract.Forbidden>
 export declare const isGeneration: Validator<Contract.Generation>
 export declare const isGuestId: Validator<Contract.GuestId>

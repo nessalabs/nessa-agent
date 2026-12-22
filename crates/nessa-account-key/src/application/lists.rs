@@ -15,11 +15,11 @@ use super::{
     line::{Line, Recorded},
     AccountKeys, KeySecret, KeySeen, Person, SeenKey,
 };
-use crate::domain::{earlier_secret, new_id, AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{new_id, AccountKeyProblem, KeyServiceProblem};
 
 pub(super) struct List {
     record: ArtifactKey,
-    secret: ArtifactSecret,
+    secret: Option<ArtifactSecret>,
     signer_counts: bool,
 }
 
@@ -28,8 +28,12 @@ impl List {
         &self.record
     }
 
-    pub(super) fn secret(&self) -> &ArtifactSecret {
-        &self.secret
+    pub(super) fn can_be_opened(&self) -> bool {
+        self.secret.is_some()
+    }
+
+    pub(super) fn secret(&self) -> Result<&ArtifactSecret, AccountKeyProblem> {
+        self.secret.as_ref().ok_or(AccountKeyProblem::KeyChanging)
     }
 
     pub(super) fn signer_counts(&self) -> bool {
@@ -37,14 +41,18 @@ impl List {
     }
 
     pub(super) fn is_in_use(&self, here: &Here) -> bool {
+        self.is_of_this_version(here) && (here.now.has_servers() || !has_servers(&self.record))
+    }
+
+    fn is_of_this_version(&self, here: &Here) -> bool {
         owner_version(&self.record) == Some(here.now.version())
     }
 
-    pub(super) fn into_key(self) -> KeySecret {
-        KeySecret {
+    pub(super) fn into_key(self) -> Result<KeySecret, AccountKeyProblem> {
+        Ok(KeySecret {
+            secret: self.secret.ok_or(AccountKeyProblem::KeyChanging)?,
             key: self.record.key,
-            secret: self.secret,
-        }
+        })
     }
 }
 
@@ -145,7 +153,7 @@ impl AccountKeys {
         }
         Ok(List {
             record,
-            secret,
+            secret: Some(secret),
             signer_counts: true,
         })
     }
@@ -214,11 +222,18 @@ impl AccountKeys {
     }
 
     fn own_list(&self, here: &Here, record: ArtifactKey) -> Result<List, AccountKeyProblem> {
-        let secret = own_artifact_secret(&here.now, &record)?;
+        let version = owner_version(&record).ok_or(AccountKeyProblem::NotTrusted)?;
+        if here.now.skips(version) {
+            return Ok(List {
+                record,
+                secret: None,
+                signer_counts: false,
+            });
+        }
         Ok(List {
-            signer_counts: owner_version(&record) >= Some(here.oldest_that_counts),
+            signer_counts: version >= here.oldest_that_counts,
+            secret: Some(own_artifact_secret(&here.now, &record)?),
             record,
-            secret,
         })
     }
 
@@ -233,7 +248,7 @@ impl AccountKeys {
                 return Ok(None);
             };
             let list = self.own_list(here, record)?;
-            if !list.is_in_use(here) || self.notes_list(here, &list.record, None).await? {
+            if !list.is_of_this_version(here) || self.notes_list(here, &list.record, None).await? {
                 return Ok(Some(list));
             }
         }
@@ -310,7 +325,7 @@ impl AccountKeys {
             if self.notes_list(here, &record, version).await? {
                 return Ok(List {
                     record,
-                    secret,
+                    secret: Some(secret),
                     signer_counts: true,
                 });
             }
@@ -343,7 +358,7 @@ impl AccountKeys {
                 _ => None,
             })
             .ok_or(AccountKeyProblem::KeyNotFound)?;
-        let keys = KeyPairs::of(&earlier_secret(&here.now.record, &here.now.secret, mine)?)?;
+        let keys = here.now.keys_of(mine)?;
         open_held(record, &here.line.session.account, mine, &keys)
     }
 
@@ -373,7 +388,7 @@ impl AccountKeys {
         let now = &here.now;
         let account = &now.record;
         let owner = account.public_key.account.as_str();
-        let keys = KeyPairs::of(&now.secret)?;
+        let keys = KeyPairs::of(&now.own.secret)?;
         let me = Person {
             version: account.public_key.version,
             halves: keys.halves(),
@@ -425,7 +440,7 @@ impl AccountKeys {
         if !list.is_in_use(here) {
             return Err(AccountKeyProblem::KeyChanging);
         }
-        let keys = KeyPairs::of(&here.now.secret)?;
+        let keys = KeyPairs::of(&here.now.own.secret)?;
         let next = record.revision.saturating_add(1);
         let statement =
             artifact_key_statement(&record.owner, &record.key, record.r#use, next, &holders)?;
@@ -448,7 +463,8 @@ impl AccountKeys {
         if stored != written {
             return Err(KeyServiceProblem::Malformed.into());
         }
-        self.has_written(here, written, list.secret.clone()).await
+        self.has_written(here, written, list.secret()?.clone())
+            .await
     }
 }
 
@@ -462,7 +478,7 @@ fn own_artifact_secret(
     if record.owner != *mine || version > account.public_key.version {
         return Err(AccountKeyProblem::NotTrusted);
     }
-    let keys = KeyPairs::of(&earlier_secret(account, &now.secret, version)?)?;
+    let keys = now.keys_of(version)?;
     if !signed_with(record, &keys.halves().signing)? {
         return Err(AccountKeyProblem::NotTrusted);
     }

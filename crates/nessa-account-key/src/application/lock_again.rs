@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use nessa_account_key_core::{
-    next_lock_again_step, KeyVersionLock, LockAgain, LockAgainStep, Wanted,
+    copies_out_of_reach, next_lock_again_step, KeyVersionLock, LockAgain, LockAgainStep, Wanted,
 };
 use nessa_cloud_contract::{KeyHolder, KeyUse, OwnedKey, RemoveArtifactKeyRequest, ServerAccess};
 use nessa_cloud_sealing::AccountKeys as KeyPairs;
@@ -11,7 +11,7 @@ use super::{
     keys::{hold, Here},
     line::Recorded,
     lists::{has_servers, owner_version, Before, Changing, List},
-    AccountKeys, Action, Initiator, Order, Person, StillReads,
+    AccountKeys, Action, Initiator, Order, Person, StillReads, Uploaded,
 };
 use crate::domain::{has_hex, new_id, AccountKeyProblem, KeyServiceProblem};
 
@@ -150,7 +150,12 @@ impl AccountKeys {
                 let Some(step) = self.next_step(here, key, &versions).await? else {
                     return Ok(changed);
                 };
-                changed |= self.take_step(&on, here, key, step, &mut versions).await?;
+                let is_last = matches!(step, Step::UploadCopiesAgain { .. });
+                let did = self.take_step(&on, here, key, step, &mut versions).await?;
+                changed |= did;
+                if is_last && !did {
+                    return Ok(changed);
+                }
             }
             Err(KeyServiceProblem::Unavailable.into())
         })
@@ -168,18 +173,22 @@ impl AccountKeys {
         };
         let copies = here.line.ask(self.world.copies.of_key(key)).await?;
         let older_locks: Vec<_> = older.iter().map(lock_of).collect();
+        let earlier = here.now.earlier();
+        let unread: Vec<_> = here.now.own.unread().collect();
         let wanted = Wanted {
             account_key_version: here.now.version(),
+            earlier_account_keys: &earlier,
+            unread_account_keys: &unread,
             server_access: here.now.has_servers(),
             new_key_for_new_account_key: true,
         };
-        let step = next_lock_again_step(LockAgain {
+        let locked = LockAgain {
             newest: lock_of(newest),
             older: &older_locks,
             copies: &copies,
             wanted,
-        });
-        Ok(match step {
+        };
+        Ok(match next_lock_again_step(&locked) {
             Some(LockAgainStep::MakeKeyVersion | LockAgainStep::SignKeyAgain) => {
                 Some(Step::ReplaceKey)
             }
@@ -196,6 +205,12 @@ impl AccountKeys {
                 Some(Step::RemoveKeyVersion { version })
             }
             Some(LockAgainStep::AddServers) => Some(Step::AddServers),
+            Some(LockAgainStep::UploadCopyAgain(_)) => {
+                let lost = copies_out_of_reach(&locked);
+                Some(Step::UploadCopiesAgain {
+                    artifacts: lost.map(|one| one.artifact.clone()).collect(),
+                })
+            }
             None => None,
         })
     }
@@ -216,7 +231,11 @@ impl AccountKeys {
             Step::ReplaceKey => {
                 let newest = self.own_newest_to_change(here, key).await?;
                 let newest = newest.filter(|list| is_planned(list)).ok_or(gone)?;
-                let people = self.people_who_stay(here, &newest).await?;
+                let people = if newest.can_be_opened() {
+                    self.people_who_stay(here, &newest).await?
+                } else {
+                    self.people_before(here, key, versions).await?
+                };
                 let made = self
                     .make_version(on, here, Before::List(&newest), &people)
                     .await?;
@@ -225,14 +244,14 @@ impl AccountKeys {
             }
             Step::SealCopyAgain { artifact, from } => {
                 let newest = self.own_newest(here, key).await?;
-                let to = newest.filter(is_planned).ok_or(gone)?.into_key();
-                let from = self.own_version(here, key, from).await?.into_key();
+                let to = newest.filter(is_planned).ok_or(gone)?.into_key()?;
+                let from = self.own_version(here, key, from).await?.into_key()?;
                 let sealed = self.world.copies.seal_again(&artifact, &from, &to);
                 here.line.ask(sealed).await?;
             }
             Step::SignCopyAgain { artifact } => {
                 let newest = self.own_newest(here, key).await?;
-                let to = newest.filter(is_planned).ok_or(gone)?.into_key();
+                let to = newest.filter(is_planned).ok_or(gone)?.into_key()?;
                 here.line
                     .ask(self.world.copies.sign_again(&artifact, &to))
                     .await?;
@@ -257,8 +276,32 @@ impl AccountKeys {
                 versions.pop();
                 versions.push(stored);
             }
+            Step::UploadCopiesAgain { artifacts } => {
+                let newest = self.own_newest(here, key).await?;
+                let to = newest.filter(is_planned).ok_or(gone)?.into_key()?;
+                let mut uploaded = false;
+                for artifact in &artifacts {
+                    let upload = self.world.copies.upload_again(artifact, &to);
+                    uploaded |= here.line.ask(upload).await? == Uploaded::Yes;
+                }
+                return Ok(uploaded);
+            }
         }
         Ok(true)
+    }
+
+    async fn people_before(
+        &self,
+        here: &Here,
+        key: &str,
+        versions: &[OwnedKey],
+    ) -> Result<Vec<(String, Person)>, AccountKeyProblem> {
+        let mut readable = versions.iter().rev();
+        let Some(last) = readable.find(|one| !here.now.skips(one.account_key_version)) else {
+            return Ok(Vec::new());
+        };
+        let list = self.own_version(here, key, last.key.version).await?;
+        self.people_who_stay(here, &list).await
     }
 
     async fn people_who_stay(
@@ -313,10 +356,10 @@ impl AccountKeys {
         newest: &Changing<'_>,
     ) -> Result<List, AccountKeyProblem> {
         let record = newest.record();
-        let signing = KeyPairs::of(&here.now.secret)?.halves().signing;
+        let signing = KeyPairs::of(&here.now.own.secret)?.halves().signing;
         let mut holders = record.holders.clone();
         holders.push(
-            self.server_holder(on, here, newest.secret(), &record.key, &signing)
+            self.server_holder(on, here, newest.secret()?, &record.key, &signing)
                 .await?,
         );
         self.save_holders(on, here, newest, holders).await
@@ -350,6 +393,7 @@ enum Step {
     SignCopyAgain { artifact: String },
     RemoveKeyVersion { version: u32 },
     AddServers,
+    UploadCopiesAgain { artifacts: Vec<String> },
 }
 
 fn owned(list: &List) -> Result<OwnedKey, AccountKeyProblem> {
