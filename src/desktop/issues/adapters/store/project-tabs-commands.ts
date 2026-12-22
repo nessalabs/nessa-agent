@@ -44,8 +44,12 @@ export function parkSpace(space: string, into: string): WorkspaceCommand {
       selectHeldPages(getState() as unknown as Parameters<typeof selectHeldPages>[0]),
     )
     dispatch(placesActions.spaceMerged({ from: space, into }))
+    const merged = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const stayed = new Set(merged.projects[space]?.tabs.map((tab) => tab.id))
     for (const tab of tabs)
-      dispatch(placesActions.tabParked({ project: into, tab: tab.id }))
+      if (!stayed.has(tab.id))
+        dispatch(placesActions.tabParked({ project: into, tab: tab.id }))
   }
 }
 

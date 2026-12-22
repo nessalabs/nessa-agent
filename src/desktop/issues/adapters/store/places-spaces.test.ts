@@ -19,6 +19,7 @@ import {
   askInNewChat,
   newChatInNewTab,
   newChatTab,
+  parkSpace,
   showProject,
 } from "./project-tabs-commands"
 import { loadWorkspace } from "../../../workspace/adapters/store/commands"
@@ -432,6 +433,31 @@ describe("[SPACE-003|property] a new chat in a Space", () => {
     expect(places.shown).toEqual({ kind: "project", project: librarySpace })
     expect(tabsOf(places, librarySpace).tabs.map(({ kind }) => kind)).toEqual(["chat"])
     expect(shownTab(places)?.tab?.kind).toBe("chat")
+  })
+
+  it("parks nothing of its own when the tabs dropped on it are refused", async () => {
+    const store = await shownIn(app)
+    const sessionId = Object.keys(store.getState().workspace.sessions)[0]
+    const open = (space: string) => {
+      store.dispatch(placesActions.newTabAdded({ project: space }))
+      const { front } = tabsOf(store.getState().issues.places, space)
+      const choice = { kind: "chat", sessionId } as const
+      store.dispatch(
+        placesActions.newTabChosen({ project: space, tab: front, choice, draftId }),
+      )
+    }
+    const answer = (opens: readonly "chat"[]) =>
+      store.dispatch(placesActions.appOpeningsAnswered({ appId: "notes", opens }))
+    answer(["chat"])
+    open(app)
+    store.dispatch(showProject(loose))
+    open(loose)
+    answer([])
+    const before = store.getState().issues.places
+    expect(tabsOf(before, app).tabs).toEqual(tabsOf(before, loose).tabs)
+    expect(tabsOf(before, app).tabs).toHaveLength(1)
+    store.dispatch(parkSpace(loose, app))
+    expect(store.getState().issues.places).toBe(before)
   })
 
   it("keeps the Library's front tab when an app opens beside it", async () => {
