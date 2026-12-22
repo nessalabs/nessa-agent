@@ -3,8 +3,9 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use nessa_app_package::{
-    verify_package, InstalledAppStore, RecordInputError, RecordKey, RecordPrefix, RecordValue,
-    RecordWriter, StoreError, VerifiedPackage, MAX_PAGE_RECORDS, MAX_RECORD_KEY_BYTES,
+    read_record_value, verify_package, InstalledAppStore, RecordInputError, RecordKey,
+    RecordPrefix, RecordValue, RecordWriter, StoreError, VerifiedPackage, MAX_PAGE_RECORDS,
+    MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{
     Cursor, Expected, RecordRefusal, MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES,
@@ -50,7 +51,7 @@ fn key(text: &str) -> RecordKey {
 }
 
 fn value(text: &str) -> RecordValue {
-    RecordValue::new(text).unwrap()
+    read_record_value(text).unwrap()
 }
 
 fn put(store: &mut InstalledAppStore, id: &str, at: &str, json: &str) -> Result<u64, StoreError> {
@@ -194,7 +195,7 @@ fn spec_plugrec_004_invalid_refused() {
     }
     assert!(RecordPrefix::new("").is_ok());
     for refused in ["", "{", "1 2", "nope"] {
-        assert_eq!(RecordValue::new(refused), Err(RecordInputError::Value));
+        assert_eq!(read_record_value(refused), Err(RecordInputError::Value));
     }
     for unreadable in [
         r#""\ud800""#.to_owned(),
@@ -202,15 +203,15 @@ fn spec_plugrec_004_invalid_refused() {
         format!("{}1{}", "[".repeat(129), "]".repeat(129)),
     ] {
         assert_eq!(
-            RecordValue::new(unreadable.clone()),
+            read_record_value(unreadable.clone()),
             Err(RecordInputError::Value),
             "{unreadable}"
         );
     }
     let widest = format!("\"{}\"", "x".repeat(MAX_RECORD_BYTES as usize - 2));
-    assert!(RecordValue::new(widest.clone()).is_ok());
+    assert!(read_record_value(widest.clone()).is_ok());
     assert_eq!(
-        RecordValue::new(widest + " "),
+        read_record_value(widest + " "),
         Err(RecordInputError::TooLarge)
     );
 }

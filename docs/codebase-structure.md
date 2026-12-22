@@ -2029,7 +2029,8 @@ verified bytes. See the [package contract](../crates/nessa-app-package/README.md
 
 An app's records ([plugin records](../design/features/gateway/plugin-records.md))
 follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limits
-and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values, and
+and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
+`infrastructure/record_json.rs` checks that a value is JSON, and
 `infrastructure/record_store.rs` keeps them in the installed-app database.
 `nessa-gateway/src/installed_apps/records.rs` is the use case,
 `product/app_records.rs` the page's methods, and

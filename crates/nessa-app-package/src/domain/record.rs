@@ -65,12 +65,10 @@ impl RecordPrefix {
 }
 
 impl RecordValue {
-    pub fn new(json: impl Into<String>) -> Result<Self, RecordInputError> {
-        let json = json.into();
+    pub(crate) fn of_json(json: String) -> Result<Self, RecordInputError> {
         if json.len() > MAX_RECORD_BYTES as usize {
             return Err(RecordInputError::TooLarge);
         }
-        serde_json::from_str::<serde_json::Value>(&json).map_err(|_| RecordInputError::Value)?;
         Ok(Self(json))
     }
 

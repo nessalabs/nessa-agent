@@ -7,7 +7,8 @@ use crate::installed_apps::application::{reason, AppsError, InstalledApps};
 use crate::installed_apps::records::RecordsError;
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_app_package::{
-    AppRecord, RecordKey, RecordPrefix, RecordValue, RecordWriter, MAX_RECORD_KEY_BYTES,
+    read_record_value, AppRecord, RecordKey, RecordPrefix, RecordValue, RecordWriter,
+    MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::adapters::local::LocalCredentialStore;
@@ -198,7 +199,7 @@ fn parsed(tool: &str, arguments: Value) -> Result<Request, Refused> {
             let input: WriteInput = serde_json::from_value(arguments).map_err(|_| invalid())?;
             Ok(Request::Write {
                 key: RecordKey::new(input.key).map_err(|_| refused("invalid_key"))?,
-                value: RecordValue::new(input.value.to_string())
+                value: read_record_value(input.value.to_string())
                     .map_err(|_| refused("value_too_large"))?,
                 expected: Expected::if_revision(input.if_revision),
             })

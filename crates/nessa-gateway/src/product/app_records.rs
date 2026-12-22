@@ -4,7 +4,7 @@ use super::state::ProductRouteState;
 use crate::installed_apps::application::{caller_of, AppsCaller, InstalledApps};
 use crate::installed_apps::records::RecordsError;
 use nessa_app_package::{
-    AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordValue, RecordWriter,
+    read_record_value, AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordWriter,
 };
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::application::session::ScopedAppSession;
@@ -106,7 +106,7 @@ async fn write(
 ) -> Result<OutgoingMessage, Refused> {
     let asked: AppRecordWriteParams = params(&frame)?;
     let key = RecordKey::new(asked.key).map_err(|_| Refused::Invalid)?;
-    let value = RecordValue::new(asked.json).map_err(|_| Refused::Invalid)?;
+    let value = read_record_value(asked.json).map_err(|_| Refused::Invalid)?;
     let revision = apps
         .write_record(
             app.clone(),
