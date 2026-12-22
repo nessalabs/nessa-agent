@@ -11,6 +11,10 @@ What startup imports from Settings is its providers and gateways, never its
 views. A context, or words that startup also shows, therefore live beside the
 provider (`settings-wiring.tsx`) or in a module of their own
 (`linked-device-words.ts`), not in the file that draws the view.
+A view is not exported from an `index.ts` that startup reads either; Settings
+imports it from its own file (`EnterpriseTab`). Opening Settings on a tab hands
+the asked tab on unread: `settings-surface.tsx` checks it against the catalogue
+of settings, which loads with it.
 
 ## What loads when
 
