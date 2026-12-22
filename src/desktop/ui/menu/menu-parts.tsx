@@ -95,10 +95,6 @@ export function DropdownMenuContent({ className, ...props }: DropdownMenuContent
   )
 }
 
-/**
- * Items for a dropdown whose surface the design system draws itself, such as
- * FocusView's `menu`. No content of ours is around them to say the kind.
- */
 export function DropdownMenuItems({ children }: { children: ReactNode }) {
   return <MenuKindContext.Provider value="dropdown">{children}</MenuKindContext.Provider>
 }
