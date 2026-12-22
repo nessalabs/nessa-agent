@@ -117,8 +117,9 @@ fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
             && artifact_ids.iter().all(|one| is_artifact(one)))
         .then_some(Asked::Find(artifact_ids)),
         ProductParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
-            && is_artifact(&asked.artifact_id))
-        .then_some(Asked::Read(asked)),
+            && is_artifact(&asked.artifact_id)
+            && asked.version > 0)
+            .then_some(Asked::Read(asked)),
         _ => None,
     };
     asked.ok_or(CopiesErrorCode::InvalidRequest)

@@ -1,4 +1,4 @@
-use crate::world::{content, settle, turn_on, World, DESK, LAPTOP, ME, PERSON};
+use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
 use nessa_copies::application::{ArtifactCopyState, CopyKeys, LockProblem};
 use nessa_copies::domain::Place;
 use nessa_copies::stand_ins::Fault;
@@ -162,4 +162,61 @@ async fn a_full_account_can_still_lock_again() {
     let to = desk.keys.new_version(&locked[0].key);
     copies.seal_again(&place("a"), &from, &to).await.unwrap();
     assert_eq!(copies.locked_copies().await.unwrap()[0].key_version, 2);
+}
+
+#[tokio::test]
+async fn asking_for_each_keys_copies_reads_the_list_once_and_sees_what_changed() {
+    let (desk, copies) = desk().await;
+    for artifact in ["b", "c", "d"] {
+        desk.source
+            .write(PERSON, artifact, artifact.as_bytes().to_vec());
+    }
+    settle(&copies).await;
+    let all = copies.locked_copies().await.unwrap();
+    assert_eq!(all.len(), 4);
+    let calls = || desk.cloud.faults.calls();
+    let before = calls();
+    for one in &all {
+        assert_eq!(
+            copies.locked_with(&one.key).await.unwrap(),
+            [one.clone()],
+            "{:?}",
+            one.place
+        );
+    }
+    let once = calls() - before;
+    assert!(once < all.len(), "{once} calls for one list");
+    assert_eq!(copies.locked_with("key_none").await, Ok(Vec::new()));
+
+    let first = &all[0];
+    let from = desk.keys.key_for(&first.key).await.unwrap();
+    let to = desk.keys.new_version(&first.key);
+    copies.seal_again(&first.place, &from, &to).await.unwrap();
+    let now = copies.locked_with(&first.key).await.unwrap();
+    assert_eq!(now[0].key_version, 2);
+
+    desk.source.delete(&first.place.artifact);
+    settle(&copies).await;
+    copies.seal_again(&first.place, &to, &to).await.unwrap();
+    assert_eq!(copies.locked_with(&first.key).await, Ok(Vec::new()));
+
+    let other = &all[1];
+    desk.source.delete(&other.place.artifact);
+    settle(&copies).await;
+    desk.clock.advance(60 * 1000);
+    assert_eq!(copies.locked_with(&other.key).await, Ok(Vec::new()));
+
+    desk.sign_ins.set(Ok(None));
+    let signed_out = copies.locked_with(&first.key).await;
+    assert_eq!(signed_out, Err(LockProblem::NotSignedIn));
+}
+
+#[tokio::test]
+async fn copies_of_another_account_are_never_taken_from_the_last_accounts_list() {
+    let (desk, copies) = desk().await;
+    let mine = copies.locked_copies().await.unwrap();
+    copies.locked_with(&mine[0].key).await.unwrap();
+    desk.sign_ins.set(Ok(Some(signed_in("account_you", DESK))));
+    let theirs = copies.locked_with(&mine[0].key).await;
+    assert!(theirs.is_err(), "{theirs:?}");
 }

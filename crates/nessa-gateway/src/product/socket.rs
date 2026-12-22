@@ -4918,8 +4918,15 @@ mod tests {
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
-    mod account_key_tests {
-        include!("../../tests/product/socket/account_key.rs");
+    mod cloud_computer {
+        include!("../../tests/product/socket/cloud_computer.rs");
+
+        mod account_key_tests {
+            include!("../../tests/product/socket/account_key.rs");
+        }
+        mod copies_tests {
+            include!("../../tests/product/socket/copies.rs");
+        }
     }
     mod not_available_tests {
         include!("../../tests/product/socket/not_available.rs");
