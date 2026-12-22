@@ -668,6 +668,7 @@ describe("the app setup sheet", () => {
           kind: "asked",
           review: pageApp.review,
           turnedOff: [],
+          added: [],
         })),
       } as Partial<InstalledAppsGateway> as InstalledAppsGateway
       await drawn(gateway)
@@ -720,7 +721,7 @@ describe("the app setup sheet", () => {
     })
     expect(update).toHaveBeenCalledOnce()
     await act(async () => root.unmount())
-    answer?.({ kind: "asked", review: pageApp.review, turnedOff: [] })
+    answer?.({ kind: "asked", review: pageApp.review, turnedOff: [], added: [] })
     await vi.waitFor(() => expect(answered).toBe(false))
     expect(update).toHaveBeenCalledOnce()
   })

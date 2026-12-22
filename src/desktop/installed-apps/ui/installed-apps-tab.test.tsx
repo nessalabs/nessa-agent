@@ -153,7 +153,7 @@ function keeping() {
           views: [wholeAppView],
         }
         if (approval === undefined && !updating.onCheck)
-          return { kind: "asked", review, turnedOff: updating.turnedOff }
+          return { kind: "asked", review, turnedOff: updating.turnedOff, added: [] }
         installed.set(app.appId, app)
         return { kind: "updated", app, review }
       },
@@ -753,7 +753,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     expect.anything(),
     expect.any(String),
     "req",
-    { turnedOff: ["list"], mountedSidebar: true },
+    { turnedOff: ["list", "readOthers"], mountedSidebar: true },
   )
   expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).not.toHaveBeenCalled()

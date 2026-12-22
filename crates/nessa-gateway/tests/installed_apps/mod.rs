@@ -2333,7 +2333,10 @@ async fn spec_plugin_005_local_update_asks_again() {
         .update(owner(), Some(&chats), "u1".into(), &next, None)
         .await
         .unwrap();
-    let UpdateOutcome::Asked { review, turned_off } = asked else {
+    let UpdateOutcome::Asked {
+        review, turned_off, ..
+    } = asked
+    else {
         panic!("{asked:?}");
     };
     assert_eq!(

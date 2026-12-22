@@ -527,7 +527,12 @@ it("answers an update installed on its check, or asked again with what is off", 
   const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest, views: [] }
   const { asked, session } = requester([
     { requestId: "u1", review: next, app },
-    { requestId: "u2", review: { ...next, trust: "local" }, turnedOff: ["create"] },
+    {
+      requestId: "u2",
+      review: { ...next, trust: "local" },
+      turnedOff: ["create"],
+      added: ["send"],
+    },
     { requestId: "u3", review: next, app },
   ])
   const apps = createAppsApi(session as never)
@@ -540,6 +545,7 @@ it("answers an update installed on its check, or asked again with what is off", 
     kind: "asked",
     review: { ...next, trust: "local" },
     turnedOff: ["create"],
+    added: ["send"],
   })
   await expect(
     apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["list"] }),
@@ -563,10 +569,10 @@ it("refuses an update answer that is neither updated nor asked", async () => {
   const next = { ...review, digest: "b".repeat(64) }
   const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest, views: [] }
   const { session } = requester([
-    { requestId: "u1", review: next, app, turnedOff: [] },
+    { requestId: "u1", review: next, app, turnedOff: [], added: [] },
     { requestId: "u2", review: next },
     { requestId: "u3", review: next, app: { ...app, digest } },
-    { requestId: "u4", review: next, turnedOff: [] },
+    { requestId: "u4", review: next, turnedOff: [], added: [] },
     { requestId: "other", review: next, app },
   ])
   const apps = createAppsApi(session as never)

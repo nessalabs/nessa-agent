@@ -2013,6 +2013,8 @@ export interface ConversationMessage {
   app?: ConversationMessageApp
   /** The verified source turn whose agent wrote this input; absent for a person or app. */
   agent?: ConversationAgentSource
+  /** The installed plugin that wrote this input, by its app id. Absent when none did. */
+  plugin?: string
   /** Current invocation state. */
   status: ConversationMessageStatus
   /** Bounded diagnostic for this invocation. */
@@ -2054,6 +2056,8 @@ export interface ConversationPending {
   app?: ConversationMessageApp
   /** The verified source turn whose agent wrote this waiting input. */
   agent?: ConversationAgentSource
+  /** The installed plugin that wrote this input, by its app id. Absent when none did. */
+  plugin?: string
   /** Queue or steering admission. */
   mode: ConversationPendingMode
 }
@@ -4150,7 +4154,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat of the app's (reference.open). readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
+/** One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -4163,6 +4167,7 @@ export const AppCapability = {
   Artifacts: "artifacts",
   Tabs: "tabs",
   ReadOthers: "readOthers",
+  AllChats: "allChats",
   Github: "github",
   Records: "records",
 } as const
@@ -4388,7 +4393,7 @@ export interface AppsUpdateParams {
   /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
   turnedOff?: AppCapability[]
 }
-/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off. */
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -4396,6 +4401,8 @@ export interface AppsUpdateResult {
   app?: InstalledApp
   /** When the version asks again, what the person has turned off now that it still requests. */
   turnedOff?: AppCapability[]
+  /** When the version asks again, what it requests that the installed version did not. */
+  added?: AppCapability[]
 }
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
 export interface AppsInstalledResult {
@@ -6826,6 +6833,8 @@ export interface ConversationHandoffAgent {
 /** One turn a fork copied, as the new conversation's agent was given it: what was said, and the agent's final reply. Text only. */
 export interface ConversationCarriedTurn {
   agent?: ConversationAgentSource
+  /** The installed plugin that wrote this turn's input, by its app id. Absent when none did. */
+  plugin?: string
   /** What was said in the turn, when it said anything in text. */
   said?: string
   /** The agent's final reply, when it gave one. */

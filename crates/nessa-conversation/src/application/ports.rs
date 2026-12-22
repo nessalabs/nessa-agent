@@ -439,7 +439,7 @@ pub trait ConversationRepository: Send + Sync {
     /// record is what makes a conversation someone's, so a create counts
     /// from the moment it is written.
     fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>>;
-    fn made_for(
+    fn of_app(
         &self,
         organization: &OrganizationId,
         app: &PrincipalId,

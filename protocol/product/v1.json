@@ -5243,6 +5243,14 @@
           "$ref": "#/$defs/ConversationAgentSource",
           "description": "The verified source turn whose agent wrote this input; absent for a person or app."
         },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed plugin that wrote this input, by its app id. Absent when none did."
+        },
         "status": {
           "$ref": "#/$defs/ConversationMessageStatus",
           "description": "Current invocation state."
@@ -5357,6 +5365,14 @@
         "agent": {
           "$ref": "#/$defs/ConversationAgentSource",
           "description": "The verified source turn whose agent wrote this waiting input."
+        },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed plugin that wrote this input, by its app id. Absent when none did."
         },
         "mode": {
           "$ref": "#/$defs/ConversationPendingMode",
@@ -11060,7 +11076,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 13,
+          "maxItems": 14,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11152,10 +11168,11 @@
         "artifacts",
         "tabs",
         "readOthers",
+        "allChats",
         "github",
         "records"
       ],
-      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat of the app's (reference.open). readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more."
+      "description": "One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more."
     },
     "AppRecordCursor": {
       "type": "object",
@@ -11518,7 +11535,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 13,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11683,7 +11700,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 13,
+          "maxItems": 14,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "Every permission now turned off."
         }
@@ -11752,7 +11769,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 13,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11763,7 +11780,7 @@
     "AppsUpdateResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off.",
+      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -11777,10 +11794,18 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 13,
+          "maxItems": 14,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
+        },
+        "added": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 14,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "When the version asks again, what it requests that the installed version did not."
         }
       },
       "required": ["requestId", "review"]
@@ -11862,7 +11887,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 13,
+          "maxItems": 14,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12161,7 +12186,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
-          "maxItems": 13,
+          "maxItems": 14,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -17727,6 +17752,14 @@
       "description": "One turn a fork copied, as the new conversation's agent was given it: what was said, and the agent's final reply. Text only.",
       "properties": {
         "agent": { "$ref": "#/$defs/ConversationAgentSource" },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed plugin that wrote this turn's input, by its app id. Absent when none did."
+        },
         "said": {
           "type": "string",
           "minLength": 1,

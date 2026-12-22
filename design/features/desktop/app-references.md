@@ -24,7 +24,8 @@ Sources:
   an app asks is: Cedar's `app_call.references` admits the call while the person
   leaves "Open tabs in its project" (`tabs`) on, and `conversation.read` says
   whether the chat is one the app may read. The window keeps no copy of that
-  rule, so an app later allowed to read more chats can have those opened too.
+  rule, so an app allowed to read all of a person's chats can have those opened
+  too.
   A chat the app may not read and a chat that does not exist get one answer, so
   a page learns nothing by asking.
 - Only a page that has the keyboard may ask, by the same rule as the one key it

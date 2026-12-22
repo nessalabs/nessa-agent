@@ -148,9 +148,8 @@ impl ConversationService {
             attempt.settlement,
             at_ms,
         );
-        let settler =
-            super::settler_principal_for(&invocation.actor, invocation.initiation.initiator());
-        self.record_summary(id, next, Some(settler)).await?;
+        let settler = super::asked_of(invocation);
+        self.record_summary(id, next, settler).await?;
         Ok(AnswerState::Answered)
     }
 
@@ -573,7 +572,15 @@ impl ConversationService {
             running_turn(&snapshot, &call).ok_or(ConversationError::Unavailable)?;
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
-        let owner_initiated = matches!(initiation.initiator(), Initiator::Owner);
+        let owner_initiated = self
+            .owner_alone_asked(
+                &source,
+                &snapshot,
+                &execution,
+                actor.principal_id(),
+                initiation.initiator(),
+            )
+            .await?;
         let shared = match initiation.initiator() {
             Initiator::Shared(person) => Some(
                 PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,

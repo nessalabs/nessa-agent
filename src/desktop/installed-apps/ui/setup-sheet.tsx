@@ -33,6 +33,7 @@ export function SetupSheet({
     <SettingsRow
       key={line.name}
       label={line.facts.label}
+      detail={line.facts.detail}
       data-setup-ask={line.name}
       {...data}
       control={

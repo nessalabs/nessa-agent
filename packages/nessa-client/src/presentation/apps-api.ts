@@ -59,6 +59,7 @@ export type AppUpdate =
       readonly kind: "asked"
       readonly review: AppReview
       readonly turnedOff: readonly AppCapability[]
+      readonly added: readonly AppCapability[]
     }
 
 export type AppsApi = {
@@ -389,11 +390,17 @@ function appUpdate(
   answer: AppsUpdateResult,
   approval: AppUpdateApproval | undefined,
 ): AppUpdate {
-  const { app, review, turnedOff } = answer
-  if (app && !turnedOff && app.appId === review.appId && app.digest === review.digest)
+  const { app, review, turnedOff, added } = answer
+  if (
+    app &&
+    !turnedOff &&
+    !added &&
+    app.appId === review.appId &&
+    app.digest === review.digest
+  )
     return { kind: "updated", app: installedApp(app), review }
-  if (!app && turnedOff && approval === undefined)
-    return { kind: "asked", review, turnedOff }
+  if (!app && turnedOff && added && approval === undefined)
+    return { kind: "asked", review, turnedOff, added }
   throw new Error("Invalid app update response")
 }
 

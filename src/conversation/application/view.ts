@@ -70,6 +70,7 @@ export type ConversationView = {
     parts: AgentPart[]
     userText: string
     agent?: AgentSource
+    plugin?: string
     /** Images sent with this turn, by reference. The view never carries bytes. */
     attachments: ImageReference[]
     /** Files this turn pointed the agent at, by path. */
@@ -90,6 +91,7 @@ export type ConversationView = {
     executionId: string
     text: string
     agent?: AgentSource
+    plugin?: string
     attachments: ImageReference[]
     files: LinkedFile[]
     uploads?: UploadedFileReference[]

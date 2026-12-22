@@ -230,6 +230,7 @@ impl VisitorRoster {
             guest: None,
             visitor: None,
             bridge: None,
+            app: None,
         };
         let _ = self
             .record_with_bounded_wait(record, "roster_started")
@@ -1154,6 +1155,7 @@ impl VisitorRoster {
                 until_ms: statement.until_ms(),
             }),
             bridge: None,
+            app: None,
         };
         let _ = self.record_with_bounded_wait(record, input.rule).await;
     }
@@ -1251,6 +1253,7 @@ fn build_visitor_record(input: VisitorRecordInput<'_>) -> SessionRecord {
             until_ms: input.claim.until_ms,
         }),
         bridge: None,
+        app: None,
     }
 }
 

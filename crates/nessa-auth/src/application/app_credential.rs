@@ -30,12 +30,13 @@ pub enum AppCapability {
     Artifacts,
     Tabs,
     ReadOthers,
+    AllChats,
     Github,
     Records,
 }
 
 impl AppCapability {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::List,
         Self::Read,
         Self::Create,
@@ -47,6 +48,7 @@ impl AppCapability {
         Self::Artifacts,
         Self::Tabs,
         Self::ReadOthers,
+        Self::AllChats,
         Self::Github,
         Self::Records,
     ];
@@ -69,6 +71,7 @@ impl AppCapability {
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
+            Self::AllChats => "allChats",
             Self::Github => "github",
             Self::Records => "records",
         }
@@ -194,6 +197,22 @@ pub trait AppCredentials: Send + Sync {
         &'a self,
         credential: &'a CredentialId,
     ) -> PortFuture<'a, AppCredentialSnapshot>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppReach {
+    pub app: ExtensionAppId,
+    pub acts_for: PrincipalId,
+    pub capabilities: AppCapabilities,
+}
+
+pub trait AppReaches: Send + Sync {
+    fn reach(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        now: u64,
+    ) -> Result<Option<AppReach>, AccessError>;
 }
 
 /// The namespace every app principal is minted in.

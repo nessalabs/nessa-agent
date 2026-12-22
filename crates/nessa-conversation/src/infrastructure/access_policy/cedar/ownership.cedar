@@ -104,6 +104,93 @@ when {
     !resource.deleted
 };
 
+@id("app.all_chats_locate")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.locate",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.capabilities.contains("allChats") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.all_chats_act")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.act",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.capabilities.contains("allChats") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.full_access_needs_all_chats")
+forbid (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.act",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    resource has fullAccess &&
+    resource.fullAccess &&
+    !principal.app.capabilities.contains("allChats")
+};
+
+@id("app.no_decision_helper_chat")
+forbid (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"conversation.locate",
+        NessaConversation::Action::"conversation.act",
+        NessaConversation::Action::"conversation.read"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    resource has decisionHelper &&
+    resource.decisionHelper
+};
+
+@id("app.person_chats_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.person_chats_list")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.list",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal has app &&
+    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
 // A question an agent asked (`ask_owner`, a turn's questions) is seen and
 // answered by the person it is for: the person whose turn asked it. On a
 // person's own conversation a question that names no one is its owner's; on
@@ -453,6 +540,19 @@ permit (
 when {
     resource has madeFor &&
     resource.madeFor == principal.id &&
+    principal.organization == resource.organization
+};
+
+@id("app.all_chats_channel_use")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.use",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.capabilities.contains("allChats") &&
+    resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };
 
