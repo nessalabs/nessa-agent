@@ -68,13 +68,15 @@ export default story(
       "the split page has no tab of its own",
     )
     assert.equal(await browser.locator(".workspace-browser-toolbar").count(), 1)
-    const [chat, web] = await Promise.all([
-      page.locator(".project-chat .workspace-session-pane").boundingBox(),
-      browser.boundingBox(),
-    ])
-    assert.ok(
-      chat && web && web.x >= chat.x + chat.width,
-      "the page is right of the chat",
+    await waitFor(
+      () =>
+        Promise.all([
+          page.locator(".project-chat .workspace-session-pane").boundingBox(),
+          browser.boundingBox(),
+        ]),
+      ([chat, web]) => chat !== null && web !== null && web.x >= chat.x + chat.width,
+      abort,
+      "the page to rest right of the chat",
     )
 
     await browser.getByRole("button", { name: "Open as a tab" }).click()
