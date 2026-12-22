@@ -929,7 +929,8 @@ impl AccountKeys {
                 .vault_code(&line)
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-            let first = self.first_key(&mut open, code.halves).await?;
+            let halves = code.halves;
+            let first = self.first_key(&mut open, halves).await?;
             let mine = open.kept.card(&line.session.device)?;
             let draft = first_record(
                 &*self.world.entropy,
