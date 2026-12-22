@@ -96,5 +96,23 @@ export default story(
       "Recents",
       "coming back opens Recents",
     )
+
+    await page.getByRole("tab", { name: "Projects" }).click()
+    await page.locator('[data-library-folder="trips"]').click()
+    await card(page, "trip-planner.html").click({ button: "right" })
+    await menuItem(page, "Move to Lisbon").click()
+    await card(page, "trip-planner.html").waitFor({ state: "detached" })
+    await tile(page, "Lisbon").click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await card(page, "trip-planner.html").locator(".library-card-open").focus()
+    await page.keyboard.press("Shift+F10")
+    await menuItem(page, "Move out of Lisbon").press("Enter")
+    await card(page, "trip-planner.html").waitFor({ state: "detached" })
+    await waitForFocus(
+      page,
+      "trips",
+      abort,
+      "on a narrow page focus goes to the way back",
+    )
   },
 )

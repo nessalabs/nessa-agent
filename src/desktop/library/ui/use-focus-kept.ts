@@ -29,8 +29,8 @@ export function useFocusKept(keys: readonly string[]) {
     const button =
       next?.querySelector<HTMLElement>("button") ??
       beside
-        .map((each) => held.page?.querySelector<HTMLElement>(each))
-        .find((each) => each)
+        .flatMap((each) => [...(held.page?.querySelectorAll<HTMLElement>(each) ?? [])])
+        .find((each) => each.getClientRects().length > 0)
     button?.focus()
   }, [keys])
   return {
