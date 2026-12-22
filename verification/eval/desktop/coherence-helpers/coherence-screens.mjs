@@ -337,6 +337,36 @@ export const screens = [
     ],
   },
   {
+    name: "chat-header-plugin-button",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "nessa.desktop.plugin-commands",
+          JSON.stringify([
+            {
+              appId: "lab-notes",
+              command: "note",
+              button: true,
+              shortcut: { code: "KeyY", command: true, shift: true },
+            },
+          ]),
+        ),
+      )
+      await page.reload()
+      await page.locator("[data-session-row]").first().click()
+      await page.mouse.move(900, 500)
+      await page.locator("[data-chat-command-button]").first().focus()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/use-chat-commands.ts",
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/panes/pane-header.tsx",
+    ],
+  },
+  {
     name: "issues-chat-menu-plugin-commands",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1175,6 +1205,32 @@ export const screens = [
       "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/use-app-permissions.ts",
       "src/desktop/settings/ui/plugins-tab.",
+    ],
+  },
+  {
+    name: "settings-plugins-commands",
+    page: "/settings-preview.html?view=plugins&apps=lab",
+    ready: '[data-plugin="app:lab-notes"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
+      await page.locator('[data-command-button="note"] [role=switch]').click()
+      const ask = async (command, chord) => {
+        await page
+          .locator(`[data-command-shortcut="${command}"] [data-command-shortcut-action]`)
+          .click()
+        await page.keyboard.press(chord)
+      }
+      await ask("note", "ControlOrMeta+Shift+KeyY")
+      await ask("compare", "ControlOrMeta+Shift+KeyA")
+      await page.locator('[data-command-shortcut="compare"] [role=alert]').waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/adapters/command-choices.ts",
+      "src/desktop/installed-apps/model/command-choices.ts",
+      "src/desktop/installed-apps/ui/app-commands.",
+      "src/desktop/installed-apps/ui/use-chat-commands.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
     ],
   },
   {

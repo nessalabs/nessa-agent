@@ -65,6 +65,8 @@ const student = {
   packageVersion: "1.3.0",
   digest: "a".repeat(64),
   setup: { step: "live", trust: "local" },
+  views: [],
+  commands: [],
 } as InstalledApp
 
 const butler = {
@@ -73,6 +75,8 @@ const butler = {
   digest: "b".repeat(64),
   source: "butler.example.com",
   setup: { step: "row", trust: "local" },
+  views: [],
+  commands: [],
 } as InstalledApp
 
 const pending = () => new Promise<never>(() => {})
@@ -612,6 +616,8 @@ function offering(
         packageVersion: entry.packageVersion,
         digest,
         setup: { step: "live", trust: entry.trust },
+        views: [],
+        commands: [],
       } as InstalledApp
       installed.set(entry.appId, app)
       return app
@@ -1236,6 +1242,8 @@ function shippedNewer(overrides: Partial<InstalledAppsGateway> = {}) {
     packageVersion: "0.0.9",
     digest: "c".repeat(64),
     setup: { step: "live", trust: "nessa" },
+    views: [],
+    commands: [],
   } as InstalledApp
   return offering([studentEntry], {
     installed: vi.fn(async () => [held]),

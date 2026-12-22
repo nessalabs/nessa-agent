@@ -36,6 +36,17 @@ Sources:
 - Only a chat on the window's own gateway has commands, since that is where the
   plugin is installed and signs in.
 
+- A button and a shortcut are the person's choice and not the plugin's: the
+  plugin names neither, so it cannot take a key or a place from Nessa or from
+  another plugin. Rejected: a shortcut the manifest proposes.
+- Both are kept with the window's other settings, not on the gateway, since a
+  shortcut belongs to a keyboard. So a plugin added again has them again.
+- Who holds a key is asked each time and not stored: what Nessa itself binds
+  comes first, then the plugins' commands in the order they are listed.
+- An assigned shortcut always has a second modifier. That leaves ⌘C, ⌘Q and the
+  rest of the single-modifier keys to the computer and the text being edited,
+  and Ctrl with Alt, which types characters on many keyboards, to typing.
+
 ## Requirements
 
 - **PLUGCMD-001**: A manifest's `commands` names one to eight. Each has an `id`
@@ -69,6 +80,31 @@ Sources:
 - **PLUGCMD-004**: A page told of a chat it may not read is refused that chat as
   if it did not exist.
   Required scenarios: told-chat-still-refused
+- **PLUGCMD-005**: A plugin's page in Settings lists its commands for a chat,
+  each with a switch that shows it as a button in the header of every chat whose
+  menu has it (PLUGCMD-002). The button is named by the command's title and does
+  what picking the command in that chat's menu does. At most three show in a
+  window; with three on, another cannot be turned on. The choice is kept in the
+  window's settings, and does nothing while the plugin does not list the command.
+  Required scenarios: shown-as-button, button-picks-the-command,
+  three-buttons-at-most, choice-is-kept, unlisted-command-has-no-button
+- **PLUGCMD-006**: On that page the person may give a command a shortcut, or
+  remove it: ⌘ with ⇧, ⌥ or both on a Mac, Ctrl with Shift elsewhere, and a
+  letter or a digit. Another key is refused with what is taken, and one that
+  Nessa, the computer or another listed command holds is refused naming the
+  holder. Escape stops asking and leaves Settings open. A shortcut something ahead of it holds later does nothing, and the page
+  names the holder. Settings' list of shortcuts, the command's menu item and its
+  button say the shortcut while it works.
+  Required scenarios: shortcut-assigned, shortcut-removed, other-keys-refused,
+  held-key-names-its-holder, escape-stops-asking, later-holder-wins,
+  shortcut-is-said
+- **PLUGCMD-007**: The shortcut does what picking the command in the menu of the
+  chat in front does. With no chat in front (another kind of pane, a page, the
+  agents overview or a widget over the panes, or the switcher or Settings open),
+  or one whose menu does not have it, it does nothing. While a plugin's page has
+  the keyboard the shortcut is not heard, as no key of the window is.
+  Required scenarios: shortcut-acts-on-the-chat-in-front,
+  nothing-in-front-does-nothing
 
 ## Verification
 
@@ -85,3 +121,12 @@ Sources:
   `src/desktop/installed-apps/ui/use-frame-bridge.test.tsx`,
   `verification/eval/desktop/stories/plugin-command.ts`.
 - PLUGCMD-004: `verification/eval/desktop/stories/plugin-command.ts`.
+- PLUGCMD-005: `src/desktop/installed-apps/model/command-choices.test.ts`,
+  `src/desktop/installed-apps/ui/app-commands.test.tsx`,
+  `src/desktop/workspace/ui/chat-commands.test.tsx`,
+  `verification/eval/desktop/stories/plugin-command-shortcut.ts`.
+- PLUGCMD-006: `src/desktop/installed-apps/model/command-choices.test.ts`,
+  `src/desktop/installed-apps/ui/app-commands.test.tsx`,
+  `src/desktop/workspace/ui/chat-commands.test.tsx`.
+- PLUGCMD-007: `src/desktop/workspace/ui/chat-commands.test.tsx`,
+  `verification/eval/desktop/stories/plugin-command-shortcut.ts`.
