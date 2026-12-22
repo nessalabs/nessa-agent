@@ -77,8 +77,8 @@ and their store are [artifacts in a store of their own](artifact-store.md).
   Required scenarios: project-follows-the-folder, listed-by-folder, stays-in-the-project-without-its-chat
 - **FOLDER-008**: An owner has at most 1,024 folders, at most 16 inside each other. A folder and what it holds moves only where all of it fits.
   Required scenarios: too-many-folders, too-deep, a-tall-folder-into-a-deep-one
-- **FOLDER-009**: A new artifact needs no chat. Without bytes it is a Markdown document with one empty line, and with bytes it is what was uploaded. It belongs to the owner of the folder or project it is made in, and to the person elsewhere.
-  Required scenarios: made-empty, made-from-an-upload, made-in-a-teams-project
+- **FOLDER-009**: A new artifact needs no chat. It is a Markdown document with one empty line. It belongs to the owner of the folder or project it is made in, and to the person elsewhere.
+  Required scenarios: made-empty, made-in-a-teams-project
 - **FOLDER-010**: Every change keeps who made it, when, and the place or name before and after, in the transaction that makes it.
   Required scenarios: each-change-is-kept
 
@@ -104,21 +104,23 @@ person. The record of changes only grows, a few hundred bytes each.
 
 ## Limits
 
-- A person who has a project's chat deleted and the project removed keeps the
-  artifacts, at the top of the Library.
+- When a project is removed, its folders and artifacts go to the top of the Library.
 - A window learns of another window's change when it reads the Library again: on
-  its own changes, when its connection returns and when the person comes back to
-  the window.
+  its own changes, every half minute while the Library is open, and when the person
+  comes back to the window.
+- A new artifact starts empty. Making one from a file needs an upload that belongs
+  to no chat, and uploads belong to one today.
 
 ## Plan
 
 - [x] `model` `LibraryFolders.tla` and `LibraryPlacement.tla` with controls in
   `scripts/state-docs/probes/library-folders.mjs`.
-- [ ] `core` `crates/nessa-artifacts-core/src/folders.rs` with Kani proofs over
+- [x] `core` `crates/nessa-artifacts-core/src/folders.rs` with Kani proofs over
   every forest of four folders.
-- [ ] `store` The place on artifacts, folders and kept requests in the three
+- [x] `store` The place on artifacts, folders and kept requests in the three
   stores, with one set of tests.
-- [ ] `gateway` `folder.*`, `artifact.create`, `artifact.rename`, `artifact.move`,
+- [x] `gateway` `folder.*`, `artifact.create`, `artifact.rename`, `artifact.move`,
   the place in the Library's rows and asks.
-- [ ] `window` The folder source on a real gateway, and New artifact.
+- [x] `window` The folder source on a real gateway, New artifact and Rename
+  ([library actions](../desktop/library-actions.md)).
 - [ ] `follow` `artifact.subscribe`, and renames and moves in `artifact.changed`.

@@ -457,6 +457,7 @@ export function pageGateway(
       recordedAt: (isPage ? found.page.ready?.at : undefined) ?? now,
       publisher: "agent",
       reach: "own",
+      change: 1,
     }
   }
   const request = async (method: string, params: unknown) => {

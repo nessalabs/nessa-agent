@@ -34,6 +34,7 @@ const wire = (more: Partial<LibraryWireRow> = {}): LibraryWireRow => ({
   version: 1,
   digest: "d",
   recordedAt: 1,
+  change: 1,
   publisher: "agent",
   reach: "own",
   ...more,

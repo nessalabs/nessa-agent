@@ -75,12 +75,6 @@ Required scenarios:
 - LIBTAB-001 to LIBTAB-004: every reachable state, in `library-tabs.test.ts`.
 - LIBTAB-003, LIBTAB-007, LIBTAB-009, LIBTAB-011, LIBTAB-012: a deleted chat, an archived one, a refused first message, focus, a split, the Recents row and an opening from elsewhere, in `library-tabs.test.tsx`.
 
-## Not here
-
-- **New artifact** in the Library's menu needs a way to make an artifact with no
-  chat. The folders piece (G6) adds it on the store that keeps artifacts apart
-  from chats, and opens it as a tab here. Until then the menu offers New folder.
-
 ## Cost
 
 Opening, closing and finding an artifact's tab are O(t) for t open tabs. A tab

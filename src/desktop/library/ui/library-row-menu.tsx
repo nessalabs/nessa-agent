@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react"
+import { useState, type HTMLAttributes, type ReactNode } from "react"
 import { useClipboardWrite } from "../../../conversation"
 import { openSettings } from "../../settings"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
@@ -14,6 +14,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  useAfterMenuCloses,
 } from "../../ui/menu"
 import { useRaiseFailure, useResolveFailure } from "../../toasts"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
@@ -23,6 +24,7 @@ import { folderKey } from "../model/library-folders"
 import { fileOf, sessionOf, type LibraryRow } from "../model/library-row"
 import { copyOfRow, pageOfRow } from "../model/library-where"
 import { rowActions, type RowAction } from "../model/row-actions"
+import { RenameArtifact } from "./rename-artifact"
 import type { LibraryShelf } from "./use-library-shelf"
 
 export interface RowActions {
@@ -53,6 +55,8 @@ export function RowShell({
 }) {
   const { folders, tiles } = shelf
   const session = sessionOf(row)
+  const after = useAfterMenuCloses()
+  const [renaming, setRenaming] = useState(false)
   const { menu, dialogs } = useOutputsMenu({
     gatewayId: row.gatewayId,
     sessionId: session,
@@ -62,20 +66,25 @@ export function RowShell({
   })
   const items = (
     <>
-      <RowItems row={row} actions={actions} shelf={shelf} />
+      <RowItems
+        row={row}
+        actions={actions}
+        shelf={shelf}
+        rename={after.choose(() => setRenaming(true))}
+      />
       {menu ? <MenuSeparator /> : null}
       {menu}
     </>
   )
   const { pending } = folders
   const moving =
-    (pending?.kind === "move" &&
+    ((pending?.kind === "move" || pending?.kind === "renameArtifact") &&
       pending.artifact.gatewayId === row.gatewayId &&
       pending.artifact.artifactId === row.artifactId) ||
     undefined
   return (
     <>
-      <ContextMenu>
+      <ContextMenu onOpenChange={after.onOpenChange}>
         <ContextMenuTrigger asChild>
           <div
             {...props}
@@ -92,7 +101,7 @@ export function RowShell({
             onDragEnd={() => folders.carry(null)}
           >
             {children}
-            <DropdownMenu>
+            <DropdownMenu onOpenChange={after.onOpenChange}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -102,15 +111,31 @@ export function RowShell({
                   <DesktopIcon name="moreHorizontal" size={15} />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="library-row-menu">
+              <DropdownMenuContent
+                align="end"
+                className="library-row-menu"
+                onCloseAutoFocus={after.onCloseAutoFocus}
+              >
                 {items}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className="library-row-menu">{items}</ContextMenuContent>
+        <ContextMenuContent
+          className="library-row-menu"
+          onCloseAutoFocus={after.onCloseAutoFocus}
+        >
+          {items}
+        </ContextMenuContent>
       </ContextMenu>
       {dialogs}
+      {renaming ? (
+        <RenameArtifact
+          name={row.name}
+          onClose={() => setRenaming(false)}
+          onRename={(name) => folders.renameArtifact(row, name)}
+        />
+      ) : null}
     </>
   )
 }
@@ -119,10 +144,12 @@ function RowItems({
   row,
   actions,
   shelf: { folders, places },
+  rename,
 }: {
   row: LibraryRow
   actions: RowActions
   shelf: LibraryShelf
+  rename: () => void
 }) {
   const write = useClipboardWrite()
   const raise = useRaiseFailure()
@@ -145,6 +172,7 @@ function RowItems({
     page: pageOfRow(row, places.known),
     copy: copyOfRow(row, places.known),
     moves: folders.movesOf(row),
+    renames: folders.offered && row.reach !== "share",
     pageSettings: actions.pageSettings !== undefined,
     canCopy: write !== null,
   })
@@ -170,6 +198,8 @@ function RowItems({
         )
       case "setUpSyncing":
         return item("sync", "cloudDevice", "Sync…", () => openSettings("accounts"))
+      case "rename":
+        return item("rename", "rename", "Rename", rename, folders.busy)
       case "moveOut":
         return item(
           "move-out",

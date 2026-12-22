@@ -42,9 +42,9 @@ export default story(
     await openLibrary(page)
     await waitForCards(page, ["plan.md"], abort, "the plan")
     assert.equal(
-      await page.locator('[data-library-filter="where"], [data-library-add]').count(),
+      await page.locator('[data-library-filter="where"]').count(),
       0,
-      "a gateway without folders or Nessa Cloud offers neither",
+      "a gateway without Nessa Cloud says nothing about where artifacts are",
     )
 
     const items = () => page.getByRole("menuitem").allInnerTexts()

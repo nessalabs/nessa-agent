@@ -135,8 +135,7 @@ export function useLibraryFolders(
   const busy = !maySend(change)
   const offered =
     source !== undefined && home !== null && failure !== "absent" && read !== undefined
-  const keepsFolders =
-    offered && (place.project === null || home.channelId !== undefined)
+  const keepsFolders = offered && (place.project === null || home.channelId !== undefined)
   const inFolder = place.folder
   return useMemo(
     () => ({

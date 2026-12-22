@@ -51,7 +51,7 @@ export interface SeededArtifact {
 interface Held {
   readonly sessionId?: string
   readonly listed?: SeededListing
-  readonly versions: { version: ArtifactVersion; text: string }[]
+  versions: { version: ArtifactVersion; text: string }[]
   comments: ArtifactComment[]
   change: number
   gone: boolean
@@ -61,6 +61,8 @@ export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
   bytes(digest: string): string | undefined
   publish(key: ArtifactKey, text: string, by: "person" | "agent"): number
   unpublish(key: ArtifactKey): void
+  add(artifact: { readonly name: string; readonly channelId?: string }): LibraryWireRow
+  rename(key: Pick<ArtifactKey, "artifactId">, expected: number, name: string): boolean
 }
 
 const person: ArtifactAuthor = { kind: "person", person: "you", personName: "You" }
@@ -98,6 +100,7 @@ export function inMemoryArtifacts({
   const opens = new Map<string, number>()
   const receipts = new Map<string, { version: number; change: number }>()
   const listeners = new Set<(change: ArtifactChange) => void>()
+  let added = 0
 
   const versionOf = (
     file: Pick<FilePart, "artifactId" | "name" | "mimeType">,
@@ -290,6 +293,56 @@ export function inMemoryArtifacts({
         return next
       })
     },
+    add({ name, channelId }) {
+      added += 1
+      const artifactId = `added-${added}`
+      const text = "\n"
+      const version = versionOf(
+        { artifactId, name, mimeType: "text/markdown" },
+        1,
+        text,
+        person,
+      )
+      const listed: SeededListing = {
+        kind: "document",
+        reach: "own",
+        publisher: "person",
+        agoMs: 0,
+        ...(channelId === undefined ? {} : { channelId }),
+      }
+      held.set(artifactId, {
+        listed,
+        versions: [{ version, text }],
+        comments: [],
+        change: 1,
+        gone: false,
+      })
+      const { mimeType, size, digest, recordedAt } = version
+      return {
+        artifactId,
+        name,
+        mimeType,
+        kind: "document",
+        size,
+        version: 1,
+        digest,
+        recordedAt,
+        publisher: "person",
+        reach: "own",
+        change: 1,
+        ...(channelId === undefined ? {} : { channelId }),
+      }
+    },
+    rename({ artifactId }, expected, name) {
+      const found = held.get(artifactId)
+      if (!found || found.gone || found.change !== expected) return false
+      found.versions = found.versions.map((each) => ({
+        ...each,
+        version: { ...each.version, name },
+      }))
+      found.change += 1
+      return true
+    },
     async library(gatewayId, ask) {
       if (gatewayId !== LOCAL_GATEWAY_ID) return { rows: [], whole: true }
       const query = ask.query?.toLocaleLowerCase()
@@ -320,6 +373,7 @@ export function inMemoryArtifacts({
               version: newest.version,
               digest: newest.digest,
               recordedAt,
+              change: found.change,
               ...(openedAt !== undefined ? { openedAt } : {}),
               ...(recent
                 ? {

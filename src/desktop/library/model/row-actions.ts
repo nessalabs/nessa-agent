@@ -9,6 +9,7 @@ export type RowAction =
   | { readonly kind: "pageSettings"; readonly page: PageLink }
   | { readonly kind: "sync"; readonly on: boolean }
   | { readonly kind: "setUpSyncing" }
+  | { readonly kind: "rename" }
   | { readonly kind: "moveTo"; readonly folders: readonly LibraryFolder[] }
   | { readonly kind: "moveOut"; readonly folder: LibraryFolder }
 
@@ -18,6 +19,7 @@ export interface RowFacts {
   readonly page: PageLink | undefined
   readonly copy: CopyState | undefined
   readonly moves: FolderMoves
+  readonly renames: boolean
   readonly pageSettings: boolean
   readonly canCopy: boolean
 }
@@ -38,7 +40,7 @@ export function rowActions(facts: RowFacts): readonly (readonly RowAction[])[] {
       ...(facts.inChat ? [{ kind: "chat" } as const] : []),
     ],
     cloudActions(facts),
-    folderActions(facts.moves),
+    folderActions(facts),
   ].filter((group) => group.length > 0)
 }
 
@@ -57,8 +59,12 @@ function cloudActions({
   return sync ? [sync] : []
 }
 
-function folderActions({ to, outOf }: FolderMoves): readonly RowAction[] {
+function folderActions({
+  renames,
+  moves: { to, outOf },
+}: RowFacts): readonly RowAction[] {
   return [
+    ...(renames ? [{ kind: "rename" } as const] : []),
     ...(to.length > 0 ? [{ kind: "moveTo", folders: to } as const] : []),
     ...(outOf ? [{ kind: "moveOut", folder: outOf } as const] : []),
   ]

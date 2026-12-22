@@ -2,19 +2,33 @@ import { standIn, type StandInPorts } from "../../../cloud/adapters/in-memory/st
 import { CloudRefused } from "../../../cloud/model/refusal"
 import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-ref"
 import type { FolderSource } from "../../application/ports"
-import type { FolderChange, LibraryFolder } from "../../model/library-folders"
+import type {
+  FolderChange,
+  LibraryFolder,
+  NewArtifact,
+} from "../../model/library-folders"
 import { sameFolder, type FolderRef } from "../../model/library-place"
+import type { LibraryWireRow } from "../../model/library-row"
 
 export interface FoldersSeed {
   readonly folders: readonly LibraryFolder[]
   readonly holds: readonly { readonly artifact: ArtifactRef; readonly folderId: string }[]
 }
 
+export interface FoldersArtifacts {
+  add(artifact: Omit<NewArtifact, "folderId">): LibraryWireRow
+  rename(artifact: ArtifactRef, expected: number, name: string): boolean
+}
+
 export interface InMemoryFolders extends FolderSource {
   readonly folderOf: (artifact: ArtifactRef) => string | undefined
 }
 
-export function inMemoryFolders(seed: FoldersSeed, ports: StandInPorts): InMemoryFolders {
+export function inMemoryFolders(
+  seed: FoldersSeed,
+  ports: StandInPorts,
+  artifacts: FoldersArtifacts,
+): InMemoryFolders {
   let folders = seed.folders
   let made = 0
   const holds = new Map<string, FolderRef>(
@@ -58,12 +72,34 @@ export function inMemoryFolders(seed: FoldersSeed, ports: StandInPorts): InMemor
         if (change.to.gatewayId !== change.artifact.gatewayId)
           throw new CloudRefused({ kind: "not_allowed" })
         holds.set(key, found(change.to))
+        return
       }
+      case "renameArtifact":
+        if (!artifacts.rename(change.artifact, change.expected, change.name))
+          throw new CloudRefused({ kind: "changed_since" })
     }
   })
   return {
     folders: () => part.answer(() => folders),
     folderOf: (artifact) => holds.get(artifactRefKey(artifact))?.folderId,
+    make: (requestId, artifact) =>
+      part.once(requestId, artifact, () => {
+        const { folderId, ...home } = artifact
+        const { gatewayId } = home
+        const inside = folderId === undefined ? undefined : found({ gatewayId, folderId })
+        const channelId = inside === undefined ? home.channelId : inside.channelId
+        const row = artifacts.add({
+          gatewayId,
+          name: home.name,
+          ...(channelId === undefined ? {} : { channelId }),
+        })
+        if (inside) holds.set(artifactRefKey({ gatewayId, ...row }), inside)
+        return {
+          ...row,
+          gatewayId,
+          ...(folderId === undefined ? {} : { folderId }),
+        }
+      }),
     change: part.change,
     follow: part.follow,
   }

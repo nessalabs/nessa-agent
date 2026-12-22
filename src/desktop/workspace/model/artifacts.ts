@@ -183,9 +183,29 @@ export interface ArtifactAsk {
   readonly commentId?: string
 }
 
+const artifactNameBytes = 255
+const extensions = /(\.dashboard\.json|\.[^.]+)$/i
+
+export function artifactNameParts(name: string): {
+  readonly stem: string
+  readonly extension: string
+} {
+  const stem = name.replace(extensions, "")
+  return stem === ""
+    ? { stem: name, extension: "" }
+    : { stem, extension: name.slice(stem.length) }
+}
+
+export function artifactNamed(typed: string, extension: string): string | undefined {
+  const stem = typed.trim()
+  const name = `${stem}${extension}`
+  const fits = utf8.encode(name).byteLength <= artifactNameBytes
+  return stem === "" || /[/\p{Cc}]/u.test(stem) || !fits ? undefined : name
+}
+
 export function artifactTitleOf(name: string): string {
   return name
-    .replace(/(\.dashboard\.json|\.[^.]+)$/i, "")
+    .replace(extensions, "")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (first) => first.toUpperCase())
 }

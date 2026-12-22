@@ -31,6 +31,7 @@ function row(id: string, recordedAt: number, recentAt?: number): LibraryWireRow 
     version: 1,
     digest: `d-${id}`,
     recordedAt,
+    change: 1,
     publisher: "agent",
     reach: "own",
     ...(recentAt === undefined ? {} : { recentAt }),

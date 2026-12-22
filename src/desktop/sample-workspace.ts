@@ -35,6 +35,7 @@ import {
 } from "./workspace/sample"
 import type { CloudSources } from "./cloud"
 import type { FolderSource } from "./library"
+import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-folders"
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
@@ -93,8 +94,14 @@ function sampleParts(
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
   const trips = scene ? sampleTrips(scene.tripVersions) : undefined
-  const folders = scene
-    ? sampleFolders({ now, after, weather: () => scene.weather })
+  const artifacts = inMemoryArtifacts({
+    seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
+    now,
+    digestOf: sampleArtifactDigest,
+    folderOf: (artifact) => folders?.folderOf(artifact),
+  })
+  const folders: InMemoryFolders | undefined = scene
+    ? sampleFolders({ now, after, weather: () => scene.weather }, artifacts)
     : undefined
   const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
   return {
@@ -123,12 +130,7 @@ function sampleParts(
     decisionInsights: sampleDecisionInsights({ now }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
-    artifacts: inMemoryArtifacts({
-      seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
-      now,
-      digestOf: sampleArtifactDigest,
-      ...(folders ? { folderOf: folders.folderOf } : {}),
-    }),
+    artifacts,
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes"],

@@ -7,11 +7,7 @@ import {
   type LibraryApi,
 } from "@nessa/client"
 import { cloudChangesMs, type Follow } from "../../../cloud/adapters/gateway/follow"
-import {
-  CloudRefused,
-  refusalOf,
-  type CloudRefusal,
-} from "../../../cloud/model/refusal"
+import { CloudRefused, refusalOf, type CloudRefusal } from "../../../cloud/model/refusal"
 import type { FolderSource } from "../../application/ports"
 import {
   folderKey,
@@ -131,7 +127,9 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
         if (change.to !== null && change.to.gatewayId !== gatewayId)
           throw new CloudRefused({ kind: "not_allowed" })
         const place = placeOf(change.to ?? change)
-        await (await apiAt(gatewayId)).library.moveArtifact({
+        await (
+          await apiAt(gatewayId)
+        ).library.moveArtifact({
           requestId,
           artifactId,
           place,
@@ -140,7 +138,9 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       }
       case "renameArtifact": {
         const { gatewayId, artifactId } = change.artifact
-        await (await apiAt(gatewayId)).library.renameArtifact({
+        await (
+          await apiAt(gatewayId)
+        ).library.renameArtifact({
           requestId,
           artifactId,
           expectedChange: change.expected,

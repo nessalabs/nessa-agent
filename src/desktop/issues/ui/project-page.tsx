@@ -297,7 +297,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ) : front.kind === "artifacts" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>
-              <projectArtifacts.Surface project={bodyProject} />
+              <projectArtifacts.Surface project={bodyProject} openAlone={openArtifact} />
             </Suspense>
           </SurfaceBoundary>
         ) : front.kind === "tasks" ? (

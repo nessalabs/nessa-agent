@@ -7,7 +7,14 @@ import { everything, type LibraryQuestion } from "../model/library-ask"
 import { projectPlace, stepLibraryPlace } from "../model/library-place"
 import { DesktopIcon } from "../../ui/icons"
 import { LibraryFilters } from "./library-filters"
-import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
+import type { LibraryRow } from "../model/library-row"
+import {
+  artifactMaking,
+  FolderGrid,
+  folderMaking,
+  LibraryAdd,
+  LibraryArea,
+} from "./library-folders"
 import { LibraryResults } from "./library-gallery"
 import { layoutPreference, useRowActions, useTypedQuery } from "./library-page"
 import { useLibraryFeed } from "./use-library-feed"
@@ -16,7 +23,13 @@ import "./library.css"
 
 const stay = () => {}
 
-export function ProjectArtifacts({ project }: { project: string }) {
+export function ProjectArtifacts({
+  project,
+  openAlone,
+}: {
+  project: string
+  openAlone?: (row: LibraryRow) => void
+}) {
   const connected = useWorkspaceSelector(selectReadableGateways)
   const [question, setQuestion] = useState<LibraryQuestion>(everything)
   const control = useReducer(stepLibraryPlace, project, projectPlace)
@@ -30,12 +43,15 @@ export function ProjectArtifacts({ project }: { project: string }) {
   const view = useLibraryFeed(scoped, connected)
   const { feed, wantMore, refresh } = view
   const shelf = useLibraryShelf(view, scoped, control)
-  const actions = useRowActions(refresh, stay)
+  const actions = useRowActions(refresh, stay, openAlone ? { openAlone } : {})
   const [typed, setTyped] = useTypedQuery(question, setQuestion)
-  const making = folderMaking(shelf, () => {
-    setTyped("")
-    setQuestion(everything)
-  })
+  const making = {
+    ...folderMaking(shelf, () => {
+      setTyped("")
+      setQuestion(everything)
+    }),
+    ...artifactMaking(shelf, openAlone),
+  }
   return (
     <LibraryArea making={making}>
       <div className="library-page library-in-project" data-project-artifacts={project}>
