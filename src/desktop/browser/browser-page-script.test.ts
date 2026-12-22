@@ -186,7 +186,10 @@ it("[TABSPLIT-006|unit|frame-again] reports each return to the same frame, and n
   const page = pageAt("https://example.com/")
   let focused = false
   page.shown.hasFocus = () => focused
-  page.shown.activeElement = { tagName: "IFRAME" }
+  page.shown.activeElement = {
+    tagName: "VIDEO-BOX",
+    shadowRoot: { activeElement: { tagName: "IFRAME" } },
+  }
   page.tell("blur", {})
   page.tick()
   expect(page.sent, "the keyboard is elsewhere").toHaveLength(0)

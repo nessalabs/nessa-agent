@@ -126,8 +126,13 @@
   const stop = window.clearInterval.bind(window)
   let watching = 0
   let held = false
+  const innermost = () => {
+    let at = document.activeElement
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+    return at
+  }
   const watchFrame = () => {
-    if (document.activeElement?.tagName !== "IFRAME") {
+    if (innermost()?.tagName !== "IFRAME") {
       stop(watching)
       watching = 0
       return
