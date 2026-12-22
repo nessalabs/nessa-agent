@@ -5,6 +5,9 @@ use super::sealing::{open_part, seal_part};
 use super::CopyKey;
 use crate::domain::{Place, SignedIn};
 use nessa_cloud_contract::{Copy, CopyPart};
+use std::collections::{HashMap, HashSet};
+
+const LIST_LASTS_MS: u64 = 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyLocked {
@@ -36,7 +39,67 @@ impl From<Halt> for LockProblem {
     }
 }
 
+pub(super) struct Listed {
+    account: String,
+    at_ms: u64,
+    by_key: HashMap<String, Vec<CopyLocked>>,
+    changed: HashSet<Place>,
+}
+
 impl Copies {
+    pub async fn locked_with(&self, key: &str) -> Result<Vec<CopyLocked>, LockProblem> {
+        let signed_in = self.now_signed_in().await?;
+        self.list_again(&signed_in.account).await?;
+        let (mut locked, changed) = {
+            let memory = self.memory();
+            let listed = memory.listed.as_ref().ok_or(LockProblem::TryLater)?;
+            let locked = listed.by_key.get(key).cloned().unwrap_or_default();
+            let is_changed = |one: &&CopyLocked| listed.changed.contains(&one.place);
+            let changed: Vec<_> = locked.iter().filter(is_changed).cloned().collect();
+            (locked, changed)
+        };
+        for before in changed {
+            let service = &self.ports.service;
+            let now = service.copy(&signed_in, &before.place).await;
+            let now = now.map_err(Halt::from)?.filter(|copy| copy.key.key == key);
+            locked.retain(|one| one.place != before.place);
+            locked.extend(now.map(|copy| CopyLocked {
+                key_version: copy.key.version,
+                account_key_version: copy.account_key_version,
+                ..before
+            }));
+        }
+        Ok(locked)
+    }
+
+    async fn list_again(&self, account: &str) -> Result<(), LockProblem> {
+        let now_ms = self.now_ms();
+        let is_fresh = self.memory().listed.as_ref().is_some_and(|listed| {
+            listed.account == account
+                && (listed.at_ms..listed.at_ms + LIST_LASTS_MS).contains(&now_ms)
+        });
+        if is_fresh {
+            return Ok(());
+        }
+        let mut by_key: HashMap<String, Vec<CopyLocked>> = HashMap::new();
+        for one in self.locked_copies().await? {
+            by_key.entry(one.key.clone()).or_default().push(one);
+        }
+        self.memory().listed = Some(Listed {
+            account: account.to_owned(),
+            at_ms: now_ms,
+            by_key,
+            changed: HashSet::new(),
+        });
+        Ok(())
+    }
+
+    fn look_at_again(&self, place: &Place) {
+        if let Some(listed) = &mut self.memory().listed {
+            listed.changed.insert(place.clone());
+        }
+    }
+
     pub async fn locked_copies(&self) -> Result<Vec<CopyLocked>, LockProblem> {
         let signed_in = self.now_signed_in().await?;
         let mut found = Vec::new();
@@ -70,6 +133,7 @@ impl Copies {
         from: &CopyKey,
         to: &CopyKey,
     ) -> Result<(), LockProblem> {
+        self.look_at_again(place);
         Ok(self
             .door
             .until_interrupted(self.lock(place, from, to))
@@ -77,10 +141,7 @@ impl Copies {
     }
 
     pub async fn sign_again(&self, place: &Place, key: &CopyKey) -> Result<(), LockProblem> {
-        Ok(self
-            .door
-            .until_interrupted(self.lock(place, key, key))
-            .await?)
+        self.seal_again(place, key, key).await
     }
 
     async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {

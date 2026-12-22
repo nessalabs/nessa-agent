@@ -1,4 +1,4 @@
-use super::{Fault, Faults, StandInKeys};
+use super::{Fault, Faults, KeyRecords};
 use crate::application::{contents_digest, digest_of};
 use crate::application::{CopyService, NewPart, Signature, Unsigned};
 use crate::domain::{CloudProblem, Place, SignedIn};
@@ -44,12 +44,12 @@ pub struct Kept {
     parts_sent: usize,
 }
 
-type Late = Box<dyn FnOnce(&mut Kept, &StandInKeys) + Send>;
+type Late = Box<dyn FnOnce(&mut Kept, &dyn KeyRecords) + Send>;
 
 pub struct StandInCloud {
     pub faults: Faults,
     account: String,
-    keys: Arc<StandInKeys>,
+    keys: Arc<dyn KeyRecords>,
     kept: Mutex<Kept>,
     late: Mutex<Vec<Late>>,
 }
@@ -146,7 +146,7 @@ impl Kept {
 
 fn save(
     kept: &mut Kept,
-    keys: &StandInKeys,
+    keys: &dyn KeyRecords,
     place: &Place,
     save: &SaveCopyRequest,
 ) -> Result<Copy, CloudProblem> {
@@ -231,7 +231,7 @@ fn save(
 }
 
 impl StandInCloud {
-    pub fn new(account: &str, keys: Arc<StandInKeys>) -> Self {
+    pub fn new(account: &str, keys: Arc<dyn KeyRecords>) -> Self {
         Self {
             faults: Faults::default(),
             account: account.to_owned(),
@@ -263,7 +263,7 @@ impl StandInCloud {
         let late = std::mem::take(&mut *self.late());
         let mut kept = self.lock();
         for request in late {
-            request(&mut kept, &self.keys);
+            request(&mut kept, &*self.keys);
         }
     }
 
@@ -322,7 +322,7 @@ impl StandInCloud {
     async fn call<T: Send + 'static>(
         &self,
         signed_in: &SignedIn,
-        work: impl FnOnce(&mut Kept, &StandInKeys) -> Result<T, CloudProblem> + Send + 'static,
+        work: impl FnOnce(&mut Kept, &dyn KeyRecords) -> Result<T, CloudProblem> + Send + 'static,
     ) -> Result<T, CloudProblem> {
         if signed_in.account != self.account {
             return Err(CloudProblem::SignInRequired);
@@ -336,18 +336,18 @@ impl StandInCloud {
                 Err(CloudProblem::Unavailable)
             }
             Some(Fault::LoseAnswer) => {
-                let _ = work(&mut self.lock(), &self.keys);
+                let _ = work(&mut self.lock(), &*self.keys);
                 Err(CloudProblem::Unavailable)
             }
             Some(Fault::Malformed) => {
-                let _ = work(&mut self.lock(), &self.keys);
+                let _ = work(&mut self.lock(), &*self.keys);
                 Err(CloudProblem::Malformed)
             }
             Some(Fault::HangAfter) => {
-                let _ = work(&mut self.lock(), &self.keys);
+                let _ = work(&mut self.lock(), &*self.keys);
                 std::future::pending().await
             }
-            Some(Fault::HangBefore | Fault::Slow(_)) | None => work(&mut self.lock(), &self.keys),
+            Some(Fault::HangBefore | Fault::Slow(_)) | None => work(&mut self.lock(), &*self.keys),
         }
     }
 }

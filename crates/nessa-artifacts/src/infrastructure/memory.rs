@@ -708,6 +708,27 @@ impl ArtifactRecords for MemoryRecords {
         self.state().move_owner(&conversation, &from, &to, &event)
     }
 
+    async fn owned(
+        &self,
+        owner: Owner,
+        after: Option<ArtifactId>,
+        limit: usize,
+    ) -> Result<Vec<Changed>, RecordsError> {
+        let after = after.map(|id| id.to_string()).unwrap_or_default();
+        let state = self.state();
+        let owned = state
+            .artifacts
+            .iter()
+            .filter(|(id, (_, kept))| id.as_str() > after.as_str() && kept.owner == owner);
+        Ok(owned
+            .take(limit)
+            .map(|(_, (id, kept))| Changed {
+                id: *id,
+                change: kept.change,
+            })
+            .collect())
+    }
+
     async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError> {
         Ok(self.state().shown(id))
     }

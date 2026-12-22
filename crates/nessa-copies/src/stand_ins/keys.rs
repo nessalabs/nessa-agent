@@ -38,6 +38,14 @@ fn statement(owner: &str, copy: Unsigned<'_>, version: u32) -> Result<Vec<u8>, K
     .map_err(|_| KeyProblem::NotTrusted)
 }
 
+pub trait KeyRecords: Send + Sync {
+    fn newest(&self, key: &str) -> Option<u32>;
+
+    fn account_version(&self) -> u32;
+
+    fn accepts(&self, copy: Unsigned<'_>, signature: &Signature) -> bool;
+}
+
 impl StandInKeys {
     pub fn new(owner: &str) -> Self {
         let keys = Self {
@@ -85,11 +93,6 @@ impl StandInKeys {
         }
     }
 
-    pub fn newest(&self, key: &str) -> Option<u32> {
-        let kept = self.lock();
-        kept.artifacts.get(key)?.last().map(|one| one.0)
-    }
-
     pub fn lose(&self, key: &str) {
         let mut kept = self.lock();
         kept.artifacts.remove(key);
@@ -98,28 +101,6 @@ impl StandInKeys {
 
     pub fn count(&self) -> usize {
         self.lock().artifacts.len()
-    }
-
-    pub fn account_version(&self) -> u32 {
-        self.lock().account.len() as u32
-    }
-
-    pub fn accepts(&self, copy: Unsigned<'_>, signature: &Signature) -> bool {
-        let kept = self.lock();
-        let version = signature.account_key_version;
-        let Some(keys) = (version as usize)
-            .checked_sub(1)
-            .and_then(|index| kept.account.get(index))
-        else {
-            return false;
-        };
-        let (Ok(statement), Ok(signature)) = (
-            statement(&kept.owner, copy, version),
-            from_text(&signature.signature),
-        ) else {
-            return false;
-        };
-        signed_by(&keys.halves().signing, &statement, &signature)
     }
 
     async fn check(&self) -> Result<Option<Fault>, KeyProblem> {
@@ -139,6 +120,35 @@ async fn after<T>(fault: Option<Fault>, answer: T) -> Result<T, KeyProblem> {
         Some(Fault::HangAfter) => std::future::pending().await,
         Some(_) => Err(KeyProblem::Unavailable),
         None => Ok(answer),
+    }
+}
+
+impl KeyRecords for StandInKeys {
+    fn newest(&self, key: &str) -> Option<u32> {
+        let kept = self.lock();
+        kept.artifacts.get(key)?.last().map(|one| one.0)
+    }
+
+    fn account_version(&self) -> u32 {
+        self.lock().account.len() as u32
+    }
+
+    fn accepts(&self, copy: Unsigned<'_>, signature: &Signature) -> bool {
+        let kept = self.lock();
+        let version = signature.account_key_version;
+        let Some(keys) = (version as usize)
+            .checked_sub(1)
+            .and_then(|index| kept.account.get(index))
+        else {
+            return false;
+        };
+        let (Ok(statement), Ok(signature)) = (
+            statement(&kept.owner, copy, version),
+            from_text(&signature.signature),
+        ) else {
+            return false;
+        };
+        signed_by(&keys.halves().signing, &statement, &signature)
     }
 }
 

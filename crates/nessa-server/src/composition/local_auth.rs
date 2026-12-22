@@ -624,6 +624,7 @@ pub(super) async fn product_state(
         store.clone(),
         policy.clone(),
         native.as_ref().map(|(prepared, _, _)| prepared),
+        leader.epoch(),
     );
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
@@ -1045,6 +1046,9 @@ pub(super) async fn product_state(
             .with_nessa_cloud_hooks(nessa_cloud.webhooks);
         if let Some(account_key) = nessa_cloud.account_key {
             product = product.with_account_key(account_key);
+        }
+        if let Some(copies) = nessa_cloud.copies {
+            product = product.with_copies(copies);
         }
         if let Some(directory) = nessa_cloud.directory {
             product = product.with_nessa_cloud_directory(directory);

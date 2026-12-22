@@ -3810,7 +3810,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CopiesComputers
         | ProductMethod::CopiesList
         | ProductMethod::CopiesFind
-        | ProductMethod::CopiesRead => Box::pin(async move { super::copies::dispatch(frame) }),
+        | ProductMethod::CopiesRead => {
+            Box::pin(async move { super::copies::dispatch(state, session, frame).await })
+        }
         ProductMethod::AccountKeyStatus
         | ProductMethod::AccountKeyCreate
         | ProductMethod::AccountKeyRequestApproval

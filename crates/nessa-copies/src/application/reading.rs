@@ -1,9 +1,9 @@
 use super::opening::{OpenProblem, Opened};
 use super::paging::{Pages, MOST_SHELF_PAGES};
-use super::sealing::{open_part, SealedDetails};
+use super::sealing::{open_part, FilesOf};
 use super::{CopyKey, CopyPorts, Signature, Unsigned};
 use crate::domain::{CloudProblem, KeyProblem, Place, SignedIn, StoreProblem};
-use nessa_cloud_contract::{Copy, CopyEntry, CopyPart, KeyRef};
+use nessa_cloud_contract::{Copy, CopyDetails, CopyEntry, CopyPart, KeyRef};
 use nessa_copies_core::files::PART_BYTES;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use zeroize::Zeroizing;
@@ -253,7 +253,7 @@ impl CopyReader {
         reading: &Reading,
         owner: &str,
         opened: Opened,
-    ) -> Result<(CopyKey, SealedDetails), ReadProblem> {
+    ) -> Result<(CopyKey, CopyDetails), ReadProblem> {
         let (key, details) = opened.ok_or(ReadProblem::Unreadable)?;
         let mut held = self.held();
         let is_known = held

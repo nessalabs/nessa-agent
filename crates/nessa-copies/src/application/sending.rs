@@ -1,9 +1,9 @@
 use super::follower::Copies;
 use super::halt::Halt;
-use super::sealing::{contents_digest, new_id, seal_details, seal_part, SealedDetails};
+use super::sealing::{contents_digest, new_id, seal_details, seal_part, FilesOf};
 use super::{CopyKey, NewPart, SourceArtifact, SourceVersion, Unsigned};
 use crate::domain::{AccountStanding, CloudProblem, Item, KeyProblem, Place, SignedIn};
-use nessa_cloud_contract::{Copy, CopyFile, CopyFileKind, CopyPart, SaveCopyRequest};
+use nessa_cloud_contract::{Copy, CopyDetails, CopyFile, CopyFileKind, CopyPart, SaveCopyRequest};
 use nessa_copies_core::artifact::Trouble;
 use nessa_copies_core::files::{
     first_that_fits, parts_of, Room, MOST_DETAILS_BYTES, MOST_PARTS, PART_BYTES,
@@ -96,8 +96,8 @@ fn plan(now: &SourceArtifact) -> Option<Vec<Group>> {
     Some(groups.split_off(first))
 }
 
-fn details_of(now: &SourceArtifact, files: Vec<CopyFile>) -> SealedDetails {
-    SealedDetails {
+fn details_of(now: &SourceArtifact, files: Vec<CopyFile>) -> CopyDetails {
+    CopyDetails {
         change: now.change,
         conversation_id: now.conversation.clone(),
         chat_title: now
@@ -196,7 +196,7 @@ impl Copies {
         signed_in: &SignedIn,
         place: &Place,
         key: &CopyKey,
-    ) -> Result<Option<(Copy, SealedDetails)>, Halt> {
+    ) -> Result<Option<(Copy, CopyDetails)>, Halt> {
         let Some(copy) = self.ports.service.copy(signed_in, place).await? else {
             return Ok(None);
         };
@@ -212,7 +212,7 @@ impl Copies {
         attempt: &Attempt<'_>,
         now: &SourceArtifact,
         groups: &[Group],
-        earlier: Option<&(Copy, SealedDetails)>,
+        earlier: Option<&(Copy, CopyDetails)>,
     ) -> Result<(), Halt> {
         let mut newest_first: Vec<Vec<Sent>> = Vec::new();
         for group in groups.iter().rev() {
@@ -235,7 +235,7 @@ impl Copies {
         attempt: &Attempt<'_>,
         now: &SourceArtifact,
         group: &Group,
-        earlier: Option<&(Copy, SealedDetails)>,
+        earlier: Option<&(Copy, CopyDetails)>,
     ) -> Result<Vec<Sent>, Halt> {
         let mut sent = Vec::new();
         for file in &group.files {
@@ -360,7 +360,7 @@ impl Copies {
         place: &Place,
         (run, attempt, revision): (u64, u64, Option<u64>),
         key: &CopyKey,
-        details: &SealedDetails,
+        details: &CopyDetails,
         parts: Vec<CopyPart>,
     ) -> Result<SaveCopyRequest, Halt> {
         let next = revision.unwrap_or_default() + 1;
@@ -420,10 +420,7 @@ impl Copies {
     }
 }
 
-fn already_there(
-    earlier: Option<&(Copy, SealedDetails)>,
-    file: &CopyFile,
-) -> Option<Vec<CopyPart>> {
+fn already_there(earlier: Option<&(Copy, CopyDetails)>, file: &CopyFile) -> Option<Vec<CopyPart>> {
     let (copy, details) = earlier?;
     let (index, held) = details.content(file.version)?;
     if held.bytes != file.bytes {

@@ -17,7 +17,7 @@ CREATE TABLE artifacts(
     change INTEGER NOT NULL CHECK(change > 0),
     newest INTEGER NOT NULL CHECK(newest > 0),
     held INTEGER NOT NULL CHECK(held > 0));
-CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner);
+CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE TABLE versions(
     artifact TEXT NOT NULL,
@@ -91,7 +91,7 @@ CREATE TABLE artifacts(
     change bigint NOT NULL CHECK(change > 0),
     newest bigint NOT NULL CHECK(newest > 0),
     held bigint NOT NULL CHECK(held > 0));
-CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner);
+CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE TABLE versions(
     artifact text NOT NULL,

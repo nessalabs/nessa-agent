@@ -10,6 +10,10 @@ use nessa_device_pairing::{
 };
 use nessa_gateway::nessa_cloud::{
     application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
+    copies::{
+        application::CopyKeeper,
+        infrastructure::{CloudCopyLocks, StoredArtifacts},
+    },
     directory::{
         application::{DirectoryInputs, NessaCloudDirectory},
         infrastructure::{SignedDevicesHttpClient, VaultDirectoryStore},
@@ -38,6 +42,8 @@ pub(super) struct NessaCloudComposition {
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) account_key: Option<Arc<AccountKeyRoutes>>,
+    pub(super) copies: Option<Arc<CopyKeeper>>,
+    pub(super) copied_artifacts: Arc<StoredArtifacts>,
 }
 
 pub(super) fn compose(
@@ -48,6 +54,7 @@ pub(super) fn compose(
     access: Arc<dyn AccessReader>,
     policy: Arc<dyn PolicyEvaluator>,
     native: Option<&super::native_pairing::PreparedNative>,
+    epoch: nessa_sql::Epoch,
 ) -> Option<NessaCloudComposition> {
     let config = match std::env::var_os("NESSA_CLOUD_APP") {
         None => NessaCloudConfig::released(),
@@ -112,17 +119,33 @@ pub(super) fn compose(
     ));
 
     let mut account_key = None;
+    let mut copies = None;
+    let copied_artifacts = Arc::new(StoredArtifacts::default());
     let directory = match SignedDevicesHttpClient::new(identity.clone(), clock.clone()) {
         Ok(client) => {
             let client = Arc::new(client);
-            account_key = super::account_key::compose(super::account_key::Inputs {
+            let locks = Arc::new(CloudCopyLocks::default());
+            let account = super::account_key::compose(super::account_key::Inputs {
                 namespace,
                 vault: vault.clone(),
                 connections: connections.clone(),
                 devices: client.clone(),
                 config: &config,
                 clock: clock.clone(),
+                copies: locks.clone(),
             });
+            copies = account.as_ref().and_then(|account| {
+                super::cloud_copies::compose(super::cloud_copies::Inputs {
+                    namespace,
+                    epoch,
+                    connections: &connections,
+                    account,
+                    locks: &locks,
+                    artifacts: copied_artifacts.clone(),
+                    config: &config,
+                })
+            });
+            account_key = account.map(|account| account.routes);
             let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
                 connections: connections.clone(),
                 store: Arc::new(VaultDirectoryStore(vault.clone())),
@@ -139,7 +162,7 @@ pub(super) fn compose(
                 clock: clock.clone(),
             }));
             let departure: Arc<dyn CloudDeparture> = directory.clone();
-            connections.set_departure(Arc::downgrade(&departure));
+            connections.add_departure(Arc::downgrade(&departure));
             let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
             connections.add_watcher(Arc::downgrade(&watcher));
             tokio::spawn(NessaCloudDirectory::run(Arc::downgrade(&directory)));
@@ -188,5 +211,7 @@ pub(super) fn compose(
         webhooks,
         admitter,
         account_key,
+        copies,
+        copied_artifacts,
     })
 }

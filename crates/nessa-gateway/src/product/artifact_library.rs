@@ -209,7 +209,7 @@ fn domain_kind(kind: ArtifactKind) -> Kind {
     }
 }
 
-fn wire_kind(kind: Kind) -> ArtifactKind {
+pub(super) fn wire_kind(kind: Kind) -> ArtifactKind {
     match kind {
         Kind::Document => ArtifactKind::Document,
         Kind::Page => ArtifactKind::Page,
