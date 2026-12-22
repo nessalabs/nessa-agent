@@ -126,6 +126,7 @@ pub struct ApprovedAppIssue {
     pub audience: AudienceId,
     pub subject: PrincipalId,
     pub approving_owner: PrincipalId,
+    pub person: PrincipalId,
     pub origin: CredentialOrigin,
 }
 
@@ -162,7 +163,7 @@ impl AppCredentialBinding {
         Ok(Self {
             app: approval.app.clone(),
             capabilities: approval.capabilities.clone(),
-            person: approval.approving_owner.clone(),
+            person: approval.person.clone(),
         })
     }
 
@@ -295,6 +296,7 @@ mod tests {
             organization,
             audience,
             subject,
+            person: approving_owner.clone(),
             approving_owner,
             origin,
         };

@@ -189,8 +189,8 @@ trust tag, and the app then shows under Installed.
   window is `nessa/open`: the window asks `reference.open` on the same session
   first ([APPREF-001](../desktop/app-references.md)).
 - Who made an issue is one fact, written once: the issue's `created_by` and
-  each entry's author. An app's write is recorded as the person (the
-  credential's approving owner, `AppCredentialBinding::person`) with the
+  each entry's author. An app's write is recorded as the person (whom
+  the app acts for, `AppCredentialBinding::person`, PLUGIN-021) with the
   app's id beside it (`created_by_app`, `author_app`, store version 9), so
   counts by person still find it and the app is never a person of its own.
 - An app's lead conversation is started the way any app chat in its own
@@ -225,7 +225,7 @@ trust tag, and the app then shows under Installed.
   chat, which a static app cannot keep), and an upload ticket handed to the
   page (a second write path into the person's chat that Cedar never sees).
 - Who wrote an artifact is one fact too: the record's actor is the person
-  (the credential's approving owner, who must own the chat), with the app
+  (whom the app acts for, PLUGIN-021, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
   the wire it is `source: {kind: "app", app}` with `actor: {kind:
   "person", person, surface}`. The Library's listing keeps that app beside
@@ -433,7 +433,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`readOthers`) or using all chats (`allChats`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it all issues (`allIssues`) and Cedar allows the `otherProject` ask; an organization policy can forbid that ask.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
-- **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person who set it up (the approving owner its credential names), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>". Saving lists the chat made to hold the artifact, titled with the artifact's name, so the Library shows the artifact and opens it there.
+- **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person it acts for (PLUGIN-021), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>". Saving lists the chat made to hold the artifact, titled with the artifact's name, so the Library shows the artifact and opens it there.
   The Library's App menu lists every app that saved the newest version of an artifact the person can read, by its name, beside Type and From, and choosing one lists only that app's artifacts. Each Library row carries `app` when an app saved its newest version; `artifact.library` takes `app` (an app id) and narrows the admitted rows to those the app saved; a first page names `apps`, the app ids of every listed artifact that passes every filter of the ask but `app`, counted as `kinds` is (LIBRARY-011) and named when `kinds` is, unless more than `artifact.library_apps` (64) would be named. `kinds` likewise honours `app`. The window offers "Any app" and the apps every computer named once every one has answered its first page, the chosen app always; when a computer answered without `apps`, the apps of the rows drawn; and no App menu when there is nothing to offer.
   Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
@@ -454,6 +454,8 @@ trust tag, and the app then shows under Installed.
   Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
 - **PLUGIN-020**: An installed app Nessa made is offered the version this Nessa ships. `apps.catalogue` also lists the shipped version of an app that is live, not being removed, was installed as made by Nessa and is held at another digest, and says in `replaces` which version that is; no other installed app is listed, so a team version, a local app and an app whose setup has not finished are offered nothing. The offer is never drawn as something to add: the app's card under Installed says "Update available" and its page names the version and has Update. Nothing updates until the person presses it. Update reads the version (`apps.catalogueRead`) and sends it to `apps.update`, which decides as for any update: it installs on its check, or asks on the setup sheet first when the version asks for more. The app keeps its install, project, place, permissions turned off, chats and records; an answer still running in one of its chats stops, and the page says so before it is pressed. A refused update is said on the app it was for, and the installed version stays; an update whose answer was lost is said too, even when it turns out to have landed, since this computer's part was not done. Only a version no longer offered is not said once the app stopped offering it. A window that cannot install apps says where to update.
   Required scenarios: shipped-version-offered, only-nessa-made-is-offered, updates-in-place, update-pressed-not-automatic, update-refusal-said
+- **PLUGIN-021**: An app belongs to the gateway's owner, not to the sign-in that installed it. Whichever of the owner's sign-ins installs it, sets it up or issues its credential, it is one app that acts for one person: the owner as their window and phones list them (`LocalCredentialStore::catalogue_owner`: the desktop window's identity, or the owner's own when the gateway has no window). Its project and every chat it starts there are that person's, so a sheet it saves shows in the window's Library, and its issues and artifacts name that person. The credential's record still names the sign-in that approved it, and each apps audit record the sign-in that acted. Any of the owner's sign-ins uninstalls it, and the project goes with it whichever sign-in it was kept for.
+  Required scenarios: one-app-every-sign-in, one-project-every-sign-in, any-sign-in-uninstalls
 
 ## Model rules
 
@@ -1072,6 +1074,16 @@ Checks that have landed:
   only while another version is held, installed without asking, with the
   install, project, place, trust and turned-off permissions kept). Records across an update are
   `spec_plugrec_005_kept_over_update`.
+- PLUGIN-021: `one-app-every-sign-in` is
+  `the_owners_desktop_window_issues_and_no_other_surface_does` in
+  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs` (issued
+  from the window or from the owner's own sign-in, it is the same app acting
+  for the same person) and the eval story
+  `verification/eval/desktop/stories/app-every-sign-in.ts` (installed from the
+  owner's own sign-in, it saves a sheet from the window, the Library shows it,
+  and uninstalling from the first sign-in removes the project);
+  `one-project-every-sign-in` and `any-sign-in-uninstalls` are
+  `spec_plugin_021_*` in `crates/nessa-gateway/tests/product/app_projects.rs`.
 - PLUGIN-020 (`update-pressed-not-automatic`, `update-refusal-said`, and
   `only-nessa-made-is-offered` on the desktop): `plugins.test.ts` (which
   installed app carries an update, its words, and an attempt drawn on the

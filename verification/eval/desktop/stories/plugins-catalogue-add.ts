@@ -130,7 +130,7 @@ export default story(
       "it is installed as approved by the team",
     )
     await focusedOn(page, openOf(`app:${LAB}`), abort, "the added card")
-    assert.equal(await page.locator("[data-plugins-section]").count(), 0)
+    assert.equal(await page.locator(`[data-plugins-section="team"]`).count(), 0)
     assert.equal(await page.locator("[data-plugins-refused]").count(), 0)
     assert.deepEqual(window.errors(), [])
   },

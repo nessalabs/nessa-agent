@@ -887,6 +887,9 @@ mod credentials {
         ) -> Result<String, CredentialRefusal> {
             Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
         }
+        fn person(&self) -> Result<String, CredentialRefusal> {
+            Ok("owner".into())
+        }
     }
 
     struct Fixture {
@@ -2142,6 +2145,9 @@ mod admission {
             app: &ExtensionAppId,
         ) -> Result<String, CredentialRefusal> {
             Ok(format!("app:{}", app.as_str()))
+        }
+        fn person(&self) -> Result<String, CredentialRefusal> {
+            Ok("owner".into())
         }
     }
 

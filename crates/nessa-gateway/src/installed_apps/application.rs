@@ -330,6 +330,8 @@ pub trait AppCredentialAuthority: Send + Sync {
         owner: &AppsCaller,
         app: &ExtensionAppId,
     ) -> Result<String, CredentialRefusal>;
+
+    fn person(&self) -> Result<String, CredentialRefusal>;
 }
 
 /// An app as its own conversations know it: its principal, in the owner's
@@ -338,6 +340,7 @@ pub trait AppCredentialAuthority: Send + Sync {
 pub struct AppActor {
     pub organization_id: String,
     pub principal_id: String,
+    pub acts_for: String,
     pub surface_id: String,
 }
 
@@ -1390,6 +1393,7 @@ impl InstalledApps {
         Ok(Some(AppActor {
             organization_id: owner.organization_id.clone(),
             principal_id,
+            acts_for: credentials.person().map_err(credential_error)?,
             surface_id: owner.credential_id.clone(),
         }))
     }
