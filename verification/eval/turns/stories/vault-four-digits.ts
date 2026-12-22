@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import { mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { NessaVaultError } from "@nessa/client"
 import { gateway, mock, story } from "../../src/index.ts"
 import contract from "../../../../protocol/defaults/vault-contract.json" with { type: "json" }
 
 const FOUR_DIGITS = "7391"
 const NEW_FOUR_DIGITS = "8046"
 
-function refusal(call: Promise<unknown>): Promise<string | undefined> {
+async function refusal(call: Promise<unknown>): Promise<string | undefined> {
+  const { NessaVaultError } = await import("@nessa/client")
   return call.then(
     () => assert.fail("the vault must refuse"),
     (cause: unknown) => {

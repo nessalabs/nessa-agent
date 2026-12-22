@@ -13,7 +13,6 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Instant,
 };
 use zeroize::Zeroizing;
 
@@ -21,12 +20,10 @@ use zeroize::Zeroizing;
 /// passphrase, bounded so a misconfigured path cannot allocate unbounded RAM).
 const MAX_PASSPHRASE_FILE_BYTES: u64 = 4096;
 
-struct Monotonic(Instant);
+struct Monotonic(clock::Instant);
 impl Clock for Monotonic {
     fn seconds(&self) -> u64 {
-        nessa_timer::clock::os::now()
-            .saturating_duration_since(self.0)
-            .as_secs()
+        clock::now().saturating_duration_since(self.0).as_secs()
     }
 }
 pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
@@ -42,7 +39,7 @@ fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<V
             namespace.join("vault/audit"),
             Arc::new(WallClock),
         )),
-        Arc::new(Monotonic(clock::os::now())),
+        Arc::new(Monotonic(clock::now())),
     );
     Arc::new(VaultRoutes {
         vault,
