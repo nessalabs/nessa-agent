@@ -168,6 +168,29 @@ export function publishContract(
       expect(page.options.searchable).toBe(false)
       expect(page.url).not.toBe(live.url)
       expect(await peopleOf(world)).toEqual(before)
+      const again = change(world, { kind: "make_private" })
+      expect(await refusalFrom(again)).toEqual({ kind: "not_allowed" })
+    })
+
+    it("[CLOUDUI-007|test|other-mode] the page stays up in its new mode with only the version people see", async () => {
+      const world = make("published")
+      const { source, pageId } = world
+      const live = await pageOf(world)
+      const old = (await source.releases(pageId)).releases
+      expect(old.length).toBeGreaterThan(1)
+      await change(world, { kind: "make_private" })
+      const page = await pageOf(world)
+      expect(page).toMatchObject({ state: "live", liveVersion: live.liveVersion })
+      expect(page.draft).toBeUndefined()
+      const { releases } = await source.releases(pageId)
+      expect(releases.map((each) => each.releaseId)).toEqual([page.releaseId])
+      expect(old.map((each) => each.releaseId)).not.toContain(page.releaseId)
+      const open = { kind: "make_public", name: world.freeName } as const
+      await change(world, open)
+      const { url } = await pageOf(world)
+      await change(world, { kind: "make_private" })
+      await change(world, open)
+      expect((await pageOf(world)).url).toBe(url)
     })
 
     it("[CLOUDUI-007|test|going-public] going public opens the page to anyone who has the link", async () => {

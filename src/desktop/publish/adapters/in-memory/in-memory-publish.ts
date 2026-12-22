@@ -46,7 +46,7 @@ export const dayAt = (at: number) => new Date(at).toISOString().slice(0, 10)
 
 export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemoryPublish {
   const pages = new Map(seed.pages.map((each) => [each.page.pageId, each]))
-  const usedUrls = new Set(seed.pages.map((each) => each.page.url))
+  const usedUrls = new Map(seed.pages.map(({ page }) => [page.url, page.pageId]))
   let made = 0
   const newId = (kind: string) => {
     made += 1
@@ -80,11 +80,12 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     )
   }
   const urlOf = (name: string) => `https://${name}${seed.ending}`
-  const publicUrl = (name: string) => {
+  const publicUrl = (name: string, pageId: string) => {
     if (nameFault(name, seed.longestName)) refuse({ kind: "address_not_allowed" })
     const url = urlOf(name)
-    if (usedUrls.has(url)) refuse({ kind: "address_taken" })
-    usedUrls.add(url)
+    const usedBy = usedUrls.get(url)
+    if (usedBy !== undefined && usedBy !== pageId) refuse({ kind: "address_taken" })
+    usedUrls.set(url, pageId)
     return url
   }
   const privateUrl = () => `https://nessa.page/p/${newId("private")}`
@@ -107,8 +108,10 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     const stop = stopped()
     if (stop) refuse(stop)
     if (pageFor(change.artifact)) refuse({ kind: "not_allowed" })
-    const url = change.to.access === "public" ? publicUrl(change.to.name) : privateUrl()
-    const first = firstPage(newId("page"), url, offer, change, seed.you, ports.now())
+    const pageId = newId("page")
+    const url =
+      change.to.access === "public" ? publicUrl(change.to.name, pageId) : privateUrl()
+    const first = firstPage(pageId, url, offer, change, seed.you, ports.now())
     pages.set(first.page.pageId, first)
   }
   const checkMayPublish = ({ page }: HeldPage, change: PageChange) => {
@@ -134,7 +137,13 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
       return
     }
     checkMayPublish(now, change)
-    const tools = { you: seed.you, now: ports.now(), newId, publicUrl, privateUrl }
+    const tools = {
+      you: seed.you,
+      now: ports.now(),
+      newId,
+      publicUrl: (name: string) => publicUrl(name, change.pageId),
+      privateUrl,
+    }
     pages.set(change.pageId, changedPage(now, change, tools))
     if (change.kind === "merge") finishMerge(change.pageId)
   })

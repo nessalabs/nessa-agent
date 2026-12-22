@@ -16,7 +16,11 @@ interface World {
   readonly applied: readonly string[]
   readonly performed: number
   readonly requests: readonly { readonly id: string; readonly heard: boolean }[]
-  readonly replies: readonly { readonly id: string; readonly done: boolean }[]
+  readonly replies: readonly {
+    readonly id: string
+    readonly done: boolean
+    readonly said: "unanswered" | "unavailable"
+  }[]
   readonly reads: readonly { readonly seq: number; readonly value: Answer | null }[]
   readonly confirmed: readonly string[]
 }
@@ -155,7 +159,10 @@ function world(
           applied: repeat ? state.applied : [...state.applied, request.id],
           performed: state.performed + (repeat ? 0 : 1),
           replies: request.heard
-            ? [...state.replies, { id: request.id, done: name === "perform" }]
+            ? [
+                ...state.replies,
+                { id: request.id, done: name === "perform", said: "unavailable" },
+              ]
             : state.replies,
         }
       }
@@ -165,7 +172,10 @@ function world(
         return {
           ...state,
           requests: without(state.requests, at),
-          replies: [...state.replies, { id: request.id, done: false }],
+          replies: [
+            ...state.replies,
+            { id: request.id, done: false, said: "unanswered" },
+          ],
         }
       }
       case "give-up": {
@@ -176,7 +186,10 @@ function world(
           requests: state.requests.map((each, index) =>
             index === at ? { ...each, heard: false } : each,
           ),
-          replies: [...state.replies, { id: request.id, done: false }],
+          replies: [
+            ...state.replies,
+            { id: request.id, done: false, said: "unanswered" },
+          ],
         }
       }
       case "refuse": {
@@ -196,7 +209,7 @@ function world(
           state.held,
           reply.done
             ? { type: "done", id: reply.id }
-            : { type: "refuse", id: reply.id, refusal: { kind: "unanswered" } },
+            : { type: "refuse", id: reply.id, refusal: { kind: reply.said } },
         )
         const next = { ...state, held, replies: without(state.replies, at) }
         if (held === state.held) return next
@@ -325,6 +338,36 @@ describe("what a screen holds from Nessa Cloud", () => {
         ? heldReducer({ ...state, change: { ...state.change, again: false } }, event)
         : heldReducer(state, event)
     expect(check(forgetsTheFirst).violation?.invariant).toBe(refusedMeansNotDone.name)
+  })
+
+  it("[CLOUDUI-004|test|an-outage-is-caught] fails when an outage is taken as never done", () => {
+    const trustsAnOutage: Reduce = (state, event) =>
+      event.type === "refuse" && event.refusal.kind === "unavailable"
+        ? heldReducer(state, { ...event, refusal: { kind: "paused" } })
+        : heldReducer(state, event)
+    expect(check(trustsAnOutage).violation?.invariant).toBe(refusedMeansNotDone.name)
+  })
+
+  it("[CLOUDUI-001|test|every-way-out] a person can leave every state a press can stop in", () => {
+    const from = (kind: "paused" | "unanswered") =>
+      [
+        { type: "send", id: "c1", change: "one" },
+        { type: "refuse", id: "c1", refusal: { kind } },
+      ].reduce<Held<Answer, string>>(
+        (state, event) => heldReducer(state, event as HeldEvent<Answer, string>),
+        nothingHeld(),
+      )
+    const next = { type: "send", id: "c2", change: "two" } as const
+    expect(heldReducer(from("paused"), next).change).toMatchObject({
+      kind: "sending",
+      id: "c2",
+    })
+    expect(heldReducer(from("unanswered"), next)).toEqual(from("unanswered"))
+    for (const kind of ["paused", "unanswered"] as const) {
+      const left = heldReducer(from(kind), { type: "dismiss" })
+      expect(left.change.kind).toBe("none")
+      expect(heldReducer(left, next).change).toMatchObject({ kind: "sending", id: "c2" })
+    }
   })
 
   it("[CLOUDUI-002|test|deleted] a change is settled by reading that its page is gone", () => {

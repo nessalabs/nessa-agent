@@ -76,6 +76,57 @@ describe("the account key stand-in", () => {
       number: sampleNumber,
     })
     expect(await refusalFrom(late)).toEqual({ kind: "gone" })
+    expect(await key.standing()).toEqual(open(0))
+  })
+
+  it("[CLOUDUI-011|test|request-ends] who may approve a request is told when it ends", async () => {
+    let now = testNow
+    const { ports, passTime } = standInWorld()
+    const key = inMemoryAccountKey(open(1), { ...ports, now: () => now })
+    let heard = 0
+    key.follow(() => (heard += 1))
+    now = testNow + askLasts
+    passTime()
+    expect(heard).toBe(1)
+    expect(await key.standing()).toEqual(open(0))
+  })
+
+  it("[CLOUDUI-011|test|asking] a new computer waits for the number, confirms it and is let in", async () => {
+    const { ports, passTime } = standInWorld()
+    const key = inMemoryAccountKey(locked, ports)
+    let heard = 0
+    key.follow(() => (heard += 1))
+    await key.change("press-1", { kind: "ask_devices" })
+    const asked = await key.standing()
+    if (asked.kind !== "waiting") throw new Error("It is not waiting")
+    expect(asked.number).toBeUndefined()
+    const { requestId } = asked
+    const confirm = { kind: "confirm", requestId, number: sampleNumber } as const
+    expect(await refusalFrom(key.change("press-2", confirm))).toEqual({
+      kind: "wrong_code",
+    })
+    passTime()
+    expect(heard).toBeGreaterThan(1)
+    expect(await key.standing()).toMatchObject({ number: sampleNumber, confirmed: false })
+    passTime()
+    expect((await key.standing()).kind).toBe("waiting")
+    await key.change("press-3", confirm)
+    expect(await key.standing()).toMatchObject({ confirmed: true })
+    passTime()
+    expect(await key.standing()).toEqual(open(0))
+  })
+
+  it("[CLOUDUI-011|test|asking-expired] a computer that waited too long is locked again and told", async () => {
+    let now = testNow
+    const { ports, passTime } = standInWorld()
+    const key = inMemoryAccountKey(locked, { ...ports, now: () => now })
+    await key.change("press-1", { kind: "ask_devices" })
+    let heard = 0
+    key.follow(() => (heard += 1))
+    now = testNow + askLasts
+    passTime()
+    expect(heard).toBeGreaterThan(0)
+    expect(await key.standing()).toEqual(locked)
   })
 
   it("[CLOUDUI-011|test|servers] servers unlock only after the person lets them", async () => {

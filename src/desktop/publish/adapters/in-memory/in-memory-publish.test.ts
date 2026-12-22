@@ -4,7 +4,7 @@ import {
   sampleCloudScene,
 } from "../../../cloud/adapters/in-memory/sample-cloud"
 import { refusalFrom } from "../../../cloud/testing/part-contract"
-import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
+import { standInWorld } from "../../../cloud/testing/stand-in-world"
 import { tripArtifacts } from "../../../workspace/sample"
 import { publishContract } from "../../testing/publish-contract"
 
@@ -70,9 +70,6 @@ describe("the publishing stand-in", () => {
     const update = { kind: "update", pageId, version: 4, over: page.change } as const
     expect(await refusalFrom(source.change("press-1", update))).toEqual({
       kind: "changed_since",
-      by: "Maya",
-      what: "A map of the flat",
-      at: testNow - 3_600_000,
     })
     let heard = 0
     source.follow(() => (heard += 1))

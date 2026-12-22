@@ -9,6 +9,7 @@ export type TestWeather =
   | { readonly kind: "absent" }
   | { readonly kind: "malformed" }
   | { readonly kind: "lost" }
+  | { readonly kind: "outage" }
   | { readonly kind: "refused"; readonly refusal: CloudRefusal }
 
 export interface PartWorld<Change> {
@@ -62,19 +63,26 @@ export function partContract<Change>(name: string, make: () => PartWorld<Change>
       expect(await read()).toEqual(once)
     })
 
-    it("[CLOUDUI-001|test|lost-answer] a lost answer may have happened, and its id settles it", async () => {
-      const { part, read, change, setWeather } = make()
-      const before = await read()
-      setWeather({ kind: "lost" })
-      const refusal = await refusalFrom(part.change("press-1", change))
-      expect(mayHaveHappened(refusal)).toBe(true)
-      setWeather({ kind: "fine" })
-      await part.change("press-1", change)
-      const once = await read()
-      expect(once).not.toEqual(before)
-      await part.change("press-1", change)
-      expect(await read()).toEqual(once)
-    })
+    it.each([
+      ["lost", "unanswered"],
+      ["outage", "unavailable"],
+    ] as const)(
+      "[CLOUDUI-001|test|lost-answer] a change met by %s may have happened, and its id settles it",
+      async (kind, said) => {
+        const { part, read, change, setWeather } = make()
+        const before = await read()
+        setWeather({ kind })
+        const refusal = await refusalFrom(part.change("press-1", change))
+        expect(refusal.kind).toBe(said)
+        expect(mayHaveHappened(refusal)).toBe(true)
+        setWeather({ kind: "fine" })
+        await part.change("press-1", change)
+        const once = await read()
+        expect(once).not.toEqual(before)
+        await part.change("press-1", change)
+        expect(await read()).toEqual(once)
+      },
+    )
 
     it.each(met)(
       "[CLOUDUI-004|test|typed-refusal] $kind says why, and nothing changes",

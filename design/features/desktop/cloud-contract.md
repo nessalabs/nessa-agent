@@ -66,27 +66,27 @@ stateDiagram-v2
 ## Requirements
 
 - **CLOUDUI-001** [property]: A press is done at most once. A retry carries the same id, and one id carries one change.
-  Required scenarios: every-order-of-answers, retry-with-a-new-id-is-caught, a-server-that-forgets-is-caught, same-press-again, id-used-twice, lost-answer, try-again
+  Required scenarios: every-order-of-answers, retry-with-a-new-id-is-caught, a-server-that-forgets-is-caught, same-press-again, id-used-twice, lost-answer, try-again, every-way-out, offline-retry
 - **CLOUDUI-002** [property]: A change that was done stays open on the screen until a read asked after it is answered, so the old state is never shown as the result.
-  Required scenarios: an-early-read-is-caught, told-of-changes, settled-by-reading, changed-elsewhere, deleted
+  Required scenarios: an-early-read-is-caught, told-of-changes, settled-by-reading, changed-elsewhere, deleted, reads-again-when-told
 - **CLOUDUI-003**: An answer to another change, to an earlier read, or to a screen that closed changes nothing.
-  Required scenarios: another-changes-answer-is-caught, reopened-screen
-- **CLOUDUI-004**: Every refusal says its kind. Only a lost or unreadable answer may have happened; a refused first send changed nothing. A refused retry leaves the first send open, because the retry may have been refused before anyone looked at its id.
-  Required scenarios: typed-refusal, malformed-answer, a-refused-retry-is-caught
-- **CLOUDUI-005**: Each stand-in can be fine, slow, offline, absent, malformed, lost or refused, and keeps the port checks that a gateway adapter must keep.
+  Required scenarios: another-changes-answer-is-caught, reopened-screen, closed-and-opened
+- **CLOUDUI-004**: Every refusal says its kind. A lost or unreadable answer and an outage may have happened; a refused first send changed nothing. A refused retry leaves the first send open, because the retry may have been refused before anyone looked at its id.
+  Required scenarios: typed-refusal, malformed-answer, a-refused-retry-is-caught, an-outage-is-caught, reads-after-a-refusal
+- **CLOUDUI-005**: Each stand-in can be fine, slow, offline, absent, malformed, lost, in an outage or refused, and keeps the port checks that a gateway adapter must keep.
   Required scenarios: slow-answer, window-weather
 - **CLOUDUI-006**: The sample window opens with `?cloud=<state>` on every cloud state of the mock, and with `&cloudWeather=<weather>` on every weather. An unknown name is refused, and a window that names none has no cloud parts.
   Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
-- **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them.
-  Required scenarios: going-private, going-public, private-stays-private, servers-read
+- **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them.
+  Required scenarios: going-private, going-public, other-mode, private-stays-private, servers-read
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
   Required scenarios: copy-states, every-page, locked-copies, one-place, published-among
 - **CLOUDUI-010**: Publishing, updating, drafts, going back, taking down and deleting act on the page the person saw. The page, its shared part and each person have their own change number, and a change over an older one is refused.
   Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, deleted-page, go-back, two-versions, builder, draft, draft-checks, address-name, visit-span, visit-total
-- **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval whose number both computers show, and servers may unlock only after the person says so.
-  Required scenarios: recovery-code, approve-number, request-expired, servers, create, key-opens-copies, copies-need-a-key
+- **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
+  Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
 
 ## Alternatives
 
@@ -130,12 +130,26 @@ and the screens do not depend on how:
   whole for what was asked, so an adapter reads every page. `visits` has one row
   for each day asked for, with zero for a day nobody came.
 - **Refusal codes.** `stale_change` is `changed_since`. `publish_unconfirmed` and
-  a socket that closed before its answer are `unanswered`, never `unavailable`,
-  because the change may have happened. `nessa_cloud_not_connected` is
-  `signed_out`, `nessa_cloud_upstream_unavailable` and storage or audit failures
-  are `unavailable`, `vault_locked` and `account_key_missing` are `locked`, every
+  a socket that closed before its answer are `unanswered`.
+  `nessa_cloud_upstream_unavailable` and storage or audit failures are
+  `unavailable`. Both may have happened, because the cloud saves some changes
+  before it can confirm them. `nessa_cloud_not_connected` is `signed_out`, `vault_locked` and `account_key_missing` are `locked`, every
   `*_not_found` is `gone`, `not_available_yet` is `not_available`, and an address
   refused as `invalid_request` is `address_not_allowed`.
+  `version_cap` and `library_limit_reached` are `limit_reached`.
+  `not_publishable`, `unpublished_versions` and `copies_off` keep their names.
+  `already_published`, `not_live` and `account_key_exists` are `not_allowed`, and
+  the next read shows why. `not_copyable` and `copy_unreadable` are
+  `not_available`. `request_conflict` is `not_allowed`: a press never reuses an id.
+- **Changing between public and private.** The cloud takes the page down and
+  removes every version. The person asked for the same page in the other mode, so
+  the port promises that the version people see is up again when the change is
+  done. The gateway publishes it again as part of the change.
+- **The name rule.** `nameFault` helps while the person types. The cloud's
+  `PageName` owns the rule and refuses a name whatever the desktop thinks.
+- **Closing a screen.** It forgets a press that is still open. The next screen
+  shows what the server says, and the server refuses a repeat over an older
+  change number.
 
 ## Verification
 
@@ -143,7 +157,7 @@ and the screens do not depend on how:
 network and a server in every order within two sets of bounds: two presses with
 two sends and two reads, and one press sent three times with three reads. A
 send may be answered, lost, answered too late or refused before the server
-looks at its id. Both searches end by themselves, and five broken variants must
+looks at its id. Both searches end by themselves, and six broken variants must
 each fail.
 
 The same port checks run against each stand-in. The sample window is opened in

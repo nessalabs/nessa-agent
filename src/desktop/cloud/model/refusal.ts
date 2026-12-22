@@ -5,6 +5,8 @@ export type CloudLimit =
   | "live_time"
   | "copied_bytes"
   | "people_at_once"
+  | "saved_versions"
+  | "library"
 
 export type CloudRefusal =
   | { readonly kind: "not_available" }
@@ -23,12 +25,10 @@ export type CloudRefusal =
   | { readonly kind: "limit_reached"; readonly limit: CloudLimit; readonly most?: number }
   | { readonly kind: "address_taken" }
   | { readonly kind: "address_not_allowed" }
-  | {
-      readonly kind: "changed_since"
-      readonly by?: string
-      readonly what?: string
-      readonly at?: number
-    }
+  | { readonly kind: "changed_since" }
+  | { readonly kind: "not_publishable" }
+  | { readonly kind: "unpublished_versions" }
+  | { readonly kind: "copies_off" }
   | { readonly kind: "wrong_code" }
   | { readonly kind: "recovery_code_missing" }
 
@@ -53,7 +53,7 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   offline: false,
   unanswered: true,
   malformed: true,
-  unavailable: false,
+  unavailable: true,
   signed_out: false,
   username_needed: false,
   paused: false,
@@ -66,6 +66,9 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   address_taken: false,
   address_not_allowed: false,
   changed_since: false,
+  not_publishable: false,
+  unpublished_versions: false,
+  copies_off: false,
   wrong_code: false,
   recovery_code_missing: false,
 }

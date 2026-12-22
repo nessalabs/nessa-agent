@@ -13,8 +13,10 @@ export type AccountKeyStanding =
   | { readonly kind: "locked"; readonly devices: readonly string[] }
   | {
       readonly kind: "waiting"
+      readonly requestId: string
       readonly devices: readonly string[]
-      readonly number: string
+      readonly number?: string
+      readonly confirmed: boolean
       readonly until: number
     }
   | {
@@ -26,6 +28,7 @@ export type AccountKeyStanding =
 export type AccountKeyChange =
   | { readonly kind: "create" }
   | { readonly kind: "ask_devices" }
+  | { readonly kind: "confirm"; readonly requestId: string; readonly number: string }
   | { readonly kind: "stop_asking" }
   | { readonly kind: "use_recovery_code"; readonly code: string }
   | { readonly kind: "approve"; readonly requestId: string; readonly number: string }

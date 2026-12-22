@@ -105,7 +105,8 @@ const weathers: Readonly<Record<string, Weather>> = {
   absent: { kind: "absent" },
   malformed: { kind: "malformed" },
   lost: { kind: "lost" },
-  refused: { kind: "refused", refusal: { kind: "unavailable" } },
+  outage: { kind: "outage" },
+  refused: { kind: "refused", refusal: { kind: "paused" } },
 }
 
 export const sampleCloudWeathers: readonly string[] = Object.keys(weathers)
@@ -564,7 +565,14 @@ function accountKey(scene: Scene, now: number): AccountKeyStanding {
     case "locked":
       return { kind: "locked", devices }
     case "asking":
-      return { kind: "waiting", devices, number: sampleNumber, until: now + askLasts }
+      return {
+        kind: "waiting",
+        requestId: "request-1",
+        devices,
+        number: sampleNumber,
+        confirmed: false,
+        until: now + askLasts,
+      }
     case "asked":
     case "servers":
     case undefined:

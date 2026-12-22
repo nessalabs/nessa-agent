@@ -132,7 +132,7 @@ export interface ContentCopies {
 
 export type NameFault = "empty" | "too_long" | "characters"
 
-const nameShape = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+const nameShape = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export function nameFault(name: string, longest: number): NameFault | undefined {
   if (name === "") return "empty"
@@ -141,5 +141,5 @@ export function nameFault(name: string, longest: number): NameFault | undefined 
 }
 
 export function tidyAddressName(typed: string): string {
-  return typed.toLowerCase().replace(/[^a-z0-9-]/g, "-")
+  return typed.toLowerCase().replace(/[^a-z0-9]+/g, "-")
 }

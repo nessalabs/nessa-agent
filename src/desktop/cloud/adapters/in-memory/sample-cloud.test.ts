@@ -160,7 +160,8 @@ describe("the sample window's cloud", () => {
     ["absent", "not_available"],
     ["malformed", "malformed"],
     ["lost", "unanswered"],
-    ["refused", "unavailable"],
+    ["outage", "unavailable"],
+    ["refused", "paused"],
   ])("[CLOUDUI-005|test|window-weather] every part meets %s", async (weather, kind) => {
     const { publish, copies, accountKey, usage } = sourcesOf(
       `library-all&cloudWeather=${weather}`,
