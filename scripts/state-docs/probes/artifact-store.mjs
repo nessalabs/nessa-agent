@@ -102,7 +102,7 @@ export const probes = [
     sweep,
     "Pass over a file no version ever named",
     ["SweepRemovesLeftovers"],
-    ["files' = files \\ sw.seen", "files' = files \\ (sw.seen \\ {\"old\"})"],
+    ["files' = files \\ sw.seen", 'files\' = files \\ (sw.seen \\ {"old"})'],
   ),
   probe(
     links,
