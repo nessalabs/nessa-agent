@@ -1,5 +1,6 @@
 //! What each apps method does, in order, against the store and the audit
 //! ports. No method here reads a path, a socket or the clock itself.
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use nessa_app_package::{
@@ -10,7 +11,7 @@ use nessa_app_package::{
     MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust};
-use nessa_apps_core::catalogue::{offered, Candidate};
+use nessa_apps_core::catalogue::{offered, Candidate, Held};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::{
     admitted, next_effect, recorded_after, SetupEffect, SetupFacts, SetupRefusal, SetupStep,
@@ -124,6 +125,7 @@ pub struct CatalogueEntry {
     pub trust: VersionTrust,
     pub requested_capabilities: Vec<AppCapability>,
     pub desktop: Vec<DesktopRequest>,
+    pub replaces: Option<String>,
 }
 
 impl CatalogueEntry {
@@ -137,6 +139,7 @@ impl CatalogueEntry {
             trust: VersionTrust::MadeByNessa,
             requested_capabilities: Vec::new(),
             desktop: DesktopRequest::ALL.to_vec(),
+            replaces: Some("0".repeat(64)),
         }
     }
 
@@ -160,6 +163,7 @@ impl CatalogueEntry {
                 .into_iter()
                 .filter(|request| manifest.desktop().contains(request))
                 .collect(),
+            replaces: None,
         }
     }
 }
@@ -2393,7 +2397,28 @@ impl InstalledApps {
             .with_store(|store| store.approved_manifests())
             .await?
             .map_err(store_error)?;
-        let installed = self.installed().await?;
+        let installed = self
+            .with_store(|store| {
+                store
+                    .inventory()?
+                    .into_iter()
+                    .map(|entry| {
+                        let app = ExtensionAppId::new(entry.app_id.clone())
+                            .map_err(|_| StoreRefusal::Unavailable)?;
+                        let setup = store.setup(&app)?;
+                        Ok(Held {
+                            app: entry.app_id,
+                            digest: entry.digest,
+                            trust: setup
+                                .as_ref()
+                                .map_or(VersionTrust::Local, |setup| setup.trust),
+                            live: admits_use(setup.as_ref(), true) && store.ending(&app)?.is_none(),
+                        })
+                    })
+                    .collect::<Result<Vec<_>, StoreRefusal>>()
+            })
+            .await?
+            .map_err(store_error)?;
         let shipped: Vec<VerifiedPackage> = SHIPPED
             .iter()
             .filter_map(|version| match shipped_package(version) {
@@ -2423,13 +2448,17 @@ impl InstalledApps {
                 entry,
             })
             .collect();
-        let mut listed: Vec<CatalogueEntry> = offered(
-            candidates,
-            installed.into_iter().map(|app| app.app_id).collect(),
-        )
-        .into_iter()
-        .map(|candidate| candidate.entry)
-        .collect();
+        let digests: BTreeMap<String, String> = installed
+            .iter()
+            .map(|held| (held.app.clone(), held.digest.clone()))
+            .collect();
+        let mut listed: Vec<CatalogueEntry> = offered(candidates, installed)
+            .into_iter()
+            .map(|candidate| CatalogueEntry {
+                replaces: digests.get(&candidate.app).cloned(),
+                ..candidate.entry
+            })
+            .collect();
         listed.sort_by(|left, right| {
             (
                 &left.name,

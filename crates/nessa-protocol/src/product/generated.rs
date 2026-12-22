@@ -4632,6 +4632,8 @@ pub struct AppCatalogueEntry {
     pub trust: AppCatalogueTrust,
     pub requested_capabilities: Vec<AppCapability>,
     pub desktop: Vec<AppDesktopRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<AppDigest>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppCatalogueTrust {

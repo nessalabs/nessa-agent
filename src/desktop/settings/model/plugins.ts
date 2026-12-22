@@ -1,8 +1,9 @@
-import type {
-  AddAttempt,
-  AppOffer,
-  CatalogueReading,
-  OfferTrust,
+import {
+  updateFor,
+  type AddAttempt,
+  type AppOffer,
+  type CatalogueReading,
+  type OfferTrust,
 } from "../../installed-apps/model/app-catalogue"
 import { namedAsk, trustWords, type Trust } from "../../installed-apps/model/setup-sheet"
 import {
@@ -66,6 +67,7 @@ export interface InstalledAppFacts {
   readonly appId: string
   readonly name: string
   readonly version: string
+  readonly digest: string
   readonly source?: string
   readonly trust?: Trust
   readonly live: boolean
@@ -112,6 +114,12 @@ export interface PluginOffer {
   readonly description?: string
 }
 
+export interface PluginUpdate {
+  readonly appId: string
+  readonly digest: string
+  readonly version: string
+}
+
 export interface PluginCard {
   readonly id: string
   readonly kind: PluginKind
@@ -123,6 +131,7 @@ export interface PluginCard {
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
   readonly offer?: PluginOffer
+  readonly update?: PluginUpdate
 }
 
 export type CatalogueStanding =
@@ -160,13 +169,23 @@ function appParts(app: { readonly name: string; readonly version: string }): Plu
   return { kind: "app", items: [{ name: app.name, detail: `Version ${app.version}` }] }
 }
 
-function appCard(app: InstalledAppFacts): PluginCard {
+function appCard(app: InstalledAppFacts, catalogue: CatalogueReading): PluginCard {
+  const update = catalogue.kind === "read" ? updateFor(app, catalogue.items) : undefined
   return card("app", app.appId, {
     name: app.name,
-    state: app.live ? "Ready" : "Setup didn’t finish",
+    state: update ? "Update available" : app.live ? "Ready" : "Setup didn’t finish",
     attention: !app.live,
     author: appAuthor(app.trust, app.source),
     parts: [appParts(app)],
+    ...(update === undefined
+      ? {}
+      : {
+          update: {
+            appId: update.appId,
+            digest: update.digest,
+            version: update.version,
+          },
+        }),
   })
 }
 
@@ -219,7 +238,9 @@ function offerCards({ app, catalogue }: PluginSources): PluginCard[] {
   const installed = new Set(
     app.kind === "read" ? app.items.map((each) => each.appId) : [],
   )
-  return catalogue.items.filter((offer) => !installed.has(offer.appId)).map(offerCard)
+  return catalogue.items
+    .filter((offer) => offer.replaces === undefined && !installed.has(offer.appId))
+    .map(offerCard)
 }
 
 function offeredDetail(server: ListedRow["server"]): string {
@@ -301,7 +322,9 @@ function cookieHelperCard(helper: CookieHelperFacts): PluginCard {
 function cardsOf(sources: PluginSources, kind: PluginKind): PluginCard[] {
   switch (kind) {
     case "app":
-      return sources.app.kind === "read" ? sources.app.items.map(appCard) : []
+      return sources.app.kind === "read"
+        ? sources.app.items.map((app) => appCard(app, sources.catalogue))
+        : []
     case "mcpServer":
       return sources.mcpServer.kind === "read"
         ? serverCards(sources.mcpServer.groups, sources.mcpServer.managed)
@@ -417,6 +440,7 @@ export function addedPlugin(
 export interface AttemptShown {
   readonly card: string
   readonly adding: boolean
+  readonly updates?: true
   readonly words?: string
 }
 
@@ -425,6 +449,14 @@ export function attemptShown(
   attempt: AddAttempt | undefined,
 ): AttemptShown | undefined {
   if (attempt === undefined) return undefined
+  if (attempt.updates) {
+    const card = cardId("app", attempt.appId)
+    if (attempt.kind === "adding") return { card, adding: true, updates: true }
+    const still = listedPlugin(listing, card)?.update?.digest === attempt.digest
+    return attempt.kind !== "gone" || still
+      ? { card, adding: false, updates: true, words: attempt.words }
+      : undefined
+  }
   const card = offerId(attempt)
   if (attempt.kind === "adding") return { card, adding: true }
   const added = addedPlugin(listing, card)
