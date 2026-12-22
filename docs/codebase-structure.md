@@ -3106,7 +3106,7 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
-| `crates/nessa-conversation/src/application/service/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's |
+| `crates/nessa-conversation/src/application/service/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
 | `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
 | `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |

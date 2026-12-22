@@ -410,7 +410,7 @@ async fn spec_livedoc_008_no_storage_left_is_asked_once() {
         assert_eq!(full.read.load(Ordering::SeqCst), read);
         assert_eq!(world.text().await, "one two!!!!");
         let refused = match says_so {
-            true => DocRefusal::NoRoom(NoRoom::Versions),
+            true => DocRefusal::NoRoom(NoRoom::Storage),
             false => DocRefusal::SavedWithoutVersion,
         };
         for _ in 0..2 {
