@@ -1031,7 +1031,7 @@
 }
 
 [data-artifact-people] {
-  --background: var(--panel);
+  --background: var(--card);
   flex: none;
   margin-inline: 8px 4px;
 }
@@ -1046,10 +1046,6 @@
     margin-inline: 2px;
   }
 
-  .artifact-live-note ~ [data-artifact-people] {
-    display: none;
-  }
-
   [data-artifact-people] [data-slot="avatar-stack-faces"] ~ *,
   [data-artifact-people] [data-slot="avatar-stack-faces"] > :not(:first-child) {
     display: none;
@@ -1057,16 +1053,10 @@
 }
 
 @container artifact-toolbar (max-width: 320px) {
-  .artifact-toolbar-note.artifact-live-note {
-    margin-inline-end: 0;
-  }
-
-  .artifact-live-note ~ .publish-action {
-    margin-inline-start: 0;
-  }
-
-  .artifact-toolbar-spacer:has(~ .artifact-live-note) {
-    min-width: 0;
+  .artifact-toolbar:has(.artifact-live-note, [data-artifact-people])
+    .publish-action
+    > span {
+    display: none;
   }
 }
 

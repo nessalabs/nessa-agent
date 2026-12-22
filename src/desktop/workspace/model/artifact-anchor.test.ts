@@ -17,5 +17,8 @@ it("[LIVEUI-007|test|the-same-passage] follows a passage when the words beside i
     const now = plan.replace(from, to)
     expect(spanOfAnchor(now, anchor)?.start).toBe(now.lastIndexOf("rest day"))
   }
+  const without = plan.replace("Wednesday: rest day\n\n", "")
+  expect(spanOfAnchor(without, anchor)).toBeUndefined()
+  expect(spanOfAnchor(`${without}\n${without}`, anchor)).toBeUndefined()
   expect(spanOfAnchor("nothing here", anchor)).toBeUndefined()
 })

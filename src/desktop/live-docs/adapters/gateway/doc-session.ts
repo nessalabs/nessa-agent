@@ -29,10 +29,51 @@ export interface GatewayDocOptions {
 }
 
 export function gatewayDocSession(options: GatewayDocOptions): DocSession {
-  return { open: (listener) => connect(options, listener) }
+  const first = firstJoin(options)
+  return { open: (listener) => connect(options, first, listener) }
 }
 
-function connect(options: GatewayDocOptions, listener: DocSessionListener) {
+function firstJoin({ after, notLive }: GatewayDocOptions) {
+  let known: "nothing" | "can_be_live" | "settled" = "nothing"
+  let open = 0
+  let stopWaiting: (() => void) | undefined
+  const settle = () => {
+    known = "settled"
+    stopWaiting?.()
+    stopWaiting = undefined
+  }
+  const giveUp = () => {
+    settle()
+    notLive?.()
+  }
+  return {
+    opened: () => {
+      open += 1
+      if (known === "settled") return
+      stopWaiting ??= after(OPENING_MS, () => {
+        stopWaiting = undefined
+        if (open > 0) giveUp()
+      })
+    },
+    closed: () => {
+      open -= 1
+    },
+    given: () => {
+      if (known === "nothing") known = "can_be_live"
+    },
+    refused: () => {
+      if (known === "nothing") giveUp()
+      else settle()
+    },
+    settle,
+  }
+}
+
+function connect(
+  options: GatewayDocOptions,
+  first: ReturnType<typeof firstJoin>,
+  listener: DocSessionListener,
+) {
   const { artifactId, link, after, merge } = options
   let state = newDelivery
   let docs: DocsApi | undefined
@@ -40,7 +81,6 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   let quiet = false
   let caret: { at: Uint8Array | null } | undefined
   let showing = false
-  let opening = true
   const timers = new Map<string, () => void>()
   const events: DeliveryEvent[] = []
   let stepping = false
@@ -97,7 +137,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   const tell = (said: Said) => {
     switch (said.say) {
       case "joined":
-        opened()
+        first.settle()
         return listener.joined(said.joined)
       case "changed":
         return listener.changed(said.update)
@@ -111,22 +151,12 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
         return options.notSaved(said.reason)
       case "ended":
         quiet = true
+        first.settle()
         return listener.ended(said.reason)
     }
   }
 
-  const opened = () => {
-    opening = false
-    stopWaiting()
-  }
-
-  const notLive = () => {
-    if (!opening) return
-    opened()
-    options.notLive?.()
-  }
-
-  const stopWaiting = after(OPENING_MS, notLive)
+  first.opened()
 
   const have = () => {
     try {
@@ -142,6 +172,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
     if (from === undefined) return
     try {
       const joined = await from.join(artifactId, whole || quiet ? undefined : have())
+      if (!quiet) first.given()
       dispatch({ type: "opened", round, liveId: joined.liveId })
       if (state.round !== round) return
       const { writer, canWrite, head } = joined
@@ -149,7 +180,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
       dispatch({ type: "joined", round, opened })
     } catch (cause) {
       const why = joinFailure(cause)
-      if (why !== "later" && state.round === round) notLive()
+      if (why !== "later" && state.round === round && !quiet) first.refused()
       dispatch({ type: "join_failed", round, why })
     }
   }
@@ -211,7 +242,6 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   })
 
   const close = () => {
-    opened()
     stop()
     unfollow?.()
     timers.forEach((cancel) => cancel())
@@ -230,7 +260,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
     leave: () => {
       if (quiet) return
       quiet = true
-      opened()
+      first.closed()
       dispatch({ type: "left" })
     },
   }

@@ -13,6 +13,11 @@ export interface LiveDocView {
   readonly shown: LiveShown
 }
 
+export interface OldWay {
+  readonly waits: boolean
+  readonly editing: boolean
+}
+
 function watched(session: DocSession, tell: (event: LiveShownEvent) => void): DocSession {
   return {
     open: (listener) =>
@@ -43,6 +48,7 @@ function watched(session: DocSession, tell: (event: LiveShownEvent) => void): Do
 export function useLiveDoc(
   docs: LiveDocs | undefined,
   { gatewayId, artifactId }: LiveDocKey,
+  { waits, editing }: OldWay,
   notSaved: (reason: NotSaved) => void,
 ): LiveDocView | undefined {
   const told = useRef(notSaved)
@@ -69,6 +75,8 @@ export function useLiveDoc(
     )
     return made
   }, [docs, gatewayId, artifactId])
-  const shown = held.of === session ? held.shown : liveOpening
+  const before = held.of === session ? held.shown : liveOpening
+  const shown = liveShown(before, { type: "draft", waits, editing })
+  if (session !== undefined && shown !== before) setHeld({ of: session, shown })
   return useMemo(() => session && { session, shown }, [session, shown])
 }

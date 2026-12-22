@@ -25,7 +25,7 @@ import { publishedKeys } from "../chrome/chat-context"
 import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
-import { SaveHeldFile } from "./save-held-file"
+import { SaveFileButton, SaveHeldFile } from "./save-held-file"
 
 export function ChatOutputs({
   sessionId,
@@ -99,7 +99,7 @@ export function ChatOutputs({
             end: ReactNode,
             body: ReactNode,
             onEscape?: (event: KeyboardEvent) => void,
-            shut = false,
+            saveShown?: ReactNode,
           ) => (
             <FocusView
               container={frame.container}
@@ -129,14 +129,7 @@ export function ChatOutputs({
                   {heading}
                   <span className="artifact-toolbar-spacer" />
                   {end}
-                  {active && !shut ? (
-                    <SaveHeldFile
-                      sessionId={sessionId}
-                      file={active}
-                      name={active.name}
-                      data-output-save=""
-                    />
-                  ) : null}
+                  {saveShown}
                 </div>
               }
             >
@@ -153,7 +146,7 @@ export function ChatOutputs({
                 choices={choices}
                 onChoices={onChoices}
               >
-                {({ title: heading, actions, body, note, onEscape, shut }) =>
+                {({ title: heading, actions, body, note, onEscape, saving }) =>
                   view(
                     <span className="artifact-toolbar-title">{heading}</span>,
                     <>
@@ -162,7 +155,7 @@ export function ChatOutputs({
                     </>,
                     body,
                     onEscape,
-                    shut,
+                    <SaveFileButton {...saving} data-output-save="" />,
                   )
                 }
               </ArtifactDocument>
@@ -171,6 +164,15 @@ export function ChatOutputs({
             <span className="artifact-toolbar-title">{active?.name ?? ""}</span>,
             null,
             preview,
+            undefined,
+            active ? (
+              <SaveHeldFile
+                sessionId={sessionId}
+                file={active}
+                name={active.name}
+                data-output-save=""
+              />
+            ) : null,
           )
         }}
       </FileBrowser>

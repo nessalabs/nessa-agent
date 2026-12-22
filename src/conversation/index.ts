@@ -66,6 +66,7 @@ export {
   useSaveBytes,
   useRetryHeldFile,
   useSaveHeldFile,
+  type HeldFileSaving,
 } from "./ui/held-files"
 // Input reference tiles, also used by desktop metadata placeholders.
 export { MessageImages } from "./ui/message-images"

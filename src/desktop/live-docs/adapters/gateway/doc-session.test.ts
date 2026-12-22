@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { DocConnection } from "../../application/ports"
 import { joinBytes } from "../../model/delivery"
 import type { DocPerson, NotSaved } from "../../model/doc"
-import { DocsRoom, refused } from "../../testing/docs-room"
+import { DocsRoom, refused, unanswered } from "../../testing/docs-room"
 import { gatewayDocLink } from "./doc-link"
 import { gatewayDocSession } from "./doc-session"
 
@@ -239,6 +239,71 @@ describe("a document over the gateway", () => {
     await settle()
     expect(ana.notLive()).toBe(1)
     expect(docs.desks).toEqual([])
+  })
+
+  it.each([
+    ["while the first join is read", "state"],
+    ["while the connection is lost", "gone"],
+  ])(
+    "[LIVEUI-006|test|access-ends-while-opening] ends, and is not told as never live, when access ends %s",
+    async (_, how) => {
+      const docs = room(1)
+      const time = clock()
+      const client = docs.client("Ana")
+      const { state } = client
+      let read = () => {}
+      client.state = vi.fn(state).mockImplementationOnce(
+        () =>
+          new Promise((_, fail) => {
+            read = () =>
+              fail(how === "state" ? refused(DocErrorCode.LiveEnded) : unanswered())
+          }),
+      )
+      const ana = await openWindow(docs, "Ana", time, client)
+      docs.gone = DocErrorCode.ArtifactNotFound
+      docs.desks = []
+      if (how === "gone") await ana.wire.become("reconnecting")
+      read()
+      await settle()
+      if (how === "gone") await ana.wire.become("connected")
+      await time.pass(1_000)
+      expect(ana.heard.at(-1)).toBe("ended no_access")
+      expect(ana.notLive()).toBe(0)
+    },
+  )
+
+  it("[LIVEUI-001|test|one-wait] waits ten seconds in all, however often the view opens it again", async () => {
+    const docs = room(1)
+    const time = clock()
+    const client = docs.client("Ana")
+    client.join = () => Promise.reject(refused(DocErrorCode.LiveFull))
+    const notLive = vi.fn()
+    const session = gatewayDocSession({
+      artifactId: "trip",
+      link: { follow: (listener) => (listener(client), () => {}) },
+      after: time.after,
+      merge: joinBytes,
+      notSaved: vi.fn(),
+      notLive,
+    })
+    const open = () =>
+      session.open({
+        have: () => undefined,
+        joined: vi.fn(),
+        changed: vi.fn(),
+        people: vi.fn(),
+        access: vi.fn(),
+        status: vi.fn(),
+        ended: vi.fn(),
+      })
+    let doc = open()
+    for (let second = 0; second < 10; second += 1) {
+      expect(notLive).not.toHaveBeenCalled()
+      doc.leave()
+      doc = open()
+      await time.pass(1_000)
+    }
+    expect(notLive).toHaveBeenCalledTimes(1)
   })
 
   it("[LIVEUI-001|test|joined-in-time] never says that a joined document isn't live", async () => {

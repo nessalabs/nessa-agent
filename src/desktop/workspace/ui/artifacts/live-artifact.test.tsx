@@ -11,16 +11,20 @@ import type {
 } from "../../../live-docs/application/ports"
 import { makeDesktopStore } from "../../../store"
 import { createToasts, ToastsProvider } from "../../../toasts"
+import { followWorkspace, loadWorkspace } from "../../adapters/store/commands"
 import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactDrafts } from "../../application/ports"
 import type { DraftState } from "../../model/artifact-draft"
 import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
-import { fakeSource, keptFilter, roomyGrid } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
 import { ArtifactDocument } from "./artifact-document"
 
-const editors = vi.hoisted(() => ({ write: (_: string) => {} }))
+const editors = vi.hoisted(() => ({
+  write: (_: string) => {},
+  selected: undefined as { start: number; end: number } | undefined,
+}))
 
 vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
   LiveDocumentEditor: function Live({
@@ -39,7 +43,7 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
     const [text, setText] = useState(markdown)
     useImperativeHandle(ref, () => ({
       getMarkdown: () => text,
-      getSelectionSource: () => undefined,
+      getSelectionSource: () => editors.selected,
       getSourceDomRange: () => undefined,
     }))
     editors.write = (next) => {
@@ -94,11 +98,15 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  editors.selected = undefined
   await act(async () => root.unmount())
   host.remove()
 })
 
-async function shown({ draft }: { draft?: DraftState } = {}) {
+async function shown({
+  draft,
+  mode = "viewing",
+}: { draft?: DraftState; mode?: ArtifactChoices["mode"] } = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
     host: undefined as LiveDocHost | undefined,
@@ -131,8 +139,13 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
     now: () => 0,
     digestOf: (id, version) => `${id}-${version}`,
   })
+  const index = testIndex()
+  const workspace = fakeSource({
+    ...index,
+    sessions: [summary(key.sessionId, "desktop", 1)],
+  })
   const store = makeDesktopStore({
-    workspace: fakeSource(),
+    workspace,
     now: () => 0,
     newId: () => "id",
     measure: () => roomyGrid,
@@ -143,10 +156,15 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
     artifactDrafts: drafts,
     liveDocs,
   })
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
   const kept: string[] = []
   const toasts = createToasts({ now: () => 0, after: () => () => {} })
   function Window() {
-    const [choices, setChoices] = useState<ArtifactChoices>(firstArtifactChoices)
+    const [choices, setChoices] = useState<ArtifactChoices>({
+      ...firstArtifactChoices,
+      mode,
+    })
     return (
       <ArtifactDocument
         {...key}
@@ -170,7 +188,9 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
       <Provider store={store}>
         <ToastsProvider toasts={toasts}>
           <HeldFilesProvider
-            read={async () => new Blob([artifacts.text("notes") ?? ""])}
+            read={async (_, { digest }) =>
+              new Blob([digest === file.digest ? words : (artifacts.text("notes") ?? "")])
+            }
             save={async (bytes) => {
               kept.push(await bytes.text())
               return "saved"
@@ -197,7 +217,19 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
     tell((to) =>
       to.joined({ writer: 1, canWrite, startOver: false, update: new Uint8Array() }),
     )
-  return { artifacts, gateway, held, followers, kept, toasts, editor, press, tell, joins }
+  return {
+    artifacts,
+    workspace,
+    gateway,
+    held,
+    followers,
+    kept,
+    toasts,
+    editor,
+    press,
+    tell,
+    joins,
+  }
 }
 
 it("[LIVEUI-001|test|refused-first] goes back to drafts when the first join is refused", async () => {
@@ -233,20 +265,40 @@ it("[LIVEUI-002|test|typing-while-away] stays open for typing while the connecti
   expect(host.textContent).not.toContain("Reconnecting…")
 })
 
+const draft: DraftState = {
+  key,
+  mimeType: "text/markdown",
+  baseVersion: 1,
+  baseText: words,
+  text: `${words}mine\n`,
+  kept: [],
+  merge: undefined,
+  phase: "editing",
+  sent: undefined,
+  refusal: undefined,
+  unsaved: false,
+}
+
+it("[LIVEUI-001|test|a-draft-from-elsewhere] stays live when a draft of the same document appears", async () => {
+  const { editor, gateway, held, followers, joins } = await shown()
+  await joins()
+  const { left } = gateway
+  held.draft = draft
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()?.editor).toBe("live")
+  expect(gateway.left).toBe(left)
+})
+
+it("[LIVEUI-003|test|saved-while-typing] keeps the editor when the draft is saved while someone types, until Done", async () => {
+  const { editor, held, followers, press } = await shown({ draft, mode: "editing" })
+  held.draft = undefined
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()).toMatchObject({ editor: "plain", readOnly: "false" })
+  await press("edit")
+  await vi.waitFor(() => expect(editor()?.editor).toBe("live"))
+})
+
 it("[LIVEUI-003|test|a-draft-first] finishes a draft on this device before it opens live", async () => {
-  const draft: DraftState = {
-    key,
-    mimeType: "text/markdown",
-    baseVersion: 1,
-    baseText: words,
-    text: `${words}mine\n`,
-    kept: [],
-    merge: undefined,
-    phase: "editing",
-    sent: undefined,
-    refusal: undefined,
-    unsaved: false,
-  }
   const { editor, gateway, held, followers } = await shown({ draft })
   expect(editor()?.editor).toBe("plain")
   expect(gateway.listener).toBeUndefined()
@@ -309,7 +361,7 @@ it("[LIVEUI-007|test|outline-follows] lists the headings of the live text", asyn
 })
 
 it("[LIVEUI-007|test|copies-what-is-shown] saves the live text as a file, and the stored file when they are the same", async () => {
-  const { joins, kept } = await shown()
+  const { artifacts, joins, kept } = await shown()
   await joins()
   const save = async () => {
     const menu = host.querySelector('[data-artifact-action="share"]')
@@ -327,6 +379,11 @@ it("[LIVEUI-007|test|copies-what-is-shown] saves the live text as a file, and th
   await act(async () => editors.write(words))
   await save()
   await vi.waitFor(() => expect(kept).toEqual(["# One, just typed\n", words]))
+  await act(async () => void artifacts.publish(key, "# One, just typed\n", "agent"))
+  await act(async () => editors.write("# One, just typed\n"))
+  await save()
+  await vi.waitFor(() => expect(kept).toHaveLength(3))
+  expect(kept[2]).toBe("# One, just typed\n")
 })
 
 it("[LIVEUI-007|test|comment-on-the-saved-text] offers a comment on a passage only while the text is the saved version", async () => {
@@ -346,4 +403,44 @@ it("[LIVEUI-007|test|comment-on-the-saved-text] offers a comment on a passage on
   expect(await offered()).toBe(false)
   await act(async () => editors.write(words))
   expect(await offered()).toBe(true)
+})
+
+it("[LIVEUI-007|test|the-version-it-was-started-on] sends a comment and its question about the version that was selected", async () => {
+  const { artifacts, joins, workspace } = await shown()
+  await joins()
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10)
+  const start = words.indexOf("Two")
+  editors.selected = { start, end: start + 3 }
+  const surface = host.querySelector("[data-editor]")
+  if (surface) document.getSelection()?.selectAllChildren(surface)
+  await act(async () => {
+    surface?.dispatchEvent(new Event("pointerup", { bubbles: true }))
+  })
+  const ask = host.querySelectorAll<HTMLElement>(".artifact-selection-actions button")[1]
+  await act(async () => ask?.click())
+  await act(async () => void artifacts.publish(key, `${words}more\n`, "agent"))
+  const field = host.querySelector<HTMLTextAreaElement>("[aria-label=Comment]")
+  if (!field) throw new Error("No composer")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      field,
+      "Is this right?",
+    )
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {
+    field.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    )
+  })
+  const { comments } = await artifacts.comments(key)
+  expect(comments[0]).toMatchObject({ version: 1, anchor: { quote: "Two" } })
+  await vi.waitFor(() =>
+    expect(workspace.calls).toContainEqual([
+      "send",
+      expect.objectContaining({
+        artifact: expect.objectContaining({ version: 1, quote: "Two" }),
+      }),
+    ]),
+  )
 })

@@ -35,11 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
-import {
-  HELD_FILE_NOT_SAVED_TEXT,
-  useSaveBytes,
-  useSaveHeldFile,
-} from "../../../../conversation"
+import { useSaveShown, type SavingFile } from "./use-save-shown"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
@@ -57,6 +53,7 @@ import {
   type ArtifactKey,
   type ArtifactRefusal,
   type ArtifactKind,
+  type ArtifactVersion,
 } from "../../model/artifacts"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { FilePart, Message } from "../../model/transcript"
@@ -81,6 +78,7 @@ import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish"
 import { useCloudSources } from "../../../cloud"
 import {
   notSavedNote,
+  isLive,
   offersEditing,
   overNote,
   useLiveDoc,
@@ -108,7 +106,7 @@ export interface ArtifactParts {
   readonly version: number | undefined
   readonly newest: FilePart | undefined
   readonly gone: boolean
-  readonly shut: boolean
+  readonly saving: SavingFile
   readonly actions: ReactNode
   readonly body: ReactNode
   readonly leading: ReactNode
@@ -201,7 +199,7 @@ export function ArtifactDocument({
     [relistComments],
   )
   const { text, heldVersion, failed } = useArtifactText(key, version)
-  const { draft, loaded } = useArtifactDraft(key)
+  const { draft: waiting, loaded } = useArtifactDraft(key)
   const kind = version
     ? artifactKindOf(version)
     : file
@@ -227,16 +225,7 @@ export function ArtifactDocument({
     [messages, artifactId, comments, commentsSettled],
   )
   const newest = useMemo<FilePart | undefined>(
-    () =>
-      artifactShown.version && {
-        kind: "file",
-        artifactId,
-        version: artifactShown.version.version,
-        name: artifactShown.version.name,
-        digest: artifactShown.version.digest,
-        mimeType: artifactShown.version.mimeType,
-        size: artifactShown.version.size,
-      },
+    () => artifactShown.version && fileOf(artifactId, artifactShown.version),
     [artifactShown.version, artifactId],
   )
   const raise = useRaiseFailure()
@@ -248,16 +237,19 @@ export function ArtifactDocument({
   const liveDoc = useLiveDoc(
     liveDocs,
     { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId },
+    { waits: waiting !== undefined, editing: choices.mode === "editing" },
     tellNotSaved,
   )
   const openedAt = useRef(heldVersion?.digest)
   if (liveDoc?.shown.at === "opening") openedAt.current = heldVersion?.digest
   const live =
-    kind === "document" && !gone && loaded && !draft && liveDoc?.shown.at !== "alone"
+    kind === "document" && !gone && loaded && liveDoc && isLive(liveDoc.shown)
       ? liveDoc
       : undefined
+  const draft = live ? undefined : waiting
   const over = live?.shown.at === "over" ? live.shown.reason : undefined
   const shut = gone || over !== undefined
+  const away = live?.shown.at === "shared" && live.shown.status === "away"
   const [liveText, setLiveText] = useState<string>()
   const [people, setPeople] = useState(nobody)
   const mayEdit =
@@ -268,6 +260,10 @@ export function ArtifactDocument({
   const [hovered, setHovered] = useState<string>()
   const [pending, setPending] = useState<string>()
   const editor = useRef<Editor>(null)
+  const shownFile = useMemo(
+    () => (heldVersion ? fileOf(artifactId, heldVersion) : file),
+    [artifactId, file, heldVersion],
+  )
   const shownText = over
     ? undefined
     : live
@@ -275,6 +271,11 @@ export function ArtifactDocument({
       : editing
         ? (draft?.text ?? text)
         : text
+  const saving = useSaveShown(
+    sessionId,
+    shut ? undefined : shownFile,
+    shownText === text ? undefined : shownText,
+  )
   const loadedText = useRef<string | undefined>(undefined)
 
   const mounted = useRef(true)
@@ -343,6 +344,7 @@ export function ArtifactDocument({
     async (post: CommentPost): Promise<ArtifactRefusal | undefined> => {
       const shown = heldVersion ?? version
       if (!shown) return "unavailable"
+      const about = post.version ?? shown.version
       let commentId: string | undefined
       if (source && (commentsOffered || !post.ask)) {
         const id = requestId()
@@ -356,7 +358,7 @@ export function ArtifactDocument({
         const answer = post.replyTo
           ? await source.reply(key, id, post.replyTo, post.text)
           : await source.comment(key, id, {
-              version: post.version ?? shown.version,
+              version: about,
               ...(post.anchor ? { anchor: post.anchor } : {}),
               text: post.text,
             })
@@ -376,7 +378,7 @@ export function ArtifactDocument({
             text: post.text,
             artifact: {
               artifactId,
-              version: shown.version,
+              version: about,
               ...(post.quote
                 ? { quote: clipUtf8(post.quote, artifactBounds.quoteBytes) }
                 : {}),
@@ -455,10 +457,12 @@ export function ArtifactDocument({
       if (!comment.anchor || shownText === undefined) return []
       const source = live ? (editor.current?.getMarkdown() ?? shownText) : shownText
       const span = spanOfAnchor(source, comment.anchor)
-      const range = span ? editor.current?.getSourceDomRange(span) : undefined
+      if (!span) return []
+      const range = editor.current?.getSourceDomRange(span)
       if (range) return [range]
       const content = document.querySelector(".artifact-markdown .nessa-document-content")
-      return content ? findText(content, comment.anchor.quote).slice(0, 1) : []
+      const seen = content ? findText(content, comment.anchor.quote) : []
+      return seen.length === 1 ? seen : []
     },
     [live, shownText],
   )
@@ -528,7 +532,7 @@ export function ArtifactDocument({
           <PenLine />
         </IconAction>
       ) : null}
-      {live && !shut ? (
+      {live && !shut && !away ? (
         <DocumentPeople
           people={people}
           data-artifact-people=""
@@ -539,22 +543,16 @@ export function ArtifactDocument({
         <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
       {file && over === undefined && shownText !== undefined ? (
-        <ShareMenu
-          sessionId={sessionId}
-          file={file}
-          kind={kind}
-          text={shownText}
-          unsaved={live !== undefined && shownText !== text}
-        />
+        <ShareMenu kind={kind} text={shownText} save={saving.save} />
       ) : null}
     </>
   )
 
   const writer = appWriterNote(heldVersion)
-  const waiting =
+  const linking =
     live?.shown.at === "opening" && editing
       ? "Connecting…"
-      : live?.shown.at === "shared" && live.shown.status === "away"
+      : away
         ? "Reconnecting…"
         : undefined
   const note = gone ? (
@@ -569,9 +567,9 @@ export function ArtifactDocument({
     >
       {refusal === "unknown" ? "Not saved yet · Try again" : refusalWords(refusal)}
     </span>
-  ) : waiting !== undefined ? (
+  ) : linking !== undefined ? (
     <span className="artifact-toolbar-note artifact-live-note" role="status">
-      {waiting}
+      {linking}
     </span>
   ) : writer !== undefined && !live ? (
     <span className="artifact-toolbar-note" data-artifact-writer="app">
@@ -733,7 +731,7 @@ export function ArtifactDocument({
         version: version?.version,
         newest,
         gone,
-        shut,
+        saving,
         actions,
         body: (
           <div className="artifact-pane">
@@ -995,28 +993,14 @@ function OutlineList({
 }
 
 function ShareMenu({
-  sessionId,
-  file,
   kind,
   text,
-  unsaved,
+  save,
 }: {
-  sessionId: string
-  file: FilePart
   kind: ArtifactKind
   text: string
-  unsaved: boolean
+  save: (() => void) | undefined
 }) {
-  const held = useSaveHeldFile(sessionId, file, file.name)
-  const keep = useSaveBytes()
-  const raise = useRaiseFailure()
-  const save =
-    unsaved && keep
-      ? () =>
-          void keep(new Blob([text], { type: file.mimeType }), file.name).catch(() =>
-            raise({ key: `save:${file.artifactId}`, title: HELD_FILE_NOT_SAVED_TEXT }),
-          )
-      : held.save
   const { publish } = useCloudSources()
   return (
     <DropdownMenu>
@@ -1062,4 +1046,11 @@ function useScrolledEdge(surface: RefObject<HTMLElement | null>) {
       main.removeAttribute("data-scrolled")
     }
   }, [surface])
+}
+
+function fileOf(
+  artifactId: string,
+  { version, name, digest, mimeType, size }: ArtifactVersion,
+): FilePart {
+  return { kind: "file", artifactId, version, name, digest, mimeType, size }
 }

@@ -3,6 +3,7 @@ import type { DocEnded } from "./doc"
 import {
   liveOpening,
   liveShown,
+  isLive,
   offersEditing,
   type LiveShown,
   type LiveShownEvent,
@@ -17,12 +18,16 @@ const events: readonly LiveShownEvent[] = [
   { type: "status", status: "away" },
   { type: "status", status: "together" },
   { type: "not_live" },
+  ...[true, false].flatMap((waits) =>
+    [true, false].map((editing) => ({ type: "draft", waits, editing }) as const),
+  ),
   ...reasons.map((reason) => ({ type: "ended", reason }) as const),
 ]
 
 type Step = typeof liveShown
 interface Seen {
   readonly shown: LiveShown
+  readonly drafting: boolean
   readonly joined: boolean
   readonly refused: boolean
   readonly mayWrite: boolean
@@ -32,6 +37,13 @@ interface Seen {
 function told(seen: Seen, event: LiveShownEvent, step: Step): Seen {
   const shown = step(seen.shown, event)
   if (seen.ended !== undefined || seen.refused) return { ...seen, shown }
+  if (event.type === "draft")
+    return {
+      ...seen,
+      shown,
+      drafting: !seen.joined && (event.waits || (seen.drafting && event.editing)),
+    }
+  if (seen.drafting) return { ...seen, shown }
   switch (event.type) {
     case "joined":
       return { ...seen, shown, joined: true, mayWrite: event.canWrite }
@@ -46,9 +58,19 @@ function told(seen: Seen, event: LiveShownEvent, step: Step): Seen {
   }
 }
 
-function broken({ shown, joined, refused, mayWrite, ended }: Seen): string | undefined {
+function broken({
+  shown,
+  drafting,
+  joined,
+  refused,
+  mayWrite,
+  ended,
+}: Seen): string | undefined {
   if ((shown.at === "alone") !== refused) return "alone only when refused before any join"
-  if (refused) return undefined
+  if ((shown.at === "drafting") !== drafting)
+    return "the old way until the draft is finished, and never once joined"
+  if (isLive(shown) === (refused || drafting)) return "live unless refused or drafting"
+  if (refused || drafting) return undefined
   if ((shown.at === "over") !== (ended !== undefined)) return "over once it ended"
   if (shown.at === "over" && shown.reason !== ended) return "the first reason stays"
   if (ended === undefined && joined !== (shown.at === "shared"))
@@ -62,6 +84,7 @@ function broken({ shown, joined, refused, mayWrite, ended }: Seen): string | und
 function search(step: Step) {
   const start: Seen = {
     shown: liveOpening,
+    drafting: false,
     joined: false,
     refused: false,
     mayWrite: false,
@@ -105,6 +128,20 @@ describe("what the view shows of a live document", () => {
       (state, event) =>
         event.type === "status" && state.at === "shared" && event.status === "away"
           ? { ...state, mayWrite: false }
+          : liveShown(state, event),
+    ],
+    [
+      "leaves the live text for a draft",
+      (state, event) =>
+        event.type === "draft" && event.waits && state.at === "shared"
+          ? { at: "drafting" }
+          : liveShown(state, event),
+    ],
+    [
+      "takes the editor away when a draft is saved while someone types",
+      (state, event) =>
+        event.type === "draft" && !event.waits && state.at === "drafting"
+          ? liveOpening
           : liveShown(state, event),
     ],
     [

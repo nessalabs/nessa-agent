@@ -36,6 +36,8 @@ stateDiagram-v2
     Opening --> Shared: joined
     Opening --> Alone: can't be live, or no answer in 10 seconds
     Opening --> Over: no access, deleted
+    Opening --> Drafting: a draft waits on this device
+    Drafting --> Opening: draft finished, and Edit let go
     Shared --> Shared: connection lost or back, may write or not
     Shared --> Over: no access, deleted, stopped
     Alone --> [*]
@@ -50,8 +52,14 @@ stateDiagram-v2
 | Alone | The view and the editing from before, with drafts. |
 | Over | The reason in place of the text. |
 
-A draft that waits on this device is finished first, the old way. The document
-opens live after that.
+A draft that waits on this device is finished first, the old way ("Drafting").
+Saving it does not take the editor away from someone who is still typing: the
+document opens live once they press Done. A document that was joined stays live
+whatever drafts appear for it elsewhere in the window.
+
+"Can't be live" means that the gateway refused before it ever let this window
+in. Once it did, a later refusal is an end. The ten seconds count from the first
+try and don't start again when a new version is shown.
 
 ## Who owns what
 
@@ -63,24 +71,25 @@ opens live after that.
 | The live text, carets and people | nessa_ui's `LiveDocumentEditor` |
 | What is not saved, and why | the delivery behind `DocSession` |
 | Which gateway has the document | the session's qualified id, as for every other artifact read |
+| Which text and version is shown, and what is saved from it | `artifact-document.tsx`: one text and one file, which copying, both save buttons, comments and questions to the agent all use |
 | The words | `src/desktop/live-docs/ui/words.ts` |
 
 ## Requirements
 
 - **LIVEUI-001**: A document that was joined once never falls back to the old way of editing, and one that can't be live, or isn't joined within 10 seconds, always does. Access that ends is not that: it ends the view, also before the first join was read. After it is over nothing brings it back in that view.
-  Required scenarios: every-order, ended-while-opening, refused-first, no-answer, newest-while-opening
+  Required scenarios: every-order, ended-while-opening, refused-first, no-answer, one-wait, joined-in-time, newest-while-opening, a-draft-from-elsewhere
 - **LIVEUI-002**: A person can type only while the document is joined, they pressed Edit, and they may write. Losing the connection does not stop them.
   Required scenarios: read-only, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
 - **LIVEUI-003**: A draft on this device is finished the old way before the document opens live.
-  Required scenarios: a-draft-first
+  Required scenarios: a-draft-first, saved-while-typing
 - **LIVEUI-004**: Everyone else in the document is shown beside Share, a person once, and nothing is shown when no one else is there. What one person types shows in the other's window, and it is a version of the document once both have closed it.
   Required scenarios: two-windows-on-a-gateway
 - **LIVEUI-005**: Typing that can't be saved is told in a message, also when the document was closed already.
   Required scenarios: told-after-closing
 - **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
   Required scenarios: access-ends, access-ends-while-opening, deleted
-- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and its highlight stays on that passage when words nearby change.
-  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, the-same-passage
+- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
+  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, the-same-passage, the-version-it-was-started-on
 
 ## Decisions
 
@@ -97,13 +106,13 @@ opens live after that.
 
 - **A live document takes no pictures yet.** The live text can't hold one, so
   the editor has no picture button. The old way of editing keeps it.
-- **A narrow toolbar shows one face,** and none while it says
-  "Reconnecting…", since no one else is known to be there then.
+- **No faces while it says "Reconnecting…",** since no one else is known to be
+  there then. A narrow toolbar shows one face, and Share without its word.
 
 ## Verification
 
 - `model/shown.test.ts` walks every order of joins, access, connection and
-  endings, and four planted mistakes must each be caught.
+  endings, and six planted mistakes must each be caught.
 - `workspace/ui/artifacts/live-artifact.test.tsx` runs the document view with a
   live document that the test speaks for.
 - `verification/eval/desktop/live-doc-window.ts` types in a real browser in the

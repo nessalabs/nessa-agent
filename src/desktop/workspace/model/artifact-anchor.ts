@@ -30,6 +30,9 @@ export function anchorOfSpan(
   }
 }
 
+const contextNeeded = 12
+const quoteEnough = 24
+
 function contextKept(
   text: string,
   { quote, prefix, suffix }: ArtifactAnchor,
@@ -41,7 +44,10 @@ function contextKept(
     before += 1
   let behind = 0
   while (behind < suffix.length && suffix[behind] === text[after + behind]) behind += 1
-  return before + behind
+  const known =
+    before >= Math.min(contextNeeded, prefix.length) ||
+    behind >= Math.min(contextNeeded, suffix.length)
+  return { kept: before + behind, known }
 }
 
 export function spanOfAnchor(text: string, anchor: ArtifactAnchor): ByteSpan | undefined {
@@ -52,10 +58,12 @@ export function spanOfAnchor(text: string, anchor: ArtifactAnchor): ByteSpan | u
     at = text.indexOf(anchor.quote, at + 1)
   )
     found.push(at)
-  if (found.length === 0) return undefined
-  const at = found.reduce((best, next) =>
-    contextKept(text, anchor, next) > contextKept(text, anchor, best) ? next : best,
-  )
+  const [best, second] = found
+    .map((at) => ({ at, ...contextKept(text, anchor, at) }))
+    .sort((one, other) => other.kept - one.kept)
+  if (best === undefined || best.kept === second?.kept) return undefined
+  if (!best.known && (second || anchor.quote.length < quoteEnough)) return undefined
+  const { at } = best
   const start = bytes(text.slice(0, at)).length
   return { start, end: start + bytes(anchor.quote).length }
 }
