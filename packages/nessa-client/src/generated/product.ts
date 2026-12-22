@@ -11988,9 +11988,8 @@ export interface AccountKeyUnlocksResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. Show no numbers rather than old ones as new. */
+/** Why the account's usage could not be read. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here, or Nessa Cloud no longer takes its sign-in; sign in again. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer, its answer could not be read, or the account changed while it was asked. Show no numbers rather than old ones as new. */
 export const CloudUsageErrorCode = {
-  NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
@@ -12008,6 +12007,8 @@ export interface CloudUsageAmount {
 }
 /** What the account uses and may use, as Nessa Cloud says it now. The app keeps no limit of its own. */
 export interface CloudUsage {
+  /** The Nessa Cloud account these numbers belong to, as nessaCloud.status names it. */
+  account: string
   /** The account's plan. */
   tier: NessaCloudTier
   /** paused: Nessa stopped new publishes for this account. */

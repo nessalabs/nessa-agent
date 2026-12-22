@@ -22,7 +22,8 @@ not say that a change is done and then show the old state.
   reads of `src/desktop/teams/model/team-reads.ts`.
 - Stand-ins: `src/desktop/{cloud,publish}/adapters/in-memory`.
 - The gateway's side: the `page.*`, `copies.*`, `accountKey.*` and
-  `nessaCloud.usage` methods. Their adapters are not part of this slice.
+  `nessaCloud.usage` methods. `src/desktop/cloud/adapters/gateway` reads usage;
+  the other adapters are not part of this slice.
 
 ## Observations
 

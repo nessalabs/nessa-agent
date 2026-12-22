@@ -25,6 +25,7 @@ describe("nessaCloudGateway and presentation mappings", () => {
       signIn: vi.fn(async () => disconnected),
       cancelSignIn: vi.fn(async () => disconnected),
       disconnect: vi.fn(async () => disconnected),
+      usage: vi.fn(),
     }
     const open = vi.fn()
     const gateway = nessaCloudGateway(async () => ({ nessaCloud: api }), open, 1500)
@@ -115,7 +116,7 @@ describe("nessaCloudGateway and presentation mappings", () => {
         false,
         fallback,
       ),
-    ).toBe("Connected as dev@nessalabs.ai · Pro")
+    ).toBe("Connected as dev@nessalabs.ai")
     expect(nessaCloudSignInFailureText(NessaCloudSignInCause.Denied)).toContain(
       "cancelled",
     )

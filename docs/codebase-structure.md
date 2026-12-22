@@ -2922,13 +2922,17 @@ constant-time provider signature verification and `<= 16 KiB` extraction,
 `directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
 lists the Mac with the signed `SignedDevicesHttpClient` and keeps the last
 listing in vault entry `nessa-cloud.directory`, removing it on sign-out through
-the `CloudDeparture` hook), `infrastructure/phone_introduction.rs` (the phone
+the `CloudDeparture` hook), `usage/` (`CloudUsageReader`, which asks Nessa Cloud
+what the connected account uses and keeps nothing,
+[rules](../design/features/gateway/nessa-cloud-usage.md)),
+`infrastructure/service_http.rs` (the one HTTP client setup and answer limit for
+calls to Nessa's own services), `infrastructure/phone_introduction.rs` (the phone
 introduction verifier and audit native pairing binds), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under
-`<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs` and
-`product/nessa_cloud_hooks.rs` serve `nessaCloud.*` and `nessaCloudHooks.*` wire
-routes without exposing stored tokens or keys;
-`nessa-server/src/composition/nessa_cloud.rs` composes both services; and
+`<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs`,
+`product/cloud_usage.rs` and `product/nessa_cloud_hooks.rs` serve `nessaCloud.*`
+and `nessaCloudHooks.*` wire routes without exposing stored tokens or keys;
+`nessa-server/src/composition/nessa_cloud.rs` composes them; and
 `src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
 and `Settings › Connections › Webhooks`.
 
@@ -2989,8 +2993,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   No UI or RPC exposes stored secrets. The `vault-*.ts` stories
-  in `verification/eval/desktop/stories/` drive the dialog in a browser with a
-  stand-in vault; they do not cover the native lease.
+  in `verification/eval/desktop/stories/` drive the dialog in a browser, with a
+  stand-in vault or a built gateway; they do not cover the native lease.
 
 ## Channel workspaces
 

@@ -116,7 +116,7 @@ export async function planUsageInWindow(
         for (const { id, right } of await figures(page))
           assert.ok(right <= edge, `${id} ends at ${right}, past the card's ${edge}`)
         const spill = await page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth,
+          () => document.documentElement.scrollWidth - innerWidth,
         )
         assert.ok(spill <= 0, `the page is ${spill}px too wide at ${NARROW_PX}`)
         assert.deepEqual(errors, [], "no uncaught page errors")

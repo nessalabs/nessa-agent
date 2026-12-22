@@ -13,6 +13,7 @@ import {
   LOCAL_GATEWAY_ID,
   useActiveWorkspaceController,
 } from "../../workspace"
+import { CloudSourcesOf, type CloudSources } from "../../cloud"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { AgentRuntimesGateway } from "../adapters/agent-runtimes-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
@@ -67,6 +68,7 @@ export interface WorkspaceSettingsGateways {
   readonly agentRuntimes: AgentRuntimesGateway
   readonly boat: BoatGateway
   readonly nessaCloud: NessaCloudGateway
+  readonly cloud: CloudSources
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway
   readonly agent37: Agent37Gateway
   readonly github: GithubGateway
@@ -207,7 +209,7 @@ function ScopedTo({
                 >
                   <Agent37Provider gateway={gateways.agent37}>
                     <GithubProvider gateway={gateways.github} avatar={avatar}>
-                      {children}
+                      <CloudSourcesOf sources={gateways.cloud}>{children}</CloudSourcesOf>
                     </GithubProvider>
                   </Agent37Provider>
                 </TeamsProvider>

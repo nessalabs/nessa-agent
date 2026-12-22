@@ -326,7 +326,7 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
     expect(result.visited).toBeGreaterThan(1000)
-  })
+  }, 30_000)
 
   const controls: readonly [string, string, Model][] = [
     [

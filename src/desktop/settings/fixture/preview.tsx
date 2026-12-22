@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react"
 import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client"
 import { previewGrants } from "../../permissions/fixture/preview-grants"
 import { PermissionGrantsProvider } from "../../permissions/ui/permission-grants-context"
@@ -31,6 +32,8 @@ import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import type { OutsideKeysGateway } from "../../installed-apps/adapters/outside-keys-gateway"
 import { InstalledAppsProvider } from "../../installed-apps/ui/installed-apps-context"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
+import { VaultProvider } from "../../../vault"
+import { PretendVault } from "../../../vault/testing/pretend-vault"
 import SettingsSurface from "../ui/settings-surface"
 import { EnvironmentsProvider } from "../ui/environment-context"
 import { environmentsFixture } from "./environments-fixture"
@@ -61,6 +64,23 @@ import type { TeamPerson, WaitingInvite } from "../../teams"
 const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
 const directory = params.get("directory")
+
+const vaultFixture = Object.assign(
+  new PretendVault("7391", view === "security-no-code" ? undefined : 1_798_000_000_000),
+  {
+    state: "unlocked" as const,
+    biometrics: {
+      status: async () => ({ available: true, saved: true }),
+      unlock: async () => "unlocked" as const,
+      forget: async () => ({ available: true, saved: false }),
+    },
+  },
+)
+const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
+  <VaultProvider source={vaultFixture}>
+    <SettingsSurface {...props} />
+  </VaultProvider>
+)
 
 const pending = () => new Promise<never>(() => {})
 const directoryFixture: NessaCloudStatus["directory"] =
@@ -748,7 +768,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                             sources={cloudPreview}
                                             newId={() => `preview-${++previewIds}`}
                                           >
-                                            <SettingsSurface
+                                            <Settings
                                               hostKind="browser"
                                               browserSurface
                                               tab={

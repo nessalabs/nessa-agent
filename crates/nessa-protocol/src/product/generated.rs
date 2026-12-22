@@ -13407,8 +13407,6 @@ pub struct AccountKeyUnlocksResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum CloudUsageErrorCode {
-    #[serde(rename = "not_available_yet")]
-    NotAvailableYet,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "vault_locked")]
@@ -13423,7 +13421,6 @@ pub enum CloudUsageErrorCode {
 impl CloudUsageErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
@@ -13442,6 +13439,7 @@ pub struct CloudUsageAmount {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudUsage {
+    pub account: String,
     pub tier: NessaCloudTier,
     pub publishing: String,
     pub pages: CloudUsageAmount,

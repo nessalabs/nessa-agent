@@ -163,6 +163,23 @@ fn non_mutation_transport_errors_keep_their_existing_meaning() {
                 .unwrap(),
         );
     }
+    for (method, lost) in [
+        (
+            "vault.confirmRecoveryCode",
+            Some("vault_recovery_code_not_confirmed"),
+        ),
+        ("vault.makeRecoveryCode", None),
+        ("vault.unlockWithRecoveryCode", None),
+    ] {
+        let error = after_dispatch::<()>(method, Err(LocalProductError::Transport), || {});
+        assert_eq!(
+            match error {
+                Err(LocalProductError::Vault(code)) => Some(code.as_str().to_owned()),
+                _ => None,
+            },
+            lost.map(str::to_owned)
+        );
+    }
     for error in [
         LocalProductError::Unauthorized,
         LocalProductError::Unavailable,

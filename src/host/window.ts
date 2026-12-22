@@ -1586,8 +1586,17 @@ export async function writeClipboardText(text: string): Promise<void> {
 /** Transient local-vault input; the native host retains one app-owned connection.
  * Browser composition uses the gateway adapter instead of invoking this seam. */
 export async function vaultCommand(request: {
-  operation: "status" | "setup" | "unlock" | "lock" | "changePassphrase"
+  operation:
+    | "status"
+    | "setup"
+    | "unlock"
+    | "lock"
+    | "changePassphrase"
+    | "makeRecoveryCode"
+    | "confirmRecoveryCode"
+    | "unlockWithRecoveryCode"
   passphrase?: string
+  code?: string
   /** Setup and unlock: keep the accepted passphrase for Touch ID. */
   remember?: boolean
 }): Promise<unknown> {
