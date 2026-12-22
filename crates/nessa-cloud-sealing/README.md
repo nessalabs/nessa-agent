@@ -8,7 +8,7 @@ It has no storage, no network and no rules about who may do what.
 |---|---|---|
 | `src/secrets.rs` | The four kinds of 32 secret bytes. They are wiped from memory and never printed | `zeroize` |
 | `src/account.rs` | The lock pair and signing pair made from an account secret | `ring`, `ed25519-dalek`, `hpke` |
-| `src/locks.rs` | Locking an account secret or an artifact's key to somebody's public half | `hpke` (RFC 9180) |
+| `src/locks.rs` | Locking an account secret, an artifact's key or the answer to a sign-in to somebody's public half | `hpke` (RFC 9180) |
 | `src/content.rs` | Sealing and opening an artifact's parts | `ring` (AES-256-GCM) |
 | `src/statements.rs` | The bytes an account key signs | none |
 | `src/approval.rs` | The promise and the six digits two devices show | `ring` (SHA-256) |
