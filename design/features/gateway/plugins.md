@@ -536,7 +536,7 @@ Cores, bounds and reused parts, before code.
   | Team approvals and their bytes | `team_approved_packages` in `InstalledAppStore` | Extended (replaces `team_approved_versions`) |
   | How many approvals | `MAX_APPROVED_VERSIONS` | Used |
   | How many versions Nessa may ship, and their longest words | `nessa_apps_core::shipped` (`MAX_SHIPPED_VERSIONS`) | New |
-  | How long a package's version may be | `MAX_PACKAGE_VERSION_BYTES` in `static_package.rs` | New: every package is held to it when it is verified |
+  | How long a package's version may be | `MAX_PACKAGE_VERSION_BYTES` in `inline.rs` | New: every package a caller hands over is held to it; one already stored stays readable, so it can be uninstalled |
   | One package's size | `MAX_PACKAGE_BYTES` and the 8-file profile | Used |
   | Who may approve | Cedar `org.policy.set` | Used |
   | Who may read the catalogue | Cedar `credential.manage` | Used |

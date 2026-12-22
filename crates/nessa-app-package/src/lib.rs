@@ -21,7 +21,7 @@ pub use domain::desktop::{
 };
 pub use domain::static_package::{
     AppPlace, AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime,
-    VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PACKAGE_VERSION_BYTES, MAX_PATH_BYTES,
+    VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
 pub use infrastructure::desktop_call::parse_call;
@@ -30,7 +30,7 @@ pub use infrastructure::inline::{
     encode_inline_package, fits_inline, scaffold_inline_package, scaffold_inline_page_package,
     validate_inline_package, verify_inline_package, InlineAsset, InlinePackage, InlineRefusal,
     ValidationReceipt, MAX_ENCODED_BYTES, MAX_INLINE_BYTES, MAX_PACKAGE_ASSETS, MAX_PACKAGE_BYTES,
-    MAX_PAGE_BYTES,
+    MAX_PACKAGE_VERSION_BYTES, MAX_PAGE_BYTES,
 };
 pub use infrastructure::launcher::{
     content_type, launcher_record, read_launcher_record, LauncherRefusal,

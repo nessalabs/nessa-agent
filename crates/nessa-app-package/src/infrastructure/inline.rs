@@ -15,6 +15,7 @@ use crate::{
 /// together: the one owner of how large an app may be. A package past one
 /// socket frame travels in parts.
 pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_PACKAGE_VERSION_BYTES: usize = 128;
 /// The most files one package holds.
 pub const MAX_PACKAGE_ASSETS: usize = 8;
 /// The most decoded bytes of a package that travels inline, in one 64 KiB
@@ -192,7 +193,11 @@ fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal
         .iter()
         .map(|asset| Ok((asset.path.clone(), decode(&asset.bytes_base64)?)))
         .collect::<Result<BTreeMap<_, _>, InlineRefusal>>()?;
-    Ok(verify_package(manifest, held)?)
+    let package = verify_package(manifest, held)?;
+    if package.manifest().package_version().len() > MAX_PACKAGE_VERSION_BYTES {
+        return Err(InlineRefusal::ManifestInvalid);
+    }
+    Ok(package)
 }
 
 /// Whether `package`, already in the profile, travels inline: its decoded
@@ -238,6 +243,18 @@ fn decode(text: &str) -> Result<Vec<u8>, InlineRefusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_plugin_018_a_package_version_longer_than_the_answer_holds_is_refused() {
+        let versioned = |length: usize| {
+            scaffold_inline_package("notes".into(), "1".repeat(length), None).unwrap()
+        };
+        assert!(verify_inline_package(&versioned(MAX_PACKAGE_VERSION_BYTES)).is_ok());
+        assert_eq!(
+            verify_inline_package(&versioned(MAX_PACKAGE_VERSION_BYTES + 1)).unwrap_err(),
+            InlineRefusal::ManifestInvalid
+        );
+    }
 
     fn starter() -> InlinePackage {
         scaffold_inline_package("sample-app".to_owned(), "preview + 1".to_owned(), None).unwrap()

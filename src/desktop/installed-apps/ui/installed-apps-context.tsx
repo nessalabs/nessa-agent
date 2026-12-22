@@ -244,7 +244,7 @@ export function InstalledAppsProvider({
           return
         }
         settle(undefined)
-        opener.current = document.activeElement
+        if (sheetRef.current.kind !== "open") opener.current = document.activeElement
         nextSeq.current += 1
         const seq = nextSeq.current
         pending.current = { seq, resolve }
