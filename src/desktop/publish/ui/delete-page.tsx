@@ -43,7 +43,7 @@ export function DeletePage({
       onClose={onClose}
       footer={
         <>
-          <FrameCancel onClick={onClose} />
+          <FrameCancel sharing={sharing} onClick={onClose} />
           <Button
             variant="destructive"
             size="30"

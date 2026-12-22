@@ -8,6 +8,7 @@ import {
   accessFixed,
   afterGoingPrivate,
   nextStepToPrivate,
+  openChange,
   type GoingPrivate as Going,
 } from "../model/share"
 import { AddressField } from "./address-field"
@@ -54,7 +55,7 @@ export function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">
       onClose={aside}
       footer={
         <>
-          <FrameCancel label={isMoving(sharing) ? "Close" : "Cancel"} onClick={aside} />
+          <FrameCancel sharing={sharing} onClick={aside} />
           <Button
             variant="inverse"
             size="30"
@@ -98,6 +99,8 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
   useEffect(() => {
     if (isDone) onDone()
   }, [isDone, onDone])
+  const isElsewhere =
+    page.access === "private" && openChange(change)?.kind !== "make_private"
   const busy = going !== null || isBusy(sharing)
   const others = people.filter((each) => each.role !== "owner")
   const aside = () => {
@@ -114,15 +117,17 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
       onClose={aside}
       footer={
         <>
-          <FrameCancel label={isMoving(sharing) ? "Close" : "Cancel"} onClick={aside} />
+          <FrameCancel sharing={sharing} onClick={aside} />
           <Button
             variant="inverse"
             size="30"
             disabled={busy || next.kind !== "send"}
             onClick={start}
           >
-            {page.access === "private"
-              ? "Remove them"
+            {isElsewhere
+              ? isMoving(sharing)
+                ? "Removing…"
+                : "Remove them"
               : going !== null && isMoving(sharing)
                 ? "Making it private…"
                 : "Make private"}
@@ -131,7 +136,7 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
       }
     >
       <p className="publish-lead">
-        {page.access === "private"
+        {isElsewhere
           ? "This page was just made private somewhere else."
           : "The public link stops working, and the page keeps only the version people see now. Copies people already made stay with them."}
         {page.state === "down" ? ` ${backOnline}` : ""}

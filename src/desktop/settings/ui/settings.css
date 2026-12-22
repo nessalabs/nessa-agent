@@ -557,7 +557,7 @@
   display: contents;
 }
 
-.settings-environment.choice-menu[data-align="end"] {
+.settings-environment.choice-menu[data-tone="quiet"][data-align="end"] {
   max-width: 240px;
   margin-right: -11px;
 }

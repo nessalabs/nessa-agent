@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { CloudRefused } from "../../cloud/model/refusal"
+import type { PageChange } from "../model/page-change"
 import { tripArtifacts } from "../../workspace/sample"
 import {
   initialSidebarView,
@@ -401,4 +403,24 @@ describe("the Share box", () => {
     expect(said()).toContain("Version 3 is live.")
     expect(said()).not.toContain("private?")
   })
+
+  it.each(["lost", "slow"] as const)(
+    "[PAGEUI-005|test|own-press-stays-own] never says the person's own %s press was someone else's",
+    async (kind) => {
+      await opened("app-unused")
+      await pick("Who can open it", "Only people you add")
+      const { change } = window_.source
+      const landed = async (id: string, asked: PageChange) => {
+        await change(id, asked)
+        if (kind === "lost") throw new CloudRefused({ kind: "unanswered" })
+        await new Promise<never>(() => {})
+      }
+      window_.replace({ change: landed })
+      await press("button", "Make private")
+      expect(said()).toContain("Make Trip planner private?")
+      expect(said()).not.toContain("somewhere else")
+      expect(maybe("button", "Remove them")).toBeUndefined()
+      expect(maybe("button", kind === "slow" ? "Close" : "Cancel")).toBeDefined()
+    },
+  )
 })

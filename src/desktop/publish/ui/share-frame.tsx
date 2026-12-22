@@ -1,6 +1,8 @@
 import { useContext, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { isMoving } from "./change-note"
+import type { Sharing } from "./use-sharing"
 import { ReturnFocus } from "./return-focus"
 import "./publish.css"
 
@@ -34,9 +36,11 @@ export function ShareFrame({
 }
 
 export function FrameCancel({
-  label = "Cancel",
+  sharing,
+  label = sharing && isMoving(sharing) ? "Close" : "Cancel",
   onClick,
 }: {
+  sharing?: Pick<Sharing, "change">
   label?: string
   onClick: () => void
 }) {

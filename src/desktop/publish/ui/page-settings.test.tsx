@@ -110,6 +110,7 @@ describe("a page's settings", () => {
     window_.setWeather({ kind: "slow" })
     await press("button", "Delete")
     expect(isOff("button", "Deleting…")).toBe(true)
+    expect(maybe("button", "Cancel")).toBeUndefined()
     expect(went).not.toHaveBeenCalled()
     window_.setWeather({ kind: "fine" })
     await window_.passTime()
