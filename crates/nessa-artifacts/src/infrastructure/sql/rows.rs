@@ -345,7 +345,7 @@ pub(super) fn in_chat(
                 versions.replaced, versions.comment, links.name, links.linked_at
          FROM links JOIN artifacts ON artifacts.id = links.artifact
          JOIN versions ON versions.artifact = artifacts.id AND versions.number = artifacts.newest
-         WHERE links.conversation = ? ORDER BY links.linked_at, links.artifact",
+         WHERE links.conversation = ? ORDER BY artifacts.seq",
         params![conversation.to_string()],
     )?
     .iter()

@@ -238,38 +238,42 @@ async fn spec_pagepub_014_a_turn_that_ends_takes_the_card_with_it() {
 }
 
 #[tokio::test]
-async fn an_artifact_published_a_moment_ago_is_found_before_the_listing_has_it() {
-    use crate::application::ArtifactListingIndex;
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("data");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("artifact-listing.sqlite3");
-    let store = Arc::new(crate::infrastructure::LocalArtifactListing::open(&path).unwrap());
-    let index = ArtifactListingIndex::new(store, Box::new(|| false));
-    let fixture = published_with(Some(index.clone())).await;
-    fixture.service.bind_artifact_listing(index);
+async fn an_artifact_is_read_for_publishing_with_or_without_its_chat() {
+    let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
     let kept = tools.call("publish_file", json!({"path": "plan.md"})).await;
-    let artifact = kept["structuredContent"]["artifactId"].as_str().unwrap();
-    assert!(listed(&path, &fixture.source).is_empty());
     let id = |text: &str| {
         nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(text).unwrap()
     };
-    let home = fixture
-        .service
-        .artifact_home(&caller("read"), &id(artifact))
-        .await
-        .unwrap();
-    assert_eq!(home.conversation, fixture.source);
-    assert_eq!(home.name, "plan.md");
-    assert!(matches!(
-        fixture
-            .service
-            .artifact_home(&caller("read"), &id(&"f".repeat(32)))
-            .await,
-        Err(ConversationError::ArtifactNotFound)
-    ));
+    let artifact = id(kept["structuredContent"]["artifactId"].as_str().unwrap());
+    let other = ConversationCaller {
+        principal_id: PrincipalId::new("someone-else").unwrap(),
+        ..caller("read")
+    };
     drop(release);
+    for chat_there in [true, false] {
+        if !chat_there {
+            let store = fixture.service.artifact_store().unwrap();
+            let owner = store.artifact(artifact).await.unwrap().unwrap().owner;
+            let by = caller("delete").actor().unwrap();
+            let keep = nessa_artifacts::application::ChatArtifacts::Keep;
+            let released = store.release_chat(fixture.source.clone(), owner, keep, by, 9);
+            assert_eq!(released.await.unwrap().outcome.unlinked.len(), 1);
+        }
+        let (read, version, bytes) = fixture
+            .service
+            .readable_artifact_version(&caller("read"), artifact, 1)
+            .await
+            .unwrap();
+        assert_eq!((read.name.as_str(), version.number), ("plan.md", 1));
+        assert_eq!(bytes, b"# Plan\n");
+        for (who, artifact) in [(&other, artifact), (&caller("read"), id(&"f".repeat(32)))] {
+            assert!(matches!(
+                fixture.service.readable_artifact(who, artifact).await,
+                Err(ConversationError::ArtifactNotFound)
+            ));
+        }
+    }
 }

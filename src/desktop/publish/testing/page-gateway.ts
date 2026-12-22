@@ -36,7 +36,7 @@ export interface PageGatewayAnswers {
   readonly usage: NessaCloudUsage
   readonly standing: Asked
   readonly refuse: Readonly<Record<string, string>>
-  readonly chat: SessionStatus | "gone"
+  readonly chat: SessionStatus | "put away" | "deleted"
 }
 
 const codes: Partial<Record<CloudRefusalKind, string>> = {
@@ -446,7 +446,7 @@ export function pageGateway(
     const isPage = found.kind === "page"
     const { kind, name } = isPage ? found.page : found.offer
     return {
-      conversationId: chatId,
+      ...(answers.chat === "deleted" ? {} : { conversationId: chatId }),
       artifactId: artifact.artifactId,
       name,
       mimeType: kind === "app" ? "text/html" : "text/markdown",
@@ -491,7 +491,10 @@ export function pageGateway(
       index: async () => ({
         sections: [],
         channels: [],
-        sessions: answers.chat === "gone" ? [] : [chatNow(answers.chat, now)],
+        sessions:
+          answers.chat === "put away" || answers.chat === "deleted"
+            ? []
+            : [chatNow(answers.chat, now)],
       }),
       send: async (message) => {
         sent.push({ method: "chat.send", params: { ...message } })

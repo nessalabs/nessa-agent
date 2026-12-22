@@ -52,7 +52,7 @@ pub struct FacetsBound {
     pub facets: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LibraryFacet {
     pub owner: ArtifactOwner,
     pub conversation: Option<ConversationId>,

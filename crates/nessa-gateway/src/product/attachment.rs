@@ -225,6 +225,10 @@ pub(super) async fn dispatch_read(
                     .await
                 {
                     Ok(bytes) => read_success(&frame.id, offset, bytes.as_bytes()),
+                    Err(HeldReadError::NotHeld) => {
+                        read_published(state, &frame.id, &conversation, &stored, offset, max_bytes)
+                            .await
+                    }
                     Err(error) => failure(&frame.id, read_error_code(error).as_str()),
                 };
             }
@@ -246,6 +250,10 @@ pub(super) async fn dispatch_read(
             // A shared chat has no local metadata row. The peer that granted
             // it still holds the file.
             Err(HeldReadError::ConversationNotFound) => {}
+            Err(HeldReadError::NotHeld) => {
+                return read_published(state, &frame.id, &conversation, &stored, offset, max_bytes)
+                    .await;
+            }
             Err(error) => return failure(&frame.id, read_error_code(error).as_str()),
         }
     }
@@ -292,6 +300,47 @@ pub(super) async fn dispatch_read(
             &frame.id,
             ConversationErrorCode::TemporarilyUnavailable.as_str(),
         ),
+    }
+}
+
+async fn read_published(
+    state: &ProductRouteState,
+    id: &str,
+    conversation: &ConversationId,
+    stored: &Attachment,
+    offset: u64,
+    max_bytes: usize,
+) -> OutgoingMessage {
+    let not_held = || failure(id, ConversationErrorCode::AttachmentNotFound.as_str());
+    let Some(store) = state
+        .conversation
+        .service
+        .as_ref()
+        .and_then(|service| service.artifact_store())
+    else {
+        return not_held();
+    };
+    let file =
+        nessa_sdk::domain::common::value_objects::MediaType::parse(stored.media_type().as_str())
+            .ok()
+            .and_then(|media_type| {
+                nessa_sdk::application::agent_execution::sessions::PublishedFile::new(
+                    stored.digest(),
+                    media_type,
+                    stored.size(),
+                )
+                .ok()
+            });
+    let Some(file) = file else {
+        return not_held();
+    };
+    match store
+        .read_published(conversation.clone(), file, offset, max_bytes)
+        .await
+    {
+        Ok(bytes) => read_success(id, offset, &bytes),
+        Err(nessa_artifacts::application::ArtifactStoreError::NotFound) => not_held(),
+        Err(_) => failure(id, ConversationErrorCode::TemporarilyUnavailable.as_str()),
     }
 }
 

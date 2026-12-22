@@ -23,7 +23,9 @@ export type AccountKeyStanding =
       readonly kind: "open"
       readonly servers: ServerAccess
       readonly requests: readonly KeyRequest[]
+      readonly codeWaits?: true
     }
+  | { readonly kind: "replaced"; readonly version: number }
 
 export type AccountKeyChange =
   | { readonly kind: "create" }
@@ -31,6 +33,8 @@ export type AccountKeyChange =
   | { readonly kind: "confirm"; readonly requestId: string; readonly number: string }
   | { readonly kind: "stop_asking" }
   | { readonly kind: "use_recovery_code"; readonly code: string }
+  | { readonly kind: "accept_replaced"; readonly version: number }
+  | { readonly kind: "replace_code"; readonly old: "lost" | { readonly typed: string } }
   | { readonly kind: "approve"; readonly requestId: string; readonly number: string }
   | { readonly kind: "turn_away"; readonly requestId: string }
   | { readonly kind: "let_servers_unlock"; readonly understood: true }

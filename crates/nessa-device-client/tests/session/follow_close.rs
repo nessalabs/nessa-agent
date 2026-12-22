@@ -178,6 +178,7 @@ fn settled_view(conversation: &str) -> ConversationView {
         setup: None,
         artifacts: Vec::new(),
         artifacts_total: 0,
+        artifacts_unread: None,
         notes: Vec::new(),
         unreadable: Vec::new(),
         unreadable_truncated: false,

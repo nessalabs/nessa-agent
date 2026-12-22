@@ -6,19 +6,16 @@ use crate::{
     application::{
         AccessAction, AttachmentRelease, AttachmentReleaseCause, ConversationAccessPolicyEvaluator,
         ConversationAttachments, ConversationError, ConversationFuture, ConversationRepository,
-        FileChunks, HeldRange, HeldRangeError, OwnerAccess, PublishAsk, PublishFuture, PublishKept,
-        PublishRefusal, WrittenFile,
+        HeldRange, HeldRangeError, OwnerAccess,
     },
     domain::ConversationRefusal,
 };
 use nessa_attachments::{
     application::{
-        AttachmentCaller, AttachmentService, BeginError, BeginOutcome, BeginUpload,
-        ConversationOwnership, HeldReadError, HeldReads, Ownership, OwnershipUnavailable,
-        PortFuture, PublishKept as Kept, PublishedFile as KeptFile, ReleaseCause, ReleaseError,
-        ReleaseRequest, UploadBody, UploadError, UploadInterrupted, UploadRejection,
+        AttachmentService, ConversationOwnership, HeldReadError, HeldReads, Ownership,
+        OwnershipUnavailable, PortFuture, ReleaseCause, ReleaseError, ReleaseRequest,
     },
-    domain::{Attachment, Caller, MediaType},
+    domain::{Attachment, MediaType},
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -56,108 +53,6 @@ impl ConversationAttachments for ConversationHolds {
         })
     }
 
-    fn publish_holds<'a>(
-        &'a self,
-        organization: &'a OrganizationId,
-        conversation: &'a ConversationId,
-        file: &'a PublishedFile,
-    ) -> ConversationFuture<'a, bool> {
-        Box::pin(async move {
-            let media = MediaType::parse(file.media_type().as_str())
-                .map_err(|_| ConversationError::InvalidInput)?;
-            let attachment = Attachment::new(*file.digest(), media, file.size())
-                .map_err(|_| ConversationError::InvalidInput)?;
-            self.service
-                .hold_stands(organization, conversation, &attachment)
-                .await
-                .map_err(|_| ConversationError::Unavailable)
-        })
-    }
-
-    fn publish(&self, ask: PublishAsk) -> PublishFuture<'_, PublishKept, PublishRefusal> {
-        Box::pin(async move {
-            let file = MediaType::parse(ask.file.media_type().as_str())
-                .ok()
-                .and_then(|media| Attachment::new(*ask.file.digest(), media, ask.file.size()).ok())
-                .ok_or(PublishRefusal::Unavailable)?;
-            let caller = Caller::new(ask.principal_id, &ask.surface_id, &ask.action_id)
-                .map_err(|_| PublishRefusal::Unavailable)?;
-            let published = KeptFile::new(
-                ask.organization_id,
-                ask.conversation_id,
-                file,
-                caller,
-                ask.lease.as_str(),
-            )
-            .ok_or(PublishRefusal::Unavailable)?;
-            let recorded = ask.recorded;
-            match self
-                .service
-                .keep_published(
-                    published,
-                    Box::new(PublishBody(ask.chunks)),
-                    Box::new(move || recorded()),
-                )
-                .await
-            {
-                Ok(Kept::Held(_)) => Ok(PublishKept::Held),
-                Ok(Kept::AlreadyHeld(_)) => Ok(PublishKept::AlreadyHeld),
-                Err(UploadError::Busy) => Err(PublishRefusal::Busy),
-                Err(UploadError::NotKept) => Err(PublishRefusal::NotRecorded),
-                Err(UploadError::Rejected { reason, .. }) => Err(match reason {
-                    UploadRejection::SizeMismatch | UploadRejection::DigestMismatch => {
-                        PublishRefusal::Changed
-                    }
-                    UploadRejection::UploadInterrupted => PublishRefusal::Unreadable,
-                    UploadRejection::UploadTimeout => PublishRefusal::TimedOut,
-                    _ => PublishRefusal::Unavailable,
-                }),
-                Err(_) => Err(PublishRefusal::Unavailable),
-            }
-        })
-    }
-
-    fn keep_written(&self, written: WrittenFile) -> ConversationFuture<'_, ()> {
-        Box::pin(async move {
-            let size = written.file.size();
-            let begun = self
-                .service
-                .begin(
-                    AttachmentCaller {
-                        organization_id: written.organization_id,
-                        principal_id: written.principal_id,
-                        surface_id: written.surface_id,
-                    },
-                    BeginUpload {
-                        conversation_id: written.conversation_id.to_string(),
-                        request_id: written.request_id,
-                        digest: written.file.digest().to_string(),
-                        media_type: written.file.media_type().as_str().to_owned(),
-                        size,
-                    },
-                )
-                .await;
-            let ticket = match begun {
-                Ok(BeginOutcome::Stored(_)) => return Ok(()),
-                Ok(BeginOutcome::UploadRequired { ticket, .. }) => ticket,
-                Err(BeginError::ConversationNotFound | BeginError::ConversationDeleted) => {
-                    return Err(ConversationError::NotFound)
-                }
-                Err(BeginError::InvalidRequest) => return Err(ConversationError::InvalidInput),
-                Err(_) => return Err(ConversationError::Unavailable),
-            };
-            self.service
-                .receive(
-                    &ticket.expose(),
-                    Some(size),
-                    Box::new(WrittenBody(Some(written.bytes))),
-                )
-                .await
-                .map(|_| ())
-                .map_err(|_| ConversationError::Unavailable)
-        })
-    }
-
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool {
         self.service
             .offers_images(&nessa_attachments::domain::ImageModel::new(agent, model))
@@ -189,22 +84,6 @@ impl ConversationAttachments for ConversationHolds {
                 // Both facts cross the boundary: what is still in place and
                 // what happened without evidence are different failures, and a
                 // close that met both reports both.
-                .map_err(release_error)
-        })
-    }
-    fn release_all_but<'a>(
-        &'a self,
-        release: AttachmentRelease,
-        kept: &'a [PublishedFile],
-    ) -> ConversationFuture<'a, ()> {
-        Box::pin(async move {
-            let kept = kept
-                .iter()
-                .map(stored_file)
-                .collect::<Result<Vec<_>, _>>()?;
-            self.service
-                .release_all_but(release_request(release), &kept)
-                .await
                 .map_err(release_error)
         })
     }
@@ -277,8 +156,7 @@ fn release_request(release: AttachmentRelease) -> ReleaseRequest {
         cause: match release.cause {
             AttachmentReleaseCause::ConversationClosed => ReleaseCause::ConversationClosed,
             AttachmentReleaseCause::ConversationDeleted => ReleaseCause::ConversationDeleted,
-            AttachmentReleaseCause::FileUnpublished => ReleaseCause::FileUnpublished,
-            AttachmentReleaseCause::RevisionRefused => ReleaseCause::RevisionRefused,
+            AttachmentReleaseCause::RevisionSettled => ReleaseCause::RevisionSettled,
         },
         principal_id: release.initiator_principal_id,
         surface_id: release.initiator_surface_id,
@@ -296,23 +174,6 @@ fn release_error(error: ReleaseError) -> ConversationError {
             storage_failures,
             audit_failures,
         },
-    }
-}
-
-struct WrittenBody(Option<Vec<u8>>);
-
-impl UploadBody for WrittenBody {
-    fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {
-        let chunk = self.0.take();
-        Box::pin(async move { Ok(chunk) })
-    }
-}
-
-struct PublishBody(Box<dyn FileChunks>);
-
-impl UploadBody for PublishBody {
-    fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {
-        Box::pin(async move { self.0.next().await.map_err(|_| UploadInterrupted) })
     }
 }
 

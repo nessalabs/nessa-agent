@@ -678,14 +678,10 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             result: Some(Ok(ExecutionOutcome::Completed)),
         }],
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
         notes: Vec::new(),
     });
     assert!(matches!(

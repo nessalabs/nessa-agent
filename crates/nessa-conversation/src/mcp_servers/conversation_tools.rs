@@ -11,8 +11,8 @@ use crate::application::{
 use crate::application::{
     format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
     DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
-    HelperProposeRuleInput, PublishKept, PublishOver, TurnChain, TurnOrigin, TurnReading,
-    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
+    HelperProposeRuleInput, PublishOver, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
+    ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
@@ -465,14 +465,14 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": PUBLISH_FILE_TOOL,
-                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md, a page as .html and a Nessa dashboard as .dashboard.json so it opens as one; a file with no known extension is shown as a download. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type, and whether the bytes were new (held) or already kept (alreadyHeld).",
+                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md, a page as .html and a Nessa dashboard as .dashboard.json so it opens as one; a file with no known extension is shown as a download. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "The file, relative to this conversation's folder or absolute inside it."},
                         "name": {"type": "string", "minLength": 1, "maxLength": 255, "description": "What Outputs calls it. Defaults to the file name."},
                         "artifactId": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$", "description": "The artifact this publish is a new version of, as an earlier publish answered it."},
-                        "baseVersion": {"type": "integer", "minimum": 1, "maximum": nessa_sdk::application::agent_execution::sessions::ArtifactRecord::MAX_VERSIONS, "description": "The artifact's newest version, which this replaces. Required with artifactId."},
+                        "baseVersion": {"type": "integer", "minimum": 1, "maximum": nessa_artifacts::domain::MAX_VERSIONS, "description": "The artifact's newest version, which this replaces. Required with artifactId."},
                         "replace": {"type": "boolean", "description": "Replace all of a markdown or HTML document. Only when you mean to discard what is there."},
                     },
                     "required": ["path"],
@@ -1900,16 +1900,12 @@ async fn run(
                 .await
                 .map_err(|error| error.code().to_owned())?;
             Ok(json!({
-                "artifactId": published.artifact.id.to_string(),
-                "version": published.artifact.version,
+                "artifactId": published.written.id.to_string(),
+                "version": published.written.version,
                 "name": published.name,
                 "digest": published.digest.to_string(),
                 "size": published.size,
                 "mediaType": published.media_type.as_str(),
-                "kept": match published.kept {
-                    PublishKept::Held => "held",
-                    PublishKept::AlreadyHeld => "alreadyHeld",
-                },
             }))
         }
         "directory_list" | "directory_read" | "directory_write" => {

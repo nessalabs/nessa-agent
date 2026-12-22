@@ -104,6 +104,7 @@ fn holding() -> OwnerWorkStores {
         channels: empty(),
         issues: empty(),
         profiles: empty(),
+        artifacts: empty(),
     }
 }
 

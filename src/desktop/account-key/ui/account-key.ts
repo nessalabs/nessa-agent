@@ -95,3 +95,13 @@ export function useAccountKey(
     dismiss,
   }
 }
+
+export function onlyAbout(
+  controls: AccountKeyControls,
+  kinds: readonly AccountKeyChange["kind"][],
+): AccountKeyControls {
+  const { change } = controls
+  return change.kind === "none" || kinds.includes(change.change.kind)
+    ? controls
+    : { ...controls, change: { kind: "none" } }
+}

@@ -148,7 +148,7 @@ export function FeedFoot({
         <div ref={sentinel} className="library-sentinel" aria-hidden="true" />
       ) : null}
       {stillAdding(feed) ? (
-        <p className="library-note">Some chats are still being added.</p>
+        <p className="library-note">Some chats could not be checked.</p>
       ) : null}
       {refused.map((gateway) => (
         <p key={gateway.gatewayId} className="library-note" data-library-refused>
@@ -185,6 +185,7 @@ function ArtifactCard({
       <button
         type="button"
         className="library-card-open"
+        disabled={row.conversationId === undefined}
         onClick={() => actions.open(row)}
         aria-label={`Open ${title}`}
       >
@@ -228,6 +229,7 @@ function ArtifactListRow({
       <button
         type="button"
         className="library-row-open"
+        disabled={row.conversationId === undefined}
         onClick={() => actions.open(row)}
       >
         <span className="library-row-icon">

@@ -2,7 +2,7 @@ use super::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryPage,
     LibraryWalk, LinkedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    Written,
+    WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
@@ -18,8 +18,12 @@ use std::{
     collections::{HashMap, HashSet},
     fmt,
     future::Future,
+    slice,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
+use tokio::sync::broadcast;
+
+const REMOVALS_WAITING: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArtifactStoreError {
@@ -186,6 +190,7 @@ pub struct ArtifactStore {
     records: Arc<dyn ArtifactRecords>,
     bytes: Arc<dyn ArtifactBytes>,
     pins: Pins,
+    removals: broadcast::Sender<ArtifactId>,
 }
 
 impl ArtifactStore {
@@ -194,6 +199,17 @@ impl ArtifactStore {
             records,
             bytes,
             pins: Pins::default(),
+            removals: broadcast::Sender::new(REMOVALS_WAITING),
+        }
+    }
+
+    pub fn removals(&self) -> broadcast::Receiver<ArtifactId> {
+        self.removals.subscribe()
+    }
+
+    fn tell_removed(&self, removed: &[RemovedArtifact]) {
+        for artifact in removed {
+            let _nobody_listens = self.removals.send(artifact.id);
         }
     }
 
@@ -237,6 +253,15 @@ impl ArtifactStore {
         placed.record(write).await
     }
 
+    pub async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, ArtifactStoreError> {
+        Ok(self.records.answered(conversation, author, request).await?)
+    }
+
     pub async fn link(
         &self,
         id: ArtifactId,
@@ -266,6 +291,7 @@ impl ArtifactStore {
         let store = self.clone();
         finish(async move {
             let outcome = store.records.delete(id, by, at_ms).await?;
+            store.tell_removed(slice::from_ref(&outcome));
             let files_cleared = store.cleared().await;
             Ok(Removal {
                 outcome,
@@ -289,6 +315,7 @@ impl ArtifactStore {
                 .records
                 .release_chat(conversation, owner, artifacts, by, at_ms)
                 .await?;
+            store.tell_removed(&outcome.removed);
             let files_cleared = store.cleared().await;
             Ok(Removal {
                 outcome,
@@ -301,15 +328,11 @@ impl ArtifactStore {
     pub async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, ArtifactStoreError> {
-        Ok(self
-            .records
-            .move_owner(conversation, from, to, by, at_ms)
-            .await?)
+        Ok(self.records.move_owner(conversation, to, by, at_ms).await?)
     }
 
     pub async fn owned(

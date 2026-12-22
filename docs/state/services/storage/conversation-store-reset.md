@@ -53,8 +53,15 @@ helper conversation's role, the helper bound to each project and person, the
 helper's notes, each ask's screening deadline, verdict and learn markers, and
 the helper's screen, send-back, answer, agent and model settings. Starting this
 build with version 24 and no newer channels file removes the conversations
-folder, including channels and session history. The regression
-`version_24_resets_to_version_25` exercises the reset and reopens an empty store.
+folder, including channels and session history.
+
+Metadata version 26 adds what each deletion chose for the chat's artifacts.
+Artifacts, their versions and their comments left the session records for the
+artifact store, so a session record of version 4 is not read. Starting this
+build with version 25 removes the conversations folder, and the artifacts that
+lived in those chats go with it. The artifact store is a file of its own, which
+this reset does not touch. The regression `version_25_resets_to_version_26`
+exercises the reset and reopens an empty store.
 
 The reset is the first thing gateway start does with the folder, before any
 service opens a file in it (installed apps, issues, grants, channels,

@@ -234,6 +234,11 @@ pub async fn capture_namespace(
             extra_files: vec![],
             grants: None,
         }),
+        Box::new(DatabaseFile {
+            kind: StoreKind::Artifacts,
+            name: "artifacts.sqlite3",
+            path: namespace.join("auth").join("artifacts.sqlite3"),
+        }),
         Box::new(CredentialStore {
             kind: StoreKind::DeviceCredentials,
             credentials: credentials.clone(),
@@ -725,8 +730,6 @@ impl PinnedStore for CanonicalPin {
     }
 }
 
-/// One private SQLite file the cut copies whole: `channels.sqlite3` and
-/// `issues.sqlite3`. Restore installs the image at the same name.
 struct DatabaseFile {
     kind: StoreKind,
     name: &'static str,
@@ -1703,7 +1706,8 @@ fn fences_from_facts(facts: &ExportFences) -> Vec<DeletionFence> {
         let Some(id) = value.get("conversationId").and_then(Value::as_str) else {
             continue;
         };
-        if let Ok(fence) = DeletionFence::conversation(id) {
+        let with_artifacts = value.get("withArtifacts").and_then(Value::as_bool) == Some(true);
+        if let Ok(fence) = DeletionFence::conversation(id, with_artifacts) {
             fences.push(fence);
         }
     }

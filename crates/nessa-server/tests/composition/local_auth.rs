@@ -583,8 +583,9 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     .unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
     let empty = log.load().await.unwrap();
-    let (before, _) = empty
-        .append(nessa_backup::domain::DeletionFence::conversation("previously-deleted").unwrap());
+    let (before, _) = empty.append(
+        nessa_backup::domain::DeletionFence::conversation("previously-deleted", false).unwrap(),
+    );
     log.store(&empty, &before).await.unwrap();
     let config = startup_environment(&namespace);
     let leader = super::super::leader::lead(&config).await.unwrap();
@@ -1553,7 +1554,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
         })
         .unwrap();
 
-    bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, true)
+    bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, true, None)
         .expect("ownerless hosted registry completes startup without local owner rebinding");
     assert!(
         !hosted_namespace
@@ -1563,7 +1564,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     );
 
     let non_hosted_err =
-        bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, false)
+        bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, false, None)
             .expect_err("non-hosted gateway must fail closed when local owner is absent");
     assert!(matches!(non_hosted_err, RunError::Authentication(_)));
 
@@ -1608,7 +1609,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
         })
         .unwrap();
 
-    bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false)
+    bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false, None)
         .expect("local-owner registry binds restored conversations to its local owner");
     assert!(
         local_namespace

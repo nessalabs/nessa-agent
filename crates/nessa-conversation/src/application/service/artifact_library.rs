@@ -1,16 +1,20 @@
+use super::artifacts::store_error;
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    artifact_kind, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind, KindsBound,
-    ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
+    artifact_kind, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
+    AccessSubject, ArtifactKind, ListedConversation, Reader, RequestShape,
 };
 use crate::domain::ChannelId;
-use nessa_artifacts::domain::FoldedName;
-use nessa_auth::domain::OwnerRef;
+use nessa_artifacts::{
+    application::{
+        ArtifactOwner, FacetsBound, LibraryOrder, LibraryPlace, LibraryWalk, ListedArtifact,
+    },
+    domain::FoldedName,
+};
+use nessa_auth::domain::{AppNamespace, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
-use std::collections::BTreeSet;
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub const OWNER_ARTIFACT_READ: &str = "owner.artifact_read";
 
@@ -19,6 +23,8 @@ pub const SHARE_READ: &str = "share.read";
 const WALK_BATCH: usize = 256;
 
 pub const LIBRARY_SCAN_BUDGET: usize = 4096;
+
+pub const LIBRARY_FACETS: usize = 65_536;
 
 pub const LIBRARY_KINDS_CHATS: usize = 4096;
 
@@ -43,7 +49,7 @@ pub enum LibrarySort {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryCursor {
     pub incarnation: String,
-    pub seq: i64,
+    pub seq: u64,
     pub at: Option<u64>,
 }
 
@@ -61,10 +67,7 @@ pub struct LibraryAsk {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryRow {
-    pub conversation: ConversationId,
-    pub seq: i64,
-    pub at: u64,
-    pub opened_at_ms: Option<u64>,
+    pub conversation: Option<ConversationId>,
     pub artifact: ListedArtifact,
     pub kind: ArtifactKind,
     pub reach: LibraryReach,
@@ -76,7 +79,7 @@ pub struct LibraryRow {
 pub struct LibraryPage {
     pub incarnation: String,
     pub rows: Vec<LibraryRow>,
-    pub next: Option<ListingPlace>,
+    pub next: Option<LibraryPlace>,
     pub whole: bool,
     pub kinds: Option<Vec<ArtifactKind>>,
     pub apps: Option<Vec<ExtensionAppId>>,
@@ -89,67 +92,141 @@ struct Facets {
 
 #[derive(Clone, Debug)]
 struct Admitted {
-    id: ConversationId,
     reach: LibraryReach,
     channel: Option<ChannelId>,
     title: Option<String>,
 }
 
-enum Reached {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reached {
     By(LibraryReach),
     Not,
     Unsure,
 }
 
 #[derive(Default)]
-struct Admissions {
-    decided: HashMap<String, Option<Admitted>>,
+pub(super) struct Admissions {
+    decided: HashMap<ConversationId, Option<Admitted>>,
+    owners: HashMap<ArtifactOwner, Reached>,
     unsure: bool,
-    undecided: HashSet<String>,
+    undecided: HashSet<ConversationId>,
 }
 
 impl Admissions {
-    fn admitted(&self, conversation: &str) -> Option<&Admitted> {
+    fn admitted(&self, conversation: &ConversationId) -> Option<&Admitted> {
         self.decided.get(conversation).and_then(Option::as_ref)
     }
 
-    fn undecided<'a>(&self, conversations: impl Iterator<Item = &'a str>) -> Vec<String> {
-        let mut asked: Vec<String> = Vec::new();
-        for conversation in conversations {
-            if !self.decided.contains_key(conversation) && !asked.iter().any(|a| a == conversation)
-            {
-                asked.push(conversation.to_owned());
-            }
-        }
-        asked
+    fn undecided<'a>(
+        &self,
+        conversations: impl Iterator<Item = &'a ConversationId>,
+    ) -> Vec<ConversationId> {
+        let mut met = HashSet::new();
+        conversations
+            .filter(|conversation| {
+                !self.decided.contains_key(*conversation) && met.insert(*conversation)
+            })
+            .cloned()
+            .collect()
     }
 }
 
+struct Shown {
+    conversation: Option<ConversationId>,
+    reach: LibraryReach,
+    channel: Option<ChannelId>,
+    title: Option<String>,
+}
+
 impl LibraryAsk {
-    fn keeps(&self, row: &ListedArtifact, admitted: &Admitted, name_holds: Option<&str>) -> bool {
-        name_holds.is_none_or(|text| row.name_folded.contains(text))
+    fn keeps(&self, row: &ListedArtifact, name_holds: Option<&FoldedName>) -> bool {
+        name_holds.is_none_or(|part| FoldedName::of(row.name.as_str()).holds(part))
             && self
                 .kind
-                .is_none_or(|kind| kind == artifact_kind(&row.media_type))
-            && self.keeps_app(row.app.as_ref())
-            && self.keeps_chat(admitted)
+                .is_none_or(|kind| kind == artifact_kind(row.file.media_type().as_str()))
+            && self.keeps_app(row.source.app())
     }
 
     fn keeps_app(&self, app: Option<&ExtensionAppId>) -> bool {
         self.app.as_ref().is_none_or(|asked| Some(asked) == app)
     }
 
-    fn keeps_chat(&self, admitted: &Admitted) -> bool {
-        self.reach.is_none_or(|reach| reach == admitted.reach)
-            && self.channel.as_ref().is_none_or(|channel| {
-                admitted
-                    .channel
-                    .as_ref()
-                    .map_or(channel.as_str() == ChannelId::DEFAULT, |held| {
-                        held == channel
-                    })
+    fn keeps_chat(&self, reach: LibraryReach, chat: Option<&Admitted>) -> bool {
+        self.reach.is_none_or(|asked| asked == reach)
+            && self.channel.as_ref().is_none_or(|asked| {
+                chat.is_some_and(|chat| match &chat.channel {
+                    Some(held) => held == asked,
+                    None => asked.as_str() == ChannelId::DEFAULT,
+                })
             })
     }
+
+    fn shown(
+        &self,
+        owned: Reached,
+        conversation: Option<&ConversationId>,
+        admissions: &Admissions,
+    ) -> Option<Shown> {
+        let chat = conversation.and_then(|conversation| admissions.admitted(conversation));
+        let reach = match owned {
+            Reached::By(reach) => reach,
+            Reached::Not | Reached::Unsure => chat?.reach,
+        };
+        self.keeps_chat(reach, chat).then(|| Shown {
+            conversation: chat.and(conversation).cloned(),
+            reach,
+            channel: chat.and_then(|chat| chat.channel.clone()),
+            title: chat.and_then(|chat| chat.title.clone()),
+        })
+    }
+
+    fn shows(
+        &self,
+        row: &ListedArtifact,
+        owned: Reached,
+        admissions: &Admissions,
+    ) -> Option<Shown> {
+        let made_here = row
+            .chats
+            .iter()
+            .filter(|chat| row.made_in.as_ref() == Some(chat));
+        let others = row
+            .chats
+            .iter()
+            .filter(|chat| row.made_in.as_ref() != Some(chat));
+        made_here
+            .chain(others)
+            .filter_map(|chat| self.shown(owned, Some(chat), admissions))
+            .find(|shown| shown.conversation.is_some())
+            .or_else(|| self.shown(owned, None, admissions))
+    }
+}
+
+fn order(sort: LibrarySort, below: Option<LibraryPlace>) -> LibraryOrder {
+    match sort {
+        LibrarySort::Newest => LibraryOrder::Newest {
+            below: below.map(|place| place.seq),
+        },
+        LibrarySort::Recent => LibraryOrder::Recent { below },
+    }
+}
+
+fn started(ask: &LibraryAsk, incarnation: &str) -> Result<Option<LibraryPlace>, ConversationError> {
+    let Some(cursor) = &ask.cursor else {
+        return Ok(None);
+    };
+    let at = match (ask.sort, cursor.at) {
+        (LibrarySort::Newest, None) => 0,
+        (LibrarySort::Recent, Some(at)) => at,
+        _ => return Err(ConversationError::InvalidInput),
+    };
+    if cursor.incarnation != incarnation || cursor.seq == 0 {
+        return Err(ConversationError::InvalidInput);
+    }
+    Ok(Some(LibraryPlace {
+        at,
+        seq: cursor.seq,
+    }))
 }
 
 impl ConversationService {
@@ -160,109 +237,65 @@ impl ConversationService {
     ) -> Result<LibraryPage, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        let index = self
-            .inner
-            .artifact_listing
-            .get()
-            .cloned()
-            .ok_or(ConversationError::MethodUnavailable)?;
-        let store = index.store();
+        let store = self.artifacts()?;
         if ask.limit == 0 {
             return Err(ConversationError::InvalidInput);
         }
         let name_holds = match ask.query.as_deref() {
             Some("") => return Err(ConversationError::InvalidInput),
-            Some(query) => Some(FoldedName::of(query).as_str().to_owned()),
+            Some(query) => Some(FoldedName::of(query)),
             None => None,
         };
-        let incarnation = store.incarnation().await?;
-        let mut below = match &ask.cursor {
-            None => None,
-            Some(cursor) => {
-                let at = match (ask.sort, cursor.at) {
-                    (LibrarySort::Newest, None) => 0,
-                    (LibrarySort::Recent, Some(at)) => at,
-                    _ => return Err(ConversationError::InvalidInput),
-                };
-                if cursor.incarnation != incarnation || cursor.seq < 1 {
-                    return Err(ConversationError::InvalidInput);
-                }
-                Some(ListingPlace {
-                    at,
-                    seq: cursor.seq,
-                })
-            }
-        };
+        let incarnation = self
+            .artifact_incarnation()
+            .ok_or(ConversationError::MethodUnavailable)?
+            .to_owned();
+        let mut below = started(&ask, &incarnation)?;
         let person = caller.principal_id.as_str().to_owned();
         let mut admissions = Admissions::default();
         let mut rows = Vec::new();
         let mut scanned = 0_usize;
         let next = 'walk: loop {
-            let order = match ask.sort {
-                LibrarySort::Newest => WalkOrder::Newest {
-                    below: below.map(|place| place.seq),
-                },
-                LibrarySort::Recent => WalkOrder::Recent { below },
-            };
             let batch = store
-                .walk(Walk {
+                .walk(LibraryWalk {
                     person: person.clone(),
-                    order,
+                    order: order(ask.sort, below),
                     limit: WALK_BATCH,
                 })
-                .await?;
-            let ended = batch.len() < WALK_BATCH;
-            let size = batch.len();
-            let asked = admissions.undecided(batch.iter().map(|row| row.conversation.as_str()));
+                .await
+                .map_err(store_error)?;
+            let size = batch.rows.len();
+            let asked = admissions.undecided(batch.rows.iter().flat_map(|row| row.chats.iter()));
             self.admit_library(caller, asked, &mut admissions).await?;
-            for (place, row) in batch.into_iter().enumerate() {
+            for (position, row) in batch.rows.into_iter().enumerate() {
                 scanned += 1;
-                let more = !(ended && place + 1 == size);
-                let here = ListingPlace {
-                    at: row.at,
-                    seq: row.seq,
-                };
+                let more = batch.more || position + 1 < size;
+                let here = row.place;
                 below = Some(here);
-                if let Some(admitted) = admissions.admitted(&row.conversation) {
-                    if ask.keeps(&row.artifact, admitted, name_holds.as_deref()) {
-                        rows.push(LibraryRow {
-                            conversation: admitted.id.clone(),
-                            seq: row.seq,
-                            at: row.at,
-                            opened_at_ms: row.opened_at_ms,
-                            kind: artifact_kind(&row.artifact.media_type),
-                            artifact: row.artifact,
-                            reach: admitted.reach,
-                            channel: admitted.channel.clone(),
-                            title: admitted.title.clone(),
-                        });
-                        if rows.len() == ask.limit {
-                            break 'walk more.then_some(here);
-                        }
-                    }
+                let owned = self.owned_reach(caller, &row.owner, &mut admissions);
+                let shown = ask
+                    .keeps(&row, name_holds.as_ref())
+                    .then(|| ask.shows(&row, owned, &admissions))
+                    .flatten();
+                if let Some(shown) = shown {
+                    rows.push(LibraryRow {
+                        conversation: shown.conversation,
+                        kind: artifact_kind(row.file.media_type().as_str()),
+                        artifact: row,
+                        reach: shown.reach,
+                        channel: shown.channel,
+                        title: shown.title,
+                    });
                 }
-                if scanned >= LIBRARY_SCAN_BUDGET {
+                if rows.len() == ask.limit || scanned >= LIBRARY_SCAN_BUDGET {
                     break 'walk more.then_some(here);
                 }
             }
-            if ended {
+            if !batch.more {
                 break None;
             }
         };
-        let owed = store.owed_first(LIBRARY_SCAN_BUDGET + 1).await?;
-        let mut whole = owed.len() <= LIBRARY_SCAN_BUDGET;
-        for chunk in owed.chunks(WALK_BATCH).take_while(|_| whole) {
-            let asked = admissions.undecided(chunk.iter().map(String::as_str));
-            self.admit_library(caller, asked, &mut admissions).await?;
-            if chunk
-                .iter()
-                .any(|conversation| admissions.admitted(conversation).is_some())
-            {
-                whole = false;
-                break;
-            }
-        }
-        let whole = whole && !admissions.unsure;
+        let whole = !admissions.unsure;
         let facets = match ask.cursor {
             None => {
                 self.library_facets(caller, &ask, name_holds, &mut admissions)
@@ -288,53 +321,57 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
         ask: &LibraryAsk,
-        name_holds: Option<String>,
+        name_holds: Option<FoldedName>,
         admissions: &mut Admissions,
     ) -> Result<Option<Facets>, ConversationError> {
-        let index = self
-            .inner
-            .artifact_listing
-            .get()
-            .cloned()
-            .ok_or(ConversationError::MethodUnavailable)?;
-        let Some(chats) = index
-            .store()
-            .chat_facets(
-                name_holds,
-                KindsBound {
-                    chats: LIBRARY_KINDS_CHATS,
-                    artifacts: LIBRARY_KINDS_ARTIFACTS,
-                },
-            )
-            .await?
+        let bound = FacetsBound {
+            artifacts: LIBRARY_KINDS_ARTIFACTS,
+            facets: LIBRARY_FACETS,
+        };
+        let Some(facets) = self
+            .artifacts()?
+            .facets(name_holds, bound)
+            .await
+            .map_err(store_error)?
         else {
             return Ok(None);
         };
+        let chats: HashSet<_> = facets
+            .iter()
+            .filter_map(|facet| facet.conversation.as_ref())
+            .collect();
+        if chats.len() > LIBRARY_KINDS_CHATS {
+            return Ok(None);
+        }
         let mut met = [false; ArtifactKind::ALL.len()];
         let mut apps: BTreeSet<ExtensionAppId> = BTreeSet::new();
-        for chunk in chats.chunks(WALK_BATCH) {
-            let asked = admissions.undecided(chunk.iter().map(|chat| chat.conversation.as_str()));
+        for chunk in facets.chunks(WALK_BATCH) {
+            let asked =
+                admissions.undecided(chunk.iter().filter_map(|facet| facet.conversation.as_ref()));
             self.admit_library(caller, asked, admissions).await?;
-            for chat in chunk {
-                if admissions.undecided.contains(&chat.conversation) {
+            for facet in chunk {
+                let owned = self.owned_reach(caller, &facet.owner, admissions);
+                let undecided = facet
+                    .conversation
+                    .as_ref()
+                    .is_some_and(|chat| admissions.undecided.contains(chat));
+                if undecided || owned == Reached::Unsure {
                     return Ok(None);
                 }
-                let Some(admitted) = admissions.admitted(&chat.conversation) else {
-                    continue;
-                };
-                if !ask.keeps_chat(admitted) {
+                if ask
+                    .shown(owned, facet.conversation.as_ref(), admissions)
+                    .is_none()
+                {
                     continue;
                 }
-                for facet in &chat.facets {
-                    let kind = artifact_kind(&facet.media_type);
-                    if ask.keeps_app(facet.app.as_ref()) {
-                        if let Some(at) = ArtifactKind::ALL.iter().position(|each| *each == kind) {
-                            met[at] = true;
-                        }
+                let kind = artifact_kind(&facet.media_type);
+                if ask.keeps_app(facet.app.as_ref()) {
+                    if let Some(at) = ArtifactKind::ALL.iter().position(|each| *each == kind) {
+                        met[at] = true;
                     }
-                    if ask.kind.is_none_or(|asked| asked == kind) {
-                        apps.extend(facet.app.clone());
-                    }
+                }
+                if ask.kind.is_none_or(|asked| asked == kind) {
+                    apps.extend(facet.app.clone());
                 }
             }
         }
@@ -348,31 +385,66 @@ impl ConversationService {
         }))
     }
 
+    pub(super) fn owned_reach(
+        &self,
+        caller: &ConversationCaller,
+        owner: &ArtifactOwner,
+        admissions: &mut Admissions,
+    ) -> Reached {
+        if let Some(reached) = admissions.owners.get(owner) {
+            return *reached;
+        }
+        let decision = self.inner.access_policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ArtifactRead,
+            resource: AccessResource::Artifact {
+                owner: &owner.owner,
+                app_namespace: &owner.app,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        });
+        let reached = match decision {
+            AccessDecision::Allow { .. } => Reached::By(match owner.owner.subject() {
+                OwnerRef::Person(_) => LibraryReach::Own,
+                OwnerRef::Group(_) => LibraryReach::Group,
+            }),
+            AccessDecision::Deny(AccessDenial::Unavailable) => {
+                admissions.unsure = true;
+                Reached::Unsure
+            }
+            AccessDecision::Deny(_) => Reached::Not,
+        };
+        admissions.owners.insert(owner.clone(), reached);
+        reached
+    }
+
     async fn admit_library(
         &self,
         caller: &ConversationCaller,
-        asked: Vec<String>,
+        asked: Vec<ConversationId>,
         admissions: &mut Admissions,
     ) -> Result<(), ConversationError> {
         if asked.is_empty() {
             return Ok(());
         }
-        let ids: Vec<ConversationId> = asked
-            .iter()
-            .filter_map(|conversation| ConversationId::new(conversation).ok())
-            .collect();
-        let mut found: HashMap<String, ListedConversation> = HashMap::new();
+        let mut found: HashMap<ConversationId, ListedConversation> = HashMap::new();
         for archived in [false, true] {
             for listed in self
                 .inner
                 .listing
-                .listed(&ids, archived, &Reader::Owner)
+                .listed(&asked, archived, &Reader::Owner)
                 .await?
             {
-                found.insert(listed.conversation.id().to_string(), listed);
+                found.insert(listed.conversation.id().clone(), listed);
             }
         }
-        let mut admitted: Vec<(String, Admitted)> = Vec::new();
+        let mut admitted: Vec<(ConversationId, Admitted)> = Vec::new();
         for conversation in &asked {
             let Some(listed) = found.get(conversation) else {
                 continue;
@@ -389,7 +461,6 @@ impl ConversationService {
             admitted.push((
                 conversation.clone(),
                 Admitted {
-                    id: listed.conversation.id().clone(),
                     reach,
                     channel: None,
                     title: listed
@@ -400,13 +471,13 @@ impl ConversationService {
             ));
         }
         let channels = self
-            .listed_channels(admitted.iter().map(|(_, each)| each.id.clone()).collect())
+            .listed_channels(admitted.iter().map(|(id, _)| id.clone()).collect())
             .await?;
         for conversation in asked {
             admissions.decided.insert(conversation, None);
         }
         for (conversation, mut each) in admitted {
-            each.channel = channels.get(&each.id).cloned();
+            each.channel = channels.get(&conversation).cloned();
             admissions.decided.insert(conversation, Some(each));
         }
         Ok(())

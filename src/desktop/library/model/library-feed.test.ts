@@ -84,7 +84,7 @@ describe("the Library feed's refusals", () => {
     expect(refusedGateways(feed)).toEqual([])
   })
 
-  it("[LIBRARY-024|test|chats-still-being-added] says so while a computer's listing is not whole", () => {
+  it("[LIBRARY-024|test|chats-that-could-not-be-checked] says so while a computer's listing is not whole", () => {
     const feed = run([
       { ...asked, gateways: targets(["a"]) },
       { type: "fetching", asked: 1, gatewayId: "a" },

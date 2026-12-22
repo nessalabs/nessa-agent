@@ -2,9 +2,9 @@
 #![deny(missing_docs)]
 
 use super::{
-    ArtifactRecord, CommittedEventReader, CommittedStatus, CommittedViewState, CurrentLease,
-    EventFuture, EventReadError, EventStart, HandoffId, HandoffRecord, LeaseRecord, NoteDelivery,
-    NoteId, NoteRecord, NoteRetiredRecord, NoteState, PublishedFile,
+    CommittedEventReader, CommittedStatus, CommittedViewState, CurrentLease, EventFuture,
+    EventReadError, EventStart, HandoffId, HandoffRecord, LeaseRecord, NoteDelivery, NoteId,
+    NoteRecord, NoteRetiredRecord, NoteState, PublishedFile,
 };
 use crate::application::agent_execution::agents::{AgentError, DiagnosticTreeLimits};
 use crate::application::agent_execution::executions::{
@@ -445,11 +445,6 @@ pub struct SessionSnapshot {
     /// lease was recorded. Earlier leases stay in the stream; only the latest
     /// is folded here.
     pub lease: Option<CurrentLease>,
-    /// Artifacts the conversation holds, oldest first, at most
-    /// [`ArtifactRecord::MAX_PER_CONVERSATION`]. Records only grow, except
-    /// that [`SessionChange::ArtifactRemoved`] takes every version of one
-    /// artifact.
-    pub artifacts: Vec<ArtifactRecord>,
     /// Notes left in the conversation, oldest first: append-only, at most
     /// [`NoteRecord::MAX_PER_CONVERSATION`].
     pub notes: Vec<NoteRecord>,
@@ -465,23 +460,6 @@ pub struct SessionSnapshot {
     /// Why turns ended, as their host recorded it, oldest first: at most one
     /// per turn, never replaced.
     pub turn_outcomes: Vec<super::TurnOutcomeRecord>,
-    /// Files whose records were removed and whose hold is still to be let go
-    /// of, oldest first, at most [`ArtifactRecord::MAX_PER_CONVERSATION`].
-    /// [`SessionChange::ArtifactRemoved`] adds each file it leaves with no
-    /// record and no prompt naming it; [`SessionChange::ArtifactReleased`]
-    /// takes one away.
-    pub unreleased: Vec<PublishedFile>,
-    /// Artifacts removed from the conversation whose comments are still to
-    /// be removed from the comment store, oldest first, at most
-    /// [`ArtifactRecord::MAX_PER_CONVERSATION`], none of them listed.
-    /// [`SessionChange::ArtifactRemoved`] adds the artifact it removes;
-    /// [`SessionChange::ArtifactCommentsRemoved`] takes one away.
-    pub comments_owed: Vec<super::ArtifactId>,
-    /// The answers artifact writes got, oldest first, at most
-    /// [`super::ArtifactReceipt::MAX_PER_CONVERSATION`], one per request:
-    /// [`SessionChange::Artifact`] keeps one for its record, and the oldest
-    /// goes when there are more. A removal keeps them.
-    pub receipts: Vec<super::ArtifactReceipt>,
 }
 
 /// One SDK decision retained for an atomic semantic-record save.
@@ -607,29 +585,6 @@ pub enum SessionChange {
     /// One fact about the conversation's lease, validated by the lease rules
     /// before it is committed and again when it is read back.
     Lease(LeaseRecord),
-    /// A file published under the conversation's live lease, now held by the
-    /// conversation. Checked against the latest lease before it is committed
-    /// and again when it is read back.
-    Artifact(ArtifactRecord),
-    /// Every version of one artifact removed at the owner's request
-    /// (`artifact.unpublish`), with who asked. Checked against the records
-    /// before it is committed and again when it is read back: at least one
-    /// is a version of it.
-    ArtifactRemoved {
-        /// The artifact asked for.
-        artifact: super::ArtifactId,
-        /// Who asked: the owner, from the surface and action they asked in.
-        actor: ActionContext,
-    },
-    /// The hold on one removed file was let go of, or is owned again by a
-    /// record or a prompt: it leaves [`SessionSnapshot::unreleased`]. Checked
-    /// against that list before it is committed and again when it is read
-    /// back.
-    ArtifactReleased(PublishedFile),
-    /// The comment store removed the comments of one removed artifact: it
-    /// leaves [`SessionSnapshot::comments_owed`]. Checked against that list
-    /// before it is committed and again when it is read back.
-    ArtifactCommentsRemoved(super::ArtifactId),
     /// A note left in the conversation, which starts and steers no turn.
     /// Checked against the notes before it is committed and again when it is
     /// read back.
@@ -1297,15 +1252,15 @@ impl StorageError {
     /// `schemaVersion` written on every session-record batch and transcript checkpoint.
     ///
     /// This build reads only [`Self::SCHEMA_VERSION`]. A record stamped 1 or 2
-    /// (before turns saved who started them) or 3 (before artifacts had ids
-    /// and versions), a finished object with no
+    /// (before turns saved who started them), 3 (before artifacts had ids
+    /// and versions) or 4 (while a session kept its artifacts), a finished object with no
     /// marker, or any other unsigned integer is [`Self::AnotherVersion`] and is
     /// not decoded. A marker that is not an
     /// unsigned integer is [`Self::Corrupt`]. A missing marker together with a
     /// body the walk refuses is also [`Self::Corrupt`]: the broken body is
     /// reported, not another version. Old files are deleted by hand. Nothing
     /// is migrated.
-    pub const SCHEMA_VERSION: u64 = 4;
+    pub const SCHEMA_VERSION: u64 = 5;
     fn measure(
         mut pending: Vec<(&StorageError, usize)>,
         mut usage: StorageErrorUsage,
@@ -1533,14 +1488,10 @@ mod committed_tests {
             }],
             queue_history: Vec::new(),
             lease: None,
-            artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
-            unreleased: Vec::new(),
-            comments_owed: Vec::new(),
-            receipts: Vec::new(),
             notes: Vec::new(),
         };
         let before = super::super::retained::snapshot(&snapshot);

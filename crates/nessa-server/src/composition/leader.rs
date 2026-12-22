@@ -26,6 +26,7 @@ pub(crate) struct Leader {
     relay: Option<Relay>,
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
     key_wraps: Option<nessa_secrets::application::KeyWraps>,
+    accepted_restore: Option<nessa_backup::application::AcceptedBinding>,
 }
 
 #[derive(Clone)]
@@ -86,13 +87,6 @@ pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::Secrets, path, error),
 };
 
-pub(crate) const ARTIFACT_COMMENTS: SqlStoreSpec = SqlStoreSpec {
-    name: "artifactcomments",
-    file: "artifact-comments.sqlite3",
-    schema: nessa_gateway::conversation::infrastructure::artifact_comments::SCHEMA,
-    opening: |path, error| opening_sql(crate::core::Dataset::ArtifactComments, path, error),
-};
-
 pub(crate) const ARTIFACTS: SqlStoreSpec = SqlStoreSpec {
     name: "artifacts",
     file: "artifacts.sqlite3",
@@ -147,13 +141,12 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 12] = [
+const SQL_STORES: [SqlStoreSpec; 11] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
     CONNECTOR_CREDENTIALS,
     SECRETS,
-    ARTIFACT_COMMENTS,
     ARTIFACTS,
     CLOUD_COPIES,
     LIVE_DOCS,
@@ -296,8 +289,10 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         }
         None => None,
     };
+    let mut accepted_restore = None;
     if let Some(namespace) = config.namespace() {
         start_older_stores_again(namespace, config.auth_directory.as_deref())?;
+        accepted_restore = super::startup_authority(namespace)?;
     }
     let database = nessa_postgres::BlockingDatabase::open(
         &shared.database_url,
@@ -324,6 +319,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
     );
     leader.relay = relay;
     leader.key_wraps = key_wraps;
+    leader.accepted_restore = accepted_restore;
     leader.open_sql_stores(config.auth_directory.as_deref())?;
     Ok(leader)
 }
@@ -414,11 +410,12 @@ fn local_sql_floor(auth: Option<&Path>) -> Result<u64, RunError> {
     })
 }
 
-pub(super) async fn lead_locally(
+pub(in crate::composition) async fn lead_locally(
     namespace: Option<&Path>,
     auth: Option<&Path>,
     ttl: Duration,
 ) -> Result<Leader, RunError> {
+    let mut accepted_restore = None;
     let lease: Arc<dyn DeploymentLease> = match namespace {
         Some(namespace) => {
             let lease =
@@ -429,6 +426,7 @@ pub(super) async fn lead_locally(
                     }
                 })?;
             start_older_stores_again(namespace, auth)?;
+            accepted_restore = super::startup_authority(namespace)?;
             let fence = RecordStorage::stored_fence(&local_records(namespace))
                 .await
                 .map_err(|error| RunError::Runtime(error.to_string()))?
@@ -448,6 +446,7 @@ pub(super) async fn lead_locally(
         .map_err(|error| RunError::Runtime(error.to_string()))?
         .ok_or_else(|| RunError::Runtime("the local lease was not free".into()))?;
     let mut leader = Leader::new(term, Records::Local);
+    leader.accepted_restore = accepted_restore;
     leader.open_sql_stores(auth)?;
     Ok(leader)
 }
@@ -471,6 +470,7 @@ impl Leader {
             relay: None,
             sql: std::collections::BTreeMap::new(),
             key_wraps: None,
+            accepted_restore: None,
         }
     }
 
@@ -493,6 +493,10 @@ impl Leader {
 
     pub(crate) fn sql(&self, spec: &SqlStoreSpec) -> Option<OpenedStore> {
         self.sql.get(spec.name).cloned()
+    }
+
+    pub(crate) fn accepted_restore(&self) -> Option<&nessa_backup::application::AcceptedBinding> {
+        self.accepted_restore.as_ref()
     }
 
     pub(crate) fn is_local(&self) -> bool {

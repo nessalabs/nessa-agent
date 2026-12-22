@@ -16,8 +16,8 @@ use nessa_sdk::{
             PreToolPolicyCapability, ProviderIdentity,
         },
         sessions::{
-            ArtifactRecord, ArtifactSource, CommittedViewState, HandoffKind, HandoffRecord,
-            NoteDelivery, NoteRecord, NoteRetirementReason, NoteState,
+            CommittedViewState, HandoffKind, HandoffRecord, NoteDelivery, NoteRecord,
+            NoteRetirementReason, NoteState,
         },
     },
     domain::agent_execution::{
@@ -187,60 +187,6 @@ impl ViewOf<OperationCapabilities> for ConversationAgentFeatures {
                     IncomingElicitationSupport::SupportedWithCorrelatedRoundTrip
                 }
             },
-        }
-    }
-}
-
-impl ViewOf<&ArtifactRecord> for ConversationArtifact {
-    fn view_of(record: &ArtifactRecord) -> Self {
-        let execution_id = record.turn().map(|turn| turn.as_str().to_owned());
-        let (source, actor_kind) = match &record.source {
-            ArtifactSource::Lease { lease, .. } => (
-                ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::Lease,
-                    lease: Some(lease.as_str().into()),
-                    app: None,
-                },
-                ConversationArtifactActorKind::Agent,
-            ),
-            ArtifactSource::Person => (
-                ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::Person,
-                    lease: None,
-                    app: None,
-                },
-                ConversationArtifactActorKind::Person,
-            ),
-            ArtifactSource::App { app } => (
-                ConversationArtifactSource {
-                    kind: ConversationArtifactSourceKind::App,
-                    lease: None,
-                    app: Some(app.as_str().into()),
-                },
-                ConversationArtifactActorKind::Person,
-            ),
-        };
-        Self {
-            artifact_id: record.id.to_string(),
-            version: record.version,
-            source,
-            actor: ConversationArtifactActor {
-                kind: actor_kind,
-                person: record.actor.principal_id().into(),
-                surface: record.actor.surface_id().into(),
-                person_name: None,
-                execution_id: match actor_kind {
-                    ConversationArtifactActorKind::Agent => execution_id.clone(),
-                    ConversationArtifactActorKind::Person => None,
-                },
-            },
-            recorded_at: record.recorded_at_ms,
-            execution_id,
-            name: record.name.as_str().into(),
-            digest: record.file.digest().to_string(),
-            mime_type: record.file.media_type().as_str().into(),
-            size: record.file.size(),
-            comment_id: record.comment.map(|comment| comment.to_string()),
         }
     }
 }
