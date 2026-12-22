@@ -9,6 +9,8 @@ import {
 import { Dialog } from "@nessa-ui/react/dialog"
 import { hasNativeHost } from "../../../../host/window"
 import { useKeyBindings, type Binding } from "../../../adapters/key-bindings"
+import { isMac } from "../../../adapters/platform"
+import { matchesChord } from "../../../model/keyboard"
 import type { BrowserControls, BrowserLocation } from "../../../browser/browser-view"
 import type { LinkPreview as Preview } from "../../../browser/model/link-preview"
 import { useBrowserOverlay } from "../../../browser/overlay-hold"
@@ -26,6 +28,8 @@ import { workspaceActions } from "../../adapters/store/slice"
 import { useCloudBrowserSource } from "../chrome/cloud-browser-source"
 import { browserView } from "../chrome/panel-content"
 import "./link-preview.css"
+
+const escapeKey: Binding<PreviewCommand> = { chord: { code: "Escape" }, command: "close" }
 
 type PreviewCommand = "close" | "focusAddress" | "keep"
 
@@ -70,15 +74,12 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
     },
     [dispatch, id],
   )
-  useKeyBindings(
-    previewKeys,
-    (command) => {
-      if (command === "close") close()
-      else if (command === "focusAddress") controls.current?.focusAddress()
-      else if (keepable) keep(landing.open)
-    },
-    { over: true },
-  )
+  const run = (command: PreviewCommand) => {
+    if (command === "close") close()
+    else if (command === "focusAddress") controls.current?.focusAddress()
+    else if (keepable) keep(landing.open)
+  }
+  useKeyBindings(previewKeys, run, { over: true })
   const trailing = (
     <span className="link-preview-actions">
       {landing.beside && besideFits ? (
@@ -148,6 +149,12 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
                     sessionId: preview.sessionId,
                   }),
                 )
+              }}
+              onPageKey={(press) => {
+                const pressed = [escapeKey, ...previewKeys].find(({ chord }) =>
+                  matchesChord(press, chord, isMac),
+                )
+                if (pressed) run(pressed.command)
               }}
               controlRef={controls}
               trailing={trailing}

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { livePages, projectChatInWindow, shownPage, stripTabs } from "../linked-pages.ts"
+import {
+  livePages,
+  pressInPage,
+  projectChatInWindow,
+  shownPage,
+  stripTabs,
+} from "../linked-pages.ts"
 
 const NOTES = "https://notes.test/"
 
@@ -102,7 +108,11 @@ export default story(
       [[loaded.key, 1]],
       "one live page through every move, never loaded again",
     )
-    await browser.getByRole("button", { name: "Close Pane" }).click()
+    await page.locator(".project-chat .workspace-session-pane").click()
+    await page.locator(".workspace-session-pane[data-pane-focused]").first().waitFor()
+    await pressInPage(page, loaded.key)
+    await page.locator(".workspace-browser-pane[data-pane-focused]").first().waitFor()
+    await page.keyboard.press("ControlOrMeta+w")
     await count(1, "the chat alone once the page's pane closes")
     assert.equal((await livePages(page)).length, 0, "closing the pane closes the page")
     assert.ok(!(await stripTabs(page)).includes(id))

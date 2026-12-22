@@ -8,28 +8,40 @@ const source = readFileSync("src-tauri/src/browser-page.js", "utf8").replace(
 )
 
 type Listener = (event: unknown) => void
-type Sent = { kind: string; href?: string; channel: string }
+type Sent = { kind: string; href?: string; code?: string; channel: string }
 
 function pageAt(address: string, framed = false) {
   const at = new URL(address)
   const sent: Sent[] = []
-  const clicks: Listener[] = []
+  const heard: [string, Listener][] = []
+  const shown: Record<string, unknown> = {
+    addEventListener: () => undefined,
+    title: "",
+    activeElement: null,
+    fullscreenElement: null,
+  }
   const frame = {
     ipc: { postMessage: (text: string) => sent.push(JSON.parse(text) as Sent) },
     addEventListener: (kind: string, listener: Listener) => {
-      if (kind === "click") clicks.push(listener)
+      heard.push([kind, listener])
     },
   } as Record<string, unknown>
   frame.top = framed ? {} : frame
   new Function("window", "document", "navigator", "location", "Notification", source)(
     frame,
-    { addEventListener: () => undefined, title: "" },
+    shown,
     {},
     at,
     undefined,
   )
+  const tell = (kind: string, event: Record<string, unknown>) => {
+    for (const [each, listener] of heard)
+      if (each === kind) listener({ isTrusted: true, target: frame, ...event })
+  }
   return {
     sent,
+    shown,
+    tell,
     click(html: string, press: Record<string, unknown> = {}) {
       const box = document.createElement("div")
       box.innerHTML = html
@@ -49,7 +61,7 @@ function pageAt(address: string, framed = false) {
         },
         ...press,
       }
-      for (const listener of clicks) listener(event)
+      tell("click", event)
       return stopped
     },
   }
@@ -120,4 +132,43 @@ it("[LINKPOP-002|unit|sealed] never hands its channel to a page that watches how
   expect(page.sent).toEqual([
     { kind: "openPreview", href: "https://other.test/", channel: "abc" },
   ])
+})
+
+const plain = {
+  code: "Escape",
+  metaKey: false,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+}
+
+it("[LINKPOP-007|unit|page-keys] hands on Escape and command-Enter the page left alone, and no other key", () => {
+  const page = pageAt("https://example.com/")
+  page.tell("keydown", plain)
+  page.tell("keydown", { ...plain, code: "Enter", metaKey: true })
+  expect(page.sent).toEqual([
+    { kind: "key", ...plain, channel: "abc" },
+    { kind: "key", ...plain, code: "Enter", metaKey: true, channel: "abc" },
+  ])
+  page.sent.length = 0
+  page.tell("keydown", { ...plain, code: "KeyA" })
+  page.tell("keydown", { ...plain, code: "KeyW", metaKey: true })
+  page.tell("keydown", { ...plain, code: "Enter" })
+  for (const left of ["defaultPrevented", "repeat", "isComposing"])
+    page.tell("keydown", { ...plain, [left]: true })
+  page.tell("keydown", { ...plain, isTrusted: false })
+  page.shown.fullscreenElement = {}
+  page.tell("keydown", plain)
+  expect(page.sent).toEqual([])
+})
+
+it("[TABSPLIT-006|unit|page-press] reports a press in the page, or in a frame inside it", () => {
+  const page = pageAt("https://example.com/")
+  page.tell("pointerdown", {})
+  page.tell("pointerdown", { isTrusted: false })
+  page.tell("blur", {})
+  expect(page.sent).toEqual([{ kind: "pressed", channel: "abc" }])
+  page.shown.activeElement = { tagName: "IFRAME" }
+  page.tell("blur", {})
+  expect(page.sent).toHaveLength(2)
 })

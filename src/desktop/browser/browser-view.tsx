@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency } from "./browser-residency"
@@ -45,6 +46,8 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
   onOpenPreview?: (url: string, priv: boolean) => void
+  onPagePress?: () => void
+  onPageKey?: (press: ChordEvent) => void
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
@@ -66,6 +69,8 @@ export function BrowserView({
   privateTab,
   onOpenTab,
   onOpenPreview,
+  onPagePress,
+  onPageKey,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -102,6 +107,8 @@ export function BrowserView({
           privateTab={privateTab}
           onOpenTab={onOpenTab}
           onOpenPreview={onOpenPreview}
+          onPagePress={onPagePress}
+          onPageKey={onPageKey}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           onAsk={onAsk}
@@ -129,6 +136,8 @@ function OwnedBrowser({
   privateTab,
   onOpenTab,
   onOpenPreview,
+  onPagePress,
+  onPageKey,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -240,6 +249,8 @@ function OwnedBrowser({
           privateTab={privateTab}
           onOpenTab={onOpenTab}
           onOpenPreview={onOpenPreview}
+          onPagePress={onPagePress}
+          onPageKey={onPageKey}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           {...(onAsk ? { onAsk } : {})}

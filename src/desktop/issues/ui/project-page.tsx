@@ -92,7 +92,7 @@ import {
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
 import { pageItem, paneItemKey, paneItemOf } from "../../workspace/model/pane-item"
-import { closePane } from "../../workspace/adapters/store/commands"
+import { closePane, focusPane } from "../../workspace/adapters/store/commands"
 import { headerBar } from "../../workspace/ui/panes/header-bar"
 import { ClosePaneButton } from "../../workspace/ui/panes/pane-header-frame"
 import { IconButton } from "../../ui/icon-button"
@@ -535,6 +535,9 @@ function BrowserTabPage({
           previewLink({ url, private: priv, sessionId: tab.origin ?? lead ?? null }),
         )
       }
+      onPagePress={() => {
+        if (split) workspaceDispatch(focusPane({ pane: split.pane }))
+      }}
       onPrivateChange={(priv) => {
         const url = priv ? tab.url : ""
         const title = priv ? (tab.title ?? null) : null

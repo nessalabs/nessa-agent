@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use nessa_browser_contracts::everyday::SitePrompt;
 use nessa_browser_contracts::page::PageUrl;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const MAX_BODY: usize = 2_048;
@@ -18,6 +19,24 @@ pub(in crate::preview_pane) enum PageEvent {
     },
     OpenTab(PageUrl),
     OpenPreview(PageUrl),
+    Pressed,
+    Key(PageKey),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::preview_pane) struct PageKey {
+    pub code: PageKeyCode,
+    pub meta_key: bool,
+    pub ctrl_key: bool,
+    pub shift_key: bool,
+    pub alt_key: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(in crate::preview_pane) enum PageKeyCode {
+    Escape,
+    Enter,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,6 +95,8 @@ pub(in crate::preview_pane) fn parse_page_message(
         }),
         "openTab" => http_field(&value, "href").map(PageEvent::OpenTab),
         "openPreview" => http_field(&value, "href").map(PageEvent::OpenPreview),
+        "pressed" => Some(PageEvent::Pressed),
+        "key" => PageKey::deserialize(&value).ok().map(PageEvent::Key),
         _ => None,
     }
 }

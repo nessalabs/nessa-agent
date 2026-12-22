@@ -155,13 +155,38 @@ export const stripTabs = (page: Page): Promise<readonly string[]> =>
     .locator('.project-tabs [role="tab"]')
     .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-tab") ?? ""))
 
-export const clickLinkInPage = (page: Page, key: string, url: string): Promise<void> =>
+const emit = (page: Page, event: string, payload: unknown): Promise<void> =>
   page.evaluate(
-    (payload) => {
+    ([name, data]) => {
       const host = window as unknown as {
         __fakeHostEmit: (event: string, data: unknown) => void
       }
-      host.__fakeHostEmit("nessa://browser-open-tab", payload)
+      host.__fakeHostEmit(name, data)
     },
-    { key, url, private: false, preview: true },
+    [event, payload] as const,
   )
+
+export const clickLinkInPage = (page: Page, key: string, url: string): Promise<void> =>
+  emit(page, "nessa://browser-open-tab", { key, url, private: false, preview: true })
+
+export const pressInPage = (page: Page, key: string): Promise<void> =>
+  emit(page, "nessa://browser-input", { key, press: null })
+
+export const keyInPage = async (
+  page: Page,
+  key: string,
+  code: "Escape" | "Enter",
+): Promise<void> => {
+  const mac = await page.evaluate(() => /Mac/.test(navigator.userAgent))
+  const command = code === "Enter"
+  await emit(page, "nessa://browser-input", {
+    key,
+    press: {
+      code,
+      metaKey: command && mac,
+      ctrlKey: command && !mac,
+      shiftKey: false,
+      altKey: false,
+    },
+  })
+}

@@ -93,6 +93,7 @@ const HOST_EVENTS = {
   browserHistory: "nessa://browser-history",
   browserPermission: "nessa://browser-permission",
   browserOpenTab: "nessa://browser-open-tab",
+  browserInput: "nessa://browser-input",
   browserBlocked: "nessa://browser-blocked",
   browserPasskey: "nessa://browser-passkey",
 } as const
@@ -2144,6 +2145,7 @@ export async function previewPane(
         tabs: { id: string; title: string; url: string; front: boolean }[]
       }
     | { kind: "adopt"; tab: string }
+    | { kind: "yield" }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
     | { kind: "snapshot"; full?: boolean }

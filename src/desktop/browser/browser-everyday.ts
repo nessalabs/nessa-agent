@@ -1,6 +1,9 @@
+import type { ChordEvent } from "../model/keyboard"
+
 const downloadsEvent = "nessa://browser-downloads"
 const permissionEvent = "nessa://browser-permission"
 const openTabEvent = "nessa://browser-open-tab"
+const inputEvent = "nessa://browser-input"
 const historyEvent = "nessa://browser-history"
 
 const states = ["saving", "saved", "failed", "canceled"] as const
@@ -286,5 +289,41 @@ export function listenOpenTab(handler: (event: OpenedPage) => void): Promise<() 
   return listen(openTabEvent, (payload) => {
     const event = openTabFrom(payload)
     if (event) handler(event)
+  })
+}
+
+export interface PageInput {
+  readonly key: string
+  readonly press: ChordEvent | null
+}
+
+export function pageInputFrom(payload: unknown): PageInput | null {
+  if (!payload || typeof payload !== "object") return null
+  const row = payload as Record<string, unknown>
+  const key = text(row.key)
+  if (!key) return null
+  if (row.press === null) return { key, press: null }
+  if (!row.press || typeof row.press !== "object") return null
+  const press = row.press as Record<string, unknown>
+  const code = text(press.code)
+  if (!code) return null
+  return {
+    key,
+    press: {
+      code,
+      metaKey: press.metaKey === true,
+      ctrlKey: press.ctrlKey === true,
+      shiftKey: press.shiftKey === true,
+      altKey: press.altKey === true,
+    },
+  }
+}
+
+export function listenPageInput(
+  handler: (input: PageInput) => void,
+): Promise<() => void> {
+  return listen(inputEvent, (payload) => {
+    const input = pageInputFrom(payload)
+    if (input) handler(input)
   })
 }

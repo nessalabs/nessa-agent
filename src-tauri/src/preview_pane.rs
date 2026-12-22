@@ -737,6 +737,7 @@ pub enum Action {
     Place {
         bounds: Option<Bounds>,
     },
+    Yield,
     Read,
     Snapshot {
         #[serde(default)]
@@ -1678,6 +1679,11 @@ impl NativeBrowser for WryBrowser {
                 } else {
                     view.set_visible(false)
                 }
+            }
+            Action::Yield => {
+                let shell: &tauri::Webview = child.window.as_ref();
+                shell.set_focus().map_err(|error| error.to_string())?;
+                return Ok((None, None));
             }
             Action::ClosePopup => {
                 child.popups.close_one();

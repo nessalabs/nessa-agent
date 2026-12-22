@@ -514,6 +514,47 @@ fn spec_linkpop_002_a_page_asks_for_a_preview_of_web_links_alone() {
 }
 
 #[test]
+fn spec_linkpop_007_a_page_hands_on_the_two_keys_of_the_pop_up_alone() {
+    let ask = |code: &str, channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({
+                "kind": "key", "code": code, "metaKey": true, "ctrlKey": false,
+                "shiftKey": false, "altKey": false, "channel": channel,
+            })
+            .to_string(),
+            "abc",
+        )
+    };
+    let Some(PageEvent::Key(key)) = ask("Enter", "abc") else {
+        panic!("a key");
+    };
+    assert_eq!(
+        serde_json::to_value(key).expect("json"),
+        serde_json::json!({
+            "code": "Enter", "metaKey": true, "ctrlKey": false,
+            "shiftKey": false, "altKey": false,
+        })
+    );
+    assert!(matches!(ask("Escape", "abc"), Some(PageEvent::Key(_))));
+    assert!(ask("KeyA", "abc").is_none());
+    assert!(ask("Escape", "other").is_none());
+}
+
+#[test]
+fn spec_tabsplit_006_a_press_needs_the_pages_channel() {
+    let ask = |channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({ "kind": "pressed", "channel": channel }).to_string(),
+            "abc",
+        )
+    };
+    assert_eq!(ask("abc"), Some(PageEvent::Pressed));
+    assert_eq!(ask("other"), None);
+}
+
+#[test]
 fn the_journal_lists_newest_first_with_times_and_pages_older_rows() {
     let path = scratch();
     let mut stores = EverydayStores::new();

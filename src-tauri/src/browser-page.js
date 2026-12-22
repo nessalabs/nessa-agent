@@ -115,6 +115,21 @@
     post({ kind: "openPreview", href: link.href })
   }
   window.addEventListener("click", openInPreview)
+  const pressed = (event) => {
+    if (event.isTrusted) post({ kind: "pressed" })
+  }
+  window.addEventListener("pointerdown", pressed, true)
+  window.addEventListener("blur", (event) => {
+    if (event.target === window && document.activeElement?.tagName === "IFRAME") pressed(event)
+  })
+  window.addEventListener("keydown", (event) => {
+    if (!event.isTrusted || event.defaultPrevented || event.repeat || event.isComposing) return
+    const { code, metaKey, ctrlKey, shiftKey, altKey } = event
+    const modified = metaKey || ctrlKey
+    if (code !== "Escape" && !(code === "Enter" && modified)) return
+    if (code === "Escape" && document.fullscreenElement) return
+    post({ kind: "key", code, metaKey, ctrlKey, shiftKey, altKey })
+  })
   document.addEventListener(
     "contextmenu",
     (event) => {

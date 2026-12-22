@@ -9,9 +9,13 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use super::command::{EverydayAnswer, EverydayQuery};
 use super::menu::{menu_lines, prompt_label, MenuCommand, MenuLine, MenuTarget};
-use super::message::{parse_page_message, save_image_script, settle_script, PageEvent, Settle};
+use super::message::{
+    parse_page_message, save_image_script, settle_script, PageEvent, PageKey, Settle,
+};
 use super::store::{EverydayStores, SettleOrAsk, Travel};
-use crate::host::{BROWSER_DOWNLOADS, BROWSER_HISTORY, BROWSER_OPEN_TAB, BROWSER_PERMISSION};
+use crate::host::{
+    BROWSER_DOWNLOADS, BROWSER_HISTORY, BROWSER_INPUT, BROWSER_OPEN_TAB, BROWSER_PERMISSION,
+};
 use crate::preview_pane::{download, website, Action, BrowserChild};
 
 pub(in crate::preview_pane) fn begin_download(
@@ -88,6 +92,8 @@ impl BrowserChild {
             PageEvent::Context { link, image } => self.show_menu(page, link, image),
             PageEvent::OpenTab(link) => self.run(MenuCommand::OpenTab(link.as_str().to_owned())),
             PageEvent::OpenPreview(link) => self.open_page(link.as_str(), true),
+            PageEvent::Pressed => self.emit_input(None),
+            PageEvent::Key(key) => self.emit_input(Some(key)),
         }
     }
 
@@ -273,6 +279,13 @@ impl BrowserChild {
                 "private": self.private,
                 "preview": preview,
             }),
+        );
+    }
+
+    fn emit_input(&self, key: Option<PageKey>) {
+        let _ = self.window.emit(
+            BROWSER_INPUT,
+            serde_json::json!({ "key": self.child_key(), "press": key }),
         );
     }
 

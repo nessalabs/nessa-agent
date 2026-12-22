@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   clickLinkInPage,
+  keyInPage,
   livePages,
   noLivePages,
   projectChatInWindow,
@@ -51,13 +52,16 @@ export default story(
     await page.mouse.click(4, 4)
     await gone("a click outside")
 
+    await keyInPage(page, (await open()).key, "Escape")
+    await gone("Escape inside the page")
+
     const popped = await open()
     await clickLinkInPage(page, popped.key, NEXT)
     const next = await shownPage(page, NEXT, abort)
     assert.equal(next.key, popped.key, "a link in the pop-up stays in the pop-up")
     assert.equal(await preview.count(), 1)
 
-    await preview.getByRole("button", { name: "Open as a tab" }).click()
+    await keyInPage(page, popped.key, "Enter")
     await preview.waitFor({ state: "detached" })
     const front = page.locator('.project-tabs [role="tab"][aria-selected="true"]')
     await waitFor(

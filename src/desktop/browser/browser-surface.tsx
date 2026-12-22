@@ -18,12 +18,14 @@ import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes, ReactNode } from "react"
+import type { ChordEvent } from "../model/keyboard"
 import { browserAddress } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
   listenDownloads,
   listenOpenTab,
+  listenPageInput,
   listenPermission,
   loadDownloads,
   loadPermissions,
@@ -154,6 +156,8 @@ export function BrowserSurface({
   privateTab = false,
   onOpenTab,
   onOpenPreview,
+  onPagePress,
+  onPageKey,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -180,6 +184,8 @@ export function BrowserSurface({
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
   onOpenPreview?: (url: string, priv: boolean) => void
+  onPagePress?: () => void
+  onPageKey?: (press: ChordEvent) => void
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
@@ -247,6 +253,12 @@ export function BrowserSurface({
     pictureListener.current = onPicture
     goneListener.current = onPageGone
   }, [onPicture, onPageGone])
+  const pressListener = useRef(onPagePress)
+  const keyListener = useRef(onPageKey)
+  useLayoutEffect(() => {
+    pressListener.current = onPagePress
+    keyListener.current = onPageKey
+  }, [onPagePress, onPageKey])
   const takePicture = useCallback(async () => {
     const key = owner.current
     if (!key || !native.current || opening.current) return
@@ -526,6 +538,15 @@ export function BrowserSurface({
         else if (!visible.current) return
         else if (onOpenPreview) onOpenPreview(event.url, event.private)
         else void visitRef.current(event.url)
+      }),
+    )
+    keep(
+      listenPageInput(({ key, press }) => {
+        if (!live || key !== owner.current || !visible.current) return
+        if (!press) return pressListener.current?.()
+        if (!keyListener.current) return
+        void previewPane(key, { kind: "yield" }).catch(() => undefined)
+        keyListener.current(press)
       }),
     )
     keep(
