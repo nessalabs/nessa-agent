@@ -1,12 +1,15 @@
-import type { VaultState } from "@nessa/client"
+import type { VaultState, VaultStatus } from "@nessa/client"
 /** Shared local-vault UI seam. Implementations retain the appropriate owner
  * connection, without exposing a key or any stored credential to the UI. */
 export interface VaultSource {
-  status(): Promise<VaultState>
+  status(): Promise<VaultStatus>
   /** `remember` keeps the accepted passphrase for Touch ID, where offered. */
   setup(passphrase: string, remember?: boolean): Promise<VaultState>
   unlock(passphrase: string, remember?: boolean): Promise<VaultState>
   changePassphrase(passphrase: string): Promise<VaultState>
+  makeRecoveryCode(): Promise<string>
+  confirmRecoveryCode(code: string): Promise<VaultState>
+  unlockWithRecoveryCode(code: string): Promise<VaultState>
   lock(): Promise<VaultState>
   /** Touch ID, only where the native host can offer it. */
   readonly biometrics?: VaultBiometrics
@@ -23,7 +26,7 @@ export interface VaultBiometrics {
   unlock(): Promise<VaultState>
   forget(): Promise<BiometricStatus>
 }
-export type { VaultState } from "@nessa/client"
+export type { VaultState, VaultStatus } from "@nessa/client"
 /** Why Touch ID did not unlock; the passphrase form is the way in after each. */
 export const biometricFailures = [
   "biometric_unavailable",

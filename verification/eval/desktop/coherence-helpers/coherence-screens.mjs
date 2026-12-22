@@ -876,11 +876,16 @@ export const screens = [
   })),
   ...[
     "setup",
+    "setup-long",
+    "setup-code",
     "unlock",
+    "unlock-code",
     "waiting",
     "key-missing",
+    "new-password",
     "unavailable",
     "change",
+    "change-code",
     "change-finished",
   ].map((view) => ({
     name: `vault-${view}`,
@@ -1546,10 +1551,15 @@ export const screens = [
     { name: "workspace", label: "Workspace", ready: '[data-setting="workspace-layout"]' },
     { name: "chat", label: "Chat", ready: '[data-setting="reply-style"]' },
     { name: "security", label: "Security", ready: '[data-setting="vault-passphrase"]' },
+    {
+      name: "security-no-code",
+      label: "Security",
+      ready: '[data-recovery-code-set="false"]',
+    },
     { name: "about", label: "About", ready: '[data-setting="version"]' },
   ].map(({ name, label, ready }) => ({
     name: `settings-${name}`,
-    page: "/settings-preview.html",
+    page: `/settings-preview.html${name === "security-no-code" ? `?view=${name}` : ""}`,
     ready: ".settings-nav-item",
     size: { width: 1440, height: 900 },
     open: async (page) => {
@@ -1560,7 +1570,7 @@ export const screens = [
         .click()
       await page.locator(ready).waitFor()
     },
-    sources: [`src/desktop/settings/ui/${name}-tab.tsx`],
+    sources: [`src/desktop/settings/ui/${label.toLowerCase()}-tab.tsx`],
   })),
   {
     name: "settings-accounts",

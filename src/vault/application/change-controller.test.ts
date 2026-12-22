@@ -1,9 +1,13 @@
 import { expect, it, vi } from "vitest"
 import { VaultChangeController } from "./change-controller"
 import { VaultRefusal, type VaultSource, type VaultState } from "./ports"
+import { standingAt } from "../testing/standing"
 function source(): VaultSource {
   return {
-    status: vi.fn(async (): Promise<VaultState> => "unlocked"),
+    status: vi.fn(async () => standingAt("unlocked")),
+    makeRecoveryCode: vi.fn(async () => "synthetic code"),
+    confirmRecoveryCode: vi.fn(async (): Promise<VaultState> => "unlocked"),
+    unlockWithRecoveryCode: vi.fn(async (): Promise<VaultState> => "unlocked"),
     setup: vi.fn(async (): Promise<VaultState> => "unlocked"),
     unlock: vi.fn(async (): Promise<VaultState> => "unlocked"),
     lock: vi.fn(async (): Promise<VaultState> => "locked"),
@@ -88,4 +92,16 @@ it("coalesces busy clicks and ignores completion after unmount", async () => {
   await pending
   expect(controller.snapshot()).toEqual({ kind: "closed" })
   expect(backend.changePassphrase).toHaveBeenCalledTimes(1)
+})
+it("[VAULTSCREEN-003|test|short-change] asks for a code where the gateway needs one, then changes", async () => {
+  const backend = source()
+  vi.mocked(backend.changePassphrase).mockRejectedValueOnce(
+    new VaultRefusal("vault_recovery_code_needed"),
+  )
+  const controller = new VaultChangeController(backend)
+  controller.open()
+  await controller.submit("7391")
+  expect(controller.snapshot()).toEqual({ kind: "form", busy: false, needsCode: true })
+  await controller.submit("7391")
+  expect(controller.snapshot()).toEqual({ kind: "finished" })
 })
