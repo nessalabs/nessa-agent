@@ -14,7 +14,8 @@ use super::{
 };
 use crate::application::access_policy::{ExplainAdmission, ExplainFact, EXPLAIN_WINDOW_MS};
 use crate::application::{
-    DecisionChangeRecord, HelperSettingsFlags, StoredDecisionLogRow, StoredHelperSettings,
+    DecisionChangeRecord, HelperSettingsFlags, StoredDecisionLogRow, StoredHelperNote,
+    StoredHelperSettings,
 };
 use crate::domain::{ChannelId, Conversation};
 
@@ -83,11 +84,13 @@ pub enum DecisionRecentActor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionRecentRow {
     pub ask_id: String,
+    pub conversation_id: Option<ConversationId>,
     pub question: String,
     pub answer: String,
     pub by: DecisionRecentActor,
     pub against: bool,
     pub taught: Option<String>,
+    pub can_show_anyway: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,6 +117,8 @@ pub struct DecisionOverview {
     pub guesses: Vec<DecisionAgentGuess>,
     pub next_question: Option<DecisionRuleQuestionView>,
     pub helper: StoredHelperSettings,
+    pub notes: Vec<StoredHelperNote>,
+    pub notes_truncated: bool,
     pub truncated: bool,
 }
 
@@ -168,6 +173,7 @@ fn fold_totals(
     today_start: u64,
 ) -> DecisionOverviewTotals {
     let mut totals = DecisionOverviewTotals::default();
+    let mut agreement_rows: Vec<(Option<u8>, Option<u8>, bool)> = Vec::new();
     for row in rows {
         match &row.outcome {
             Some(OwnerDecisionOutcome::Decided {
@@ -177,7 +183,8 @@ fn fold_totals(
                 ..
             }) if in_overview_window(*at_ms, window_start, today_start) => {
                 totals.decided += 1;
-                if is_person_actor(*settled_by) {
+                let by_person = is_person_actor(*settled_by);
+                if by_person {
                     totals.by_you += 1;
                 } else {
                     totals.by_helper += 1;
@@ -185,6 +192,7 @@ fn fold_totals(
                 if *choice != Some(row.ask.recommended) {
                     totals.against += 1;
                 }
+                agreement_rows.push((row.prediction_choice, *choice, by_person));
             }
             Some(OwnerDecisionOutcome::Returned { at_ms, .. })
                 if in_overview_window(*at_ms, window_start, today_start) =>
@@ -200,6 +208,9 @@ fn fold_totals(
             | None => {}
         }
     }
+    let agreement = nessa_conversation_core::decision_helper::fold_agreement(&agreement_rows);
+    totals.guessed = agreement.guessed;
+    totals.predicted = agreement.predicted;
     totals
 }
 
@@ -328,11 +339,13 @@ fn recent_row(candidate: RecentCandidate<'_>) -> DecisionRecentRow {
         .map(|reason| format!("Said \u{201C}{reason}\u{201D}"));
     DecisionRecentRow {
         ask_id: row.ask.ask_id.clone(),
+        conversation_id: Some(row.conversation_id.clone()),
         question: row.ask.question.clone(),
         answer,
         by,
         against: is_against_recommendation(&row.ask, row.outcome.as_ref()),
         taught,
+        can_show_anyway: row.can_show_anyway(),
     }
 }
 
@@ -446,6 +459,8 @@ pub fn fold_overview(
             own: None,
             rev: 1,
         },
+        notes: Vec::new(),
+        notes_truncated: false,
         truncated: projects_truncated || recent_truncated || guesses_truncated,
     }
 }
@@ -487,7 +502,7 @@ fn fold_guesses(rows: &[&StoredDecisionLogRow]) -> (Vec<DecisionAgentGuess>, boo
 }
 
 impl ConversationService {
-    async fn admit_decision_rows(
+    pub(super) async fn admit_decision_rows(
         &self,
         caller: &ConversationCaller,
         rows: Vec<StoredDecisionLogRow>,
@@ -810,6 +825,17 @@ impl ConversationService {
                 project_id.as_deref(),
             )
             .await?;
+        let notes = self
+            .inner
+            .summaries
+            .list_helper_notes(
+                &caller.organization_id,
+                caller.answerer(),
+                project_id.as_deref(),
+            )
+            .await?;
+        overview.notes = notes.notes;
+        overview.notes_truncated = notes.truncated;
 
         Ok(overview)
     }
@@ -869,6 +895,9 @@ mod tests {
             shown_at_ms: Some(asked_at_ms),
             call_pause_ended_at_ms: None,
             kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         }
     }
 
@@ -954,6 +983,9 @@ mod tests {
                     changes: Vec::new(),
                     asked_at_ms: at_ms.saturating_sub(500),
                     shown_at_ms: Some(at_ms.saturating_sub(500)),
+                    prediction_choice: None,
+                    surface_cause: None,
+                    reopened_ask_id: None,
                 });
             }
 
@@ -1350,6 +1382,9 @@ mod tests {
             changes: Vec::new(),
             asked_at_ms: 50,
             shown_at_ms: Some(50),
+            prediction_choice: None,
+            surface_cause: None,
+            reopened_ask_id: None,
         }
     }
 

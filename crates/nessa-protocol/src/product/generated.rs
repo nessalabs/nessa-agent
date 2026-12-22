@@ -2727,6 +2727,12 @@ pub struct OwnerAsk {
     pub asked_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screening_deadline_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stakes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_you: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2774,6 +2780,8 @@ pub struct OwnerDecision {
     pub auto_pick_paused: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick_due_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_show_anyway: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum OwnerDecisionState {
@@ -2933,6 +2941,9 @@ pub struct DecisionRecentRow {
     pub against: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taught: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub can_show_anyway: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2948,7 +2959,9 @@ pub struct DecisionOverviewResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_question: Option<DecisionRuleQuestion>,
     pub helper: DecisionHelperSettingsState,
+    pub notes: Vec<DecisionHelperNote>,
     pub truncated: bool,
+    pub notes_truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3080,8 +3093,15 @@ pub struct RuleChangeResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DecisionHelperFlags {
+    pub screen: bool,
+    pub send_back: bool,
+    pub answer: bool,
     pub ask_why: bool,
     pub rule_questions: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3099,6 +3119,10 @@ pub struct DecisionHelperChange {
     pub key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3112,6 +3136,73 @@ pub struct DecisionSetHelperParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DecisionSetHelperResult {
     pub helper: DecisionHelperSettingsState,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperNote {
+    pub id: String,
+    pub text: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_rev: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperReturn {
+    pub conversation_id: String,
+    pub ask_id: String,
+    pub question: String,
+    pub why: String,
+    pub at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperAnswered {
+    pub conversation_id: String,
+    pub ask_id: String,
+    pub question: String,
+    pub choice: String,
+    pub reason: String,
+    pub at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperQueueParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperQueueResult {
+    pub screening: u64,
+    pub returned: Vec<DecisionHelperReturn>,
+    pub answered: Vec<DecisionHelperAnswered>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionShowAnywayParams {
+    pub conversation_id: String,
+    pub ask_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionShowAnywayResult {
+    pub ask: OwnerAsk,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionForgetNoteParams {
+    pub note_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionForgetNoteResult {
+    pub deleted: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11827,6 +11918,9 @@ pub mod product_method {
     pub const DECISION_LOG: &str = "decision.log";
     pub const DECISION_OVERVIEW: &str = "decision.overview";
     pub const DECISION_SET_HELPER: &str = "decision.setHelper";
+    pub const DECISION_HELPER_QUEUE: &str = "decision.helperQueue";
+    pub const DECISION_SHOW_ANYWAY: &str = "decision.showAnyway";
+    pub const DECISION_FORGET_NOTE: &str = "decision.forgetNote";
     pub const PROJECT_RULES: &str = "project.rules";
     pub const RULE_CHANGE: &str = "rule.change";
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
@@ -12343,7 +12437,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 364
+                items.len() <= 367
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12430,6 +12524,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "decision.log",
     "decision.overview",
     "decision.setHelper",
+    "decision.helperQueue",
+    "decision.showAnyway",
+    "decision.forgetNote",
     "project.rules",
     "rule.change",
     "conversation.delete",
@@ -12862,6 +12959,9 @@ pub enum ProductMethod {
     DecisionLog,
     DecisionOverview,
     DecisionSetHelper,
+    DecisionHelperQueue,
+    DecisionShowAnyway,
+    DecisionForgetNote,
     ProjectRules,
     RuleChange,
     ConversationDelete,
@@ -13232,6 +13332,9 @@ impl ProductMethod {
         ProductMethod::DecisionLog,
         ProductMethod::DecisionOverview,
         ProductMethod::DecisionSetHelper,
+        ProductMethod::DecisionHelperQueue,
+        ProductMethod::DecisionShowAnyway,
+        ProductMethod::DecisionForgetNote,
         ProductMethod::ProjectRules,
         ProductMethod::RuleChange,
         ProductMethod::ConversationDelete,
@@ -13605,6 +13708,9 @@ impl ProductMethod {
             "decision.log" => Some(ProductMethod::DecisionLog),
             "decision.overview" => Some(ProductMethod::DecisionOverview),
             "decision.setHelper" => Some(ProductMethod::DecisionSetHelper),
+            "decision.helperQueue" => Some(ProductMethod::DecisionHelperQueue),
+            "decision.showAnyway" => Some(ProductMethod::DecisionShowAnyway),
+            "decision.forgetNote" => Some(ProductMethod::DecisionForgetNote),
             "project.rules" => Some(ProductMethod::ProjectRules),
             "rule.change" => Some(ProductMethod::RuleChange),
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
@@ -13983,6 +14089,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => "decision.log",
             ProductMethod::DecisionOverview => "decision.overview",
             ProductMethod::DecisionSetHelper => "decision.setHelper",
+            ProductMethod::DecisionHelperQueue => "decision.helperQueue",
+            ProductMethod::DecisionShowAnyway => "decision.showAnyway",
+            ProductMethod::DecisionForgetNote => "decision.forgetNote",
             ProductMethod::ProjectRules => "project.rules",
             ProductMethod::RuleChange => "rule.change",
             ProductMethod::ConversationDelete => "conversation.delete",
@@ -14357,6 +14466,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => Some("conversation.write"),
             ProductMethod::DecisionOverview => Some("conversation.write"),
             ProductMethod::DecisionSetHelper => Some("conversation.write"),
+            ProductMethod::DecisionHelperQueue => Some("conversation.write"),
+            ProductMethod::DecisionShowAnyway => Some("conversation.write"),
+            ProductMethod::DecisionForgetNote => Some("conversation.write"),
             ProductMethod::ProjectRules => Some("conversation.write"),
             ProductMethod::RuleChange => Some("conversation.write"),
             ProductMethod::ConversationDelete => Some("conversation.write"),
@@ -14730,6 +14842,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => false,
             ProductMethod::DecisionOverview => false,
             ProductMethod::DecisionSetHelper => false,
+            ProductMethod::DecisionHelperQueue => false,
+            ProductMethod::DecisionShowAnyway => false,
+            ProductMethod::DecisionForgetNote => false,
             ProductMethod::ProjectRules => false,
             ProductMethod::RuleChange => false,
             ProductMethod::ConversationDelete => false,
@@ -15101,6 +15216,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => ProductLane::Requests,
             ProductMethod::DecisionOverview => ProductLane::Requests,
             ProductMethod::DecisionSetHelper => ProductLane::Requests,
+            ProductMethod::DecisionHelperQueue => ProductLane::Requests,
+            ProductMethod::DecisionShowAnyway => ProductLane::Requests,
+            ProductMethod::DecisionForgetNote => ProductLane::Requests,
             ProductMethod::ProjectRules => ProductLane::Requests,
             ProductMethod::RuleChange => ProductLane::Requests,
             ProductMethod::ConversationDelete => ProductLane::Deletions,
@@ -15479,6 +15597,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => Some(&["DecisionLogResult"]),
             ProductMethod::DecisionOverview => Some(&["DecisionOverviewResult"]),
             ProductMethod::DecisionSetHelper => Some(&["DecisionSetHelperResult"]),
+            ProductMethod::DecisionHelperQueue => Some(&["DecisionHelperQueueResult"]),
+            ProductMethod::DecisionShowAnyway => Some(&["DecisionShowAnywayResult"]),
+            ProductMethod::DecisionForgetNote => Some(&["DecisionForgetNoteResult"]),
             ProductMethod::ProjectRules => Some(&["ProjectRulesResult"]),
             ProductMethod::RuleChange => Some(&["RuleChangeResult"]),
             ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
@@ -16000,6 +16121,15 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::DecisionSetHelper => ProductParams::DecisionSetHelper(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionHelperQueue => ProductParams::DecisionHelperQueue(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionShowAnyway => ProductParams::DecisionShowAnyway(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionForgetNote => ProductParams::DecisionForgetNote(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ProjectRules => ProductParams::ProjectRules(
@@ -17056,6 +17186,9 @@ pub enum ProductParams {
     DecisionLog(DecisionLogParams),
     DecisionOverview(DecisionOverviewParams),
     DecisionSetHelper(DecisionSetHelperParams),
+    DecisionHelperQueue(DecisionHelperQueueParams),
+    DecisionShowAnyway(DecisionShowAnywayParams),
+    DecisionForgetNote(DecisionForgetNoteParams),
     ProjectRules(ProjectRulesParams),
     RuleChange(RuleChangeParams),
     ConversationDelete(ConversationDeleteParams),
@@ -17437,6 +17570,9 @@ impl ProductParams {
             ProductParams::DecisionLog(_) => ProductMethod::DecisionLog,
             ProductParams::DecisionOverview(_) => ProductMethod::DecisionOverview,
             ProductParams::DecisionSetHelper(_) => ProductMethod::DecisionSetHelper,
+            ProductParams::DecisionHelperQueue(_) => ProductMethod::DecisionHelperQueue,
+            ProductParams::DecisionShowAnyway(_) => ProductMethod::DecisionShowAnyway,
+            ProductParams::DecisionForgetNote(_) => ProductMethod::DecisionForgetNote,
             ProductParams::ProjectRules(_) => ProductMethod::ProjectRules,
             ProductParams::RuleChange(_) => ProductMethod::RuleChange,
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,

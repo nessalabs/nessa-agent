@@ -238,6 +238,7 @@ export {
 } from "./adapters/store/selectors"
 export {
   belongsToActiveWorkspace,
+  gatewaysReadIn,
   initialActiveWorkspaceState,
   isWorkspaceGateway,
   reconcileActiveWorkspace,

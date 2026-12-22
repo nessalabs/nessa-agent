@@ -57,8 +57,8 @@ pub enum AccessSubject<'a> {
         organization: &'a OrganizationId,
         principal: &'a PrincipalId,
         owner_initiated: bool,
-        /// The thread the turn is in.
         conversation: &'a str,
+        is_helper: bool,
     },
     /// A person on one of their own surfaces, by the organization, principal,
     /// and app namespace their session is in.
@@ -214,11 +214,14 @@ pub enum AccessAction {
     ShareDrive,
     RuleChange,
     ProjectRulesRead,
+    DecisionScreen,
+    HelperContextRead,
+    HelperNotesWrite,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 58] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -274,6 +277,9 @@ impl AccessAction {
         Self::ShareDrive,
         Self::RuleChange,
         Self::ProjectRulesRead,
+        Self::DecisionScreen,
+        Self::HelperContextRead,
+        Self::HelperNotesWrite,
     ];
 
     /// The action's name, as the policy spells it.
@@ -334,6 +340,9 @@ impl AccessAction {
             Self::ShareDrive => "conversation.share_drive",
             Self::RuleChange => "rule.change",
             Self::ProjectRulesRead => "project.rules",
+            Self::DecisionScreen => "decision.screen",
+            Self::HelperContextRead => "helper.context_read",
+            Self::HelperNotesWrite => "helper.notes_write",
         }
     }
 }
@@ -575,13 +584,22 @@ pub enum ExplainAdmission {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HelperSettleFact {
+    pub send_back_on: bool,
+    pub answer_on: bool,
+    pub access: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettleFact {
     pub actor: DecisionActor,
     pub kind: SettleKind,
     pub ask_kind: OwnerAskKind,
     pub stale_rule_basis: bool,
+    pub still_screening: bool,
     pub auto_pick: Option<AutoPickFact>,
     pub voice: Option<VoiceSettleFact>,
+    pub helper: Option<HelperSettleFact>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

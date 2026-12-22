@@ -154,6 +154,10 @@
                 "type": "Boolean",
                 "required": true
               },
+              "stillScreening": {
+                "type": "Boolean",
+                "required": true
+              },
               "autoPick": {
                 "type": "Record",
                 "required": false,
@@ -175,6 +179,16 @@
                   "grantLive": { "type": "Boolean", "required": true },
                   "choiceEasy": { "type": "Boolean", "required": true },
                   "ownWords": { "type": "Boolean", "required": true },
+                  "access": { "type": "Boolean", "required": true }
+                },
+                "additionalAttributes": false
+              },
+              "helper": {
+                "type": "Record",
+                "required": false,
+                "attributes": {
+                  "sendBackOn": { "type": "Boolean", "required": true },
+                  "answerOn": { "type": "Boolean", "required": true },
                   "access": { "type": "Boolean", "required": true }
                 },
                 "additionalAttributes": false
@@ -485,6 +499,10 @@
             },
             "conversation": {
               "type": "String",
+              "required": true
+            },
+            "isHelper": {
+              "type": "Boolean",
               "required": true
             }
           },
@@ -905,6 +923,33 @@
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
           "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "decision.screen": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "helper.context_read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation", "Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "helper.notes_write": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Channel"],
           "context": {
             "type": "Ask"
           }

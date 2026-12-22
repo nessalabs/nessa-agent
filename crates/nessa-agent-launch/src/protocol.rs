@@ -56,6 +56,7 @@ pub enum OriginKind {
     Continued,
     Event,
     AutoPick,
+    DecisionHelper,
     App,
     Internal,
 }

@@ -5,7 +5,8 @@ use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
     can_open_rule_question, has_stale_rule_basis, normalize_topic_key, proposal_is_stale,
     resolve_rule_question_target, validate_cited_bases, BasisValidation, RuleBasisRef,
-    RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_TEXT_BYTES,
+    RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_SOURCE_LABEL_BYTES,
+    MAX_RULE_TEXT_BYTES,
 };
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary, SettledAsk};
 use nessa_protocol::conversation::view::{
@@ -61,6 +62,7 @@ pub struct DecisionExplainedEvent {
 pub struct RuleConfirmedEvent {
     pub organization_id: OrganizationId,
     pub project_id: String,
+    pub personal_to: Option<PrincipalId>,
     pub rule_id: String,
     pub rev: u64,
     pub text: String,
@@ -200,7 +202,10 @@ fn default_source(source: Option<StoredRuleSource>) -> Result<StoredRuleSource, 
         return Err(ConversationError::InvalidInput);
     }
     let label = source.label.trim();
-    if label.is_empty() || label.len() > 128 || label.chars().any(char::is_control) {
+    if label.is_empty()
+        || label.len() > MAX_RULE_SOURCE_LABEL_BYTES
+        || label.chars().any(char::is_control)
+    {
         return Err(ConversationError::InvalidInput);
     }
     if let Some(ask_id) = source.ask_id.as_deref() {
@@ -327,12 +332,17 @@ impl ConversationService {
         if let Some(hook) = self.inner.decision_helper_hook.get() {
             hook.on_decision_explained(event);
         }
+        self.inner.owed_helper_turns_wakeup.notify_one();
     }
 
     fn notify_rule_confirmed(&self, event: RuleConfirmedEvent) {
         if let Some(hook) = self.inner.decision_helper_hook.get() {
-            hook.on_rule_confirmed(event);
+            hook.on_rule_confirmed(event.clone());
         }
+        let service = self.clone();
+        tokio::spawn(async move {
+            service.convert_notes_on_rule_confirmed(&event).await;
+        });
     }
 
     async fn resolve_project(
@@ -658,6 +668,9 @@ impl ConversationService {
     ) -> Result<RuleChangeOutcome, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        let source_record = load_conversation(self.inner.metadata.as_ref(), source_conversation)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
         let resolved = self.resolve_project(&caller, &request.project_id).await?;
         let conv_str = source_conversation.to_string();
         let subject = AccessSubject::AgentTurn {
@@ -665,6 +678,7 @@ impl ConversationService {
             principal: caller.answerer(),
             owner_initiated: true,
             conversation: &conv_str,
+            is_helper: source_record.is_decision_helper(),
         };
         let fact = RuleChangeFact {
             actor: RuleChangeActor::Helper,
@@ -879,6 +893,8 @@ impl ConversationService {
                 self.notify_rule_confirmed(RuleConfirmedEvent {
                     organization_id: caller.organization_id.clone(),
                     project_id: resolved.project_id.clone(),
+                    personal_to: (resolved.project_id == ChannelId::DEFAULT)
+                        .then(|| caller.answerer().clone()),
                     rule_id: rule.id.clone(),
                     rev: rule.rev,
                     text: rule.text.clone(),
@@ -1110,6 +1126,9 @@ impl ConversationService {
             assumptions: Vec::new(),
             asked_of: Some(caller.answerer().as_str().to_owned()),
             kind: OwnerAskKind::Rule,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         };
         ask.check().map_err(|_| ConversationError::InvalidInput)?;
 
@@ -1529,6 +1548,7 @@ impl ConversationService {
                                 self.notify_rule_confirmed(RuleConfirmedEvent {
                                     organization_id: organization.clone(),
                                     project_id: project_id.to_owned(),
+                                    personal_to: notice_owner.clone(),
                                     rule_id: rule.id.clone(),
                                     rev: rule.rev,
                                     text: rule.text.clone(),
@@ -1612,6 +1632,17 @@ impl ConversationService {
                 return Err(ConversationError::ChannelNotFound);
             }
         }
+        let change = match change {
+            HelperSettingsChange::Set {
+                key: crate::application::HelperSettingsKey::Answer,
+                value: true,
+            } => return Err(ConversationError::HelperAnswerDisabled),
+            HelperSettingsChange::SetModel { agent, model } => {
+                let (agent, model) = self.validate_helper_model_selection(&agent, &model).await?;
+                HelperSettingsChange::SetModel { agent, model }
+            }
+            other => other,
+        };
         let updated = self
             .inner
             .summaries
@@ -1623,6 +1654,7 @@ impl ConversationService {
                 base_rev,
             )
             .await?;
+        self.inner.screening_wakeup.notify_one();
         let notice_project = project_id.unwrap_or_else(|| ChannelId::DEFAULT.to_owned());
         self.broadcast_rule_change(
             &caller.organization_id,
@@ -1731,7 +1763,7 @@ impl ConversationService {
         }
     }
 
-    async fn broadcast_rule_change(
+    pub(super) async fn broadcast_rule_change(
         &self,
         organization_id: &OrganizationId,
         project_id: &str,

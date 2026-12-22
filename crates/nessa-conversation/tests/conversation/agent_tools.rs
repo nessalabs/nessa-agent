@@ -2432,6 +2432,9 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     let settled = |key: &str| {
         let service = service.clone();
@@ -2612,6 +2615,9 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
         assumptions: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     let outcome = |key: &str| {
         let service = service.clone();
@@ -2716,6 +2722,9 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     struct StubLease {
         live: AtomicBool,
@@ -2888,6 +2897,9 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     let waiting = || async {
@@ -3123,6 +3135,9 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     let newest = |service: ConversationService| {
         let source = source.clone();
@@ -4146,6 +4161,9 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         steps: Vec::new(),
         asked_of: None,
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     let busy = |service: ConversationService| async move {
         service
@@ -4284,6 +4302,9 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
 
@@ -4507,6 +4528,9 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     };
 
     let ask_1_id = format!("{:032x}", 1_u32);
@@ -4876,6 +4900,9 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view
         steps: Vec::new(),
         asked_of: Some("person".into()),
         kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     }
 }
 

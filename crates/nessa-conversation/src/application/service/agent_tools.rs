@@ -221,17 +221,19 @@ impl ConversationService {
         ) {
             previous = self.inner.summaries.load(conversation).await?;
         }
-        let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
-        let replaced = next.settled().cloned();
         let project_id = self.project_id_of(conversation).await?;
         self.validate_ask_rule_bases(record.organization(), &project_id, record.owner(), &ask)
             .await?;
+        let entered_screening = self
+            .prepare_ask_screening(&record, &project_id, asked_of, &mut ask)
+            .await;
+        let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
+        let replaced = next.settled().cloned();
         self.inner
             .summaries
             .record(conversation, next, &project_id, None)
             .await?;
         self.inner.live_changes.publish(conversation);
-        // Measured only: settings that cannot be read leave them off the trace.
         let settings = self
             .inner
             .summaries
@@ -244,6 +246,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), conversation, &replaced);
             self.on_rule_question_settled(conversation, &project_id, &replaced, None)
                 .await;
+            self.after_ask_settled(conversation, &replaced);
         }
         self.inner.decision_traces.asked(
             &self.telemetry(),
@@ -252,7 +255,17 @@ impl ConversationService {
             &ask,
             settings,
         );
-        self.inner.auto_pick_wakeup.notify_one();
+        if entered_screening {
+            self.spawn_screen_turn(
+                conversation.clone(),
+                record.organization().clone(),
+                project_id,
+                asked_of.clone(),
+                ask,
+            );
+        } else {
+            self.inner.auto_pick_wakeup.notify_one();
+        }
         Ok(AccessRequestOutcome::Asked)
     }
 
@@ -587,6 +600,7 @@ impl ConversationService {
             principal: asked_as,
             owner_initiated,
             conversation: &conversation,
+            is_helper: record.is_decision_helper(),
         };
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
@@ -601,6 +615,13 @@ impl ConversationService {
                 | super::transcript::ATTACHMENT => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 super::PROJECT_RULES_TOOL => AccessAction::ProjectRulesRead,
+                super::DECISION_SCREEN_TOOL => AccessAction::DecisionScreen,
+                super::HELPER_READ_PROJECT_CONTEXT_TOOL
+                | super::HELPER_READ_CHAT_TOOL
+                | super::HELPER_LIST_PROJECT_ARTIFACTS_TOOL
+                | super::HELPER_READ_PROJECT_ARTIFACT_TOOL
+                | super::HELPER_NOTES_EDIT_TOOL
+                | super::HELPER_PROPOSE_RULE_TOOL => AccessAction::HelperContextRead,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
