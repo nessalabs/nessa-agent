@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: The page's people list says who may come in; the owner's gateway makes
   the list of people the key is locked for follow it, one step at a time.
-sourceRevision: "9a932502c1ae99d28297825559efd095dab5bab7"
+sourceRevision: "a398faa8ab60857c5b25de406220bec2c4b4adbb"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/readers.rs
@@ -17,7 +17,7 @@ model:
   spec: tla/services/gateway/SharedDocKeys.tla
   config: tla/services/gateway/SharedDocKeys.cfg
 modelCheck:
-  sourceRevision: "9a932502c1ae99d28297825559efd095dab5bab7"
+  sourceRevision: "a398faa8ab60857c5b25de406220bec2c4b4adbb"
   checker: tlc-1.7.4
   date: 2026-12-22T11:18:26.063Z
   config: tla/services/gateway/SharedDocKeys.cfg
