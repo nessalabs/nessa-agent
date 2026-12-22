@@ -52,7 +52,7 @@ versions left, typing goes on in the live text, and who typed is kept.
 
 No storage left ends the same way as no versions left: the version goes back to
 being unversioned. The store is asked again five minutes later if someone is
-still writing, and once when the last writer leaves after new typing, so a full
+still able to write, and once when the last writer leaves, so a full
 store is not asked on every tick.
 
 ## Rules the model checks

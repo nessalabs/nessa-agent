@@ -8,8 +8,8 @@ use crate::domain::{
     Author, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
 };
 use nessa_docs_core::admission::{
-    adds_only_as, copy_is_due, fits, state_fits, state_growth, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
-    SPLICE_STATE_BYTES,
+    adds_only_as, copy_is_due, fits, splice_growth, state_fits, state_growth, MAX_CONNECTIONS,
+    MAX_PRESENCE_BYTES,
 };
 use nessa_docs_core::edits::{locate, replacement, Splice};
 use nessa_docs_core::saved_log::{
@@ -24,6 +24,12 @@ struct Written {
     seq: u64,
     at_ms: u64,
     author: Option<Author>,
+}
+
+#[derive(Clone, Copy)]
+struct Sizes {
+    text: usize,
+    state: usize,
 }
 
 struct Owed {
@@ -206,7 +212,7 @@ impl Session {
             return Err(DocRefusal::TooLarge);
         }
         let splice = replacement(&self.merged.text(), &text);
-        self.make_state_room(splice.as_slice())?;
+        self.make_room_to_splice(splice.as_slice())?;
         let Some(write) = self.log.take_version(splice.is_some())? else {
             return Ok(());
         };
@@ -374,7 +380,8 @@ impl Session {
         if !self.has(id) {
             return Err(DocRefusal::Ended);
         }
-        self.make_room(change, inspected.added_bytes)?;
+        let growth = state_growth(change.len());
+        self.make_room(inspected.added_bytes, growth, |trial| trial.merge(change))?;
         let delta = self.merged.merge(change);
         let Some(delta) = delta.map_err(|refusal| self.refuse(refusal))? else {
             return Ok(None);
@@ -402,46 +409,60 @@ impl Session {
         Ok(())
     }
 
-    fn make_room(&mut self, change: &[u8], added: usize) -> Result<(), DocRefusal> {
+    fn make_room(
+        &mut self,
+        added: usize,
+        growth: usize,
+        step: impl FnOnce(&mut dyn MergedDoc) -> Result<Option<Vec<u8>>, MergeRefusal>,
+    ) -> Result<(), DocRefusal> {
         let limit = self.ports.document_bytes;
-        let state = self.state_bytes.saturating_add(state_growth(change.len()));
+        let state = self.state_bytes.saturating_add(growth);
         if fits(self.text_bytes, added, limit) && state_fits(state, limit) {
             self.text_bytes += added;
             self.state_bytes = state;
             return Ok(());
         }
-        self.text_bytes = self.merged.text().len();
-        let after = self.bytes_after(change);
-        let (text, state) = after.map_err(|refusal| self.refuse(refusal))?;
-        if (text > self.text_bytes && !fits(0, text, limit)) || !state_fits(state, limit) {
+        let sizes = self.sizes_after(step);
+        let (before, after) = sizes.map_err(|refusal| self.refuse(refusal))?;
+        let refused = (after.text > before.text && !fits(0, after.text, limit))
+            || !state_fits(after.state, limit);
+        let kept = if refused { before } else { after };
+        self.text_bytes = kept.text;
+        self.state_bytes = kept.state;
+        if refused {
             return Err(DocRefusal::TooLarge);
         }
-        self.text_bytes = text;
-        self.state_bytes = state;
         Ok(())
     }
 
-    fn bytes_after(&self, change: &[u8]) -> Result<(usize, usize), MergeRefusal> {
-        let mut trial = self.ports.merge.open(self.writer)?;
-        trial.merge(&self.merged.lacking(None)?)?;
-        trial.merge(change)?;
-        Ok((trial.text().len(), trial.lacking(None)?.len()))
+    fn sizes_after(
+        &mut self,
+        step: impl FnOnce(&mut dyn MergedDoc) -> Result<Option<Vec<u8>>, MergeRefusal>,
+    ) -> Result<(Sizes, Sizes), MergeRefusal> {
+        let state = self.merged.lacking(None)?;
+        let before = Sizes {
+            text: self.merged.text().len(),
+            state: state.len(),
+        };
+        let reopened = || {
+            let mut copy = self.ports.merge.open(self.writer)?;
+            copy.merge(&state)?;
+            Ok(copy)
+        };
+        let mut trial = reopened()?;
+        step(trial.as_mut())?;
+        let after = Sizes {
+            text: trial.text().len(),
+            state: trial.lacking(None)?.len(),
+        };
+        self.merged = reopened()?;
+        Ok((before, after))
     }
 
-    fn make_state_room(&mut self, splices: &[Splice]) -> Result<(), DocRefusal> {
-        let limit = self.ports.document_bytes;
-        let inserted: usize = splices.iter().map(|splice| splice.insert.len()).sum();
-        let growth = inserted + splices.len() * SPLICE_STATE_BYTES;
-        if !state_fits(self.state_bytes.saturating_add(growth), limit) {
-            let state = self.merged.lacking(None);
-            self.state_bytes = state.map_err(|refusal| self.refuse(refusal))?.len();
-        }
-        let after = self.state_bytes.saturating_add(growth);
-        if !state_fits(after, limit) {
-            return Err(DocRefusal::TooLarge);
-        }
-        self.state_bytes = after;
-        Ok(())
+    fn make_room_to_splice(&mut self, splices: &[Splice]) -> Result<(), DocRefusal> {
+        let added = splices.iter().map(|splice| splice.insert.len()).sum();
+        let growth = splice_growth(added, splices.len());
+        self.make_room(added, growth, |trial| trial.splice(splices))
     }
 
     async fn save(
@@ -476,7 +497,6 @@ impl Session {
 
     fn typed(&mut self, seq: u64, author: &Author, at_ms: u64) {
         self.timer.changed(at_ms);
-        self.without_room = false;
         self.unversioned.push(Written {
             seq,
             at_ms,
@@ -624,7 +644,7 @@ impl Session {
         let texts = [before.as_str(), located.text.as_str()];
         let typed = usize::from(!self.log.has_unversioned());
         self.room_for_versions(&texts[typed..]).await?;
-        self.make_state_room(&located.splices)?;
+        self.make_room_to_splice(&located.splices)?;
         let write = self.log.agent_edit()?;
         let delta = self.merged.splice(&located.splices);
         let delta = delta.map_err(|refusal| self.refuse(refusal))?;
@@ -768,6 +788,9 @@ impl Session {
             here: false,
             data: None,
         };
+        if gone.can_write && !self.has_writers() {
+            self.without_room = false;
+        }
         gone.end(reason);
         self.tell(&left, None);
     }

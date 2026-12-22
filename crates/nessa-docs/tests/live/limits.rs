@@ -298,9 +298,45 @@ async fn spec_livedoc_010_a_long_history() {
     assert_eq!(refused, DocRefusal::TooLarge);
     assert!(typed > 100 && typed < limit, "{typed}");
     let edited = world.agent("r1", &[(&"a".repeat(typed), "b")]).await;
-    assert_eq!(edited, Err(DocRefusal::TooLarge));
+    assert!(edited.is_ok(), "{edited:?}");
+    assert_eq!(world.text().await, "b");
+    let mut ana = world.join("ana").await;
+    let more = ana.splice(0, 0, "more ").unwrap();
+    world.send(&ana, &more).await.unwrap();
     world.restart().await;
     let joined = world.join("ben").await.joined;
     assert!(joined.change.len() <= limit * STATE_PER_DOCUMENT);
-    assert_eq!(world.text().await.len(), typed);
+    assert_eq!(world.text().await, "more b");
+}
+
+#[tokio::test]
+async fn spec_livedoc_010_a_published_version_as_large_as_the_document() {
+    let world = World::sized(Arc::new(YrsMerge), &"x".repeat(LIMIT), LIMIT);
+    let ana = world.join("ana").await;
+    let published = "n".repeat(LIMIT);
+    world.versions.publish(&world.doc, &published);
+    let ben = world.join("ben").await;
+    assert_eq!(ben.text(), published);
+    assert!(ben.joined.change.len() <= LIMIT * STATE_PER_DOCUMENT);
+    drop(ana);
+}
+
+#[tokio::test]
+async fn spec_livedoc_010_many_cuts_in_one_change() {
+    let limit = 4096;
+    let world = World::sized(Arc::new(YrsMerge), "", limit);
+    let mut ana = world.join("ana").await;
+    for _ in 0..8 {
+        let line = ana.splice(0, 0, &"x".repeat(limit / 8)).unwrap();
+        world.send(&ana, &line).await.unwrap();
+    }
+    let have = ana.copy.state();
+    for at in 0..limit / 5 {
+        ana.splice(at + 1, 1, "").unwrap();
+    }
+    let cuts = ana.copy.lacking(Some(&have)).unwrap();
+    let sent = world.send(&ana, &cuts).await;
+    let ben = world.join("ben").await;
+    assert!(ben.joined.change.len() <= limit * STATE_PER_DOCUMENT);
+    assert_eq!(sent, Err(DocRefusal::TooLarge));
 }

@@ -127,7 +127,20 @@ pub struct LiveEvents {
     told: bool,
 }
 
+#[derive(Clone)]
+pub struct LiveEnd(Arc<OnceLock<ConnectionEnd>>);
+
+impl LiveEnd {
+    pub fn is_over(&self) -> bool {
+        self.0.get().is_some()
+    }
+}
+
 impl LiveEvents {
+    pub fn end(&self) -> LiveEnd {
+        LiveEnd(self.ended.clone())
+    }
+
     pub async fn next(&mut self) -> Option<LiveEvent> {
         if self.told {
             return None;

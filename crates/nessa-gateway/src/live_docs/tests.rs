@@ -332,3 +332,28 @@ async fn spec_livedoc_014_unread_documents_on_one_connection() {
     assert!(desk.join(DOC, None).await.is_ok());
     assert_eq!(desk.join(DOC, None).await, Err(DocRefusal::Full));
 }
+
+#[tokio::test]
+async fn spec_livedoc_014_nothing_more_once_access_ends() {
+    let world = world(&"d".repeat(2 * PIECE_BYTES));
+    let doc = DocId::new(DOC);
+    let ben = PersonId::new("ben");
+    let (unread, mut told) = world.connect("ben");
+    let first = unread.join(DOC, None).await.unwrap().live_id;
+    let (reading, mut pieces) = world.connect("ben");
+    let second = reading.join(DOC, None).await.unwrap().live_id;
+    reading.part(&second, 0).unwrap();
+    let mut ana = world.window("ana").await;
+    ana.types(0, &"p".repeat(28 * PIECE_BYTES)).await;
+    while pieces.recv().await.unwrap().name != "doc.changed" {}
+    world.access.allow(&doc, &ben, None);
+    world.docs.access_changed(Some(&doc), Some(&ben)).await;
+    assert_eq!(unread.part(&first, 0), Err(DocRefusal::Ended));
+    assert_eq!(reading.part(&second, 1), Err(DocRefusal::Ended));
+    assert_eq!(told.recv().await.unwrap().name, "doc.ended");
+    let mut more = 0;
+    while pieces.recv().await.unwrap().name != "doc.ended" {
+        more += 1;
+    }
+    assert!(more < 20, "{more}");
+}

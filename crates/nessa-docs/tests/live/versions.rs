@@ -344,10 +344,10 @@ async fn spec_livedoc_008_no_storage_left_is_asked_once() {
         let mut ana = world.join("ana").await;
         world.types(&mut ana, "one", " two").await;
         for (minutes, times) in [(4, 0), (1, 1), (1, 1), (4, 2)] {
+            world.types(&mut ana, "two", "!").await;
             world.clock.advance(minutes * VERSION_AFTER_MS / 5);
             world.live.tick().await;
             assert_eq!(asked(), times);
-            world.types(&mut ana, "two", "!").await;
         }
         world.live.leave(ana.live()).await;
         for _ in 0..3 {
