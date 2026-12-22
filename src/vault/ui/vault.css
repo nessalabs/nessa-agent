@@ -22,8 +22,11 @@
   font-size: 12px;
   line-height: 1.4;
 }
-.vault-dialog [role="alert"] + button {
+.vault-dialog > [role="alert"] + button {
   margin-top: 10px;
+}
+.vault-dialog > [role="alert"] + .vault-actions {
+  margin-top: 18px;
 }
 .vault-dialog input:not([type="checkbox"]) {
   width: 100%;

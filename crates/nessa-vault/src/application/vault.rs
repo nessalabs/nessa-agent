@@ -163,9 +163,11 @@ pub struct Standing {
     /// Seconds until another password is taken.
     pub retry_after_seconds: u64,
 }
+/// The computer's key, `None` when the password needs none, or why it is absent.
+type FetchedKey = Result<Option<DeviceKey>, Failure>;
 enum Proof {
     /// With the computer's key it needs, fetched before anything was held.
-    Password(Passphrase, Result<Option<DeviceKey>, Failure>),
+    Password(Passphrase, FetchedKey),
     Code(RecoveryCode),
 }
 struct Setup<'a> {
@@ -313,12 +315,24 @@ impl Vault {
             .record(&record)
             .map_err(|_| Failure::AuditUnavailable)
     }
+    /// Nobody opens a vault that another connection has open.
+    fn may_open(state: &State, lease: &Lease) -> Result<(), Failure> {
+        if !lease.is_active() {
+            return Err(Failure::SessionClosed);
+        }
+        match state.unlocked.as_ref().and_then(|u| u.lease.upgrade()) {
+            Some(owner) if !Arc::ptr_eq(&owner, &lease.0) => Err(Failure::SessionOwned),
+            _ => Ok(()),
+        }
+    }
     fn ask(&self, lease: &Lease) -> Result<Asking<'_>, Failure> {
         let only = self.asking.try_lock().map_err(|_| Failure::Busy)?;
-        let generation = self.idle_generation()?;
-        self.state()?.asking = Some(Arc::downgrade(&lease.0));
+        let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
+        let mut state = self.state()?;
+        Self::may_open(&state, lease)?;
+        state.asking = Some(Arc::downgrade(&lease.0));
         Ok(Asking {
-            generation,
+            generation: state.generation,
             state: &self.state,
             _only: only,
         })
@@ -331,18 +345,8 @@ impl Vault {
     }
     /// Which unlock this may publish over, and the count a password try starts from.
     fn admit(&self, lease: &Lease, waits: bool) -> Result<Admitted<'_>, Failure> {
-        if !lease.is_active() {
-            return Err(Failure::SessionClosed);
-        }
         let mut state = self.state()?;
-        if state
-            .unlocked
-            .as_ref()
-            .and_then(|u| u.lease.upgrade())
-            .is_some_and(|current| !Arc::ptr_eq(&current, &lease.0))
-        {
-            return Err(Failure::SessionOwned);
-        }
+        Self::may_open(&state, lease)?;
         let counted = waits.then(|| self.repository.tries()).transpose()?;
         if let Some(counted) = counted {
             if state.wait.remaining(counted, self.clock.seconds()) > 0 {
@@ -374,7 +378,7 @@ impl Vault {
         let (device, asking) = self.device_for(lease, &passphrase, typed_back.is_some())?;
         self.open(
             lease,
-            Proof::Password(passphrase, Ok(device)),
+            Proof::Password(passphrase, device),
             asking,
             Some(Setup {
                 entries: initial,
@@ -389,13 +393,13 @@ impl Vault {
         lease: &Lease,
         passphrase: &Passphrase,
         has_code: bool,
-    ) -> Result<(Option<DeviceKey>, Option<Asking<'_>>), Failure> {
+    ) -> Result<(FetchedKey, Option<Asking<'_>>), Failure> {
         if passphrase.protection()? == Protection::Alone {
-            return Ok((None, None));
+            return Ok((Ok(None), None));
         }
         let asking = self.ask(lease)?;
         if has_code {
-            return Ok((self.repository.key_to_lock(passphrase)?, Some(asking)));
+            return Ok((self.repository.key_to_lock(passphrase), Some(asking)));
         }
         Err(if self.repository.keeps_device_keys() {
             Failure::RecoveryCodeNeeded
@@ -612,6 +616,7 @@ impl Vault {
             &new_passphrase,
             self.repository.recovery_set_at()?.is_some(),
         )?;
+        let device = device?;
         drop(asking);
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
         // A substituted effect may unwind. Keep its typed failure inside this
@@ -836,13 +841,14 @@ impl Vault {
                 self.state()?.wait.start(added, self.clock.seconds());
             }
             Err(_) => {
-                if let Ok(counted) = self.repository.change_tries(TriesChange::GiveBack(added)) {
-                    let mut state = self.state()?;
-                    if counted == admitted {
-                        state.wait.counted = Some(counted);
-                    } else {
-                        state.wait.start(counted, self.clock.seconds());
-                    }
+                let left = self.repository.change_tries(TriesChange::GiveBack(added));
+                let mut state = self.state()?;
+                if left == Ok(admitted) {
+                    state.wait.counted = Some(admitted);
+                } else {
+                    state
+                        .wait
+                        .start(left.unwrap_or(added), self.clock.seconds());
                 }
             }
         }
@@ -863,15 +869,17 @@ impl Vault {
         }
         let cleared = {
             let mut state = self.state()?;
-            if state
-                .unlocked
-                .as_ref()
-                .and_then(|u| u.lease.upgrade())
-                .into_iter()
-                .chain(state.pending.as_ref().and_then(Weak::upgrade))
-                .chain(state.asking.as_ref().and_then(Weak::upgrade))
-                .any(|owner| !Arc::ptr_eq(&owner, &lease.0))
-            {
+            // An opening on its way is protected from other connections, but never
+            // keeps the one that has the vault open from locking it.
+            let owner = state.unlocked.as_ref().and_then(|u| u.lease.upgrade());
+            let refused = match owner {
+                Some(owner) => !Arc::ptr_eq(&owner, &lease.0),
+                None => [&state.pending, &state.asking]
+                    .into_iter()
+                    .filter_map(|opener| opener.as_ref()?.upgrade())
+                    .any(|opener| !Arc::ptr_eq(&opener, &lease.0)),
+            };
+            if refused {
                 return Err(Failure::SessionOwned);
             }
             // Fencing pending publication and clearing a retained key are one

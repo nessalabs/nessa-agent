@@ -18,6 +18,11 @@ const views = {
   unavailable: { kind: "unavailable", failure: "vault_unavailable" },
 } as const
 
+const changes = {
+  change: { kind: "form", busy: false, failure: "vault_passphrase_policy" },
+  "change-finished": { kind: "finished", failure: "vault_change_not_confirmed" },
+} as const
+
 const search = new URLSearchParams(location.search)
 const name = search.get("view") ?? "unlock"
 document.documentElement.classList.toggle("dark", search.get("theme") !== "light")
@@ -25,9 +30,9 @@ document.documentElement.classList.toggle("dark", search.get("theme") !== "light
 const element = document.getElementById("root")
 if (!element) throw new Error("The fixture root is absent")
 createRoot(element).render(
-  name === "change" ? (
+  Object.hasOwn(changes, name) ? (
     <VaultChangeDialog
-      view={{ kind: "form", busy: false, failure: "vault_passphrase_policy" }}
+      view={changes[name as keyof typeof changes]}
       container={null}
       onSubmit={submitted}
       onClose={done}

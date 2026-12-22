@@ -828,15 +828,21 @@ export const screens = [
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
-  ...["setup", "unlock", "waiting", "key-missing", "unavailable", "change"].map(
-    (view) => ({
-      name: `vault-${view}`,
-      page: `/vault-preview.html?view=${view}`,
-      ready: ".vault-dialog",
-      size: { width: 760, height: 560 },
-      sources: ["vault-preview.html", "src/vault/fixture/", "src/vault/ui/"],
-    }),
-  ),
+  ...[
+    "setup",
+    "unlock",
+    "waiting",
+    "key-missing",
+    "unavailable",
+    "change",
+    "change-finished",
+  ].map((view) => ({
+    name: `vault-${view}`,
+    page: `/vault-preview.html?view=${view}`,
+    ready: ".vault-dialog",
+    size: { width: 760, height: 560 },
+    sources: ["vault-preview.html", "src/vault/fixture/", "src/vault/ui/"],
+  })),
   {
     name: "permission-guide",
     page: "/grant-preview.html",

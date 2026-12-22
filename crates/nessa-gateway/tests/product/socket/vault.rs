@@ -560,9 +560,49 @@ async fn a_panicked_passphrase_change_still_retires_github() {
     )
     .await;
 }
+#[tokio::test]
+async fn a_vault_locked_because_opening_it_could_not_finish_still_retires_github() {
+    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
+    assert_failed_seal_retires_github(
+        "vault.unlock",
+        json!({"passphrase":"disposable long vault passphrase"}),
+        "vault_migration_unavailable",
+        SealFailure::Migration,
+    )
+    .await;
+}
+/// Sources that start to miss an entry they need.
+#[derive(Default)]
+struct UnfinishedMigration(std::sync::atomic::AtomicBool);
+struct Sources(Vec<nessa_vault::domain::EntryName>);
+impl crate::vault::application::Migration for UnfinishedMigration {
+    fn capture(
+        &self,
+    ) -> Result<Box<dyn crate::vault::application::MigrationSnapshot>, nessa_vault::domain::Failure>
+    {
+        let missing = self.0.load(std::sync::atomic::Ordering::SeqCst);
+        Ok(Box::new(Sources(if missing {
+            vec![nessa_vault::domain::EntryName::new("never-moved").unwrap()]
+        } else {
+            Vec::new()
+        })))
+    }
+}
+impl crate::vault::application::MigrationSnapshot for Sources {
+    fn entries(&self) -> &[(nessa_vault::domain::EntryName, nessa_vault::domain::Secret)] {
+        &[]
+    }
+    fn required(&self) -> &[nessa_vault::domain::EntryName] {
+        &self.0
+    }
+    fn retire(&self) -> Result<(), nessa_vault::domain::Failure> {
+        Ok(())
+    }
+}
 #[derive(Clone, Copy)]
 enum SealFailure {
     KeyAudit,
+    Migration,
     RepositoryPanic,
     CleanupPanic(nessa_vault::domain::ChangePublication),
 }
@@ -603,7 +643,7 @@ async fn assert_failed_seal_retires_github(
         fail: std::sync::atomic::AtomicBool::new(false),
     });
     let repository: Arc<dyn nessa_vault::application::Repository> =
-        if !matches!(fault, SealFailure::KeyAudit) {
+        if !matches!(fault, SealFailure::KeyAudit | SealFailure::Migration) {
             Arc::new(ChangeRepository {
                 inner: EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy)),
                 publication: match fault {
@@ -619,14 +659,11 @@ async fn assert_failed_seal_retires_github(
             ))
         };
     let vault = Vault::new(repository, audit.clone(), Arc::new(Time));
+    let migration = Arc::new(UnfinishedMigration::default());
     let routes = Arc::new(crate::product::VaultRoutes {
         key_store: Default::default(),
         vault: vault.clone(),
-        migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
-            root.path().to_owned(),
-            Err(crate::secrets::SecretUnavailable::Unavailable),
-            Err(crate::secrets::SecretUnavailable::Unavailable),
-        )),
+        migration: migration.clone(),
     });
     let evidence = Arc::new(GithubEvidence::default());
     let connections = Arc::new(
@@ -675,6 +712,10 @@ async fn assert_failed_seal_retires_github(
     );
     audit.fail.store(
         matches!(fault, SealFailure::KeyAudit),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    migration.0.store(
+        matches!(fault, SealFailure::Migration),
         std::sync::atomic::Ordering::SeqCst,
     );
     evidence.1.store(

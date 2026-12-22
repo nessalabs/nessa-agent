@@ -303,6 +303,7 @@ fn spec_vaultshort_004_key_save_not_kept() {
         Err(Failure::DeviceKeyUnavailable)
     );
     assert_eq!(computer.vault.status(), Ok(Status::Unconfigured));
+    assert!(computer.records().contains("device_key_unavailable"));
     computer.keys.feels(KeyStoreMood::Working);
     assert_eq!(
         computer
@@ -960,8 +961,10 @@ fn caller() -> Caller {
 fn spec_vaultshort_007_two_processes_owe_one_wait() {
     two_processes_owe_one_wait(30, |computer| Arc::new(files_of(computer)));
     two_processes_owe_one_wait(60, |computer| {
-        Arc::new(NothingGivenBack {
+        Arc::new(Faulty {
             inner: files_of(computer),
+            gives_back: false,
+            unreadable: Default::default(),
         })
     });
 }
@@ -1076,6 +1079,24 @@ fn spec_vaultshort_009_a_stalled_key_store_holds_up_no_recovery_code() {
 }
 
 #[test]
+fn spec_vaultshort_009_another_connections_stalled_password_holds_up_no_lock() {
+    let (computer, session, code) = Computer::set_up(SHORT);
+    let (lease, other) = (session.lease(), computer.connect("phone"));
+    computer.keys.feels(KeyStoreMood::Slow);
+    assert_eq!(computer.open(&other, SHORT), Err(Failure::SessionOwned));
+    computer.vault.lock(&lease).unwrap();
+    let (vault, asking) = (computer.vault.clone(), other.lease());
+    let stalled = std::thread::spawn(move || vault.unlock(&asking, phrase(SHORT)));
+    computer.keys.wait_until_asked();
+    assert_eq!(computer.vault.lock(&lease), Err(Failure::SessionOwned));
+    computer.vault.unlock_with_code(&lease, code).unwrap();
+    assert_eq!(computer.vault.lock(&lease), Ok(Status::Locked));
+    computer.keys.feels(KeyStoreMood::Working);
+    assert_eq!(stalled.join().unwrap(), Err(Failure::Busy));
+    assert_eq!(computer.vault.status(), Ok(Status::Locked));
+}
+
+#[test]
 fn spec_vaultshort_009_a_lock_ends_a_password_still_waiting_for_the_key_store() {
     let (computer, session, _) = Computer::set_up(SHORT);
     let lease = session.lease();
@@ -1090,15 +1111,17 @@ fn spec_vaultshort_009_a_lock_ends_a_password_still_waiting_for_the_key_store() 
     assert_eq!(computer.vault.status(), Ok(Status::Locked));
 }
 
-/// The try can be added, and never taken back.
-struct NothingGivenBack {
+/// Adds tries, and may neither give one back nor read the vault.
+struct Faulty {
     inner: EncryptedFileVault,
+    gives_back: bool,
+    unreadable: Arc<AtomicBool>,
 }
-impl Repository for NothingGivenBack {
+impl Repository for Faulty {
     nessa_vault::passes_on_locks!(inner);
     fn change_tries(&self, change: TriesChange) -> Result<Tries, Failure> {
         match change {
-            TriesChange::GiveBack(_) => Err(Failure::Unavailable),
+            TriesChange::GiveBack(_) if !self.gives_back => Err(Failure::Unavailable),
             _ => self.inner.change_tries(change),
         }
     }
@@ -1110,6 +1133,9 @@ impl Repository for NothingGivenBack {
         passphrase: &Passphrase,
         device: Option<&DeviceKey>,
     ) -> Result<VaultKey, Failure> {
+        if self.unreadable.load(Ordering::SeqCst) {
+            return Err(Failure::Unavailable);
+        }
         self.inner.unlock(passphrase, device)
     }
     fn change_passphrase(
@@ -1128,6 +1154,31 @@ impl Repository for NothingGivenBack {
     }
     fn delete(&self, key: &VaultKey, name: &EntryName) -> Result<(), Failure> {
         self.inner.delete(key, name)
+    }
+}
+
+#[test]
+fn spec_vaultshort_007_a_try_never_judged_costs_nothing_unless_it_stays_counted() {
+    for (gives_back, seconds) in [(true, 0), (false, 30)] {
+        let (computer, session, _) = Computer::set_up(SHORT);
+        computer.vault.lock(&session.lease()).unwrap();
+        wrong(&computer, &session, 4);
+        let unreadable = Arc::new(AtomicBool::new(true));
+        let files = Faulty {
+            inner: files_of(&computer),
+            gives_back,
+            unreadable: unreadable.clone(),
+        };
+        let vault = beside_with(&computer, Arc::new(files), "", "", Box::new(|| Ok(())));
+        let window = vault.session("beside".into(), caller());
+        assert_eq!(
+            vault.unlock(&window.lease(), phrase(SHORT)),
+            Err(Failure::Unavailable)
+        );
+        assert_eq!(vault.standing().unwrap().retry_after_seconds, seconds);
+        unreadable.store(false, Ordering::SeqCst);
+        let again = vault.unlock(&window.lease(), phrase(SHORT));
+        assert_eq!(again.is_ok(), gives_back, "{again:?}");
     }
 }
 
