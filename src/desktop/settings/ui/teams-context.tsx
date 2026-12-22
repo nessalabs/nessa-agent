@@ -3,7 +3,8 @@ import { useFeature } from "../../app-mode"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
-import { EnterpriseProvider, type EnterpriseGateway } from "../enterprise"
+import type { EnterpriseGateway } from "../enterprise/adapters/enterprise-gateway"
+import { EnterpriseProvider } from "../enterprise/ui/enterprise-context"
 import { noLimits, useLimits, type LimitsRead } from "./use-limits"
 
 export const TeamsContext = createContext<TeamsGateway | undefined>(undefined)

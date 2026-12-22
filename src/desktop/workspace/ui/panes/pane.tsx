@@ -29,8 +29,8 @@ import { usePictureInConversationsPreference } from "../../../adapters/window-pr
 import type { PaneFrame } from "../../../split-panes"
 import type { PanePlacement } from "../../../split-panes/model/pane-sizing"
 import { Conversation, PaneHome } from "./conversation"
+import { ChatDetailsHost } from "./chat-details-host"
 import { PaneHeader } from "./pane-header"
-import { ChatDetailsCard } from "./chat-details-card"
 import { useFilledAfterFirstPaint } from "./use-filled-after-first-paint"
 import { usePaneFocus } from "./use-pane-focus"
 
@@ -183,7 +183,7 @@ export const Pane = memo(function Pane({
           />
         ) : null}
         {filled && contextAvailable ? (
-          <ChatDetailsCard id={contextId} sessionId={id} card={card} />
+          <ChatDetailsHost id={contextId} sessionId={id} card={card} />
         ) : null}
       </div>
     </article>

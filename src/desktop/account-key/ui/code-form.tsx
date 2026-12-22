@@ -1,5 +1,5 @@
 import type { FormEvent } from "react"
-import { VaultCodeField } from "../../../vault"
+import { VaultCodeField } from "../../../vault/settings"
 
 export const formId = (id: string) => `${id}-form`
 

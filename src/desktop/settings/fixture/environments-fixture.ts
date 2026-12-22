@@ -20,7 +20,7 @@ import {
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
-} from "../ui/environment-context"
+} from "../ui/environments-provider"
 
 export interface EnvironmentsFixture {
   readonly registry: GatewayRegistryPort

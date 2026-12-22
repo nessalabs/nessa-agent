@@ -69,9 +69,8 @@ async fn given_away_and_left_out_artifacts_have_no_copy() {
     settle(&copies).await;
     assert_eq!(world.cloud.copies_held(), 0);
     assert_eq!(world.state(&copies, "a").await, None);
-    world.source.share("a", PERSON);
-    let not_theirs = Some(ArtifactCopyState::NotCopyable);
-    assert_eq!(world.state(&copies, "a").await, not_theirs);
+    let found = copies.find("somebody else", &["a".into()]).await.unwrap();
+    assert_eq!(found, [("a".to_owned(), ArtifactCopyState::NotCopyable)]);
     let causes = world.causes().await;
     for removed in [
         "a: leaving -> only_here (artifact_gone)",
@@ -372,10 +371,6 @@ impl CopySource for ChangesWhileRead {
 
     async fn change_of(&self, person: &str, artifact: &str) -> Result<Option<u64>, SourceProblem> {
         self.source.change_of(person, artifact).await
-    }
-
-    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem> {
-        self.source.sees(person, artifact).await
     }
 
     async fn artifact(

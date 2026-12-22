@@ -312,6 +312,15 @@ impl ArtifactStore {
             .await?)
     }
 
+    pub async fn owned(
+        &self,
+        owner: Owner,
+        after: Option<ArtifactId>,
+        limit: usize,
+    ) -> Result<Vec<Changed>, ArtifactStoreError> {
+        Ok(self.records.owned(owner, after, limit).await?)
+    }
+
     pub async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, ArtifactStoreError> {
         Ok(self.records.artifact(id).await?)
     }

@@ -1,5 +1,4 @@
 import {
-  createContext,
   Fragment,
   useContext,
   useEffect,
@@ -16,11 +15,10 @@ import { replacedView, type ReplacedStep, type ReplacedView } from "../model/rep
 import { onlyAbout, useAccountKey, type AccountKeyControls } from "./account-key"
 import { CodeForm, formId } from "./code-form"
 import { OpenHere } from "./open-here-dialog"
+import { ReplacedAsked } from "./replaced-asked"
 import { RestedButton } from "./rested-button"
 import "./account-key.css"
 
-type Ends = (version: number | undefined) => void
-export const ReplacedAsked = createContext<() => Ends>(() => () => {})
 const answersReplaced = ["accept_replaced", "use_recovery_code"] as const
 
 export function ReplacedDialog({
@@ -33,7 +31,7 @@ export function ReplacedDialog({
   return <CheckReplaced controls={useAccountKey(account)} onClose={onClose} />
 }
 
-export function CheckReplaced({
+export default function CheckReplaced({
   controls,
   onClose,
 }: {
