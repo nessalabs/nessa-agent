@@ -3623,6 +3623,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DecisionLog
         | ProductMethod::DecisionOverview
         | ProductMethod::DecisionSetHelper
+        | ProductMethod::DecisionHelperQueue
+        | ProductMethod::DecisionShowAnyway
+        | ProductMethod::DecisionForgetNote
         | ProductMethod::ProjectRules
         | ProductMethod::RuleChange
         | ProductMethod::ConversationDelete
@@ -3663,7 +3666,11 @@ fn dispatch_authorized<'a>(
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
-        ProductMethod::ArtifactSave => Box::pin(async move { failure(&frame.id, "forbidden") }),
+        ProductMethod::ArtifactSave
+        | ProductMethod::RecordList
+        | ProductMethod::RecordRead
+        | ProductMethod::RecordWrite
+        | ProductMethod::RecordDelete => Box::pin(async move { failure(&frame.id, "forbidden") }),
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }

@@ -111,3 +111,20 @@ it("shows an ask the person sent back as sent back, not decided, while it is sti
   })
   expect(decidedRows([question("e1", "a1", [], { held: true, sent })])).toEqual([])
 })
+
+it("[DHLP-002|test|issue-question-screening] says a question the helper is reading is screening, not waiting on the person", () => {
+  const reading = { ...ask("a1"), screeningDeadlineMs: 50 }
+  const view = (shown: OwnerAsk) =>
+    questionView({
+      askId: "a1",
+      waiting: undefined,
+      held: false,
+      sent: undefined,
+      record: {
+        state: "read",
+        decisions: [{ ask: shown, askedAtMs: 0, outcome: { state: "waiting" } }],
+      },
+    })
+  expect(view(reading)).toEqual({ kind: "screening" })
+  expect(view({ ...reading, shownAtMs: 20 })).toEqual({ kind: "elsewhere" })
+})

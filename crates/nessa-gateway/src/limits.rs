@@ -22,6 +22,8 @@ use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{OperationalLimits, SessionSettings, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
+use nessa_app_package::MAX_PAGE_RECORDS;
+use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
 use nessa_attachments::application::{AttachmentLimits, HeldReads};
 use nessa_attachments::domain::Attachment;
 use nessa_docs_core::admission::{
@@ -423,6 +425,30 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the most bytes one artifact.read answers with; its base64 fits the socket's ordinary frame",
         },
         Limit {
+            id: "app.records",
+            tier: "fixed",
+            owner: "nessa-apps-core record::MAX_RECORDS",
+            meaning: "a write that would add one more record to an app holding this many is refused app_records_full and nothing is stored",
+        },
+        Limit {
+            id: "app.record_bytes",
+            tier: "fixed",
+            owner: "nessa-apps-core record::MAX_RECORD_BYTES, the schema's AppRecordWriteParams json",
+            meaning: "a record's JSON longer than this is refused invalid_request and nothing is stored",
+        },
+        Limit {
+            id: "app.records_bytes",
+            tier: "fixed",
+            owner: "nessa-apps-core record::MAX_SHELF_BYTES",
+            meaning: "a write that would take an app's records past this together is refused app_records_full and nothing is stored",
+        },
+        Limit {
+            id: "app.record_page",
+            tier: "fixed",
+            owner: "nessa-app-package MAX_PAGE_RECORDS, the schema's AppRecordListResult records",
+            meaning: "the most records one record.list answers with, fewer when their bytes fill the frame; the cursor goes on from the last",
+        },
+        Limit {
             id: "attachment.write_piece_bytes",
             tier: "fixed",
             owner: "attachments socket::MAX_PIECE_BYTES, the schema's AttachmentWriteParams data",
@@ -817,6 +843,10 @@ pub fn effective_json(
     );
     put("artifact.edits", count(ArtifactEdits::MAX_EDITS));
     put("artifact.document_bytes", count(MAX_DOCUMENT_BYTES));
+    put("app.records", u64::from(MAX_RECORDS));
+    put("app.record_bytes", u64::from(MAX_RECORD_BYTES));
+    put("app.records_bytes", MAX_SHELF_BYTES);
+    put("app.record_page", count(MAX_PAGE_RECORDS));
     put(
         "artifact.read_range_bytes",
         count(HeldReads::MAX_RANGE_BYTES),

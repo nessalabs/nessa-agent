@@ -98,6 +98,19 @@ export function DecisionDoc({
         {ask.question}
       </h3>
       {ask.summary ? <p className="decision-doc-lede">{ask.summary}</p> : null}
+      {ask.whyYou || ask.stakes ? (
+        <p
+          className="decision-doc-lede"
+          data-decisions-why-you=""
+          data-decisions-stakes={ask.stakes}
+        >
+          {ask.stakes
+            ? `${ask.stakes === "high" ? "High" : ask.stakes === "medium" ? "Medium" : "Low"} stakes`
+            : null}
+          {ask.stakes && ask.whyYou ? " · " : null}
+          {ask.whyYou ?? null}
+        </p>
+      ) : null}
       {recommended ? (
         <div className="decision-doc-recommendation" data-decisions-reason="">
           <b>Recommendation</b>

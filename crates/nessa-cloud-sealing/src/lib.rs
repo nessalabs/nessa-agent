@@ -14,8 +14,8 @@ pub use approval::{approval_number, approval_promise, Answering, Asking};
 pub use bound::{bound, Field};
 pub use content::{open_content, seal_content, CONTENT_OVERHEAD};
 pub use locks::{
-    lock_account_secret, lock_artifact_key, open_account_secret, open_artifact_key,
-    AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
+    can_be_locked_for, lock_account_secret, lock_artifact_key, open_account_secret,
+    open_artifact_key, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
 };
 pub use secrets::{AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret};
 pub use statements::{

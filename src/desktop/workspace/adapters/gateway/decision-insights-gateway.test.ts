@@ -74,12 +74,24 @@ function makeOverview(
         by: "you",
         against: true,
         taught: "Said “Nobody watches Friday releases”",
+        canShowAnyway: false,
       },
     ],
     proposals: [],
     guesses: [],
-    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
+    helper: {
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      rev: 1,
+    },
+    notes: [],
     truncated: false,
+    notesTruncated: false,
     ...overrides,
   }
 }
@@ -101,8 +113,38 @@ function makeClient(
       }),
       changeRule: vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
       setDecisionHelper: vi.fn().mockResolvedValue({
-        helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 2 },
+        helper: {
+          defaults: {
+            screen: true,
+            sendBack: false,
+            answer: false,
+            askWhy: true,
+            ruleQuestions: true,
+          },
+          rev: 2,
+        },
       }),
+      decisionHelperQueue: vi.fn().mockResolvedValue({
+        screening: 0,
+        returned: [],
+        answered: [],
+        truncated: false,
+      }),
+      showDecisionAnyway: vi.fn().mockResolvedValue({
+        ask: {
+          askId: "c".repeat(32),
+          question: "Re-shown question",
+          choices: [
+            { label: "Yes", consequence: "Proceed." },
+            { label: "No", consequence: "Stop." },
+          ],
+          recommended: 0,
+          reason: "Re-surfaced",
+          askedAtMs: 2_000,
+          shownAtMs: 2_000,
+        },
+      }),
+      forgetDecisionNote: vi.fn().mockResolvedValue({ deleted: true }),
       ...overrides,
     },
     ...(on ? { on } : {}),
@@ -976,10 +1018,23 @@ describe("decisionInsightsGateway", () => {
           question: "Make refund delay a rule?",
         },
         helper: {
-          defaults: { askWhy: true, ruleQuestions: true },
-          own: { askWhy: true, ruleQuestions: false },
+          defaults: {
+            screen: true,
+            sendBack: false,
+            answer: false,
+            askWhy: true,
+            ruleQuestions: true,
+          },
+          own: {
+            screen: true,
+            sendBack: true,
+            answer: false,
+            askWhy: true,
+            ruleQuestions: false,
+          },
           rev: 4,
         },
+        notes: [],
       }),
     )
 
@@ -1104,7 +1159,7 @@ describe("decisionInsightsGateway", () => {
         { kind: "set", key: "ruleQuestions", on: false },
         4,
       ),
-    ).resolves.toBe("done")
+    ).resolves.toMatchObject({ status: "done", helper: { rev: 2 } })
     expect(setDecisionHelper).toHaveBeenNthCalledWith(1, {
       projectId: "payments",
       change: { kind: "set", key: "ruleQuestions", value: false },
@@ -1112,14 +1167,14 @@ describe("decisionInsightsGateway", () => {
     })
     await expect(
       gateway.setHelper("gw:org-acme:payments", { kind: "inherit" }, 4),
-    ).resolves.toBe("stale")
+    ).resolves.toEqual({ status: "stale" })
     await expect(
       gateway.setHelper(
         "gw:org-acme:payments",
         { kind: "set", key: "answer", on: true },
         4,
       ),
-    ).resolves.toBe("refused")
+    ).resolves.toEqual({ status: "refused" })
 
     changeListeners.forEach((l) => l({ kind: "resync" }))
     await Promise.resolve()
@@ -1252,5 +1307,392 @@ describe("decisionInsightsGateway", () => {
     const whole = await gateway.rules("gw:org-acme:payments")
     expect(whole.truncated).toBe(false)
     expect(whole.rules).toHaveLength(1)
+  })
+
+  it("loads live helperQueue, notes, showAnyway, forgetNote, and helper model changes", async () => {
+    const decisionHelperQueue = vi.fn().mockResolvedValue({
+      screening: 2,
+      returned: [
+        {
+          conversationId: "00000000-0000-4000-8000-000000000021",
+          askId: "d".repeat(32),
+          question: "Use Redis?",
+          why: "Already decided in rule rul_cache.",
+          atMs: 5_000,
+        },
+      ],
+      answered: [],
+      truncated: false,
+    })
+    const showDecisionAnyway = vi.fn().mockResolvedValue({
+      ask: {
+        askId: "e".repeat(32),
+        question: "Use Redis?",
+        choices: [
+          { label: "Redis", consequence: "Fast." },
+          { label: "Postgres", consequence: "Simple." },
+        ],
+        recommended: 0,
+        reason: "Fast.",
+        askedAtMs: 6_000,
+        shownAtMs: 6_000,
+      },
+    })
+    const forgetDecisionNote = vi.fn().mockResolvedValue({ deleted: true })
+    const setDecisionHelper = vi.fn().mockResolvedValue({
+      helper: {
+        defaults: {
+          screen: true,
+          sendBack: true,
+          answer: false,
+          askWhy: true,
+          ruleQuestions: true,
+          agent: "claude",
+          model: "claude-sonnet-4",
+        },
+        rev: 2,
+      },
+    })
+    const decisionOverview = vi.fn().mockResolvedValue(
+      makeOverview({
+        notes: [
+          {
+            id: "note_1",
+            text: "Prefers reversible rollouts.",
+            source: "Learned from your decisions",
+            projectId: "payments",
+          },
+        ],
+      }),
+    )
+    const client = makeClient({
+      decisionHelperQueue,
+      showDecisionAnyway,
+      forgetDecisionNote,
+      setDecisionHelper,
+      decisionOverview,
+    })
+    const gateway = decisionInsightsGateway({
+      connected: async () => client,
+      activeWorkspaceId: () => "org-acme",
+    })
+
+    const unsub = gateway.subscribe(() => undefined)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const queue = gateway.queue()
+    expect(queue.screening).toBe(2)
+    expect(queue.returned).toEqual([
+      {
+        sessionId: "gw:org-acme:00000000-0000-4000-8000-000000000021",
+        askId: "d".repeat(32),
+        question: "Use Redis?",
+        why: "Already decided in rule rul_cache.",
+      },
+    ])
+
+    const overview = await gateway.read("gw:org-acme:payments")
+    expect(overview.notes).toEqual([
+      {
+        id: "gw:org-acme:note_1",
+        text: "Prefers reversible rollouts.",
+        source: "Learned from your decisions",
+        projectId: "gw:org-acme:payments",
+      },
+    ])
+
+    await expect(
+      gateway.showAnyway(
+        "gw:org-acme:00000000-0000-4000-8000-000000000021",
+        "d".repeat(32),
+      ),
+    ).resolves.toEqual({ answer: "shown", askId: "e".repeat(32) })
+    expect(showDecisionAnyway).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000021",
+      "d".repeat(32),
+    )
+
+    await expect(gateway.forgetNote("gw:org-acme:note_1")).resolves.toBe("done")
+    expect(forgetDecisionNote).toHaveBeenCalledWith("note_1")
+    forgetDecisionNote.mockResolvedValueOnce({ deleted: false })
+    await expect(gateway.forgetNote("gw:org-acme:note_1")).resolves.toBe("gone")
+
+    await expect(
+      gateway.setHelper(
+        null,
+        { kind: "setModel", agent: "claude", model: "claude-sonnet-4" },
+        1,
+      ),
+    ).resolves.toEqual({
+      status: "done",
+      helper: {
+        defaults: {
+          screen: true,
+          sendBack: true,
+          answer: false,
+          askWhy: true,
+          ruleQuestions: true,
+          agent: "claude",
+          model: "claude-sonnet-4",
+        },
+        rev: 2,
+      },
+    })
+    expect(setDecisionHelper).toHaveBeenCalledWith({
+      change: { kind: "setModel", agent: "claude", model: "claude-sonnet-4" },
+      baseRev: 1,
+    })
+
+    await expect(
+      gateway.setHelper(null, { kind: "clearModel" }, 2),
+    ).resolves.toMatchObject({ status: "done" })
+    expect(setDecisionHelper).toHaveBeenLastCalledWith({
+      change: { kind: "clearModel" },
+      baseRev: 2,
+    })
+    unsub()
+  })
+
+  it("[DHLP-002|test|screening-transition-refreshes-queue] refreshes helper queue and notifies when an ask transitions from screening to surfaced on the same askId", async () => {
+    const decisionHelperQueue = vi
+      .fn()
+      .mockResolvedValueOnce({ screening: 1, returned: [], answered: [] })
+      .mockResolvedValueOnce({ screening: 1, returned: [], answered: [] })
+      .mockResolvedValueOnce({ screening: 0, returned: [], answered: [] })
+    const client = makeClient({ decisionHelperQueue })
+    const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
+    const emit = (update: WorkspaceUpdate) => {
+      changeListeners.forEach((listener) => listener(update))
+    }
+    const gateway = decisionInsightsGateway({
+      connected: async () => client,
+      activeWorkspaceId: () => "local",
+      subscribeChanges: (listener) => {
+        changeListeners.add(listener)
+        return () => changeListeners.delete(listener)
+      },
+    })
+    const notified = vi.fn()
+    const unsub = gateway.subscribe(notified)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const callsAfterMount = notified.mock.calls.length
+
+    emit({
+      kind: "session",
+      session: makeSession({
+        id: "00000000-0000-4000-8000-000000000099",
+        updatedAt: 5_000,
+        ask: {
+          askId: "f".repeat(32),
+          question: "Use Redis?",
+          choices: [
+            { label: "Yes", consequence: "Fast" },
+            { label: "No", consequence: "Simple" },
+          ],
+          recommended: 0,
+          reason: "Fast",
+          screeningDeadlineMs: 25_000,
+        },
+        revision: 1,
+      }),
+    })
+    expect(notified.mock.calls.length).toBe(callsAfterMount + 1)
+
+    emit({
+      kind: "session",
+      session: makeSession({
+        id: "00000000-0000-4000-8000-000000000099",
+        updatedAt: 5_000,
+        ask: {
+          askId: "f".repeat(32),
+          question: "Use Redis?",
+          choices: [
+            { label: "Yes", consequence: "Fast" },
+            { label: "No", consequence: "Simple" },
+          ],
+          recommended: 0,
+          reason: "Fast",
+          shownAtMs: 7_000,
+          stakes: "high",
+          whyYou: "Production latency depends on this.",
+        },
+        revision: 2,
+      }),
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(notified.mock.calls.length).toBeGreaterThanOrEqual(callsAfterMount + 2)
+    expect(decisionHelperQueue).toHaveBeenCalledTimes(3)
+    expect(gateway.queue().screening).toBe(0)
+    unsub()
+  })
+
+  const returnedRow = (at: number, question: string) => ({
+    conversationId: `00000000-0000-4000-8000-00000000000${at}`,
+    askId: String(at).repeat(32),
+    question,
+    why: "A rule covers it.",
+    atMs: 1,
+  })
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const queueOf = (...questions: readonly string[]) => ({
+    screening: 1,
+    returned: questions.map((question, at) => returnedRow(at + 1, question)),
+    answered: [],
+    truncated: false,
+  })
+
+  it("[DHLP-010|test|queue-per-gateway] joins the queues of the active workspace's gateways and drops them all on a switch", async () => {
+    let active = "local"
+    const queues: Record<string, DecisionInsightsClient> = {
+      local: makeClient({
+        decisionHelperQueue: vi.fn().mockResolvedValue(queueOf("On this Mac?")),
+      }),
+      ssh: makeClient({
+        decisionHelperQueue: vi
+          .fn()
+          .mockResolvedValue({ ...queueOf("On the box?"), truncated: true }),
+      }),
+      org: makeClient({
+        decisionHelperQueue: vi.fn().mockResolvedValue(queueOf("In the org?")),
+      }),
+    }
+    const wsListeners = new Set<() => void>()
+    let local = ["local", "ssh"]
+    const gateway = decisionInsightsGateway({
+      connected: async (gatewayId) => queues[gatewayId]!,
+      activeWorkspaceId: () => active,
+      workspaceGatewayIds: () => (active === "local" ? local : [active]),
+      subscribeWorkspace: (listener) => {
+        wsListeners.add(listener)
+        return () => wsListeners.delete(listener)
+      },
+    })
+    const asked = () => gateway.queue().returned.map((each) => each.question)
+    const unsub = gateway.subscribe(() => undefined)
+    await tick()
+    expect(asked()).toEqual(["On this Mac?", "On the box?"])
+    expect(gateway.queue()).toMatchObject({ screening: 2, truncated: true })
+    expect(gateway.queue()).toBe(gateway.queue())
+
+    await gateway.read("gw:org:payments")
+    await gateway.showAnyway(
+      "gw:org:00000000-0000-4000-8000-000000000001",
+      "1".repeat(32),
+    )
+    await tick()
+    expect(asked()).toEqual(["On this Mac?", "On the box?"])
+
+    local = ["local"]
+    wsListeners.forEach((listener) => listener())
+    expect(asked()).toEqual(["On this Mac?"])
+    expect(gateway.queue().truncated).toBe(false)
+
+    active = "org"
+    wsListeners.forEach((listener) => listener())
+    expect(asked()).toEqual([])
+    await tick()
+    expect(asked()).toEqual(["In the org?"])
+    unsub()
+  })
+
+  it("[DHLP-010|test|queue-read-coalesced] keeps one queue read in flight and one after it, and ends on the last answer", async () => {
+    const answers: ((value: ReturnType<typeof queueOf>) => void)[] = []
+    const decisionHelperQueue = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof queueOf>>((resolve) => {
+          answers.push(resolve)
+        }),
+    )
+    const gateway = decisionInsightsGateway({
+      connected: async () => makeClient({ decisionHelperQueue }),
+    })
+    const unsub = gateway.subscribe(() => undefined)
+    await tick()
+    gateway.readQueueAgain()
+    gateway.readQueueAgain()
+    gateway.readQueueAgain()
+    await tick()
+    expect(decisionHelperQueue).toHaveBeenCalledTimes(1)
+    answers[0]?.(queueOf("Old?"))
+    await tick()
+    expect(decisionHelperQueue).toHaveBeenCalledTimes(2)
+    answers[1]?.(queueOf("New?"))
+    await tick()
+    expect(decisionHelperQueue).toHaveBeenCalledTimes(2)
+    expect(gateway.queue().returned.map((each) => each.question)).toEqual(["New?"])
+    unsub()
+  })
+
+  it("[DHLP-010|test|queue-read-failure] says a queue read failed, keeps the rows it had, and recovers when read again", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+    const decisionHelperQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queueOf("Kept?"))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(queueOf("Kept?"))
+    const gateway = decisionInsightsGateway({
+      connected: async () => makeClient({ decisionHelperQueue }),
+    })
+    const notified = vi.fn()
+    const unsub = gateway.subscribe(notified)
+    await tick()
+    notified.mockClear()
+    gateway.readQueueAgain()
+    await tick()
+    expect(gateway.queue()).toMatchObject({ failed: true, screening: 0 })
+    expect(gateway.queue().returned).toHaveLength(1)
+    expect(notified).toHaveBeenCalledTimes(1)
+    expect(logged).toHaveBeenCalledWith(
+      "Reading the decision helper's queue failed",
+      expect.any(Error),
+    )
+    gateway.readQueueAgain()
+    await tick()
+    expect(gateway.queue()).toMatchObject({ failed: false, screening: 1 })
+    unsub()
+    logged.mockRestore()
+  })
+
+  it("[DHLP-010|test|show-anyway-answers] says why a returned question could not be shown again", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+    const session = "00000000-0000-4000-8000-000000000001"
+    for (const [error, answer] of [
+      [new NessaRpcError("ask_not_returned", "again"), "not-returned"],
+      [new NessaRpcError("stale_permission", "open"), "another-open"],
+      [new NessaRpcError("conversation_deleted", "gone"), "deleted"],
+      [new NessaRpcError("conversation_not_found", "gone"), "deleted"],
+      [new NessaRpcError("forbidden", "no"), "refused"],
+      [new Error("offline"), "unavailable"],
+    ] as const) {
+      const gateway = decisionInsightsGateway({
+        connected: async () =>
+          makeClient({ showDecisionAnyway: vi.fn().mockRejectedValue(error) }),
+      })
+      expect(await gateway.showAnyway(session, "a".repeat(32))).toEqual({ answer })
+    }
+    logged.mockRestore()
+  })
+
+  it("[DHLP-009|test|note-keeps-its-gateway] deletes a note at the gateway it was read from, whatever is read since", async () => {
+    const forgets: Record<string, ReturnType<typeof vi.fn>> = {
+      "org-a": vi.fn().mockResolvedValue({ deleted: true }),
+      "org-b": vi.fn().mockResolvedValue({ deleted: true }),
+    }
+    const note = { id: "note_1", text: "Prefers small steps.", source: "3 decisions" }
+    const gateway = decisionInsightsGateway({
+      connected: async (gatewayId) =>
+        makeClient({
+          forgetDecisionNote: forgets[gatewayId]!,
+          decisionOverview: vi
+            .fn()
+            .mockResolvedValue(makeOverview({ notes: [note], notesTruncated: true })),
+        }),
+      activeWorkspaceId: () => "org-a",
+    })
+    const read = await gateway.read(null)
+    expect(read.notesTruncated).toBe(true)
+    await gateway.read("gw:org-b:payments")
+    await expect(gateway.forgetNote(read.notes[0]!.id)).resolves.toBe("done")
+    expect(forgets["org-a"]).toHaveBeenCalledWith("note_1")
+    expect(forgets["org-b"]).not.toHaveBeenCalled()
   })
 })
