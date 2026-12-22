@@ -43,7 +43,9 @@ stateDiagram-v2
 
 - A change made from a chat (a publish, a person's new version, an unpublish,
   an app's save) holds `OwnersSteady` from reading the chat's owner until the
-  store answered. A transfer waits for it.
+  store answered, also when whoever asked has gone: a change that was let in
+  runs to its end on its own. A transfer waits for it, and so does the end of
+  the agent's lease.
 - Such a change, and the chat's deletion, first give the chat's owner what was
   made in the chat. A publish and the deletion do it in the transaction that
   does the rest.
