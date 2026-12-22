@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react"
 import type { ArtifactKind } from "../workspace/model/artifacts"
 
 export type Role = "edit" | "comment" | "view"
-export type Reach = "anyone" | "link" | "invited" | "me"
+export type Reach = "link" | "invited"
 export type PublishStep =
   | "new"
   | "publishing"
@@ -33,7 +33,11 @@ export type BrowserPage =
   | "home"
   | "full"
   | "remix"
-  | "doc-join"
+  | "doc-invite"
+  | "doc-wait"
+  | "doc-public"
+  | "doc-denied"
+  | "doc-removed"
   | "doc"
   | "web-locked"
   | "web"
@@ -55,6 +59,7 @@ export interface Member {
   readonly role: Role | "owner"
   readonly here: boolean
   readonly kind?: "agent" | "guest"
+  readonly invited?: boolean
 }
 
 export interface PublishedItem {
@@ -120,7 +125,15 @@ export interface MockState {
   readonly bareSettings: boolean
   readonly settingsPage: string
   readonly scene: string
-  readonly dialog: "app" | "doc" | "password" | "approve" | null
+  readonly dialog:
+    | "app"
+    | "doc"
+    | "password"
+    | "approve"
+    | "approve-server"
+    | "unlock"
+    | "cloud-agent"
+    | null
   readonly step: PublishStep
   readonly tab: DialogTab
   readonly address: string
@@ -132,6 +145,10 @@ export interface MockState {
   readonly people: readonly Member[]
   readonly history: boolean
   readonly docRole: Role
+  readonly docPublic: boolean
+  readonly docAsk: "public" | "private" | null
+  readonly docServers: boolean | null
+  readonly serversUnlock: boolean
   readonly docPeople: readonly Member[]
   readonly builders: readonly Member[]
   readonly draft: boolean
@@ -201,6 +218,7 @@ function item(
   return { id, name, kind, address: `${id}-saurav.nessa.page`, when, artifactId }
 }
 
+export const privateDocAddress = "d-7k3m9xq2.nessa.page"
 export const publishLimit = 10
 export const hoursLimit = 20
 export const megabytesLimit = 500
@@ -244,13 +262,17 @@ export const initial: MockState = {
   people,
   history: false,
   docRole: "edit",
+  docPublic: false,
+  docAsk: null,
+  docServers: null,
+  serversUnlock: false,
   docPeople: [
     { id: "saurav", name: you, role: "owner", here: true },
     { id: "maya", name: "Maya", role: "edit", here: true },
-    { id: "tom", name: "Tom", role: "comment", here: true, kind: "guest" },
+    { id: "tom", name: "Tom", role: "comment", here: true },
     { id: "priya", name: "Priya", role: "edit", here: true },
-    { id: "ken", name: "Ken", role: "comment", here: true, kind: "guest" },
-    { id: "rita", name: "Rita", role: "view", here: true, kind: "guest" },
+    { id: "ken", name: "Ken", role: "comment", here: true },
+    { id: "rita", name: "Rita", role: "view", here: true },
   ],
   builders: [
     { id: "saurav", name: you, role: "owner", here: true },
@@ -318,8 +340,6 @@ export const roleNames: Readonly<Record<Role, string>> = {
 }
 
 export const reachNames: Readonly<Record<Reach, string>> = {
-  anyone: "Anyone, and search engines",
   link: "Anyone with the link",
-  invited: "People I invite",
-  me: "Only me",
+  invited: "Only people you add",
 }

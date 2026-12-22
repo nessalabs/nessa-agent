@@ -1,12 +1,14 @@
 import { useState, type CSSProperties } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
+import { DocPeople, DocReachRow, DocUnlockRow } from "./doc-sharing"
 import { DesktopIcon } from "../ui/icons"
 import { openTab } from "./artifact-tabs"
 import { notesTab, tripTab } from "./own-tabs"
 import { sharedSessionId } from "./sample-ids"
 import {
   mockState,
+  privateDocAddress,
   setMock,
   useMock,
   you,
@@ -17,7 +19,6 @@ import {
   AccessRows,
   Avatar,
   BuildersTab,
-  DocPeople,
   LinkRow,
   PeopleTab,
   Pick,
@@ -104,11 +105,18 @@ function General({ item }: { item: PublishedItem }) {
     <>
       <Address item={item} />
       <div className="pm-rows">
-        <AccessRows
-          choices={choices}
-          onChoices={(change) => setChoices((now) => ({ ...now, ...change }))}
-          remix
-        />
+        {item.kind === "doc" ? (
+          <>
+            <DocReachRow />
+            <DocUnlockRow />
+          </>
+        ) : (
+          <AccessRows
+            choices={choices}
+            onChoices={(change) => setChoices((now) => ({ ...now, ...change }))}
+            remix
+          />
+        )}
         {paid ? null : (
           <div className="pm-row">
             <span className="pm-row-name">Made with Nessa badge</span>
@@ -135,6 +143,9 @@ const ending = "-saurav.nessa.page"
 
 function Address({ item }: { item: PublishedItem }) {
   const [name, setName] = useState<string | null>(null)
+  const closed = useMock((state) => item.id === "lisbon-notes" && !state.docPublic)
+  if (closed)
+    return <LinkRow address={privateDocAddress} onOpen={() => openPublished(item)} />
   if (name === null)
     return (
       <>

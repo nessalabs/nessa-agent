@@ -94,7 +94,26 @@ export const scenes: Readonly<Record<string, Scene>> = {
 
   "doc-live": { place: "doc", state: { ...live, docLive: true } },
   "doc-share": { place: "doc", state: { ...live, docLive: true, dialog: "doc" } },
-  "doc-guest-join": { place: "doc", state: { ...live, browser: "doc-join" } },
+  "doc-go-public": {
+    place: "doc",
+    state: { ...live, docLive: true, dialog: "doc", docAsk: "public" },
+  },
+  "doc-go-private": {
+    place: "doc",
+    state: { ...live, docLive: true, dialog: "doc", docPublic: true, docAsk: "private" },
+  },
+  "doc-cloud-agent": {
+    place: "doc",
+    state: { ...live, docLive: true, dialog: "cloud-agent" },
+  },
+  "doc-invite": { place: "doc", state: { ...live, browser: "doc-invite" } },
+  "doc-wait": { place: "doc", state: { ...live, browser: "doc-wait" } },
+  "doc-public": {
+    place: "doc",
+    state: { ...live, docPublic: true, browser: "doc-public" },
+  },
+  "doc-denied": { place: "doc", state: { ...live, browser: "doc-denied" } },
+  "doc-removed": { place: "doc", state: { ...live, browser: "doc-removed" } },
   "doc-guest": { place: "doc", state: { ...live, browser: "doc", guest: "Tom" } },
 
   "build-builders": {
@@ -108,6 +127,7 @@ export const scenes: Readonly<Record<string, Scene>> = {
   },
   "build-copy": browser("remix", { guest: "Ken", remix: true }),
 
+  "settings-unlock": { place: "settings", state: { ...live, dialog: "unlock" } },
   "limits-usage": { place: "settings", state: live },
   "limits-reached": {
     place: "app",
@@ -245,6 +265,10 @@ export const scenes: Readonly<Record<string, Scene>> = {
   "library-approve": {
     place: "library",
     state: { ...live, libraryTab: "artifacts", dialog: "approve" },
+  },
+  "library-approve-server": {
+    place: "library",
+    state: { ...live, libraryTab: "artifacts", dialog: "approve-server" },
   },
   "library-web-unlock": {
     place: "library",

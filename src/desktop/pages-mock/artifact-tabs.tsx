@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { ArrowLeft, RotateCw, X } from "lucide-react"
+import { ArrowLeft, MessagesSquare, RotateCw, X } from "lucide-react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem } from "../ui/menu"
 import { DesktopIcon } from "../ui/icons"
@@ -95,23 +95,6 @@ export function openBlank(): string | undefined {
   })
   openTab({ id, kind: "document", title: "Untitled", sessionId: freshSessionId })
   return id
-}
-
-function ChatPanelGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect
-        x="3"
-        y="4"
-        width="14"
-        height="12"
-        rx="2.5"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <path d="M12 4.5v11" stroke="currentColor" strokeWidth="1.4" />
-    </svg>
-  )
 }
 
 function closeTab(id: string) {
@@ -206,7 +189,7 @@ export function ArtifactTabs({ library }: { library: ReactNode }) {
         <span className="project-tabs-space" />
         {about ? (
           <IconButton
-            icon={<ChatPanelGlyph />}
+            icon={<MessagesSquare aria-hidden="true" />}
             label={chat ? "Hide chat" : "Show chat"}
             className="pm-chat-toggle"
             data-shown={chat || undefined}

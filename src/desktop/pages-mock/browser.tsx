@@ -16,7 +16,14 @@ import { approvalCode, RecoveryCode } from "./recovery-code"
 import { LibraryPage } from "../library/ui/library-page"
 import { lisbonNotes } from "./sample-ids"
 import nessaMark from "../../../src-tauri/icons/nessa-icon.svg"
-import { addressOf, setMock, useMock, you, type BrowserPage } from "./model"
+import {
+  addressOf,
+  privateDocAddress,
+  setMock,
+  useMock,
+  you,
+  type BrowserPage,
+} from "./model"
 import { DocCursors, useDocTyping } from "./doc-live"
 import { showScene } from "./driver"
 import { Face, TripApp } from "./trip-app"
@@ -27,31 +34,49 @@ const stackShown = 3
 const tomSees = [you, "Maya", "Priya", "Ken", "Rita"] as const
 const nobody: readonly string[] = []
 
-const docPages: readonly BrowserPage[] = ["doc", "doc-join"]
-const endPages: readonly BrowserPage[] = ["full", "removed", "gone"]
+const docPages: readonly BrowserPage[] = [
+  "doc",
+  "doc-invite",
+  "doc-wait",
+  "doc-public",
+  "doc-denied",
+  "doc-removed",
+]
+const closedDocs: readonly BrowserPage[] = [
+  "doc-invite",
+  "doc-wait",
+  "doc-denied",
+  "doc-removed",
+]
+const endPages: readonly BrowserPage[] = ["full", "removed", "gone", ...closedDocs]
 const webPages: readonly BrowserPage[] = ["web", "web-locked", "sample"]
 
 export function BrowserStage() {
   const page = useMock((state) => state.browser)
   const address = useMock((state) => state.address)
   const paid = useMock((state) => state.paid)
+  const open = useMock((state) => state.docPublic)
   if (page === null) return null
   const web = webPages.includes(page)
   const doc = docPages.includes(page)
   const where = web
     ? "cloud.nessalabs.ai/library"
     : doc
-      ? "lisbon-notes-saurav.nessa.page"
+      ? open
+        ? addressOf("lisbon-notes")
+        : privateDocAddress
       : page === "home"
         ? "nessa.page"
         : addressOf(address)
   const title = web
     ? "Library · Nessa"
-    : doc
-      ? "Lisbon notes"
-      : page === "home" || page === "gone" || page === "removed"
-        ? "Nessa pages"
-        : "Lisbon, June"
+    : closedDocs.includes(page)
+      ? "Nessa pages"
+      : doc
+        ? "Lisbon notes"
+        : page === "home" || page === "gone" || page === "removed"
+          ? "Nessa pages"
+          : "Lisbon, June"
   return (
     <div className="pm-stage" data-browser-page={page}>
       <div className="pm-window">
@@ -172,16 +197,42 @@ function Page({ page }: { page: BrowserPage }) {
       )
     case "home":
       return <NessaPagesHome />
-    case "doc-join":
+    case "doc-invite":
+      return (
+        <Notice
+          art={<Faces names={[you]} size={48} />}
+          title={`${you} invited you to a doc`}
+          text="It’s private, so sign in to Nessa to open it. An account is free."
+          action="Continue with Nessa"
+          onAction={() => showScene("doc-wait")}
+        />
+      )
+    case "doc-wait":
+      return <DocWait />
+    case "doc-public":
       return (
         <>
           <GuestDoc me="" typing={false} readOnly />
-          <JoinCard
-            what="Lisbon notes"
-            here={[you, "Maya"]}
-            onJoin={(name) => showScene("doc-guest", { guest: name })}
-          />
+          <div className="pm-room">
+            <button
+              type="button"
+              className="pm-room-bar"
+              onClick={() => showScene("doc-guest", { docPublic: true })}
+            >
+              Sign in to edit
+            </button>
+          </div>
         </>
+      )
+    case "doc-denied":
+      return <DocDenied />
+    case "doc-removed":
+      return (
+        <Notice
+          art={<Sheet mark={<LockKeyhole />} />}
+          title="You no longer have access to this doc"
+          text={`Ask ${you} if that was a mistake.`}
+        />
       )
     case "doc":
       return (
@@ -246,6 +297,37 @@ function JoinCard({
         </button>
       </div>
     </div>
+  )
+}
+
+function DocWait() {
+  useEffect(() => {
+    const timer = window.setTimeout(() => showScene("doc-guest"), 6000)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return (
+    <Notice
+      art={<Sheet mark={<LockKeyhole />} />}
+      title="Almost there"
+      text={`This doc is end-to-end encrypted. It opens here as soon as one of ${you}’s devices is online to unlock it.`}
+    />
+  )
+}
+
+function DocDenied() {
+  const [asked, setAsked] = useState(false)
+  return (
+    <Notice
+      art={<Sheet mark={<LockKeyhole />} />}
+      title={asked ? "You asked to open it" : "This doc is private"}
+      text={
+        asked
+          ? "You’ll get an email when the owner answers."
+          : "Your account isn’t on its list."
+      }
+      action={asked ? undefined : "Ask to open it"}
+      onAction={() => setAsked(true)}
+    />
   )
 }
 

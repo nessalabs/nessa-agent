@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { createPortal } from "react-dom"
 import { CloudUpload, Laptop, LockKeyhole, Share } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
@@ -78,10 +85,17 @@ export function PagesMockWindow() {
 
 export function useDocTogether(mocked: boolean): readonly string[] {
   const live = useMock((state) => state.docLive)
-  return mocked && live ? docOthers : alone
+  const here = useMock((state) =>
+    state.docPeople
+      .filter((each) => each.here && each.role !== "owner")
+      .map((each) => each.name)
+      .join(","),
+  )
+  return useMemo(
+    () => (mocked && live && here ? here.split(",") : alone),
+    [mocked, live, here],
+  )
 }
-
-const docOthers = ["Maya", "Tom", "Priya", "Ken", "Rita"] as const
 
 export function MockTripPage() {
   const draft = useMock((state) => state.draft && state.dialog === null)

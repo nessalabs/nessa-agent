@@ -1023,3 +1023,20 @@ a.pm-text {
 .library-filter-menu[data-state="closed"]:not(:has([data-chosen])) {
   display: none;
 }
+
+@media (max-width: 640px) {
+  .pm-row-wide {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding-block: 10px;
+  }
+
+  .pm-row-wide .pm-pick {
+    margin-inline-start: -6px;
+  }
+}
+
+[data-slot="dialog-overlay"]:has(.pm-dialog) {
+  z-index: 1010;
+}

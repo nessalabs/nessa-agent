@@ -8,7 +8,6 @@ import {
   Sparkle,
 } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { Switch } from "@nessa-ui/react/switch"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
@@ -41,10 +40,10 @@ import {
 } from "./model"
 import { tripArtifactId } from "./sample-ids"
 import { DeletePage } from "./delete-dialog"
+import { ApproveServer, CloudAgentAsk, DocShare, UnlockAsk } from "./doc-sharing"
+import { Cancel, Frame } from "./frame"
 import { approvalCode } from "./recovery-code"
 import "./publish.css"
-
-const close = () => setMock({ dialog: null })
 
 export function PublishDialog() {
   const dialog = useMock((state) => state.dialog)
@@ -57,6 +56,9 @@ export function PublishDialog() {
   if (dialog === null) return null
   if (dialog === "password") return <VaultPassword />
   if (dialog === "approve") return <ApproveComputer />
+  if (dialog === "approve-server") return <ApproveServer />
+  if (dialog === "unlock") return <UnlockAsk />
+  if (dialog === "cloud-agent") return <CloudAgentAsk />
   return dialog === "doc" ? <DocShare /> : <AppPublish />
 }
 
@@ -69,39 +71,6 @@ function AppPublish() {
   if (step === "behind" || step === "merging" || step === "merged") return <Behind />
   if (step === "down") return <Down />
   return live ? <Live /> : <First />
-}
-
-function Frame({
-  title,
-  footer,
-  children,
-}: {
-  title: string
-  footer?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <Dialog
-      open
-      size="md"
-      title={title}
-      className="pm-dialog"
-      footer={footer}
-      onOpenChange={(open) => {
-        if (!open) close()
-      }}
-    >
-      {children}
-    </Dialog>
-  )
-}
-
-function Cancel({ label = "Cancel" }: { label?: string }) {
-  return (
-    <Button variant="tinted" size="30" onClick={close}>
-      {label}
-    </Button>
-  )
 }
 
 function First() {
@@ -420,7 +389,7 @@ export function Avatar({ member }: { member: Member }) {
   )
 }
 
-function MemberRow({
+export function MemberRow({
   member,
   here,
   onRole,
@@ -886,46 +855,6 @@ function Behind() {
         </div>
       </div>
     </Frame>
-  )
-}
-
-function DocShare() {
-  return (
-    <Frame title="Share Lisbon notes">
-      <DocPeople />
-      <div className="pm-foot">
-        <span>Guests don’t need an account.</span>
-        <AllSettings scene="page-doc" />
-      </div>
-    </Frame>
-  )
-}
-
-export function DocPeople() {
-  const people = useMock((state) => state.docPeople)
-  return (
-    <>
-      <Invite />
-      <ul className="pm-rows">
-        {people.map((member) => (
-          <MemberRow
-            key={member.id}
-            member={member}
-            here={whereabouts(member)}
-            onRole={(role) =>
-              setMock({
-                docPeople: people.map((each) =>
-                  each.id === member.id ? { ...each, role } : each,
-                ),
-              })
-            }
-            onRemove={() =>
-              setMock({ docPeople: people.filter((each) => each.id !== member.id) })
-            }
-          />
-        ))}
-      </ul>
-    </>
   )
 }
 

@@ -20,6 +20,7 @@ import {
   MenuRadioItem,
   MenuSeparator,
 } from "../ui/menu"
+import { UnlockSetting } from "./doc-sharing"
 import { showScene } from "./driver"
 import { pagesMockOn } from "./flag"
 import {
@@ -203,6 +204,7 @@ export function CloudUsage() {
         </span>
         <Switch aria-label="Sync my artifacts" checked={keep} onCheckedChange={setSync} />
       </label>
+      <UnlockSetting />
     </>
   )
 }

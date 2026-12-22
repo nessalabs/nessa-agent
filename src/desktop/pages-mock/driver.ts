@@ -47,7 +47,13 @@ function go(place: Place) {
 export function showScene(name: string, more: Partial<MockState> = {}) {
   const scene = scenes[name]
   if (!scene) return
-  setMock({ ...initial, ...scene.state, ...more, scene: name })
+  const next = { ...initial, ...scene.state, ...more, scene: name }
+  const late = scene.place === "settings" && next.dialog !== null
+  setMock(late ? { ...next, dialog: null } : next)
+  if (late)
+    window.setTimeout(() => {
+      if (mockState().scene === name) setMock({ dialog: next.dialog })
+    }, 500)
   go(scene.state?.browser && scene.place !== "library" ? "chat" : scene.place)
   announce(name)
 }
