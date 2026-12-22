@@ -747,9 +747,9 @@ impl AccountKeys {
         open: &mut Open,
         record: &AccountKey,
     ) -> Result<Option<Trusted>, AccountKeyProblem> {
-        let Some(first) = open.kept.first.clone() else {
+        if open.kept.firsts.is_empty() {
             return Ok(None);
-        };
+        }
         let stored = if record.public_key.version == 1 {
             record.public_key.clone()
         } else {
@@ -758,10 +758,13 @@ impl AccountKeys {
                 .await?
                 .ok_or(KeyServiceProblem::Malformed)?
         };
-        if KnownKey::read(&stored)? == first.known()? {
-            return Trusted::alone(&first).map(Some);
+        let stored = KnownKey::read(&stored)?;
+        for first in &open.kept.firsts {
+            if stored == first.known()? {
+                return Trusted::alone(first).map(Some);
+            }
         }
-        open.kept.first = None;
+        open.kept.firsts.clear();
         self.save(open).await?;
         Ok(None)
     }
@@ -907,16 +910,20 @@ impl AccountKeys {
         open: &mut Open,
         code: CodeHalves,
     ) -> Result<OwnKey, AccountKeyProblem> {
-        if let Some(first) = &open.kept.first {
+        if let Some(first) = open.kept.first_with(&code) {
             return Ok(first.clone());
         }
+        let secret = match open.kept.firsts.last() {
+            Some(before) => before.secret.clone(),
+            None => AccountSecret::random(&*self.world.entropy)?,
+        };
         let first = OwnKey {
             version: 1,
-            secret: AccountSecret::random(&*self.world.entropy)?,
+            secret,
             code,
             earlier: Vec::new(),
         };
-        open.kept.first = Some(first.clone());
+        open.kept.starts_with(first.clone());
         self.save(open).await?;
         Ok(first)
     }
