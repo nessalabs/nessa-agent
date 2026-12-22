@@ -15,6 +15,7 @@ import {
   platformModuleFiles,
   readWorkspace,
   stressShards,
+  WINDOWS_SCHEDULE,
   stringLiterals,
   workspaceGraph,
   workspaceMembers,
@@ -204,7 +205,7 @@ test("a merge queue entry lints every crate and leaves the long suites to its pu
     assert.equal(merge.full, false)
     assert.equal(merge.sdk, false)
     assert.equal(merge.platformTests, false)
-    assert.equal(merge.matrix, true)
+    assert.equal(merge.windows, false)
     assert.deepEqual(merge.stressShards, [])
     assert.match(githubOutput(merge), /^full=false$/m)
     assert.match(githubOutput(merge), /^stress=false$/m)
@@ -241,13 +242,36 @@ test("only a scheduled or hand-started run runs the stress shards", () => {
   }
   assert.match(
     githubOutput(planChange([], null, { event: "superseded" })),
-    /^matrix=false$/m,
+    /^windows=false$/m,
   )
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
   )
-  assert.match(workflow, /^ {2}schedule:\r?\n {4}- cron: "17 \*\/6 \* \* \*"\r?$/m)
+  assert.match(workflow, /^ {2}schedule:\r?\n {4}- cron: "17 0,12,18 \* \* \*"\r?$/m)
+})
+
+test("the Windows tests run once a night and when started by hand", () => {
+  const windows = (options) => planChange([], graph, options).windows
+  assert.equal(windows({ event: "schedule", schedule: WINDOWS_SCHEDULE }), true)
+  assert.equal(windows({ event: "workflow_dispatch" }), true)
+  assert.equal(windows({ event: "schedule", schedule: "17 0,12,18 * * *" }), false)
+  for (const event of ["schedule", "push", "pull_request", "merge_group", "superseded"])
+    assert.equal(windows({ event }), false, event)
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const crons = [...workflow.matchAll(/^ {4}- cron: "([^"]+)"\r?$/gm)].map(
+    (match) => match[1],
+  )
+  assert.deepEqual(crons, ["17 0,12,18 * * *", WINDOWS_SCHEDULE])
+  assert.match(workflow, /SCHEDULE: \$\{\{ github\.event\.schedule \}\}/)
+  assert.ok(
+    workflow.includes(
+      `cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database ${packageArguments(RUST_TEST_PACKAGES)} --all-targets`,
+    ),
+  )
 })
 
 test("every plan outside the merge queue runs the long suites", () => {
@@ -462,6 +486,23 @@ test("manifests are read for members and every kind of path dependency", () => {
   )
 })
 
+test("the release packaging is built here only when the packaging changes", () => {
+  for (const path of [
+    "scripts/desktop/prepare-runtime.mjs",
+    "scripts/desktop/host-bundle.mjs",
+    "scripts/terminal/ghostty.sh",
+    "src-tauri/tauri.conf.json",
+    "crates/nessa-sdk/harnesses/claude-acp/package.json",
+    "Cargo.lock",
+  ])
+    assert.equal(plan(path).packaging, true, path)
+  for (const path of ["crates/nessa-server/src/a.rs", "src/desktop/a.tsx"])
+    assert.equal(plan(path).packaging, false, path)
+  assert.equal(planChange([], null, { event: "push" }).packaging, false)
+  assert.equal(planChange([], null, { event: "merge_group" }).packaging, false)
+  assert.equal(planChange([], null, { event: "schedule" }).packaging, true)
+})
+
 test("the GitHub output spells every answer, the package list as cargo takes it", () => {
   const output = githubOutput(plan("crates/nessa-server/src/a.rs"))
   assert.equal(
@@ -473,7 +514,8 @@ test("the GitHub output spells every answer, the package list as cargo takes it"
       "sdk=false",
       "platform_tests=false",
       "full=true",
-      "matrix=true",
+      "windows=false",
+      "packaging=false",
       "stress=false",
       'stress_shards=["none"]',
       "",
@@ -531,11 +573,11 @@ test("the workflow builds this script's list and narrows only the Linux run", ()
   // the plan's platform answer.
   assert.match(
     workflow,
-    /if: needs\.changes\.outputs\.rust != 'false' && \(runner\.os == 'Linux' \|\| needs\.changes\.outputs\.platform_tests != 'false'\)/,
+    /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.rust != 'false' && \(runner\.os == 'Linux' \|\| needs\.changes\.outputs\.platform_tests != 'false'\)/,
   )
   assert.match(
     workflow,
-    /if: runner\.os == 'Windows' && needs\.changes\.outputs\.platform_tests != 'false'/,
+    /if: \$\{\{ !cancelled\(\) && runner\.os == 'Windows' && needs\.changes\.outputs\.platform_tests != 'false'/,
   )
   assert.match(
     workflow,

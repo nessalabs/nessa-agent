@@ -122,6 +122,11 @@ export const FILES_API_LIMIT = 3000
 
 export const STRESS_SHARDS = 4
 
+const PACKAGING =
+  /^(scripts\/desktop\/(prepare|materialize-bin-links|precompress-web|runtime-|release-|build|bundle-|host-bundle|host-runtime|panel-bundle|elf-|verify-)|scripts\/terminal\/|src-tauri\/(tauri[^/]*\.json|build\.rs|Cargo\.toml)$|crates\/nessa-sdk\/harnesses\/|\.github\/workflows\/(local-auth|release|host-bundle)\.yml$)/
+
+export const WINDOWS_SCHEDULE = "17 6 * * *"
+
 export const STRESS_EVENTS = ["schedule", "workflow_dispatch"]
 
 export function stressShards(count) {
@@ -294,7 +299,7 @@ function planScope(files, graph, event) {
     sdk: true,
     platformTests: true,
     full: true,
-    matrix: true,
+    packaging: event !== "push",
     reasons: [reason],
   })
   const paths = files.flatMap((file) =>
@@ -308,8 +313,8 @@ function planScope(files, graph, event) {
       sdk: false,
       platformTests: false,
       full: false,
-      matrix: true,
-      reasons: ["merge_group checks how the change builds on the newest main"],
+      packaging: false,
+      reasons: ["merge_group runs the checks a merge waits for on the newest main"],
     }
   if (event === "superseded")
     return {
@@ -319,7 +324,7 @@ function planScope(files, graph, event) {
       sdk: false,
       platformTests: false,
       full: false,
-      matrix: false,
+      packaging: false,
       reasons: ["a newer commit on the branch has a run that checks this one too"],
     }
   if (event !== "pull_request") return everything(`${event} runs everything`)
@@ -333,7 +338,7 @@ function planScope(files, graph, event) {
       sdk: false,
       platformTests: false,
       full: true,
-      matrix: true,
+      packaging: false,
       reasons: ["documentation only"],
     }
 
@@ -391,7 +396,7 @@ function planScope(files, graph, event) {
     sdk: reached.has("nessa-sdk"),
     platformTests: rust && platformTests,
     full: true,
-    matrix: true,
+    packaging: paths.some((path) => PACKAGING.test(path)),
     reasons,
   }
 }
@@ -401,12 +406,14 @@ function planScope(files, graph, event) {
  *
  * @param {{ filename: string, previous_filename?: string, patch?: string }[]} files
  * @param {ReturnType<typeof workspaceGraph>} graph
- * @param {{ event?: string }} [options] `pull_request` narrows; anything else runs all.
  */
-export function planChange(files, graph, { event = "pull_request" } = {}) {
+export function planChange(files, graph, { event = "pull_request", schedule = "" } = {}) {
   const scope = planScope(files, graph, event)
   return {
     ...scope,
+    windows:
+      event === "workflow_dispatch" ||
+      (event === "schedule" && schedule === WINDOWS_SCHEDULE),
     stressShards:
       scope.code && STRESS_EVENTS.includes(event) ? stressShards(STRESS_SHARDS) : [],
   }
@@ -426,7 +433,8 @@ export function githubOutput(plan) {
     `sdk=${plan.sdk}`,
     `platform_tests=${plan.platformTests}`,
     `full=${plan.full}`,
-    `matrix=${plan.matrix}`,
+    `windows=${plan.windows}`,
+    `packaging=${plan.packaging}`,
     `stress=${plan.stressShards.length > 0}`,
     `stress_shards=${JSON.stringify(plan.stressShards.length > 0 ? plan.stressShards : ["none"])}`,
     "",
@@ -551,7 +559,7 @@ if (invoked) {
   const plan = planChange(
     parseInput(input, args.includes("--files-jsonl")),
     event === "pull_request" ? readWorkspace(root) : null,
-    { event },
+    { event, schedule: process.env.SCHEDULE },
   )
   process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`)
   if (args.includes("--github-output")) {
