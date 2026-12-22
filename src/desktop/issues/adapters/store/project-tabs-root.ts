@@ -49,6 +49,7 @@ import {
 import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
+  chatPlace,
   followed,
   frontsUnheld,
   pageClosed,
@@ -84,6 +85,8 @@ const movesTabs = isAnyOf(
   placesActions.parkedHidden,
   placesActions.parkedUnparked,
   placesActions.splitToTab,
+  placesActions.appTabOpened,
+  placesActions.appClosed,
   placesActions.artifactOpened,
   placesActions.artifactChatShown,
   placesActions.artifactChatHidden,
@@ -109,10 +112,13 @@ const opens = isAnyOf(
 const namesItsTab = isAnyOf(
   placesActions.tabSelected,
   placesActions.browserOpened,
+  placesActions.appTabOpened,
   placesActions.newTabChosen,
   placesActions.parkedUnparked,
   placesActions.parkedShown,
 )
+
+const leavesPanes = isAnyOf(placesActions.appTabOpened, placesActions.appClosed)
 
 const closesPane = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeInFront)
 
@@ -207,6 +213,10 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
   }
   if (item.kind === "session") {
     const project = channelOfItem(workspace, item.sessionId)
+    const place = chatPlace(issues.places, item.sessionId)
+    const lead = project !== undefined && leadOf(workspace, project) === item.sessionId
+    if (!lead && place !== null && homeOf(place) === "app")
+      return { kind: "chat", project: place, lead, sessionId: item.sessionId }
     if (
       project === undefined ||
       isDefaultChannel(project) ||
@@ -216,7 +226,7 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     return {
       kind: "chat",
       project,
-      lead: leadOf(workspace, project) === item.sessionId,
+      lead,
       sessionId: item.sessionId,
     }
   }
@@ -534,6 +544,11 @@ function coordinatorAlone(state: Root, action: Action): Action {
   return placesActions.splitToTab(target)
 }
 
+export function splitStays(state: Root, sessionId: string): boolean {
+  const split = workspaceActions.openedBeside({ sessionId, room: undefined })
+  return placedByTab(state, coordinatorAlone(state, split)) === split
+}
+
 const opensApp = isAnyOf(workspaceActions.openApp, workspaceActions.openedAppBeside)
 
 function inItsOwnPlace(action: Action): Action {
@@ -704,6 +719,11 @@ function projectTabs(reducer: RootReducer): RootReducer {
             frontsUnheld(forgot.issues.places, heldPages(homesOf(state))),
           )
     const next = swapPanes(state, gone)
+    if (
+      leavesPanes(action) &&
+      tabKeyOf(state.issues.places) === tabKeyOf(next.issues.places)
+    )
+      return next
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     if (workspaceActions.activeWorkspaceChanged.match(action) && showsArtifact(next))

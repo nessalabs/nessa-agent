@@ -232,6 +232,23 @@ async function openAppPane(page, query) {
   await page.waitForTimeout(400)
 }
 
+const appHomeSources = [
+  "src/desktop/issues/ui/app-homes.",
+  "src/desktop/issues/ui/project-page.",
+  "src/desktop/issues/ui/issues-sidebar.tsx",
+]
+
+async function appHome(page) {
+  await issuesLayout(page)
+  await page
+    .locator(".issues-side")
+    .getByText("Student workspace", { exact: true })
+    .first()
+    .click()
+  await page.locator(".app-home:not([hidden]) [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function issuesLayout(page) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -267,6 +284,27 @@ export const screens = [
     size: { width: 940, height: 700 },
     open: (page) => openAppPane(page, "Results of the spring"),
     sources: appPaneSources,
+  },
+  {
+    name: "app-home",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await appHome(page)
+    },
+    sources: appHomeSources,
+  },
+  {
+    name: "app-home-no-sidebar",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await appHome(page)
+      await page.keyboard.press("ControlOrMeta+B")
+    },
+    sources: appHomeSources,
   },
   {
     name: "issues-app-alone",
