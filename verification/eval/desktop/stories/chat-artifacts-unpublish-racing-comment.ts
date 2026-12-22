@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, deleteArtifact, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -37,7 +37,7 @@ export default story(
     await comment("before")
     const [racing, removed] = await Promise.all([
       refusal(comment("racing")),
-      refusal(owner.conversation.unpublish(chat, plan.artifactId)),
+      refusal(deleteArtifact(owner, plan.artifactId)),
     ])
     assert.equal(removed, "allowed")
     assert.ok(

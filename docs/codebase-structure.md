@@ -2581,6 +2581,11 @@ The five-mode saved-output race is in the client's
 `tests/read_only_sync/infrastructure/saved_output.rs`, beside the private cache
 hook and production formatter; the gateway retains a real public-API saved-output
 check.
+`tests/read_only_sync/gateway/session/random_reads.rs` runs the public retained
+read over real connections to a stand-in gateway whose chats are added, edited,
+deleted, taken away and given back between and during reads, with refusals, lost
+connections and reopened files, and checks that the saved list and one chat's
+records end up equal to the gateway's.
 `crates/nessa-server/examples/protected_sync_bench.rs` is a non-CI harness that runs the same flow
 against a real `nessa server` and real client processes and reports timings and
 bytes on the wire as JSON. [Two-window chat latency](design/multiplayer-latency.md)

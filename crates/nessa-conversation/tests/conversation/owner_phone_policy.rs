@@ -89,7 +89,9 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "pairing.tunnel",
         "peer.relay",
         "artifact.revise",
-        "artifact.unpublish",
+        "artifact.delete",
+        "artifact.link",
+        "artifact.unlink",
         "unknown.future",
     ] {
         deny(decide(

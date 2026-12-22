@@ -11,8 +11,9 @@ pub use artifact::{
 pub(crate) use change::thread_turned;
 pub(crate) use change::{owned_text, owner_text};
 pub use change::{
-    ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, FencedChat, Released,
-    RemovedArtifact, RequestScope, VersionAsk, WriteRequest, WriteTarget, WritingChat, Written,
+    ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, FencedChat, Linked, Released,
+    RemovedArtifact, RequestScope, UnlinkBy, VersionAsk, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 pub use comments::{CommentWrite, CommentWritten, CommentsRead, RepliesRead};
 pub use library::{

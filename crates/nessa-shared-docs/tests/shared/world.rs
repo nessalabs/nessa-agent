@@ -254,3 +254,20 @@ impl Window {
         }
     }
 }
+
+pub struct Dice(pub u64);
+
+impl Dice {
+    pub fn roll(&mut self, below: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        usize::try_from((self.0 >> 33) % below as u64).unwrap()
+    }
+
+    pub fn splice(&mut self, text: &str) -> (usize, usize) {
+        let at = self.roll(text.len() + 1);
+        (at, self.roll((text.len() - at).min(3) + 1))
+    }
+}

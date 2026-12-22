@@ -1216,10 +1216,12 @@ export interface AttachmentBeginParams {
   /** Exact length in bytes, at most 64 MiB, which admits a camera RAW file; the upload is refused unless it is exactly this long. */
   size: number
 }
-/** Read one range of a file a conversation holds: an artifact its agent published, or an image uploaded into it. Name the file exactly as the conversation's view does. A surface reads the whole file range by range and checks its size and digest itself. */
+/** Read one range of a file a conversation holds (an artifact it shows, or an image uploaded into it) or of a version of an artifact, whichever chats show it. Name the file exactly as the conversation's view does. A surface reads the whole file range by range and checks its size and digest itself. */
 export interface ArtifactReadParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The conversation that holds the file. Absent when artifactId is given. */
+  conversationId?: string
+  /** The artifact one of whose versions is this file, when no conversation is named. Exactly one of conversationId and artifactId is given; anything else is refused invalid_request. */
+  artifactId?: ArtifactId
   /** SHA-256 of the held file, as the view names it. */
   digest: string
   /** Media type the file is held as, as the view names it. The same bytes held as another type are another file. */
@@ -1270,8 +1272,8 @@ export interface ArtifactActor {
 }
 /** Read the newest version of one artifact by its id, for an artifact the conversation's view no longer lists among its newest. */
 export interface ArtifactGetParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
 }
@@ -1386,8 +1388,8 @@ export interface ArtifactLibraryResult {
 }
 /** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
 export interface ArtifactOpenedParams {
-  /** The chat the artifact is in. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact opened. */
   artifactId: ArtifactId
 }
@@ -1398,8 +1400,8 @@ export interface ArtifactOpenedResult {
 }
 /** List every version of one artifact. */
 export interface ArtifactVersionsParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
 }
@@ -1469,15 +1471,6 @@ export interface ArtifactSaveResult {
   /** Its version: 1. */
   version: ArtifactVersion
 }
-/** Take one artifact out of the conversation. The conversation owner's own artifact is deleted with every version, its comments and its files, from every conversation that shows it; another's only leaves this conversation. Nothing of another artifact changes, even with the same bytes. An artifact the conversation does not show is refused artifact_not_found; the same request asked again is answered as the first. */
-export interface ArtifactUnpublishParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The artifact to delete. */
-  artifactId: ArtifactId
-}
 /** Where a comment points: a text-quote selector against the commented version's stored bytes, found again in newer versions, else shown as outdated. */
 export interface ArtifactAnchor {
   /** The exact text commented on. */
@@ -1531,8 +1524,8 @@ export interface ArtifactComment {
 export type ArtifactCommentCursor = string
 /** List the comment threads on one artifact, a page at a time, each page filled up to 48 KiB. */
 export interface ArtifactCommentsParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The previous page's next; absent for the first page. */
@@ -1551,8 +1544,8 @@ export interface ArtifactCommentsResult {
 }
 /** List a comment thread's replies older than a cursor, a page at a time, each page filled up to 48 KiB. */
 export interface ArtifactRepliesParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The thread. */
@@ -1575,8 +1568,8 @@ export interface ArtifactRepliesResult {
 }
 /** Start a comment thread on one version of an artifact. At most 20 comment writes per author per 60 seconds (rate_limited) and 500 threads per artifact (quota). */
 export interface ArtifactCommentParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1590,8 +1583,8 @@ export interface ArtifactCommentParams {
 }
 /** Reply in a comment thread, at most 50 replies per thread (quota). */
 export interface ArtifactReplyParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1603,8 +1596,8 @@ export interface ArtifactReplyParams {
 }
 /** Resolve a comment thread, or open it again. */
 export interface ArtifactResolveParams {
-  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
-  conversationId: string
+  /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The artifact. */
@@ -1623,7 +1616,7 @@ export interface ArtifactCommentResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
-/** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */
+/** version: a new version was recorded. comments: a comment thread changed. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
 export const ArtifactChangeKind = {
   Version: "version",
   Comments: "comments",
@@ -1631,7 +1624,7 @@ export const ArtifactChangeKind = {
 } as const
 export type ArtifactChangeKind =
   (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
-/** One change to an artifact of a conversation the session follows: a new version, a comment change, or its removal, with the artifact's change number. */
+/** One change to an artifact of a conversation the session follows: a new version, a comment change, or that it left the conversation, with the artifact's change number. */
 export interface ArtifactChanged {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -10902,7 +10895,7 @@ export interface ArtifactChatsResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Link a chat to an artifact, so the chat's agent can read and edit it and Show chat opens that chat (artifact.link), or end that link (artifact.unlink). The artifact and the chat both stay. The artifact's owner only. */
+/** Link a chat to an artifact, so the chat's agent can read and edit it and Show chat opens that chat (artifact.link), or end that link (artifact.unlink). The artifact and the chat both stay. Linking is for the artifact's owner, into a chat they may act in; the chat's owner may also end a link. */
 export interface ArtifactLinkParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -12287,7 +12280,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 443,
+  maxReadyMethods: 442,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12595,7 +12588,6 @@ export const ProductMethod = {
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
-  ArtifactUnpublish: "artifact.unpublish",
   ArtifactGet: "artifact.get",
   ArtifactVersions: "artifact.versions",
   ArtifactLibrary: "artifact.library",
@@ -13067,7 +13059,6 @@ export const productReadyMethods = [
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
-  "artifact.unpublish",
   "artifact.get",
   "artifact.versions",
   "artifact.library",
@@ -13514,7 +13505,6 @@ export const productMethodGrants = {
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",
-  "artifact.unpublish": "conversation.write",
   "artifact.get": "conversation.read",
   "artifact.versions": "conversation.read",
   "artifact.library": "conversation.read",

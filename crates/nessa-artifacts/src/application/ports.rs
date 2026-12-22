@@ -1,8 +1,8 @@
 use super::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
-    LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    RequestScope, WriteRequest, Written,
+    Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
+    RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{BlobName, CommentId, CommentRefusal, FoldedName, Refusal, RoomLeft};
 use async_trait::async_trait;
@@ -65,15 +65,16 @@ pub trait ArtifactRecords: Send + Sync {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError>;
+    ) -> Result<Linked, RecordsError>;
 
     async fn unlink(
         &self,
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError>;
+    ) -> Result<Linked, RecordsError>;
 
     async fn delete(
         &self,

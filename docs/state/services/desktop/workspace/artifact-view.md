@@ -20,15 +20,17 @@ model:
   spec: tla/services/desktop/workspace/ArtifactView.tla
   config: tla/services/desktop/workspace/ArtifactView.cfg
 modelCheck:
+  sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
   checker: tlc-1.7.4
-  date: 2026-12-10T08:04:08.943Z
+  date: 2026-12-22T20:21:10.099Z
   config: tla/services/desktop/workspace/ArtifactView.cfg
-  modelDigest: 35564a45b12fdcafc6171ab0d63d438a7d36bf4ec6db194646ab7fd426f74e01
-  states: 874
+  modelDigest: 7657213f28bca1177c4c68872e2ef141a4c4ac4db2444350e6cccc8766e73726
+  states: 651
   held:
     - NeverShowsOlderVersion
     - OldAnswerNeverOverwrites
     - EachPartKeepsItsOwnOrder
+    - GoneIsDeleted
   broke: []
   unchecked: []
 ---
@@ -46,7 +48,8 @@ stateDiagram-v2
     Showing --> Showing: a newer version or comment list applies
     Showing --> Showing: an older or equal change number is dropped
     Showing --> Reading: artifact.changed names a newer change / read again
-    Showing --> Gone: artifact.changed unpublished, or artifact_not_found
+    Showing --> Reading: artifact.changed says it left a chat / read again
+    Showing --> Gone: artifact_not_found
     Reading --> Gone: artifact_not_found
     Gone --> [*]: close
     Showing --> [*]: close
@@ -87,9 +90,11 @@ stateDiagram-v2
   refused, whose reason shows under the composer. The rail trims the text
   and refuses blank text, text holding NUL, and text over the protocol's
   byte limit before it sends.
-- **Removal is final, for both parts.** Once the artifact is gone (the event
-  says `unpublished`, or a version read is refused `artifact_not_found`),
-  nothing else applies to either part, and the view reads nothing more, until
+- **Leaving a chat is not removal.** The event `unpublished` says that a chat
+  no longer shows the artifact: it was deleted, or only taken out of that chat.
+  The view reads again to know which.
+- **Removal is final, for both parts.** Once the artifact is gone (a version
+  read is refused `artifact_not_found` with and without the chat), nothing else applies to either part, and the view reads nothing more, until
   it closes.
 
 ## Rules the model checks
@@ -99,6 +104,7 @@ stateDiagram-v2
 | `NeverShowsOlderVersion` | While open, the view never shows an older version or older comments than it showed, and applies nothing after gone. |
 | `OldAnswerNeverOverwrites` | Each part applies only an answer newer than its own last applied change number. |
 | `EachPartKeepsItsOwnOrder` | An answer newer than its own part is never dropped because of the other part's number. |
+| `GoneIsDeleted` | The view shows the artifact gone only when it was deleted. |
 
 The model keeps the two parts' numbers apart exactly as
 `applyArtifactNews` (`model/artifact-view.ts`) does; one control compares a

@@ -281,6 +281,7 @@ describe("parked tabs stay one copy", () => {
       placesActions.artifactOpened({
         ...at,
         artifact: {
+          gatewayId: "a",
           sessionId: "a:gone",
           file: {
             kind: "file",

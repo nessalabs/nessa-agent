@@ -1706,8 +1706,11 @@ fn fences_from_facts(facts: &ExportFences) -> Vec<DeletionFence> {
         let Some(id) = value.get("conversationId").and_then(Value::as_str) else {
             continue;
         };
+        let Some(deleted_at_ms) = value.get("deletedAtMs").and_then(Value::as_u64) else {
+            continue;
+        };
         let with_artifacts = value.get("withArtifacts").and_then(Value::as_bool) == Some(true);
-        if let Ok(fence) = DeletionFence::conversation(id, with_artifacts) {
+        if let Ok(fence) = DeletionFence::conversation(id, deleted_at_ms, with_artifacts) {
             fences.push(fence);
         }
     }

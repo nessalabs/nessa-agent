@@ -878,10 +878,28 @@
           }
         }
       },
-      "artifact.unpublish": {
+      "artifact.delete": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Artifact"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "artifact.link": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Artifact"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "artifact.unlink": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "resourceTypes": ["Conversation", "Artifact"],
           "context": {
             "type": "Ask"
           }
@@ -908,7 +926,7 @@
       "artifact.comment": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "resourceTypes": ["Conversation", "Artifact"],
           "context": {
             "type": "Ask"
           }

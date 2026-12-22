@@ -16,11 +16,11 @@ export interface SavingFile {
 const nothing = { digest: "", mimeType: "", size: 0 }
 
 export function useSaveShown(
-  sessionId: string,
+  holder: string,
   file: FilePart | undefined,
   unsaved: string | undefined,
 ): SavingFile {
-  const held = useSaveHeldFile(sessionId, file ?? nothing, file?.name ?? "")
+  const held = useSaveHeldFile(holder, file ?? nothing, file?.name ?? "")
   const keep = useSaveBytes()
   const [saving, setSaving] = useState<HeldFileSaving>({ state: "idle" })
   const going = useRef(false)

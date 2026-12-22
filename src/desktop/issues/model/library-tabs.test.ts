@@ -17,8 +17,10 @@ import {
   readArtifact,
   renameSession,
   select,
+  chatSessions,
   dropSession,
   hideArtifactChat,
+  hasNewChat,
   showArtifactChat,
   type ArtifactTab,
   type OpenedArtifact,
@@ -27,6 +29,7 @@ import {
 import { projectOfKey, tabIdOf } from "./page-panes"
 
 const opened = (sessionId: string, artifactId: string, name: string): OpenedArtifact => ({
+  gatewayId: "local",
   sessionId,
   file: {
     kind: "file",
@@ -40,8 +43,8 @@ const opened = (sessionId: string, artifactId: string, name: string): OpenedArti
 })
 const plan = opened("s1", "a1", "plan.md")
 const page = opened("s2", "a2", "trip.html")
-const idOf = ({ sessionId, file }: OpenedArtifact) =>
-  artifactTabId({ sessionId, artifactId: file.artifactId })
+const idOf = ({ gatewayId, file }: OpenedArtifact) =>
+  artifactTabId({ gatewayId, artifactId: file.artifactId })
 
 type Step =
   | { readonly type: "open"; readonly artifact: OpenedArtifact }
@@ -171,7 +174,7 @@ describe("[LIBTAB-001|property] [LIBTAB-002|property] [LIBTAB-004|property] the 
       open: (tabs, artifact) =>
         openArtifact(tabs, {
           ...artifact,
-          sessionId: `${artifact.sessionId}-${tabs.tabs.length}`,
+          gatewayId: `${artifact.gatewayId}-${tabs.tabs.length}`,
         }),
     })
     expect(twice.violation?.state.broke).toBe("the opened artifact is not in front")
@@ -205,6 +208,7 @@ function chatStep(state: Chats, action: string, decide: Decide): Chats | undefin
   const tab = artifactsOf(tabs)[0]
   if (!tab) return undefined
   const { sessionId } = tab.chat
+  if (sessionId === null) return undefined
   if (name === "show") {
     if (tab.chat.shown || chats[about]) return undefined
     const standing = decide(tab, chats[sessionId] === "listed")
@@ -266,7 +270,7 @@ function exploreChats(decide: Decide) {
         name: "a chat shown is one the window lists",
         check: ({ tabs, chats }) => {
           const chat = chatOf(tabs)
-          return !chat?.shown || chats[chat.sessionId] === "listed"
+          return !chat?.shown || chats[chat.sessionId ?? ""] === "listed"
         },
       },
       {
@@ -312,11 +316,23 @@ describe("[LIBTAB-003|property] the chat beside an artifact", () => {
     const gone = showArtifactChat(artifactGone(deleted, id), id, false, "n1")
     expect(chatOf(gone)?.shown).toBe(false)
   })
+
+  it("is a new one from the start for an artifact in no chat, and never the one it had", () => {
+    const { sessionId: _, ...alone } = plan
+    const id = idOf(plan)
+    const [tab] = artifactsOf(openArtifact(noTabs, alone))
+    expect(tab && chatStanding(tab, false)).toBe("deleted")
+    expect(tab && hasNewChat(tab)).toBe(false)
+    const fresh = showArtifactChat(openArtifact(noTabs, alone), id, false, "n1")
+    expect(chatOf(fresh)).toEqual({ sessionId: "n1", shown: true, fate: null })
+    expect(chatSessions(fresh)).toEqual(["n1"])
+    expect(openArtifact(fresh, plan)).toBe(fresh)
+  })
 })
 
 describe("[LIBTAB-001|test] an artifact tab's place", () => {
   it("reads back as its Space and tab, whatever its ids hold", () => {
-    const id = artifactTabId({ sessionId: "gw/one:c1", artifactId: "a/1" })
+    const id = artifactTabId({ gatewayId: "gw/one:c1", artifactId: "a/1" })
     expect(projectOfKey(`~library/${id}`)).toBe("~library")
     expect(tabIdOf(`~library/${id}`)).toBe(id)
   })

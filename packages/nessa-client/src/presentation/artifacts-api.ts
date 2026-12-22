@@ -2,14 +2,18 @@ import type { RpcRequester } from "../application/session-port.js"
 import {
   bounds,
   ProductMethod,
+  type ArtifactChatsParams,
+  type ArtifactChatsResult,
   type ArtifactCommentParams,
   type ArtifactCommentResult,
   type ArtifactCommentsParams,
   type ArtifactCommentsResult,
+  type ArtifactDeleteParams,
   type ArtifactGetParams,
   type ArtifactGetResult,
   type ArtifactLibraryParams,
   type ArtifactLibraryResult,
+  type ArtifactLinkParams,
   type ArtifactOpenedParams,
   type ArtifactOpenedResult,
   type ArtifactRepliesParams,
@@ -20,6 +24,7 @@ import {
   type ArtifactVersionsParams,
   type ArtifactVersionsResult,
   type ArtifactWriteResult,
+  type LibraryChangeResult,
   maxLibraryPage,
   maxLibraryQueryCharacters,
 } from "../generated/product.js"
@@ -46,6 +51,10 @@ export type ArtifactsApi = {
   comment(params: ArtifactCommentParams): Promise<ArtifactCommentResult>
   reply(params: ArtifactReplyParams): Promise<ArtifactCommentResult>
   resolve(params: ArtifactResolveParams): Promise<ArtifactCommentResult>
+  chats(params: ArtifactChatsParams): Promise<ArtifactChatsResult>
+  link(params: ArtifactLinkParams): Promise<LibraryChangeResult>
+  unlink(params: ArtifactLinkParams): Promise<LibraryChangeResult>
+  delete(params: ArtifactDeleteParams): Promise<LibraryChangeResult>
 }
 
 export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
@@ -98,5 +107,19 @@ export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
         ProductMethod.ArtifactResolve,
         params,
       )) as ArtifactCommentResult,
+    chats: async (params) =>
+      (await session.request(ProductMethod.ArtifactChats, params)) as ArtifactChatsResult,
+    link: async (params) =>
+      (await session.request(ProductMethod.ArtifactLink, params)) as LibraryChangeResult,
+    unlink: async (params) =>
+      (await session.request(
+        ProductMethod.ArtifactUnlink,
+        params,
+      )) as LibraryChangeResult,
+    delete: async (params) =>
+      (await session.request(
+        ProductMethod.ArtifactDelete,
+        params,
+      )) as LibraryChangeResult,
   }
 }

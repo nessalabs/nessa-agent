@@ -27,6 +27,7 @@ import type { LibraryShelf } from "./use-library-shelf"
 
 export interface RowActions {
   readonly open: (row: LibraryRow) => void
+  readonly opens: (row: LibraryRow) => boolean
   readonly goToChat: (row: LibraryRow) => void
   readonly deleted: () => void
   readonly pageSettings?: (page: PageLink) => void
@@ -53,8 +54,9 @@ export function RowShell({
   const { folders, tiles } = shelf
   const session = sessionOf(row)
   const { menu, dialogs } = useOutputsMenu({
-    sessionId: session ?? "",
-    file: session === undefined ? undefined : fileOf(row),
+    gatewayId: row.gatewayId,
+    sessionId: session,
+    file: fileOf(row),
     refresh: false,
     onDeleted: actions.deleted,
   })
@@ -138,6 +140,7 @@ function RowItems({
     }
   }
   const groups = rowActions({
+    opens: actions.opens(row),
     inChat: row.conversationId !== undefined,
     page: pageOfRow(row, places.known),
     copy: copyOfRow(row, places.known),

@@ -46,6 +46,7 @@ import { threadAsksShown } from "../../model/artifact-thread-asks"
 import { anchorOfSpan, spanOfAnchor } from "../../model/artifact-anchor"
 import { draftBase, draftChanged } from "../../model/artifact-draft"
 import {
+  artifactHolder,
   artifactKindOf,
   artifactTitleOf,
   clipUtf8,
@@ -87,7 +88,6 @@ import {
   type NotSaved,
 } from "../../../live-docs"
 import { useRaiseFailure } from "../../../toasts"
-import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
@@ -140,30 +140,27 @@ const noMessages: readonly Message[] = []
 const noComments: readonly ArtifactComment[] = []
 
 export function ArtifactDocument({
-  sessionId,
-  artifactId,
+  artifact: key,
+  chat: sessionId,
   file,
   choices,
   onChoices,
   children,
 }: {
-  sessionId: string
-  artifactId: string
+  artifact: ArtifactKey
+  chat: string | undefined
   file: FilePart | undefined
   choices: ArtifactChoices
   onChoices: (choices: Partial<ArtifactChoices>) => void
   children: (parts: ArtifactParts) => ReactNode
 }) {
-  const key = useMemo<ArtifactKey>(
-    () => ({ sessionId, artifactId }),
-    [sessionId, artifactId],
-  )
+  const { artifactId, gatewayId } = key
   const { drafts, liveDocs, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
   const openLink = useCallback(
     (url: string) => {
       if (pagesOpenHere() && /^https?:/i.test(url))
-        dispatch(previewLink({ url, sessionId }))
+        dispatch(previewLink({ url, sessionId: sessionId ?? null }))
       else open(url)
     },
     [dispatch, sessionId],
@@ -177,6 +174,7 @@ export function ArtifactDocument({
     commentsOffered,
     commentsSettled,
     gone,
+    editable,
     reread,
   } = useArtifact(key, file)
   const [pendingRows, setPendingRows] = useState<readonly PendingComment[]>([])
@@ -207,13 +205,16 @@ export function ArtifactDocument({
       ? artifactKindOf(file)
       : "document"
   const title = artifactTitleOf(version?.name ?? file?.name ?? "")
-  const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const model = useWorkspaceSelector(
+    (state) => (sessionId ? selectSession(state, sessionId) : undefined)?.model,
+  )
+  const { sessionId: madeIn } = key
   const chatTitle = useWorkspaceSelector(
-    (state) => selectSession(state, sessionId)?.title,
+    (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
   )
   const agent = spokenAgent(model)
   const messages = useWorkspaceSelector(
-    (state) => selectTranscript(state, sessionId)?.messages,
+    (state) => (sessionId ? selectTranscript(state, sessionId) : undefined)?.messages,
   )
   const threadAsks = useMemo(
     () =>
@@ -237,7 +238,7 @@ export function ArtifactDocument({
   )
   const liveDoc = useLiveDoc(
     liveDocs,
-    { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId },
+    { gatewayId, artifactId },
     { waits: waiting !== undefined, editing: choices.mode === "editing" },
     tellNotSaved,
   )
@@ -254,7 +255,9 @@ export function ArtifactDocument({
   const [liveText, setLiveText] = useState<string>()
   const [people, setPeople] = useState(nobody)
   const mayEdit =
-    kind === "document" && !gone && (live === undefined || offersEditing(live.shown))
+    kind === "document" &&
+    !gone &&
+    (live === undefined ? editable || draft !== undefined : offersEditing(live.shown))
   const editing = mayEdit && (choices.mode === "editing" || draft !== undefined)
   const [refused, setRefusal] = useState<ArtifactRefusal | "unknown">()
   const refusal = draft && refused
@@ -275,7 +278,7 @@ export function ArtifactDocument({
         : text
   const shownBase = editing && draft ? draftBase(draft) : heldBase(heldVersion, text)
   const saving = useSaveShown(
-    sessionId,
+    artifactHolder(key),
     shut ? undefined : shownFile,
     shownText === text ? undefined : shownText,
   )
@@ -369,7 +372,7 @@ export function ArtifactDocument({
         acknowledge(answer.change)
         commentId = post.replyTo ?? answer.commentId
       }
-      if (post.ask)
+      if (post.ask && sessionId)
         await dispatch(
           sendMessage({
             sessionId,
@@ -661,6 +664,7 @@ export function ArtifactDocument({
           onOpenLink={openLink}
           onLoaded={rememberLoaded}
           onComment={openComments}
+          asksOffered={sessionId !== undefined}
           commentsOffered={commentsOffered && unchanged}
           comments={visibleComments}
           rangesOf={rangesOf}
@@ -710,14 +714,13 @@ export function ArtifactDocument({
           onResolve={resolve}
           quotable={kind === "document"}
           offered={!gone}
+          asksOffered={sessionId !== undefined}
         />
       ) : null}
     </div>
   )
   return (
-    <ArtifactSharing
-      artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
-    >
+    <ArtifactSharing artifact={key}>
       {children({
         title,
         kind,
@@ -812,6 +815,7 @@ function MarkdownArtifact({
   onOpenLink,
   onLoaded,
   onComment,
+  asksOffered,
   commentsOffered,
   comments,
   rangesOf,
@@ -835,6 +839,7 @@ function MarkdownArtifact({
   onChange: (text: string, base: ArtifactBase | undefined) => void
   onLoaded: (text: string) => void
   onComment: (draft: CommentDraft) => void
+  asksOffered: boolean
   commentsOffered: boolean
   comments: readonly ArtifactComment[]
   rangesOf: (comment: ArtifactComment) => readonly Range[]
@@ -924,7 +929,7 @@ function MarkdownArtifact({
       }
     },
     label: "Artifact text",
-    toolbarEnd: (
+    toolbarEnd: asksOffered ? (
       <DocumentToolButton
         wide
         label="Ask agent"
@@ -934,7 +939,7 @@ function MarkdownArtifact({
         <Sparkle />
         Ask agent
       </DocumentToolButton>
-    ),
+    ) : undefined,
   }
   return (
     <div className="artifact-markdown-frame" data-outline={outline || undefined}>
@@ -964,7 +969,11 @@ function MarkdownArtifact({
           />
         )}
         {commentsOffered ? (
-          <SelectionActions surface={scroller} onComment={onComment} />
+          <SelectionActions
+            surface={scroller}
+            onComment={onComment}
+            asksOffered={asksOffered}
+          />
         ) : null}
       </div>
     </div>

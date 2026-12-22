@@ -294,7 +294,10 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                     owner: &owner,
                 }
             }
-            AccessAction::ArtifactEdit => AccessResource::Artifact {
+            AccessAction::ArtifactEdit
+            | AccessAction::ArtifactDelete
+            | AccessAction::ArtifactLink
+            | AccessAction::ArtifactUnlink => AccessResource::Artifact {
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },

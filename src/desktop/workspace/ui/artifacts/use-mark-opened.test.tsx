@@ -6,9 +6,9 @@ import { afterEach, beforeEach, expect, it } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactSource } from "../../application/ports"
-import type { ArtifactKey } from "../../model/artifacts"
+import { artifactIn, type ArtifactKey } from "../../model/artifacts"
 import { fakeSource, keptFilter, roomyGrid } from "../../testing"
-import { useMarkOpened } from "./use-artifact"
+import { useArtifactKey, useMarkOpened } from "./use-artifact"
 
 let host: HTMLDivElement
 let root: Root
@@ -25,8 +25,8 @@ afterEach(async () => {
   host.remove()
 })
 
-function Shown({ sessionId, artifactId }: ArtifactKey) {
-  useMarkOpened(sessionId, artifactId)
+function Shown({ gatewayId, sessionId, artifactId }: ArtifactKey) {
+  useMarkOpened(useArtifactKey({ gatewayId, sessionId, artifactId }))
   return null
 }
 
@@ -52,9 +52,9 @@ it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the gat
         </Provider>,
       ),
     )
-  await show({ sessionId: "local:chat", artifactId: "plan" })
-  await show({ sessionId: "local:chat", artifactId: "plan" })
-  expect(opened).toEqual([{ sessionId: "local:chat", artifactId: "plan" }])
-  await show({ sessionId: "local:chat", artifactId: "notes" })
+  await show(artifactIn("chat", "plan"))
+  await show(artifactIn("chat", "plan"))
+  expect(opened).toEqual([artifactIn("chat", "plan")])
+  await show(artifactIn("chat", "notes"))
   expect(opened.map((key) => key.artifactId)).toEqual(["plan", "notes"])
 })

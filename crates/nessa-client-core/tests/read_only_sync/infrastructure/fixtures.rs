@@ -86,7 +86,7 @@ pub(crate) async fn source_records(root: &Path) -> (Scope, Vec<Record>) {
     record_fixture(root, false, 400).await
 }
 
-pub(super) async fn source_records_with_history(root: &Path) -> (Scope, Vec<Record>) {
+pub(crate) async fn source_records_with_history(root: &Path) -> (Scope, Vec<Record>) {
     record_fixture(root, true, 400).await
 }
 

@@ -1,5 +1,5 @@
 use crate::app_moving::examples;
-use crate::world::{World, PAGE};
+use crate::world::{Dice, World, PAGE};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     ChangePart, LiveContent, LiveHost, LiveMessage, LiveMessageRequest, LivePage, Mode, PageRole,
@@ -543,4 +543,59 @@ async fn spec_shareddoc_014_follows_the_record() {
     clock::sleep(Duration::from_secs(5)).await;
     assert_eq!(world.keys.held_by(&key_for_room(&world.room)), ["zoe"]);
     running.abort();
+}
+
+async fn random_edits(world: &World, dice: &mut Dice) {
+    let all = examples();
+    let changes = all[1 + dice.roll(all.len() - 1)].changes();
+    let mut tab = Tab::of(world, ["zoe", "yan"][dice.roll(2)]).await;
+    tab.sends(&changes[..dice.roll(changes.len() + 1)]).await;
+    let is_host = tab
+        .host
+        .as_ref()
+        .is_some_and(|host| host.connection == tab.me);
+    if is_host && dice.roll(3) == 0 {
+        if let Ok(copy) = content(world).await.moved(true).await {
+            tab.saves(&copy).await;
+        }
+    }
+}
+
+async fn random_stops(world: &mut World, dice: &mut Dice) {
+    for _ in 0..dice.roll(4) {
+        for _ in 0..dice.roll(9) {
+            world.live.fail_next(Fault::Passes);
+        }
+        world.live.fail_next(match dice.roll(2) {
+            0 => Fault::Offline,
+            _ => Fault::AnswerLost,
+        });
+        let _interrupted = settle(world).await;
+        world.stop().await;
+        if dice.roll(2) == 0 {
+            world.live.clear_faults();
+        }
+    }
+    world.live.clear_faults();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_014_random_switches() {
+    for seed in 1..=25 {
+        let mut dice = Dice(seed);
+        let mut world = used([Mode::Public, Mode::Private][dice.roll(2)]).await;
+        for _ in 0..4 {
+            if dice.roll(3) > 0 {
+                random_edits(&world, &mut dice).await;
+            }
+            let from = world.shared.mode;
+            let moved = content(&world).await.moved(from == Mode::Public).await;
+            world.switch(other(from));
+            random_stops(&mut world, &mut dice).await;
+            assert_eq!(settle(&world).await, Ok(()), "seed {seed}");
+            let there = content(&world).await.saved;
+            assert_eq!(there, Some(moved.unwrap()), "seed {seed} from {from:?}");
+            nothing_in_the_clear(&world);
+        }
+    }
 }

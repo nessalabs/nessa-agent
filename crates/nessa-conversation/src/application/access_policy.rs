@@ -155,7 +155,9 @@ pub enum AccessAction {
     /// Read the bytes of a file the conversation holds.
     ArtifactRead,
     /// Delete a file the conversation's agent published.
-    ArtifactUnpublish,
+    ArtifactDelete,
+    ArtifactLink,
+    ArtifactUnlink,
     ArtifactRevise,
     ArtifactEdit,
     ArtifactComment,
@@ -227,7 +229,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 63] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -248,7 +250,9 @@ impl AccessAction {
         Self::Unshare,
         Self::Shares,
         Self::ArtifactRead,
-        Self::ArtifactUnpublish,
+        Self::ArtifactDelete,
+        Self::ArtifactLink,
+        Self::ArtifactUnlink,
         Self::ArtifactRevise,
         Self::ArtifactEdit,
         Self::ArtifactComment,
@@ -314,7 +318,9 @@ impl AccessAction {
             Self::Unshare => "conversation.unshare",
             Self::Shares => "conversation.shares",
             Self::ArtifactRead => "artifact.read",
-            Self::ArtifactUnpublish => "artifact.unpublish",
+            Self::ArtifactDelete => "artifact.delete",
+            Self::ArtifactLink => "artifact.link",
+            Self::ArtifactUnlink => "artifact.unlink",
             Self::ArtifactRevise => "artifact.revise",
             Self::ArtifactEdit => "artifact.edit",
             Self::ArtifactComment => "artifact.comment",

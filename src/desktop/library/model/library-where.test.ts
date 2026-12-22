@@ -93,6 +93,7 @@ describe("the grey word and the Where filter", () => {
 
 describe("what a card's menu offers", () => {
   const facts: RowFacts = {
+    opens: true,
     inChat: true,
     page: undefined,
     copy: undefined,
@@ -104,7 +105,8 @@ describe("what a card's menu offers", () => {
     rowActions({ ...facts, ...more }).map((group) => group.map((each) => each.kind))
 
   it("[LIBRARY-027|test|no-chat-to-open] opens nothing for an artifact no chat shows", () => {
-    expect(kinds({ inChat: false, copy: "copied" })).toEqual([["sync"]])
+    expect(kinds({ inChat: false, copy: "copied" })).toEqual([["open"], ["sync"]])
+    expect(kinds({ opens: false, inChat: false, copy: "copied" })).toEqual([["sync"]])
   })
 
   it("[LIBACT-007|test|menu-by-state] offers what the artifact's state allows", () => {
