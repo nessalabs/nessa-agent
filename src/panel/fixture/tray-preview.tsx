@@ -3,6 +3,7 @@ import { ChatComposerMarkdownEditor } from "@nessa-ui/react/chat-composer-markdo
 import { PillComposer, PillComposerRow } from "@nessa-ui/react/pill-composer"
 import { createRoot } from "react-dom/client"
 import type { ApprovalModeChoice } from "../../conversation"
+import { PanelOwnerAsk } from "../ui/owner-ask"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
 
@@ -17,11 +18,41 @@ const modes: readonly ApprovalModeChoice[] = [
 ]
 
 const quiet = new URLSearchParams(window.location.search).has("quiet")
+const ask = new URLSearchParams(window.location.search).get("ask")
 
 const element = document.getElementById("root")
 if (!element) throw new Error("The fixture root is absent")
 createRoot(element).render(
   <main className="bg-background text-foreground flex min-h-screen flex-col justify-end p-4">
+    {ask ? (
+      <PanelOwnerAsk
+        chat="preview"
+        ask={{
+          askId: "preview",
+          question: "Retry failed payment events in place, or through a queue?",
+          summary: "About 40 events a day fail while the database is busy.",
+          choices: [
+            {
+              label: "Retry in place",
+              consequence: "Tries three times, then logs it.",
+              undo: "easy",
+            },
+            {
+              label: "Add a retry queue",
+              consequence: "Failed events wait and replay in order.",
+              undo: "costly",
+            },
+          ],
+          recommended: 1,
+          reason: "A refund must not arrive before its charge.",
+          ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
+        }}
+        submit={async () => true}
+        raiseAccess={async () => "refused"}
+        access="ask"
+        working={false}
+      />
+    ) : null}
     <PillComposer generating={false} onSubmit={() => {}}>
       <PillComposerRow>
         <ComposerTray

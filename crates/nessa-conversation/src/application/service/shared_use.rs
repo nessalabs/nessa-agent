@@ -782,6 +782,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, None)
                 .await;
+            self.after_ask_settled(id, &settled);
         }
         Ok(())
     }

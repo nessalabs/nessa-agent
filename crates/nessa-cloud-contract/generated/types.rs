@@ -63,6 +63,8 @@ pub struct AccountLimits {
 #[serde(rename_all = "camelCase")]
 pub struct AccountProfile {
     pub account: AccountId,
+    pub name: Option<String>,
+    pub verified_emails: Vec<EmailAddress>,
     pub username: Option<Username>,
 }
 
@@ -96,6 +98,15 @@ pub struct AccountUsage {
     pub read_at_ms: TimeMs,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AllowTaskRequest {
+    pub proof: Digest,
+    pub copies: Vec<OwnCopyName>,
+    pub expires_at_ms: TimeMs,
+    pub signature: Signature,
+}
+
 pub type Allowed = u64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +115,16 @@ pub struct AnswerApprovalRequest {
     pub request_id: RequestId,
     pub revision: Revision,
     pub answer: ApprovalAnswer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum AnyoneMay {
+    #[serde(rename = "view")]
+    View,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "edit")]
+    Edit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,6 +193,7 @@ pub type ArtifactId = String;
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactKey {
     pub owner: AccountId,
+    pub r#use: KeyUse,
     pub key: KeyRef,
     pub revision: Revision,
     pub holders: Vec<LockedKey>,
@@ -217,6 +239,16 @@ pub struct ChangePageOptionsRequest {
     pub options: PageOptions,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum ChangePart {
+    #[serde(rename = "content")]
+    Content,
+    #[serde(rename = "action")]
+    Action,
+    #[serde(rename = "comment")]
+    Comment,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangePersonalLimitsRequest {
@@ -244,6 +276,15 @@ pub struct CloseApprovalRequest {
     pub revision: Revision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseDraftRequest {
+    pub request_id: RequestId,
+    pub release: ReleaseId,
+}
+
+pub type ConnectionId = String;
+
 pub type ContentsDigest = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -266,7 +307,9 @@ pub type CopyAttempt = u64;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyDetails {
-    pub conversation_id: String,
+    pub change: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_title: Option<String>,
     pub files: Vec<CopyFile>,
@@ -383,15 +426,57 @@ pub struct DeletePageRequest {
     pub revision: Revision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteSaveRequest {
+    pub request_id: RequestId,
+}
+
 pub type DeviceId = String;
 
 pub type Digest = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub release: ReleaseId,
+    pub room: RoomId,
+    pub address: PageAddress,
+    pub url: String,
+    pub over: Option<ReleaseId>,
+    pub by: AccountId,
+    pub at_ms: TimeMs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EarlierSecret {
     pub version: AccountKeyVersion,
     pub locked: LockedSecret,
+}
+
+pub type EmailAddress = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum EndReason {
+    #[serde(rename = "removed")]
+    Removed,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "updated")]
+    Updated,
+    #[serde(rename = "moved")]
+    Moved,
+    #[serde(rename = "paused")]
+    Paused,
+    #[serde(rename = "signed_out")]
+    SignedOut,
+    #[serde(rename = "replaced")]
+    Replaced,
+    #[serde(rename = "behind")]
+    Behind,
+    #[serde(rename = "restarting")]
+    Restarting,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -439,7 +524,39 @@ pub struct FeatureSwitches {
 
 pub type FilePath = String;
 
+pub type Generation = u64;
+
 pub type GuestId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Held {
+    pub room: RoomId,
+    pub generation: Generation,
+    pub order: Order,
+}
+
+pub type HostTerm = u64;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteRequest {
+    pub request_id: RequestId,
+    pub email: String,
+    pub role: InviteRole,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum InviteRole {
+    #[serde(rename = "view")]
+    View,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "build")]
+    Build,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -448,6 +565,8 @@ pub enum KeyHolder {
     Account {
         account: AccountId,
         account_key_version: AccountKeyVersion,
+        sealing: Bytes32,
+        signing: Bytes32,
     },
     #[serde(rename = "server", rename_all = "camelCase")]
     Server { master_key: String },
@@ -468,6 +587,14 @@ pub type KeyId = String;
 pub struct KeyRef {
     pub key: KeyId,
     pub version: KeyVersion,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum KeyUse {
+    #[serde(rename = "copy")]
+    Copy,
+    #[serde(rename = "page")]
+    Page,
 }
 
 pub type KeyVersion = u32;
@@ -535,12 +662,237 @@ pub struct LimitValues {
     pub live_seconds_per_month: Allowed,
     pub live_bytes: Allowed,
     pub copy_bytes: Allowed,
+    pub requests_per_minute: Allowed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveAgent {
+    pub name: String,
+    pub role: InviteRole,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum LiveContent {
+    #[serde(rename = "open", rename_all = "camelCase")]
+    Open { data: Base64Url },
+    #[serde(rename = "locked", rename_all = "camelCase")]
+    Locked { key: KeyRef, sealed: Base64Url },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveHost {
+    pub connection: ConnectionId,
+    pub term: HostTerm,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveLimits {
+    pub change_bytes: ByteCount,
+    pub signal_bytes: ByteCount,
+    pub signals_per_second: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum LiveMessage {
+    #[serde(rename = "joined", rename_all = "camelCase")]
+    Joined {
+        you: ConnectionId,
+        page: LivePage,
+        role: PageRole,
+        saved: Option<SavedContent>,
+        start_over: bool,
+        after: Order,
+        head: Order,
+        people: Vec<LivePerson>,
+        host: Option<LiveHost>,
+        limits: LiveLimits,
+    },
+    #[serde(rename = "change", rename_all = "camelCase")]
+    Change {
+        order: Order,
+        at_ms: TimeMs,
+        request_id: RequestId,
+        by: Person,
+        agent: Option<String>,
+        part: ChangePart,
+        content: LiveContent,
+    },
+    #[serde(rename = "placed", rename_all = "camelCase")]
+    Placed {
+        request_id: RequestId,
+        order: Order,
+        at_ms: TimeMs,
+    },
+    #[serde(rename = "saved", rename_all = "camelCase")]
+    Saved {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_id: Option<RequestId>,
+        saved: SavedContent,
+    },
+    #[serde(rename = "refused", rename_all = "camelCase")]
+    Refused {
+        request_id: Option<RequestId>,
+        error: LiveRefusal,
+    },
+    #[serde(rename = "signal", rename_all = "camelCase")]
+    Signal {
+        from: ConnectionId,
+        content: LiveContent,
+    },
+    #[serde(rename = "person_here", rename_all = "camelCase")]
+    PersonHere { person: LivePerson },
+    #[serde(rename = "person_gone", rename_all = "camelCase")]
+    PersonGone { connection: ConnectionId },
+    #[serde(rename = "host", rename_all = "camelCase")]
+    Host { host: Option<LiveHost> },
+    #[serde(rename = "room_key", rename_all = "camelCase")]
+    RoomKey { key: KeyRef },
+    #[serde(rename = "save_wanted", rename_all = "camelCase")]
+    SaveWanted,
+    #[serde(rename = "ended", rename_all = "camelCase")]
+    Ended { reason: EndReason },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum LiveMessageRequest {
+    #[serde(rename = "join", rename_all = "camelCase")]
+    Join {
+        held: Option<Held>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        release: Option<ReleaseId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        guest_name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<LiveAgent>,
+    },
+    #[serde(rename = "change", rename_all = "camelCase")]
+    Change {
+        request_id: RequestId,
+        part: ChangePart,
+        content: LiveContent,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        as_host: Option<HostTerm>,
+    },
+    #[serde(rename = "signal", rename_all = "camelCase")]
+    Signal { content: LiveContent },
+    #[serde(rename = "save", rename_all = "camelCase")]
+    Save {
+        request_id: RequestId,
+        as_host: HostTerm,
+        through: Order,
+        content: UploadedContent,
+        key: Option<KeyRef>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePage {
+    pub page: PageId,
+    pub room: RoomId,
+    pub revision: Revision,
+    pub mode: Mode,
+    pub together: bool,
+    pub anyone: Option<AnyoneMay>,
+    pub key: Option<KeyRef>,
+    pub generation: Generation,
+    pub role: Option<PageRole>,
+    pub live_role: Option<PageRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys_needed: Option<Vec<KeyRef>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_from: Option<RoomId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for_content: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePerson {
+    pub connection: ConnectionId,
+    pub who: Person,
+    pub name: String,
+    pub agent: Option<String>,
+    pub role: PageRole,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "code")]
+pub enum LiveRefusal {
+    #[serde(rename = "invalid_request", rename_all = "camelCase")]
+    InvalidRequest {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+    },
+    #[serde(rename = "sign_in_required", rename_all = "camelCase")]
+    SignInRequired { message: String },
+    #[serde(rename = "forbidden", rename_all = "camelCase")]
+    Forbidden { message: String },
+    #[serde(rename = "not_found", rename_all = "camelCase")]
+    NotFound { message: String },
+    #[serde(rename = "request_reused", rename_all = "camelCase")]
+    RequestReused { message: String },
+    #[serde(rename = "too_large", rename_all = "camelCase")]
+    TooLarge {
+        message: String,
+        allowed_bytes: ByteCount,
+    },
+    #[serde(rename = "limit_reached", rename_all = "camelCase")]
+    LimitReached {
+        message: String,
+        limit: LimitName,
+        allowed: Allowed,
+        used: u64,
+        asked: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resets_at_ms: Option<TimeMs>,
+    },
+    #[serde(rename = "slow_down", rename_all = "camelCase")]
+    SlowDown {
+        message: String,
+        retry_after_seconds: u32,
+    },
+    #[serde(rename = "temporarily_unavailable", rename_all = "camelCase")]
+    TemporarilyUnavailable { message: String },
+    #[serde(rename = "already_saved", rename_all = "camelCase")]
+    AlreadySaved { message: String, through: Order },
+    #[serde(rename = "key_replaced", rename_all = "camelCase")]
+    KeyReplaced { message: String, newest: KeyVersion },
+    #[serde(rename = "host_changed", rename_all = "camelCase")]
+    HostChanged { message: String },
+    #[serde(rename = "content_missing", rename_all = "camelCase")]
+    ContentMissing { message: String },
+    #[serde(rename = "too_many_open", rename_all = "camelCase")]
+    TooManyOpen { message: String },
+    #[serde(rename = "paused", rename_all = "camelCase")]
+    Paused {
+        message: String,
+        feature: Feature,
+        for_everyone: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSettingsRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+    pub together: bool,
+    pub anyone: Option<AnyoneMay>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockForServersRequest {
     pub key: KeyRef,
+    pub signing: Bytes32,
     pub secret: Bytes32,
 }
 
@@ -558,10 +910,50 @@ pub type LockedSecret = String;
 pub struct MakeArtifactKeyRequest {
     pub request_id: RequestId,
     pub key: KeyRef,
+    pub r#use: KeyUse,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_revision: Option<Revision>,
     pub holders: Vec<LockedKey>,
     pub signature: Signature,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub member: MemberId,
+    pub revision: Revision,
+    pub role: PageRole,
+    pub state: MemberState,
+    pub account: Option<AccountId>,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    pub here: bool,
+}
+
+pub type MemberId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberPage {
+    pub items: Vec<Member>,
+    pub next: Option<Cursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberRoleRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+    pub role: InviteRole,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum MemberState {
+    #[serde(rename = "invited")]
+    Invited,
+    #[serde(rename = "joined")]
+    Joined,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
@@ -574,10 +966,44 @@ pub enum Mode {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OpenForTaskRequest {
+    pub task: TaskId,
+    pub secret: Bytes32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenPageRequest {
     pub origin: PageOrigin,
     pub value_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealing: Option<Bytes32>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedCopy {
+    pub gateway: DeviceId,
+    pub artifact: ArtifactId,
+    pub revision: Revision,
+    pub details: CopyDetails,
+    pub parts: Vec<CopyPart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedPage {
+    pub page: PageId,
+    pub kind: PageKind,
+    pub room: RoomId,
+    pub revision: Revision,
+    pub release: ReleaseId,
+    pub key: KeyRef,
+    pub index: Digest,
+    pub files: Vec<StoredFile>,
+}
+
+pub type Order = u64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -589,8 +1015,16 @@ pub struct OverallCaps {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OwnCopyName {
+    pub gateway: DeviceId,
+    pub artifact: ArtifactId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OwnedKey {
     pub key: KeyRef,
+    pub r#use: KeyUse,
     pub revision: Revision,
     pub server_access: ServerAccess,
     pub account_key_version: AccountKeyVersion,
@@ -614,6 +1048,7 @@ pub struct Page {
     pub options: PageOptions,
     pub room: RoomId,
     pub standing: PageStanding,
+    pub draft: Option<Draft>,
     pub stopped_by_nessa: bool,
     pub revision: Revision,
     pub created_at_ms: TimeMs,
@@ -660,6 +1095,20 @@ pub struct PagePage {
     pub next: Option<Cursor>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum PageRole {
+    #[serde(rename = "view")]
+    View,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "build")]
+    Build,
+    #[serde(rename = "owner")]
+    Owner,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state")]
 pub enum PageStanding {
@@ -672,6 +1121,31 @@ pub enum PageStanding {
     },
     #[serde(rename = "taken_down", rename_all = "camelCase")]
     TakenDown { since_ms: TimeMs },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageToCopy {
+    pub kind: PageKind,
+    pub release: Release,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageVisitDay {
+    pub start_ms: TimeMs,
+    pub opens: u64,
+    pub from: VisitSources,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageVisits {
+    pub page: PageId,
+    pub days: Vec<PageVisitDay>,
+    pub people_this_week: u64,
+    pub people_this_month: u64,
+    pub read_at_ms: TimeMs,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -700,6 +1174,8 @@ pub struct PersonalLimits {
     pub live_bytes: Option<Allowed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_bytes: Option<Allowed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requests_per_minute: Option<Allowed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -729,6 +1205,12 @@ pub struct PlanLimits {
     pub pro: LimitValues,
     pub max: LimitValues,
     pub custom: LimitValues,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivateIndex {
+    pub files: Vec<PublicFile>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -796,11 +1278,73 @@ pub struct RemoveCopyRequest {
     pub revision: Revision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveMemberRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedMember {
+    pub member: MemberId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenewVisitorRequest {
+    pub token: SignedToken,
+    pub origin: PageOrigin,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplaceContentRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+    pub content: UploadedContent,
+    pub key: Option<KeyRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacedContent {
+    pub replaced: Option<Save>,
+    pub page: LivePage,
+}
+
 pub type RequestId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreSaveRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+}
 
 pub type Revision = u64;
 
 pub type RoomId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomKeyRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+    pub key: KeyRef,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Save {
+    pub save: SaveId,
+    pub at_ms: TimeMs,
+    pub by: Person,
+    pub by_name: String,
+    pub replaced: bool,
+    pub bytes: ByteCount,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -830,6 +1374,24 @@ pub struct SaveCopyRequest {
     pub parts: Vec<CopyPart>,
 }
 
+pub type SaveId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavePage {
+    pub items: Vec<Save>,
+    pub next: Option<Cursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedContent {
+    pub through: Order,
+    pub content: UploadedContent,
+    pub key: Option<KeyRef>,
+    pub request_id: RequestId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sealed {
@@ -853,6 +1415,15 @@ pub struct ServerLock {
 }
 
 pub type ServiceName = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetDraftRequest {
+    pub request_id: RequestId,
+    pub release: ReleaseId,
+    pub replaces: Option<ReleaseId>,
+    pub over: Option<ReleaseId>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -958,6 +1529,18 @@ pub struct TakeDownPageRequest {
     pub revision: Revision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskAccess {
+    pub task: TaskId,
+    pub copies: Vec<OwnCopyName>,
+    pub expires_at_ms: TimeMs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<TimeMs>,
+}
+
+pub type TaskId = String;
+
 pub type TimeMs = u64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -975,6 +1558,7 @@ pub enum TokenClaims {
     Visitor {
         account: AccountId,
         origin: PageOrigin,
+        signed_in_at_ms: TimeMs,
         issued_at_ms: TimeMs,
         expires_at_ms: TimeMs,
     },
@@ -984,6 +1568,59 @@ pub enum TokenClaims {
         issued_at_ms: TimeMs,
         expires_at_ms: TimeMs,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unlock {
+    pub unlock: UnlockId,
+    pub at_ms: TimeMs,
+    pub gateway: DeviceId,
+    pub artifact: ArtifactId,
+    pub revision: Revision,
+    pub thing: UnlockedThing,
+    pub task: TaskId,
+    pub outcome: UnlockOutcome,
+}
+
+pub type UnlockId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum UnlockOutcome {
+    #[serde(rename = "started")]
+    Started,
+    #[serde(rename = "opened")]
+    Opened,
+    #[serde(rename = "not_in_task")]
+    NotInTask,
+    #[serde(rename = "servers_not_allowed")]
+    ServersNotAllowed,
+    #[serde(rename = "cannot_open")]
+    CannotOpen,
+    #[serde(rename = "key_service_failed")]
+    KeyServiceFailed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockPage {
+    pub items: Vec<Unlock>,
+    pub next: Option<Cursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum UnlockedThing {
+    #[serde(rename = "details")]
+    Details,
+    #[serde(rename = "part")]
+    Part,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadedContent {
+    pub digest: Digest,
+    pub bytes: ByteCount,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1024,6 +1661,16 @@ pub type Username = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VisitSources {
+    pub direct: u64,
+    pub whatsapp: u64,
+    pub email: u64,
+    pub search: u64,
+    pub other: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VisitorSignedIn {
     pub token: SignedToken,
     pub expires_at_ms: TimeMs,
@@ -1042,16 +1689,33 @@ pub enum Refusal {
         message: String,
         address: PageAddress,
     },
+    #[serde(rename = "already_invited", rename_all = "camelCase")]
+    AlreadyInvited { message: String, member: MemberId },
+    #[serde(rename = "already_saved", rename_all = "camelCase")]
+    AlreadySaved { message: String, through: Order },
     #[serde(rename = "attempt_replaced", rename_all = "camelCase")]
     AttemptReplaced { message: String },
+    #[serde(rename = "cannot_open", rename_all = "camelCase")]
+    CannotOpen { message: String },
     #[serde(rename = "changed", rename_all = "camelCase")]
     Changed { message: String, current: Revision },
+    #[serde(rename = "content_missing", rename_all = "camelCase")]
+    ContentMissing { message: String },
+    #[serde(rename = "copies_off", rename_all = "camelCase")]
+    CopiesOff { message: String },
     #[serde(rename = "copies_stopped", rename_all = "camelCase")]
     CopiesStopped { message: String },
     #[serde(rename = "cursor_expired", rename_all = "camelCase")]
     CursorExpired { message: String },
+    #[serde(rename = "draft_changed", rename_all = "camelCase")]
+    DraftChanged {
+        message: String,
+        current: Option<Draft>,
+    },
     #[serde(rename = "forbidden", rename_all = "camelCase")]
     Forbidden { message: String },
+    #[serde(rename = "host_changed", rename_all = "camelCase")]
+    HostChanged { message: String },
     #[serde(rename = "invalid_request", rename_all = "camelCase")]
     InvalidRequest {
         message: String,
@@ -1097,6 +1761,8 @@ pub enum Refusal {
     },
     #[serde(rename = "request_reused", rename_all = "camelCase")]
     RequestReused { message: String },
+    #[serde(rename = "servers_not_allowed", rename_all = "camelCase")]
+    ServersNotAllowed { message: String },
     #[serde(rename = "sign_in_required", rename_all = "camelCase")]
     SignInRequired { message: String },
     #[serde(rename = "slow_down", rename_all = "camelCase")]
@@ -1104,6 +1770,8 @@ pub enum Refusal {
         message: String,
         retry_after_seconds: u32,
     },
+    #[serde(rename = "task_ended", rename_all = "camelCase")]
+    TaskEnded { message: String },
     #[serde(rename = "temporarily_unavailable", rename_all = "camelCase")]
     TemporarilyUnavailable { message: String },
     #[serde(rename = "too_large", rename_all = "camelCase")]
@@ -1111,6 +1779,8 @@ pub enum Refusal {
         message: String,
         allowed_bytes: ByteCount,
     },
+    #[serde(rename = "too_many_open", rename_all = "camelCase")]
+    TooManyOpen { message: String },
     #[serde(rename = "username_needed", rename_all = "camelCase")]
     UsernameNeeded { message: String },
     #[serde(rename = "wrong_digest", rename_all = "camelCase")]
@@ -1195,6 +1865,11 @@ pub const READ_ACCOUNT_PROFILE: Route = Route {
 pub const SWAP_PAGE_CODE: Route = Route {
     method: "POST",
     path: "/_api/v1/identity/page-codes/swap",
+};
+
+pub const RENEW_VISITOR: Route = Route {
+    method: "POST",
+    path: "/_api/v1/identity/visitors/renew",
 };
 
 pub const GET_ACCOUNT_KEY: Route = Route {
@@ -1312,6 +1987,86 @@ pub const READ_USAGE: Route = Route {
     path: "/_api/v1/limits/usage",
 };
 
+pub const LIVE_PAGE_AT: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/at/{address}",
+};
+
+pub const LIVE_PAGE_HERE: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/here",
+};
+
+pub const LIVE_PAGE: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/pages/{page}",
+};
+
+pub const LIST_MEMBERS: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/pages/{page}/people",
+};
+
+pub const INVITE_MEMBER: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/people",
+};
+
+pub const REMOVE_MEMBER: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/people/{member}/remove",
+};
+
+pub const SET_MEMBER_ROLE: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/people/{member}/role",
+};
+
+pub const CHANGE_LIVE_SETTINGS: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/settings",
+};
+
+pub const UPLOAD_CONTENT: Route = Route {
+    method: "PUT",
+    path: "/_api/v1/live/rooms/{room}/content/{digest}",
+};
+
+pub const READ_CONTENT: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/rooms/{room}/content/{digest}",
+};
+
+pub const REPLACE_ROOM_KEY: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/key",
+};
+
+pub const REPLACE_CONTENT: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/replace",
+};
+
+pub const LIST_SAVES: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/rooms/{room}/saves",
+};
+
+pub const DELETE_SAVE: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/saves/{save}/delete",
+};
+
+pub const RESTORE_SAVE: Route = Route {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/saves/{save}/restore",
+};
+
+pub const OPEN_SOCKET: Route = Route {
+    method: "GET",
+    path: "/_api/v1/live/rooms/{room}/socket",
+};
+
 pub const CREATE_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/pages",
@@ -1322,6 +2077,16 @@ pub const LIST_PAGES: Route = Route {
     path: "/_api/v1/pages",
 };
 
+pub const READ_PAGE_TO_COPY: Route = Route {
+    method: "GET",
+    path: "/_api/v1/pages-to-copy/{address}",
+};
+
+pub const DOWNLOAD_FILE_TO_COPY: Route = Route {
+    method: "GET",
+    path: "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
+};
+
 pub const READ_PAGE: Route = Route {
     method: "GET",
     path: "/_api/v1/pages/{page}",
@@ -1330,6 +2095,16 @@ pub const READ_PAGE: Route = Route {
 pub const DELETE_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/pages/{page}/delete",
+};
+
+pub const SET_DRAFT: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/draft",
+};
+
+pub const CLOSE_DRAFT: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/draft/close",
 };
 
 pub const CHANGE_PAGE_MODE: Route = Route {
@@ -1375,4 +2150,59 @@ pub const SWITCH_PAGE: Route = Route {
 pub const TAKE_DOWN_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/pages/{page}/take-down",
+};
+
+pub const READ_PAGE_VISITS: Route = Route {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/visits",
+};
+
+pub const LIST_UNLOCKS: Route = Route {
+    method: "GET",
+    path: "/_api/v1/unlocks",
+};
+
+pub const FORGET_UNLOCKS: Route = Route {
+    method: "POST",
+    path: "/_api/v1/unlocks/accounts/{account}/forget",
+};
+
+pub const OPEN_COPY: Route = Route {
+    method: "POST",
+    path: "/_api/v1/unlocks/copies/{gateway}/{artifact}/open",
+};
+
+pub const OPEN_COPY_PART: Route = Route {
+    method: "POST",
+    path: "/_api/v1/unlocks/copies/{gateway}/{artifact}/parts/{digest}/open",
+};
+
+pub const ALLOW_TASK: Route = Route {
+    method: "POST",
+    path: "/_api/v1/unlocks/tasks/{task}",
+};
+
+pub const END_TASK: Route = Route {
+    method: "POST",
+    path: "/_api/v1/unlocks/tasks/{task}/end",
+};
+
+pub const ENTER_PAGE: Route = Route {
+    method: "POST",
+    path: "/_nessa/enter",
+};
+
+pub const READ_OPENED_PAGE: Route = Route {
+    method: "GET",
+    path: "/_nessa/page",
+};
+
+pub const DOWNLOAD_OPENED_FILE: Route = Route {
+    method: "GET",
+    path: "/_nessa/releases/{release}/files/{digest}",
+};
+
+pub const RENEW_VISIT: Route = Route {
+    method: "POST",
+    path: "/_nessa/renew",
 };
