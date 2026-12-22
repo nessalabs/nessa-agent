@@ -8,6 +8,8 @@ use nessa_account_key::infrastructure::stand_in::{AlwaysTo, Fault, StandInDirect
 use nessa_account_key::infrastructure::{
     os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
 };
+use nessa_publish::application::{Caller as Publisher, KeyProblem, PageKeys};
+use nessa_shared_docs::domain::key_for_room;
 use nessa_vault::application::{
     Caller as VaultCaller, Clock as VaultClock, ObservationClock, Session as VaultSession, Vault,
 };
@@ -37,6 +39,7 @@ use crate::nessa_cloud::infrastructure::{
     ConfiguredCloudEndpoint, Ed25519CloudTokenVerifier, NessaCloudVaultAccess,
     VaultCloudConnectionStore,
 };
+use crate::nessa_cloud::publish::AccountPageKeys;
 use crate::product::account_key::the_page_after;
 use crate::product::AccountKeyRoutes;
 
@@ -726,4 +729,144 @@ fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
     assert_eq!(read, rows);
     let (exactly, next) = the_page_after(rows[..50].to_vec(), None);
     assert_eq!((exactly.len(), next), (50, None));
+}
+
+const ROOM: &str = "room_00000000000000000000000000000001";
+const OTHER_ROOM: &str = "room_00000000000000000000000000000002";
+
+fn publisher() -> Publisher {
+    Publisher {
+        organization: "organization".into(),
+        principal: "person".into(),
+        credential: "credential".into(),
+        agent: None,
+    }
+}
+
+fn page_keys(computer: &Computer) -> AccountPageKeys {
+    AccountPageKeys::new(Some(computer.keeper.clone()))
+}
+
+#[tokio::test]
+async fn spec_pagepub_016_every_computer_of_the_person_gets_the_rooms_one_key() {
+    let (first, second, _) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    let of = async |computer: &Computer, room: &str| {
+        let keys = page_keys(computer);
+        keys.ready(&publisher(), USER).await.unwrap();
+        keys.key_for_room(&publisher(), USER, room).await.unwrap()
+    };
+    let made = of(&first, ROOM).await;
+    assert_eq!(made.key.key, key_for_room(ROOM));
+    for again in [of(&first, ROOM).await, of(&second, ROOM).await] {
+        assert_eq!(again.key, made.key);
+        assert_eq!(again.secret.expose(), made.secret.expose());
+    }
+    let other = of(&second, OTHER_ROOM).await;
+    assert_ne!(other.key.key, made.key.key);
+    assert_ne!(other.secret.expose(), made.secret.expose());
+
+    let makes = first.records();
+    let named = makes
+        .iter()
+        .filter(|record| record.to_string().contains(&made.key.key));
+    assert!(named.clone().count() >= 2);
+    for record in named {
+        assert!(record.to_string().contains("credential"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_016_without_an_account_key_here_nothing_is_made() {
+    let (first, second, _) = two_computers().await;
+    let refused = async |computer: &Computer, problem: KeyProblem| {
+        let keys = page_keys(computer);
+        assert_eq!(keys.ready(&publisher(), USER).await, Err(problem));
+        let made = keys.key_for_room(&publisher(), USER, ROOM).await;
+        assert_eq!(made.err(), Some(problem));
+    };
+    refused(&first, KeyProblem::Missing).await;
+    has_a_key(&first).await;
+    refused(&second, KeyProblem::Missing).await;
+    first.vault.lock(&first.window.lease()).unwrap();
+    refused(&first, KeyProblem::Locked).await;
+    for computer in [&first, &second] {
+        let records = computer.records();
+        assert!(!records.iter().any(|one| one["action"] == "make-artifact-key"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_016_a_key_is_only_for_the_account_that_publishes() {
+    let (first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    let keys = page_keys(&first);
+    let before = first.records().len();
+    let someone = "user_someone_else";
+    assert_eq!(
+        keys.ready(&publisher(), someone).await,
+        Err(KeyProblem::NotConnected)
+    );
+    let made = keys.key_for_room(&publisher(), someone, ROOM).await;
+    assert_eq!(made.err(), Some(KeyProblem::NotConnected));
+    assert_eq!(first.records().len(), before);
+}
+
+#[tokio::test]
+async fn spec_pagepub_016_what_was_known_before_is_not_enough_to_say_yes() {
+    let (first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    let ready = async |computer: &Computer| page_keys(computer).ready(&publisher(), USER).await;
+    assert_eq!(ready(&first).await, Ok(()));
+    first.service.fail_next([Fault::SignedOut]);
+    assert_eq!(ready(&first).await, Err(KeyProblem::NotConnected));
+    first.service.fail_next([Fault::SlowDown]);
+    for _ in 0..2 {
+        assert_eq!(ready(&first).await, Err(KeyProblem::Unavailable));
+        assert_eq!(first.state().await["state"], "ready");
+    }
+    let off = AccountPageKeys::new(None);
+    let told = off.ready(&publisher(), USER).await;
+    assert_eq!(told, Err(KeyProblem::Unavailable));
+}
+
+#[tokio::test]
+async fn spec_pagepub_016_a_computer_that_was_removed_makes_no_key() {
+    let (first, second, code) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    let removes = json!({"requestId": "gone", "deviceId": first.device(), "code": code});
+    second.asks("accountKey.removeDevice", removes).await;
+    let keys = page_keys(&first);
+    assert_eq!(
+        keys.ready(&publisher(), USER).await,
+        Err(KeyProblem::Missing)
+    );
+}
+
+#[tokio::test]
+async fn spec_pagepub_016_a_key_is_made_only_on_record_with_the_agent_that_asked() {
+    let (first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    let keys = page_keys(&first);
+    let agent = Publisher {
+        agent: Some("codex".into()),
+        ..publisher()
+    };
+    keys.key_for_room(&agent, USER, ROOM).await.unwrap();
+    let makes = first.records();
+    let mut makes = makes
+        .iter()
+        .filter(|record| record["action"] == "make-artifact-key");
+    assert!(makes.clone().count() > 0);
+    assert!(makes.all(|record| record["initiator"]["agentId"] == "codex"));
+
+    let audit = first.root.path().join("audit");
+    std::fs::rename(&audit, first.root.path().join("audit-before")).unwrap();
+    std::fs::write(&audit, "in the way").unwrap();
+    let told = keys.ready(&agent, USER).await;
+    assert_eq!(told, Err(KeyProblem::AuditUnavailable));
+    let made = keys.key_for_room(&agent, USER, OTHER_ROOM).await;
+    assert_eq!(made.err(), Some(KeyProblem::AuditUnavailable));
 }

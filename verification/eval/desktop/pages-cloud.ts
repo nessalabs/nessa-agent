@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { PretendKeyService } from "./pretend-key-service.ts"
 import { cloudUser, startStandInCloud } from "./stand-in-cloud.ts"
 
 const USERNAME = "eval-octo"
@@ -14,7 +15,11 @@ type StoredRelease = {
   readonly createdBy: string
   readonly createdAtMs: number
   lastLiveAtMs: number | null
-  readonly content: { readonly mode: string; readonly files: readonly StoredFile[] }
+  readonly content: {
+    readonly mode: string
+    readonly key?: { readonly key: string; readonly version: number }
+    readonly files: readonly StoredFile[]
+  }
   missing: string[]
 }
 type StoredPage = {
@@ -39,7 +44,9 @@ type StoredPage = {
 export type PagesCloud = {
   writeConfig(directory: string): string
   readonly switches: readonly string[]
+  readonly keys: PretendKeyService
   pages(): readonly { readonly page: string; readonly url: string }[]
+  live(page: string): StoredRelease["content"] | undefined
   served(page: string, path: string): string | undefined
   loseNextSwitchAnswer(): void
   close(): Promise<void>
@@ -64,6 +71,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const pages = new Map<string, StoredPage>()
   const answers = new Map<string, unknown>()
   const switches: string[] = []
+  const keys = new PretendKeyService(cloudUser)
   let losesNextSwitch = false
   let count = 0
   let pagesUrl = ""
@@ -189,6 +197,8 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     wallNow: now,
     routes: (asked, request, response) => {
       pagesUrl = asked.origin
+      keys.accepts(cloud.accountToken())
+      if (keys.answers(request, response)) return true
       handle(asked, request, response).catch((problem: unknown) => {
         refuse(response, 500, { code: "unavailable", message: String(problem) })
       })
@@ -196,17 +206,20 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     },
   })
 
+  const liveContent = (page: StoredPage | undefined) =>
+    page?.releases.find((release) => release.release === page.view.standing.release)
+      ?.content
+
   return {
     writeConfig: cloud.writeConfig,
     switches,
+    keys,
     pages: () =>
       [...pages.values()].map(({ view }) => ({ page: view.page, url: view.url })),
+    live: (id) => liveContent(pages.get(id)),
     served: (id, path) => {
       const page = pages.get(id)
-      const live = page?.releases.find(
-        (release) => release.release === page.view.standing.release,
-      )
-      const file = live?.content.files.find((each) => each.path === path)
+      const file = liveContent(page)?.files.find((each) => each.path === path)
       return file === undefined
         ? undefined
         : page?.files.get(file.digest)?.toString("utf8")

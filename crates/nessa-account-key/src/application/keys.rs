@@ -50,6 +50,16 @@ pub enum Status {
     Replaced { version: u32 },
 }
 
+impl Status {
+    #[must_use]
+    pub fn is_in(self) -> bool {
+        match self {
+            Self::Ready | Self::Changing => true,
+            Self::NoneYet | Self::Missing | Self::Waiting | Self::Replaced { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusView {
     pub status: Status,
@@ -429,6 +439,15 @@ impl AccountKeys {
             unwritten.remove(0);
         }
         Ok(())
+    }
+
+    pub(super) async fn can_record(&self) -> Result<(), AccountKeyProblem> {
+        self.writes_every_end().await?;
+        self.world
+            .audit
+            .can_record()
+            .await
+            .map_err(|_| AccountKeyProblem::AuditUnavailable)
     }
 
     pub(super) async fn audited<Value>(

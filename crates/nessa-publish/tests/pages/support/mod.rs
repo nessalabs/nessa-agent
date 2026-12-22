@@ -67,7 +67,18 @@ impl Accounts for Signed {
     }
 }
 
-pub struct Keys(pub Mutex<Option<KeyProblem>>);
+#[derive(Default)]
+pub struct Keys {
+    pub not_ready: Mutex<Option<KeyProblem>>,
+    pub not_had: Mutex<Option<KeyProblem>>,
+}
+
+impl Keys {
+    pub fn fail(&self, problem: Option<KeyProblem>) {
+        *self.not_ready.lock().unwrap() = problem;
+        *self.not_had.lock().unwrap() = problem;
+    }
+}
 
 pub fn key(room: &str) -> KeyRef {
     KeyRef {
@@ -82,12 +93,19 @@ pub fn secret() -> ArtifactSecret {
 
 #[async_trait]
 impl PageKeys for Keys {
-    async fn ready(&self, _caller: &Caller) -> Result<(), KeyProblem> {
-        self.0.lock().unwrap().map_or(Ok(()), Err)
+    async fn ready(&self, _caller: &Caller, account: &str) -> Result<(), KeyProblem> {
+        assert_eq!(account, ACCOUNT);
+        self.not_ready.lock().unwrap().map_or(Ok(()), Err)
     }
 
-    async fn key_for_room(&self, _caller: &Caller, room: &str) -> Result<KeySecret, KeyProblem> {
-        match *self.0.lock().unwrap() {
+    async fn key_for_room(
+        &self,
+        _caller: &Caller,
+        account: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
+        assert_eq!(account, ACCOUNT);
+        match *self.not_had.lock().unwrap() {
             Some(problem) => Err(problem),
             None => Ok(KeySecret {
                 key: key(room),
@@ -196,7 +214,7 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
             pages: service(cloud.clone()),
         })),
     });
-    let keys = Arc::new(Keys(Mutex::new(None)));
+    let keys = Arc::new(Keys::default());
     let audit = Arc::new(Audit::default());
     let world = World {
         accounts: signed.clone(),
