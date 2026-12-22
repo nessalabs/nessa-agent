@@ -195,9 +195,9 @@ its category's own file under `settings/model/pages/`.
 `settings/ui/settings-tabs.tsx` maps each category to its page component, each in a
 file of its own, and `settings/ui/` renders the rest generically: a match jumps
 to its category and tab and briefly lights the row. The sidebar toggle sits
-where the app's does and Cmd/Ctrl+B toggles it; with it hidden, a back chevron
-beside the toggle returns to the app, as "nessa Agent" at the sidebar's foot
-does. Theme, icons, tint and layout are real; the other settings are local
+where the app's does and Cmd/Ctrl+B toggles it; with it hidden, a Close
+Settings button at the bar's right returns to the app, as "nessa Agent" at the
+sidebar's foot does. Theme, icons, tint and layout are real; the other settings are local
 state that shows their shape, and actions not wired up are shown disabled.
 
 The window's menus are `ui/menu/`: nessa_ui's dropdown and context menus

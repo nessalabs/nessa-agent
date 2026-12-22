@@ -3,6 +3,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
+import compiled from "../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
 import { ActiveWorkspaceProvider } from "../../workspace"
 import { testStore } from "../../workspace/testing"
@@ -98,6 +101,13 @@ async function choose(trigger: HTMLElement | null | undefined, label: string) {
   await act(async () => option.click())
   await flush()
 }
+
+const page = (label: string) =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>("#settings-sidebar button")]
+      .find((each) => each.textContent === label)
+      ?.click(),
+  )
 
 const autoPick = () => row("auto-pick")
 const toggle = () => autoPick()?.querySelector<HTMLButtonElement>('[role="switch"]')
@@ -208,22 +218,27 @@ describe("the environment picker", () => {
     await open(environmentsFixture(), "accounts")
     await choose(picker(), "Cloud box")
     expect(document.activeElement).toBe(picker())
-    const search = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Search settings"]',
-    )
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-        search,
-        "voice",
-      )
-      search?.dispatchEvent(new Event("input", { bubbles: true }))
-    })
+    const search = (words: string) =>
+      act(async () => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[aria-label="Search settings"]',
+        )
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+          input,
+          words,
+        )
+        input?.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    await search("voice")
     await act(async () =>
       document.querySelector<HTMLButtonElement>("#settings-results button")?.click(),
     )
     await flush()
     expect(picker()?.textContent).toBe("This Mac")
     expect(row("voice")).not.toBeNull()
+    await search("")
+    await page("Chat")
+    expect(picker()?.textContent).toBe("Cloud box")
   })
 
   it("[SETENV-005|test|one-page-follows-pick] an Accounts page starts on the workspace and reads the environment picked", async () => {
@@ -245,6 +260,46 @@ describe("the environment picker", () => {
     expect(document.querySelector("#settings-heading")?.textContent).toBe("Accounts")
     expect(read).toHaveBeenCalledWith("box")
     expect(row("voice")).toBeNull()
+  })
+
+  it("Installed agents lists and enables the picked environment's own agents, not this Mac's", async () => {
+    const answer = compiled as AgentsDescribeResult
+    const quokka = (enabled: boolean, mark: string): AgentDescription => ({
+      ...(answer.agents[0] as AgentDescription),
+      name: "quokka",
+      displayName: "Quokka",
+      kind: "standard-acp",
+      enabled,
+      launch: { program: "quokka", arguments: ["acp"], launchDigest: mark.repeat(64) },
+    })
+    learnAgents({ ...answer, agents: [...answer.agents, quokka(false, "a")] })
+    let enabled = false
+    const setEnabled = vi.fn(async (_id: string, _agent: string, _digest?: string) => {
+      enabled = true
+      return { ok: true as const, enabled, gatewayEpoch: "box", snapshotId: 2 }
+    })
+    const fixture = environmentsFixture((id) => ({
+      agentRuntimes: {
+        describe: async () => ({ ...answer, agents: [quokka(enabled, "b")] }),
+        recheck: async () => ({ ok: false, problem: { kind: "unanswered" } }),
+        setPath: async () => ({ ok: false, problem: { kind: "unanswered" } }),
+        setEnabled: (agent, digest) => setEnabled(id, agent, digest),
+      },
+    }))
+    await open(fixture, "agents")
+    await choose(picker(), "Cloud box")
+    const quokkaRow = () =>
+      document.querySelector<HTMLButtonElement>('[data-agent-runtime="quokka"]')
+    expect(quokkaRow()?.textContent).toContain("Not enabled")
+    await act(async () => quokkaRow()?.click())
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+        .find((each) => each.textContent === "Enable")
+        ?.click(),
+    )
+    await flush()
+    expect(setEnabled).toHaveBeenCalledWith("box", "quokka", "b".repeat(64))
+    expect(quokkaRow()).toBeNull()
   })
 
   it("[SETENV-005|test|workspace-unchanged] picking an environment leaves the window's workspace as it was", async () => {

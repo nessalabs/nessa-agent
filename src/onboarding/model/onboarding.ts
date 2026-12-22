@@ -103,8 +103,8 @@ export function learnAgents(answer: AgentsDescribeResult): void {
   for (const watcher of stampWatchers) watcher()
 }
 
-function learnDescriptions(answer: AgentsDescribeResult): void {
-  described = Object.freeze(
+export function choicesFrom(answer: AgentsDescribeResult): readonly AgentChoice[] {
+  return Object.freeze(
     answer.agents.map((description) =>
       Object.freeze({
         id: description.name,
@@ -115,6 +115,10 @@ function learnDescriptions(answer: AgentsDescribeResult): void {
       }),
     ),
   )
+}
+
+function learnDescriptions(answer: AgentsDescribeResult): void {
+  described = choicesFrom(answer)
   for (const watcher of watchers) watcher()
 }
 

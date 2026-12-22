@@ -9,9 +9,11 @@ import {
 } from "react"
 import {
   agentChoices,
+  choicesFrom,
   describedStamp,
   subscribeAgents,
   subscribeDescribedStamp,
+  type AgentChoice,
 } from "../../../onboarding/model/onboarding"
 import {
   LOCAL_GATEWAY_ID,
@@ -49,6 +51,8 @@ import {
   type AgentRuntimesHost,
   type AgentRuntimesSource,
 } from "./agent-runtimes-context"
+
+const noChoices: readonly AgentChoice[] = []
 
 export function useAgentRuntimesSource(options: {
   readonly gateway: AgentRuntimesGateway | undefined
@@ -89,7 +93,33 @@ export function useAgentRuntimesSource(options: {
     latest.current = held
     if (held) update((now) => settled(now, held))
   }, [held, update])
-  const choices = useSyncExternalStore(subscribeAgents, agentChoices)
+  const localChoices = useSyncExternalStore(subscribeAgents, agentChoices)
+  const [remote, setRemote] = useState<{
+    readonly workspaceId: string
+    readonly choices: readonly AgentChoice[]
+  }>()
+  const choices =
+    activeWorkspaceId === LOCAL_GATEWAY_ID
+      ? localChoices
+      : remote?.workspaceId === activeWorkspaceId
+        ? remote.choices
+        : noChoices
+  const describeAsk = useRef(0)
+  const readRemote = useCallback(async () => {
+    const workspaceId = currentWorkspaceRef.current
+    describeAsk.current += 1
+    const ask = describeAsk.current
+    if (workspaceId === LOCAL_GATEWAY_ID || !gateway) return
+    const answer = await gateway.describe()
+    if (!answer || ask !== describeAsk.current) return
+    setRemote({ workspaceId, choices: choicesFrom(answer) })
+  }, [gateway])
+  useEffect(() => {
+    void readRemote()
+    return () => {
+      describeAsk.current += 1
+    }
+  }, [readRemote, activeWorkspaceId, held])
   const [enables, setShownEnables] = useState<EnableFlows>(noEnables)
   const enablesNow = useRef<EnableFlows>(noEnables)
   const enableWaiters = useRef(new Map<string, () => void>())
@@ -205,10 +235,13 @@ export function useAgentRuntimesSource(options: {
           return answer?.ok === false ? answer.problem : undefined
         }
         if (!answer?.ok) {
+          if (answer?.problem.kind === "launch-changed") void readRemote()
           stepEnables((now) => refused(now, agent))
           return answer ? answer.problem : { kind: "unanswered" }
         }
         if (startedWorkspaceId !== LOCAL_GATEWAY_ID) {
+          await readRemote()
+          if (!mounted.current || generationRef.current !== opGeneration) return undefined
           stepEnables((now) => refused(now, agent))
           return undefined
         }
@@ -235,6 +268,7 @@ export function useAgentRuntimesSource(options: {
     choices,
     enables,
     stepEnables,
+    readRemote,
   ])
 }
 

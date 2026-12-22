@@ -17,7 +17,7 @@ An environment is one gateway in the window's registry (`DesktopGatewayRegistry`
 | workspace | People, Teams, Enterprise, Usage & limits | This Mac and each joined organization; starts on the workspace the window is in |
 | window | Appearance, Workspace, Plugins, Terminal, Browser, Security, Devices, Privacy & Permissions, Advanced, About, Gateways | None |
 
-"All environments" is offered only where a change can reach all of them. A sign-in, a member list or an installed program belongs to one environment, so those pages name it. Usage & limits is listed only when the workspace the window is in lets the person read it (USAGE-006), whichever environment they would pick. A setting only this Mac has, such as Voice, is found by search from any environment and opens on this Mac. With a single environment there is nothing to pick and no picker.
+"All environments" is offered only where a change can reach all of them. A sign-in, a member list or an installed program belongs to one environment, so those pages name it. Usage & limits is listed only when the workspace the window is in lets the person read it (USAGE-006), whichever environment they would pick. A setting only this Mac has, such as Voice, is found by search from any environment and opens on this Mac, for that visit only: the pick is as it was on the next page. With a single environment there is nothing to pick and no picker.
 
 ## Rules
 
@@ -26,7 +26,7 @@ An environment is one gateway in the window's registry (`DesktopGatewayRegistry`
 - **SETENV-003** [property]: On all environments, a setting shows a value only when every connected environment that has answered holds it. Otherwise it shows no value and names the environments that differ from this Mac, or from the first that answered when this Mac has not. On one environment, a value no other answered environment holds says "Only on" its name.
 - **SETENV-004**: An environment that was offline, or whose save failed, is named under the setting as having missed the change, until it holds the value or takes a later change of that setting. A missed change is not sent later by itself.
   Required scenarios: offline-is-named, failed-save-is-named, back-with-the-value-clears
-- **SETENV-005**: Picking an environment on a page of one environment reads and changes that environment only, and does not switch the window's workspace.
+- **SETENV-005**: Picking an environment on a page of one environment reads and changes that environment only, and does not switch the window's workspace. Installed agents asks that environment which agents it knows, rather than using this Mac's list.
   Required scenarios: one-page-follows-pick, workspace-unchanged
 - **SETENV-006**: The picker's right edge is on the cards' right edge and it is centred on the page title, at desktop and narrow widths; the title, the bar and the sidebar do not repeat the environment's name; with the sidebar hidden, a Close Settings button is at the right of the bar and there is no back arrow.
   Required scenarios: picker-lines-up, sidebar-hidden-closes

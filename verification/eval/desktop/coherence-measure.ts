@@ -154,19 +154,19 @@ export function actionFindings(
   rows: readonly MeasuredRow[],
   when = "at rest",
 ): readonly string[] {
-  const groups = new Map<string, string[]>()
+  const groups = new Map<string, { count: number; texts: string[] }>()
   for (const row of rows) {
     if (row.actions.length < 2) continue
     if (row.inDialog && row.actions.length <= 2 && row.actions.every((each) => each.icon))
       continue
     const names = row.actions.map((action) => action.name).join(", ")
-    const group = groups.get(names) ?? []
-    group.push(row.text)
+    const group = groups.get(names) ?? { count: row.actions.length, texts: [] }
+    group.texts.push(row.text)
     groups.set(names, group)
   }
   return [...groups].map(
-    ([names, texts]) =>
-      `${texts.length} ${texts.length === 1 ? "row shows" : "rows show"} ${names.split(", ").length} actions ${when} (${names}; ${texts.slice(0, 3).map(quoted).join(", ")}${texts.length > 3 ? ", …" : ""}): a row shows at most one, its ⋯ menu, and the rest go inside it`,
+    ([names, { count, texts }]) =>
+      `${texts.length} ${texts.length === 1 ? "row shows" : "rows show"} ${count} actions ${when} (${names}; ${texts.slice(0, 3).map(quoted).join(", ")}${texts.length > 3 ? ", …" : ""}): a row shows at most one, its ⋯ menu, and the rest go inside it`,
   )
 }
 
@@ -338,8 +338,11 @@ export function collectRows({
       control.getBoundingClientRect().width >= width * 0.5
     const dismiss = (control: Element) =>
       control.matches(".desktop-notice [data-notice-dismiss]")
+    const field = (control: Element) =>
+      control.matches('input[type="text"], input[type="number"], input:not([type])')
     const actions = controls.filter(
-      (control) => !main(control) && !disclosure(control) && !dismiss(control),
+      (control) =>
+        !main(control) && !disclosure(control) && !dismiss(control) && !field(control),
     )
     const skipped = (node: Node) =>
       actions.some((control) => control.contains(node)) ||

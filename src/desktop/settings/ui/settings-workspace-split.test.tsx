@@ -406,6 +406,7 @@ describe("Settings This device vs Workspace split", () => {
       snapshotId: number
     }) => void
     const runtimeGateway: AgentRuntimesGateway = {
+      describe: async () => undefined,
       recheck: vi.fn(async () => ({
         ok: true as const,
         gatewayEpoch: "ep-1",
@@ -488,6 +489,7 @@ describe("Settings This device vs Workspace split", () => {
       | { ok: false; problem: { kind: "unanswered" } }
     const resolvers: Array<(value: SetEnabledResult) => void> = []
     const runtimeGateway: AgentRuntimesGateway = {
+      describe: async () => undefined,
       recheck: vi.fn(async () => ({
         ok: true as const,
         gatewayEpoch: "ep-1",

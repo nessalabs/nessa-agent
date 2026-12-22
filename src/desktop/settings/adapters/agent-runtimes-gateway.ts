@@ -4,10 +4,14 @@ import {
   NessaRpcError,
   type AgentRuntimeStatus,
   type AgentsApi,
+  type AgentsDescribeResult,
 } from "@nessa/client"
 
 export interface AgentRuntimesClient {
-  readonly agents: Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath" | "setEnabled">
+  readonly agents: Pick<
+    AgentsApi,
+    "describe" | "recheckRuntimes" | "setExecutablePath" | "setEnabled"
+  >
 }
 
 export type RuntimeCommandProblem =
@@ -53,6 +57,7 @@ export type EnableAnswer =
   | { readonly ok: false; readonly problem: RuntimeCommandProblem }
 
 export interface AgentRuntimesGateway {
+  describe(): Promise<AgentsDescribeResult | undefined>
   recheck(agent: string | undefined, requestId: string): Promise<RecheckAnswer>
   setPath(agent: string, path: string | null, requestId: string): Promise<PinAnswer>
   setEnabled(
@@ -138,6 +143,13 @@ export function agentRuntimesGateway(options: {
   connected: () => Promise<AgentRuntimesClient>
 }): AgentRuntimesGateway {
   return {
+    describe: async () => {
+      try {
+        return await (await options.connected()).agents.describe()
+      } catch {
+        return undefined
+      }
+    },
     recheck: async (agent, requestId) => {
       try {
         const client = await options.connected()

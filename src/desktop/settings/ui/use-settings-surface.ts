@@ -223,13 +223,18 @@ export function useSettingsSurface({
   const category = shows(chosenCategory) ? chosenCategory : "appearance"
   const environments = useEnvironments()
   const reachesLocal = isLocalWorkspace || environments.length > 1
-  const [environmentChoice, pickEnvironment] =
+  const [visitingLocal, setVisitingLocal] = useState(false)
+  const [environmentChoice, setEnvironmentChoice] =
     useState<EnvironmentChoice>(allEnvironments)
+  const pickEnvironment = (choice: EnvironmentChoice) => {
+    setVisitingLocal(false)
+    setEnvironmentChoice(choice)
+  }
   const reach = environmentReach(category)
   const environment = environmentPick(
     reach,
     environments,
-    environmentChoice,
+    visitingLocal ? { kind: "one", id: LOCAL_GATEWAY_ID } : environmentChoice,
     activeWorkspaceId,
   )
   const pageEnvironment =
@@ -438,6 +443,7 @@ export function useSettingsSurface({
 
   const chooseCategory = (id: SettingsCategoryId) => {
     setCategory(id)
+    setVisitingLocal(false)
     setPageChosen((count) => count + 1)
   }
 
@@ -451,9 +457,8 @@ export function useSettingsSurface({
   }
 
   const go = (match: SettingsMatch) => {
-    if (match.setting && setting(match.setting).localOnly)
-      pickEnvironment({ kind: "one", id: LOCAL_GATEWAY_ID })
     show(match)
+    if (match.setting && setting(match.setting).localOnly) setVisitingLocal(true)
     setPicked(settingsResultKey(match))
   }
 
