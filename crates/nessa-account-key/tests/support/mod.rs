@@ -508,7 +508,11 @@ impl Device {
     }
 
     pub fn keys_over(&self, directory: Arc<dyn KeyDirectory>) -> AccountKeys {
-        AccountKeys::new(World {
+        AccountKeys::new(self.world(directory))
+    }
+
+    pub fn world(&self, directory: Arc<dyn KeyDirectory>) -> World {
+        World {
             sessions: self.session.clone(),
             kept: self.vault.clone(),
             people: self.vault.clone(),
@@ -520,7 +524,7 @@ impl Device {
             audit: self.audit.clone(),
             clock: self.clock.clone(),
             entropy: Arc::new(OsEntropy),
-        })
+        }
     }
 
     pub async fn key(&self, id: &str) -> Result<KeySecret, AccountKeyProblem> {

@@ -91,6 +91,7 @@ pub struct StandInDirectory {
     answers_given: AtomicUsize,
     saves_sent: AtomicUsize,
     server_locks: AtomicUsize,
+    calls: AtomicUsize,
     pause: Mutex<Option<Arc<Pause>>>,
     pause_read: Mutex<Option<Arc<Pause>>>,
     at_read: Mutex<Option<Hook>>,
@@ -131,6 +132,7 @@ impl StandInKeyService {
             answers_given: AtomicUsize::new(0),
             saves_sent: AtomicUsize::new(0),
             server_locks: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
             pause: Mutex::default(),
             pause_read: Mutex::default(),
             at_read: Mutex::default(),
@@ -212,6 +214,10 @@ impl StandInDirectory {
         self.server_locks.load(Ordering::SeqCst)
     }
 
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
     pub fn saves_sent(&self) -> usize {
         self.saves_sent.load(Ordering::SeqCst)
     }
@@ -235,6 +241,7 @@ impl StandInDirectory {
         &self,
         work: impl FnOnce(&mut Stored, u64) -> Answer<Out> + Send,
     ) -> Answer<Out> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
         if self.gate.available_permits() == 0 {
             self.waiting.notify_one();
         }
