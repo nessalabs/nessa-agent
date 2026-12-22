@@ -896,7 +896,8 @@ Checks that have landed:
   an update on its check shows no sheet and keeps the computer's grants);
   `apps-api.test.ts`; and the eval story
   `verification/eval/desktop/stories/app-update-asks-again.ts` (a page made
-  into an app is local: each new version asks with what is off and installs
+  into an app is local and asks for no permission: each new version asks
+  again, saying so, and installs
   on the person's yes, and the team can't approve one).
   It runs in CI only, like every eval story here.
 

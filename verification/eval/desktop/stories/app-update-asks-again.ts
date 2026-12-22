@@ -27,22 +27,22 @@ async function publishPage(
   page: Page,
   client: PersonClient,
   agent: AgentHandle,
-  text: string,
+  words: string,
   abort: AbortSignal,
 ): Promise<string> {
   const chatId = await createChatInWindow(
     page,
     client,
     agent,
-    `open a chat for ${text}`,
-    `ready for ${text}`,
+    `open a chat for ${words}`,
+    `ready for ${words}`,
     abort,
   )
   const before = await client.conversation.read(chatId)
   const seen = new Set(before.messages.map((message) => message.executionId))
   await agent.queueTurn({
     steps: [
-      { do: "write", path: FILE, text },
+      { do: "write", path: FILE, text: pageOf(words) },
       {
         do: "tool",
         title: "publish_file",
@@ -140,17 +140,15 @@ export default story(
     const { page } = window
 
     const first = pageOf("first")
-    const second = pageOf("second")
     const third = pageOf("third")
     const asked = (await owner.apps.pageStarter(APP, "1.0.0", base64(first))).review
-    const left = asked.requestedCapabilities[0]
-    assert.ok(left, "the page asks for something the person can leave off")
+    assert.deepEqual(asked.requestedCapabilities, [], "a page asks for no permission")
 
-    const firstChat = await publishPage(page, client, agent, first, abort)
+    const firstChat = await publishPage(page, client, agent, "first", abort)
     await installAsApp(page, firstChat, abort)
     const setUp = page.locator(`[data-setup-sheet="${APP}"][data-setup-purpose="setup"]`)
     await setUp.waitFor()
-    await setUp.locator(`[data-setup-ask="${left}"] [role="switch"]`).click()
+    assert.equal(await setUp.locator("[data-setup-ask]").count(), 0)
     const firstDigest = await answerSetup(page, abort, APP, true)
     await closeOutputs(page, abort)
     await waitFor(
@@ -160,7 +158,7 @@ export default story(
       "the first version to be installed",
     )
 
-    const secondChat = await publishPage(page, client, agent, second, abort)
+    const secondChat = await publishPage(page, client, agent, "second", abort)
     await installAsApp(page, secondChat, abort)
     const update = page.locator(
       `[data-setup-sheet="${APP}"][data-setup-purpose="update"]`,
@@ -182,11 +180,9 @@ export default story(
       "a version the team did not approve carries its trust tag",
     )
     assert.equal(
-      await update
-        .locator(`[data-setup-ask="${left}"] [role="switch"]`)
-        .getAttribute("aria-checked"),
-      "false",
-      "what the person left off opens off",
+      await update.locator("[data-setup-ask]").count(),
+      0,
+      "a page's new version asks for no permission either",
     )
     const secondDigest = await update.getAttribute("data-setup-digest")
     assert.ok(
@@ -209,10 +205,10 @@ export default story(
       "the person's Update to install the new version",
     )
     assert.ok(await audited(world, APP, "app_update", "updated"))
-    const issued = await owner.apps.issueCredential(APP, randomUUID())
-    assert.ok(
-      !issued.capabilities.includes(left),
-      "what the person left off stays off after the update",
+    assert.equal(
+      await refusal(owner.apps.issueCredential(APP, randomUUID())),
+      "app_requests_nothing",
+      "an updated page is handed no credential",
     )
 
     const { package: made, review: local } = await owner.apps.pageStarter(
@@ -232,7 +228,7 @@ export default story(
       "app_source_missing",
       "the team can't vouch for a local app's version",
     )
-    const thirdChat = await publishPage(page, client, agent, third, abort)
+    const thirdChat = await publishPage(page, client, agent, "third", abort)
     await installAsApp(page, thirdChat, abort)
     const thirdSheet = page.locator(
       `[data-setup-sheet="${APP}"][data-setup-purpose="update"]`,
