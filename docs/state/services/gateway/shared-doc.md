@@ -4,8 +4,10 @@ title: Carry edits between a document and people outside
 kind: statechart
 status: mixed
 parent: gateway
-summary: The owner's gateway carries a document's changes to and from the document's live room in Nessa Cloud, and the gateway's document stays the truth.
-sourceRevision: "f85d1e78bf469cb0e2a157aabc8501a002bed563"
+summary: The owner's gateway carries a document's changes to and from the
+  document's live room in Nessa Cloud, and the gateway's document stays the
+  truth.
+sourceRevision: "19d162cadfd162de454160c808e18cd9baa8c6b0"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/carry.rs
@@ -16,6 +18,22 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedDocCarry.tla
   config: tla/services/gateway/SharedDocCarry.cfg
+modelCheck:
+  sourceRevision: "19d162cadfd162de454160c808e18cd9baa8c6b0"
+  checker: tlc-1.7.4
+  date: 2026-12-22T10:52:05.263Z
+  config: tla/services/gateway/SharedDocCarry.cfg
+  modelDigest: 816ef9f5528c819a2a48bd03230fa6bab84604860c48d29aa0641edd6feff797
+  states: 1572
+  held:
+    - BothSidesTheSame
+    - NothingForgotten
+    - OutsideIsKept
+    - CopyIsExact
+    - NoEcho
+    - ReplacedKeepsAll
+  broke: []
+  unchecked: []
 ---
 # Carry edits between a document and people outside
 

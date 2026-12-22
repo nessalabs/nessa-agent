@@ -60,7 +60,7 @@ impl AccountKeys {
         let codes = &self.world.codes;
         match (step, code, stored) {
             (UpkeepStep::LockForThisVaultsCode, Some(code), _) => {
-                let work = self.lock_for(open, code);
+                let work = self.lock_for(code, open);
                 self.audited(
                     &session,
                     Initiator::Upkeep,
@@ -94,7 +94,7 @@ impl AccountKeys {
         Ok(step)
     }
 
-    async fn lock_for(&self, open: &mut Open, code: VaultCode) -> Result<(), AccountKeyProblem> {
+    async fn lock_for(&self, code: VaultCode, open: &mut Open) -> Result<(), AccountKeyProblem> {
         self.change(open, |now| {
             if recovery_half(&now.record)? == Some(code.half) {
                 return Ok(None);

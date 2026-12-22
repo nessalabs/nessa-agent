@@ -4,8 +4,9 @@ title: Give a private document's key to the people on its list
 kind: statechart
 status: mixed
 parent: gateway
-summary: The page's people list says who may come in; the owner's gateway makes the list of people the key is locked for follow it, one step at a time.
-sourceRevision: "f85d1e78bf469cb0e2a157aabc8501a002bed563"
+summary: The page's people list says who may come in; the owner's gateway makes
+  the list of people the key is locked for follow it, one step at a time.
+sourceRevision: "19d162cadfd162de454160c808e18cd9baa8c6b0"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/readers.rs
@@ -15,6 +16,19 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedDocKeys.tla
   config: tla/services/gateway/SharedDocKeys.cfg
+modelCheck:
+  sourceRevision: "19d162cadfd162de454160c808e18cd9baa8c6b0"
+  checker: tlc-1.7.4
+  date: 2026-12-22T10:52:14.909Z
+  config: tla/services/gateway/SharedDocKeys.cfg
+  modelDigest: bcd5f309b457139946e2506058e71f8508192c8eec6aeab88aa5b255caab72ad
+  states: 1250
+  held:
+    - NeverGivenBack
+    - NeverStuck
+    - KeysFollowPeople
+  broke: []
+  unchecked: []
 ---
 # Give a private document's key to the people on its list
 
