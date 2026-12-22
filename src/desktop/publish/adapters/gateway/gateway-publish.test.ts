@@ -158,6 +158,44 @@ describe("what only a gateway can answer", () => {
     expect((await source.page(pageId)).state).toBe("down")
   })
 
+  it("[CLOUDUI-012|test|same-press] getting an app again after a lost answer brings the same artifact, also after the page went private", async () => {
+    const { gateway, pageId } = gatewayWorld()
+    const { pages } = gateway.client
+    const brought = {
+      requestId: "press-1",
+      release: "r1",
+      artifactId: "trip-here",
+      version: 1,
+    }
+    const checkOut = vi
+      .fn<typeof pages.checkOut>()
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValue(brought)
+    let access: "public" | "private" = "public"
+    const read: typeof pages.read = async (params) => {
+      const { page } = await pages.read(params)
+      return { page: { ...page, summary: { ...page.summary, access } } }
+    }
+    const source = gatewayPublish({
+      clientOf: async () => ({
+        ...gateway.client,
+        pages: { ...pages, read, checkOut },
+      }),
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const asked = { kind: "live", pageId, access } as const
+    expect((await refusedBy(source.bring("press-1", asked)))?.kind).toBe("unanswered")
+    access = "private"
+    expect(await source.bring("press-1", asked)).toEqual({
+      artifact: { gatewayId: "local", artifactId: "trip-here" },
+      version: 1,
+    })
+    expect((await refusedBy(source.bring("press-2", asked)))?.kind).toBe("changed_since")
+    expect(checkOut).toHaveBeenCalledTimes(2)
+  })
+
   it("[CLOUDUI-013|test|merge-asks-the-chat] a merge lays the live version over yours and asks the app's chat once", async () => {
     const world = gatewayWorld("build-merge")
     const { source, gateway, pageId } = world

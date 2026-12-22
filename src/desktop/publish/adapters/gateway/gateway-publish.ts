@@ -25,6 +25,7 @@ import type {
   PublishStop,
 } from "../../model/page"
 import type { PageChange } from "../../model/page-change"
+import { heldPresses } from "./held-presses"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
 import { isChatAtWork, type AppChats } from "./merge-chat"
 import {
@@ -61,7 +62,6 @@ export interface GatewayPublishPorts {
   readonly changes: readonly PublishSource["follow"][]
 }
 
-const mostPresses = 64
 const publishesNothing: ReadonlySet<CloudRefusalKind> = new Set([
   "not_available",
   "signed_out",
@@ -77,7 +77,8 @@ export function gatewayPublish({
   now,
   changes,
 }: GatewayPublishPorts): PublishSource {
-  const presses = new Map<string, { readonly asked: string; readonly call: PageCall }>()
+  const changesAsked = heldPresses<PageCall>()
+  const appsAsked = heldPresses<BringCall>()
   const mergesAsked = new Map<string, number>()
   const listeners = new Set<() => void>()
   const tell = () => {
@@ -105,21 +106,6 @@ export function gatewayPublish({
   ): Promise<T> => {
     const { gatewayId, rawId } = parseQualifiedId(pageId)
     return on(gatewayId, (client) => ask(client, rawId))
-  }
-  const callFor = async (
-    client: PublishClient,
-    requestId: string,
-    change: PageChange,
-  ): Promise<PageCall> => {
-    const asked = JSON.stringify(change)
-    const held = presses.get(requestId)
-    if (held?.asked === asked) return held.call
-    if (held) throw new CloudRefused({ kind: "not_allowed" })
-    const call = await pageCall(client, chats, change)
-    const [oldest] = presses.keys()
-    if (presses.size >= mostPresses && oldest !== undefined) presses.delete(oldest)
-    presses.set(requestId, { asked, call })
-    return call
   }
   const told = async <T>(run: () => Promise<T>): Promise<T> => {
     try {
@@ -209,14 +195,17 @@ export function gatewayPublish({
     bring: (requestId, asked) =>
       told(() =>
         on(broughtBy(asked), async ({ pages }) => {
-          const { artifactId, version } = await broughtFrom(pages, requestId, asked)
+          const call = await appsAsked(requestId, asked, () => bringCall(pages, asked))
+          const { artifactId, version } = await call(pages, requestId)
           return { artifact: { gatewayId: broughtBy(asked), artifactId }, version }
         }),
       ),
     change: (requestId, change) =>
       told(() =>
         on(gatewayOf(change), async (client) => {
-          const call = await callFor(client, requestId, change)
+          const call = await changesAsked(requestId, change, () =>
+            pageCall(client, chats, change),
+          )
           try {
             await call(client.pages, requestId)
             if (change.kind === "merge") mergesAsked.set(change.pageId, now())
@@ -237,11 +226,16 @@ export function gatewayPublish({
   }
 }
 
-async function broughtFrom(pages: PagesApi, requestId: string, asked: BringFrom) {
-  if (asked.kind === "copy") return pages.copy({ requestId, url: asked.url, place: {} })
+type BringCall = (pages: PagesApi, requestId: string) => ReturnType<PagesApi["checkOut"]>
+
+async function bringCall(pages: PagesApi, asked: BringFrom): Promise<BringCall> {
+  if (asked.kind === "copy") {
+    const { url } = asked
+    return (current, requestId) => current.copy({ requestId, url, place: {} })
+  }
   const { rawId: pageId } = parseQualifiedId(asked.pageId)
   await asShown(pages, pageId, asked.access)
-  return pages.checkOut({ requestId, pageId })
+  return (current, requestId) => current.checkOut({ requestId, pageId })
 }
 
 function broughtBy(asked: BringFrom): string {
