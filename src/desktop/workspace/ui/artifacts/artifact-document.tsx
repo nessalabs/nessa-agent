@@ -38,15 +38,17 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { threadAsksShown } from "../../model/artifact-thread-asks"
 import { anchorOfSpan, spanOfAnchor } from "../../model/artifact-anchor"
-import { draftChanged } from "../../model/artifact-draft"
+import { draftBase, draftChanged } from "../../model/artifact-draft"
 import {
   artifactKindOf,
   artifactTitleOf,
   clipUtf8,
+  type ArtifactBase,
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactRefusal,
   type ArtifactKind,
+  type ArtifactVersion,
 } from "../../model/artifacts"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { FilePart, Message } from "../../model/transcript"
@@ -204,6 +206,7 @@ export function ArtifactDocument({
   const [pending, setPending] = useState<string>()
   const editor = useRef<DocumentEditorHandle>(null)
   const shownText = editing ? (draft?.text ?? text) : text
+  const shownBase = editing && draft ? draftBase(draft) : heldBase(heldVersion, text)
   const loadedText = useRef<string | undefined>(undefined)
 
   const mounted = useRef(true)
@@ -245,16 +248,12 @@ export function ArtifactDocument({
   useEffect(() => () => void committing.current("close"), [])
 
   const edit = useCallback(
-    (next: string) => {
+    (next: string, base: ArtifactBase | undefined) => {
       loadedText.current = next
-      if (!drafts || !heldVersion || text === undefined || !editing) return
-      drafts.edit(
-        key,
-        { version: heldVersion.version, mimeType: heldVersion.mimeType, text },
-        next,
-      )
+      if (!drafts || !base || !editing) return
+      drafts.edit(key, base, next)
     },
-    [drafts, editing, heldVersion, key, text],
+    [drafts, editing, key],
   )
 
   useEffect(() => {
@@ -535,6 +534,7 @@ export function ArtifactDocument({
         <MarkdownArtifact
           key={editing ? "edit" : `view:${heldVersion?.digest}`}
           text={shownText}
+          base={shownBase}
           editing={editing}
           editor={editor}
           onChange={edit}
@@ -662,8 +662,18 @@ function headingsOf(text: string | undefined): readonly Heading[] {
   )
 }
 
+function heldBase(
+  version: ArtifactVersion | undefined,
+  text: string | undefined,
+): ArtifactBase | undefined {
+  return version && text !== undefined
+    ? { version: version.version, mimeType: version.mimeType, text }
+    : undefined
+}
+
 function MarkdownArtifact({
   text,
+  base,
   editing,
   editor,
   onChange,
@@ -684,10 +694,11 @@ function MarkdownArtifact({
   threadHit,
 }: {
   text: string
+  base: ArtifactBase | undefined
   editing: boolean
   editor: RefObject<DocumentEditorHandle | null>
   onOpenLink: (url: string) => void
-  onChange: (text: string) => void
+  onChange: (text: string, base: ArtifactBase | undefined) => void
   onLoaded: (text: string) => void
   onComment: (draft: CommentDraft) => void
   commentsOffered: boolean
@@ -704,6 +715,7 @@ function MarkdownArtifact({
   threadHit: RefObject<((x: number, y: number) => boolean) | undefined>
 }) {
   const [initial] = useState(text)
+  const [loadedBase] = useState(base)
   useEffect(() => {
     onLoaded(initial)
   }, [initial, onLoaded])
@@ -782,7 +794,7 @@ function MarkdownArtifact({
           className="artifact-document"
           defaultMarkdown={initial}
           readOnly={!editing}
-          onMarkdownChange={onChange}
+          onMarkdownChange={(next) => onChange(next, loadedBase)}
           onOpenLink={(href) => {
             try {
               const url = new URL(href)

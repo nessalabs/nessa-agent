@@ -181,6 +181,7 @@ fn carried_history_keeps_the_newest_within_its_bounds_and_refuses_more() {
 #[test]
 fn carried_turns_retain_agent_origin_and_account_for_its_identity() {
     use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
+    use nessa_types::app_identity::ExtensionAppId;
     let source = AgentSource::new(
         "8b547a4b-6974-49a4-b878-d13a9c031f16",
         ExecutionId::new("source").unwrap(),
@@ -202,6 +203,14 @@ fn carried_turns_retain_agent_origin_and_account_for_its_identity() {
     let person = CarriedTurn::new(Some("person"), None, None).unwrap();
     assert_eq!(person.agent_source(), None);
     assert_eq!(person.payload_bytes(), person.text_bytes());
+    let plugin = ExtensionAppId::new("notes").unwrap();
+    let by_plugin = agent.clone().by_plugin(Some(plugin.clone()));
+    assert_eq!(by_plugin.agent_source(), None);
+    assert_eq!(by_plugin.plugin(), Some(&plugin));
+    assert_eq!(
+        by_plugin.payload_bytes(),
+        by_plugin.text_bytes() + plugin.as_str().len()
+    );
     let history = CarriedHistory::new(vec![person, agent], 0).unwrap();
     assert_eq!(
         history.payload_bytes(),

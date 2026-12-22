@@ -105,6 +105,8 @@ Sources:
   Required scenarios: one-easy-choice-setting
 - **DHLP-014**: The Overview suggests the helper's answers only while it screens, is not already answering, and has guessed at least 80% of at least 20 decisions.
   Required scenarios: suggests-answering
+- **DHLP-015**: However much a project holds, the helper gets its context and never an error for its size. One tool answer holds 32 KiB. When the context is larger, the longest parts are shortened first, to one common size, and `truncated` names each of them. A chat keeps its newest turns, and the first turn that does not fit whole is clipped and says so. When that turn's attachments alone are too large for what is left, the turn is left out, and `truncated` still names the chat. A rule, note or thread is left out whole, never cut short, because half a rule can say the opposite. Reading one chat or one artifact is held to the same size. The helper is told that when a missing part could change its verdict, it reads that part first or shows the question to the person.
+  Required scenarios: long-chats-still-answered, any-part-long, told-what-missing-context-means
 
 ## Checks
 
@@ -124,3 +126,4 @@ Sources:
 | DHLP-012 | change-follows-its-decision, change-says-why-not | The DHLP-011 eval story; `spec_dhlp_012_a_change_is_kept_once_and_leaves_the_waiting_ask_alone`, `spec_dhlp_012_only_the_newest_changes_are_kept_and_old_answers_leave_the_list`, `spec_dhlp_012_a_change_removed_before_the_agent_read_it_leaves_the_decision`, `spec_dhlp_012_a_change_dropped_with_its_share_leaves_the_decision`, `spec_dhlp_012_a_change_is_the_persons_own_turn`; Cedar `spec_dhlp_012_only_the_person_asked_sends_a_change`; Vitest `[DHLP-012\|test\|change-follows-its-decision]`, `[DHLP-012\|test\|change-says-why-not]`; model `DecisionSettlement` (`FollowUpsSettleOnlyTheirAsk`) |
 | DHLP-013 | one-easy-choice-setting | `spec_dhlp_013_one_setting_owns_easy_choices_for_each_person_and_project`; gateway `easy_choices_are_each_persons_own_and_hold_to_their_bounds`; Vitest `[DHLP-013\|test\|one-easy-choice-setting]` |
 | DHLP-014 | suggests-answering | Vitest `[DHLP-014\|model\|suggests-answering]` |
+| DHLP-015 | long-chats-still-answered, any-part-long, told-what-missing-context-means | Eval story `[DHLP-015\|eval\|long-chats-still-answered]`; `spec_dhlp_015_two_long_chats_are_shortened_to_their_newest_turns_and_named`, `spec_dhlp_015_any_part_long_the_answer_fits_and_names_exactly_what_was_cut`, `spec_dhlp_015_the_helper_is_told_what_missing_context_means` |
