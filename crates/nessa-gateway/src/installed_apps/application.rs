@@ -9,7 +9,7 @@ use nessa_app_package::{
     RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
     VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
-use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval};
+use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust};
 use nessa_apps_core::catalogue::{offered, Candidate};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::{
@@ -463,6 +463,8 @@ pub trait AppStore: Send {
     ) -> Result<Option<VerifiedPackage>, StoreRefusal>;
     fn dropped_approvals(&mut self) -> Result<Vec<DroppedApproval>, StoreRefusal>;
     fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreRefusal>;
+    fn lowered_trust(&mut self) -> Result<Vec<LoweredTrust>, StoreRefusal>;
+    fn forget_lowered(&mut self, lowered: &LoweredTrust) -> Result<(), StoreRefusal>;
     fn set_blocked(
         &mut self,
         source: &AppSource,
@@ -613,6 +615,12 @@ pub enum AppsEvent {
     ApprovalDropped {
         digest: String,
     },
+    TrustLowered {
+        install_id: String,
+        package_version: Option<String>,
+        before: &'static str,
+        after: &'static str,
+    },
     SourceBlockRequested {
         source: String,
         before: bool,
@@ -752,6 +760,17 @@ impl InstalledApps {
             }
             Err(refusal) => keep(Err(store_error(refusal))),
         }
+        match store.lowered_trust() {
+            Ok(lowered) => {
+                for lower in &lowered {
+                    keep(
+                        self.record_lowered(lower)
+                            .and_then(|()| store.forget_lowered(lower).map_err(store_error)),
+                    );
+                }
+            }
+            Err(refusal) => keep(Err(store_error(refusal))),
+        }
         match store.removals_unrecorded() {
             Ok(removed) => {
                 for ending in &removed {
@@ -830,10 +849,44 @@ impl InstalledApps {
             dropped.app.as_str(),
             dropped.digest
         );
+        self.record_upgrade(
+            &operation_id,
+            &dropped.app,
+            AppsEvent::ApprovalDropped {
+                digest: dropped.digest.clone(),
+            },
+        )
+    }
+
+    fn record_lowered(&self, lowered: &LoweredTrust) -> Result<(), AppsError> {
+        let operation_id = format!(
+            "store-upgrade-{}-trust-{}-{}",
+            lowered.store_version,
+            lowered.app.as_str(),
+            lowered.install_id
+        );
+        self.record_upgrade(
+            &operation_id,
+            &lowered.app,
+            AppsEvent::TrustLowered {
+                install_id: lowered.install_id.clone(),
+                package_version: lowered.package_version.clone(),
+                before: trust_name(lowered.before),
+                after: trust_name(VersionTrust::Local),
+            },
+        )
+    }
+
+    fn record_upgrade(
+        &self,
+        operation_id: &str,
+        app: &ExtensionAppId,
+        event: AppsEvent,
+    ) -> Result<(), AppsError> {
         self.record_caused(
-            &operation_id,
-            &operation_id,
-            dropped.app.as_str(),
+            operation_id,
+            operation_id,
+            app.as_str(),
             &AppsCaller {
                 organization_id: String::new(),
                 principal_id: String::new(),
@@ -841,10 +894,25 @@ impl InstalledApps {
                 audience_id: String::new(),
             },
             &AppsCause::StoreUpgraded,
-            AppsEvent::ApprovalDropped {
-                digest: dropped.digest.clone(),
-            },
+            event,
         )
+    }
+
+    async fn settle_lowered(&self, app: &ExtensionAppId) -> Result<(), AppsError> {
+        let lowered = self
+            .with_store(|store| store.lowered_trust())
+            .await?
+            .map_err(store_error)?;
+        for lower in lowered {
+            if &lower.app != app {
+                continue;
+            }
+            self.record_lowered(&lower)?;
+            self.with_store(move |store| store.forget_lowered(&lower))
+                .await?
+                .map_err(store_error)?;
+        }
+        Ok(())
     }
 
     async fn settle_drop(&self, app: &ExtensionAppId, digest: &str) -> Result<(), AppsError> {
@@ -1578,6 +1646,7 @@ impl InstalledApps {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
         };
+        self.settle_lowered(&app).await?;
         let ending = self.ending(&app).await?;
         match held {
             Ok(Some(_)) if ending.is_some() => return Err(AppsError::AlreadyInstalled),
@@ -1744,6 +1813,7 @@ impl InstalledApps {
         .map_err(store_error)?
         .ok_or(AppsError::NotInstalled)?;
         self.admits(&app).await?;
+        self.settle_lowered(&app).await?;
         let setup = {
             let app = app.clone();
             self.with_store(move |store| store.setup(&app)).await?
@@ -2045,6 +2115,7 @@ impl InstalledApps {
         removed: &mut Vec<String>,
     ) -> Result<(), AppsError> {
         let app_id = app.as_str().to_owned();
+        self.settle_lowered(&app).await?;
         if let Some(owed) = self.ending(&app).await?.filter(|ending| ending.removed) {
             let asked = caller.asking(request_id);
             let same = same_request(&owed.by, &asked) && cause_of(&owed) == *cause;

@@ -3424,16 +3424,9 @@ fn stored_manifest(package: &InlinePackage) -> Vec<u8> {
         .to_vec()
 }
 
-#[tokio::test]
-async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update() {
-    use super::application::UpdateOutcome;
-    use nessa_apps_core::update::VersionTrust;
-    let (_starting, starter, _) = apps();
-    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
-    let (next, _) = version_of(&starter, "1.1.0", &["list"], &[], Some("apps.example.com")).await;
-    let folder = tempfile::tempdir().unwrap();
-    let path = version_5_store(folder.path());
-    let verified = nessa_app_package::admit_inline_package(&first).unwrap();
+fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
+    let path = version_5_store(folder);
+    let verified = nessa_app_package::admit_inline_package(package).unwrap();
     let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
     connection
         .execute(
@@ -3456,7 +3449,17 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
             [],
         )
         .unwrap();
-    drop(connection);
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update() {
+    use super::application::UpdateOutcome;
+    use nessa_apps_core::update::VersionTrust;
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let (next, _) = version_of(&starter, "1.1.0", &["list"], &[], Some("apps.example.com")).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
     let audit = Arc::new(Kept::default());
     let apps = reopened(&folder, &audit);
     assert_eq!(approve(&apps, "a1".into(), &next).await, Ok(true));
@@ -3469,6 +3472,137 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
     };
     assert_eq!(review.trust, VersionTrust::ApprovedByTeam);
     assert_eq!(apps.installed().await.unwrap()[0].package_version, "1.0.0");
+}
+
+fn lowered() -> AppsEvent {
+    AppsEvent::TrustLowered {
+        install_id: "install-notes".into(),
+        package_version: Some("1.0.0".into()),
+        before: "team",
+        after: "local",
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    let audit = Arc::new(Kept::default());
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        reopened(&folder, &audit).settle_unrecorded(),
+        Err(AppsError::AuditUnavailable)
+    );
+    *audit.refuse_from.lock().unwrap() = None;
+    let apps = reopened(&folder, &audit);
+    assert_eq!(apps.settle_unrecorded(), Ok(1));
+    assert_eq!(apps.settle_unrecorded(), Ok(0));
+    let records = audit.records.lock().unwrap().clone();
+    let [record] = records.as_slice() else {
+        panic!("one record was expected: {records:?}");
+    };
+    assert_eq!(
+        (record.app_id.as_str(), &record.cause, &record.event),
+        ("notes", &AppsCause::StoreUpgraded, &lowered())
+    );
+
+    let directory = folder.path().join("audit");
+    for start in ["first", "again"] {
+        let held = folder.path().join(start);
+        nessa_local_storage::create_directory(&held).unwrap();
+        older_team_install(&held, &first);
+        let apps = InstalledApps::new(
+            Box::new(SqliteAppStore::open(&held.join("private").join("apps.sqlite3")).unwrap()),
+            Arc::new(super::infrastructure::DurableAppsAudit::new(
+                directory.clone(),
+                Arc::new(Noon),
+            )),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        );
+        assert_eq!(apps.settle_unrecorded(), Ok(1));
+    }
+    let kept: Vec<serde_json::Value> = std::fs::read_dir(&directory)
+        .unwrap()
+        .map(|file| serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap())
+        .collect();
+    let [kept] = kept.as_slice() else {
+        panic!("one durable record was expected: {kept:?}");
+    };
+    assert_eq!(kept["kind"], "app_trust");
+    assert_eq!(kept["phase"], "trust_lowered");
+    assert_eq!(
+        kept["operationId"],
+        "store-upgrade-6-trust-notes-install-notes"
+    );
+    assert_eq!(kept["cause"], "store_upgraded");
+    assert_eq!(kept["initiator"], serde_json::json!({ "kind": "system" }));
+    assert_eq!(
+        kept["details"],
+        serde_json::json!({
+            "installId": "install-notes",
+            "packageVersion": "1.0.0",
+            "before": "team",
+            "after": "local",
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes() {
+    let (_starting, starter, _) = apps();
+    let (first, first_digest) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let (next, _) = version_of(&starter, "1.1.0", &["list"], &[], None).await;
+    for change in ["install", "update", "uninstall"] {
+        let folder = tempfile::tempdir().unwrap();
+        older_team_install(folder.path(), &first);
+        let audit = Arc::new(Kept::default());
+        let apps = reopened(&folder, &audit);
+        let asked = || async {
+            let chats = Chats::default();
+            match change {
+                "install" => apps
+                    .install(
+                        owner(),
+                        "c1".into(),
+                        &first,
+                        &first_digest,
+                        SetupChoice::default(),
+                    )
+                    .await
+                    .map(drop),
+                "update" => apps
+                    .update(owner(), Some(&chats), "c1".into(), &next, None)
+                    .await
+                    .map(drop),
+                _ => apps
+                    .uninstall(owner(), Some(&chats), "c1".into(), id("notes"))
+                    .await
+                    .map(drop),
+            }
+        };
+        *audit.refuse_from.lock().unwrap() = Some(0);
+        assert_eq!(asked().await, Err(AppsError::AuditUnavailable), "{change}");
+        assert_eq!(
+            apps.installed().await.unwrap()[0].package_version,
+            "1.0.0",
+            "{change}"
+        );
+        *audit.refuse_from.lock().unwrap() = None;
+        assert_eq!(asked().await, Ok(()), "{change}");
+        assert_eq!(apps.settle_unrecorded(), Ok(0), "{change}");
+        let events = events(&audit);
+        assert_eq!(events[0], lowered(), "{change}: {events:?}");
+        assert!(events.len() > 1, "{change}");
+        assert_eq!(
+            events.iter().filter(|event| **event == lowered()).count(),
+            1,
+            "{change}"
+        );
+    }
 }
 
 #[tokio::test]

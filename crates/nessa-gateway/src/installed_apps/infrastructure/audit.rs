@@ -234,6 +234,16 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_team_approval",
             json!({ "digest": digest, "before": true, "after": false }),
         ),
+        AppsEvent::TrustLowered {
+            install_id,
+            package_version,
+            before,
+            after,
+        } => (
+            "trust_lowered",
+            "app_trust",
+            json!({ "installId": install_id, "packageVersion": package_version, "before": before, "after": after }),
+        ),
         AppsEvent::SourceBlockRequested {
             source,
             before,
@@ -326,7 +336,7 @@ impl AppsAudit for DurableAppsAudit {
 
 fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
     let may_repeat = value.get("kind") == Some(&json!("app_setup"))
-        || ["dropped", "uninstalled"].contains(&phase);
+        || ["dropped", "trust_lowered", "uninstalled"].contains(&phase);
     if !may_repeat {
         return false;
     }

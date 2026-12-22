@@ -50,6 +50,15 @@ CREATE TABLE team_approvals_dropped (
     PRIMARY KEY (app_id, digest, store_version)
 ) STRICT;
 
+CREATE TABLE installed_trust_lowered (
+    app_id TEXT NOT NULL,
+    install_id TEXT NOT NULL,
+    package_version TEXT,
+    trust_before TEXT NOT NULL CHECK (trust_before IN ('nessa', 'team', 'local')),
+    store_version INTEGER NOT NULL CHECK (store_version >= 1),
+    PRIMARY KEY (app_id, store_version)
+) STRICT;
+
 CREATE TABLE team_blocked_sources (
     source TEXT PRIMARY KEY NOT NULL
 ) STRICT;

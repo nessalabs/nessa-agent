@@ -4,7 +4,7 @@ use std::path::Path;
 
 use nessa_app_package::{
     AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
-    PackageManifest, StoreError, TeamRules, VerifiedPackage,
+    LoweredTrust, PackageManifest, StoreError, TeamRules, VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
@@ -158,6 +158,14 @@ impl AppStore for SqliteAppStore {
 
     fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreRefusal> {
         self.store.forget_dropped(dropped).map_err(refusal)
+    }
+
+    fn lowered_trust(&mut self) -> Result<Vec<LoweredTrust>, StoreRefusal> {
+        self.store.lowered_trust().map_err(refusal)
+    }
+
+    fn forget_lowered(&mut self, lowered: &LoweredTrust) -> Result<(), StoreRefusal> {
+        self.store.forget_lowered(lowered).map_err(refusal)
     }
 
     fn set_blocked(

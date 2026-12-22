@@ -153,11 +153,29 @@ DELETE FROM team_approved_packages
     WHERE (app_id, digest) IN
         (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 6);
 
+CREATE TABLE installed_trust_lowered (
+    app_id TEXT NOT NULL,
+    install_id TEXT NOT NULL,
+    package_version TEXT,
+    trust_before TEXT NOT NULL CHECK (trust_before IN ('nessa', 'team', 'local')),
+    store_version INTEGER NOT NULL CHECK (store_version >= 1),
+    PRIMARY KEY (app_id, store_version)
+) STRICT;
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT a.app_id, s.install_id,
+           CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+               THEN json_extract(CAST(a.manifest AS TEXT), '$.packageVersion') END,
+           s.trust, 6
+    FROM installed_apps a JOIN installed_app_setup s ON s.app_id = a.app_id
+    WHERE s.trust = 'team'
+        AND CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+            THEN json_extract(CAST(a.manifest AS TEXT), '$.source') IS NULL ELSE 1 END;
+
 UPDATE installed_app_setup SET trust = 'local'
-    WHERE trust = 'team' AND app_id IN
-        (SELECT app_id FROM installed_apps
-         WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
-        THEN json_extract(CAST(manifest AS TEXT), '$.source') IS NULL ELSE 1 END);
+    WHERE app_id IN
+        (SELECT app_id FROM installed_trust_lowered WHERE store_version = 6);
 
 PRAGMA user_version = 6;",
     ),
@@ -274,6 +292,15 @@ pub struct AppEnding {
 pub struct DroppedApproval {
     pub app: ExtensionAppId,
     pub digest: String,
+    pub store_version: u32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LoweredTrust {
+    pub app: ExtensionAppId,
+    pub install_id: String,
+    pub package_version: Option<String>,
+    pub before: VersionTrust,
     pub store_version: u32,
 }
 
@@ -850,6 +877,35 @@ impl InstalledAppStore {
             "DELETE FROM team_approvals_dropped
              WHERE app_id = ?1 AND digest = ?2 AND store_version = ?3",
             params![dropped.app.as_str(), dropped.digest, dropped.store_version],
+        )?;
+        Ok(())
+    }
+
+    pub fn lowered_trust(&self) -> Result<Vec<LoweredTrust>, StoreError> {
+        let mut query = self.connection.prepare(
+            "SELECT app_id, install_id, package_version, trust_before, store_version
+             FROM installed_trust_lowered ORDER BY app_id, store_version",
+        )?;
+        let mut rows = query.query([])?;
+        let mut lowered = Vec::new();
+        while let Some(row) = rows.next()? {
+            let app: String = row.get(0)?;
+            let before: String = row.get(3)?;
+            lowered.push(LoweredTrust {
+                app: ExtensionAppId::new(app).map_err(|_| StoreError::InvalidStoredAppId)?,
+                install_id: row.get(1)?,
+                package_version: row.get(2)?,
+                before: trust_from_code(&before).ok_or(StoreError::InvalidTeamRule)?,
+                store_version: row.get(4)?,
+            });
+        }
+        Ok(lowered)
+    }
+
+    pub fn forget_lowered(&mut self, lowered: &LoweredTrust) -> Result<(), StoreError> {
+        self.connection.execute(
+            "DELETE FROM installed_trust_lowered WHERE app_id = ?1 AND store_version = ?2",
+            params![lowered.app.as_str(), lowered.store_version],
         )?;
         Ok(())
     }

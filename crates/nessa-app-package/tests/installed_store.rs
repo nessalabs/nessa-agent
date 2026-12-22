@@ -1176,7 +1176,7 @@ fn spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_loca
     }
     drop(connection);
 
-    let store = InstalledAppStore::open(&path).unwrap();
+    let mut store = InstalledAppStore::open(&path).unwrap();
     for (app, trust) in [
         ("missing", VersionTrust::Local),
         ("null", VersionTrust::Local),
@@ -1188,4 +1188,32 @@ fn spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_loca
         let app = ExtensionAppId::new(app).unwrap();
         assert_eq!(store.setup(&app).unwrap().unwrap().trust, trust, "{app:?}");
     }
+    let owed = |app: &str, package_version: Option<&str>| nessa_app_package::LoweredTrust {
+        app: ExtensionAppId::new(app).unwrap(),
+        install_id: app.into(),
+        package_version: package_version.map(str::to_owned),
+        before: VersionTrust::ApprovedByTeam,
+        store_version: 6,
+    };
+    let all = [
+        owed("damaged", None),
+        owed("missing", Some("1.0.0")),
+        owed("null", Some("1.0.0")),
+    ];
+    assert_eq!(store.lowered_trust().unwrap(), all);
+    store
+        .remove(&ExtensionAppId::new("missing").unwrap())
+        .unwrap();
+    drop(store);
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    assert_eq!(
+        store.lowered_trust().unwrap(),
+        all,
+        "a removal and a later start keep what is owed"
+    );
+    store.forget_lowered(&all[1]).unwrap();
+    assert_eq!(
+        store.lowered_trust().unwrap(),
+        [all[0].clone(), all[2].clone()]
+    );
 }
