@@ -863,6 +863,10 @@ impl ConversationService {
                 new: NewText::Edits(edits),
                 thread: thread.map(thread_id),
             };
+            let answered = self.saved_live(&listed, &save.author, &save.request).await;
+            if let Some(written) = answered.map_err(of_service)? {
+                return Ok(written);
+            }
             return Ok(self
                 .save_live_under_lease(&source, live, listed, actor, save)
                 .await
