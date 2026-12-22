@@ -61,7 +61,7 @@ export type BuildingChange =
       readonly replaces?: string
     } & OnPage)
   | ({ readonly kind: "close_draft"; readonly releaseId: string } & OnPage)
-  | ({ readonly kind: "merge" } & OnPage)
+  | ({ readonly kind: "merge"; readonly overClash: number } & OnPage)
 
 export type ServerChange = {
   readonly kind: "let_servers_read"

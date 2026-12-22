@@ -24,6 +24,7 @@ const reaches = (witness, name) => ({
 
 export const probes = [
   without("TakeTheKeyFromTheList", "Ask the service whose key a shared entry had", [
+    "NeverGoesBack",
     "NothingInvented",
   ]),
   without("CompareBeforeWriting", "Keep a late answer over a key compared meanwhile", [
@@ -35,6 +36,15 @@ export const probes = [
   without("RefuseAnOlderList", "Work from any list the owner ever signed", [
     "TakenOffStaysOff",
   ]),
+  without("RefuseAnotherInItsPlace", "Take a second list with a revision seen before", [
+    "TakenOffStaysOff",
+  ]),
+  without("AlwaysWriteTheStop", "Call a friend who is not on the list taken off", [
+    "TakenOffStaysOff",
+  ]),
+  without("StartFromTheNewerKey", "Go on from the older key this device kept", [
+    "NeverGoesBack",
+  ]),
   reaches("NeverFooledAtFirst", "The first share has only the service's word"),
-  reaches("NeverComparedLater", "A friend can be compared with, and taken off"),
+  reaches("NeverTakenOff", "A friend can be taken off"),
 ]

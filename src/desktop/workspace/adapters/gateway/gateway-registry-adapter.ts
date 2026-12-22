@@ -309,6 +309,10 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   remoteClient(gatewayId: string): Promise<object>
   /** The remote gateways the window signed in to as an organization (a hosted sign-in is their credential). */
   organizations(): readonly GatewaySnapshot[]
+  followSource(
+    gatewayId: string,
+    attach: (source: GatewaySource<RemoteClient>) => () => void,
+  ): () => void
   onTopologyChange(listener: () => void): () => void
   localIdentity(): Promise<string | undefined>
 }
@@ -1226,6 +1230,24 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", "Gateway is unavailable")
       }
       return entry.mount.source.connected()
+    },
+
+    followSource(gatewayId, attach) {
+      let held: GatewaySource<RemoteClient> | undefined
+      let detach: () => void = () => undefined
+      const follow = () => {
+        const next = remotes.get(gatewayId)?.mount.source
+        if (next === held) return
+        detach()
+        held = next
+        detach = next ? attach(next) : () => undefined
+      }
+      follow()
+      topologyListeners.add(follow)
+      return () => {
+        topologyListeners.delete(follow)
+        detach()
+      }
     },
 
     onTopologyChange(listener: () => void) {

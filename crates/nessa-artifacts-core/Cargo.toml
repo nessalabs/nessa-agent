@@ -1,0 +1,10 @@
+[package]
+name = "nessa-artifacts-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The decisions of the artifact store: what a write, a link and a chat deletion do to an artifact. No IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

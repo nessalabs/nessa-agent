@@ -19,9 +19,9 @@ model:
   config: tla/services/gateway/AccountKeyChoices.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T10:53:03.888Z
+  date: 2026-12-22T11:22:29.613Z
   config: tla/services/gateway/AccountKeyChoices.cfg
-  modelDigest: 99c6f17c155f9c86a99ca92c74e1b9bed2b20428525056dd4363a72951c2406a
+  modelDigest: 1bcb69d65e8fbb5109ffadfb23e45258f9d7926d78f172e91df2656d398bd479
   states: 615
   held:
     - TypeOK
@@ -46,6 +46,7 @@ stateDiagram-v2
     [*] --> Done: the record says so
     Done --> Asked: any choice, also the one the record already shows
     Asked --> Done: the record holds this change
+    Asked --> Asked: something else changed first
     Asked --> Unsure: no answer, or no
     Unsure --> Asked: any choice
 ```
@@ -53,8 +54,10 @@ stateDiagram-v2
 A device can't know what the person tried on another one, or whether a change
 that failed there may still land. So every choice is written, even when the
 record already says it. It takes the revision the failed change needed, so
-only one of the two can be stored. A device refuses a second record with a
-revision it already accepted.
+only one of the two can be stored. When the service says that something else
+changed first, the device reads the record and writes the choice again, until
+its own change is stored or the person is told that it failed. A device refuses
+a second record with a revision it already accepted.
 
 Turning access off makes a new account key version. A record signed with the
 old version, from while access was on, is then recognised as old.

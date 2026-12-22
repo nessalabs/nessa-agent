@@ -1,179 +1,153 @@
-import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
-import { useContext, useEffect, useId, useRef, useState } from "react"
+import { useId, useState } from "react"
 import type { DecisionSettings } from "@nessa/client"
 import { setting } from "../model/settings-catalogue"
 import { useRefreshDecisions } from "../../workspace/ui/chrome/decisions-source"
+import {
+  useDecisionValues,
+  type EnvironmentField,
+  type EnvironmentValuesHere,
+} from "./environment-context"
+import { EnvironmentUnread, readingStatus } from "./environment-notes"
 import { Choice, Group, ItemRow, Toggle } from "./settings-controls"
-import { DecisionSettingsContext } from "./settings-wiring"
 import { parse, split, unitOptions, type Unit } from "../model/decision-wait"
 
-/**
- * Settings › Chat settings › Decisions: whether an ask the agent allowed it
- * on is answered with its recommended choice when nobody answers in time,
- * and after how long. The gateway keeps it, for this person, and picks; this
- * only reads and saves it. With no gateway the rows rest.
- */
-
-type Phase =
-  | { readonly kind: "reading" }
-  | { readonly kind: "unread" }
-  | {
-      readonly kind: "ready"
-      readonly settings: DecisionSettings
-      readonly saving: boolean
-    }
-
 export function DecisionSettingsRows() {
-  const gateway = useContext(DecisionSettingsContext)
-  const [phase, setPhase] = useState<Phase>({ kind: "reading" })
-  const [amount, setAmount] = useState("")
-  const [unit, setUnit] = useState<Unit>("minutes")
-  const [problem, setProblem] = useState("")
-  const [failed, setFailed] = useState(false)
-  const [retry, setRetry] = useState(0)
-  const problemId = useId()
-  // Every countdown on screen follows these settings: read them again once saved.
   const refreshDecisions = useRefreshDecisions()
-  // Only the newest read or save may show what it got.
-  const revision = useRef(0)
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-  const show = (settings: DecisionSettings) => {
-    const wait = split(settings.autoPickAfterSeconds)
-    setAmount(String(wait.amount))
-    setUnit(wait.unit)
-    setProblem("")
-    setPhase({ kind: "ready", settings, saving: false })
+  const values = useDecisionValues()
+  const picked = values?.field("autoPick")
+  const reading = picked?.reading
+  const on =
+    reading?.kind === "different" || (reading?.kind === "same" && reading.value === true)
+  const row = setting("auto-pick")
+  return (
+    <Group title="Decisions">
+      <ItemRow
+        label={row.label}
+        detail={
+          picked
+            ? (readingStatus(picked) ??
+              [row.detail, picked.note].filter(Boolean).join(" "))
+            : "Connect a gateway"
+        }
+        setting="auto-pick"
+        unavailable={!picked || readingStatus(picked) !== undefined}
+        data-auto-pick={reading?.kind === "same" ? String(reading.value) : undefined}
+        control={
+          <Toggle
+            checked={
+              reading?.kind === "different"
+                ? "mixed"
+                : reading?.kind === "same" && reading.value
+            }
+            menuLabel={row.label}
+            onChange={(autoPick) => void values?.change({ autoPick }, refreshDecisions)}
+          />
+        }
+      />
+      <WaitRow key={values?.target ?? "all"} values={values} on={on} />
+      <EnvironmentUnread values={values} />
+    </Group>
+  )
+}
+
+interface Draft {
+  readonly amount?: string
+  readonly unit?: Unit
+}
+
+function shownWait(
+  field: EnvironmentField<number> | undefined,
+  draft: Draft,
+): { amount: string; unit: Unit } {
+  const kept =
+    field?.reading.kind === "same" ? split(field.reading.value) : { amount: "" }
+  return {
+    amount: draft.amount ?? String(kept.amount),
+    unit: draft.unit ?? ("unit" in kept ? kept.unit : "minutes"),
   }
-  useEffect(() => {
-    if (!gateway) return
-    const current = ++revision.current
-    setPhase({ kind: "reading" })
-    gateway.read().then(
-      (settings) => {
-        if (current === revision.current) show(settings)
-      },
-      () => {
-        if (current === revision.current) setPhase({ kind: "unread" })
-      },
-    )
-    return () => {
-      revision.current += 1
-    }
-  }, [gateway, retry])
-  const save = (next: DecisionSettings) => {
-    if (!gateway || phase.kind !== "ready" || phase.saving) return
-    const previous = phase.settings
-    if (
-      next.autoPick === previous.autoPick &&
-      next.autoPickAfterSeconds === previous.autoPickAfterSeconds
-    )
+}
+
+function WaitRow({
+  values,
+  on,
+}: {
+  values: EnvironmentValuesHere<DecisionSettings> | undefined
+  on: boolean
+}) {
+  const refreshDecisions = useRefreshDecisions()
+  const field = values?.field("autoPickAfterSeconds")
+  const [draft, setDraft] = useState<Draft>({})
+  const [problem, setProblem] = useState("")
+  const problemId = useId()
+  const { amount, unit } = shownWait(field, draft)
+  const row = setting("auto-pick-after")
+  const unavailable = !field || readingStatus(field) !== undefined || !on
+  const commit = (next: Draft) => {
+    const wait = shownWait(field, next)
+    if (wait.amount === "" && field?.reading.kind === "different") {
+      setProblem("")
+      setDraft({ unit: next.unit })
       return
-    const current = ++revision.current
-    setFailed(false)
-    setPhase({ kind: "ready", settings: next, saving: true })
-    gateway.set(next).then(
-      (kept) => {
-        refreshDecisions()
-        if (current === revision.current) show(kept)
-      },
-      () => {
-        refreshDecisions()
-        if (current !== revision.current) return
-        // A lost answer may still have been kept: read what is in effect.
-        setFailed(true)
-        setRetry((value) => value + 1)
-      },
-    )
-  }
-  const commit = (text: string, inUnit: Unit) => {
-    if (phase.kind !== "ready") return
-    const parsed = parse(text, inUnit)
+    }
+    const parsed = parse(wait.amount, wait.unit)
     if ("problem" in parsed) {
       setProblem(parsed.problem)
       return
     }
     setProblem("")
-    save({ ...phase.settings, autoPickAfterSeconds: parsed.seconds })
+    setDraft({})
+    if (field?.reading.kind === "same" && field.reading.value === parsed.seconds) return
+    void values?.change({ autoPickAfterSeconds: parsed.seconds }, refreshDecisions)
   }
-  const ready = !!gateway && phase.kind === "ready"
-  const settings = phase.kind === "ready" ? phase.settings : undefined
-  const busy = phase.kind === "ready" && phase.saving
-  const on = settings?.autoPick ?? false
-  const status = !gateway
-    ? "Connect a gateway"
-    : phase.kind === "reading"
-      ? "Loading…"
-      : undefined
-  const toggle = setting("auto-pick")
-  const after = setting("auto-pick-after")
   return (
-    <Group title="Decisions">
+    <>
       <ItemRow
-        label={toggle.label}
-        detail={status ?? toggle.detail}
-        setting="auto-pick"
-        unavailable={!ready}
-        data-auto-pick={settings ? String(settings.autoPick) : undefined}
-        control={
-          <Toggle
-            checked={on}
-            disabled={busy}
-            onChange={(next) => settings && save({ ...settings, autoPick: next })}
-          />
-        }
-      />
-      <ItemRow
-        label={after.label}
+        label={row.label}
+        detail={field?.note}
         setting="auto-pick-after"
-        unavailable={!ready || !on}
+        unavailable={unavailable}
         describedBy={problem ? problemId : undefined}
         data-auto-pick-after={
-          settings ? String(settings.autoPickAfterSeconds) : undefined
+          field?.reading.kind === "same" ? String(field.reading.value) : undefined
         }
         control={
-          // Keyed: the row maps a wrapper's children to name its controls.
           <span className="settings-decisions-wait">
             <Input
               key="amount"
               className="settings-decisions-amount"
               type="text"
               inputMode="numeric"
-              aria-label={`${after.label}, in ${unit}`}
+              aria-label={`${row.label}, in ${unit}`}
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? problemId : undefined}
               data-auto-pick-amount=""
-              disabled={!ready || !on}
-              readOnly={busy}
+              disabled={unavailable}
+              placeholder={field?.reading.kind === "different" ? "Mixed" : undefined}
               value={amount}
               onChange={(event) => {
-                setAmount(event.target.value)
+                setDraft({ ...draft, amount: event.target.value })
                 if (problem) setProblem("")
               }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return
                 event.preventDefault()
-                commit(amount, unit)
+                commit(draft)
               }}
               onBlur={() => {
-                if (mounted.current) commit(amount, unit)
+                if (draft.amount !== undefined) commit(draft)
               }}
             />
             <Choice
               key="unit"
-              label={`${after.label}, unit`}
+              label={`${row.label}, unit`}
               value={unit}
               options={unitOptions}
               data-auto-pick-unit=""
               onChange={(next) => {
-                setUnit(next)
-                commit(amount, next)
+                const changed = { amount, unit: next }
+                setDraft(changed)
+                commit(changed)
               }}
             />
           </span>
@@ -184,20 +158,6 @@ export function DecisionSettingsRows() {
           {problem}
         </p>
       )}
-      {(phase.kind === "unread" || failed) && gateway && (
-        <p role="alert" className="settings-boat-note">
-          {failed ? "Couldn’t confirm the change." : "Couldn’t read this."}{" "}
-          {phase.kind === "unread" && (
-            <Button
-              className="settings-button"
-              type="button"
-              onClick={() => setRetry((value) => value + 1)}
-            >
-              Reload
-            </Button>
-          )}
-        </p>
-      )}
-    </Group>
+    </>
   )
 }

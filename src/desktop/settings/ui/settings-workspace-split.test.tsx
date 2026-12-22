@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
 import {
   ActiveWorkspaceProvider,
@@ -150,7 +151,7 @@ function makeUsageGateway(): UsageGateway {
 }
 
 describe("Settings This device vs Workspace split", () => {
-  it("[WORKSP-004|test|settings-device-vs-workspace-split] labels This device vs Workspace sections, shows active workspace name in header and workspace pages, and reloads Workspace settings on switch while preserving Device settings", async () => {
+  it("[WORKSP-004|test|settings-device-vs-workspace-split] reloads Workspace settings on switch while preserving Device settings", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway, acmeGateway]),
       store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
@@ -174,20 +175,6 @@ describe("Settings This device vs Workspace split", () => {
     )
     await flush()
 
-    expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
-      "Acme",
-    )
-    expect(document.querySelector(".settings-workspace-status")?.textContent).toBe(
-      "Connected",
-    )
-    expect(document.querySelector(".settings-bar-workspace")?.textContent).toBe("Acme")
-
-    const groupHeaders = [...document.querySelectorAll(".settings-nav-group")].map((el) =>
-      el.textContent?.trim(),
-    )
-    expect(groupHeaders).toContain("This device")
-    expect(groupHeaders).toContain("Workspace · Acme")
-
     expect(document.querySelector("#settings-heading")?.textContent).toBe("Appearance")
     const appearancePanelBefore = document.querySelector(".settings-page")
     expect(appearancePanelBefore?.getAttribute("data-settings-kind")).toBe("device")
@@ -195,9 +182,6 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
     expect(document.querySelector(".settings-page")).toBe(appearancePanelBefore)
-    expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
-      "This Mac",
-    )
 
     await act(async () => controller.switchWorkspace("org:acme"))
     await flush()
@@ -208,11 +192,11 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => teamsScope?.click())
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "People in Acme",
-    )
-    const peoplePageBefore = document.querySelector(".settings-page")
-    expect(peoplePageBefore?.getAttribute("data-settings-kind")).toBe("workspace")
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
+    const peoplePageBefore = document.querySelector("#settings-panel")
+    expect(
+      document.querySelector(".settings-page")?.getAttribute("data-settings-kind"),
+    ).toBe("workspace")
     expect(usageGateway.limits).toHaveBeenCalled()
 
     const limitsCallsBeforeSwitch = (usageGateway.limits as ReturnType<typeof vi.fn>).mock
@@ -220,10 +204,8 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "People in This Mac",
-    )
-    expect(document.querySelector(".settings-page")).not.toBe(peoplePageBefore)
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
+    expect(document.querySelector("#settings-panel")).not.toBe(peoplePageBefore)
     expect(
       (usageGateway.limits as ReturnType<typeof vi.fn>).mock.calls.length,
     ).toBeGreaterThanOrEqual(limitsCallsBeforeSwitch)
@@ -581,6 +563,11 @@ describe("Settings This device vs Workspace split", () => {
         gatewayEpoch: "ep-org",
         snapshotId: 7,
       })
+    })
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(true)
+    await act(async () => {
+      learnAgents({ gatewayEpoch: "ep-org", snapshotId: 7, agents: [] })
       await freshOp
     })
     await flush()
@@ -613,17 +600,13 @@ describe("Settings This device vs Workspace split", () => {
     )
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "Accounts in Acme",
-    )
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("Accounts")
     expect(document.querySelector('[data-setting="voice"]')).toBeNull()
 
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "Accounts in This Mac",
-    )
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("Accounts")
     expect(document.querySelector('[data-setting="voice"]')).not.toBeNull()
   })
 })

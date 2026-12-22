@@ -6,10 +6,11 @@ status: proposed
 parent: gateway
 summary: A device keeps the key it was first told for a person until the codes
   are compared; the owner's signed list says which key each person's entry was
-  locked for, so another device never asks the service for it, never works from
-  a list older than one it has seen, and never puts back a person it took off.
+  locked for, so another device never asks the service for it, and one place
+  decides which signed list counts, so nobody who was taken off comes back.
 sources:
   - crates/nessa-account-key/src/application/artifact_keys.rs
+  - crates/nessa-account-key/src/application/lists.rs
   - crates/nessa-account-key/src/application/lock_again.rs
 diagramLinks: {}
 model:
@@ -17,16 +18,17 @@ model:
   config: tla/services/gateway/AccountKeyPeople.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T10:53:05.853Z
+  date: 2026-12-22T11:22:31.337Z
   config: tla/services/gateway/AccountKeyPeople.cfg
-  modelDigest: 7d4a6ec5fd3d4e68daf60ddc3ce291169ddc3c9b7116d9e6639efed74de73371
-  states: 1408
+  modelDigest: f9cb238974d13e679cf448dd78151c0086e02044b83f6548ae8f5ebec9d3e95d
+  states: 1390
   held:
     - TypeOK
     - ComparedStays
     - NothingInvented
     - TakenOffStaysOff
     - SharedMeansLocked
+    - NeverGoesBack
   broke: []
   unchecked: []
 ---
@@ -57,34 +59,61 @@ is checked also when the device already keeps a key.
 The owner signs the list of people, and each entry says which key it was
 locked for. A device that replaces an artifact key, or shares it with somebody
 else, takes each person from that list, and follows signed keys from there.
+When it keeps an older or a next key of the same person, it goes on from the
+newer of the two, so nobody is taken back to a key they left behind.
 When the device itself keeps another key for a person, it leaves that person
 out and records it. The person here then compares codes and shares again.
 
-Each device remembers the newest list it has seen of an artifact key, and
-works from nothing older. Sharing always writes the entry again, so "shared"
-means locked for the key this device keeps.
+## Which list counts
+
+Each device remembers the newest list it has seen of an artifact key, with its
+signature.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Read: the service shows a list
+    Read --> Refused: older than the newest seen, or another one in its place
+    Read --> Refused: not signed by the owner
+    Read --> LockAgain: signed with an account key from before the last finished run
+    Read --> Accepted: anything else
+    LockAgain --> Accepted: a new version for the owner alone
+```
+
+Only an accepted list can be changed or replaced, and the change starts from
+exactly that list. A list signed with an earlier account key is never
+remembered as the newest, so a removed device can't push the real one out.
+After its removal is finished, nobody it names gets the key.
+
+Sharing always writes the entry again, so "shared" means locked for the key
+this device keeps. Taking somebody off is always written too, also when the
+list does not name them. A share that failed can then no longer be stored.
 
 ## Rules the model checks
 
-One friend with a real key, a service that can tell a fake one, two devices of
-the owner, and three revisions of one list.
+One friend with a real key and a next one, a service that can tell a fake one,
+two devices of the owner, and three revisions of one list. Each run looks at
+one half: whose key a device takes, or which list counts.
 
 | Rule | Meaning |
 |---|---|
 | `ComparedStays` | Once codes were compared on a device, it keeps the real key. |
 | `NothingInvented` | No device puts a fake key on a list by itself. It can only carry on one that a person's first share put there. |
 | `TakenOffStaysOff` | A device never puts back a person it took off. |
+| `NeverGoesBack` | A friend's entry never goes back from their next key to the one before. |
 | `SharedMeansLocked` | "Shared" means the entry is locked for the key this device keeps. |
 
 Each control in
 [account-key-people.mjs](../../../../scripts/state-docs/probes/account-key-people.mjs)
 takes one of these away and breaks a rule. Two more show that a first share can
-be fooled, and that a friend can be compared with and taken off.
+be fooled, and that a friend can be taken off.
 
 ## Left out
 
-- The next keys of a friend. Following the signatures is one check in the
-  code, used for the person's own key and for others, and tested there.
+- Following the signatures from one key of a friend to the next. That is one
+  check in the code, used for the person's own key and for others, and tested
+  there.
+- The account key of the owner. Which signatures still count is in
+  [Turn server access on and off](account-key-choices.md) and in the tests.
 - What a fake key could open before the codes were compared. It stays open to
   the service.
 

@@ -1,7 +1,7 @@
 import type { AgentsDescribeResult } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
 import described from "../../../protocol/defaults/agents-described.json"
-import { describedAtOrAfter } from "../model/onboarding"
+import { windowAgents } from "../model/onboarding"
 import { httpAgentReadiness, learnAgentsFrom } from "./agents"
 
 function answering(body: unknown, init: { status?: number } = {}) {
@@ -303,7 +303,7 @@ describe("learning agent descriptions from the gateway", () => {
   }
 
   const held = (gatewayEpoch: string, snapshotId: number) =>
-    describedAtOrAfter({ gatewayEpoch, snapshotId })
+    windowAgents.atOrAfter({ gatewayEpoch, snapshotId })
 
   it("reads again only when a listing is newer than the description held", async () => {
     const gateway = answering(answer("learn-a", 5), answer("learn-a", 7))

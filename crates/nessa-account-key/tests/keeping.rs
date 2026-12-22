@@ -8,7 +8,7 @@ use nessa_account_key::application::{
 use nessa_account_key::domain::{devices_of, recovery_half, AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
 use nessa_cloud_contract::{ArtifactKey, ContentsDigest, KeyHolder, KeyRef, KeyUse};
-use support::{account, caller, half, Cloud};
+use support::{account, by_person, caller, half, Cloud};
 use tokio::sync::Notify;
 
 #[tokio::test]
@@ -272,7 +272,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     let key = mine.new_key().await;
     let id = key.key.key.as_str();
     mine.keys()
-        .share_artifact_key(caller(), id, &friend.account)
+        .share_artifact_key(by_person(), id, &friend.account)
         .await
         .unwrap();
     let opened = friend
@@ -296,7 +296,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     );
     let old = cloud.service.versions(id).pop().unwrap();
     mine.keys()
-        .share_artifact_key(caller(), id, &other.account)
+        .share_artifact_key(by_person(), id, &other.account)
         .await
         .unwrap();
     friend
@@ -315,7 +315,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     );
     friend.directory.tell(Lie::None);
     mine.keys()
-        .stop_sharing_artifact_key(caller(), id, &friend.account)
+        .stop_sharing_artifact_key(by_person(), id, &friend.account)
         .await
         .unwrap();
     assert!(friend
@@ -336,11 +336,16 @@ async fn spec_acctkey_017_people_keep_access_when_keys_are_replaced_and_leave_wh
     let id = key.key.key.as_str();
     for person in [&friend, &left] {
         mine.keys()
-            .share_artifact_key(caller(), id, &person.account)
+            .share_artifact_key(by_person(), id, &person.account)
             .await
             .unwrap();
     }
-    cloud.readers.0.lock().unwrap().push(left.account.clone());
+    cloud
+        .readers
+        .gone
+        .lock()
+        .unwrap()
+        .push(left.account.clone());
     mine.keys()
         .remove_device(caller(), &desktop.name)
         .await
@@ -370,7 +375,7 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
     let key = mine.new_key().await;
     let id = key.key.key.as_str();
     mine.keys()
-        .share_artifact_key(caller(), id, &friend.account)
+        .share_artifact_key(by_person(), id, &friend.account)
         .await
         .unwrap();
     let theirs = elsewhere.service.history(&imposter.account).pop().unwrap();
@@ -378,7 +383,7 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
     let changed = mine.keys().check_code(&friend.account).await.unwrap_err();
     assert_eq!(
         mine.keys()
-            .share_artifact_key(caller(), id, &friend.account)
+            .share_artifact_key(by_person(), id, &friend.account)
             .await,
         Err(changed.clone())
     );
@@ -400,7 +405,7 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
         Ok(code)
     );
     mine.keys()
-        .share_artifact_key(caller(), id, &friend.account)
+        .share_artifact_key(by_person(), id, &friend.account)
         .await
         .unwrap();
 }
@@ -615,7 +620,7 @@ async fn spec_acctkey_017_sharing_twice_leaves_one_entry_and_both_see_the_same_c
             .fail_next(std::iter::repeat_n(Fault::AnswerLost, lost));
         while mine
             .keys()
-            .share_artifact_key(caller(), &id, &friend.account)
+            .share_artifact_key(by_person(), &id, &friend.account)
             .await
             .is_err()
         {}
@@ -668,7 +673,7 @@ async fn spec_acctkey_017_a_key_the_service_made_or_changed_is_never_used() {
     let key = mine.key(&id).await;
     let key = key.unwrap();
     mine.keys()
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     let real = cloud.service.versions(&id).pop().unwrap();
@@ -1111,7 +1116,7 @@ async fn spec_acctkey_017_a_key_that_only_pretends_to_follow_is_not_shared_with(
     mine.directory.tell(Lie::NewestPerson(Box::new(forged)));
     let shared = mine
         .keys()
-        .share_artifact_key(caller(), &key.key.key, &friend.account)
+        .share_artifact_key(by_person(), &key.key.key, &friend.account)
         .await;
     assert!(matches!(
         shared,
@@ -1119,7 +1124,7 @@ async fn spec_acctkey_017_a_key_that_only_pretends_to_follow_is_not_shared_with(
     ));
     mine.directory.tell(Lie::None);
     mine.keys()
-        .share_artifact_key(caller(), &key.key.key, &friend.account)
+        .share_artifact_key(by_person(), &key.key.key, &friend.account)
         .await
         .unwrap();
 }

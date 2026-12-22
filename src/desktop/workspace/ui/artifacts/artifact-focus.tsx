@@ -15,6 +15,7 @@ import { selectTranscript } from "../../adapters/store/selectors"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import type { ArtifactChoices, ChatView } from "../../model/chat-details"
 import type { ViewFrame } from "../chat-views/view-frame"
+import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "../chat-views/outputs-menu"
 import { ArtifactDocument } from "./artifact-document"
 import "./artifacts.css"
@@ -110,7 +111,7 @@ export function ArtifactFocus({
                   <FolderOpen />
                   Show in Outputs
                 </DropdownMenuItem>
-                {menu}
+                <DropdownMenuItems>{menu}</DropdownMenuItems>
               </>
             }
             sideChat={frame.sideChat}

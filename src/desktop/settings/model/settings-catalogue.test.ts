@@ -10,8 +10,6 @@ import {
   settingsCategory,
   settingsCategoryKind,
   settingsEntries,
-  settingsKindLabel,
-  settingsPageTitle,
   settingsScopes,
   settingsTab,
   showsTabs,
@@ -224,14 +222,6 @@ describe("the settings catalogue", () => {
       "enterprise",
       "usage",
     ])
-    expect(settingsKindLabel("device", "Acme")).toBe("This device")
-    expect(settingsKindLabel("workspace", "Acme")).toBe("Workspace · Acme")
-    expect(settingsKindLabel("workspace", "")).toBe("Workspace")
-    expect(settingsPageTitle("appearance", "Acme")).toBe("Appearance")
-    expect(settingsPageTitle("people", "Acme")).toBe("People in Acme")
-    expect(settingsPageTitle("teams", "Acme")).toBe("Teams in Acme")
-    expect(settingsPageTitle("usage", "Acme")).toBe("Usage & limits in Acme")
-    expect(settingsPageTitle("people", "This Mac")).toBe("People in This Mac")
   })
 })
 

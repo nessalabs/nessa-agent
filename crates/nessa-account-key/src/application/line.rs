@@ -1,5 +1,5 @@
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use nessa_cloud_contract::{
     AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
@@ -9,7 +9,7 @@ use nessa_cloud_contract::{
 };
 use tokio::sync::watch;
 
-use super::{KeptStore, KeyDirectory, Session, Sessions};
+use super::{keys::hold, KeptStore, KeyDirectory, Session, Sessions, StoreProblem};
 use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
 type Answer<Value> = Result<Value, AccountKeyProblem>;
@@ -22,6 +22,50 @@ impl Recorded {
     }
 }
 
+type Told = Option<((u64, Session), u32)>;
+
+pub(super) struct Ready {
+    told: Mutex<Told>,
+    version: watch::Sender<Option<u32>>,
+}
+
+impl Ready {
+    pub(super) fn new() -> Self {
+        Self {
+            told: Mutex::default(),
+            version: watch::Sender::new(None),
+        }
+    }
+
+    pub(super) fn subscribe(&self) -> watch::Receiver<Option<u32>> {
+        self.version.subscribe()
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Told)) {
+        let mut told = hold(&self.told);
+        change(&mut told);
+        let version = told.as_ref().map(|(_, version)| *version);
+        self.version.send_if_modified(|now| {
+            let changed = *now != version;
+            *now = version;
+            changed
+        });
+    }
+
+    pub(super) fn tells_nobody(&self) {
+        self.change(|told| *told = None);
+    }
+
+    fn tells(&self, who: (u64, Session), version: Option<u32>) {
+        self.change(|told| match version {
+            Some(version) => *told = Some((who, version)),
+            None => {
+                told.take_if(|(whose, _)| *whose == who);
+            }
+        });
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Line {
     pub(super) session: Session,
@@ -29,7 +73,7 @@ pub(super) struct Line {
     pub(super) directory: Arc<dyn KeyDirectory>,
     pub(super) sessions: Arc<dyn Sessions>,
     pub(super) kept: Arc<dyn KeptStore>,
-    pub(super) ready: watch::Sender<Option<u32>>,
+    pub(super) ready: Arc<Ready>,
 }
 
 impl Line {
@@ -46,11 +90,8 @@ impl Line {
     }
 
     pub(super) fn tells(&self, version: Option<u32>) {
-        self.ready.send_if_modified(|told| {
-            let changed = *told != version;
-            *told = version;
-            changed
-        });
+        self.ready
+            .tells((self.generation, self.session.clone()), version);
     }
 
     pub(super) async fn ask<Value>(
@@ -61,6 +102,16 @@ impl Line {
         let answer = call.await;
         self.still()?;
         Ok(answer?)
+    }
+
+    pub(super) async fn store<Value>(
+        &self,
+        call: impl Future<Output = Result<Value, StoreProblem>>,
+    ) -> Answer<Value> {
+        self.still()?;
+        let kept = call.await;
+        self.still()?;
+        Ok(kept?)
     }
 
     pub(super) async fn account_key(&self) -> Answer<Option<AccountKey>> {

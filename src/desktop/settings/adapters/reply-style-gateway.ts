@@ -15,6 +15,13 @@ export interface ReplyStyleGateway {
   ): Promise<ReplyStyles>
 }
 
+export function nessaChoice(
+  nessa: ReplyStyles["nessa"],
+  role: ReplyStyleRole,
+): ReplyStyleChoice {
+  return nessa[role] ?? { mode: "plain" }
+}
+
 export function replyStyleGateway(
   connected: () => Promise<{ readonly replyStyle: ReplyStyleApi }>,
 ): ReplyStyleGateway {

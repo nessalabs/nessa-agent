@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentProps } from "react"
+import { createContext, useContext, type ComponentProps, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import {
   ContextMenu,
@@ -93,6 +93,10 @@ export function DropdownMenuContent({ className, ...props }: DropdownMenuContent
       <NessaDropdownMenuContent className={surface(className)} {...props} />
     </MenuKindContext.Provider>
   )
+}
+
+export function DropdownMenuItems({ children }: { children: ReactNode }) {
+  return <MenuKindContext.Provider value="dropdown">{children}</MenuKindContext.Provider>
 }
 
 /** A right-click menu's floating surface, on the window's menu card. */

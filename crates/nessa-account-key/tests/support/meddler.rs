@@ -18,6 +18,12 @@ pub struct Meddler {
     pub removals: Mutex<usize>,
     pub saved: Mutex<Option<AccountKey>>,
     pub longer_by_ms: Mutex<u64>,
+    pub refuses_a_save_for: Mutex<Option<u64>>,
+    pub named_version: Mutex<Option<ArtifactKey>>,
+    pub holds_changes: Mutex<bool>,
+    pub held: Mutex<Vec<(KeyRef, ChangeArtifactKeyRequest)>>,
+    pub takes_any_new_version: Mutex<bool>,
+    pub made: Mutex<Vec<ArtifactKey>>,
 }
 
 impl Meddler {
@@ -30,6 +36,12 @@ impl Meddler {
             removals: Mutex::default(),
             saved: Mutex::default(),
             longer_by_ms: Mutex::default(),
+            refuses_a_save_for: Mutex::default(),
+            named_version: Mutex::default(),
+            holds_changes: Mutex::default(),
+            held: Mutex::default(),
+            takes_any_new_version: Mutex::default(),
+            made: Mutex::default(),
         });
         let keys = device.keys_over(one.clone());
         (one, keys)
@@ -38,6 +50,16 @@ impl Meddler {
         let pause = Arc::new(Pause::default());
         self.stops.lock().unwrap().push((name, nth, pause.clone()));
         pause
+    }
+    pub fn held_change_on(&self, before: &ArtifactKey) -> ArtifactKey {
+        let (key, change) = self.held.lock().unwrap().last().unwrap().clone();
+        ArtifactKey {
+            key,
+            revision: change.revision + 1,
+            holders: change.holders,
+            signature: change.signature,
+            ..before.clone()
+        }
     }
     async fn at(&self, name: &str) -> bool {
         let hit = {
@@ -62,6 +84,21 @@ impl Meddler {
     }
 }
 
+fn as_stored(request: &MakeArtifactKeyRequest) -> ArtifactKey {
+    let owner = request.holders.iter().find_map(|one| match &one.holder {
+        KeyHolder::Account { account, .. } => Some(account.clone()),
+        KeyHolder::Server { .. } => None,
+    });
+    ArtifactKey {
+        owner: owner.unwrap(),
+        r#use: request.r#use,
+        key: request.key.clone(),
+        revision: 1,
+        holders: request.holders.clone(),
+        signature: request.signature.clone(),
+    }
+}
+
 #[async_trait]
 impl KeyDirectory for Meddler {
     async fn account_key(&self) -> Answer<Option<AccountKey>> {
@@ -69,8 +106,12 @@ impl KeyDirectory for Meddler {
         self.inner.account_key().await
     }
     async fn save_account_key(&self, r: &SaveAccountKeyRequest) -> Answer<AccountKey> {
+        self.at("save").await;
         if let Some(saved) = self.saved.lock().unwrap().take() {
             return Ok(saved);
+        }
+        if let Some(current) = self.refuses_a_save_for.lock().unwrap().take() {
+            return Err(KeyServiceProblem::Changed { current });
         }
         self.inner.save_account_key(r).await
     }
@@ -115,10 +156,20 @@ impl KeyDirectory for Meddler {
     }
     async fn artifact_key(&self, k: &str, v: Option<u32>) -> Answer<Option<ArtifactKey>> {
         self.at("artifact_key").await;
+        if v.is_some() {
+            if let Some(named) = self.named_version.lock().unwrap().clone() {
+                return Ok(Some(named));
+            }
+        }
         self.inner.artifact_key(k, v).await
     }
     async fn make_artifact_key(&self, r: &MakeArtifactKeyRequest) -> Answer<ArtifactKey> {
         self.at("make").await;
+        let made = as_stored(r);
+        self.made.lock().unwrap().push(made.clone());
+        if *self.takes_any_new_version.lock().unwrap() {
+            return Ok(made);
+        }
         self.inner.make_artifact_key(r).await
     }
     async fn change_artifact_key(
@@ -126,7 +177,12 @@ impl KeyDirectory for Meddler {
         k: &KeyRef,
         r: &ChangeArtifactKeyRequest,
     ) -> Answer<ArtifactKey> {
+        self.at("change").await;
         self.changes.lock().unwrap().push(r.clone());
+        if *self.holds_changes.lock().unwrap() {
+            self.held.lock().unwrap().push((k.clone(), r.clone()));
+            return Err(KeyServiceProblem::SlowDown { seconds: 1 });
+        }
         self.inner.change_artifact_key(k, r).await
     }
     async fn remove_artifact_key(&self, k: &KeyRef, r: &RemoveArtifactKeyRequest) -> Answer<()> {

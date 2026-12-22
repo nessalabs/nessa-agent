@@ -111,6 +111,14 @@
     "note": "Which CLI on this machine each agent runs and its status under the current catalog snapshot; each replica resolves the programs on its own computer."
   },
   {
+    "id": "S18r",
+    "item": "Artifact files being written (in memory)",
+    "sites": ["crates/nessa-artifacts/src/application/store.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Which files this process has written and not yet recorded, so its own sweep leaves them; the records that name a file are durable."
+  },
+  {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
     "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],
