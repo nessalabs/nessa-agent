@@ -3,7 +3,7 @@ import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
 import { isMac } from "../../adapters/platform"
 import { chordLabel, chordOf, type Chord } from "../../model/keyboard"
-import { RowAction } from "../../settings/ui/settings-controls"
+import { RowAction, SettingsKeys } from "../../settings/ui/settings-controls"
 import type { ChatCommand } from "../../workspace/model/chat-command"
 import { chooseForCommand } from "../adapters/command-choices"
 import {
@@ -101,12 +101,9 @@ function ShortcutRow({ appId, command }: { appId: string; command: ChatCommand }
       control={
         <span ref={control} className="app-command-shortcut">
           {shortcut ? (
-            <kbd
-              className="settings-kbd"
-              data-held={shortcut.heldBy !== undefined || undefined}
-            >
+            <SettingsKeys held={shortcut.heldBy !== undefined}>
               {chordLabel(shortcut.chord, isMac)}
-            </kbd>
+            </SettingsKeys>
           ) : null}
           <RowAction
             aria-describedby={why}

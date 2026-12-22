@@ -75,6 +75,7 @@ import {
   Group,
   ItemRow,
   Row,
+  SettingsKeys,
   RowAction,
   Segmented,
   SettingGroup,
@@ -405,7 +406,7 @@ function ShortcutsPreview() {
           key={item.key}
           setting={item.key === "settings" ? "shortcuts" : undefined}
           label={item.label}
-          control={<kbd className="settings-kbd">{item.chord}</kbd>}
+          control={<SettingsKeys>{item.chord}</SettingsKeys>}
         />
       ))}
       {all.length > 3 ? (
