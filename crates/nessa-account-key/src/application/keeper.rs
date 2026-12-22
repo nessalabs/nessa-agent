@@ -145,6 +145,8 @@ impl AccountKeeper {
                 },
             );
             changed?;
+        } else {
+            self.keys.writes_every_end().await?;
         }
         drop(requests);
         Ok(self.keys.status_for(&order).await?)
@@ -202,6 +204,9 @@ impl AccountKeeper {
     }
 
     async fn works_once(&self) -> Ended {
+        if self.keys.writes_every_end().await.is_err() {
+            return Ended::Failed;
+        }
         match self.keys.status().await {
             Ok(view) => match view.status {
                 Status::Waiting => return Ended::WaitsForApproval,
