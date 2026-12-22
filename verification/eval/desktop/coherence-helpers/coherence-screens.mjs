@@ -789,9 +789,12 @@ export const screens = [
       await page.locator(css.settings).waitFor()
     },
     sources: [
+      "src/desktop/settings/ui/appearance-tab.tsx",
+      "src/desktop/settings/ui/choice-check.tsx",
       "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings-section.tsx",
       "src/desktop/settings/ui/settings-surface.tsx",
       "src/desktop/settings/ui/settings-tabs.tsx",
       "src/desktop/settings/ui/settings-view.tsx",

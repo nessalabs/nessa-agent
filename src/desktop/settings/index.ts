@@ -3,18 +3,20 @@
  * foot of the sidebar or with ⌘,. See ADR 238.
  *
  * ```text
- *   model/settings-catalogue.ts ── categories → tabs → settings, as data;
- *        │                         the one owner of every name, description
- *        │                         and what search finds
+ *   model/pages/<category>.ts ── one category's tabs and settings, as data;
+ *        │                       the one owner of their names, descriptions
+ *        ▼                       and search keywords
+ *   model/settings-catalogue.ts ── the categories in order, and search
+ *        │
  *        ▼
  *   ui/settings-view.tsx ──▶ ui/use-settings-surface.ts ──▶ ui/settings-layout.tsx
  *   (open, close, ⌘,)        (sidebar, chords, place,     (the markup)
  *                             focus, scroll)
  *        │
  *        ▼
- *   ui/settings-tabs.tsx ──▶ ui/settings-controls.tsx
- *   (each tab's rows, wired   (Group, Row, ItemRow,
- *    to the preferences)       over the UI kit's)
+ *   ui/settings-tabs.tsx ──▶ ui/<category>-tab.tsx ──▶ ui/settings-controls.tsx
+ *   (which component each     (one page's rows, wired   (Group, Row, ItemRow,
+ *    category draws)           to the preferences)       over the UI kit's)
  *        │
  *        ▼
  *   ui/settings-masthead.tsx

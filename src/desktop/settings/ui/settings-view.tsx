@@ -9,7 +9,7 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
  * categories and, beside it, the chosen category's page in one centred
  * column: its masthead (the name set large, and its tabs when it has
  * several), then the tab's settings in grouped rows. What exists is
- * catalogued in `model/settings-catalogue.ts`; the pages are in
+ * catalogued in `model/settings-catalogue.ts`; the pages are listed in
  * `settings-tabs.tsx`; the pieces they are built from, over the UI kit's, in
  * `settings-controls.tsx`.
  *
