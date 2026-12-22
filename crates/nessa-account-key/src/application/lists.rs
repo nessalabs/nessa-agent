@@ -1,0 +1,424 @@
+use nessa_cloud_contract::{
+    ArtifactKey, ChangeArtifactKeyRequest, KeyHolder, KeyRef, KeyUse, LockedKey,
+    MakeArtifactKeyRequest,
+};
+use nessa_cloud_sealing::{
+    artifact_key_statement, from_text, open_artifact_key, signed_by, to_text,
+    AccountKeys as KeyPairs, ArtifactKeyLock, ArtifactSecret, SealingProblem,
+};
+
+use super::{
+    keys::{Here, In, MOST_TRIES},
+    line::{Line, Recorded},
+    AccountKeys, KeySecret, KeySeen, Person, SeenKey,
+};
+use crate::domain::{earlier_secret, new_id, AccountKeyProblem, KeyServiceProblem};
+
+pub(super) struct List {
+    record: ArtifactKey,
+    secret: ArtifactSecret,
+    signer_counts: bool,
+}
+
+impl List {
+    pub(super) fn record(&self) -> &ArtifactKey {
+        &self.record
+    }
+
+    pub(super) fn secret(&self) -> &ArtifactSecret {
+        &self.secret
+    }
+
+    pub(super) fn signer_counts(&self) -> bool {
+        self.signer_counts
+    }
+
+    pub(super) fn is_in_use(&self, here: &Here) -> bool {
+        owner_version(&self.record) == Some(here.now.version())
+    }
+
+    pub(super) fn into_key(self) -> KeySecret {
+        KeySecret {
+            key: self.record.key,
+            secret: self.secret,
+        }
+    }
+}
+
+pub(super) enum Before<'a> {
+    Nothing { key: &'a str, made_for: KeyUse },
+    List(&'a List),
+}
+
+pub(super) fn owner_version(record: &ArtifactKey) -> Option<u32> {
+    record.holders.iter().find_map(|one| match &one.holder {
+        KeyHolder::Account {
+            account,
+            account_key_version,
+            ..
+        } if *account == record.owner => Some(*account_key_version),
+        _ => None,
+    })
+}
+
+pub(super) fn has_servers(record: &ArtifactKey) -> bool {
+    record
+        .holders
+        .iter()
+        .any(|one| matches!(one.holder, KeyHolder::Server { .. }))
+}
+
+fn signed_with(record: &ArtifactKey, signing: &[u8; 32]) -> Result<bool, SealingProblem> {
+    let statement = artifact_key_statement(
+        &record.owner,
+        &record.key,
+        record.r#use,
+        record.revision,
+        &record.holders,
+    )?;
+    Ok(signed_by(
+        signing,
+        &statement,
+        &from_text(&record.signature)?,
+    ))
+}
+
+fn seen_of(record: &ArtifactKey) -> KeySeen {
+    KeySeen {
+        version: record.key.version,
+        revision: record.revision,
+        signature: record.signature.clone(),
+    }
+}
+
+impl AccountKeys {
+    async fn sees(&self, line: &Line, record: &ArtifactKey) -> Result<KeySeen, AccountKeyProblem> {
+        let key = SeenKey {
+            account: &line.session.account,
+            owner: &record.owner,
+            key: &record.key.key,
+        };
+        let keeps = self.world.keys_seen.keep_the_newer(key, seen_of(record));
+        line.store(keeps).await
+    }
+
+    async fn has_written(
+        &self,
+        here: &Here,
+        record: ArtifactKey,
+        secret: ArtifactSecret,
+    ) -> Result<List, AccountKeyProblem> {
+        let newest = self.sees(&here.line, &record).await?;
+        if !newest.may_be_after(&seen_of(&record)) {
+            return Err(KeyServiceProblem::Unavailable.into());
+        }
+        Ok(List {
+            record,
+            secret,
+            signer_counts: true,
+        })
+    }
+
+    async fn newest_seen(
+        &self,
+        here: &Here,
+        owner: &str,
+        key: &str,
+    ) -> Result<Option<KeySeen>, AccountKeyProblem> {
+        let account = &here.line.session.account;
+        let key = SeenKey {
+            account,
+            owner,
+            key,
+        };
+        here.line.store(self.world.keys_seen.newest(key)).await
+    }
+
+    async fn newest_record(
+        &self,
+        here: &Here,
+        owner: &str,
+        key: &str,
+    ) -> Result<Option<ArtifactKey>, AccountKeyProblem> {
+        let seen = self.newest_seen(here, owner, key).await?;
+        let Some(record) = here.line.artifact_key(key, None).await? else {
+            return if seen.is_some() {
+                Err(AccountKeyProblem::KeyNotFound)
+            } else {
+                Ok(None)
+            };
+        };
+        if record.key.key != key || record.owner != owner {
+            return Err(AccountKeyProblem::NotTrusted);
+        }
+        if seen.is_some_and(|seen| !seen_of(&record).may_be_after(&seen)) {
+            return Err(KeyServiceProblem::Unavailable.into());
+        }
+        Ok(Some(record))
+    }
+
+    async fn record_of_version(
+        &self,
+        here: &Here,
+        owner: &str,
+        key: &str,
+        version: u32,
+    ) -> Result<ArtifactKey, AccountKeyProblem> {
+        let seen = self.newest_seen(here, owner, key).await?;
+        let record = here
+            .line
+            .artifact_key(key, Some(version))
+            .await?
+            .ok_or(AccountKeyProblem::KeyNotFound)?;
+        if record.key.key != key || record.key.version != version || record.owner != owner {
+            return Err(AccountKeyProblem::NotTrusted);
+        }
+        let is_earlier = |seen: &KeySeen| version < seen.version;
+        if seen.is_some_and(|seen| !is_earlier(&seen) && !seen_of(&record).may_be_after(&seen)) {
+            return Err(KeyServiceProblem::Unavailable.into());
+        }
+        Ok(record)
+    }
+
+    fn own_list(&self, here: &Here, record: ArtifactKey) -> Result<List, AccountKeyProblem> {
+        let secret = own_artifact_secret(&here.now, &record)?;
+        Ok(List {
+            signer_counts: owner_version(&record) >= Some(here.oldest_that_counts),
+            record,
+            secret,
+        })
+    }
+
+    pub(super) async fn own_newest(
+        &self,
+        here: &Here,
+        key: &str,
+    ) -> Result<Option<List>, AccountKeyProblem> {
+        for _ in 0..MOST_TRIES {
+            let owner = &here.line.session.account;
+            let Some(record) = self.newest_record(here, owner, key).await? else {
+                return Ok(None);
+            };
+            let list = self.own_list(here, record)?;
+            if !list.is_in_use(here)
+                || self.sees(&here.line, &list.record).await? == seen_of(&list.record)
+            {
+                return Ok(Some(list));
+            }
+        }
+        Err(KeyServiceProblem::Unavailable.into())
+    }
+
+    pub(super) async fn own_newest_in_use(
+        &self,
+        here: &Here,
+        key: &str,
+    ) -> Result<Option<List>, AccountKeyProblem> {
+        let found = self.own_newest(here, key).await?;
+        let fits = found.as_ref().is_none_or(|list| {
+            list.is_in_use(here) && has_servers(&list.record) == here.now.has_servers()
+        });
+        if !fits {
+            self.doubts(here).await?;
+        }
+        Ok(found)
+    }
+
+    pub(super) async fn own_version(
+        &self,
+        here: &Here,
+        key: &str,
+        version: u32,
+    ) -> Result<List, AccountKeyProblem> {
+        let owner = &here.line.session.account;
+        let record = self.record_of_version(here, owner, key, version).await?;
+        self.own_list(here, record)
+    }
+
+    pub(super) async fn shared_list(
+        &self,
+        here: &Here,
+        owner: &str,
+        key: &str,
+        version: Option<u32>,
+    ) -> Result<List, AccountKeyProblem> {
+        for _ in 0..MOST_TRIES {
+            let record = match version {
+                Some(version) => self.record_of_version(here, owner, key, version).await?,
+                None => self
+                    .newest_record(here, owner, key)
+                    .await?
+                    .ok_or(AccountKeyProblem::KeyNotFound)?,
+            };
+            let secret = self.shared_artifact_secret(here, &record).await?;
+            if version.is_some() || self.sees(&here.line, &record).await? == seen_of(&record) {
+                return Ok(List {
+                    record,
+                    secret,
+                    signer_counts: true,
+                });
+            }
+        }
+        Err(KeyServiceProblem::Unavailable.into())
+    }
+
+    async fn shared_artifact_secret(
+        &self,
+        here: &Here,
+        record: &ArtifactKey,
+    ) -> Result<ArtifactSecret, AccountKeyProblem> {
+        let owner = self.person_key(here, &record.owner).await?;
+        let version = owner_version(record).ok_or(AccountKeyProblem::NotTrusted)?;
+        if version < owner.version {
+            return Err(KeyServiceProblem::Unavailable.into());
+        }
+        if version > owner.version || !signed_with(record, &owner.halves.signing)? {
+            return Err(AccountKeyProblem::NotTrusted);
+        }
+        let mine = record
+            .holders
+            .iter()
+            .find_map(|one| match &one.holder {
+                KeyHolder::Account {
+                    account,
+                    account_key_version,
+                    ..
+                } if *account == here.line.session.account => Some(*account_key_version),
+                _ => None,
+            })
+            .ok_or(AccountKeyProblem::KeyNotFound)?;
+        let keys = KeyPairs::of(&earlier_secret(&here.now.record, &here.now.secret, mine)?)?;
+        open_held(record, &here.line.session.account, mine, &keys)
+    }
+
+    pub(super) async fn make_version(
+        &self,
+        on: &Recorded,
+        here: &Here,
+        before: Before<'_>,
+        people: &[(String, Person)],
+    ) -> Result<List, AccountKeyProblem> {
+        let (key, version, made_for, previous_revision) = match before {
+            Before::Nothing { key, made_for } => (key, 0, made_for, None),
+            Before::List(List { record, .. }) => (
+                record.key.key.as_str(),
+                record.key.version,
+                record.r#use,
+                Some(record.revision),
+            ),
+        };
+        let key = KeyRef {
+            key: key.to_owned(),
+            version: version.checked_add(1).ok_or(KeyServiceProblem::Malformed)?,
+        };
+        let now = &here.now;
+        let account = &now.record;
+        let owner = account.public_key.account.as_str();
+        let keys = KeyPairs::of(&now.secret)?;
+        let me = Person {
+            version: account.public_key.version,
+            halves: keys.halves(),
+        };
+        let secret = ArtifactSecret::random(&*self.world.entropy)?;
+        let mut holders = vec![self.holder(&secret, &key, owner, owner, &me)?];
+        for (account, person) in people {
+            holders.push(self.holder(&secret, &key, owner, account, person)?);
+        }
+        if now.has_servers() {
+            holders.push(
+                self.server_holder(on, here, &secret, &key, &me.halves.signing)
+                    .await?,
+            );
+        }
+        let request = MakeArtifactKeyRequest {
+            request_id: new_id(&*self.world.entropy, "request_")?,
+            signature: to_text(
+                &keys.sign(&artifact_key_statement(owner, &key, made_for, 1, &holders)?),
+            ),
+            key: key.clone(),
+            r#use: made_for,
+            previous_revision,
+            holders,
+        };
+        let stored = here.line.make_artifact_key(on, &request).await?;
+        if stored.key != key || stored.holders != request.holders || stored.revision != 1 {
+            return Err(KeyServiceProblem::Malformed.into());
+        }
+        self.has_written(here, stored, secret).await
+    }
+
+    pub(super) async fn save_holders(
+        &self,
+        on: &Recorded,
+        here: &Here,
+        list: &List,
+        holders: Vec<LockedKey>,
+    ) -> Result<List, AccountKeyProblem> {
+        let record = &list.record;
+        if !list.is_in_use(here) {
+            return Err(AccountKeyProblem::KeyChanging);
+        }
+        let keys = KeyPairs::of(&here.now.secret)?;
+        let next = record.revision.saturating_add(1);
+        let statement =
+            artifact_key_statement(&record.owner, &record.key, record.r#use, next, &holders)?;
+        let request = ChangeArtifactKeyRequest {
+            request_id: new_id(&*self.world.entropy, "request_")?,
+            revision: record.revision,
+            signature: to_text(&keys.sign(&statement)),
+            holders,
+        };
+        let stored = here
+            .line
+            .change_artifact_key(on, &record.key, &request)
+            .await?;
+        let is_that = stored.key == record.key && stored.revision == next;
+        if !is_that || stored.holders != request.holders {
+            return Err(KeyServiceProblem::Malformed.into());
+        }
+        self.has_written(here, stored, list.secret.clone()).await
+    }
+}
+
+fn own_artifact_secret(
+    now: &In,
+    record: &ArtifactKey,
+) -> Result<ArtifactSecret, AccountKeyProblem> {
+    let account = &now.record;
+    let mine = &account.public_key.account;
+    let version = owner_version(record).ok_or(AccountKeyProblem::NotTrusted)?;
+    if record.owner != *mine || version > account.public_key.version {
+        return Err(AccountKeyProblem::NotTrusted);
+    }
+    let keys = KeyPairs::of(&earlier_secret(account, &now.secret, version)?)?;
+    if !signed_with(record, &keys.halves().signing)? {
+        return Err(AccountKeyProblem::NotTrusted);
+    }
+    open_held(record, mine, version, &keys)
+}
+
+fn open_held(
+    record: &ArtifactKey,
+    account: &str,
+    account_key_version: u32,
+    keys: &KeyPairs,
+) -> Result<ArtifactSecret, AccountKeyProblem> {
+    let locked = record
+        .holders
+        .iter()
+        .find_map(|one| match &one.holder {
+            KeyHolder::Account { account: held, .. } if held == account => Some(&one.locked),
+            _ => None,
+        })
+        .ok_or(AccountKeyProblem::KeyNotFound)?;
+    Ok(open_artifact_key(
+        keys.sealing_secret(),
+        ArtifactKeyLock {
+            key: &record.key,
+            owner: &record.owner,
+            account,
+            account_key_version,
+        },
+        locked,
+    )?)
+}

@@ -11,11 +11,13 @@ use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Initiator,
     KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, LockedCopies, Outcome,
-    PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StoreProblem, Trust, VaultCode,
-    World,
+    PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads, StoreProblem,
+    Trust, VaultCode, World,
 };
 use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem};
-use nessa_account_key::infrastructure::stand_in::{AlwaysTo, StandInDirectory, StandInKeyService};
+use nessa_account_key::infrastructure::stand_in::{
+    AlwaysTo, Pause, StandInDirectory, StandInKeyService,
+};
 use nessa_account_key_core::CopyLock;
 use nessa_cloud_contract::KeyUse;
 use nessa_cloud_sealing::{public_half, Entropy, SealingProblem, SealingSecret};
@@ -38,6 +40,10 @@ pub fn caller() -> Caller {
         principal_id: "saurav".to_owned(),
         credential_id: "desktop".to_owned(),
     }
+}
+
+pub fn by_person() -> Initiator {
+    Initiator::Person(caller())
 }
 
 pub struct OsEntropy;
@@ -91,6 +97,7 @@ pub struct Vault {
     keys_seen: Mutex<BTreeMap<[String; 3], KeySeen>>,
     code: Mutex<Option<VaultCode>>,
     may_take: AtomicBool,
+    pub pause_seen: Mutex<Option<Arc<Pause>>>,
 }
 
 impl Vault {
@@ -218,14 +225,25 @@ fn seen_name(key: SeenKey<'_>) -> [String; 3] {
 #[async_trait]
 impl KeysSeen for Vault {
     async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem> {
-        Ok(self.keys_seen.lock().unwrap().get(&seen_name(key)).copied())
+        Ok(self.keys_seen.lock().unwrap().get(&seen_name(key)).cloned())
     }
 
-    async fn keep_the_newer(&self, key: SeenKey<'_>, seen: KeySeen) -> Result<(), StoreProblem> {
+    async fn keep_the_newer(
+        &self,
+        key: SeenKey<'_>,
+        seen: KeySeen,
+    ) -> Result<KeySeen, StoreProblem> {
+        let pause = self.pause_seen.lock().unwrap().take();
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.go_on.notified().await;
+        }
         let mut all = self.keys_seen.lock().unwrap();
-        let kept = all.entry(seen_name(key)).or_insert(seen);
-        *kept = seen.max(*kept);
-        Ok(())
+        let kept = all.entry(seen_name(key)).or_insert_with(|| seen.clone());
+        if seen.may_be_after(kept) {
+            *kept = seen;
+        }
+        Ok(kept.clone())
     }
 }
 
@@ -349,12 +367,21 @@ impl LockedCopies for CopiesOf {
 }
 
 #[derive(Default)]
-pub struct Readers(pub Mutex<Vec<String>>);
+pub struct Readers {
+    pub gone: Mutex<Vec<String>>,
+    pub not_known: AtomicBool,
+}
 
 #[async_trait]
 impl KeyReaders for Readers {
-    async fn still_reads(&self, _key: &str, person: &str) -> Result<bool, KeyServiceProblem> {
-        Ok(!self.0.lock().unwrap().iter().any(|gone| gone == person))
+    async fn still_reads(&self, _key: &str, person: &str) -> Result<StillReads, KeyServiceProblem> {
+        if self.not_known.load(Ordering::SeqCst) {
+            return Ok(StillReads::NotKnownHere);
+        }
+        if self.gone.lock().unwrap().iter().any(|gone| gone == person) {
+            return Ok(StillReads::No);
+        }
+        Ok(StillReads::Yes)
     }
 }
 
@@ -454,7 +481,7 @@ pub struct Device {
     pub audit: Arc<Audit>,
     clock: Arc<TestClock>,
     copies: Arc<CopiesOf>,
-    readers: Arc<Readers>,
+    pub readers: Arc<Readers>,
 }
 
 impl Device {
@@ -504,6 +531,11 @@ impl Device {
         let session = self.session.clone();
         self.directory
             .at_next_read(move || *session.0.lock().unwrap() = next);
+    }
+
+    pub fn signs_out(&self) -> impl FnOnce() + Send + 'static {
+        let session = self.session.clone();
+        move || *session.0.lock().unwrap() = None
     }
 
     pub fn sign_out_at_next_read(&self) {

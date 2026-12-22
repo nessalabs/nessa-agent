@@ -39,7 +39,10 @@ impl AccountKeys {
 
     async fn upkeep_step(&self, open: &mut Open) -> Result<UpkeepStep, AccountKeyProblem> {
         let found = self.refresh(open).await?;
-        let code = self.world.codes.current(open.line.generation).await?;
+        let code = open
+            .line
+            .store(self.world.codes.current(open.line.generation))
+            .await?;
         let stored = match &found {
             Some(now) => recovery_half(&now.record)?,
             None => None,
@@ -70,17 +73,13 @@ impl AccountKeys {
                 .await?;
             }
             (UpkeepStep::ClearTheMark, Some(code), _) => {
-                let work = async |_| {
-                    line.still()?;
-                    Ok(codes.locked(generation, &code.half).await?)
-                };
+                let work = async |_| line.store(codes.locked(generation, &code.half)).await;
                 self.audited(&session, Initiator::Upkeep, Action::ClearRecoveryMark, work)
                     .await?;
             }
             (UpkeepStep::TakeTheStoredCode, _, Some(stored)) => {
                 let work = async |_| {
-                    line.still()?;
-                    if codes.take(generation, &stored).await? {
+                    if line.store(codes.take(generation, &stored)).await? {
                         Ok(())
                     } else {
                         Err(AccountKeyProblem::NeedsUnlock)
@@ -100,7 +99,7 @@ impl AccountKeys {
         code: VaultCode,
         open: &mut Open,
     ) -> Result<(), AccountKeyProblem> {
-        self.change(on, open, |now, _| {
+        self.change(on, open, |now| {
             if recovery_half(&now.record)? == Some(code.half) {
                 return Ok(None);
             }

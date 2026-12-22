@@ -23,6 +23,7 @@ CONSTANTS MaxRevision, MaxDoubts
 
 RefuseAnotherInItsPlace == TRUE
 AlwaysWrite == TRUE
+WriteUntilStored == TRUE
 AskWhenSending == TRUE
 CountDoubts == TRUE
 NewVersionWhenOff == TRUE
@@ -110,6 +111,16 @@ Choose(on) ==
           /\ sent' = sent \cup {Change(on)}
           /\ asking' = Change(on)
   /\ UNCHANGED <<accepted, keep_keys>>
+
+\* The service says that another change came first, and the record it shows says
+\* what the person wants already. That is not this device's change.
+IsOvertaken ==
+  /\ asking # None
+  /\ ~WriteUntilStored
+  /\ accepted.on = asking.on
+  /\ asking' = None
+  /\ chosen' = IF asking.on THEN "on" ELSE "off"
+  /\ UNCHANGED <<sent, accepted, keep_keys>>
 
 \* The person chose on another device, and it failed there.
 FailsElsewhere(on) ==
@@ -214,6 +225,7 @@ RunFinishes ==
 HowAChoiceIsStored ==
   \/ \E on \in BOOLEAN: Choose(on) \/ FailsElsewhere(on)
   \/ \E change \in sent: Reads(change)
+  \/ IsOvertaken
 
 HowTheKeysFollow ==
   \/ \E on \in BOOLEAN: ChoiceIsDone(on)

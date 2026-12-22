@@ -31,13 +31,14 @@ What a caller supplies is in `application/ports.rs`:
 
 - `KeyServices`: a connection to the key service for one signed-in person. `infrastructure/http.rs`
   has the real one, and takes the address and token from `ServiceAccesses`.
-- `KeysSeen`: the newest version and revision seen of each artifact key. Saving keeps the newer
-  of the two, whatever the order.
+- `KeysSeen`: the newest version, revision and signature seen of each artifact key. Saving keeps
+  the newer of the two, whatever the order, in one step, and answers with what is kept.
 - `KeptStore`, `PeopleStore`, `RecoveryCodes`: the vault. `PeopleStore::trust` writes only when
   what it holds is still what the caller read.
 - `LockedCopies`: the copies in the cloud. Sealing one again must be safe to repeat.
-- `KeyReaders`: whether a person still has access when a key is replaced. An error means
-  "don't know", and the key stays as it is until someone can tell.
+- `KeyReaders`: whether a person still has access when a key is replaced. `NotKnownHere` is for a
+  key this device has no say on, and the person stays. After an error the key stays as it is until
+  someone can tell.
 
 `keep_up` costs O(k + c) calls for k artifact keys and c copies after a change, one of
 them before each step to ask whether it is still wanted, and one call when nothing is left. Following a person's key costs one call per version
@@ -47,6 +48,11 @@ Tests use `StandInKeyService` (feature `stand-in`). `directory(account)` gives o
 device's connection. `fail_next` makes calls fail, `tell` makes the service lie, and
 `hold_answers` keeps an answer back.
 
-Inside, every call to the key service goes through `Line`. It checks that the vault is
+Sharing and taking back take an `Initiator`: the person who did it, or `Upkeep` for what an app
+does by itself.
+
+Inside, every call to the key service and to the vault goes through `Line`. It checks that the vault is
 still open and the same person signed in, before the call and after it. A call that
 changes something takes a `Recorded`, which only `audited` hands out.
+A signed list of an artifact key becomes a `List` only in `lists.rs`, after every check, and
+only a `List` can be replaced or changed.

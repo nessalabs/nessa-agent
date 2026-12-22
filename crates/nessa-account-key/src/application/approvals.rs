@@ -14,8 +14,8 @@ use super::{
     AccountKeys, Action, Caller, Initiator, Session, Status, StatusView,
 };
 use crate::domain::{
-    devices_of, earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept,
-    KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS, DEVICE_PREFIX,
+    earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
+    KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS, DEVICE_PREFIX,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -706,7 +706,7 @@ impl AccountKeys {
                     open.kept.sent_yes.push(sent);
                     self.save(&open).await?;
                 }
-                self.change(&on, &mut open, |now, _| {
+                self.change(&on, &mut open, |now| {
                     let is_named = now.record.locks.iter().any(|lock| {
                         matches!(&lock.holder,
                             nessa_cloud_contract::AccountKeyHolder::Device { device, sealing }
@@ -752,10 +752,8 @@ impl AccountKeys {
                 let mut yes = open.kept.sent_yes.iter();
                 let yes = yes.find(|one| one.approval == approval).cloned();
                 if let Some(yes) = yes {
-                    self.replace(&on, &mut open, |now, first| {
-                        let named = devices_of(&now.record).any(|device| device == yes.device);
-                        Ok((first || named)
-                            .then(|| (Some(yes.device.clone()), now.record.server_access)))
+                    self.replace(&on, &mut open, |now| {
+                        Ok((Some(yes.device.clone()), now.record.server_access))
                     })
                     .await?;
                 } else if !is_open {

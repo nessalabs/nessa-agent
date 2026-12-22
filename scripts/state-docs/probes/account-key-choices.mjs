@@ -31,6 +31,9 @@ export const probes = [
   without("AlwaysWrite", "Call a choice done because the record says it already", [
     "ChoiceStays",
   ]),
+  without("WriteUntilStored", "Call a choice done because another change came first", [
+    "ChoiceStays",
+  ]),
   without(
     "AskWhenSending",
     "Give a key to the servers for the record the work started with",

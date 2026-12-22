@@ -8,7 +8,7 @@ use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem, Sent
 use nessa_account_key::infrastructure::stand_in::Lie;
 use nessa_cloud_contract::*;
 use nessa_cloud_sealing::{open_artifact_key, AccountKeys as KeyPairs, ArtifactKeyLock};
-use support::{caller, meddler::Meddler, numbers, Cloud, Device};
+use support::{by_person, caller, meddler::Meddler, numbers, Cloud, Device};
 
 fn names(holders: &[LockedKey], person: &str) -> bool {
     holders
@@ -66,7 +66,7 @@ async fn spec_acctkey_017_another_device_never_locks_a_shared_key_for_a_key_the_
     );
     laptop
         .keys()
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     laptop
@@ -110,7 +110,7 @@ async fn spec_acctkey_017_a_late_answer_never_replaces_a_person_trusted_meanwhil
     });
     laptop.directory.tell(Lie::NewestPerson(Box::new(evil)));
     let shared = keys
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await;
     let newest = cloud.service.versions(&id).pop().unwrap();
     assert!(
@@ -146,7 +146,7 @@ async fn spec_acctkey_017_sharing_after_trusting_the_right_key_locks_for_the_rig
     ))));
     laptop
         .keys()
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     laptop.directory.tell(Lie::None);
@@ -158,7 +158,7 @@ async fn spec_acctkey_017_sharing_after_trusting_the_right_key_locks_for_the_rig
         .unwrap();
     laptop
         .keys()
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     let newest = cloud.service.versions(&id).pop().unwrap();
@@ -434,16 +434,18 @@ async fn spec_acctkey_017_sharing_never_signs_a_person_back_who_was_taken_off() 
     let other = cloud.first_device(3, 5, 3).await;
     let id = laptop.new_key().await.key.key;
     let (meddler, keys) = Meddler::over(&laptop);
-    keys.share_artifact_key(caller(), &id, &friend.account)
+    keys.share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     let old = cloud.service.versions(&id).pop().unwrap();
-    keys.stop_sharing_artifact_key(caller(), &id, &friend.account)
+    keys.stop_sharing_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     meddler.changes.lock().unwrap().clear();
     laptop.directory.tell(Lie::ArtifactKey(Box::new(old)));
-    let _ = keys.share_artifact_key(caller(), &id, &other.account).await;
+    let _ = keys
+        .share_artifact_key(by_person(), &id, &other.account)
+        .await;
     let sent = meddler.changes.lock().unwrap().clone();
     assert!(sent.iter().all(|one| !names(&one.holders, &friend.account)));
 }
@@ -579,7 +581,7 @@ async fn spec_acctkey_017_a_person_two_devices_know_by_different_keys_is_left_ou
     let id = laptop.new_key().await.key.key;
     laptop
         .keys()
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     laptop
@@ -607,7 +609,7 @@ async fn spec_acctkey_017_a_friends_next_key_is_followed_from_the_list() {
     let id = laptop.new_key().await.key.key;
     laptop
         .keys()
-        .share_artifact_key(caller(), &id, &friend.account)
+        .share_artifact_key(by_person(), &id, &friend.account)
         .await
         .unwrap();
     friend
@@ -831,8 +833,8 @@ async fn every_call_can_run_on_any_thread() {
     may_move(&keys.set_server_access(caller(), true));
     may_move(&keys.artifact_key_for(Initiator::Upkeep, &id, KeyUse::Page));
     may_move(&keys.open_artifact_key(&id, &id, KeyUse::Page, None));
-    may_move(&keys.share_artifact_key(caller(), &id, &id));
-    may_move(&keys.stop_sharing_artifact_key(caller(), &id, &id));
+    may_move(&keys.share_artifact_key(by_person(), &id, &id));
+    may_move(&keys.stop_sharing_artifact_key(by_person(), &id, &id));
     may_move(&keys.remove_artifact_key(Initiator::Upkeep, &id));
     may_move(&keys.trust_person_again(caller(), &id, &id));
 }

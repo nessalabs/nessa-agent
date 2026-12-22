@@ -76,10 +76,18 @@ pub enum Trust {
     Full,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeySeen {
     pub version: u32,
     pub revision: u64,
+    pub signature: String,
+}
+
+impl KeySeen {
+    #[must_use]
+    pub fn may_be_after(&self, seen: &Self) -> bool {
+        self == seen || (self.version, self.revision) > (seen.version, seen.revision)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +101,11 @@ pub struct SeenKey<'a> {
 pub trait KeysSeen: Send + Sync {
     async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem>;
 
-    async fn keep_the_newer(&self, key: SeenKey<'_>, seen: KeySeen) -> Result<(), StoreProblem>;
+    async fn keep_the_newer(
+        &self,
+        key: SeenKey<'_>,
+        seen: KeySeen,
+    ) -> Result<KeySeen, StoreProblem>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,9 +222,16 @@ pub trait LockedCopies: Send + Sync {
     async fn sign_again(&self, artifact: &str, key: &KeySecret) -> Result<(), KeyServiceProblem>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StillReads {
+    Yes,
+    No,
+    NotKnownHere,
+}
+
 #[async_trait]
 pub trait KeyReaders: Send + Sync {
-    async fn still_reads(&self, key: &str, person: &str) -> Result<bool, KeyServiceProblem>;
+    async fn still_reads(&self, key: &str, person: &str) -> Result<StillReads, KeyServiceProblem>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

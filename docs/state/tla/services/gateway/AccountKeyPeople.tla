@@ -7,6 +7,13 @@
 \* service's word. From then on it keeps the key it was told, until the person
 \* compares codes. The signed list says which key the friend's entry was locked
 \* for, so another device takes it from there and never asks the service.
+\* The friend can move on to a next key, signed with the real one. After that
+\* somebody else may have the real one.
+\* A list that failed to be stored can still be shown later. So taking the
+\* friend off is always written, and a device takes no second list with a
+\* revision it has seen.
+\* Each run looks at one part: whose key a device takes, with the lists in
+\* order, or which list counts, on one device that has the right key.
 EXTENDS Naturals
 
 CONSTANTS Devices, MaxRevision
@@ -15,20 +22,26 @@ TakeTheKeyFromTheList == TRUE
 CompareBeforeWriting == TRUE
 WriteEveryShare == TRUE
 RefuseAnOlderList == TRUE
+RefuseAnotherInItsPlace == TRUE
+AlwaysWriteTheStop == TRUE
+StartFromTheNewerKey == TRUE
 
 VARIABLES
   known,     \* the key each device keeps for the friend
   compared,  \* the person compared the code on that device
   waiting,   \* what a device kept when it asked, and what it is told
   signed,    \* every list that was signed: its revision and the friend's key
-  newest,    \* the newest revision each device has seen
+  newest,    \* the newest list each device has seen
   stopped,   \* the revision at which a device took the friend off
   invented,  \* a device put a key on the list by itself that nobody chose
   returned,  \* a device put the friend back on by itself
-  missed     \* a device said "shared", and the list has another key
-vars == <<known, compared, waiting, signed, newest, stopped, invented, returned, missed>>
+  missed,    \* a device said "shared", and the list has another key
+  wentBack,  \* a device replaced the friend's next key with the one before
+  part       \* what this run looks at, "keys" or "lists"
+vars == <<known, compared, waiting, signed, newest, stopped, invented, returned, missed, wentBack, part>>
 
-Keys == {"none", "real", "fake"}
+Keys == {"none", "real", "next", "fake"}
+NoList == [revision |-> 0, to |-> "none"]
 Nothing == [had |-> "none", told |-> "none"]
 List == [revision : 1..MaxRevision, to : Keys]
 
@@ -37,101 +50,138 @@ TypeOK ==
   /\ compared \in [Devices -> BOOLEAN]
   /\ waiting \in [Devices -> [had : Keys, told : Keys]]
   /\ signed \subseteq List
-  /\ newest \in [Devices -> 0..MaxRevision]
+  /\ newest \in [Devices -> List \cup {NoList}]
   /\ stopped \in [Devices -> 0..MaxRevision]
   /\ invented \in BOOLEAN
   /\ returned \in BOOLEAN
   /\ missed \in BOOLEAN
+  /\ wentBack \in BOOLEAN
+  /\ part \in {"keys", "lists"}
 
 Init ==
-  /\ known = [d \in Devices |-> "none"]
+  /\ part \in {"keys", "lists"}
+  /\ known = [d \in Devices |-> IF part = "keys" THEN "none" ELSE "real"]
   /\ compared = [d \in Devices |-> FALSE]
   /\ waiting = [d \in Devices |-> Nothing]
   /\ signed = {[revision |-> 1, to |-> "none"]}
-  /\ newest = [d \in Devices |-> 0]
+  /\ newest = [d \in Devices |-> NoList]
   /\ stopped = [d \in Devices |-> 0]
   /\ invented = FALSE
   /\ returned = FALSE
   /\ missed = FALSE
+  /\ wentBack = FALSE
 
 \* A device looks the friend up for the person: to share, or to show the code.
 Asks(d, told) ==
   /\ waiting[d] = Nothing
   /\ known[d] = "none"
   /\ waiting' = [waiting EXCEPT ![d] = [had |-> known[d], told |-> told]]
-  /\ UNCHANGED <<known, compared, signed, newest, stopped, invented, returned, missed>>
+  /\ UNCHANGED <<known, compared, signed, newest, stopped, invented, returned, missed, wentBack>>
 
 Hears(d) ==
   /\ waiting[d] # Nothing
   /\ waiting' = [waiting EXCEPT ![d] = Nothing]
   /\ known' = IF CompareBeforeWriting /\ known[d] # waiting[d].had
               THEN known ELSE [known EXCEPT ![d] = waiting[d].told]
-  /\ UNCHANGED <<compared, signed, newest, stopped, invented, returned, missed>>
+  /\ UNCHANGED <<compared, signed, newest, stopped, invented, returned, missed, wentBack>>
 
 \* The person enters the code the friend read out. It fits only the real key.
-Compares(d) ==
+Compares(d, key) ==
   /\ ~compared[d]
-  /\ known' = [known EXCEPT ![d] = "real"]
+  /\ known[d] # "next" \/ key = "next"
+  /\ known' = [known EXCEPT ![d] = key]
   /\ compared' = [compared EXCEPT ![d] = TRUE]
-  /\ UNCHANGED <<waiting, signed, newest, stopped, invented, returned, missed>>
+  /\ UNCHANGED <<waiting, signed, newest, stopped, invented, returned, missed, wentBack>>
 
-MayUse(d, list) == RefuseAnOlderList => list.revision >= newest[d]
+MayUse(d, list) ==
+  \/ list.revision > newest[d].revision
+  \/ list = newest[d]
+  \/ list.revision = newest[d].revision /\ ~RefuseAnotherInItsPlace
+  \/ list.revision < newest[d].revision /\ ~RefuseAnOlderList
 
-Signs(d, list, to) ==
-  /\ list.revision < MaxRevision
-  /\ signed' = signed \cup {[revision |-> list.revision + 1, to |-> to]}
-  /\ newest' = [newest EXCEPT ![d] = list.revision + 1]
+\* A new list. It can fail and still be shown later. Then the device hasn't
+\* seen it, and the person is told that it failed.
+Signs(d, list, to, is_stored) ==
+  LET next == [revision |-> list.revision + 1, to |-> to] IN
+    /\ list.revision < MaxRevision
+    /\ signed' = signed \cup {next}
+    /\ newest' = [newest EXCEPT ![d] = IF is_stored THEN next ELSE @]
 
-Shares(d, list) ==
+Shares(d, list, is_stored) ==
   /\ known[d] # "none"
   /\ MayUse(d, list)
   /\ IF list.to # "none" /\ ~WriteEveryShare
      THEN /\ missed' = (missed \/ list.to # known[d])
-          /\ newest' = [newest EXCEPT ![d] = list.revision]
+          /\ newest' = [newest EXCEPT ![d] = list]
           /\ UNCHANGED signed
-     ELSE /\ Signs(d, list, known[d])
+     ELSE /\ Signs(d, list, known[d], is_stored)
           /\ UNCHANGED missed
   /\ stopped' = [stopped EXCEPT ![d] = 0]
-  /\ UNCHANGED <<known, compared, waiting, invented, returned>>
+  /\ UNCHANGED <<known, compared, waiting, invented, returned, wentBack>>
 
 StopsSharing(d, list) ==
   /\ MayUse(d, list)
-  /\ list.to # "none"
-  /\ Signs(d, list, "none")
-  /\ stopped' = [stopped EXCEPT ![d] = list.revision + 1]
-  /\ UNCHANGED <<known, compared, waiting, invented, returned, missed>>
+  /\ list.revision < MaxRevision
+  /\ IF list.to = "none" /\ ~AlwaysWriteTheStop
+     THEN /\ stopped' = [stopped EXCEPT ![d] = list.revision + 1]
+          /\ newest' = [newest EXCEPT ![d] = list]
+          /\ UNCHANGED signed
+     ELSE /\ Signs(d, list, "none", TRUE)
+          /\ stopped' = [stopped EXCEPT ![d] = list.revision + 1]
+  /\ UNCHANGED <<known, compared, waiting, invented, returned, missed, wentBack>>
+
+IsOnePerson(one, other) ==
+  one = other \/ {one, other} = {"real", "next"}
 
 \* The device makes a new key version by itself, or shares with somebody else.
-\* The friend's entry goes on. When this device keeps another key for the
-\* friend than the list names, it leaves the friend out.
+\* The friend's entry goes on, for the key the list names or a next one that
+\* the service tells. When this device keeps the key of somebody else for the
+\* friend, it leaves the friend out.
 GoesOn(d, list, told) ==
   /\ MayUse(d, list)
   /\ list.to # "none"
-  /\ LET to == IF known[d] \notin {"none", list.to} THEN "none"
-               ELSE IF TakeTheKeyFromTheList \/ known[d] = list.to THEN list.to
-               ELSE told IN
-       /\ Signs(d, list, to)
+  /\ LET from == IF known[d] = "none" THEN list.to
+                 ELSE IF StartFromTheNewerKey /\ list.to = "next" THEN "next"
+                 ELSE known[d]
+         to == IF known[d] # "none" /\ ~IsOnePerson(known[d], list.to) THEN "none"
+               ELSE IF ~TakeTheKeyFromTheList /\ known[d] = "none" THEN told
+               ELSE IF from = "real" /\ told = "next" THEN "next"
+               ELSE from IN
+       /\ Signs(d, list, to, TRUE)
        /\ invented' = (invented \/ (to = "fake" /\ list.to # "fake"))
-       /\ returned' = (returned \/ (to # "none" /\ list.revision < stopped[d]))
+       /\ returned' = (returned \/ (to # "none" /\ list.revision <= stopped[d]))
+       /\ wentBack' = (wentBack \/ (to = "real" /\ list.to = "next"))
   /\ UNCHANGED <<known, compared, waiting, stopped, missed>>
 
+NewestSigned ==
+  CHOOSE list \in signed: \A other \in signed: other.revision <= list.revision
+
+WhoseKey(d) ==
+  \/ Hears(d)
+  \/ \E key \in {"real", "next"}: Compares(d, key)
+  \/ Shares(d, NewestSigned, TRUE)
+  \/ \E told \in {"real", "fake"}: Asks(d, told)
+  \/ \E told \in {"real", "next", "fake"}: GoesOn(d, NewestSigned, told)
+
+WhichList(d) ==
+  \E list \in signed:
+    \/ \E is_stored \in BOOLEAN: Shares(d, list, is_stored)
+    \/ StopsSharing(d, list)
+    \/ GoesOn(d, list, "real")
+
 Next ==
-  \E d \in Devices:
-    \/ Hears(d)
-    \/ Compares(d)
-    \/ \E told \in {"real", "fake"}:
-         \/ Asks(d, told)
-         \/ \E list \in signed: GoesOn(d, list, told)
-    \/ \E list \in signed: Shares(d, list) \/ StopsSharing(d, list)
+  /\ UNCHANGED part
+  /\ IF part = "keys" THEN \E d \in Devices: WhoseKey(d)
+     ELSE WhichList("laptop")
 
 Spec == Init /\ [][Next]_vars
 
 \* Must be reachable: a probe expects each to break.
 NeverFooledAtFirst == \A list \in signed: list.to # "fake"
-NeverComparedLater == ~(\E d \in Devices: compared[d] /\ stopped[d] > 0)
+NeverTakenOff == \A d \in Devices: stopped[d] = 0
 
 \* Once the person compared codes on a device, it keeps the real key.
-ComparedStays == \A d \in Devices: compared[d] => known[d] = "real"
+ComparedStays == \A d \in Devices: compared[d] => known[d] \in {"real", "next"}
 
 \* No device locks a key for somebody nobody chose.
 NothingInvented == ~invented
@@ -141,4 +191,7 @@ TakenOffStaysOff == ~returned
 
 \* "Shared" means locked for the key this device keeps.
 SharedMeansLocked == ~missed
+
+\* The friend's entry never goes back to a key the friend left behind.
+NeverGoesBack == ~wentBack
 ====
