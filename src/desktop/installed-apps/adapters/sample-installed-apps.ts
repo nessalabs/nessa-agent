@@ -158,7 +158,6 @@ export function sampleInstalledApps({
       }))
 
   return {
-    starter: async () => studentPackage(),
     pageStarter: async () => studentPackage(),
     review: async () => (await studentPackage()).review,
     install: async (_pkg, reviewedDigest) => {

@@ -1,8 +1,3 @@
-/**
- * Installed apps, for Settings › Apps: the window's client (`client.apps`),
- * which checks each answer against the protocol, read as it is. The gateway
- * is the one authority on what is installed; this only asks it.
- */
 import {
   NessaRpcError,
   type AppCapability,
@@ -10,7 +5,6 @@ import {
   type AppPackage,
   type AppSetupChoice,
   type AppReview,
-  type AppServerRuntime,
   type AppsApi,
   type AppsIssueCredentialResult,
   type AppUpdate,
@@ -24,7 +18,6 @@ import { appName } from "../model/app-name"
 export interface InstalledAppsClient {
   readonly apps: Pick<
     AppsApi,
-    | "starter"
     | "pageStarter"
     | "review"
     | "install"
@@ -43,11 +36,6 @@ export interface InstalledAppsClient {
 }
 
 export interface InstalledAppsGateway {
-  starter(
-    appId: string,
-    packageVersion: string,
-    server?: AppServerRuntime,
-  ): Promise<CheckedAppPackage>
   pageStarter(
     appId: string,
     packageVersion: string,
@@ -88,8 +76,6 @@ export function installedAppsGateway(
   connected: () => Promise<InstalledAppsClient>,
 ): InstalledAppsGateway {
   return {
-    starter: async (appId, version, server) =>
-      (await connected()).apps.starter(appId, version, server),
     pageStarter: async (appId, version, page) =>
       (await connected()).apps.pageStarter(appId, version, page),
     review: async (pkg) => (await connected()).apps.review(pkg),
@@ -129,7 +115,7 @@ export class AppNotPlacedError extends Error {
 /** What a refusal means to the person, in a sentence; generic otherwise. */
 export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
-    return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.`
+    return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_package_invalid":

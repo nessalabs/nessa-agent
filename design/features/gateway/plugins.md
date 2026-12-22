@@ -435,10 +435,12 @@ trust tag, and the app then shows under Installed.
   Required scenarios: audit-every-transition
 - **PLUGIN-015**: Secrets and host tokens never enter an app's frame.
   Required scenarios: frame-gets-no-secret
-- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
+- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has no menu: pressing it opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. An installed app is settled on its own page (PLUGIN-019). The page of every other card has one way on, the settings page that owns it today (MCP servers, Native hooks, Browser).
   Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
 - **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
   Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
+- **PLUGIN-019**: An installed app's page in Settings › Plugins is where the person settles that app, and nothing in Workspace does. The page says who the app is by, its version, and the chats it keeps and runs. It opens or stops the app, shows it in the sidebar or takes it out, turns on and off each thing the app asks for on this computer (in the setup sheet's words, and only what it asks for), and uninstalls it. Uninstall says first that the app's project and chats go with it, and does nothing until the person says yes. An app whose setup did not finish says so and offers only Uninstall. One change runs at a time over all apps: a change asked for while another runs is not started. A change that fails says why on the page of the app it was made to, or on that app's card in the list, or under the list once the app has gone; the next change, and going to another page, clears it. An answer from a gateway since replaced changes nothing. When the app is uninstalled its page closes, and focus that went with it goes to the search. Nothing in Settings makes an app from a form: an app comes from the plugins offered (PLUGIN-018) or from a page an agent made. Keys for programs outside Nessa are in Settings › Advanced (OUTKEY-001).
+  Required scenarios: app-page-settles-it, one-change-at-a-time, refusal-names-its-app, uninstall-asks-first, no-new-app-form
 
 ## Model rules
 
@@ -480,6 +482,11 @@ trust tag, and the app then shows under Installed.
   fail while a page is open): `ShownPageIsListed`, `EveryReadCardListed`
   (expected from the sources' names, not the cards' ids), `PartialSaysSo`,
   each with a negative control in the same file.
+- PLUGIN-019: `app-changes.test.ts` (TS pure model, every reachable state of
+  `src/desktop/installed-apps/model/app-changes.ts` over two apps, three
+  changes and a gateway that is replaced while one runs): `OneChangeAtATime`,
+  `RefusalNamesItsApp`, `LateAnswerChangesNothing`, `EveryEndIsCounted`, each
+  with a negative control in the same file.
 - PLUGIN-018: the Kani proofs (`nessa-apps-core`, `u8` ids)
   `proof_plugin_018_shipped_only_for_its_listed_digest` (`shipped_proofs.rs`:
   a version is shipped exactly when its app id and digest are a listed
@@ -555,6 +562,17 @@ Cores, bounds and reused parts, before code.
   about text (no manifest field), Try now, team connectors and issue
   providers (no window read), and agent entries. The "Made by Nessa" and
   "From your team" sections are PLUGIN-018.
+- An app's page (PLUGIN-019) is `ui/app-settings.tsx` in
+  `src/desktop/installed-apps`, drawn by `ui/plugins-tab.tsx` for a card that
+  is an installed app. `useAppChanges` (`ui/use-app-changes.ts`) is held by
+  the Plugins page and not by the app's page, so a change still running, and
+  what it was refused for, outlive going back to the list. The gateway stays
+  the one authority on what is installed and pinned
+  (`InstalledAppsContext`), the host on which apps run and what this computer
+  allows them. Every transition is O(1).
+  Not built, for want of a source: turning what an app may do in Nessa on and
+  off (`apps.setPermission` exists, but nothing the window reads says which
+  are off now), and how new versions install.
 - The catalogue (PLUGIN-018), before code.
   - `nessa-apps-core`: `shipped` (the compiled list, `ShippedVersion { app,
     digest, name, description }`, and `is_shipped`, O(s) in its s entries),
@@ -650,7 +668,7 @@ Checks that have landed:
   written with the install row and never issued; turned off later revokes
   and the next credential holds only what is on).
 - PLUGIN-004: `setup-sheet.test.ts` (every reachable sheet state, fold past
-  five, critical never folded), `installed-apps-tab.test.tsx`
+  five, critical never folded), `app-settings.test.tsx`
   (`sheet-writes-each-owner`, `cancel-keeps-nothing`), and
   `spec_plugin_004_*` in `src-tauri/src/installed_apps.rs` (the computer
   narrows, never widens).
@@ -714,7 +732,7 @@ Checks that have landed:
   that Cedar answer is the one reach decision: the project check after it
   only confirms the project is on the person's board (`on_board`), never
   `channel_use` as the app, which allows only its own project.
-- PLUGIN-004: `all-gateway-asks-off` in `installed-apps-tab.test.tsx` (a
+- PLUGIN-004: `all-gateway-asks-off` in `app-settings.test.tsx` (a
   server app with every gateway ask turned off opens with no credential).
 - PLUGIN-003: `app-lead-in-own-project` in the `nessa-auth` policy table
   (`spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_tabs`:
@@ -948,7 +966,7 @@ Checks that have landed:
   `setup-sheet.test.ts` (every
   reachable sheet state, an update sheet among them, offers no place;
   trust tags; an update sheet opens with what is off; a blocked update gives
-  no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:
+  no answer); `app-settings.test.tsx` (`local-update-asks-again`:
   installing a page as an installed app's id asks the gateway, shows the
   sheet as an update with the trust tag and what is off, Cancel sends
   nothing more, Update sends the reviewed digest and what was left off;
@@ -988,6 +1006,17 @@ Checks that have landed:
   --engine chromium|webkit`, and the merge tier's stories). The
   coherence screens `settings-plugins` and `settings-plugins-page` shoot
   the list and a card's page.
+
+- PLUGIN-019: `app-changes.test.ts` (`one-change-at-a-time`,
+  `refusal-names-its-app`); `app-settings.test.tsx` through the real
+  `InstalledAppsProvider` with the host mocked (open, stop, pin, grants,
+  uninstall and its question, an unfinished setup, a refusal);
+  `plugins-tab.test.tsx` (`app-page-settles-it`, `uninstall-asks-first` with
+  focus after the page went, `refusal-names-its-app` on the card and under
+  the list, `no-new-app-form`); and the eval stories
+  `verification/eval/desktop/stories/app-open-stop-uninstall.ts` and
+  `app-settings-grants.ts`. The coherence screens `settings-plugins-app` and
+  `settings-plugins-uninstall` shoot the page and its question.
 
 - PLUGIN-018 (`shipped-is-made-by-nessa`, `shipped-never-blocked`): the
   three Kani proofs under Model rules (`cargo kani` in
@@ -1073,7 +1102,7 @@ Checks that have landed:
   Add again, the setup sheet says "Made by Nessa", set up, and it is under
   Installed only; then + on a team version under From your team the same way,
   with the focused element checked at each step, and every setup sheet, here
-  and in `app-setup-sheet.ts` from Workspace › Apps, checked to be painted
+  and in `app-setup-sheet.ts`, checked to be painted
   over Settings with the page behind it made hit-testable, which visibility
   and a click do not show). The coherence screens
   `settings-plugins-catalogue`, `settings-plugins-catalogue-page` and

@@ -8,11 +8,21 @@ import {
   useState,
   type RefObject,
 } from "react"
+import type { InstalledApp } from "@nessa/client"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import {
+  AppRunButton,
+  AppSettings,
+  AppStanding,
+} from "../../installed-apps/ui/app-settings"
+import {
+  useAppChanges,
+  type AppChangesHeld,
+} from "../../installed-apps/ui/use-app-changes"
 import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
@@ -20,12 +30,6 @@ import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import { MarkTile } from "../../ui/mark-tile"
 import { Working } from "../../ui/working"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuItem,
-} from "../../ui/menu"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
   addedPlugin,
@@ -154,6 +158,9 @@ export function PluginsTab() {
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
   const { add, attempt, dismiss } = catalogue
+  const { listing: installed, refresh } = useContext(InstalledAppsContext)
+  const changes = useAppChanges()
+  const { refused } = changes.state
   const attempted = attemptShown(listing, attempt)
   const settled = attempt !== undefined && attempted === undefined
   useEffect(() => {
@@ -161,6 +168,7 @@ export function PluginsTab() {
   }, [settled, dismiss])
   const go = (event: PluginsViewEvent) => {
     dismiss()
+    changes.dismiss()
     dispatch(event)
   }
   const openTab = useContext(SettingsOpenTab)
@@ -175,7 +183,7 @@ export function PluginsTab() {
     if (added !== undefined) dispatch({ kind: "added", id: added })
   }, [added])
   useEffect(() => {
-    if (gone) dispatch({ kind: "left" })
+    if (gone) dispatch({ kind: "gone" })
   }, [gone])
   useLayoutEffect(() => {
     if (seenChosen.current === chosen) return
@@ -208,15 +216,29 @@ export function PluginsTab() {
       void add({ ...offer, name: card.name })
     })
   const attemptOn = (id: string) => (attempted?.card === id ? attempted : undefined)
+  const refusedOn = ({ settledBy }: PluginCard) =>
+    settledBy?.kind === "app" && settledBy.appId === refused?.appId
+      ? refused.words
+      : undefined
   if (shown)
     return (
       <PluginPage
         card={shown}
+        app={
+          installed.kind === "ready"
+            ? installed.apps.find(
+                ({ appId }) =>
+                  shown.settledBy?.kind === "app" && shown.settledBy.appId === appId,
+              )
+            : undefined
+        }
+        changes={changes}
         attempt={attemptOn(shown.id)}
+        refused={refusedOn(shown)}
         onAdd={onAdd}
         heading={heading}
         onBack={() => go({ kind: "back" })}
-        onOwner={() => openTab(shown.owner)}
+        openTab={openTab}
       />
     )
   const cards = searchPlugins(listing.cards, query)
@@ -234,24 +256,9 @@ export function PluginsTab() {
           value={query}
           onValueChange={setQuery}
         />
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" data-plugins-add="">
-              Add
-              <DesktopIcon name="chevronDown" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem onSelect={() => openTab("installed-apps")}>
-              <DesktopIcon name="installApp" />
-              App…
-            </MenuItem>
-            <MenuItem onSelect={() => openTab("integrations")}>
-              <DesktopIcon name={kindIcons.mcpServer} />
-              MCP server…
-            </MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button size="sm" onClick={() => openTab("integrations")} data-plugins-add="">
+          Add MCP server…
+        </Button>
       </div>
       {cards.length > 0 || sections.length === 0 || query.trim() === "" ? (
         <h2 className="settings-plugins-heading">Installed</h2>
@@ -263,8 +270,8 @@ export function PluginsTab() {
               key={card.id}
               card={card}
               attempt={attemptOn(card.id)}
+              refused={refusedOn(card)}
               onOpen={() => go({ kind: "open", id: card.id })}
-              onOwner={() => openTab(card.owner)}
             />
           ))}
         </div>
@@ -294,6 +301,13 @@ export function PluginsTab() {
           {note}
         </p>
       ))}
+      {listing.unread.includes("app") ? (
+        <div className="settings-plugins-again">
+          <Button variant="outline" size="sm" onClick={refresh} data-plugins-again="">
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {sections.map((section) => (
         <section key={section.trust} data-plugins-section={section.trust}>
           <h2 className="settings-plugins-heading">{section.title}</h2>
@@ -305,13 +319,15 @@ export function PluginsTab() {
                 attempt={attemptOn(card.id)}
                 onAdd={onAdd}
                 onOpen={() => go({ kind: "open", id: card.id })}
-                onOwner={() => openTab(card.owner)}
               />
             ))}
           </div>
         </section>
       ))}
       {attemptedCard ? null : <Refusal words={attempted?.words} />}
+      {cards.some((card) => refusedOn(card) !== undefined) ? null : (
+        <Refusal words={refused?.words} />
+      )}
       {sections.length > 0 && !onAdd ? (
         <p className="settings-plugins-note">{addedElsewhere}</p>
       ) : null}
@@ -351,15 +367,15 @@ type AddPlugin = (card: PluginCard, control: HTMLButtonElement) => void
 function PluginCardView({
   card,
   attempt,
+  refused,
   onAdd,
   onOpen,
-  onOwner,
 }: {
   card: PluginCard
   attempt: AttemptShown | undefined
+  refused?: string
   onAdd?: AddPlugin
   onOpen: () => void
-  onOwner: () => void
 }) {
   return (
     <div className="settings-plugin-card" data-plugin={card.id}>
@@ -376,29 +392,9 @@ function PluginCardView({
             {attempt?.adding ? "Adding…" : cardLine(card)}
           </span>
         </span>
+        {card.offer === undefined ? <DesktopIcon name="chevronRight" size={15} /> : null}
       </button>
-      {card.offer === undefined ? (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <IconButton
-              icon="moreHorizontal"
-              label={`More for ${card.name}`}
-              size="sm"
-              data-plugin-more=""
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <MenuItem onSelect={onOpen} data-plugin-details="">
-              <DesktopIcon name="details" />
-              Details
-            </MenuItem>
-            <MenuItem onSelect={onOwner} data-plugin-owner="">
-              <DesktopIcon name="preferences" />
-              {`Open ${ownerTrail(card.owner)}`}
-            </MenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : onAdd ? (
+      {card.offer !== undefined && onAdd ? (
         <IconButton
           icon={attempt?.adding ? <Working /> : "add"}
           label={`Add ${card.name}`}
@@ -408,26 +404,33 @@ function PluginCardView({
           data-plugin-add=""
         />
       ) : null}
-      <Refusal words={attempt?.words} />
+      <Refusal words={attempt?.words ?? refused} />
     </div>
   )
 }
 
 function PluginPage({
   card,
+  app,
+  changes,
   attempt,
+  refused,
   heading,
   onAdd,
   onBack,
-  onOwner,
+  openTab,
 }: {
   card: PluginCard
+  app: InstalledApp | undefined
+  changes: AppChangesHeld
   attempt: AttemptShown | undefined
+  refused: string | undefined
   heading: RefObject<HTMLHeadingElement | null>
   onAdd: AddPlugin | undefined
   onBack: () => void
-  onOwner: () => void
+  openTab: (tab: SettingsTabId) => void
 }) {
+  const { settledBy } = card
   return (
     <div className="settings-plugin-page" data-plugin-page={card.id}>
       <Breadcrumb
@@ -446,15 +449,17 @@ function PluginPage({
             titleProps={{ id: settingsHeadingId, ref: heading, tabIndex: -1 }}
           />
           <span className="settings-plugin-line">{card.author}</span>
+          {app ? <AppStanding app={app} /> : null}
         </div>
-        {card.offer === undefined ? (
+        {app ? <AppRunButton app={app} changes={changes} /> : null}
+        {settledBy?.kind === "tab" ? (
           <IconButton
             icon="preferences"
-            label={`Open ${ownerTrail(card.owner)}`}
-            onClick={onOwner}
+            label={`Open ${ownerTrail(settledBy.tab)}`}
+            onClick={() => openTab(settledBy.tab)}
             data-plugin-owner=""
           />
-        ) : onAdd ? (
+        ) : card.offer !== undefined && onAdd ? (
           <Button
             size="sm"
             aria-busy={attempt?.adding || undefined}
@@ -465,7 +470,8 @@ function PluginPage({
           </Button>
         ) : null}
       </div>
-      <Refusal words={attempt?.words} />
+      <Refusal words={attempt?.words ?? refused} />
+      {app ? <AppSettings app={app} name={card.name} changes={changes} /> : null}
       {card.offer?.description === undefined ? null : (
         <p className="settings-plugin-about">{card.offer.description}</p>
       )}

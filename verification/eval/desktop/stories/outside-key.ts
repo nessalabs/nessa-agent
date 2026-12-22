@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, nessaClient, story, waitFor } from "../../src/index.ts"
 import { connectPerson } from "../../src/person.ts"
-import { openSettingsTab } from "../../src/window-settings.ts"
+import { openSettings } from "../../src/window-settings.ts"
 
 export default story(
   {
@@ -20,7 +20,7 @@ export default story(
     const window = await people.owner.window("chromium")
     const page = window.page
     const name = `outside ${randomUUID().slice(0, 8)}`
-    await openSettingsTab(page, abort, "Workspace", "Apps")
+    await openSettings(page, abort, "Advanced")
     await page.locator("[data-outside-key-open]").click()
     await page.locator("[data-outside-key-name]").fill(`${name} ${"🦊".repeat(60)}`)
     await page.locator("[data-outside-key-make]").click()

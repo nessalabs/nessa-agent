@@ -43,8 +43,11 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 10px 0;
+  box-sizing: border-box;
+  margin-inline: -10px;
+  padding: 10px;
   border: 0;
+  border-radius: var(--desktop-radius-md);
   background: none;
   color: inherit;
   font: inherit;
@@ -55,7 +58,25 @@
 .settings-plugin-open:focus-visible {
   outline: var(--settings-focus-outline);
   outline-offset: var(--settings-focus-offset);
-  border-radius: var(--desktop-radius-sm);
+}
+
+.settings-plugin-open > svg {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-plugin-open:hover {
+    background: var(--desktop-hover);
+  }
+}
+
+.settings-plugins-again {
+  margin-top: 8px;
+}
+
+.settings-installed-app {
+  margin-top: 20px;
 }
 
 .settings-plugin-words {

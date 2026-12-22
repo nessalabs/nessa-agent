@@ -674,7 +674,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                   gateway={pluginsAppsFixture}
                                   installable={pluginsPreview ? true : undefined}
                                   outsideKeys={
-                                    view === "apps" ? outsideKeysFixture : undefined
+                                    view === "outside-apps"
+                                      ? outsideKeysFixture
+                                      : undefined
                                   }
                                   requestId={() => "preview-request"}
                                 >
@@ -708,8 +710,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                       : view === "webhooks" ||
                                                           view === "webhooks-disconnected"
                                                         ? "webhooks"
-                                                        : view === "apps"
-                                                          ? "installed-apps"
+                                                        : view === "outside-apps"
+                                                          ? "outside-apps"
                                                           : view === "gateways"
                                                             ? "gateways"
                                                             : view === "privacy"

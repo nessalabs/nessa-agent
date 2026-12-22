@@ -176,6 +176,13 @@ const appPaneSources = [
   "src/desktop/widgets/app/ui/sandboxed-document-frame.tsx",
 ]
 
+async function openStudentApp(page) {
+  await page
+    .locator('[data-plugin="app:student-workspace"] .settings-plugin-open')
+    .click()
+  await page.locator('[data-installed-app="student-workspace"]').waitFor()
+}
+
 async function openAppPane(page, query) {
   await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press("ControlOrMeta+k")
@@ -1550,11 +1557,30 @@ export const screens = [
     ],
   },
   {
-    name: "settings-apps",
-    page: "/settings-preview.html?view=apps",
-    ready: "[data-outside-key-open]:not([disabled])",
+    name: "settings-plugins-app",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="app:student-workspace"]',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/installed-apps/ui/installed-apps-tab.tsx"],
+    open: openStudentApp,
+    sources: [
+      "src/desktop/installed-apps/ui/app-settings.tsx",
+      "src/desktop/installed-apps/ui/use-app-changes.ts",
+      "src/desktop/installed-apps/model/app-changes.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+    ],
+  },
+  {
+    name: "settings-plugins-uninstall",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openStudentApp(page)
+      await page.locator("[data-installed-app-uninstall]").click()
+      await page.locator("[data-uninstall-app]").waitFor()
+    },
+    sources: ["src/desktop/installed-apps/ui/app-settings.tsx"],
   },
   {
     name: "apps-mounted-app-ready",
@@ -1594,7 +1620,7 @@ export const screens = [
   },
   {
     name: "settings-outside-key",
-    page: "/settings-preview.html?view=apps",
+    page: "/settings-preview.html?view=outside-apps",
     ready: "[data-outside-key-open]:not([disabled])",
     size: { width: 1440, height: 900 },
     open: async (page) => {

@@ -31,6 +31,8 @@ import { wholeAppView } from "../../installed-apps/model/app-views"
 
 const hostWindow = vi.hoisted(() => ({
   acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
+  removeInstalledApp: vi.fn(async (_appId: string) => undefined),
+  stopInstalledApp: vi.fn(async (_appId: string) => undefined),
 }))
 vi.mock("../../../host", async (original) => ({
   ...(await original<typeof import("../../../host")>()),
@@ -256,19 +258,53 @@ it("[PLUGIN-017|test|search-narrows] narrows the cards as the person types", asy
 it("[PLUGIN-017|test|opens-its-owner] opens a card's page, and its one action opens the page that owns it", async () => {
   const opened: SettingsTabId[] = []
   await act(async () => root.render(<Harness mcp={listed} opened={opened} />))
-  await open("app:repo-butler")
+  await open("mcpServer:name:github")
   const page = host.querySelector("[data-plugin-page]")
-  expect(page?.getAttribute("data-plugin-page")).toBe("app:repo-butler")
-  expect(page?.querySelector("#settings-heading")?.textContent).toBe("Repo butler")
-  expect(page?.textContent).toContain("By butler.example.com")
-  expect(page?.querySelector(".settings-plugin-parts-heading")?.textContent).toBe("Apps1")
-  expect(page?.textContent).toContain("Version 0.1.0")
+  expect(page?.getAttribute("data-plugin-page")).toBe("mcpServer:name:github")
+  expect(page?.querySelector("#settings-heading")?.textContent).toBe("github")
+  expect(page?.textContent).toContain("On this gateway")
+  expect(page?.querySelector(".settings-plugin-parts-heading")?.textContent).toBe(
+    "MCP servers1",
+  )
   const owner = page?.querySelector<HTMLButtonElement>("[data-plugin-owner]")
-  expect(owner?.getAttribute("aria-label")).toBe("Open Workspace › Apps")
+  expect(owner?.getAttribute("aria-label")).toBe("Open MCP servers")
   await act(async () => owner?.click())
-  expect(opened).toEqual(["installed-apps"])
+  expect(opened).toEqual(["integrations"])
   await act(async () => back())
   expect(host.querySelector("[data-plugin-page]")).toBeNull()
+})
+
+it("[PLUGIN-019|test|app-page-settles-it] opens an app on its own settings, with no way on to another page", async () => {
+  await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
+  await open("app:student-workspace")
+  const page = host.querySelector("[data-plugin-page]")
+  expect(page?.textContent).toContain("Local app · Version 1.3.0")
+  expect(page?.querySelector("[data-plugin-owner]")).toBeNull()
+  for (const part of ["open", "mount", "uninstall"])
+    expect(
+      page?.querySelector(`[data-installed-app-${part}="student-workspace"]`),
+    ).not.toBeNull()
+  await act(async () => back())
+  await open("app:repo-butler")
+  const unset = host.querySelector("[data-plugin-page]")
+  expect(unset?.textContent).toContain("By butler.example.com · Version 0.1.0")
+  expect(unset?.textContent).toContain("Setup didn’t finish")
+  expect(unset?.querySelector("[data-installed-app-open]")).toBeNull()
+  expect(unset?.querySelector("[data-installed-app-uninstall]")).not.toBeNull()
+})
+
+it("[PLUGIN-019|test|no-new-app-form] has no form that makes an app, and no menu on a card", async () => {
+  const opened: SettingsTabId[] = []
+  await act(async () => root.render(<Harness mcp={listed} opened={opened} />))
+  const fields = [...host.querySelectorAll("input")].map((each) =>
+    each.getAttribute("aria-label"),
+  )
+  expect(fields).toEqual(["Search plugins"])
+  expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull()
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("[data-plugins-add]")?.click(),
+  )
+  expect(opened).toEqual(["integrations"])
 })
 
 it("[PLUGIN-017|test|page-follows-the-listing] goes back to the list when the open card's app is uninstalled, and stays there when it is installed again", async () => {
@@ -693,7 +729,6 @@ it("[PLUGIN-018|test|add-through-setup-sheet] lists what could be added under wh
   expect(section("team")).toEqual([labId])
   expect(addButton(studentId)?.getAttribute("aria-label")).toBe("Add Student workspace")
   expect(addButton(labId)?.getAttribute("aria-label")).toBe("Add Lab notes")
-  expect(host.querySelector("[data-plugin-more]")).toBeNull()
 })
 
 it("[PLUGIN-018|test|add-through-setup-sheet] opens the setup sheet with the trust tag, and Cancel sends nothing and gives + its focus back", async () => {
@@ -771,7 +806,7 @@ it("[PLUGIN-018|test|add-through-setup-sheet] has Add on the page of a plugin no
   await settle()
   expect(page()?.getAttribute("data-plugin-page")).toBe("app:student-workspace")
   expect(addButton()).toBeNull()
-  expect(page()?.querySelector("[data-plugin-owner]")).not.toBeNull()
+  expect(page()?.querySelector('[data-installed-app="student-workspace"]')).not.toBeNull()
   expect(page()?.textContent).toContain("By Nessa")
   expect(document.activeElement).toBe(page()?.querySelector("#settings-heading"))
   await act(async () => back())
@@ -991,7 +1026,107 @@ it("[PLUGIN-018|test|add-through-setup-sheet] says the plugin is installed when 
     host.querySelector('[data-plugin="app:student-workspace"] [data-plugins-refused]')
       ?.textContent,
   ).toBe(
-    "Student workspace is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.",
+    "Student workspace is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.",
   )
   expect(refusals()).toHaveLength(1)
+})
+
+const installedStudent = (overrides: Partial<InstalledAppsGateway> = {}) => {
+  const gateway = offering([studentEntry, labEntry], {
+    uninstall: vi.fn(async () => {
+      vi.mocked(gateway.installed).mockResolvedValue([])
+    }),
+    stop: vi.fn(async () => 0),
+    ...overrides,
+  })
+  vi.mocked(gateway.installed).mockResolvedValue([
+    { ...student, views: [wholeAppView] } as InstalledApp,
+  ])
+  return gateway
+}
+
+async function uninstallStudent() {
+  await open("app:student-workspace")
+  const button = host.querySelector<HTMLButtonElement>("[data-installed-app-uninstall]")
+  button?.focus()
+  await act(async () => button?.click())
+  await settle()
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>("[data-uninstall-confirm]")?.click(),
+  )
+  await settle()
+  await settle()
+}
+
+it("[PLUGIN-019|test|uninstall-asks-first] closes the page of an uninstalled app and gives its focus to the search", async () => {
+  const gateway = installedStudent()
+  await drawCatalogue(gateway)
+  await settle()
+  await uninstallStudent()
+  expect(gateway.uninstall).toHaveBeenCalledWith("student-workspace", "r")
+  expect(host.querySelector("[data-plugin-page]")).toBeNull()
+  expect(installedCards()).toEqual([])
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Search plugins")
+  expect(refusals()).toEqual([])
+})
+
+it("[PLUGIN-019|test|refusal-names-its-app] says a refusal on the app's page, on its card when it ends after Back, and under the list once the app went", async () => {
+  const stopping = failing<number>()
+  const gateway = installedStudent({
+    uninstall: vi.fn(async () => {
+      throw new NessaRpcError("apps_audit_unavailable", "", undefined)
+    }),
+    stop: vi.fn(stopping.promise),
+  })
+  const unavailable = "Apps aren’t available on this gateway right now."
+  vi.mocked(gateway.installed).mockResolvedValue([
+    { ...student, views: [wholeAppView], conversations: 1, running: 1 } as InstalledApp,
+  ])
+  await drawCatalogue(gateway)
+  await settle()
+  await uninstallStudent()
+  expect(
+    host.querySelector("[data-plugin-page] [data-plugins-refused]")?.textContent,
+  ).toBe(unavailable)
+  await act(async () => back())
+  expect(refusals()).toEqual([])
+
+  await open("app:student-workspace")
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("[data-installed-app-stop]")?.click(),
+  )
+  await settle()
+  await act(async () => back())
+  await act(async () =>
+    stopping.refuse(new NessaRpcError("apps_audit_unavailable", "", undefined)),
+  )
+  await settle()
+  expect(
+    host.querySelector('[data-plugin="app:student-workspace"] [data-plugins-refused]')
+      ?.textContent,
+  ).toBe(unavailable)
+  expect(refusals()).toHaveLength(1)
+
+  hostWindow.removeInstalledApp.mockRejectedValueOnce(new Error("no disk"))
+  gateway.uninstall = vi.fn(async () => {
+    vi.mocked(gateway.installed).mockResolvedValue([])
+  })
+  await uninstallStudent()
+  expect(installedCards()).toEqual([])
+  expect(refusals()).toEqual(["That didn’t work. Try again."])
+})
+
+it("[PLUGIN-019|test|app-page-settles-it] reads the apps again on Try again after it could not", async () => {
+  const gateway = offering([])
+  vi.mocked(gateway.installed).mockRejectedValue(new Error("closed"))
+  await drawCatalogue(gateway)
+  await settle()
+  expect(host.textContent).toContain("Couldn’t read Apps.")
+  vi.mocked(gateway.installed).mockResolvedValue([student])
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("[data-plugins-again]")?.click(),
+  )
+  await settle()
+  expect(installedCards()).toEqual(["app:student-workspace"])
+  expect(host.querySelector("[data-plugins-again]")).toBeNull()
 })

@@ -37,7 +37,7 @@ vi.mock("../../../../host", async (actual) => ({
   ...(await actual<object>()),
   openOutputWindow: (file: unknown) => held.open(file),
 }))
-vi.mock("../../../installed-apps/ui/installed-apps-tab", async (actual) => ({
+vi.mock("../../../installed-apps/ui/use-install-page", async (actual) => ({
   ...(await actual<object>()),
   useInstallPage: () => held.install,
 }))
@@ -186,7 +186,7 @@ it("[TOAST-004|test|output-install-fails] an install only this computer could no
   expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
     {
       title: "Couldn’t finish setting up this page",
-      body: "Notes is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.",
+      body: "Notes is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.",
     },
   ])
 })

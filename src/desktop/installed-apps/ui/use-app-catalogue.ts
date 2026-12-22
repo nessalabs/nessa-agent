@@ -22,6 +22,7 @@ import {
   type AppOffer,
   type CatalogueReading,
 } from "../model/app-catalogue"
+import { appMayRun, appSignsIn, handAppCredential } from "../adapters/open-standalone-app"
 import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"
 
@@ -48,7 +49,7 @@ export interface AppCatalogue {
 }
 
 export function useAppCatalogue(): AppCatalogue {
-  const { gateway, installable, listing, setUp, refresh } =
+  const { gateway, installable, listing, setUp, refresh, requestId } =
     useContext(InstalledAppsContext)
   const [reader, dispatch] = useReducer(
     catalogueAfter<InstalledAppsGateway>,
@@ -98,7 +99,10 @@ export function useAppCatalogue(): AppCatalogue {
             if (live()) refresh()
             throw cause
           })
-        if (live()) await setUp(gateway, checked.package, checked.review)
+        const { package: pkg, review } = checked
+        const added = live() && (await setUp(gateway, pkg, review))
+        if (added && appSignsIn(review) && (await appMayRun(appId)))
+          await handAppCredential(gateway, appId, pkg, review.digest, requestId)
         if (live()) setAttempt(undefined)
       } catch (cause) {
         if (live())
@@ -110,7 +114,7 @@ export function useAppCatalogue(): AppCatalogue {
           })
       }
     },
-    [gateway, refresh, setUp],
+    [gateway, refresh, requestId, setUp],
   )
   const dismiss = useCallback(
     () => setAttempt((last) => (last?.kind === "adding" ? last : undefined)),
