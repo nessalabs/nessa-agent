@@ -336,7 +336,10 @@ trust tag, and the app then shows under Installed.
   cause `store_upgraded`, initiator the system. Its operation id is the store
   version, the app and the install, so one recorded again is the same record.
   Installing, updating or uninstalling the app settles it first, so the record
-  is neither lost with the app nor written after the change.
+  is neither lost with the app nor written after its version changes. When it
+  can't be recorded, an install or update changes nothing; an uninstall still
+  revokes the app's credentials and ends its conversations, then answers
+  `audit_unavailable` and keeps the app installed for the retry.
   `nessa_apps_core::source_request::next_step` decides a request, under the
   change lock:
 
@@ -931,7 +934,9 @@ Checks that have landed:
   record, the system's) and
   `spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes` (an
   install, update or uninstall records it first, and is refused when it can't
-  be recorded); `setup-sheet.test.ts` (every
+  be recorded) and
+  `spec_plugin_005_an_uninstall_that_cannot_record_lowered_trust_still_stops_the_app`
+  (its conversations end and it stays installed); `setup-sheet.test.ts` (every
   reachable sheet state, an update sheet among them, offers no place;
   trust tags; an update sheet opens with what is off; a blocked update gives
   no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:

@@ -2115,13 +2115,13 @@ impl InstalledApps {
         removed: &mut Vec<String>,
     ) -> Result<(), AppsError> {
         let app_id = app.as_str().to_owned();
-        self.settle_lowered(&app).await?;
+        let lowered = self.settle_lowered(&app).await;
         if let Some(owed) = self.ending(&app).await?.filter(|ending| ending.removed) {
             let asked = caller.asking(request_id);
             let same = same_request(&owed.by, &asked) && cause_of(&owed) == *cause;
             self.settle_removal(owed).await?;
             if same {
-                return Ok(());
+                return lowered;
             }
         }
         let held = {
@@ -2155,6 +2155,7 @@ impl InstalledApps {
             self.end_conversations(conversations, caller, cause, request_id, &app, End::Erase)
                 .await?;
         }
+        lowered?;
         revoked.recorded?;
         let project = {
             let app = app.clone();

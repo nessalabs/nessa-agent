@@ -3606,6 +3606,27 @@ async fn spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes() {
 }
 
 #[tokio::test]
+async fn spec_plugin_005_an_uninstall_that_cannot_record_lowered_trust_still_stops_the_app() {
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    let audit = Arc::new(Kept::default());
+    let apps = reopened(&folder, &audit);
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+            .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert!(chats.is_fenced("app:owner:notes"));
+    assert!(chats.of("app:owner:notes").is_empty());
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
     let (_starting, starter, _) = apps();
     let (package, digest) = version_of(&starter, "1.0.0", &[], &[], None).await;
