@@ -1104,9 +1104,10 @@
   },
   {
     "id": "A45",
-    "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page, and `KeyKeeper`'s turn for each page",
+    "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page and the room it was last in, and `KeyKeeper`'s turn for each page",
     "sites": [
       "crates/nessa-shared-docs/src/application/shared_docs.rs",
+      "crates/nessa-shared-docs/src/application/rooms.rs",
       "crates/nessa-shared-docs/src/application/key_keeper.rs"
     ],
     "parts": [
