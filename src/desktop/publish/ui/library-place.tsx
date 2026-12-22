@@ -1,6 +1,14 @@
-import type { ComponentProps, ReactNode } from "react"
+import {
+  useContext,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { lazySurface } from "../../lazy/lazy-surface"
+import { LibraryHost } from "../../library/library-host"
+import type { LibraryOpening } from "../../library/open-library"
 import type { PageSettings } from "./page-settings"
 
 const pageSettings = lazySurface<ComponentProps<typeof PageSettings>>(
@@ -8,9 +16,21 @@ const pageSettings = lazySurface<ComponentProps<typeof PageSettings>>(
   () => import("./page-settings").then((module) => ({ default: module.PageSettings })),
 )
 
+function useOpening(): LibraryOpening | undefined {
+  const sidebar = useSidebarView()
+  const { opening, openingTaken } = useContext(LibraryHost)
+  const [taken, setTaken] = useState(opening)
+  useEffect(() => {
+    if (!opening) return
+    setTaken(opening)
+    if (opening.page !== undefined) openingTaken()
+  }, [opening, openingTaken])
+  return sidebar?.state.library ?? opening ?? taken
+}
+
 export function LibraryPlace({ children }: { children: ReactNode }) {
   const sidebar = useSidebarView()
-  const { page, ...at } = sidebar?.state.library ?? {}
+  const { page, ...at } = useOpening() ?? {}
   return sidebar && page !== undefined ? (
     <pageSettings.Surface
       pageId={page}

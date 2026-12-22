@@ -9,6 +9,8 @@ import { CloudRefused } from "../../cloud/model/refusal"
 import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
 import { shareWindow, type ShareWindow } from "../testing/share-window"
 import { isOff, maybe, nameOf, pick, press, said, type } from "../testing/share-window"
+import { LibraryHost } from "../../library/library-host"
+import type { LibraryOpening } from "../../library/open-library"
 import { LibraryPlace } from "./library-place"
 
 const tripPage = "page-trip-planner"
@@ -246,5 +248,36 @@ describe("a page's settings", () => {
     await press("button", "Merge…")
     expect(said()).toContain("published first")
     expect(said()).not.toContain("Publishing is paused")
+  })
+
+  it("[PAGEUI-008|test|settings-in-tabs] opens and leads back where the Library is a tab", async () => {
+    window_ = shareWindow("page-general")
+    let opening: LibraryOpening | undefined = { tab: "recents", page: tripPage }
+    const dispatch = vi.fn()
+    const show = () =>
+      window_.show(
+        <SidebarViewProvider value={{ state: initialSidebarView, dispatch }}>
+          <LibraryHost.Provider
+            value={{
+              openTab: () => {},
+              shown: true,
+              opening,
+              openingTaken: () => (opening = undefined),
+            }}
+          >
+            <LibraryPlace>The whole Library</LibraryPlace>
+          </LibraryHost.Provider>
+        </SidebarViewProvider>,
+      )
+    await show()
+    await show()
+    expect(opening).toBeUndefined()
+    expect(said()).toContain("trip-planner-sam.nessa.page")
+    await press("button", "Library")
+    expect(dispatch).toHaveBeenCalledWith({ type: "showLibrary", at: { tab: "recents" } })
+    opening = { tab: "recents" }
+    await show()
+    expect(said()).toContain("The whole Library")
+    expect(opening).toEqual({ tab: "recents" })
   })
 })

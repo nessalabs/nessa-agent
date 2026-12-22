@@ -209,3 +209,15 @@
   font: inherit;
   font-size: 12px;
 }
+
+.library-new-tab {
+  display: grid;
+  width: min(420px, calc(100% - 48px));
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: max(48px, 24vh) auto 0;
+}
+
+.library-new-tab .project-new-tab-tile {
+  padding-block: 22px 18px;
+}
