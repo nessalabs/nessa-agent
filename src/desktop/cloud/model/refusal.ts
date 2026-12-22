@@ -29,6 +29,7 @@ export type CloudRefusal =
   | { readonly kind: "not_publishable" }
   | { readonly kind: "unpublished_versions" }
   | { readonly kind: "copies_off" }
+  | { readonly kind: "shared_content_stays" }
   | { readonly kind: "wrong_code" }
   | { readonly kind: "recovery_code_missing" }
 
@@ -69,6 +70,7 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   not_publishable: false,
   unpublished_versions: false,
   copies_off: false,
+  shared_content_stays: false,
   wrong_code: false,
   recovery_code_missing: false,
 }

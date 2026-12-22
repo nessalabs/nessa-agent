@@ -417,7 +417,9 @@ impl NessaCloudConnections {
             return Err(CloudError::VaultLocked);
         }
 
-        if let Err(store_error) = self.store.delete(generation).await {
+        let deleted = self.store.delete(generation).await;
+        notify_watchers(&self.watchers);
+        if let Err(store_error) = deleted {
             let _ = self
                 .audit
                 .record(&CloudAuditRecord {
@@ -438,7 +440,6 @@ impl NessaCloudConnections {
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
 
-        notify_watchers(&self.watchers);
         self.read_status_for(generation).await
     }
 
@@ -688,7 +689,9 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
         }
     };
 
-    match ctx.store.save(ctx.admitted_generation, &verified).await {
+    let saved = ctx.store.save(ctx.admitted_generation, &verified).await;
+    notify_watchers(&ctx.watchers);
+    match saved {
         Ok(()) => {}
         Err(StoreError::Locked) => {
             return reject_attempt(ctx, ConnectEnd::VaultLocked, CloudEndCause::VaultLocked).await;
@@ -724,6 +727,7 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
                 let _ = ctx.store.delete(ctx.admitted_generation).await;
             }
         }
+        notify_watchers(&ctx.watchers);
         set_failed(
             &ctx.tracker,
             ctx.admitted_generation,

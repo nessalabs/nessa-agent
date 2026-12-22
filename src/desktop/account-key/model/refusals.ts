@@ -32,6 +32,7 @@ export function refusalText(refusal: CloudRefusal): string {
     case "not_publishable":
     case "unpublished_versions":
     case "copies_off":
+    case "shared_content_stays":
       return "Nessa Cloud didn’t allow that."
   }
 }

@@ -148,6 +148,7 @@ pub enum AppCallAsk {
     Environment,
     /// A message linking files or uploads from this computer.
     LinkedFiles,
+    WebPage,
 }
 
 impl AppCallAsk {
@@ -161,6 +162,7 @@ impl AppCallAsk {
             Self::StartLead => "startLead",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
+            Self::WebPage => "webPage",
         }
     }
 }

@@ -7,6 +7,7 @@ import {
 import { CloudProvider } from "../../../../cloud/ui/cloud-sources"
 import type { PublishSource } from "../../../application/ports"
 import type { PublishedPage } from "../../../model/page"
+import { useSharing, type Sharing } from "../../use-sharing"
 
 const pageId = "page-trip-planner"
 const now = 1_766_400_000_000
@@ -32,7 +33,7 @@ export function Scene({
 }: {
   cloud: string
   change?: SourceChange
-  children: (page: PublishedPage) => ReactNode
+  children: (page: PublishedPage, sharing: Sharing) => ReactNode
 }) {
   const [sources] = useState(() => {
     const publish = sample(cloud)
@@ -45,8 +46,20 @@ export function Scene({
   return (
     <ClockProvider now={() => now} elapsed={() => 0}>
       <CloudProvider sources={sources} newId={newId}>
-        {page ? children(page) : null}
+        {page ? (
+          <Shared source={sources.publish}>{(sharing) => children(page, sharing)}</Shared>
+        ) : null}
       </CloudProvider>
     </ClockProvider>
   )
+}
+
+function Shared({
+  source,
+  children,
+}: {
+  source: PublishSource
+  children: (sharing: Sharing) => ReactNode
+}) {
+  return children(useSharing(source, { pageId }))
 }

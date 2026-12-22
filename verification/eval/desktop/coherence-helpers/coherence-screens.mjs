@@ -232,6 +232,23 @@ async function openAppPane(page, query) {
   await page.waitForTimeout(400)
 }
 
+const appHomeSources = [
+  "src/desktop/issues/ui/app-homes.",
+  "src/desktop/issues/ui/project-page.",
+  "src/desktop/issues/ui/issues-sidebar.tsx",
+]
+
+async function appHome(page) {
+  await issuesLayout(page)
+  await page
+    .locator(".issues-side")
+    .getByText("Student workspace", { exact: true })
+    .first()
+    .click()
+  await page.locator(".app-home:not([hidden]) [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function issuesLayout(page) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -243,6 +260,74 @@ async function issuesLayout(page) {
   await page.locator(".issues-side").waitFor()
   await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
 }
+
+const sharingSources = [
+  "src/desktop/publish/",
+  "src/desktop/ui/choice-menu.",
+  "src/desktop/workspace/model/publish-ask.ts",
+  "src/desktop/workspace/ui/transcript/publish-ask-card.",
+]
+const openTrip = '[data-artifact-chip]:has-text("Trip planner")'
+const openNotes = '[data-artifact-chip]:has-text("Lisbon notes")'
+const pressShare = '[data-artifact-action="publish"]'
+const allSettings = 'button:has-text("All settings")'
+const shareBox = ".publish-dialog"
+const sharingScreens = [
+  ["first", "publish-new", shareBox, openTrip, pressShare],
+  ["live", "publish-live", shareBox, openTrip, pressShare],
+  [
+    "people",
+    "people-list",
+    shareBox,
+    openTrip,
+    pressShare,
+    '[role="tab"]:has-text("People")',
+  ],
+  ["update", "publish-update", shareBox, openTrip, pressShare],
+  ["down", "publish-down", shareBox, openTrip, pressShare],
+  ["sign-in", "publish-sign-in", shareBox, openTrip, pressShare],
+  ["limit", "limits-reached", shareBox, openTrip, pressShare],
+  ["doc", "doc-share", shareBox, openNotes, pressShare],
+  ["draft", "build-draft", ".building-strip", openTrip],
+  ["settings", "page-general", ".publish-page", openTrip, pressShare, allSettings],
+  [
+    "visits",
+    "page-visits",
+    ".publish-stats",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Visits")',
+  ],
+  [
+    "versions",
+    "publish-versions",
+    ".publish-page",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Versions")',
+  ],
+  [
+    "builders",
+    "build-builders",
+    ".building-row",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Builders")',
+  ],
+  [
+    "merge",
+    "build-merge",
+    ".building-row",
+    openTrip,
+    pressShare,
+    'button:has-text("Merge…")',
+  ],
+  ["agents", "publish-agent", ".publish-ask-facts", 'button:has-text("Agents")'],
+  ["question", "publish-agent", ".publish-ask", 'text="Publish the trip planner"'],
+]
 
 export const screens = [
   {
@@ -267,6 +352,27 @@ export const screens = [
     size: { width: 940, height: 700 },
     open: (page) => openAppPane(page, "Results of the spring"),
     sources: appPaneSources,
+  },
+  {
+    name: "app-home",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await appHome(page)
+    },
+    sources: appHomeSources,
+  },
+  {
+    name: "app-home-no-sidebar",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await appHome(page)
+      await page.keyboard.press("ControlOrMeta+B")
+    },
+    sources: appHomeSources,
   },
   {
     name: "issues-app-alone",
@@ -2085,6 +2191,18 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...sharingScreens.map(([name, cloud, ready, ...steps]) => ({
+    name: `sharing-${name}`,
+    page: `/desktop.html?cloud=${cloud}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      for (const step of steps) await page.locator(step).first().click()
+      await page.locator(ready).first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: sharingSources,
+  })),
   ...[
     ["builders", "?cloud=build-builders&view=builders", ".building-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],

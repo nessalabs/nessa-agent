@@ -188,27 +188,18 @@ function chatInPlace(space: string, newTab?: string): WorkspaceCommand<string | 
     const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
       .places
     const tab = newTab ?? places.projects[space]?.front ?? ""
-    keepInPlace(dispatch, places, newId, space, tab, sessionId)
+    keepInPlace(dispatch, newId, space, tab, sessionId)
     return sessionId
   }
 }
 
 function keepInPlace(
   dispatch: Parameters<WorkspaceCommand>[0],
-  places: PlacesState,
   newId: () => string,
   project: string,
   tab: string,
   sessionId: string,
 ) {
-  for (const [home, tabs] of Object.entries(places.projects)) {
-    if (!isProject(home)) continue
-    const held = tabs.tabs.find(
-      (each) => each.kind === "chat" && each.sessionId === sessionId,
-    )
-    if (held)
-      dispatch(placesActions.tabClosed({ project: home, tab: held.id, draftId: newId() }))
-  }
   dispatch(
     placesActions.newTabChosen({
       project,

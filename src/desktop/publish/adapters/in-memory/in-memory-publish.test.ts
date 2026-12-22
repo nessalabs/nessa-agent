@@ -19,12 +19,15 @@ function worldOf(name: string) {
   return { ...world, source }
 }
 
+const worlds = {
+  published: "app-unused",
+  unpublished: "publish-new",
+  shared: "publish-live",
+  clashing: "build-merge",
+}
+
 publishContract("the publishing stand-in", (artifact) => ({
-  ...worldOf(
-    { published: "publish-live", unpublished: "publish-new", clashing: "build-merge" }[
-      artifact
-    ],
-  ),
+  ...worldOf(worlds[artifact]),
   artifact: trip,
   pageId,
   takenName: "lisbon-notes",
