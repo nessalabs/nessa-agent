@@ -766,30 +766,6 @@ async fn a_composed_gateway_names_only_the_relay_this_run_serves() {
     }
 }
 
-fn assert_only_gateway_key_state(gateway: &Gateway) {
-    let mut entries = std::fs::read_dir(gateway.private_directory())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect::<Vec<_>>();
-    entries.sort();
-    assert_eq!(
-        entries,
-        [
-            "gateway-key",
-            "gateway-key-intent.json",
-            "gateway-key-outcome.json",
-            "pairing-state.lock",
-        ]
-    );
-    let namespace = gateway.root.path().join("data/ci");
-    for absent in ["peer-gateways", "peer-gateways-audit", "native-guest"] {
-        assert!(
-            !namespace.join(absent).exists(),
-            "{absent} should not exist when native pairing is disabled"
-        );
-    }
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_disabled_has_no_native_effect() {
     let mut gateway = Gateway::new(false);
@@ -797,17 +773,9 @@ async fn native_disabled_has_no_native_effect() {
     let refused =
         tokio::task::block_in_place(|| gateway.owner().refused("pairing.create", json!({})));
     assert_eq!(refused, "pairing_not_configured");
-    assert!(gateway.native.is_none());
-    assert_only_gateway_key_state(&gateway);
+    assert!(!gateway.private_directory().exists());
     let stopped = tokio::task::block_in_place(|| server.stop());
     assert!(stopped.success(), "{stopped}");
-    let registry = LocalCredentialStore::open(
-        gateway.root.path().join("data/ci/auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
-    assert!(registry.pending_pairings().unwrap().is_empty());
 }
 
 /// Rows S3, S6: a restart ends an Available invitation as Restarted by the

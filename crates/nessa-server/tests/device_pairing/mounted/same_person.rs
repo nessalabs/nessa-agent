@@ -35,7 +35,7 @@ async fn an_agentless_gateway_without_native_linking_opens_independent_grants_wi
     assert!(!namespace(&gateway)
         .join("conversations/metadata.grants.sqlite3")
         .exists());
-    assert_only_gateway_key_state(&gateway);
+    assert!(!gateway.private_directory().exists());
     assert_eq!(count(&gateway, "person_links"), 0);
     assert_eq!(count(&gateway, "share_grants"), 0);
     assert_clean_stop(&gateway, server);

@@ -186,10 +186,10 @@ describe("a live world", { skip: noGateway }, () => {
       )
       try {
         const ada = world.person("ada")
-        assert.match(ada.principalId, /^ext_principal_/)
+        assert.match(ada.principalId, /^pe_/)
         assert.equal(ada.role, "admin")
         const bea = world.person("bea")
-        assert.match(bea.principalId, /^ext_principal_/)
+        assert.match(bea.principalId, /^pe_/)
         assert.notEqual(ada.principalId, bea.principalId)
 
         const adaApp = await ada.app()
