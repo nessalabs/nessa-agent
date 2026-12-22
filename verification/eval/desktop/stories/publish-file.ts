@@ -79,9 +79,7 @@ export default story(
         },
         {
           do: "text",
-          chunks: [
-            "Published: ${first.digest} | ${second.digest} | ${outside.error}",
-          ],
+          chunks: ["Published: ${first.digest} | ${second.digest} | ${outside.error}"],
         },
         { do: "end" },
       ],
