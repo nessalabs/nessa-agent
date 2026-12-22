@@ -355,7 +355,11 @@ pub(super) fn record_decision_change(
     {
         return Ok(false);
     }
-    changes.push(change);
+    let place = changes.partition_point(|each| each.at_ms <= change.at_ms);
+    if place == 0 && changes.len() >= MAX_DECISION_CHANGES {
+        return Ok(false);
+    }
+    changes.insert(place, change);
     let over = changes.len().saturating_sub(MAX_DECISION_CHANGES);
     changes.drain(..over);
     let changes = serde_json::to_string(&changes).map_err(|_| ConversationError::Metadata)?;

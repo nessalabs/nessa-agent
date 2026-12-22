@@ -58,7 +58,8 @@ Sources:
   (`followUpOf`). The conversation keeps the whole message; the decision's row
   keeps its first 240 bytes, for the newest 16 changes.
 - A change removed from the queue or stopped before the agent reads it leaves the
-  decision, and sending the same message again does not bring it back.
+  decision, whoever ended it, and sending the same message again does not bring
+  it back or push out a newer change.
 - Only the person's own client can send a change. A grant to another gateway
   cannot, because its message is not the person's.
 - A change is kept after its message is sent. If the gateway stops or its store

@@ -134,9 +134,9 @@ stateDiagram-v2
   decision's text.
 - **Change afterwards.** Change on a decided ask sends a chat message that names
   that ask (`followUpOf`). It is added to the changes on that decision and never
-  settles anything, so a newer ask in the same chat keeps waiting. Removing the
-  message from the queue, or stopping it, before the agent reads it drops that
-  change, and a retried send does not bring it back.
+  settles anything, so a newer ask in the same chat keeps waiting. A
+  message that ends before the agent reads it (removed, stopped, its share ended,
+  its chat closed) drops that change, and a retried send does not bring it back.
 - **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
   owe `learn-<askId>` (never bind or take-back). A background loop submits the
   turn under that stable id and sets `learn_closed_at_ms` only after the helper

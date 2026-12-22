@@ -9,10 +9,10 @@ use nessa_protocol::conversation::view::{
     is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
     MAX_DECISION_ANSWER_BYTES,
 };
-
-use nessa_sdk::domain::agent_execution::executions::{InvocationStage, SchedulingCause};
+use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
 
 use super::project_rules::{decorate_proposals, DecisionExplainedEvent, ProjectRuleProposalView};
+use super::settled_turns::{ended_unread, invocation};
 use super::{
     load_conversation, ChannelError, ConversationCaller, ConversationError, ConversationService,
 };
@@ -650,46 +650,26 @@ impl ConversationService {
         Ok(())
     }
 
-    async fn withdrawn_unread(
-        &self,
-        conversation: &ConversationId,
-        caller: &ConversationCaller,
-        execution: &str,
-    ) -> bool {
-        self.settled_history(conversation, caller)
+    async fn change_history(&self, conversation: &ConversationId) -> Vec<InvocationRecord> {
+        self.history_with(self.live(conversation).await, conversation)
             .await
-            .and_then(|history| {
-                history
-                    .iter()
-                    .find(|record| record.request.execution_id.as_str() == execution)
-                    .and_then(|record| record.scheduling.last())
-                    .map(|last| {
-                        last.stage == InvocationStage::Cancelled
-                            && matches!(
-                                last.cause,
-                                SchedulingCause::Withdrawn | SchedulingCause::TurnStopped
-                            )
-                    })
-            })
-            .unwrap_or(false)
+            .unwrap_or_default()
     }
 
-    pub(super) async fn drop_unread_follow_up(
-        &self,
-        conversation: &ConversationId,
-        caller: &ConversationCaller,
-        execution: &str,
-    ) {
-        match self.inner.summaries.changed_decisions(conversation).await {
-            Ok(changed) if !changed.contains_key(execution) => return,
-            Ok(_) => {}
+    pub(super) async fn drop_unread_changes(&self, conversation: &ConversationId) {
+        let changed = match self.inner.summaries.changed_decisions(conversation).await {
+            Ok(changed) if changed.is_empty() => return,
+            Ok(changed) => changed,
             Err(error) => {
-                tracing::warn!(%conversation, execution, ?error, "whether a stopped turn was a change could not be read");
+                tracing::warn!(%conversation, ?error, "the changes to a chat's decisions could not be read");
                 return;
             }
-        }
-        if self.withdrawn_unread(conversation, caller, execution).await {
-            self.withdraw_follow_up(conversation, execution).await;
+        };
+        let history = self.change_history(conversation).await;
+        for execution in changed.keys() {
+            if ended_unread(&history, execution) {
+                self.withdraw_follow_up(conversation, execution).await;
+            }
         }
     }
 
@@ -701,20 +681,21 @@ impl ConversationService {
             execution,
             text,
         } = follow_up;
-        if self
-            .withdrawn_unread(&conversation, &caller, &execution)
-            .await
-        {
+        let history = self.change_history(&conversation).await;
+        if ended_unread(&history, &execution) {
             return;
         }
+        let sent_at_ms = invocation(&history, &execution)
+            .and_then(|record| record.scheduling.first())
+            .and_then(|sent| sent.at_ms);
         let Some(text) = cut_utf8_prefix(&text, MAX_DECISION_CHANGE_BYTES) else {
             return;
         };
         let change = DecisionChangeRecord {
             text: text.to_owned(),
-            at_ms: self.inner.clock.unix_milliseconds(),
+            at_ms: sent_at_ms.unwrap_or_else(|| self.inner.clock.unix_milliseconds()),
             by: caller.answerer().as_str().to_owned(),
-            execution: execution.clone(),
+            execution,
         };
         match self
             .inner
@@ -731,11 +712,10 @@ impl ConversationService {
                 tracing::warn!(%conversation, ask = %ask_id, ?error, "a change was sent to the agent but not kept on its decision");
             }
         }
-        self.drop_unread_follow_up(&conversation, &caller, &execution)
-            .await;
+        self.drop_unread_changes(&conversation).await;
     }
 
-    pub(super) async fn withdraw_follow_up(&self, conversation: &ConversationId, execution: &str) {
+    async fn withdraw_follow_up(&self, conversation: &ConversationId, execution: &str) {
         match self
             .inner
             .summaries

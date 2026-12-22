@@ -5935,7 +5935,7 @@ impl ConversationService {
         // Inspect the actual SDK receipt, not a second admission ledger. A retry
         // can already be settled; dropping this wait never cancels SDK work.
         if let Some(_result) = completion.as_mut().now_or_never() {
-            self.wake_thread_reports(conversation);
+            self.turns_ended(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
             if new_submission {
                 self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
@@ -5965,7 +5965,7 @@ impl ConversationService {
             let _result = completion.await;
             // The SDK receipt follows final settlement, unlike invocation hooks.
             // Wake reports before summaries or resumption can wait on other work.
-            service.wake_thread_reports(&conversation);
+            service.turns_ended(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
@@ -6662,10 +6662,9 @@ impl ConversationService {
             let execution =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve(&id, &caller).await?;
-            let result = live.agent.remove_queued(execution.clone(), actor).await?;
+            let result = live.agent.remove_queued(execution, actor).await?;
             if result == QueueRemoval::Removed {
-                service.withdraw_follow_up(&id, execution.as_str()).await;
-                service.wake_thread_reports(&id);
+                service.turns_ended(&id);
             }
             Ok(result == QueueRemoval::Removed)
         })
@@ -7153,7 +7152,7 @@ impl ConversationService {
         // Turns a closed agent held were cancelled with no invocation to
         // follow. Every close attempt looks, whatever it answers: one that did
         // not close finds nothing new.
-        self.wake_thread_reports(&closing);
+        self.turns_ended(&closing);
         closed
     }
     /// Archive the conversation, or unarchive it: whether `list` shows it by

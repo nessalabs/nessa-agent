@@ -10,7 +10,11 @@ use nessa_local_database::rusqlite::{Connection, OptionalExtension};
 use nessa_protocol::conversation::view::{OwnerDecisionOutcome, SettleKind};
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
-use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+use nessa_sdk::application::agent_execution::executions::{ExecutionRequest, Submitter};
+use nessa_sdk::domain::agent_execution::executions::{
+    ExecutionId, GrantInitiator, Initiation, SharedInitiator,
+};
+use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -1656,7 +1660,10 @@ async fn spec_dhlp_012_a_change_removed_before_the_agent_read_it_leaves_the_deci
         )
         .await
         .unwrap());
-    assert_eq!(changes(&h).await, ["kept"]);
+    eventually("the removed change leaves", async || {
+        changes(&h).await == ["kept"]
+    })
+    .await;
     follow_up(&h, &receipts, &asking, "owner", "removed", &key('1'))
         .await
         .unwrap();
@@ -1674,7 +1681,67 @@ async fn spec_dhlp_012_a_change_removed_before_the_agent_read_it_leaves_the_deci
         )
         .await
         .unwrap();
-    assert!(changes(&h).await.is_empty());
+    eventually("the stopped change leaves", async || {
+        changes(&h).await.is_empty()
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn spec_dhlp_012_a_change_dropped_with_its_share_leaves_the_decision() {
+    let h = harness(None);
+    let receipts = commands(&h);
+    let asking = answered_ask(&h).await;
+    eventually("the answer is delivered", async || {
+        sent(&h, "Answered for me by my decision helper") == 1
+    })
+    .await;
+    let (_release, held) = oneshot::channel();
+    *h.provider.execution_gate.lock().unwrap() = Some(held);
+    say(&h, &asking, "busy").await;
+    follow_up(&h, &receipts, &asking, "owner", "mine", &key('1'))
+        .await
+        .unwrap();
+    let kai = caller("org", "kai", "shared");
+    let live = h.service.live(&asking).await.unwrap();
+    let _queued = live
+        .agent
+        .enqueue(
+            ExecutionRequest {
+                execution_id: ExecutionId::new("shared").unwrap(),
+                user_message: UserMessage::text_only(
+                    PromptText::new("Use the other one.").unwrap(),
+                ),
+                estimated_input_tokens: 1,
+                reserved_output_tokens: 1,
+            },
+            Submitter::new(
+                kai.actor().unwrap(),
+                Initiation::shared(SharedInitiator::new("kai").unwrap()),
+            ),
+        )
+        .await
+        .unwrap();
+    ConversationSummaries::record_decision_change(
+        h.store.as_ref(),
+        &asking,
+        &key('1'),
+        DecisionChangeRecord {
+            text: "Use the other one.".into(),
+            at_ms: h.now_ms,
+            by: "kai".into(),
+            execution: "shared".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(changes(&h).await, ["shared", "mine"]);
+    h.service.stop_unshared_turns(false).await;
+    eventually(
+        "the change sent through the ended share leaves",
+        async || changes(&h).await == ["mine"],
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -1753,14 +1820,15 @@ async fn spec_dhlp_012_only_the_newest_changes_are_kept_and_old_answers_leave_th
         &format!("UPDATE owner_decisions SET settled_at_ms = settled_at_ms - {ANSWERED_LISTED_MS} - 1000"),
     );
     assert!(answered(&h).await.is_empty());
-    for each in 0..MAX_DECISION_CHANGES + 2 {
+    let retried = [0, 2, MAX_DECISION_CHANGES + 1];
+    for each in (0..MAX_DECISION_CHANGES + 2).chain(retried) {
         ConversationSummaries::record_decision_change(
             h.store.as_ref(),
             &asking,
             &key('1'),
             DecisionChangeRecord {
                 text: format!("change {each}"),
-                at_ms: 1,
+                at_ms: 1 + each as u64,
                 by: "owner".into(),
                 execution: format!("run-{each}"),
             },
@@ -1774,7 +1842,14 @@ async fn spec_dhlp_012_only_the_newest_changes_are_kept_and_old_answers_leave_th
         .unwrap()
         .changes;
     assert_eq!(changes.len(), MAX_DECISION_CHANGES);
-    assert_eq!(changes[0].text, "change 2");
+    let kept: Vec<_> = changes.into_iter().map(|change| change.text).collect();
+    let newest: Vec<_> = (2..MAX_DECISION_CHANGES + 2)
+        .map(|each| format!("change {each}"))
+        .collect();
+    assert_eq!(
+        kept, newest,
+        "a retried send does not push out a newer change"
+    );
 }
 
 #[tokio::test]

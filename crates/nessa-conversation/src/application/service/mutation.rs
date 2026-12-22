@@ -458,28 +458,6 @@ impl ConversationService {
         command: ConversationCaller,
         execution_id: String,
     ) -> Result<MutationReceipt, MutationFailure<ConversationError>> {
-        let stopped = self
-            .stop_turn(
-                storage,
-                id.clone(),
-                access.clone(),
-                command,
-                execution_id.clone(),
-            )
-            .await;
-        self.drop_unread_follow_up(&id, &access, &execution_id)
-            .await;
-        stopped
-    }
-
-    async fn stop_turn(
-        &self,
-        storage: Arc<dyn CreationStorage>,
-        id: ConversationId,
-        access: ConversationCaller,
-        command: ConversationCaller,
-        execution_id: String,
-    ) -> Result<MutationReceipt, MutationFailure<ConversationError>> {
         if self.inner.ownership.get().is_some() {
             return self
                 .stop_owned_command(storage, id, access, command, execution_id)
@@ -894,7 +872,7 @@ impl MutationTarget for StopTarget {
                         .map_err(|error| {
                             CreationInitializationFailure::Target(ConversationError::Agent(error))
                         })?;
-                    service.wake_thread_reports(&id);
+                    service.turns_ended(&id);
                     return Ok(MutationOutcome::Withdrawn);
                 }
                 if live
@@ -912,7 +890,7 @@ impl MutationTarget for StopTarget {
                             CreationInitializationFailure::Target(ConversationError::Agent(error))
                         })? {
                         QueueRemoval::Removed => {
-                            service.wake_thread_reports(&id);
+                            service.turns_ended(&id);
                             return Ok(MutationOutcome::Withdrawn);
                         }
                         QueueRemoval::NotPending => {}
