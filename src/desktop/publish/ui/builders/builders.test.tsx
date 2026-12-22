@@ -213,6 +213,45 @@ describe("the two-changes box", () => {
     expect(onSettled).toHaveBeenCalled()
   })
 
+  it("[BUILDUI-002|test|merged-through-the-gateway] a version saved after the merge failed is not called the merged one", async () => {
+    let seen: "merging" | "failed" | "gone" = "merging"
+    const { publish } = worldOf("build-merge")
+    const { source, show, passTime } = worldOf("build-merge", {
+      page: async (id) => {
+        const page = await publish.page(id)
+        return seen === "gone" && page.ready
+          ? { ...page, ready: { ...page.ready, version: 9 } }
+          : page
+      },
+      clash: async (id) => {
+        const clash = await publish.clash(id)
+        return clash && seen !== "gone" ? { ...clash, merge: { kind: seen } } : null
+      },
+    })
+    const onSettled = vi.fn()
+    await show(clashBox({ onSettled }))
+    expect(button("Merging…")).toBeDefined()
+    const readAgain = async () => {
+      await act(async () => {
+        await source.change(seen, {
+          kind: "invite",
+          pageId,
+          email: `${seen}@a.co`,
+          role: "view",
+        })
+        passTime()
+      })
+      await settle()
+    }
+    seen = "failed"
+    await readAgain()
+    expect(button("Merge again")).toBeDefined()
+    seen = "gone"
+    await readAgain()
+    expect(shown()).not.toContain("Both changes are in")
+    expect(onSettled).toHaveBeenCalled()
+  })
+
   it("[BUILDUI-002|test|merged] shows a finished merge without starting another", async () => {
     const { show } = worldOf("build-merged")
     await show(clashBox())

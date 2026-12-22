@@ -48,7 +48,7 @@ export function PageClash({
   const page = read.kind === "read" ? read.value.page : null
   const clash = read.kind === "read" ? read.value.clash : null
   useEffect(() => {
-    if (page && clash?.merge.kind === "merging") setWatched({ page, clash })
+    if (page && clash) setWatched({ page, clash })
   }, [page, clash])
   const step = page ? stepAfter(watched, { page, clash }) : undefined
   const isSettled = step?.kind === "settled" && !isBusy(change)
