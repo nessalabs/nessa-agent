@@ -4,7 +4,10 @@ import {
   createActiveWorkspaceController,
   memoryActiveWorkspaceStore,
 } from "../../workspace"
-import { registryEnvironments } from "../adapters/environment-settings-gateway"
+import {
+  environmentChatSettings,
+  registryEnvironments,
+} from "../adapters/environment-settings-gateway"
 import {
   inMemoryEnvironmentSettings,
   type InMemoryEnvironmentSettings,
@@ -85,6 +88,24 @@ export function environmentsFixture(
     },
   })
   const made = new Map<string, WorkspaceSettingsGateways>()
+  const gatewaysOf = (id: string): WorkspaceSettingsGateways => {
+    const held = made.get(id)
+    if (held) return held
+    const next = {
+      decisionSettings: {
+        read: () => decisions.read(id),
+        set: (settings: DecisionSettings) => decisions.change(id, settings),
+      },
+      replyStyle: {
+        read: async () => styles(await replies.read(id)),
+        set: async (role, choice) => styles(await replies.change(id, { [role]: choice })),
+      },
+      ...gateways(id),
+    } as WorkspaceSettingsGateways
+    made.set(id, next)
+    return next
+  }
+  const environments = registryEnvironments(registry)
   return {
     registry,
     workspace: createActiveWorkspaceController({
@@ -94,25 +115,9 @@ export function environmentsFixture(
     }),
     decisions,
     source: {
-      environments: registryEnvironments(registry),
-      gatewaysOf(id) {
-        const held = made.get(id)
-        if (held) return held
-        const next = {
-          decisionSettings: {
-            read: () => decisions.read(id),
-            set: (settings: DecisionSettings) => decisions.change(id, settings),
-          },
-          replyStyle: {
-            read: async () => styles(await replies.read(id)),
-            set: async (role, choice) =>
-              styles(await replies.change(id, { [role]: choice })),
-          },
-          ...gateways(id),
-        } as WorkspaceSettingsGateways
-        made.set(id, next)
-        return next
-      },
+      environments,
+      gatewaysOf,
+      chat: environmentChatSettings(environments, gatewaysOf),
     },
     setOnline(id, online) {
       listed = listed.map((each) =>

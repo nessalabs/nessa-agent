@@ -332,7 +332,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   return (
                     <Fragment key={item.id}>
                       {opens ? (
-                        <li className="settings-nav-gap" role="presentation" />
+                        <li className="settings-nav-gap" role="separator" />
                       ) : null}
                       <li>
                         <button
@@ -391,7 +391,8 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           <div ref={scrollRef} className="settings-scroll">
             <SettingsGroupSurface.Provider value="card">
               <SettingsPage
-                key={pageKey}
+                key={category}
+                bodyKey={pageKey}
                 title={pageTitle}
                 environment={
                   environment ? (
@@ -439,6 +440,7 @@ const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
 
 function SettingsPage({
   title,
+  bodyKey,
   environment,
   kind,
   tab,
@@ -449,6 +451,7 @@ function SettingsPage({
 }: {
   ownHeader: boolean
   title: string
+  bodyKey: string
   environment: ReactNode
   kind: SettingsCategoryKind
   tab: SettingsTabId
@@ -468,6 +471,7 @@ function SettingsPage({
         </SettingsMasthead>
       )}
       <div
+        key={bodyKey}
         id="settings-panel"
         className="settings-panel"
         role={tabs ? "tabpanel" : undefined}

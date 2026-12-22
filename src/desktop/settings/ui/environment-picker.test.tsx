@@ -28,6 +28,7 @@ beforeEach(() => {
     },
   })
   Element.prototype.scrollTo ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
   window.matchMedia ??= ((query: string) => ({
     matches: false,
     media: query,
@@ -154,8 +155,75 @@ describe("the environment picker", () => {
     expect(fixture.decisions.kept("box")?.autoPick).toBe(true)
     expect(fixture.decisions.kept("local")?.autoPick).toBe(true)
     await choose(picker(), "Acme (offline)")
-    expect(autoPick()?.textContent).toContain("Acme is offline.")
     expect(toggle()?.disabled).toBe(true)
+  })
+
+  it("[SETENV-004|test|offline-is-named] still names a missed change after leaving the page and coming back", async () => {
+    await open(environmentsFixture(), "decisions")
+    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
+    const nav = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item")].find(
+        (each) => each.textContent === label,
+      )
+    await act(async () => nav("Appearance")?.click())
+    expect(autoPick()).toBeNull()
+    await act(async () => nav("Chat")?.click())
+    await flush()
+    expect(autoPick()?.textContent).toContain("Acme missed this change.")
+  })
+
+  it("keeps focus in place when an environment comes back with another value", async () => {
+    const fixture = environmentsFixture()
+    await open(fixture, "decisions")
+    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
+    expect(document.activeElement).toBe(toggle())
+    await act(async () => fixture.setOnline("org:acme", true))
+    await flush()
+    const mixed = autoPick()?.querySelector("[data-choice-trigger]")
+    expect(mixed?.textContent).toBe("Mixed")
+    expect(document.activeElement).toBe(mixed)
+  })
+
+  it("refuses a cleared wait when its unit changes", async () => {
+    const fixture = environmentsFixture()
+    await open(fixture, "decisions")
+    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "On")
+    const amount = row("auto-pick-after")?.querySelector("input")
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        amount,
+        "",
+      )
+      amount?.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await choose(
+      row("auto-pick-after")?.querySelector<HTMLElement>("[data-auto-pick-unit]"),
+      "hours",
+    )
+    expect(fixture.decisions.kept("local")?.autoPickAfterSeconds).toBe(300)
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("1 to 24 hours.")
+  })
+
+  it("a pick keeps focus, and a search for something only This Mac has opens it there", async () => {
+    await open(environmentsFixture(), "accounts")
+    await choose(picker(), "Cloud box")
+    expect(document.activeElement).toBe(picker())
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search settings"]',
+    )
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        search,
+        "voice",
+      )
+      search?.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>("#settings-results button")?.click(),
+    )
+    await flush()
+    expect(picker()?.textContent).toBe("This Mac")
+    expect(row("voice")).not.toBeNull()
   })
 
   it("[SETENV-005|test|one-page-follows-pick] an Accounts page starts on the workspace and reads the environment picked", async () => {

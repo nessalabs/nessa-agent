@@ -41,6 +41,7 @@ type Action =
     }
   | { readonly do: "deliver"; readonly at: number }
   | { readonly do: "read-again" }
+  | { readonly do: "leave" }
 
 type Step = (
   records: EnvironmentRecords<Pair>,
@@ -68,22 +69,28 @@ function send(world: World, step: Step, event: EnvironmentEvent<Pair>): World {
   }
 }
 
+const cutOff = (each: Sent): Sent =>
+  each.answer === undefined ? { ...each, answer: "failed" } : each
+
 const act =
   (step: Step) =>
   (world: World, action: Action): World | undefined => {
     switch (action.do) {
+      case "leave": {
+        const next = send(world, step, { kind: "listed", environments: [], issued: 0 })
+        return { ...next, wanted: {}, sent: next.sent.map(cutOff) }
+      }
       case "list": {
         const next = send(world, step, {
           kind: "listed",
           environments: [{ id, online: action.online }],
+          issued: Math.max(0, ...world.sent.map((each) => each.request.token)),
         })
         return action.online
           ? next
           : {
               ...next,
-              sent: next.sent.map((each) =>
-                each.answer === undefined ? { ...each, answer: "failed" as const } : each,
-              ),
+              sent: next.sent.map(cutOff),
             }
       }
       case "change":
@@ -129,8 +136,11 @@ function actions(world: World): readonly Action[] {
   const roomy = world.sent.length < 2
   return [
     ...(roomy ? [true, false].map((online) => ({ do: "list" as const, online })) : []),
-    ...(roomy ? patches.map((patch) => ({ do: "change" as const, patch })) : []),
+    ...(roomy && world.record
+      ? patches.map((patch) => ({ do: "change" as const, patch }))
+      : []),
     ...(roomy ? [{ do: "read-again" as const }] : []),
+    ...(world.record ? [{ do: "leave" as const }] : []),
     ...world.sent.flatMap((each, at): Action[] => {
       if (each.answer !== undefined) return [{ do: "deliver", at }]
       const served: Action[] = [{ do: "serve", at, kept: true, ok: true }]
@@ -277,6 +287,15 @@ describe("stepEnvironments", () => {
       ),
     },
     {
+      name: "request numbers start over when an environment comes back",
+      caught: "settled-value-is-the-kept-one",
+      step: (records, event) =>
+        stepEnvironments(
+          records,
+          event.kind === "listed" ? { ...event, issued: 0 } : event,
+        ),
+    },
+    {
       name: "changes overlap",
       caught: "one-change-at-a-time",
       step: (records, event) => {
@@ -298,6 +317,7 @@ describe("stepEnvironments", () => {
     const { records } = stepEnvironments<Pair>(new Map(), {
       kind: "listed",
       environments: ["a", "b", "c"].map((each) => ({ id: each, online: each !== "c" })),
+      issued: 0,
     })
     for (const ids of [["a"], ["b"], ["a", "b", "c"]]) {
       const step = stepEnvironments(records, { kind: "changed", ids, patch: { x: 1 } })
@@ -380,9 +400,7 @@ describe("readField", () => {
     expect(
       environmentNote({ kind: "same", value: 1, onlyHere: true }, [], "b", nameOf),
     ).toBe("Only on Cloud box.")
-    expect(environmentNote({ kind: "offline" }, [], "b", nameOf)).toBe(
-      "Cloud box is offline.",
-    )
+    expect(environmentNote({ kind: "offline" }, [], "b", nameOf)).toBeUndefined()
     expect(
       environmentNote({ kind: "same", value: 1, onlyHere: false }, [], undefined, nameOf),
     ).toBeUndefined()

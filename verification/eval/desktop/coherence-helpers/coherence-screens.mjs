@@ -1011,6 +1011,20 @@ export const screens = [
     ],
   },
   {
+    name: "settings-environments-sidebar-hidden",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Hide Sidebar/ }).click()
+      await page.getByRole("button", { name: "Close Settings" }).waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "settings-environments-one",
     page: "/settings-preview.html?view=environments-accounts",
     ready: "[data-settings-environment]",

@@ -192,8 +192,10 @@ describe("Settings This device vs Workspace split", () => {
     await flush()
 
     expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
-    const peoplePageBefore = document.querySelector(".settings-page")
-    expect(peoplePageBefore?.getAttribute("data-settings-kind")).toBe("workspace")
+    const peoplePageBefore = document.querySelector("#settings-panel")
+    expect(
+      document.querySelector(".settings-page")?.getAttribute("data-settings-kind"),
+    ).toBe("workspace")
     expect(usageGateway.limits).toHaveBeenCalled()
 
     const limitsCallsBeforeSwitch = (usageGateway.limits as ReturnType<typeof vi.fn>).mock
@@ -202,7 +204,7 @@ describe("Settings This device vs Workspace split", () => {
     await flush()
 
     expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
-    expect(document.querySelector(".settings-page")).not.toBe(peoplePageBefore)
+    expect(document.querySelector("#settings-panel")).not.toBe(peoplePageBefore)
     expect(
       (usageGateway.limits as ReturnType<typeof vi.fn>).mock.calls.length,
     ).toBeGreaterThanOrEqual(limitsCallsBeforeSwitch)

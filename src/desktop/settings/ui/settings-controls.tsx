@@ -437,39 +437,45 @@ export function Toggle({
 }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)
-  const control = useRef<HTMLButtonElement>(null)
-  const chosenHere = useRef(false)
+  const place = useRef<HTMLSpanElement>(null)
+  const focused = useRef(false)
+  const mixed = checked === "mixed"
   useLayoutEffect(() => {
-    if (checked === "mixed" || !chosenHere.current) return
-    chosenHere.current = false
-    control.current?.focus()
-  }, [checked])
-  if (checked === "mixed")
-    return (
-      <ChoiceMenu
-        value={undefined}
-        options={onOrOff}
-        label={menuLabel ?? label ?? "Setting"}
-        placeholder="Mixed"
-        disabled={!available || disabled === true}
-        describedBy={description}
-        onChange={(next) => {
-          chosenHere.current = true
-          onChange(next === "on")
-        }}
-      />
-    )
+    if (focused.current) place.current?.querySelector("button")?.focus()
+  }, [mixed])
   return (
-    <Switch
-      ref={control}
-      className="settings-switch"
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={!available || disabled === true}
-      aria-label={label}
-      aria-labelledby={label ? undefined : labelledBy}
-      aria-describedby={label ? undefined : description}
-    />
+    <span
+      ref={place}
+      className="settings-toggle"
+      onFocus={() => {
+        focused.current = true
+      }}
+      onBlur={() => {
+        focused.current = false
+      }}
+    >
+      {mixed ? (
+        <ChoiceMenu
+          value={undefined}
+          options={onOrOff}
+          label={menuLabel ?? label ?? "Setting"}
+          placeholder="Mixed"
+          disabled={!available || disabled === true}
+          describedBy={description}
+          onChange={(next) => onChange(next === "on")}
+        />
+      ) : (
+        <Switch
+          className="settings-switch"
+          checked={checked}
+          onCheckedChange={onChange}
+          disabled={!available || disabled === true}
+          aria-label={label}
+          aria-labelledby={label ? undefined : labelledBy}
+          aria-describedby={label ? undefined : description}
+        />
+      )}
+    </span>
   )
 }
 

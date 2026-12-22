@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
+import { join } from "node:path"
 import type { Page } from "playwright"
-import { gateway, openSettings, person, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, person, story, waitFor } from "../../src/index.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
@@ -17,10 +18,10 @@ const UI_MS = 30_000
 const PICKER = "[data-settings-environment]"
 const ROW = '[data-setting="auto-pick"]'
 
-async function choose(page: Page, trigger: string, label: string | RegExp) {
+async function choose(page: Page, trigger: string, label: string) {
   await page.locator(trigger).click({ timeout: UI_MS })
   await page
-    .getByRole("menuitemradio", { name: label, exact: typeof label === "string" })
+    .getByRole("menuitemradio", { name: label, exact: true })
     .click({ timeout: UI_MS })
 }
 
@@ -48,10 +49,11 @@ export default story(
   {
     rule: "SETENV-006",
     scenario: "picker-lines-up",
-    needs: ["world.local", "world.window.chromium", "world.window.host"],
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: {
       gateway: gateway.local(),
       people: { owner: person({ role: "owner" }) },
+      agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, seed, abort }) => {
@@ -63,6 +65,7 @@ export default story(
       {
         executable: gatewayExecutable(undefined, process.env, repoRoot),
         instance: `eval-environments-${seed}`,
+        configPath: join(world.gateway.namespace, "config.json"),
         oidc: { provider: "oidc", organization: false, groupsClaim: "role" },
         environment: {
           NESSA_ORGANIZATION_NAME: ORGANIZATION,
@@ -95,6 +98,18 @@ export default story(
       await completeAddOrganizationSignIn(page, org.url, org.idp, ADMIN, abort)
       await cover.waitFor({ state: "detached", timeout: UI_MS })
 
+      const switcher = page.locator("[data-workspace-switcher]")
+      await waitFor(
+        async () => (await switcher.getAttribute("data-active-workspace")) ?? "local",
+        (active) => active !== "local",
+        step(),
+        "the joined organization to be the window's workspace",
+      )
+      const acmeName = (
+        (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
+      ).trim()
+      assert.ok(acmeName, "the organization has a name in the window")
+
       const started = await local.decisionSettings()
       const { autoPick } = started
       await acme.setDecisionSettings(started)
@@ -124,21 +139,18 @@ export default story(
       await page.locator(`${ROW} [role="switch"]`).click({ timeout: UI_MS })
       await settled([!autoPick, !autoPick], "one change to reach both environments")
 
-      await choose(page, PICKER, /^Acme Robotics/)
+      await choose(page, PICKER, acmeName)
       await page.locator(`${ROW} [role="switch"]`).click({ timeout: UI_MS })
       await settled([!autoPick, autoPick], "a change on the organization only")
       await page
         .locator(ROW)
-        .getByText(/^Only on Acme Robotics/)
+        .getByText(`Only on ${acmeName}.`)
         .waitFor({ timeout: UI_MS })
 
       await choose(page, PICKER, "All environments")
-      await page
-        .locator(ROW)
-        .getByText(/^Different on Acme Robotics/)
-        .waitFor({
-          timeout: UI_MS,
-        })
+      await page.locator(ROW).getByText(`Different on ${acmeName}.`).waitFor({
+        timeout: UI_MS,
+      })
       assert.equal(await page.locator(`${ROW} [role="switch"]`).count(), 0)
 
       session.client.close()
@@ -155,7 +167,7 @@ export default story(
       )
       await page
         .locator(ROW)
-        .getByText(/^Acme Robotics missed this change/)
+        .getByText(`${acmeName} missed this change.`)
         .waitFor({ timeout: UI_MS })
 
       await page.keyboard.press("ControlOrMeta+KeyB")
@@ -163,7 +175,11 @@ export default story(
         .getByRole("button", { name: "Close Settings", exact: true })
         .click({ timeout: UI_MS })
       await page.locator(".settings").waitFor({ state: "detached", timeout: UI_MS })
-      assert.deepEqual(errors(), [])
+      const stopped = `ws://${new URL(org.url).host}/`
+      assert.deepEqual(
+        errors().filter((each) => !each.includes(stopped)),
+        [],
+      )
     } finally {
       session?.client.close()
       if (!closed) await org.close()

@@ -14,7 +14,7 @@ import { parse, split, unitOptions, type Unit } from "../model/decision-wait"
 
 export function DecisionSettingsRows() {
   const refreshDecisions = useRefreshDecisions()
-  const values = useDecisionValues(refreshDecisions)
+  const values = useDecisionValues()
   const picked = values?.field("autoPick")
   const reading = picked?.reading
   const on =
@@ -26,7 +26,8 @@ export function DecisionSettingsRows() {
         label={row.label}
         detail={
           picked
-            ? (readingStatus(picked) ?? picked.note ?? row.detail)
+            ? (readingStatus(picked) ??
+              [row.detail, picked.note].filter(Boolean).join(" "))
             : "Connect a gateway"
         }
         setting="auto-pick"
@@ -40,7 +41,7 @@ export function DecisionSettingsRows() {
                 : reading?.kind === "same" && reading.value
             }
             menuLabel={row.label}
-            onChange={(autoPick) => void values?.change({ autoPick })}
+            onChange={(autoPick) => void values?.change({ autoPick }, refreshDecisions)}
           />
         }
       />
@@ -74,6 +75,7 @@ function WaitRow({
   values: EnvironmentValuesHere<DecisionSettings> | undefined
   on: boolean
 }) {
+  const refreshDecisions = useRefreshDecisions()
   const field = values?.field("autoPickAfterSeconds")
   const [draft, setDraft] = useState<Draft>({})
   const [problem, setProblem] = useState("")
@@ -96,7 +98,7 @@ function WaitRow({
     setProblem("")
     setDraft({})
     if (field?.reading.kind === "same" && field.reading.value === parsed.seconds) return
-    void values?.change({ autoPickAfterSeconds: parsed.seconds })
+    void values?.change({ autoPickAfterSeconds: parsed.seconds }, refreshDecisions)
   }
   return (
     <>
@@ -143,7 +145,7 @@ function WaitRow({
               options={unitOptions}
               data-auto-pick-unit=""
               onChange={(next) => {
-                const changed = { amount: amount || undefined, unit: next }
+                const changed = { amount, unit: next }
                 setDraft(changed)
                 commit(changed)
               }}

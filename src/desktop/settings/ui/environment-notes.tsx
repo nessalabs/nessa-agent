@@ -7,7 +7,6 @@ export function readingStatus(field: EnvironmentField<unknown>): string | undefi
     case "loading":
       return "Loading…"
     case "offline":
-      return field.note ?? "Not connected"
     case "unread":
       return field.note ?? ""
     default:

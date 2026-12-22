@@ -11,7 +11,10 @@ import {
 } from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
-import { registryEnvironments } from "./settings/adapters/environment-settings-gateway"
+import {
+  environmentChatSettings,
+  registryEnvironments,
+} from "./settings/adapters/environment-settings-gateway"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
@@ -554,8 +557,7 @@ export function createDesktopDependencies(
   const activeWorkspaceClient = async (): Promise<WindowGatewayClient> => {
     if (!source) throw new Error("No gateway connected.")
     const id = activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID
-    if (id === LOCAL_GATEWAY_ID || !gatewayRegistry) return source.connected()
-    return (await gatewayRegistry.remoteClient(id)) as WindowGatewayClient
+    return (await clientOf(id)) as WindowGatewayClient
   }
   const toasts = createToasts({ now, after })
   const sshHosts =
@@ -720,17 +722,18 @@ export function createDesktopDependencies(
     }
   }
   const settingsGatewaysById = new Map<string, WorkspaceSettingsGateways>()
-  const settingsEnvironments: SettingsEnvironments | undefined = gatewayRegistry && {
-    environments: registryEnvironments(gatewayRegistry),
-    gatewaysOf(id) {
-      const held = settingsGatewaysById.get(id)
-      if (held) return held
-      const made = settingsGateways(
-        async () => (await clientOf(id)) as WindowGatewayClient,
-      )
-      settingsGatewaysById.set(id, made)
-      return made
-    },
+  const settingsGatewaysOf = (id: string): WorkspaceSettingsGateways => {
+    const held = settingsGatewaysById.get(id)
+    if (held) return held
+    const made = settingsGateways(async () => (await clientOf(id)) as WindowGatewayClient)
+    settingsGatewaysById.set(id, made)
+    return made
+  }
+  const environments = gatewayRegistry && registryEnvironments(gatewayRegistry)
+  const settingsEnvironments: SettingsEnvironments | undefined = environments && {
+    environments,
+    gatewaysOf: settingsGatewaysOf,
+    chat: environmentChatSettings(environments, settingsGatewaysOf),
   }
   return {
     workspace,

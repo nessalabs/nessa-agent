@@ -17,7 +17,7 @@ An environment is one gateway in the window's registry (`DesktopGatewayRegistry`
 | workspace | People, Teams, Enterprise, Usage & limits | This Mac and each joined organization; starts on the workspace the window is in |
 | window | Appearance, Workspace, Plugins, Terminal, Browser, Security, Devices, Privacy & Permissions, Advanced, About, Gateways | None |
 
-"All environments" is offered only where a change can reach all of them. A sign-in, a member list or an installed program belongs to one environment, so those pages name it. With a single environment there is nothing to pick and no picker.
+"All environments" is offered only where a change can reach all of them. A sign-in, a member list or an installed program belongs to one environment, so those pages name it. Usage & limits is listed only when the workspace the window is in lets the person read it (USAGE-006), whichever environment they would pick. A setting only this Mac has, such as Voice, is found by search from any environment and opens on this Mac. With a single environment there is nothing to pick and no picker.
 
 ## Rules
 
@@ -28,18 +28,18 @@ An environment is one gateway in the window's registry (`DesktopGatewayRegistry`
   Required scenarios: offline-is-named, failed-save-is-named, back-with-the-value-clears
 - **SETENV-005**: Picking an environment on a page of one environment reads and changes that environment only, and does not switch the window's workspace.
   Required scenarios: one-page-follows-pick, workspace-unchanged
-- **SETENV-006**: The picker's right edge is on the cards' right edge and it is centred on the page title, at desktop and narrow widths; the environment's name is on the page once; with the sidebar hidden, a Close Settings button is at the right of the bar and there is no back arrow.
+- **SETENV-006**: The picker's right edge is on the cards' right edge and it is centred on the page title, at desktop and narrow widths; the title, the bar and the sidebar do not repeat the environment's name; with the sidebar hidden, a Close Settings button is at the right of the bar and there is no back arrow.
   Required scenarios: picker-lines-up, sidebar-hidden-closes
 
 ## State and ordering
 
-One record per environment, stepped by `stepEnvironments` in `environment-values.ts`. `token` numbers its newest request; an answer carries the token it was asked under.
+One record per environment, stepped by `stepEnvironments` in `environment-values.ts`. The records live as long as the window, so leaving the page or closing Settings does not forget a missed change. `token` numbers its newest request; an answer carries the token it was asked under.
 
 | Event | When | Next | Request |
 | --- | --- | --- | --- |
 | listed, connected | new, or back from offline | reading | read |
 | listed, offline | was connected | in-flight and waiting changes become missed; token moves on, so a late answer is dropped | none |
-| no longer listed | any | record removed | none |
+| no longer listed | any | record removed; if listed again its requests are numbered after every earlier one, so a late answer is dropped | none |
 | change | offline | the change is missed | none |
 | change | connected, nothing in flight | in flight; a read under way is outdated | change |
 | change | connected, one in flight | merged into the waiting change | none |
@@ -47,7 +47,7 @@ One record per environment, stepped by `stepEnvironments` in `environment-values
 | read failed | token is newest | unread | none |
 | change answered | token is newest | value known; the waiting change goes in flight, if any | change, if any |
 | change failed | token is newest | the change is missed; the waiting change goes in flight, else reading | change or read |
-| read again | connected and unread | reading | read |
+| read again (the page is shown, or Reload) | connected, nothing in flight or being read | reading, the known value still shown | read |
 | any answer | token is older | unchanged | none |
 
 The value shown while a change is in flight is the one asked for. A failed request is final: the gateway does not apply it after refusing it or after its connection closed. Because a refused answer may still have been kept, the environment is read again.

@@ -478,6 +478,7 @@
 }
 
 .settings[data-sidebar="closed"] .settings-bar {
+  padding-right: max(calc((100cqw - var(--settings-column-w)) / 2), 52px);
   padding-left: max(
     calc((100cqw - var(--settings-column-w)) / 2),
     var(--desktop-titlebar-safe-start)
@@ -548,7 +549,12 @@
 }
 
 .settings-bar-close {
-  margin-right: -9px;
+  position: absolute;
+  right: 12px;
+}
+
+.settings-toggle {
+  display: contents;
 }
 
 .settings-environment {

@@ -21,6 +21,7 @@ export type EnvironmentEvent<V extends Values> =
   | {
       readonly kind: "listed"
       readonly environments: readonly Pick<Environment, "id" | "online">[]
+      readonly issued: number
     }
   | {
       readonly kind: "changed"
@@ -106,9 +107,10 @@ function toChange<V extends Values>(
 function listed<V extends Values>(
   record: EnvironmentRecord<V> | undefined,
   online: boolean,
+  issued: number,
 ): OneStep<V> {
   if (!record) {
-    const fresh = { online, token: 0, reading: false }
+    const fresh = { online, token: issued + 1, reading: false }
     return online ? toRead(fresh) : { record: fresh }
   }
   if (record.online === online) return { record }
@@ -176,7 +178,7 @@ export function stepEnvironments<V extends Values>(
     case "listed": {
       next.clear()
       for (const { id, online } of event.environments)
-        put(id, listed(records.get(id), online))
+        put(id, listed(records.get(id), online, event.issued))
       break
     }
     case "changed":
@@ -197,8 +199,7 @@ export function stepEnvironments<V extends Values>(
     }
     case "read-again":
       for (const [id, record] of records)
-        if (record.online && !record.value && !record.reading && !record.flight)
-          put(id, toRead(record))
+        if (record.online && !record.reading && !record.flight) put(id, toRead(record))
       break
   }
   return { records: next, requests }
@@ -304,8 +305,6 @@ export function environmentNote(
     if (others.length > 0) notes.push(`Different on ${names(others)}.`)
   } else if (reading.kind === "same" && reading.onlyHere && target !== undefined)
     notes.push(`Only on ${nameOf(target)}.`)
-  else if (reading.kind === "offline" && target !== undefined && missed.length === 0)
-    notes.push(`${nameOf(target)} is offline.`)
   if (missed.length > 0) notes.push(`${names(missed)} missed this change.`)
   return notes.length > 0 ? notes.join(" ") : undefined
 }

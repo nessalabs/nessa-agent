@@ -233,12 +233,11 @@ describe("changes to every environment", () => {
     const values = createEnvironmentValues({
       settings,
       environments: environments(),
-      onAnswered: () => answers++,
     })
     await settle()
     fault("local", "refused")
     fault("box", "malformed")
-    expect(await values.change(both, { autoPick: true })).toBe(false)
+    expect(await values.change(both, { autoPick: true }, () => answers++)).toBe(false)
     await settle()
     expect(answers).toBe(2)
   })

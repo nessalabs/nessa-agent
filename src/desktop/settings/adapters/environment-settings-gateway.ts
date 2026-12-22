@@ -1,12 +1,16 @@
 import type { DecisionSettings, ReplyStyleChoice, ReplyStyles } from "@nessa/client"
 import type { GatewayRegistryPort } from "../../workspace"
+import { isWorkspaceGateway } from "../../workspace/model/active-workspace"
 import { readsFrom } from "../../workspace/model/gateway-id"
-import type {
-  EnvironmentList,
-  EnvironmentSettings,
+import {
+  createEnvironmentValues,
+  keptOnce,
+  type EnvironmentList,
+  type EnvironmentSettings,
+  type EnvironmentValues,
 } from "../application/environment-settings"
 import type { DecisionSettingsGateway } from "./decision-settings-gateway"
-import type { ReplyStyleGateway } from "./reply-style-gateway"
+import { nessaChoice, type ReplyStyleGateway } from "./reply-style-gateway"
 
 export interface NessaReplyStyles {
   readonly coordinator: ReplyStyleChoice
@@ -23,7 +27,7 @@ export function registryEnvironments(registry: GatewayRegistryPort): Environment
         id: gateway.gatewayId,
         name: gateway.label,
         online: readsFrom(gateway),
-        keepsPeople: gateway.isLocal || organizations.has(gateway.gatewayId),
+        keepsPeople: isWorkspaceGateway(gateway, organizations),
       }))
     },
     subscribe(listener) {
@@ -45,8 +49,8 @@ export function decisionEnvironments(
 }
 
 const nessaLevel = ({ nessa }: ReplyStyles): NessaReplyStyles => ({
-  coordinator: nessa.coordinator ?? { mode: "plain" },
-  thread: nessa.thread ?? { mode: "plain" },
+  coordinator: nessaChoice(nessa, "coordinator"),
+  thread: nessaChoice(nessa, "thread"),
 })
 
 export function replyEnvironments(
@@ -60,5 +64,33 @@ export function replyEnvironments(
       if (patch.thread) await gateway.set("thread", patch.thread)
       return nessaLevel(await gateway.read())
     },
+  }
+}
+
+export interface EnvironmentChatSettings {
+  decisions(): EnvironmentValues<DecisionSettings>
+  replies(): EnvironmentValues<NessaReplyStyles>
+}
+
+export function environmentChatSettings(
+  environments: EnvironmentList,
+  gatewaysOf: (id: string) => {
+    readonly decisionSettings: DecisionSettingsGateway
+    readonly replyStyle: ReplyStyleGateway
+  },
+): EnvironmentChatSettings {
+  return {
+    decisions: keptOnce(() =>
+      createEnvironmentValues({
+        settings: decisionEnvironments((id) => gatewaysOf(id).decisionSettings),
+        environments,
+      }),
+    ),
+    replies: keptOnce(() =>
+      createEnvironmentValues({
+        settings: replyEnvironments((id) => gatewaysOf(id).replyStyle),
+        environments,
+      }),
+    ),
   }
 }

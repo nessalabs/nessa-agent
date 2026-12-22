@@ -20,7 +20,11 @@ export interface EnvironmentList {
 export interface EnvironmentValues<V extends Values> {
   records(): EnvironmentRecords<V>
   subscribe(listener: () => void): () => void
-  change(ids: readonly string[], patch: Partial<V>): Promise<boolean>
+  change(
+    ids: readonly string[],
+    patch: Partial<V>,
+    onAnswered?: () => void,
+  ): Promise<boolean>
   readAgain(): void
   close(): void
 }
@@ -43,28 +47,23 @@ function outcomeOf<V extends Values>(
 export function createEnvironmentValues<V extends Values>({
   settings,
   environments,
-  onAnswered,
 }: {
   readonly settings: EnvironmentSettings<V>
   readonly environments: EnvironmentList
-  readonly onAnswered?: () => void
 }): EnvironmentValues<V> {
   let records: EnvironmentRecords<V> = new Map()
   const listeners = new Set<() => void>()
 
+  let issued = 0
+
   const ask = (request: EnvironmentRequest<V>) => {
     const { id, token } = request
+    issued = Math.max(issued, token)
     const answer =
       request.kind === "read" ? settings.read(id) : settings.change(id, request.patch)
     answer.then(
-      (value) => {
-        take({ kind: "answered", id, token, value })
-        if (request.kind === "change") onAnswered?.()
-      },
-      () => {
-        take({ kind: "failed", id, token })
-        if (request.kind === "change") onAnswered?.()
-      },
+      (value) => take({ kind: "answered", id, token, value }),
+      () => take({ kind: "failed", id, token }),
     )
   }
   const take = (event: EnvironmentEvent<V>) => {
@@ -73,7 +72,7 @@ export function createEnvironmentValues<V extends Values>({
     for (const request of step.requests) ask(request)
     for (const listener of [...listeners]) listener()
   }
-  const relist = () => take({ kind: "listed", environments: environments.list() })
+  const relist = () => take({ kind: "listed", environments: environments.list(), issued })
   const stopListing = environments.subscribe(relist)
   relist()
 
@@ -83,14 +82,17 @@ export function createEnvironmentValues<V extends Values>({
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    change(ids, patch) {
+    change(ids, patch, onAnswered) {
       return new Promise((resolve) => {
+        let waiting = ids
         const look = () => {
           const outcomes = ids.map((id) => outcomeOf(records, id, patch))
-          const kept = outcomes.includes("kept")
-          if (!kept && outcomes.includes("pending")) return
-          listeners.delete(look)
-          resolve(kept)
+          const still = ids.filter((_, at) => outcomes[at] === "pending")
+          if (still.length < waiting.length) onAnswered?.()
+          waiting = still
+          if (still.length === 0) listeners.delete(look)
+          if (outcomes.includes("kept")) resolve(true)
+          else if (still.length === 0) resolve(false)
         }
         take({ kind: "changed", ids, patch })
         listeners.add(look)
@@ -100,4 +102,9 @@ export function createEnvironmentValues<V extends Values>({
     readAgain: () => take({ kind: "read-again" }),
     close: stopListing,
   }
+}
+
+export function keptOnce<T>(make: () => T): () => T {
+  let kept: { readonly value: T } | undefined
+  return () => (kept ??= { value: make() }).value
 }

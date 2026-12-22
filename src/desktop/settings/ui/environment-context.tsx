@@ -1,6 +1,5 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -18,8 +17,7 @@ import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { AgentRuntimesGateway } from "../adapters/agent-runtimes-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import {
-  decisionEnvironments,
-  replyEnvironments,
+  type EnvironmentChatSettings,
   type NessaReplyStyles,
 } from "../adapters/environment-settings-gateway"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
@@ -32,9 +30,8 @@ import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { workspaceSeenAs } from "../application/environment-workspace"
 import {
-  createEnvironmentValues,
   type EnvironmentList,
-  type EnvironmentSettings,
+  type EnvironmentValues,
 } from "../application/environment-settings"
 import type { EnterpriseGateway } from "../enterprise"
 import type { Environment } from "../model/environment-reach"
@@ -52,7 +49,6 @@ import { AgentRuntimesProvider } from "./agent-runtimes-provider"
 import {
   Agent37Provider,
   BoatProvider,
-  DecisionSettingsContext,
   DecisionSettingsProvider,
   GatewayRegistryContext,
   GithubContext,
@@ -60,7 +56,6 @@ import {
   McpServersOf,
   NessaCloudProvider,
   NessaCloudWebhooksProvider,
-  useReplyStyleGateway,
 } from "./settings-wiring"
 import { TeamsProvider } from "./teams-context"
 
@@ -80,6 +75,7 @@ export interface WorkspaceSettingsGateways {
 }
 
 export interface SettingsEnvironments {
+  readonly chat: EnvironmentChatSettings
   readonly environments: EnvironmentList
   gatewaysOf(id: string): WorkspaceSettingsGateways
 }
@@ -228,36 +224,22 @@ export interface EnvironmentValuesHere<V extends Values> {
   field<K extends keyof V>(key: K): EnvironmentField<V[K]>
   readonly unread: string | undefined
   readonly missed: string | undefined
-  change(patch: Partial<V>): Promise<boolean>
+  change(patch: Partial<V>, onAnswered?: () => void): Promise<boolean>
   readAgain(): void
 }
 
 const none: EnvironmentRecords<never> = new Map()
+const unfollowed = () => () => {}
 
 function useEnvironmentValues<V extends Values>(
-  settings: EnvironmentSettings<V> | undefined,
-  onAnswered?: () => void,
+  values: EnvironmentValues<V> | undefined,
 ): EnvironmentValuesHere<V> | undefined {
-  const list = useContext(EnvironmentsContext)?.source?.environments ?? onlyThis
   const environments = useEnvironments()
   const target = useContext(EnvironmentTarget)
-  const [values, setValues] = useState<ReturnType<typeof createEnvironmentValues<V>>>()
-  useEffect(() => {
-    if (!settings) return
-    const next = createEnvironmentValues({ settings, environments: list, onAnswered })
-    setValues(next)
-    return () => {
-      next.close()
-      setValues(undefined)
-    }
-  }, [settings, list, onAnswered])
-  const subscribe = useCallback(
-    (listener: () => void) => values?.subscribe(listener) ?? (() => {}),
-    [values],
-  )
+  useEffect(() => values?.readAgain(), [values])
   const read = () => values?.records() ?? (none as EnvironmentRecords<V>)
-  const records = useSyncExternalStore(subscribe, read, read)
-  if (!settings) return undefined
+  const records = useSyncExternalStore(values?.subscribe ?? unfollowed, read, read)
+  if (!values) return undefined
   const nameOf = (id: string) =>
     environments.find((each) => each.id === id)?.name ?? "This environment"
   const several = environments.length > 1
@@ -268,7 +250,6 @@ function useEnvironmentValues<V extends Values>(
   return {
     target,
     field(key) {
-      if (!values) return { reading: { kind: "loading" }, note: undefined }
       const reading = readField(records, target, key, LOCAL_GATEWAY_ID)
       const missed = missedBy(records, target, key)
       return {
@@ -292,38 +273,20 @@ function useEnvironmentValues<V extends Values>(
         : several
           ? `${missed.map(nameOf).join(", ")} missed a change.`
           : "Couldn’t save this change.",
-    change: (patch) =>
-      values
-        ? values.change(target === undefined ? [...records.keys()] : [target], patch)
-        : Promise.resolve(false),
-    readAgain: () => values?.readAgain(),
+    change: (patch, onAnswered) =>
+      values.change(
+        target === undefined ? [...records.keys()] : [target],
+        patch,
+        onAnswered,
+      ),
+    readAgain: values.readAgain,
   }
 }
 
-export function useDecisionValues(
-  onAnswered: () => void,
-): EnvironmentValuesHere<DecisionSettings> | undefined {
-  const source = useContext(EnvironmentsContext)?.source
-  const here = useContext(DecisionSettingsContext)
-  const settings = useMemo(
-    () =>
-      source
-        ? decisionEnvironments((id) => source.gatewaysOf(id).decisionSettings)
-        : here && decisionEnvironments(() => here),
-    [source, here],
-  )
-  return useEnvironmentValues(settings, onAnswered)
+export function useDecisionValues(): EnvironmentValuesHere<DecisionSettings> | undefined {
+  return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.decisions())
 }
 
 export function useReplyValues(): EnvironmentValuesHere<NessaReplyStyles> | undefined {
-  const source = useContext(EnvironmentsContext)?.source
-  const here = useReplyStyleGateway()
-  const settings = useMemo(
-    () =>
-      source
-        ? replyEnvironments((id) => source.gatewaysOf(id).replyStyle)
-        : here && replyEnvironments(() => here),
-    [source, here],
-  )
-  return useEnvironmentValues(settings)
+  return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.replies())
 }

@@ -54,6 +54,7 @@ import {
   settingsCategoryKind,
   settingsScopes,
   searchSettings,
+  setting,
   settingsTab,
   showsTabs,
   tabsOf,
@@ -221,6 +222,7 @@ export function useSettingsSurface({
   )
   const category = shows(chosenCategory) ? chosenCategory : "appearance"
   const environments = useEnvironments()
+  const reachesLocal = isLocalWorkspace || environments.length > 1
   const [environmentChoice, pickEnvironment] =
     useState<EnvironmentChoice>(allEnvironments)
   const reach = environmentReach(category)
@@ -299,8 +301,8 @@ export function useSettingsSurface({
       ? chosenTab
       : firstTabOf(category)
   const results = useMemo(
-    () => searchSettings(query, shows, gateOpen, isLocalWorkspace),
-    [query, shows, gateOpen, isLocalWorkspace],
+    () => searchSettings(query, shows, gateOpen, reachesLocal),
+    [query, shows, gateOpen, reachesLocal],
   )
 
   // Focus comes in on opening and goes back on closing: to what opened
@@ -449,12 +451,16 @@ export function useSettingsSurface({
   }
 
   const go = (match: SettingsMatch) => {
+    if (match.setting && setting(match.setting).localOnly)
+      pickEnvironment({ kind: "one", id: LOCAL_GATEWAY_ID })
     show(match)
     setPicked(settingsResultKey(match))
   }
 
-  const openTab = (id: SettingsTabId) =>
+  const openTab = (id: SettingsTabId) => {
+    if (reach === "window") pickEnvironment(allEnvironments)
     show({ category: settingsTab(id).category, tab: id })
+  }
 
   const moveInResults = (event: ReactKeyboardEvent, index: number) => {
     const buttons = resultsRef.current?.querySelectorAll("button")
