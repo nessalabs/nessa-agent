@@ -434,6 +434,31 @@ describe("the Share box", () => {
     expect(isOff("switch", "Let others make their own copy")).toBe(false)
   })
 
+  it("[PAGEUI-005|test|one-owner] a box opened from the chat shares the open artifact's read and press", async () => {
+    window_ = shareWindow("publish-live")
+    const standing = vi.spyOn(window_.source, "standing")
+    await window_.show(
+      <>
+        <ShareBoxHost />
+        <ArtifactSharing artifact={trip}>
+          <ShareAction name="Trip planner" onLeave={() => {}} />
+        </ArtifactSharing>
+      </>,
+    )
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    expect(standing).toHaveBeenCalledTimes(1)
+    window_.replace({
+      change: async () => {
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    await press("switch", "Let others make their own copy")
+    await press("button", "Close")
+    await press("button", "Share")
+    expect(maybe("button", "Try again")).toBeDefined()
+    expect(isOff("switch", "Let others make their own copy")).toBe(true)
+  })
+
   it("[PAGEUI-006|test|merged-over-stale-ready] publishes the merged version", async () => {
     await opened("build-merged")
     await press("button", "Update")

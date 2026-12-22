@@ -29,7 +29,8 @@ published, where, and for whom, before anything leaves the computer.
 
 - The Share box holds one read: the artifact's standing, the page's people and
   whether two versions clash. It holds one change at a time.
-- A page opened in one place has one read and one open press at a time. The version
+- However often an artifact or a page is opened in one window, there is one read and
+  one open press for it: `useSharing` hands everyone the same one. The version
   list and the earlier copies read their own change number with their rows, so
   that a press is made over what the list showed. The box, its settings, the
   Builders tab, the merge and the delete question all take them from whoever opened
@@ -77,7 +78,7 @@ stateDiagram-v2
 - **PAGEUI-004**: Going public asks for the address and says that anyone with the link can open it. Nothing changes until the person agrees.
   Required scenarios: make-public, asked-first
 - **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The rules, people and versions of a page share one press, whatever tab it was made on. A lost press that is shown away from where it was made says what it was, can always be put aside, and is forgotten once the page shows how it ended. Closing a question puts its press aside. Each change names the state it was made over. When the page cannot be read again, the screen says so.
-  Required scenarios: one-read, put-aside, settled-anywhere, refusal-stays-behind, own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, anyone-role-pressed, refused-goes-back, lost-offers-again
+  Required scenarios: one-read, put-aside, settled-anywhere, one-owner, refusal-stays-behind, own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, anyone-role-pressed, refused-goes-back, lost-offers-again
 - **PAGEUI-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first, and only the merged version is offered after it. An open draft shows above the app.
   Required scenarios: merged-over-stale-ready, down-with-newer, clash-first, draft-above-app, ready-version, updated
 - **PAGEUI-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost. It promises a copy only when there is one on this computer.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react"
-import { useHeld, type HeldControls } from "../../cloud"
+import { useSharedHeld, type HeldControls } from "../../cloud"
 import { artifactRefKey } from "../../cloud/model/artifact-ref"
 import type { PublishSource } from "../application/ports"
 import { readSharing, type SharingSubject } from "../application/sharing"
@@ -13,7 +13,7 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
     "pageId" in subject
       ? `page:${subject.pageId}`
       : `artifact:${artifactRefKey(subject.artifact)}`
-  const held = useHeld<ShareRead, PageChange>(key, {
+  const held = useSharedHeld<ShareRead, PageChange>(key, {
     read: () => readSharing(source, subject),
     change: (requestId, change) => source.change(requestId, change),
     follow: (changed) => source.follow(changed),
