@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_dhlp_010_two_long_chats_are_shortened_to_their_newest_turns_and_named() {
+    fn spec_dhlp_015_two_long_chats_are_shortened_to_their_newest_turns_and_named() {
         let mut whole = context();
         let long = "x".repeat(24 * 1024);
         whole["projectChat"] = json!([turn(9, &long), turn(8, "older")]);
@@ -190,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_dhlp_010_any_part_long_the_answer_fits_and_names_exactly_what_was_cut() {
+    fn spec_dhlp_015_any_part_long_the_answer_fits_and_names_exactly_what_was_cut() {
         for text in ["x", "\"", "é", "\u{1}"] {
             let long = text.repeat(20 * 1024 / text.len());
             let parts = [

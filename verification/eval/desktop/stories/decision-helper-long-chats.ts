@@ -29,7 +29,7 @@ const ASK = {
 
 export default story(
   {
-    rule: "DHLP-010",
+    rule: "DHLP-015",
     scenario: "long-chats-still-answered",
     needs: ["world.local", "agent.mock", "agent.mock.claude"],
     world: {
