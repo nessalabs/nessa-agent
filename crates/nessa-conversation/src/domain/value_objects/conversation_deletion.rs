@@ -121,15 +121,12 @@ impl ConversationDeletion {
             erased: false,
         })
     }
-    /// This deletion, taking the artifacts made in the conversation too when
-    /// `with_artifacts`. Without this it keeps them.
     pub fn with_artifacts(self, with_artifacts: bool) -> Self {
         Self {
             with_artifacts,
             ..self
         }
     }
-    /// Whether it takes the artifacts made in the conversation too.
     pub fn takes_artifacts(&self) -> bool {
         self.with_artifacts
     }
@@ -183,9 +180,6 @@ impl ConversationDeletion {
             && self.surface == other.surface
             && self.request == other.request
     }
-    /// Whether `other` is this same decision asked again with another choice
-    /// for the conversation's artifacts, which is refused rather than taken
-    /// as either.
     pub fn chose_otherwise(&self, other: &Self) -> bool {
         self.is_same_decision(other) && self.with_artifacts != other.with_artifacts
     }

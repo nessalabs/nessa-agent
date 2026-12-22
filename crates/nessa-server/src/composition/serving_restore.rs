@@ -259,8 +259,6 @@ fn publish_prepared(
     Ok(())
 }
 
-/// The stores the cut copies as one SQLite file, by their manifest name, and
-/// the directory and file each is installed as.
 type Adopt = fn(&Path) -> Result<(), String>;
 
 const WHOLE_DATABASES: [(StoreKind, &str, &str, Adopt); 3] = [

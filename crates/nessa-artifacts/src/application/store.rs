@@ -310,15 +310,11 @@ impl ArtifactStore {
     pub async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, ArtifactStoreError> {
-        Ok(self
-            .records
-            .move_owner(conversation, from, to, by, at_ms)
-            .await?)
+        Ok(self.records.move_owner(conversation, to, by, at_ms).await?)
     }
 
     pub async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, ArtifactStoreError> {

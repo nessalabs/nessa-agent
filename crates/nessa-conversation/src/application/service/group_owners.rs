@@ -292,8 +292,7 @@ impl ConversationService {
                     let Some(record) = self.inner.metadata.load(&conversation).await? else {
                         continue;
                     };
-                    if record.owner() != &to
-                        && record.deletion().is_none()
+                    if record.deletion().is_none()
                         && self
                             .move_conversation(caller, &record, &to, &moving)
                             .await?
@@ -320,7 +319,6 @@ impl ConversationService {
         moving: &OwnerMoving,
     ) -> Result<bool, ConversationError> {
         let from = record.owner().clone();
-        self.move_artifacts(caller, record.id(), &from, to).await?;
         let moved = self
             .inner
             .metadata
@@ -337,8 +335,8 @@ impl ConversationService {
                 moving,
             )
             .await?;
-        if !moved {
-            self.move_artifacts(caller, record.id(), to, &from).await?;
+        if moved || &from == to {
+            self.move_artifacts(caller, record.id(), to).await?;
         }
         Ok(moved)
     }

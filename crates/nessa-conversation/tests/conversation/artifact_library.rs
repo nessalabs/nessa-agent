@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::service::{artifacts::made_by, load_conversation};
+use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
     ConversationDependencies, ConversationFuture, ConversationLimits, ProviderSessionEraser,
     ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
@@ -218,7 +218,7 @@ impl Library {
             .unwrap()
             .unwrap();
         for (artifact, name, media_type) in heads {
-            self.write(chat, made_by(&record), app, artifact, name, media_type)
+            self.write(chat, owned_as(&record), app, artifact, name, media_type)
                 .await;
         }
     }

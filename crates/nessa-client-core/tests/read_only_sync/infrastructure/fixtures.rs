@@ -4,19 +4,10 @@ use crate::read_only_sync::application::CachePolicy;
 use nessa_auth::application::ports::Clock;
 use nessa_sdk::{
     application::agent_execution::{
-        permissions::ActionContext,
         providers::ProviderIdentity,
-        sessions::{
-            ArtifactId, ArtifactName, ArtifactRecord, ArtifactSource, LeaseRecord, PublishedFile,
-            SessionChange, SessionSaveUnit, SessionStorage,
-        },
-    },
-    domain::agent_execution::leases::{
-        AgentWork, EnvironmentRef, LeaseDeadline, LeaseGrants, LeaseId, LeaseRevision, LeaseTerms,
-        LeaseWork, SandboxProfile,
+        sessions::{SessionChange, SessionSaveUnit, SessionStorage},
     },
     domain::agent_execution::sessions::{ExecutionSessionId, ProviderContext, SessionId},
-    domain::common::value_objects::{MediaType, Sha256Digest},
     infrastructure::session_storage::{
         physical_record_schema, RecordReadStatus, RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
     },

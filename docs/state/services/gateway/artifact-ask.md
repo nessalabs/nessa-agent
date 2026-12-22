@@ -108,7 +108,7 @@ stateDiagram-v2
   rows are read from. The ask tells the agent to answer in the thread and keep
   its chat reply to one line, since the thread holds the answer. The
   thread's own life (replies, resolve, removal) is
-  [Comments on an artifact](artifact-comments.md): a resolved thread still
+  the artifact store's (ARTSTORE-016 to -019): a resolved thread still
   takes the agent's replies, a removed one takes none. Which turn runs next
   is the chat's turn queue; one turn answers one ask. What the desktop shows
   meanwhile is

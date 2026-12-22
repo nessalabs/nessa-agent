@@ -5,7 +5,7 @@
 \* the conversation to record it. The record is refused unless that same
 \* lease is still the latest and live. Outputs shows the newest record of
 \* the name. Recording the same bytes again is PublishAgain.tla; what is
-\* kept is PublishHold.tla.
+\* kept is services/gateway/ArtifactStore.tla.
 EXTENDS Naturals, Sequences
 
 CONSTANTS Calls, MaxLease, MaxEdits

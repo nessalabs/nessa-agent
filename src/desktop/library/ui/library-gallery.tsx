@@ -148,7 +148,7 @@ export function FeedFoot({
         <div ref={sentinel} className="library-sentinel" aria-hidden="true" />
       ) : null}
       {stillAdding(feed) ? (
-        <p className="library-note">Some chats are still being added.</p>
+        <p className="library-note">Some chats could not be checked.</p>
       ) : null}
       {refused.map((gateway) => (
         <p key={gateway.gatewayId} className="library-note" data-library-refused>

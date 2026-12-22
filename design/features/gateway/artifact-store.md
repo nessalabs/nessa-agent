@@ -109,9 +109,10 @@ chat links to them.
 - **ARTSTORE-010**: Every creation, version, link, unlink, name taken by another artifact, change of owner, deletion, and resolving or opening again of a comment thread is kept in the same transaction as the change with its artifact, what was there before and after, who did it and why (a request, or a chat's deletion). A deletion keeps an unlink for every chat it takes the artifact from. A version keeps what it replaced and the comment it answered, which must be one its artifact holds, and the replacement a writer hands over is what allows it to replace a document.
   Required scenarios: a-version-keeps-what-it-replaced-and-answered, a-version-answers-only-a-comment-its-artifact-holds, each-change-is-kept-with-its-cause, a-deletion-names-every-chat-it-unlinked, resolving-a-thread-is-kept-with-who-when-and-what-it-was
 - **ARTSTORE-011**: The artifact's owner reads, writes and deletes it, with or without a chat. A person who may read a chat reads the artifacts it links to now, and loses that with the link or the share. Only the artifact's owner may link it, and only to a chat they may act in. An owner here is the person or group together with the app the artifact was made through, so another app of the same person reads none of it. Cedar decides each of these.
-  Required scenarios: an-artifact-belongs-to-the-app-it-was-made-through, only-the-owner-in-its-app-reads-and-edits-an-artifact, kept-artifact-is-listed-and-opened-after-chat-deleted, a-share-reads-only-through-a-live-link, only-the-owner-links
-- **ARTSTORE-012**: When a chat gets a new owner, the artifacts made in it that had its old owner get the new one, in one transaction that can be repeated. Artifacts only linked to it keep theirs.
-  Required scenarios: a-moved-chat-takes-the-artifacts-made-in-it, moving-twice-changes-nothing
+  Required scenarios: an-artifact-belongs-to-the-app-it-was-made-through, only-the-owner-in-its-app-reads-and-edits-an-artifact, a-share-reads-only-through-a-live-link
+- **ARTSTORE-012**: The chat's owner decides whose the artifacts made in it are, while the chat is there. When a chat gets a new owner they follow in one transaction that can be repeated. If that did not happen, the next write by name from the chat, its deletion and a repeated transfer each do it first, so a new version never becomes a second artifact and what was to go with the chat goes. Artifacts only linked to it keep theirs.
+  Model rules: gateway-artifact-owner#OneDocument, gateway-artifact-owner#AskedToGoGoes, gateway-artifact-owner#OwnerFollowsChat
+  Required scenarios: a-moved-chat-takes-the-artifacts-made-in-it, moving-twice-changes-nothing, a-write-finishes-a-move-that-stopped, a-deletion-finishes-a-move-that-stopped, a-publish-during-a-transfer-stays-one-document, a-transfer-that-failed-halfway-is-finished-when-repeated
 - **ARTSTORE-013**: Every way a chat is deleted names its choice. A person's deletion keeps artifacts unless they ticked otherwise. Erasing an app's data and deleting its project remove the artifacts made in the chats they delete; those whose chat went earlier are still listed in the app's own Library until `methods` in the Plan. A deletion asked again with another choice than the recorded one is refused with `request_conflict`.
   Required scenarios: a-chats-deletion-keeps-or-takes-its-artifacts-and-never-both
 - **ARTSTORE-014**: A backup carries the store's rows and not its files, as it carries which files a chat holds and not the files. After a restore, a version whose file is not there is listed and says so when it is opened. The rows and the chats of one backup are of one moment, so a chat that is there again takes writes again.
@@ -179,13 +180,15 @@ chat is found by its digest, O(d log n) for the `d` versions that have it.
   change numbers; the Library and Recents; chat deletion, owner transfer and app
   erase; the rows in a backup. A write from a chat holds `OwnersSteady` from
   reading the chat's owner until the store answered, so no transfer comes
-  between. A transfer moves the artifacts before the chat, so a stop between
-  leaves them with the new owner, who is told again when it is repeated. The
+  between. A transfer moves the chat before the artifacts, and what a stop
+  leaves behind follows as ARTSTORE-012 says. The
   session's artifact records, the comments database, the Library's own file and
   their models are gone. A chat fetched for reading offline no longer says which
   artifacts it shows, as that is not in its history.
 - [ ] `methods` The artifact methods that need no chat; erasing an app's data
-  reaches its artifacts whose chats were deleted before.
+  reaches its artifacts whose chats were deleted before. It adds the scenarios
+  `kept-artifact-is-opened-after-chat-deleted` and `only-the-owner-links` to
+  ARTSTORE-011, and one function that admits every change to an artifact.
 
 ## Verification
 

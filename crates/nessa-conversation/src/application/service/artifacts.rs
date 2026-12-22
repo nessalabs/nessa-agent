@@ -16,7 +16,10 @@ use nessa_artifacts::{
     },
     domain::{CommentId, CommentRefusal, Refusal, WholeWriter},
 };
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth::{
+    application::owner_moves::OwnersSteady,
+    domain::{Owner, PrincipalId},
+};
 use nessa_projection::projection::MAX_VIEW_ARTIFACTS;
 use nessa_protocol::conversation::{
     domain::ConversationId,
@@ -148,7 +151,7 @@ pub(in crate::application) fn store_error(error: ArtifactStoreError) -> Conversa
     }
 }
 
-pub(super) fn made_by(record: &Conversation) -> ArtifactOwner {
+pub(super) fn owned_as(record: &Conversation) -> ArtifactOwner {
     ArtifactOwner {
         owner: record.owner().clone(),
         app: record.app_namespace().clone(),
@@ -288,6 +291,18 @@ impl ConversationService {
         }
     }
 
+    pub(super) async fn owner_now(
+        &self,
+        id: &ConversationId,
+        _steady: &OwnersSteady,
+    ) -> Result<ArtifactOwner, ConversationError> {
+        load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .filter(|record| record.deletion().is_none())
+            .map(|record| owned_as(&record))
+            .ok_or(ConversationError::NotFound)
+    }
+
     pub(super) async fn linked(
         &self,
         id: &ConversationId,
@@ -342,7 +357,7 @@ impl ConversationService {
         store
             .release_chat(
                 record.id().clone(),
-                made_by(record),
+                owned_as(record),
                 artifacts,
                 by.clone(),
                 deletion.requested_at_ms(),
@@ -356,7 +371,6 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
         id: &ConversationId,
-        from: &Owner,
         to: &Owner,
     ) -> Result<(), ConversationError> {
         let Some(store) = self.artifact_store() else {
@@ -365,7 +379,6 @@ impl ConversationService {
         store
             .move_owner(
                 id.clone(),
-                from.clone(),
                 to.clone(),
                 caller.actor()?,
                 self.inner.clock.unix_milliseconds(),
@@ -672,6 +685,8 @@ impl ConversationService {
             ]),
         )?;
         let live = self.resolve(&id, &caller).await?;
+        let steady = self.inner.owner_moves.steady().await;
+        let owner = self.owner_now(&id, &steady).await?;
         let written = self
             .artifacts()?
             .write(
@@ -679,7 +694,7 @@ impl ConversationService {
                 ArtifactWrite {
                     target: WriteTarget::Named {
                         conversation: id.clone(),
-                        owner: made_by(&record),
+                        owner,
                         name: name.clone(),
                         fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
                     },
@@ -690,6 +705,7 @@ impl ConversationService {
             )
             .await
             .map_err(store_error)?;
+        drop(steady);
         live.agent
             .session_manager()
             .save_retained_lease_records()
@@ -754,27 +770,22 @@ impl ConversationService {
         if changed.is_empty() || changed.len() > MAX_DOCUMENT_BYTES {
             return Err(EditArtifactError::TooLarge);
         }
-        self.write_under_lease(
-            &source,
-            &live,
-            changed,
-            ArtifactWrite {
-                target: WriteTarget::Artifact {
-                    id: artifact,
-                    conversation: Some(source.source.clone()),
-                },
-                ask: VersionAsk::Patch {
-                    from: newest.number,
-                    comment: thread.map(CommentId::as_artifact_id),
-                },
-                request: Some(request),
-                version: draft(
-                    newest.file.media_type().clone(),
-                    Self::agent_source(&source),
-                    actor,
-                ),
+        self.write_under_lease(&source, &live, changed, |_| ArtifactWrite {
+            target: WriteTarget::Artifact {
+                id: artifact,
+                conversation: Some(source.source.clone()),
             },
-        )
+            ask: VersionAsk::Patch {
+                from: newest.number,
+                comment: thread.map(CommentId::as_artifact_id),
+            },
+            request: Some(request),
+            version: draft(
+                newest.file.media_type().clone(),
+                Self::agent_source(&source),
+                actor,
+            ),
+        })
         .await
         .map_err(publish)
     }

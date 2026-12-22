@@ -3223,14 +3223,14 @@
     "ArtifactLibraryCursor": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Where the next page starts: the listing file the walk began in, the sequence of the last row given and, for sort recent, its place in that order. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request.",
+      "description": "Where the next page starts: the artifact store the walk began in, the sequence of the last row given and, for sort recent, its place in that order. A restore from a backup makes the store another one; a cursor from another store is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request.",
       "properties": {
         "incarnation": {
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
           "pattern": "^[0-9a-f]{32}$",
-          "description": "The listing file's identity."
+          "description": "The artifact store's identity."
         },
         "seq": {
           "type": "integer",
@@ -3383,7 +3383,7 @@
         "openedAt": {
           "type": "integer",
           "minimum": 0,
-          "description": "When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made."
+          "description": "When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it."
         },
         "recentAt": {
           "type": "integer",
@@ -3423,7 +3423,7 @@
         },
         "whole": {
           "type": "boolean",
-          "description": "False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way."
+          "description": "False when the gateway could not decide whether the caller may read a chat this page met, so its artifacts are left out; true otherwise. Rows already given stay right either way."
         },
         "kinds": {
           "type": "array",

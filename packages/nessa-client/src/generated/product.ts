@@ -1308,9 +1308,9 @@ export type ArtifactReach = (typeof ArtifactReach)[keyof typeof ArtifactReach]
 export const ArtifactLibrarySort = { Newest: "newest", Recent: "recent" } as const
 export type ArtifactLibrarySort =
   (typeof ArtifactLibrarySort)[keyof typeof ArtifactLibrarySort]
-/** Where the next page starts: the listing file the walk began in, the sequence of the last row given and, for sort recent, its place in that order. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request. */
+/** Where the next page starts: the artifact store the walk began in, the sequence of the last row given and, for sort recent, its place in that order. A restore from a backup makes the store another one; a cursor from another store is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request. */
 export interface ArtifactLibraryCursor {
-  /** The listing file's identity. */
+  /** The artifact store's identity. */
   incarnation: string
   /** The last row's sequence; the next page gives rows below it. */
   seq: number
@@ -1366,7 +1366,7 @@ export interface ArtifactLibraryRow {
   channelId?: string
   /** Its chat's title. Absent when none is on record. */
   chatTitle?: string
-  /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made. */
+  /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it. */
   openedAt?: number
   /** Sort recent only: the row's place in the order, in milliseconds since the Unix epoch, the key the page is ordered by. A client that merges recent pages from several gateways merges by it. Absent for sort newest. */
   recentAt?: number
@@ -1377,7 +1377,7 @@ export interface ArtifactLibraryResult {
   rows: ArtifactLibraryRow[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ArtifactLibraryCursor
-  /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
+  /** False when the gateway could not decide whether the caller may read a chat this page met, so its artifacts are left out; true otherwise. Rows already given stay right either way. */
   whole: boolean
   /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]

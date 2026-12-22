@@ -1529,8 +1529,6 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Issues, the channels they name their projects by and artifacts are whole
-/// SQLite images in a cut, and an accepted restore serves them all.
 #[tokio::test]
 async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_artifacts() {
     let namespace = tempfile::tempdir().unwrap();

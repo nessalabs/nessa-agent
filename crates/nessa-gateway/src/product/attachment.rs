@@ -303,10 +303,6 @@ pub(super) async fn dispatch_read(
     }
 }
 
-/// One range of a file an artifact the conversation shows has a version of,
-/// for a reader already admitted to the conversation. What was uploaded into
-/// the conversation is held by the attachments; what was published from it is
-/// kept by the artifact store.
 async fn read_published(
     state: &ProductRouteState,
     id: &str,

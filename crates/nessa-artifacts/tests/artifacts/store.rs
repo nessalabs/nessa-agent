@@ -579,14 +579,26 @@ async fn spec_artstore_007_an_artifact_of_another_owner_stays() {
     for world in worlds() {
         let made = world
             .store
-            .write(b"one".to_vec(), publish_as(1, "plan.txt", team()))
+            .write(b"one".to_vec(), publish_as(2, "plan.txt", team()))
             .await
             .unwrap();
         world
             .store
-            .release_chat(chat(1), ann(), ChatArtifacts::Delete, by("d"), 2)
+            .link(made.id, chat(1), by("link"), 2)
             .await
             .unwrap();
+        for (number, owner) in [(2, team()), (1, ann())] {
+            let artifacts = if number == 1 {
+                ChatArtifacts::Delete
+            } else {
+                ChatArtifacts::Keep
+            };
+            world
+                .store
+                .release_chat(chat(number), owner, artifacts, by("d"), 3)
+                .await
+                .unwrap();
+        }
         assert_eq!(world.text(made.id, 1).await, "one", "{}", world.kind);
     }
 }
@@ -705,7 +717,7 @@ async fn spec_artstore_010_each_change_is_kept_with_its_cause() {
             .unwrap();
         world
             .store
-            .move_owner(chat(1), ann().owner, team().owner, by("move"), 5)
+            .move_owner(chat(1), team().owner, by("move"), 5)
             .await
             .unwrap();
         world
@@ -828,7 +840,7 @@ async fn spec_artstore_012_a_moved_chat_takes_the_artifacts_made_in_it() {
             .unwrap();
         let moved = world
             .store
-            .move_owner(chat(1), ann().owner, team().owner, by("move"), 3)
+            .move_owner(chat(1), team().owner, by("move"), 3)
             .await
             .unwrap();
         assert_eq!(moved.len(), 1);
@@ -845,13 +857,41 @@ async fn spec_artstore_012_a_moved_chat_takes_the_artifacts_made_in_it() {
 async fn spec_artstore_012_moving_twice_changes_nothing() {
     for world in worlds() {
         let made = world.publish(1, "made.txt", "one").await;
-        let mv = || {
-            world
-                .store
-                .move_owner(chat(1), ann().owner, team().owner, by("move"), 3)
-        };
+        let mv = || world.store.move_owner(chat(1), team().owner, by("move"), 3);
         assert_eq!(mv().await.unwrap()[0].change, made.change + 1);
         assert!(mv().await.unwrap().is_empty(), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_012_a_write_finishes_a_move_that_stopped() {
+    for world in worlds() {
+        let made = world.publish(1, "made.txt", "one").await;
+        let other = world.publish(1, "other.txt", "one").await;
+        let next = world
+            .store
+            .write(b"two".to_vec(), publish_as(1, "made.txt", team()))
+            .await
+            .unwrap();
+        assert_eq!((next.id, next.version), (made.id, 2), "{}", world.kind);
+        for id in [made.id, other.id] {
+            let artifact = world.store.artifact(id).await.unwrap().unwrap();
+            assert_eq!(artifact.owner, team(), "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_012_a_deletion_finishes_a_move_that_stopped() {
+    for world in worlds() {
+        let made = world.publish(1, "made.txt", "one").await;
+        let released = world
+            .store
+            .release_chat(chat(1), team(), ChatArtifacts::Delete, by("d"), 2)
+            .await
+            .unwrap();
+        assert_eq!(released.outcome.removed.len(), 1, "{}", world.kind);
+        assert_eq!(world.store.artifact(made.id).await.unwrap(), None);
     }
 }
 
@@ -1448,7 +1488,7 @@ async fn spec_artstore_011_an_artifact_belongs_to_the_app_it_was_made_through() 
         assert_eq!(read(theirs.id).await, Some(notes.clone()));
         world
             .store
-            .move_owner(chat(2), ann().owner, team().owner, by("move"), 3)
+            .move_owner(chat(2), team().owner, by("move"), 3)
             .await
             .unwrap();
         let moved = ArtifactOwner {
@@ -1482,7 +1522,7 @@ async fn spec_artstore_023_a_group_that_owns_an_artifact_without_a_chat_is_kept(
         assert_eq!(owned.keeps(&team().owner), Ok(None), "{}", world.kind);
         world
             .store
-            .move_owner(chat(1), ann().owner, team().owner, by("move"), 2)
+            .move_owner(chat(1), team().owner, by("move"), 2)
             .await
             .unwrap();
         world

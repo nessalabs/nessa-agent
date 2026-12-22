@@ -151,7 +151,6 @@ export type ConversationActionOptions = {
   /** Stable action attribution. Creation, message admission and the idempotent `releaseApp` control support same-ID retries; other controls require a fresh read and a new deliberate action. */
   requestId?: string
 }
-/** Whether a chat's deletion also deletes the artifacts of its owner that no other chat shows. Omitted, they stay in the Library. */
 export type ConversationDeleteOptions = ConversationActionOptions & {
   deleteArtifacts?: boolean
 }
@@ -549,8 +548,7 @@ export type ConversationApi = {
   /**
    * Delete a conversation permanently: the gateway stops it, asks its agent to
    * delete the agent's own session, records who deleted it, and erases its
-   * history, uploads and summary; audit evidence is kept, and so are the
-   * artifacts made in it unless `deleteArtifacts` is true. Every later command
+   * history, uploads and summary; audit evidence is kept. Every later command
    * on it rejects with `conversation_deleted` — except its owner deleting it
    * again, which resolves with `applied: true` for a repeat of the deciding
    * request (same caller, surface and `requestId`) and `applied: false`

@@ -657,6 +657,67 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
 }
 
 #[tokio::test]
+async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repeated() {
+    use crate::conversation_test_support::publish_named;
+    use nessa_artifacts::{
+        application::ArtifactStore,
+        infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
+    };
+    use nessa_auth::domain::{Owner, OwnerRef};
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let service = &team.stored.service;
+    let faults = Faults::default();
+    let store = ArtifactStore::new(
+        Arc::new(FaultyRecords::new(
+            Arc::new(MemoryRecords::default()),
+            faults.clone(),
+        )),
+        Arc::new(MemoryBytes::default()),
+    );
+    service.bind_artifacts(store.clone(), "a".repeat(32));
+    let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
+        n + 1
+    })
+    .pop()
+    .unwrap();
+    let record = || async {
+        ConversationRepository::load(team.stored.store.as_ref(), &chat)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    publish_named(&store, &record().await, 1).await;
+    let to = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Group(GroupId::new("team").unwrap()),
+    );
+    let work = crate::application::TransferredWork::Conversation(chat.clone());
+    faults.next(RecordsFault::Offline);
+    assert!(service
+        .transfer_owner(&owner(), &work, to.clone(), None)
+        .await
+        .is_err());
+    assert_eq!(record().await.owner(), &to);
+    let owned = || async {
+        store
+            .artifact(ArtifactId::from_bytes([1; 16]))
+            .await
+            .unwrap()
+            .unwrap()
+            .owner
+            .owner
+    };
+    assert_ne!(owned().await, to);
+    service
+        .transfer_owner(&owner(), &work, to.clone(), None)
+        .await
+        .unwrap();
+    assert_eq!(owned().await, to);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_conn_008_profile_stand_ins() {
     use crate::mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{

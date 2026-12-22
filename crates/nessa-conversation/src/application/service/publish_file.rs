@@ -1,14 +1,12 @@
-use super::artifacts::{made_by, store_error, write_request};
-use super::{
-    load_conversation, ConversationError, ConversationFolder, ConversationService, LiveConversation,
-};
+use super::artifacts::{store_error, write_request};
+use super::{ConversationError, ConversationFolder, ConversationService, LiveConversation};
 use crate::application::{
     media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles,
 };
 use nessa_artifacts::{
     application::{
-        ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk, VersionDraft, WriteTarget,
-        Written,
+        ArtifactOwner, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk, VersionDraft,
+        WriteTarget, Written,
     },
     domain::{Refusal, WholeWriter},
 };
@@ -177,13 +175,19 @@ impl ConversationService {
         source: &AgentToolSource,
         live: &LiveConversation,
         content: Vec<u8>,
-        write: ArtifactWrite,
+        write: impl FnOnce(ArtifactOwner) -> ArtifactWrite,
     ) -> Result<Written, PublishFileError> {
         let store = self.artifacts().map_err(PublishFileError::of_service)?;
         let placed = store
             .place(content)
             .await
             .map_err(PublishFileError::of_store)?;
+        let steady = self.inner.owner_moves.steady().await;
+        let write = write(
+            self.owner_now(&source.source, &steady)
+                .await
+                .map_err(PublishFileError::of_service)?,
+        );
         let lease = Self::lease_write(source, write.version.author.clone());
         let written = live
             .agent
@@ -192,6 +196,7 @@ impl ConversationService {
             .await
             .map_err(|_| PublishFileError::LeaseEnded)?
             .map_err(PublishFileError::of_store)?;
+        drop(steady);
         self.artifacts_changed(written.id).await;
         Ok(written)
     }
@@ -204,6 +209,33 @@ impl ConversationService {
             caller.action_id.as_str(),
         )
         .map_err(|_| PublishFileError::Conversation(ConversationError::InvalidInput))
+    }
+
+    async fn published_before(
+        &self,
+        written: Written,
+    ) -> Result<PublishedFileAnswer, PublishFileError> {
+        let gone = || PublishFileError::of_service(ConversationError::ArtifactNotFound);
+        let store = self.artifacts().map_err(PublishFileError::of_service)?;
+        let artifact = store
+            .artifact(written.id)
+            .await
+            .map_err(PublishFileError::of_store)?
+            .ok_or_else(gone)?;
+        let version = store
+            .versions(written.id)
+            .await
+            .map_err(PublishFileError::of_store)?
+            .into_iter()
+            .find(|version| version.number == written.version)
+            .ok_or_else(gone)?;
+        Ok(PublishedFileAnswer {
+            name: artifact.name.as_str().to_owned(),
+            digest: *version.file.digest(),
+            size: version.file.size(),
+            media_type: version.file.media_type().clone(),
+            written,
+        })
     }
 
     pub async fn publish_file(
@@ -236,11 +268,31 @@ impl ConversationService {
             .live(&source.source)
             .await
             .ok_or(PublishFileError::LeaseEnded)?;
-        let record = load_conversation(self.inner.metadata.as_ref(), &source.source)
-            .await
-            .map_err(PublishFileError::Conversation)?
-            .ok_or(PublishFileError::LeaseEnded)?;
+        let author = Self::agent_actor(&source)?;
+        let request = write_request(
+            &source.caller.action_id,
+            &serde_json::json!([
+                "publish",
+                path,
+                requested_name.as_ref().map(ArtifactName::as_str),
+                over.as_ref().map(|over| serde_json::json!([
+                    over.artifact.to_string(),
+                    over.base_version,
+                    over.replace
+                ]))
+            ]),
+        )
+        .map_err(PublishFileError::of_service)?;
         let _slot = self.inner.records.publishes().lock(&source.source).await;
+        if let Some(written) = self
+            .artifacts()
+            .map_err(PublishFileError::of_service)?
+            .answered(source.source.clone(), author.clone(), request.clone())
+            .await
+            .map_err(PublishFileError::of_store)?
+        {
+            return self.published_before(written).await;
+        }
         let _room = self
             .inner
             .publishing
@@ -257,20 +309,14 @@ impl ConversationService {
             return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
         }
         let content = read_whole(file.chunks, &published).await?;
-        let (name, target, ask) = match over {
+        let (name, over, ask) = match over {
             None => {
                 let name = match requested_name {
                     Some(name) => name,
                     None => ArtifactName::new(file.name.clone())
                         .map_err(|_| PublishFileError::InvalidName)?,
                 };
-                let target = WriteTarget::Named {
-                    conversation: source.source.clone(),
-                    owner: made_by(&record),
-                    name: name.clone(),
-                    fresh: fresh_id().ok_or(PublishFileError::Unavailable)?,
-                };
-                (name, target, VersionAsk::Publish)
+                (name, None, VersionAsk::Publish)
             }
             Some(over) => {
                 let listed = self
@@ -284,54 +330,39 @@ impl ConversationService {
                 } else {
                     None
                 };
-                let target = WriteTarget::Artifact {
-                    id: over.artifact,
-                    conversation: Some(source.source.clone()),
-                };
                 let ask = VersionAsk::Whole {
                     base: over.base_version,
                     by: WholeWriter::Agent,
                     replaced,
                 };
-                (listed.name, target, ask)
+                (listed.name, Some(over.artifact), ask)
             }
         };
-        let over = match (&target, &ask) {
-            (WriteTarget::Artifact { id, .. }, VersionAsk::Whole { base, replaced, .. }) => {
-                serde_json::json!([id.to_string(), base, replaced.is_some()])
-            }
-            _ => serde_json::Value::Null,
-        };
-        let request = write_request(
-            &source.caller.action_id,
-            &serde_json::json!([
-                "publish",
-                name.as_str(),
-                media.as_str(),
-                file.digest.to_string(),
-                over
-            ]),
-        )
-        .map_err(PublishFileError::of_service)?;
-        let author = Self::agent_actor(&source)?;
+        let fresh = fresh_id().ok_or(PublishFileError::Unavailable)?;
         let written = self
-            .write_under_lease(
-                &source,
-                &live,
-                content,
-                ArtifactWrite {
-                    target,
-                    ask,
-                    request: Some(request),
-                    version: VersionDraft {
-                        media_type: media.clone(),
-                        source: Self::agent_source(&source),
-                        author,
-                        contributors: Vec::new(),
-                        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+            .write_under_lease(&source, &live, content, |owner| ArtifactWrite {
+                target: match over {
+                    None => WriteTarget::Named {
+                        conversation: source.source.clone(),
+                        owner,
+                        name: name.clone(),
+                        fresh,
+                    },
+                    Some(id) => WriteTarget::Artifact {
+                        id,
+                        conversation: Some(source.source.clone()),
                     },
                 },
-            )
+                ask,
+                request: Some(request),
+                version: VersionDraft {
+                    media_type: media.clone(),
+                    source: Self::agent_source(&source),
+                    author,
+                    contributors: Vec::new(),
+                    recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+                },
+            })
             .await?;
         Ok(PublishedFileAnswer {
             written,

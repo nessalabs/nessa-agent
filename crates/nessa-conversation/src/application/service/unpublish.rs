@@ -24,9 +24,21 @@ impl ConversationService {
             &caller.organization_id,
             &caller.principal_id,
         )?;
-        let listed = self.linked_artifact(&id, artifact).await?;
         let store = self.artifacts()?;
         let at_ms = self.inner.clock.unix_milliseconds();
+        if store
+            .artifact(artifact)
+            .await
+            .map_err(store_error)?
+            .is_none()
+        {
+            return store
+                .delete(artifact, actor, at_ms)
+                .await
+                .map(drop)
+                .map_err(store_error);
+        }
+        let listed = self.linked_artifact(&id, artifact).await?;
         let ask = AccessAsk {
             resource: AccessResource::Artifact {
                 owner: &listed.owner.owner,

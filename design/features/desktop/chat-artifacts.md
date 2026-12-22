@@ -91,12 +91,12 @@ Sources, each quoted where a rule below rests on it:
 
 ## Plan
 
-- [x] `model` ArtifactVersions, ArtifactEdits, OutputUnpublish (by id),
-  ArtifactComments, CommentsChatDelete in `docs/state/tla/services/gateway/`,
+- [x] `model` ArtifactEdits, and the artifact store's ArtifactStore,
+  ArtifactLinks and ArtifactOwner in `docs/state/tla/services/gateway/`,
   each with negative controls in `scripts/state-docs/probes/`.
 - [x] `test` Ids, versions, the version cap, removal by id, the person-source
   refusal and owed comments in
-  `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`.
+  `crates/nessa-artifacts/tests/artifacts/`.
 - [x] `policy-table` ARTIFACT-010 rows and a `share.comment` mutant in
   `crates/nessa-conversation/tests/conversation/shares_policy.rs`.
 - [x] `eval` ARTIFACT-001 and ARTIFACT-008 (unpublish-takes-only-its-artifact)
@@ -104,9 +104,8 @@ Sources, each quoted where a rule below rests on it:
   "not reached" until their phase.
 - [x] A: receipts, `edit_artifact`, replacement rules, `artifact.revise`,
   `artifact.get`/`versions`, version events.
-- [x] B: comment store, tombstones, draining owed removals, chat delete;
-  `model` ArtifactChangeNumbers (the change number, read under the session
-  lock); `eval` ARTIFACT-008 (unpublish-racing-comment), ARTIFACT-009 and
+- [x] B: comments and chat delete, since moved into the artifact store
+  ([artifact-store.md](../gateway/artifact-store.md)); `eval` ARTIFACT-008 (unpublish-racing-comment), ARTIFACT-009 and
   ARTIFACT-011 run.
 - [x] C: Ask agent on send and steer, agent tools; `model` ArtifactAsk (the
   asked artifact is resolved when each turn starts, pages read one version,
@@ -149,9 +148,9 @@ Sources, each quoted where a rule below rests on it:
 
 ## Verification
 
-- Models: `docs/state/tla/services/gateway/ArtifactVersions.tla`,
-  `ArtifactEdits.tla`, `OutputUnpublish.tla`, `ArtifactComments.tla`,
-  `CommentsChatDelete.tla`, `ArtifactAsk.tla`,
+- Models: `docs/state/tla/services/gateway/ArtifactStore.tla`,
+  `ArtifactLinks.tla`, `ArtifactOwner.tla`, `ArtifactEdits.tla`,
+  `ArtifactAsk.tla`,
   and `docs/state/tla/services/desktop/workspace/ArtifactThreadWorking.tla`; controls in
   `scripts/state-docs/probes/artifact-store.mjs`, `artifact-edits.mjs`,
   `artifact-ask.mjs`,

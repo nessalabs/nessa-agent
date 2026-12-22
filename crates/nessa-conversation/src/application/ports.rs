@@ -1772,8 +1772,6 @@ pub enum AttachmentReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
-    /// A person's new version of a document was kept or refused, so its
-    /// upload is no longer needed.
     RevisionSettled,
 }
 

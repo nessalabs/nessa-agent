@@ -189,6 +189,20 @@ impl State {
     }
 
     fn write(&mut self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
+        if let WriteTarget::Named {
+            conversation,
+            owner,
+            ..
+        } = &write.target
+        {
+            let event = Event {
+                conversation: Some(conversation),
+                chat_deleted: false,
+                by: &write.version.author,
+                at_ms: write.version.recorded_at_ms,
+            };
+            self.move_owner(conversation, &owner.owner, &event)?;
+        }
         let (scope, conversation, found) = match &write.target {
             WriteTarget::Named {
                 conversation,
@@ -521,6 +535,14 @@ impl State {
         if let Some(released) = self.gone.get(conversation) {
             return Ok(released.clone());
         }
+        self.move_owner(
+            conversation,
+            &owner.owner,
+            &Event {
+                chat_deleted: false,
+                ..*event
+            },
+        )?;
         let mut released = Released::default();
         self.receipts.remove(&Scope::Chat(conversation.clone()));
         let mut linked: Vec<ArtifactId> = self
@@ -558,25 +580,27 @@ impl State {
     fn move_owner(
         &mut self,
         conversation: &ConversationId,
-        from: &Owner,
         to: &Owner,
         event: &Event<'_>,
     ) -> Result<Vec<Changed>, RecordsError> {
+        if self.gone.contains_key(conversation) {
+            return Ok(Vec::new());
+        }
         let mut made = Vec::new();
         for (id, kept) in self.artifacts.values_mut() {
-            if kept.made_in.as_ref() == Some(conversation) && &kept.owner.owner == from {
+            if kept.made_in.as_ref() == Some(conversation) && &kept.owner.owner != to {
+                made.push((*id, kept.owner.owner.clone()));
                 kept.owner.owner = to.clone();
-                made.push(*id);
             }
         }
         made.into_iter()
-            .map(|id| {
+            .map(|(id, from)| {
                 let changed = self.bump(&id)?;
                 self.keep(
                     event,
                     AuditAction::OwnerMoved,
                     changed,
-                    Some(owner_text(from)),
+                    Some(owner_text(&from)),
                     Some(owner_text(to)),
                 );
                 Ok(changed)
@@ -758,7 +782,6 @@ impl ArtifactRecords for MemoryRecords {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
@@ -769,7 +792,7 @@ impl ArtifactRecords for MemoryRecords {
             by: &by,
             at_ms,
         };
-        self.state().move_owner(&conversation, &from, &to, &event)
+        self.state().move_owner(&conversation, &to, &event)
     }
 
     async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError> {

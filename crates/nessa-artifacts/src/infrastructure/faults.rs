@@ -204,12 +204,11 @@ impl ArtifactRecords for FaultyRecords {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, RecordsError> {
-        self.through(self.inner.move_owner(conversation, from, to, by, at_ms))
+        self.through(self.inner.move_owner(conversation, to, by, at_ms))
             .await
     }
 

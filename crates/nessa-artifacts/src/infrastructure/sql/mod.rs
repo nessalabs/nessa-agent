@@ -408,6 +408,23 @@ fn write(
     } else {
         lock_scope(tx, &scope)?
     };
+    if let (
+        false,
+        WriteTarget::Named {
+            conversation,
+            owner,
+            ..
+        },
+    ) = (chat_gone, &write.target)
+    {
+        let event = Event {
+            conversation: Some(conversation),
+            chat_deleted: false,
+            by: &write.version.author,
+            at_ms: write.version.recorded_at_ms,
+        };
+        follow_chat(tx, conversation, &owner.owner, &event)?;
+    }
     let named = match &write.target {
         WriteTarget::Named {
             conversation, name, ..
@@ -845,6 +862,15 @@ fn release_chat(
     if lock_scope(tx, &scope)? {
         return released_before(tx, conversation);
     }
+    follow_chat(
+        tx,
+        conversation,
+        &owner.owner,
+        &Event {
+            chat_deleted: false,
+            ..*event
+        },
+    )?;
     let mut released = Released::default();
     tx.execute(
         "UPDATE scopes SET gone_at = ? WHERE scope = ?",
@@ -887,19 +913,36 @@ fn release_chat(
 fn move_owner(
     tx: &mut dyn Tx,
     conversation: &ConversationId,
-    from: &Owner,
     to: &Owner,
     event: &Event<'_>,
 ) -> Result<Vec<Changed>, RecordsError> {
-    lock_scope(tx, &chat_scope(conversation))?;
+    if lock_scope(tx, &chat_scope(conversation))? {
+        return Ok(Vec::new());
+    }
+    follow_chat(tx, conversation, to, event)
+}
+
+fn follow_chat(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    to: &Owner,
+    event: &Event<'_>,
+) -> Result<Vec<Changed>, RecordsError> {
     let made = tx.query(
-        "SELECT id FROM artifacts WHERE made_in = ? ORDER BY id",
-        params![conversation.to_string()],
+        "SELECT id FROM artifacts
+         WHERE made_in = ? AND NOT (organization = ? AND owner_kind = ? AND owner = ?)
+         ORDER BY id",
+        params![
+            conversation.to_string(),
+            to.organization().as_str(),
+            to.subject().kind(),
+            to.subject().id()
+        ],
     )?;
     let mut moved = Vec::new();
     for row in made {
         let id = rows::artifact_id(&row.get::<String>(0)?)?;
-        let Some(head) = lock_artifact(tx, &id)?.filter(|head| &head.owner.owner == from) else {
+        let Some(head) = lock_artifact(tx, &id)?.filter(|head| &head.owner.owner != to) else {
             continue;
         };
         tx.execute(
@@ -916,7 +959,7 @@ fn move_owner(
             tx,
             AuditAction::OwnerMoved,
             changed,
-            Some(&owner_text(from)),
+            Some(&owner_text(&head.owner.owner)),
             Some(&owner_text(to)),
         )?;
         moved.push(changed);
@@ -1024,7 +1067,6 @@ impl ArtifactRecords for SqlArtifactRecords {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
@@ -1036,7 +1078,7 @@ impl ArtifactRecords for SqlArtifactRecords {
                 by: &by,
                 at_ms,
             };
-            move_owner(tx, &conversation, &from, &to, &event)
+            move_owner(tx, &conversation, &to, &event)
         })
         .await
     }

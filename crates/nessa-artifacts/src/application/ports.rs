@@ -94,7 +94,6 @@ pub trait ArtifactRecords: Send + Sync {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,

@@ -7250,9 +7250,6 @@ impl ConversationService {
         self.delete_with(id, caller, ChatArtifacts::Keep).await
     }
 
-    /// [`Self::delete`], saying what becomes of the artifacts made in the
-    /// conversation. The same request with another choice than the recorded
-    /// one is refused with [`ConversationError::RequestConflict`].
     pub async fn delete_with(
         &self,
         id: ConversationId,
@@ -9243,7 +9240,6 @@ enum FenceFailure {
     InvalidInput,
     /// No conversation of the caller's by that identity.
     NotFound,
-    /// The same request asked before with another choice for its artifacts.
     RequestConflict,
     /// The repository failed.
     Repository(RepositoryFailure),

@@ -463,12 +463,6 @@ impl ConversationService {
         closed.and(commands).and(asks)
     }
 
-    /// Delete every conversation of `caller`'s principal, with the artifacts
-    /// made in it, as `caller`. One
-    /// is done once its tombstone is written: from then on it is gone to
-    /// every command, and what is left of its erasure is the service's own
-    /// to finish ([`Self::finish_deletions`]). How many it deleted. Fence
-    /// the principal first, or one created meanwhile is left.
     pub async fn delete_principal(
         &self,
         caller: &ConversationCaller,
