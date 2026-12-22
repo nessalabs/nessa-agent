@@ -1187,7 +1187,7 @@ it("[PLUGIN-019|test|off-ends-its-reach] leaves a plugin's own program alone whe
 it("[PLUGIN-019|test|off-ends-its-reach] asks a new gateway for no sign-in when a change made on the one before it is answered late", async () => {
   const late = held<readonly "send"[]>()
   const read = async () => ({ requested: ["send" as const], turnedOff: [] })
-  await openStudent(permitting(read, () => late.promise))
+  await openStudent(permitting(read, late.promise))
   await press("send")
   const second = permitting(read)
   await drawCatalogue(second)
