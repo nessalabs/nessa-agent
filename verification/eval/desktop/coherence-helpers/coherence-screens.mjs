@@ -75,11 +75,11 @@ const SHARES = "src/desktop/shares/"
 const librarySources = ["src/desktop/library/"]
 const FOLDER = "[data-library-own-folder]"
 
-const libraryActions = (name, act, size = { width: 1440, height: 900 }) => ({
+const libraryActions = (name, act) => ({
   name: `library-actions-${name}`,
   page: "/desktop.html?cloud=library-all",
   ready: css.workspace,
-  size,
+  size: { width: 1440, height: 900 },
   open: async (page) => {
     await openLibrary(page)
     await page.getByRole("tab", { name: "Artifacts" }).click()
@@ -2267,14 +2267,11 @@ export const screens = [
     await page.locator(FOLDER).first().click()
     await page.locator(".library-crumb-back").waitFor()
   }),
-  libraryActions(
-    "phone-list",
-    async (page) => {
-      await page.getByRole("radio", { name: "List" }).click()
-      await page.locator("[data-library-results='list']").waitFor()
-    },
-    { width: 390, height: 844 },
-  ),
+  libraryActions("phone-list", async (page) => {
+    await page.getByRole("radio", { name: "List" }).click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator("[data-library-results='list']").waitFor()
+  }),
   {
     name: "library-type-menu",
     page: "/desktop.html",
