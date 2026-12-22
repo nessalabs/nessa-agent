@@ -13,8 +13,8 @@ use super::{
     AccountKeys, Action, Caller, Initiator, Session, Status, StatusView,
 };
 use crate::domain::{
-    earlier_secret, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
-    KeptLettingIn, KeyServiceProblem,
+    earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
+    KeptLettingIn, KeyServiceProblem, DEVICE_PREFIX,
 };
 
 const APPROVAL_LASTS_MS: u64 = 10 * 60 * 1000;
@@ -50,7 +50,7 @@ enum Step {
     Closed,
 }
 
-fn read(approval: Approval) -> Record {
+fn read(approval: Approval) -> Result<Record, KeyServiceProblem> {
     let (approval, device, revision, expires_at_ms, step) = match approval {
         Approval::Asked {
             approval,
@@ -98,13 +98,21 @@ fn read(approval: Approval) -> Record {
             expires_at_ms,
         } => (approval, device, revision, expires_at_ms, Step::Closed),
     };
-    Record {
+    let fits = has_hex(&approval, "approval_", 32)
+        && has_hex(&device, DEVICE_PREFIX, 32)
+        && match &step {
+            Step::Asked(promise) => has_hex(promise, "sha256:", 64),
+            Step::Answered(answer) => has_hex(&answer.by, DEVICE_PREFIX, 32),
+            Step::Shown(_) | Step::Closed => true,
+        };
+    fits.then_some(Record {
         approval,
         device,
         revision,
         expires_at_ms,
         step,
-    }
+    })
+    .ok_or(KeyServiceProblem::Malformed)
 }
 
 fn read_answer(answer: &ApprovalAnswer) -> Result<Answered, SealingProblem> {
@@ -336,7 +344,8 @@ impl AccountKeys {
 
     async fn close(&self, approval: &str) -> Result<(), AccountKeyProblem> {
         for _ in 0..2 {
-            let Some(record) = self.world.directory.approval(approval).await?.map(read) else {
+            let found = self.world.directory.approval(approval).await?;
+            let Some(record) = found.map(read).transpose()? else {
                 return Ok(());
             };
             if matches!(record.step, Step::Closed) {
@@ -380,7 +389,13 @@ impl AccountKeys {
         let device = open.session.device.clone();
         let sealing = public_half(&open.kept.sealing)?;
         let record = match &joining.approval {
-            Some(approval) => self.world.directory.approval(approval).await?.map(read),
+            Some(approval) => self
+                .world
+                .directory
+                .approval(approval)
+                .await?
+                .map(read)
+                .transpose()?,
             None => Some(read(
                 self.world
                     .directory
@@ -395,7 +410,7 @@ impl AccountKeys {
                         }),
                     })
                     .await?,
-            )),
+            )?),
         };
         let Some(record) = record.filter(|one| !matches!(one.step, Step::Closed)) else {
             return self.stop_joining(open).await;
@@ -492,6 +507,7 @@ impl AccountKeys {
             self.save(&open).await?;
         }
         for record in listed.into_iter().map(read) {
+            let record = record?;
             if record.device != open.session.device && time < record.expires_at_ms {
                 self.read_approval(&mut open, &now, record, time).await?;
             }
@@ -624,16 +640,16 @@ impl AccountKeys {
             .letting_in
             .iter()
             .find(|one| one.approval == approval)
-            .cloned()
-            .ok_or(AccountKeyProblem::ApprovalNotFound)?;
+            .cloned();
         self.audited(
             &session,
             Initiator::Person(caller),
             Action::LetIn {
                 approval: approval.to_owned(),
-                device: one.device.clone(),
+                device: one.as_ref().map(|one| one.device.clone()),
             },
             async {
+                let one = one.ok_or(AccountKeyProblem::ApprovalNotFound)?;
                 let time = self.world.clock.now_ms();
                 if time >= one.expires_at_ms {
                     return Err(AccountKeyProblem::ApprovalNotFound);

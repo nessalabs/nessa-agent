@@ -341,3 +341,32 @@ async fn spec_acctkey_018_signing_out_while_waiting_keeps_nothing_for_the_next_p
     assert_eq!(laptop.vault.kept(&laptop.account).keys_left, before);
     assert_eq!(cloud.service.history(&laptop.account).len(), 1);
 }
+
+#[tokio::test]
+async fn spec_acctkey_012_a_promise_or_name_of_another_shape_is_not_kept() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    desktop.keys().ask_to_be_let_in(caller()).await.unwrap();
+    laptop.directory.tell(Lie::Promise("x".repeat(1024 * 1024)));
+    assert_eq!(
+        laptop.keys().approvals().await,
+        Err(AccountKeyProblem::Service(KeyServiceProblem::Malformed))
+    );
+    assert!(laptop.vault.kept(&laptop.account).letting_in.is_empty());
+    laptop.directory.tell(Lie::None);
+    assert_eq!(laptop.keys().approvals().await.unwrap().len(), 1);
+    assert_eq!(
+        laptop
+            .keys()
+            .let_in(caller(), &support::key_id(), "000000")
+            .await,
+        Err(AccountKeyProblem::ApprovalNotFound)
+    );
+    assert!(matches!(
+        laptop.audit.outcomes().last(),
+        Some(Outcome::Failed {
+            cause: "approval_not_found"
+        })
+    ));
+}

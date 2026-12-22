@@ -198,21 +198,44 @@ pub enum Initiator {
 pub enum Action {
     MakeAccountKey,
     AskToBeLetIn,
-    ConfirmNumber { approval: String },
+    ConfirmNumber {
+        approval: String,
+    },
     StopAsking,
-    LetIn { approval: String, device: String },
-    TurnAway { approval: String },
+    LetIn {
+        approval: String,
+        device: Option<String>,
+    },
+    TurnAway {
+        approval: String,
+    },
     Recover,
-    RemoveDevice { device: String },
-    SetServerAccess { on: bool },
+    RemoveDevice {
+        device: String,
+    },
+    SetServerAccess {
+        on: bool,
+    },
     LockForRecoveryCode,
     TakeRecoveryCode,
     LockKeysAgain,
-    MakeArtifactKey { key: String },
-    RemoveArtifactKey { key: String },
-    ShareArtifactKey { key: String, person: String },
-    StopSharingArtifactKey { key: String, person: String },
-    TrustPersonAgain { person: String },
+    MakeArtifactKey {
+        key: String,
+    },
+    RemoveArtifactKey {
+        key: String,
+    },
+    ShareArtifactKey {
+        key: String,
+        person: String,
+    },
+    StopSharingArtifactKey {
+        key: String,
+        person: String,
+    },
+    TrustPersonAgain {
+        person: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

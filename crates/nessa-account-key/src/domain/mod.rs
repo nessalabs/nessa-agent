@@ -5,7 +5,7 @@ mod problem;
 mod records;
 
 pub use check_code::check_code;
-pub use ids::{device_id, new_id, DEVICE_PREFIX};
+pub use ids::{device_id, has_hex, new_id, DEVICE_PREFIX};
 pub use kept::{Answered, Held, Kept, KeptJoining, KeptLettingIn, NextSecret};
 pub use problem::{AccountKeyProblem, KeyServiceProblem};
 pub use records::{
