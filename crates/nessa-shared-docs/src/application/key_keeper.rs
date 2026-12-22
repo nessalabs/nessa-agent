@@ -1,7 +1,8 @@
+use super::carrier::is_not_found;
 use super::ports::{KeyProblem, LiveService, PageKeys, PagePeople};
 use crate::domain::key_for_room;
 use nessa_account_key::application::{Caller, Initiator};
-use nessa_cloud_contract::Mode;
+use nessa_cloud_contract::{LivePage, Mode};
 use nessa_shared_docs_core::readers::{next_key_step, KeyStep};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -27,6 +28,11 @@ pub struct KeyKeeper {
     people: Arc<dyn PagePeople>,
     turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     problems: watch::Sender<KeyProblems>,
+    changes: watch::Sender<u64>,
+}
+
+fn key_of(page: &LivePage) -> Option<String> {
+    (page.mode == Mode::Private).then(|| key_for_room(&page.room))
 }
 
 impl KeyKeeper {
@@ -41,6 +47,7 @@ impl KeyKeeper {
             people,
             turns: Mutex::default(),
             problems: watch::Sender::default(),
+            changes: watch::Sender::default(),
         }
     }
 
@@ -57,11 +64,19 @@ impl KeyKeeper {
 
     async fn key(&self, page: &str) -> Result<Option<String>, KeyProblem> {
         let page = self.live.page(page).await.map_err(|_| KeyProblem::Later)?;
-        Ok((page.mode == Mode::Private).then(|| key_for_room(&page.room)))
+        Ok(key_of(&page))
     }
 
     pub fn problems(&self) -> watch::Receiver<KeyProblems> {
         self.problems.subscribe()
+    }
+
+    pub(super) fn people(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    pub(super) fn people_changed(&self) {
+        self.changes.send_modify(|times| *times += 1);
     }
 
     pub(super) fn tell(&self, page: &str, failed: &BTreeMap<String, KeyProblem>) {
@@ -140,13 +155,29 @@ impl KeyKeeper {
         by: Caller,
         account: &str,
     ) -> Result<(), KeyProblem> {
-        match self.key(&turn.page).await? {
-            Some(key) => {
+        let taken = match self.key(&turn.page).await {
+            Ok(Some(key)) => {
                 let by = Initiator::Person(by);
                 self.keys.stop_sharing(by, &key, account).await
             }
-            None => Ok(()),
+            Ok(None) => Ok(()),
+            Err(problem) => Err(problem),
+        };
+        if let Err(problem) = taken {
+            let mut failed = self.failed(&turn.page);
+            failed.insert(account.to_owned(), problem);
+            self.tell(&turn.page, &failed);
+            self.people_changed();
         }
+        taken
+    }
+
+    fn failed(&self, page: &str) -> BTreeMap<String, KeyProblem> {
+        self.problems
+            .borrow()
+            .get(page)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub async fn still_reads(
@@ -156,7 +187,11 @@ impl KeyKeeper {
         account: &str,
     ) -> Result<Option<bool>, KeyProblem> {
         for page in pages {
-            if self.key(page).await?.as_deref() == Some(key) {
+            let page_view = self.live.page(page).await;
+            if is_not_found(&page_view) {
+                continue;
+            }
+            if key_of(&page_view.map_err(|_| KeyProblem::Later)?).as_deref() == Some(key) {
                 let joined = self.people.joined(page).await;
                 let joined = joined.map_err(|_| KeyProblem::Later)?;
                 return Ok(Some(joined.accounts.contains(account)));

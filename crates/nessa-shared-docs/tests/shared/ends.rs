@@ -255,3 +255,21 @@ async fn spec_shareddoc_008_a_long_outage_is_asked_less_often() {
     let waited = (clock::now() - started).as_secs();
     assert!(waited > 60, "{waited}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_asked_to_look_while_it_joins() {
+    let world = World::new(Mode::Private, "one");
+    let gate = Arc::new(Semaphore::new(0));
+    world.live.fail_next(Fault::Slow(gate.clone()));
+    world
+        .live
+        .refuse_next_join(LiveRefusal::Forbidden { message: message() });
+    world.carrying.follow(world.shared.clone(), 0);
+    clock::sleep(Duration::from_millis(1)).await;
+    world.carrying.look_again(None);
+    clock::sleep(Duration::from_millis(1)).await;
+    gate.add_permits(1);
+    let started = clock::now();
+    world.in_step().await;
+    assert!((clock::now() - started).as_secs() < 10);
+}

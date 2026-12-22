@@ -76,7 +76,6 @@ pub struct Follower {
     pages: Arc<dyn SharedPages>,
     docs: Arc<SharedDocs>,
     keeper: Arc<KeyKeeper>,
-    people: watch::Sender<u64>,
 }
 
 fn after_failures(failures: u32) -> Duration {
@@ -136,25 +135,23 @@ impl Follower {
             pages,
             docs,
             keeper,
-            people: watch::Sender::new(0),
         }
     }
 
     pub fn people_changed(&self) {
-        self.people.send_modify(|times| *times += 1);
+        self.keeper.people_changed();
     }
 
     pub async fn run(&self) {
         let mut changes = self.pages.changes();
         let mut handing: HashMap<String, HandingOut> = HashMap::new();
-        let mut followed: HashSet<String> = HashSet::new();
         let mut failures = 0;
         loop {
             changes.borrow_and_update();
             let as_of = self.docs.settles();
             let wait = if let Ok(shared) = self.pages.shared().await {
                 failures = 0;
-                followed = self.follow(shared, as_of, &followed, &mut handing);
+                self.follow(shared, as_of, &mut handing);
                 LOOK_SELDOM
             } else {
                 failures += 1;
@@ -175,23 +172,23 @@ impl Follower {
         &self,
         shared: Vec<SharedDoc>,
         as_of: u64,
-        followed: &HashSet<String>,
         handing: &mut HashMap<String, HandingOut>,
-    ) -> HashSet<String> {
+    ) {
         let now: HashSet<String> = shared.iter().map(|one| one.page.clone()).collect();
-        for gone in followed.difference(&now) {
-            self.docs.leave(gone, as_of);
-            self.keeper.tell(gone, &BTreeMap::new());
-        }
+        self.docs.leave_others(&now, as_of);
         let private: HashSet<String> = shared
             .iter()
             .filter(|one| one.mode == Mode::Private)
             .map(|one| one.page.clone())
             .collect();
-        handing.retain(|page, _| private.contains(page));
+        let public_or_gone = handing.extract_if(|page, _| !private.contains(page));
+        for (page, handing_out) in public_or_gone.collect::<Vec<_>>() {
+            drop(handing_out);
+            self.keeper.tell(&page, &BTreeMap::new());
+        }
         for page in private {
             handing.entry(page.clone()).or_insert_with(|| {
-                let people = self.people.subscribe();
+                let people = self.keeper.people();
                 let moved = self.docs.moved();
                 let handing = hand_out(self.keeper.clone(), page, people, moved);
                 HandingOut(tokio::spawn(handing))
@@ -200,6 +197,5 @@ impl Follower {
         for one in shared {
             self.docs.follow(one, as_of);
         }
-        now
     }
 }

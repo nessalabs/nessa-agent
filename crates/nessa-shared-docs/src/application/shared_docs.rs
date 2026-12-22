@@ -3,7 +3,7 @@ use super::ports::SharedDocPorts;
 use super::rooms::Rooms;
 use crate::domain::{Rest, Then};
 use nessa_timer::clock;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -102,12 +102,14 @@ impl SharedDocs {
         }
     }
 
-    pub fn leave(&self, page: &str, as_of: u64) {
+    pub fn leave_others(&self, kept: &HashSet<String>, as_of: u64) -> Vec<String> {
         let mut running = self.running();
-        if !settled_after(&running, page, as_of) {
-            running.remove(page);
-            self.rooms.left(page);
-        }
+        let gone = running
+            .extract_if(|page, one| !kept.contains(page) && one.settled_at <= as_of)
+            .map(|(page, _)| page);
+        let gone: Vec<String> = gone.collect();
+        gone.iter().for_each(|page| self.rooms.left(page));
+        gone
     }
 
     pub fn status(&self, page: &str) -> Option<watch::Receiver<Carried>> {
@@ -161,6 +163,7 @@ fn settled_after(running: &HashMap<String, Running>, page: &str, as_of: u64) -> 
 async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch::Sender<Carried>) {
     let mut settle: Vec<Settled> = Vec::new();
     let mut failures = 0;
+    let mut looks_again = false;
     loop {
         let started = clock::now();
         let ended = {
@@ -171,7 +174,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
                     then = &mut turn => break Ok(then),
                     ask = asks.recv() => match ask {
                         None => return,
-                        Some(Ask::LookAgain) => {}
+                        Some(Ask::LookAgain) => looks_again = true,
                         Some(Ask::JoinAgain) => break Err(None),
                         Some(Ask::Settle(asker)) => break Err(Some(asker)),
                     },
@@ -183,6 +186,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
             Ok(then) => then,
             Err(asker) => {
                 settle.extend(asker);
+                looks_again = false;
                 continue;
             }
         };
@@ -193,6 +197,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
         };
         let then = match then {
             Then::SignIn if failures <= 1 => Then::AGAIN,
+            Then::SignIn | Then::Rest(_) if std::mem::take(&mut looks_again) => Then::AGAIN,
             then => then,
         };
         status.send_replace(match then {

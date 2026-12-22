@@ -1,3 +1,4 @@
+use crate::local_cloud::support::caller;
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
 use nessa_account_key::application::KeyReaders;
@@ -7,6 +8,7 @@ use nessa_shared_docs::domain::key_for_room;
 use nessa_shared_docs::infrastructure::PageKeyReaders;
 use nessa_shared_docs::stand_ins::{Fault, StandInPages, StandInPeople};
 use nessa_timer::clock;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -126,6 +128,11 @@ async fn spec_shareddoc_010_who_still_reads_a_key() {
     assert_eq!(readers.still_reads(&key, "zoe").await, Ok(true));
     assert_eq!(readers.still_reads(&key, "max").await, Ok(false));
     assert_eq!(readers.still_reads("key_other", "zoe").await, Ok(true));
+    let mut deleted = gateway.world.shared.clone();
+    deleted.page = "page_deleted".into();
+    let records = vec![deleted, gateway.world.shared.clone()];
+    gateway.pages.set(Some(records));
+    assert_eq!(readers.still_reads(&key, "max").await, Ok(false));
     gateway.world.live.fail_next(Fault::Offline);
     assert!(readers.still_reads(&key, "zoe").await.is_err());
     gateway.people.set(None, 0);
@@ -197,7 +204,53 @@ async fn spec_shareddoc_010_an_old_record_never_undoes_a_switch() {
     gateway.world.switch(Mode::Private);
     gateway.world.settle().await.unwrap();
     gateway.world.carrying.follow(old, as_of);
-    gateway.world.carrying.leave(PAGE, as_of);
+    let nobody = HashSet::new();
+    let left = gateway.world.carrying.leave_others(&nobody, as_of);
+    assert!(left.is_empty());
     seconds(5).await;
     gateway.world.in_step().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_a_failed_removal_is_tried_again() {
+    let gateway = gateway(Mode::Private);
+    gateway.people.set(Some(&["zoe"]), 0);
+    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    seconds(10).await;
+    assert_eq!(gateway.holders(), ["zoe"]);
+    gateway.people.set(Some(&[]), 0);
+    let turn = gateway.keeper.turn(PAGE).await;
+    gateway.world.live.fail_next(Fault::Offline);
+    let taken = gateway.keeper.take_back(&turn, caller(), "zoe").await;
+    assert_eq!(taken, Err(KeyProblem::Later));
+    assert!(gateway.keeper.problems().borrow()[PAGE].contains_key("zoe"));
+    drop(turn);
+    seconds(10).await;
+    assert!(gateway.holders().is_empty());
+    assert!(gateway.keeper.problems().borrow().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_a_page_with_no_record_is_left() {
+    let gateway = gateway(Mode::Private);
+    gateway.pages.set(Some(vec![]));
+    seconds(1).await;
+    gateway.world.settle().await.unwrap();
+    gateway.pages.set(Some(vec![]));
+    seconds(1).await;
+    assert!(gateway.world.carrying.status(PAGE).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_a_public_page_has_no_key_problems() {
+    let mut gateway = gateway(Mode::Private);
+    gateway.world.keys.fail_for("max", KeyProblem::Refused);
+    gateway.people.set(Some(&["max"]), 0);
+    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    seconds(10).await;
+    assert!(!gateway.keeper.problems().borrow().is_empty());
+    gateway.world.switch(Mode::Public);
+    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    seconds(10).await;
+    assert!(gateway.keeper.problems().borrow().is_empty());
 }

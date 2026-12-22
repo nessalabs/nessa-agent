@@ -34,6 +34,9 @@ Sources:
 - **People outside pick their own writer number**, 2^31 or above, at random.
   The gateway hands out the ones below. The first change under a number ties it
   to the person who made it.
+- **The page's record is written before a switch is settled**, so any record read
+  after a switch began already has it. The record is the one say on what is
+  carried: a page without one is left.
 - **One gateway carries a page**, the one that published it.
 - **Nessa Cloud keeps the room of the previous mode for seven days.** An owner
   who is away longer after switching elsewhere loses what was typed in it since
@@ -63,14 +66,14 @@ Sources:
   Required scenarios: both-sides-type, connection-lost-before-the-answer, gateway-stops, random-edits, content-replaced-elsewhere, cursors-leave-with-the-connection
 - **SHAREDOC-006**: A change from outside is saved under the person Nessa Cloud names, after the owner's right to edit was asked again. A change under somebody else's writer number is not taken.
   Required scenarios: outside-person-is-the-author, another-persons-number, owner-may-no-longer-edit
-- **SHAREDOC-007**: What the document can't take is skipped, the rest is kept, and the room's content is replaced with the document. Each replacement within an hour waits longer than the one before: none, 30 seconds, 5 minutes, then 30 minutes.
+- **SHAREDOC-007**: What the document can't take is skipped, the rest is kept, and the room's content is replaced with the document. Each such replacement within an hour waits longer than the one before: none, 30 seconds, 5 minutes, then 30 minutes. A change made here that is too large to send as one also replaces the content, at once and uncounted, since only people with the right to edit here can cause it.
   Required scenarios: broken-changes, replaced-while-someone-types, waits-longer-each-time, saved-copy-with-other-text, a-failed-replacement-is-not-counted
 - **SHAREDOC-008**: The carrier does what the contract asks for each way a connection ends or a message is refused: it joins again, waits longer each time, gets a new key, reads the page again, or stops.
-  Required scenarios: every-end, every-join-refusal, every-change-refusal, waits-as-long-as-it-was-told, waits-grow, limit-reached, sign-in-ended, owner-may-only-look, refused-again-and-again, a-long-outage-is-asked-less-often
+  Required scenarios: every-end, every-join-refusal, every-change-refusal, waits-as-long-as-it-was-told, waits-grow, limit-reached, sign-in-ended, owner-may-only-look, refused-again-and-again, a-long-outage-is-asked-less-often, asked-to-look-while-it-joins
 - **SHAREDOC-009**: Moving a document's content after a switch loses nothing, can be repeated after a stop at any step, and leaves nothing in the clear in a private room.
   Required scenarios: both-ways, stopped-at-every-step, switched-twice, asked-twice-at-once, key-can-not-be-made-yet, key-got-a-new-version, old-room-is-gone, service-says-public-when-the-owner-did-not
 - **SHAREDOC-010**: Someone who accepts an invite gets the key, someone removed loses it, and when the people list can't be read to its end nothing changes. A step that fails is told, and slows nobody else down. Steps the gateway takes by itself are recorded as its own, a removal under the person who asked. Locking keys again never drops the readers of a key this gateway doesn't know.
-  Required scenarios: keys-follow-the-people, joined-gets-the-key-by-itself, a-removal-waits-for-the-step-before-it, list-unknown, one-failed-step-holds-nobody-else-back, public-page-needs-no-key, who-still-reads-a-key, carrying-follows-the-record, people-are-read-to-the-end, record-is-private-before-the-page, switched-there-and-back-between-two-looks, a-failed-step-is-told-and-holds-nobody-back, an-old-record-never-undoes-a-switch
+  Required scenarios: keys-follow-the-people, joined-gets-the-key-by-itself, a-removal-waits-for-the-step-before-it, list-unknown, one-failed-step-holds-nobody-else-back, public-page-needs-no-key, who-still-reads-a-key, carrying-follows-the-record, people-are-read-to-the-end, record-is-private-before-the-page, switched-there-and-back-between-two-looks, a-failed-step-is-told-and-holds-nobody-back, an-old-record-never-undoes-a-switch, a-failed-removal-is-tried-again, a-page-with-no-record-is-left, a-public-page-has-no-key-problems
 - **SHAREDOC-011**: The stand-in for Nessa Cloud's live service and the real adapter give the same answers to the same calls, and a slow, absent, refusing or malformed service changes nothing in the document.
   Required scenarios: port-contract-page, port-contract-key, port-contract-content, port-contract-connection, port-contract-refused-join, port-contract-failures, locked-content-is-bound-as-the-contract-says, service-slow, service-absent-refusing-or-malformed, nobody-is-there
 - **SHAREDOC-012**: Removing someone closes their page before the owner is answered, on the local cloud.
