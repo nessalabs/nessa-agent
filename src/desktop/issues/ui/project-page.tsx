@@ -39,6 +39,7 @@ import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
 import { ProjectChats } from "./project-chats"
+import { openTabFrom } from "../adapters/store/link-landing"
 import { ProjectHistory } from "./project-history"
 import { NewTab } from "./new-tab"
 import { LibraryNewTab } from "./library-new-tab"
@@ -209,6 +210,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
+  const appHome = front === null && homeOf(project) === "app"
   const chatShown = front?.kind === "artifact" && front.chat.shown
   useEffect(() => {
     if (!library) return
@@ -251,7 +253,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         />
       )}
       <div
-        className="project-tab-body nessa-inset-panel"
+        className={appHome ? "project-tab-body" : "project-tab-body nessa-inset-panel"}
         role="tabpanel"
         id={panelId(project)}
         aria-labelledby={parked ? undefined : tabId(project, shownId)}
@@ -262,7 +264,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ) : null}
         {front === null && library ? null : front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
-        ) : holdsPanes(front) ? (
+        ) : appHome ? null : holdsPanes(front) ? (
           <div className="project-chat">{panes}</div>
         ) : front.kind === "artifact" ? (
           <SurfaceBoundary place="inline">
@@ -315,7 +317,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           />
         ) : front.kind === "history" ? (
           <ProjectHistory
-            onOpen={(url) => dispatch(issuesActions.browserOpened({ project, url }))}
+            onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}
           />
         ) : null}
         {[

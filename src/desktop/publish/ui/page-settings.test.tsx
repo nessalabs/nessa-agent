@@ -253,6 +253,7 @@ describe("a page's settings", () => {
   it("[PAGEUI-008|test|settings-in-tabs] opens and leads back where the Library is a tab", async () => {
     window_ = shareWindow("page-general")
     let opening: LibraryOpening | undefined = { tab: "recents", page: tripPage }
+    let shown = true
     const dispatch = vi.fn()
     const show = () =>
       window_.show(
@@ -260,7 +261,7 @@ describe("a page's settings", () => {
           <LibraryHost.Provider
             value={{
               openTab: () => {},
-              shown: true,
+              shown,
               opening,
               openingTaken: () => (opening = undefined),
             }}
@@ -273,6 +274,11 @@ describe("a page's settings", () => {
     await show()
     expect(opening).toBeUndefined()
     expect(said()).toContain("trip-planner-sam.nessa.page")
+    shown = false
+    await show()
+    expect(said()).toBe("")
+    shown = true
+    await show()
     await press("button", "Library")
     expect(dispatch).toHaveBeenCalledWith({ type: "showLibrary", at: { tab: "recents" } })
     opening = { tab: "recents" }

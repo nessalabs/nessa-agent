@@ -34,6 +34,10 @@ import {
   type IssuesShown,
   type IssuesState,
 } from "../adapters/store/issues-store"
+import { selectHeldApps } from "../adapters/store/places-slice"
+import { listedApps } from "../model/app-places"
+import { appSpaceOf, homeOf } from "../model/space"
+import { useIssuesSelector } from "./issues-selector"
 import { showLead, showProject } from "../adapters/store/project-tabs-commands"
 import { PlaceGlyph, type PlaceGlyphName } from "./issue-glyphs"
 import { EveryProjectFeeds, useEveryCopies, useProjectOf } from "./every-project"
@@ -98,7 +102,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
     filter,
   )
   const sidebar = useSidebarView()
-  const { mountedApps } = useContext(InstalledAppsContext)
+  const { listing } = useContext(InstalledAppsContext)
+  const held = useIssuesSelector(selectHeldApps)
+  const apps = listing.kind === "ready" ? listedApps(listing.apps, held) : []
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
   const libraryFront = useWorkspaceSelector(
     (root) =>
@@ -184,22 +190,34 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             />
           ) : null}
           {sidebar
-            ? mountedApps.map((app) => (
+            ? apps.map((app) => (
                 <PlaceRow
                   key={app.appId}
                   glyph="library"
-                  label={appName(app.appId)}
-                  current={
-                    sidebar.state.view === "app" && sidebar.state.appId === app.appId
+                  icon={
+                    <span className="issues-side-slot">
+                      <AppFace
+                        face={{ kind: "app", name: appName(app.appId) }}
+                        size={16}
+                      />
+                    </span>
                   }
+                  label={appName(app.appId)}
+                  current={isPlace(current, { project: appSpaceOf(app.appId) })}
                   count=""
                   trailing={
                     shown.kind === "project" &&
+                    app.mountedSidebar === true &&
+                    homeOf(shown.project) !== "app" &&
                     sidebarView(app)?.places.includes("pane") ? (
                       <OpenAppBeside appId={app.appId} />
                     ) : undefined
                   }
-                  onClick={() => sidebar.dispatch({ type: "showApp", appId: app.appId })}
+                  onClick={() => {
+                    sidebar.dispatch({ type: "workspaceMoved" })
+                    dispatch(showContent({ content: "panes" }))
+                    dispatch(showProject(appSpaceOf(app.appId)))
+                  }}
                 />
               ))
             : null}

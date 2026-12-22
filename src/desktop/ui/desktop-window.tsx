@@ -11,7 +11,12 @@ import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
-import { loadIssuesLayout, useNeedsYouLink, usePagesInProjects } from "../issues"
+import {
+  loadIssuesLayout,
+  useAppPlaces,
+  useNeedsYouLink,
+  usePagesInProjects,
+} from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
 import {
@@ -33,6 +38,7 @@ import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
 import { LibraryPlace } from "../publish"
 import { paneViews } from "../installed-apps/model/app-views"
+import { AppTabsContext } from "../installed-apps/ui/app-tabs-context"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
@@ -169,6 +175,7 @@ export function DesktopWindow({
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   usePagesInProjects(issues)
+  const appTabs = useAppPlaces(issues)
   return (
     <WindowProviders>
       <div
@@ -182,27 +189,29 @@ export function DesktopWindow({
           undefined
         }
       >
-        <PlacesAttention>
-          <PlaceContentProvider
-            views={placeViews}
-            appView={renderMountedApp}
-            paneViews={appPaneViews}
-            mountedAppIds={mountedAppIds}
-            rows={sidebarRows}
-          >
-            {layout === "sidebar" ? (
-              <SessionsInSidebar {...props} />
-            ) : layout === "issues" ? (
-              <SurfaceBoundary place="inline">
-                <Suspense fallback={null}>
-                  <issuesLayout.Surface {...props} />
-                </Suspense>
-              </SurfaceBoundary>
-            ) : (
-              <ThreeColumns {...props} />
-            )}
-          </PlaceContentProvider>
-        </PlacesAttention>
+        <AppTabsContext.Provider value={appTabs}>
+          <PlacesAttention>
+            <PlaceContentProvider
+              views={placeViews}
+              appView={renderMountedApp}
+              paneViews={appPaneViews}
+              mountedAppIds={mountedAppIds}
+              rows={sidebarRows}
+            >
+              {layout === "sidebar" ? (
+                <SessionsInSidebar {...props} />
+              ) : layout === "issues" ? (
+                <SurfaceBoundary place="inline">
+                  <Suspense fallback={null}>
+                    <issuesLayout.Surface {...props} />
+                  </Suspense>
+                </SurfaceBoundary>
+              ) : (
+                <ThreeColumns {...props} />
+              )}
+            </PlaceContentProvider>
+          </PlacesAttention>
+        </AppTabsContext.Provider>
       </div>
       <SettingsHost
         {...props}

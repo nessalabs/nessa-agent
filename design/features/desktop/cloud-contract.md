@@ -71,7 +71,7 @@ stateDiagram-v2
 - **CLOUDUI-002** [property]: A change that was done stays open on the screen until a read asked after it is answered, so the old state is never shown as the result.
   Required scenarios: an-early-read-is-caught, told-of-changes, settled-by-reading, changed-elsewhere, deleted, reads-again-when-told
 - **CLOUDUI-003**: An answer to another change, to an earlier read, or to a screen that closed changes nothing.
-  Required scenarios: another-changes-answer-is-caught, reopened-screen, closed-and-opened
+  Required scenarios: another-changes-answer-is-caught, reopened-screen, closed-and-opened, opened-twice
 - **CLOUDUI-004**: Every refusal says its kind. A lost or unreadable answer and an outage may have happened; a refused first send changed nothing. A refused retry leaves the first send open, because the retry may have been refused before anyone looked at its id.
   Required scenarios: typed-refusal, malformed-answer, a-refused-retry-is-caught, an-outage-is-caught, reads-after-a-refusal
 - **CLOUDUI-005**: Each stand-in can be fine, slow, offline, absent, malformed, lost, in an outage or refused, and keeps the port checks that a gateway adapter must keep.

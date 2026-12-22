@@ -423,7 +423,7 @@ function addedLines(base, path) {
   const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
     encoding: "utf8",
   }).trim()
-  const diff = execFileSync("git", ["diff", "-U0", fork, "--", path], {
+  const diff = execFileSync("git", ["diff", "--histogram", "-U0", fork, "--", path], {
     encoding: "utf8",
   })
   const lines = new Set()

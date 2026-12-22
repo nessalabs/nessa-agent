@@ -14,21 +14,28 @@ stand-in = []
 nessa-account-key-core = { path = "../nessa-account-key-core" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
+fs2 = "0.4"
+getrandom = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
 ring = "=0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
 url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
 nessa-account-key = { path = ".", features = ["stand-in"] }
+nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 axum = "0.8"
-getrandom = "0.3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

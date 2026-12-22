@@ -30,7 +30,9 @@ function useOpening(): LibraryOpening | undefined {
 
 export function LibraryPlace({ children }: { children: ReactNode }) {
   const sidebar = useSidebarView()
+  const { shown } = useContext(LibraryHost)
   const { page, ...at } = useOpening() ?? {}
+  if (page !== undefined && !shown) return null
   return sidebar && page !== undefined ? (
     <pageSettings.Surface
       pageId={page}

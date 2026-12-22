@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Action } from "@reduxjs/toolkit"
 import { checkReachable } from "../../../model/check-reachable"
 import { generalSpaceOf } from "../../model/general-tabs"
-import { leadTab, type NewTabChoice } from "../../model/project-tabs"
+import { leadTab, type ArrivingTab, type NewTabChoice } from "../../model/project-tabs"
 import { appSpaceOf, librarySpace, mayOpen } from "../../model/space"
 import {
   followed,
@@ -58,6 +58,19 @@ const answers = [
   placesActions.appOpeningsAnswered({ appId: "notes", opens: ["chat"] }),
 ]
 
+const asked = (tab: ArrivingTab, front: boolean) =>
+  placesActions.appTabOpened({ appId: "notes", tab, front, draftId })
+
+const page = { kind: "page", url: "https://a.test" } as const
+const chat = { kind: "chat", sessionId: "s" } as const
+
+const appOpeners = [
+  asked(page, true),
+  asked(page, false),
+  asked(chat, true),
+  asked(chat, false),
+]
+
 interface World {
   readonly places: PlacesState
   readonly strayed: boolean
@@ -80,10 +93,11 @@ function actionsIn(space: string, most: number) {
       ...(tabCount(places) < most
         ? [
             ...openers(space),
+            ...(space === app ? appOpeners : []),
             placesActions.browserOpened({ project, url: "https://p.test" }),
           ]
         : []),
-      ...(space === app ? answers : []),
+      ...(space === app ? [...answers, placesActions.appClosed({ appId: "notes" })] : []),
       ...all.flatMap(({ space: home, tab }) => [
         placesActions.tabSelected({ project: home, tab: tab.id, draftId }),
         placesActions.tabClosed({ project: home, tab: tab.id, draftId }),
@@ -110,7 +124,12 @@ function stepWith(reduce: Reduce) {
     const before = world.places
     const after = reduce(before, action)
     const strayed = spaces.some((space) => {
-      const held = new Set(tabsOf(before, space).tabs.map((tab) => tab.id))
+      const parked = before.parking.parked.filter((each) => each.project === space)
+      const held = new Set(
+        [...tabsOf(before, space).tabs, ...parked.map(({ tab }) => tab)].map(
+          (tab) => tab.id,
+        ),
+      )
       return tabsOf(after, space).tabs.some(
         (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before.apps),
       )
@@ -124,6 +143,15 @@ function stepWith(reduce: Reduce) {
 }
 
 function refused(places: PlacesState, action: Action): boolean {
+  if (placesActions.appTabOpened.match(action)) {
+    const { tab } = action.payload
+    const arrives = !tabsOf(places, app).tabs.some((each) =>
+      tab.kind === "page"
+        ? each.kind === "browser" && each.url === tab.url
+        : each.kind === "chat" && each.sessionId === tab.sessionId,
+    )
+    return arrives && !mayOpen(app, tab.kind === "page" ? "browser" : "chat", places.apps)
+  }
   if (placesActions.spaceMerged.match(action)) {
     const { from, into } = action.payload
     const { tabs } = tabsOf(places, from)
@@ -135,7 +163,7 @@ function refused(places: PlacesState, action: Action): boolean {
     const stays = at.tab.kind === "chat" || at.tab.kind === "terminal"
     const into = stays ? at.project : action.payload.project
     const held = tabsOf(places, into).tabs.some(({ id }) => id === at.tab.id)
-    return !held && !mayOpen(into, at.tab.kind, places.apps)
+    return !held && into !== at.project && !mayOpen(into, at.tab.kind, places.apps)
   }
   const kind = placesActions.newTabAdded.match(action)
     ? "new"
@@ -150,17 +178,11 @@ function refused(places: PlacesState, action: Action): boolean {
             : placesActions.newTabChosen.match(action) &&
                 action.payload.choice.kind !== "lead"
               ? action.payload.choice.kind
-              : placesActions.newTaskAsked.match(action)
-                ? "tasks"
-                : placesActions.splitToTab.match(action)
-                  ? "chat"
-                  : null
+              : placesActions.splitToTab.match(action)
+                ? "chat"
+                : null
   if (kind === null) return false
-  const shown = places.shown.kind === "project" ? places.shown.project : null
-  const space = placesActions.newTaskAsked.match(action)
-    ? shown
-    : (action as Action & { payload: { project: string } }).payload.project
-  if (space === null) return false
+  const space = (action as Action & { payload: { project: string } }).payload.project
   const arrives = !tabsOf(places, space).tabs.some((tab) => tab.kind === kind)
   return arrives && !mayOpen(space, kind, places.apps)
 }
@@ -202,6 +224,7 @@ function explore(space: string, reduce: Reduce) {
             return new Set(tabs.map((tab) => tab.id)).size === tabs.length
           }),
       },
+      { name: "a chat has one tab in the window", check: chatOnce },
       {
         name: "the front is open or the home",
         check: ({ places }) =>
@@ -212,6 +235,14 @@ function explore(space: string, reduce: Reduce) {
       },
     ],
   })
+}
+
+const chatOnce = ({ places }: World) => {
+  const chats = spaces
+    .flatMap((each) => tabsOf(places, each).tabs)
+    .concat(places.parking.parked.map(({ tab }) => tab))
+    .filter(({ kind }) => kind === "chat")
+  return new Set(chats.map(({ id }) => id)).size === chats.length
 }
 
 describe("[SPACE-002|property] [SPACE-003|property] every Space on one tab model", () => {
@@ -227,10 +258,11 @@ describe("[SPACE-002|property] [SPACE-003|property] every Space on one tab model
   )
 
   it("catches a store that forgets what an app was allowed", () => {
-    const lax: Reduce = (state, action) => ({
-      ...placesReducer({ ...state, apps: { notes: ["browser", "terminal"] } }, action),
-      apps: state.apps,
-    })
+    const lax: Reduce = (state, action) => {
+      const given = { ...state, apps: { notes: ["browser", "terminal"] as const } }
+      const next = placesReducer(given, action)
+      return next === given ? state : { ...next, apps: state.apps }
+    }
     expect(explore(app, lax).violation?.invariant).toBe("only what may open arrives")
   })
 
@@ -279,7 +311,6 @@ describe("[SPACE-003|property] refused moves", () => {
     expect(shownTab(showing)?.parked?.tab.id).toBe("web:1")
     for (const refusal of [
       placesActions.taskOpened({ project: librarySpace, issueId: "i" }),
-      placesActions.newTaskAsked(),
       placesActions.splitToTab({
         kind: "terminal",
         project: librarySpace,
@@ -292,6 +323,9 @@ describe("[SPACE-003|property] refused moves", () => {
       placesActions.appOpeningsAnswered({ appId: "notes", opens: ["chat"] }),
     )
     expect(shownTab(answered)?.parked?.tab.id).toBe("web:1")
+    const closed = reduce(answered, placesActions.appClosed({ appId: "notes" }))
+    expect(closed.apps).toEqual({})
+    expect(shownTab(closed)?.parked?.tab.id).toBe("web:1")
   })
 
   it("keeps a parked page on screen when no tab may move in", () => {
@@ -438,24 +472,21 @@ describe("[SPACE-003|property] a new chat in a Space", () => {
   it("parks nothing of its own when the tabs dropped on it are refused", async () => {
     const store = await shownIn(app)
     const sessionId = Object.keys(store.getState().workspace.sessions)[0]
-    const open = (space: string) => {
-      store.dispatch(placesActions.newTabAdded({ project: space }))
-      const { front } = tabsOf(store.getState().issues.places, space)
-      const choice = { kind: "chat", sessionId } as const
-      store.dispatch(
-        placesActions.newTabChosen({ project: space, tab: front, choice, draftId }),
-      )
-    }
     const answer = (opens: readonly "chat"[]) =>
       store.dispatch(placesActions.appOpeningsAnswered({ appId: "notes", opens }))
     answer(["chat"])
-    open(app)
+    store.dispatch(asked(chat, true))
     store.dispatch(showProject(loose))
-    open(loose)
+    store.dispatch(placesActions.newTabAdded({ project: loose }))
+    const { front } = tabsOf(store.getState().issues.places, loose)
+    const choice = { kind: "chat", sessionId } as const
+    store.dispatch(
+      placesActions.newTabChosen({ project: loose, tab: front, choice, draftId }),
+    )
     answer([])
     const before = store.getState().issues.places
-    expect(tabsOf(before, app).tabs).toEqual(tabsOf(before, loose).tabs)
     expect(tabsOf(before, app).tabs).toHaveLength(1)
+    expect(tabsOf(before, loose).tabs).toHaveLength(1)
     store.dispatch(parkSpace(loose, app))
     expect(store.getState().issues.places).toBe(before)
   })
