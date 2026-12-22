@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
+import { pretendAccountCloud } from "../../desktop/pretend-account-cloud.ts"
 
 const PASSPHRASE = "eval account key vault passphrase"
 const DATABASE = "account-key.db"
@@ -26,10 +26,9 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ world, people, abort }) => {
-    const cloud = await startPersonalCloud()
-    const config = cloud.writeConfig(world.server.directory)
+    const cloud = await pretendAccountCloud(world.server.directory)
     const restarted = async () => {
-      await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
+      await world.server.restart({ env: { NESSA_CLOUD_APP: cloud.config } })
       return people.owner.client()
     }
     const filesNamed = (part: string) =>
@@ -116,8 +115,8 @@ export default story(
       )
       assert.ok(history.some((text) => text.includes('"make-account-key"')))
       assert.ok(history.some((text) => text.includes('"recover"')))
-      for (const text of [...history, ...cloud.keys.bodies]) {
-        assert.ok(!text.includes(cloud.accountToken()) && !text.includes(code))
+      for (const text of [...history, ...cloud.bodies]) {
+        assert.ok(!text.includes(cloud.token()) && !text.includes(code))
       }
     } finally {
       await cloud.close()

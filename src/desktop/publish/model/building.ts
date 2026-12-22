@@ -43,7 +43,7 @@ export function clashStep({ page, clash }: Building): ClashStep {
       return {
         kind: merge.kind === "failed" ? "failed" : "behind",
         clash,
-        merge: { kind: "merge", pageId: page.pageId, overClash },
+        merge: { kind: "merge", pageId: page.pageId, overClash, access: page.access },
       }
     case "merged": {
       const version = Math.max(merge.version, page.ready?.version ?? 0)

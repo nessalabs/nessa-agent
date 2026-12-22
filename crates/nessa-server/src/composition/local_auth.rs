@@ -106,6 +106,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+use nessa_gateway::nessa_cloud::publish::Approvers;
 use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
@@ -1039,6 +1040,7 @@ pub(super) async fn product_state(
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }
+    let pages_url = nessa_cloud.as_ref().map(|cloud| cloud.pages_url.clone());
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
@@ -1420,6 +1422,26 @@ pub(super) async fn product_state(
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
             let _ = hooks.list_hooks().await;
+        }
+        if let (Some(connections), Some(pages_url)) =
+            (product.accounts.nessa_cloud.clone(), pages_url)
+        {
+            if let Some(pages) = super::pages::compose(
+                directory,
+                connections,
+                pages_url,
+                shared_service.clone(),
+                attachments.1.clone(),
+                Approvers {
+                    audience: product.audience.clone(),
+                    gateway: product.gateway.clone(),
+                    access: product.access.clone(),
+                    policy: product.policy.clone(),
+                    clock: product.clock.clone(),
+                },
+            ) {
+                product = product.with_pages(pages);
+            }
         }
         product = product
             .with_conversations(shared_service)

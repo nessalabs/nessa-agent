@@ -3829,7 +3829,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PageSetAccess
         | ProductMethod::PageSetOptions
         | ProductMethod::PageTakeDown
-        | ProductMethod::PageDelete => Box::pin(async move { super::publish::dispatch(frame) }),
+        | ProductMethod::PageDelete => {
+            Box::pin(async move { super::publish::dispatch(state, session, frame).await })
+        }
         ProductMethod::PageSaves
         | ProductMethod::PageRestoreSave
         | ProductMethod::PagePublishDraft
@@ -4958,6 +4960,9 @@ mod tests {
     }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
+    }
+    mod publish_tests {
+        include!("../../tests/product/socket/publish.rs");
     }
     mod cloud_computer {
         include!("../../tests/product/socket/cloud_computer.rs");

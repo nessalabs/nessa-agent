@@ -48,6 +48,7 @@ mod decision_helper_tools;
 pub mod domain;
 pub mod infrastructure;
 pub mod owner_ask;
+mod page_tools;
 #[cfg(unix)]
 mod plan_tool;
 #[cfg(unix)]

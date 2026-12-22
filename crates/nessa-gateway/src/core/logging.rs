@@ -26,7 +26,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     "nessa_server=info,nessa_gateway=info,nessa_conversation=info,",
     "nessa_https_archives=info,nessa_login_shell=info,nessa_catalog=info,nessa_deployment=info,nessa_postgres=info,nessa_sql=info,",
     "nessa_artifacts=info,nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_copies=info,nessa_device_pairing=info,",
-    "nessa_env_serve=info,nessa_enterprise=info,nessa_issues=info,nessa_docs=info,nessa_github_provider=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,",
+    "nessa_env_serve=info,nessa_enterprise=info,nessa_issues=info,nessa_docs=info,nessa_github_provider=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,nessa_publish=info,",
     "nessa_agent_launch=info,nessa_login_shell=info,nessa_model_egress=info,nessa_sandbox=info,nessa_webhooks=info,",
     "nessa_secrets=info,nessa_kms_aws=info,nessa_aws=info,nessa_aws_setup=info,nessa_cognito_aws=info,",
     "nessa_sdk=warn,nessa_sdk::timing=info,nessa_gateway_endpoint=error,",
@@ -34,7 +34,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     "nessa_agent_credentials=off,nessa_app_package=off,nessa_apps_core=off,nessa_auth=off,nessa_browser_contracts=off,nessa_client_core=off,",
     "nessa_account_key=off,nessa_builders=off,nessa_cloud_contract=off,nessa_cloud_sealing=off,nessa_copies_core=off,nessa_hpke=off,",
     "nessa_device_client=off,nessa_docs_core=off,nessa_eval_control=off,nessa_host_core=off,nessa_images=off,nessa_local_database=off,",
-    "nessa_local_storage=off,nessa_policy_table=off,nessa_projection=off,nessa_protocol=off,nessa_ssh_forward=off,",
+    "nessa_local_storage=off,nessa_policy_table=off,nessa_projection=off,nessa_protocol=off,nessa_publish_core=off,nessa_ssh_forward=off,",
     "nessa_telemetry=warn,",
     "nessa_timer=off,nessa_types=off,nessa_vault=off",
 );
