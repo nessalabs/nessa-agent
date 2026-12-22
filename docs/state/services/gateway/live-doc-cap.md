@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: Someone else can take a document's last version while one is owed; the
   typing it was for goes back to being in no version, and stays in the text.
-sourceRevision: "60c0360a607b95e95d17a08d4f573f2c1cd1760c"
+sourceRevision: "c27a37fc7132f740c1f466056c252dffaba27000"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
