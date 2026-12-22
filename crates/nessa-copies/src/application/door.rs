@@ -17,12 +17,6 @@ impl Sign {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum For {
-    Work,
-    Leaving,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Pass(u64);
 
 pub(super) struct Turn<'a> {
@@ -82,12 +76,10 @@ impl Door {
         Ok(Pass(sign.shuts))
     }
 
-    pub(super) async fn turn(&self, wanted: For) -> Result<Turn<'_>, Halt> {
-        let held = self.turn.lock().await;
-        if wanted == For::Work && self.sign.borrow().is_shut() {
-            return Err(Halt::Leaving);
+    pub(super) async fn turn(&self) -> Turn<'_> {
+        Turn {
+            _held: self.turn.lock().await,
         }
-        Ok(Turn { _held: held })
     }
 
     pub(super) async fn decide(&self, pass: Pass) -> Result<Turn<'_>, Halt> {

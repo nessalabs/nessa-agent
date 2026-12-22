@@ -190,15 +190,21 @@ async fn a_question_from_during_the_sign_out_changes_nothing_after_it() {
     world.keys.faults.break_next(1, SLOW);
     world.source.faults.break_next(1, SLOW);
     copies.sign_in_changed();
-    let (on, included) = tokio::join!(
-        copies.set(by(), "on", true),
-        copies.set_artifact(by(), "in", "a", true)
-    );
-    assert_eq!(on, Err(ChangeProblem::NotConnected));
-    assert_eq!(included, Err(ChangeProblem::NotConnected));
+    let on = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.set(by(), "on", true).await }
+    });
+    let included = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.set_artifact(by(), "in", "a", true).await }
+    });
     leaving.await.unwrap();
     world.cloud.faults.heal();
+    let still_shut = copies.set(by(), "on-early", true).await;
+    assert_eq!(still_shut, Err(ChangeProblem::NotConnected));
     world.signs_in(&copies, Some(signed_in(ME, DESK)));
+    assert_eq!(on.await.unwrap(), Err(ChangeProblem::NotConnected));
+    assert_eq!(included.await.unwrap(), Err(ChangeProblem::NotConnected));
     settle(&copies).await;
     assert!(!world.cloud.is_open(DESK));
     assert_eq!(world.causes().await.len(), events + 3);

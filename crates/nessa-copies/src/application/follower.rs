@@ -1,4 +1,4 @@
-use super::door::{Door, For};
+use super::door::Door;
 use super::halt::{Halt, Waiting};
 use super::paging::{Pages, MOST_COPY_PAGES};
 use super::sealing::new_id;
@@ -191,7 +191,7 @@ impl Copies {
                     }
                 }
                 step => {
-                    let turn = self.door.turn(For::Work).await?;
+                    let turn = self.door.turn().await;
                     self.stand(&turn, &signed_in, &standing, step).await?;
                 }
             }
@@ -247,7 +247,7 @@ impl Copies {
         run: u64,
     ) -> Result<Round, Halt> {
         if self.should_compare(&standing.account, run) {
-            let _turn = self.door.turn(For::Work).await?;
+            let _turn = self.door.turn().await;
             self.compare(signed_in, run).await?;
             self.memory().compared = Some((standing.account.clone(), run, self.now_ms()));
         }
@@ -338,7 +338,7 @@ impl Copies {
         run: u64,
         artifact: &str,
     ) -> Result<(), Halt> {
-        let _turn = self.door.turn(For::Work).await?;
+        let _turn = self.door.turn().await;
         let change = self
             .ports
             .source

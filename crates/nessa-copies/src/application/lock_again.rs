@@ -1,4 +1,3 @@
-use super::door::For;
 use super::follower::Copies;
 use super::halt::Halt;
 use super::paging::{Pages, MOST_COPY_PAGES};
@@ -96,7 +95,7 @@ impl Copies {
             .await?
             .filter(|one| one.account == place.owner)
             .ok_or(Halt::Artifact("forbidden"))?;
-        let _turn = self.door.turn(For::Work).await?;
+        let _turn = self.door.turn().await;
         let there = SignedIn {
             gateway: place.gateway.clone(),
             ..signed_in.clone()

@@ -1,4 +1,4 @@
-use super::door::{For, Turn};
+use super::door::Turn;
 use super::follower::Copies;
 use super::halt::Halt;
 use super::paging::{Pages, MOST_SHELF_PAGES};
@@ -124,7 +124,7 @@ impl Copies {
         signed_in: &SignedIn,
         from: &AccountStanding,
     ) -> Result<(), Halt> {
-        let _turn = self.door.turn(For::Work).await?;
+        let _turn = self.door.turn().await;
         let open = self.open_run(signed_in).await?;
         let to = from.standing.refused(open, self.now_ms());
         if to == from.standing {

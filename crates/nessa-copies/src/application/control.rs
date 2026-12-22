@@ -1,4 +1,4 @@
-use super::door::{For, Pass};
+use super::door::Pass;
 use super::follower::Copies;
 use super::halt::{Halt, Waiting};
 use super::{CopiesStatus, StatusProblem};
@@ -215,7 +215,7 @@ impl Copies {
         for tried in 1..=LEAVING_TRIES {
             let stop = async {
                 self.write_sign_outs().await?;
-                self.stop_now(For::Leaving, signed_in).await
+                self.stop_now(signed_in).await
             };
             match nessa_timer::clock::timeout(ONE_TRY_LASTS, stop).await {
                 Ok(Ok(())) => return Ok(()),
@@ -231,14 +231,14 @@ impl Copies {
         Err(halt)
     }
 
-    async fn stop_now(&self, wanted: For, signed_in: &SignedIn) -> Result<(), Halt> {
+    async fn stop_now(&self, signed_in: &SignedIn) -> Result<(), Halt> {
         for _ in 0..MOST_STOP_STEPS {
             let standing = self.standing_of(&signed_in.account).await?;
             if standing.standing.phase != Phase::Stopping {
                 return Ok(());
             }
             let step = standing.standing.next(true, self.now_ms());
-            let turn = self.door.turn(wanted).await?;
+            let turn = self.door.turn().await;
             match self.stand(&turn, signed_in, &standing, step).await {
                 Ok(()) | Err(Halt::Moved) => {}
                 Err(halt) => return Err(halt),
@@ -252,7 +252,7 @@ impl Copies {
         if standing.standing.phase != Phase::Stopping {
             return Ok(());
         }
-        let stop = self.door.until_shut(self.stop_now(For::Work, signed_in));
+        let stop = self.door.until_shut(self.stop_now(signed_in));
         nessa_timer::clock::timeout(LEAVING_LASTS, stop)
             .await
             .map_err(|_| ChangeProblem::CloudUnavailable)??;
