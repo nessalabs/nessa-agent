@@ -224,7 +224,7 @@ impl Session {
     }
 
     pub(super) fn owes(&self, seq: u64) -> bool {
-        self.log.is_owed(seq)
+        self.owed.iter().any(|owed| owed.version.seq >= seq)
     }
 
     async fn take_version(&mut self, newest: NewestVersion) -> Result<(), DocRefusal> {
@@ -270,10 +270,6 @@ impl Session {
 
     pub(super) fn number(&self) -> SessionNumber {
         self.number
-    }
-
-    pub(super) fn version(&self) -> u32 {
-        self.version
     }
 
     pub(super) fn end(&mut self, reason: EndReason) {
@@ -650,7 +646,7 @@ impl Session {
         Ok(self.version)
     }
 
-    pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<(), DocRefusal> {
+    pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<u64, DocRefusal> {
         self.ready()?;
         let AgentEdit {
             caller,
@@ -661,14 +657,15 @@ impl Session {
             return Err(DocRefusal::ReadOnly);
         }
         let author = &caller.author;
-        if self.receipt(author, request).await?.is_some() {
-            return Ok(());
+        if let Some(receipt) = self.receipt(author, request).await? {
+            return Ok(receipt.seq);
         }
         self.follow_newest().await?;
         let before = self.merged.text();
         let located = locate(&before, edits).map_err(DocRefusal::Edit)?;
         if located.text == before {
-            return self.version_typing().await;
+            self.version_typing().await?;
+            return Ok(self.log.head());
         }
         if !fits(0, located.text.len(), self.ports.document_bytes) {
             return Err(DocRefusal::TooLarge);
@@ -703,7 +700,7 @@ impl Session {
             }
         }
         self.show(write.head, delta, author, None);
-        Ok(())
+        Ok(write.head)
     }
 
     pub(super) async fn receipt(
@@ -840,7 +837,7 @@ impl Session {
             return;
         }
         self.sweep();
-        if self.access_asked.elapsed() >= LOOK_AGAIN {
+        if clock::now() - self.access_asked >= LOOK_AGAIN {
             self.access_asked = clock::now();
             self.access_changed(None).await;
             if self.ended().is_some() {

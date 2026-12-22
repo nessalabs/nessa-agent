@@ -295,6 +295,20 @@ async fn spec_livedoc_008_an_edit_saved_without_a_version() {
 }
 
 #[tokio::test]
+async fn spec_livedoc_008_an_edit_that_changes_nothing_and_the_last_version() {
+    for merge in merges() {
+        let world = one_version_left(merge).await;
+        let mut ana = world.join("ana").await;
+        world.types(&mut ana, "n6", " typed").await;
+        let (live, doc) = (world.live.clone(), world.doc.clone());
+        let asked = edit("r1", &[("n6", "n6")]);
+        let call = async move { live.edit(&doc, &asked).await };
+        let saved = Err(DocRefusal::SavedWithoutVersion);
+        assert_eq!(last_version_goes(&world, 1, call).await, saved);
+    }
+}
+
+#[tokio::test]
 async fn spec_livedoc_008_a_repeated_edit_whose_version_no_longer_fits() {
     let mut live_already = 0;
     for merge in merges() {

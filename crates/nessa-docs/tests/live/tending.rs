@@ -280,36 +280,41 @@ async fn spec_livedoc_011_a_deletion_as_everyone_leaves() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_008_an_edit_whose_session_is_lost_before_its_version() {
-    let [yrs, _] = merges();
-    let world = World::new(yrs, "one");
-    let mut ana = world.join("ana").await;
-    let saving = Arc::new(Semaphore::new(0));
-    let edited = {
-        let world = world.clone();
-        world
-            .log
-            .faults
-            .push(Fault::Slow(Arc::new(Semaphore::new(1))));
-        world.log.faults.push(Fault::Slow(saving.clone()));
-        world.log.faults.push(Fault::Offline);
-        tokio::spawn(async move { world.agent("r1", &[("one", "two")]).await })
-    };
-    tokio::time::sleep(MOMENT).await;
-    let change = ana.writes("one", "!");
-    let typed = {
-        let (world, live) = (world.clone(), ana.live().clone());
-        tokio::spawn(async move { world.live.change(&live, whole(&change)).await })
-    };
-    tokio::time::sleep(MOMENT).await;
-    let tick = {
-        let world = world.clone();
-        tokio::spawn(async move { world.live.tick().await })
-    };
-    tokio::time::sleep(MOMENT).await;
-    saving.add_permits(1);
-    assert!(typed.await.unwrap().is_err());
-    tick.await.unwrap();
-    assert_eq!(edited.await.unwrap(), Ok(2));
+    for edit in [("one", "two"), ("one", "one")] {
+        let [yrs, _] = merges();
+        let world = World::new(yrs, "one");
+        let mut ana = world.join("ana").await;
+        if edit.0 == edit.1 {
+            world.types(&mut ana, "one", " more").await;
+        }
+        let saving = Arc::new(Semaphore::new(0));
+        let edited = {
+            let world = world.clone();
+            world
+                .log
+                .faults
+                .push(Fault::Slow(Arc::new(Semaphore::new(1))));
+            world.log.faults.push(Fault::Slow(saving.clone()));
+            world.log.faults.push(Fault::Offline);
+            tokio::spawn(async move { world.agent("r1", &[edit]).await })
+        };
+        tokio::time::sleep(MOMENT).await;
+        let change = ana.writes("one", "!");
+        let typed = {
+            let (world, live) = (world.clone(), ana.live().clone());
+            tokio::spawn(async move { world.live.change(&live, whole(&change)).await })
+        };
+        tokio::time::sleep(MOMENT).await;
+        let tick = {
+            let world = world.clone();
+            tokio::spawn(async move { world.live.tick().await })
+        };
+        tokio::time::sleep(MOMENT).await;
+        saving.add_permits(1);
+        assert!(typed.await.unwrap().is_err());
+        tick.await.unwrap();
+        assert_eq!(edited.await.unwrap(), Ok(2));
+    }
 }
 
 #[tokio::test]

@@ -263,11 +263,11 @@ impl LiveDocs {
             Ok(()) | Err(DocRefusal::VersionCap) => {}
             Err(refusal) => return Err(refusal),
         }
-        {
+        let head = {
             let mut session = slot.session.lock().await;
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
-            session.edit(edit).await?;
-        }
+            session.edit(edit).await?
+        };
         loop {
             match self.settle(doc, &slot).await {
                 Ok(()) | Err(DocRefusal::VersionCap) => {}
@@ -276,10 +276,12 @@ impl LiveDocs {
             let mut session = slot.session.lock().await;
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
             let receipt = session.receipt(&edit.caller.author, &edit.request);
-            match receipt.await? {
-                Some(receipt) if receipt.version.is_none() && session.owes(receipt.seq) => {}
-                Some(receipt) => return receipt.version.ok_or(DocRefusal::SavedWithoutVersion),
-                None => return Ok(session.version()),
+            let version = match receipt.await? {
+                Some(receipt) => receipt.version,
+                None => session.version_of(head).ok(),
+            };
+            if version.is_some() || !session.owes(head) {
+                return version.ok_or(DocRefusal::SavedWithoutVersion);
             }
         }
     }
