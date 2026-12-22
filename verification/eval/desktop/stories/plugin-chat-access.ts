@@ -4,6 +4,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { openChat } from "../../turns/pages/chat.ts"
 import { answerSetup } from "../pages/apps.ts"
+import { motionSettled } from "../pages/motion.ts"
 
 const APP = "week-helper"
 const TEXT = "Sum up what we decided this week"
@@ -136,6 +137,8 @@ export default story(
       .locator(`[data-app-pane="${APP}"]`)
       .frameLocator(`iframe[data-mounted-app-frame="${APP}"]`)
       .frameLocator("iframe")
+    await inside.locator("#list").waitFor()
+    await motionSettled(page, abort, "the plugin's pane to finish opening")
     await inside.locator("#list").click()
     await inside
       .locator("#chats")
