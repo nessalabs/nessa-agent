@@ -196,3 +196,30 @@ it("sends no Approve when the access did not change, and Not now changes nothing
   await act(async () => button("Not now").click())
   expect(steps).toEqual(["raise refused", "sent Not now"])
 })
+
+it("[DHLP-002|test|panel-screening] shows a question the helper is reading as Screening with nothing to answer, then the card once it is shown", () => {
+  const render = (shownAtMs?: number) =>
+    act(() =>
+      root.render(
+        <PanelOwnerAsk
+          chat="c0"
+          ask={{
+            ...ask,
+            screeningDeadlineMs: 90,
+            ...(shownAtMs === undefined ? {} : { shownAtMs }),
+          }}
+          submit={() => Promise.resolve(true)}
+          raiseAccess={() => Promise.resolve("taken")}
+          access="ask"
+          working={false}
+        />,
+      ),
+    )
+  render()
+  expect(container.textContent).toBe("Ship it today?Screening…")
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Screening…")
+  expect(container.querySelector("button, input, [data-owner-ask-choice]")).toBeNull()
+  render(50)
+  expect(container.querySelector("[data-owner-ask-screening]")).toBeNull()
+  expect(choice("Ship")).not.toBeNull()
+})

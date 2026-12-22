@@ -1253,6 +1253,9 @@ impl ConversationAgentSource for CurrentAgentResolver {
             accounted.config.role_job.clone_from(&brief.job);
             accounted.config.reply_style.clone_from(&brief.style);
             accounted.config.account = Some(launch);
+            if brief.is_decision_helper {
+                accounted.provider.permission_rules = Arc::new(HelperPermissionRules::new());
+            }
             return Box::pin(accounted.resolve_placed(
                 agent,
                 model.to_owned(),
@@ -1260,7 +1263,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 Requester::of(brief),
             ));
         }
-        if brief.style.is_none() && brief.job.is_none() {
+        if brief.style.is_none() && brief.job.is_none() && !brief.is_decision_helper {
             return match &brief.place {
                 None => self.resolve_for_by(agent, model, mode, Requester::of(brief)),
                 Some(place) => Box::pin(self.placed(place).resolve_placed(
@@ -1277,7 +1280,97 @@ impl ConversationAgentSource for CurrentAgentResolver {
         };
         briefed.config.role_job.clone_from(&brief.job);
         briefed.config.reply_style.clone_from(&brief.style);
+        if brief.is_decision_helper {
+            briefed.provider.permission_rules = Arc::new(HelperPermissionRules::new());
+        }
         Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode, Requester::of(brief)))
+    }
+}
+
+struct HelperPermissionRules {
+    evaluator: Option<nessa_conversation::infrastructure::CedarToolPolicyEvaluator>,
+}
+
+impl HelperPermissionRules {
+    fn new() -> Self {
+        Self {
+            evaluator: nessa_conversation::infrastructure::CedarToolPolicyEvaluator::new().ok(),
+        }
+    }
+}
+
+impl nessa_sdk::application::agent_execution::permissions::PermissionRules
+    for HelperPermissionRules
+{
+    fn settle(
+        &self,
+        _caller: nessa_sdk::application::agent_execution::permissions::PermissionCaller,
+        _workspace: &str,
+        source: &str,
+        tool: &str,
+        _site: Option<&str>,
+    ) -> Option<nessa_sdk::application::agent_execution::permissions::SettledRule> {
+        use nessa_conversation::application::ToolPolicyEvaluator;
+        let evaluator = self.evaluator.as_ref()?;
+        let tool_source = if source == "gateway" {
+            nessa_conversation::domain::ToolSource::Gateway
+        } else {
+            nessa_conversation::domain::ToolSource::Agent(nessa_protocol::agents::AgentId::parse(
+                source,
+            )?)
+        };
+        let call = nessa_conversation::application::helper_tool_call(tool_source, tool);
+        match evaluator.evaluate(nessa_conversation::application::ToolInitiator::Helper, call) {
+            Ok(nessa_conversation::application::ToolDecision::Allow { .. }) => {
+                let granted_by =
+                    nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                        "decision-helper",
+                        "helper-policy",
+                        "tool-helper",
+                    )
+                    .ok()?;
+                let reference =
+                    nessa_sdk::application::agent_execution::permissions::ApprovalRuleReference::new(
+                        "tool.helper",
+                        "1",
+                        granted_by,
+                    )
+                    .ok()?;
+                Some(
+                    nessa_sdk::application::agent_execution::permissions::SettledRule::new(
+                        reference,
+                        nessa_sdk::domain::agent_execution::permissions::PermissionEffect::Allow,
+                    ),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    fn offers_remember(
+        &self,
+        _conversation_id: &str,
+        _execution: &nessa_sdk::domain::agent_execution::executions::ExecutionId,
+    ) -> bool {
+        false
+    }
+
+    fn arm(
+        &self,
+        _conversation_id: &str,
+        _execution: &nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        _owner: bool,
+    ) {
+    }
+
+    fn remember(
+        &self,
+        _request: nessa_sdk::application::agent_execution::permissions::RememberRequest<'_>,
+    ) -> Result<
+        nessa_sdk::application::agent_execution::permissions::SettledRule,
+        nessa_sdk::application::agent_execution::permissions::RememberError,
+    > {
+        Err(nessa_sdk::application::agent_execution::permissions::RememberError::Refused)
     }
 }
 

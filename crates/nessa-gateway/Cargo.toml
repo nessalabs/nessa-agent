@@ -29,6 +29,7 @@ tempfile = "3"
 httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-builders = { path = "../nessa-builders" }
+nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-https-archives = { path = "../nessa-https-archives" }

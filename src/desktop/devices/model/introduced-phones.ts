@@ -1,9 +1,5 @@
-import {
-  noticeText,
-  type Approval,
-  type Enrollment,
-  type Outcome,
-} from "../../settings/model/linked-devices"
+import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
+import { noticeText } from "../../settings/model/linked-device-words"
 
 export interface IntroducedPhone {
   readonly invitationId: string

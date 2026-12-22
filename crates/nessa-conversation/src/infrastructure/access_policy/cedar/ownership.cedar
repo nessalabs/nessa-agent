@@ -647,3 +647,18 @@ when {
     principal.organization == resource.organization &&
     !resource.deleted
 };
+
+@id("agent.app_records")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.records",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.contains("records")
+};

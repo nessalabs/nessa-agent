@@ -76,6 +76,17 @@ fn lock(
     Ok(to_text(&out))
 }
 
+pub fn can_be_locked_for(
+    entropy: &dyn Entropy,
+    sealing: &[u8; 32],
+) -> Result<bool, SealingProblem> {
+    match lock(entropy, &[0; 32], sealing, &[]) {
+        Ok(_) => Ok(true),
+        Err(SealingProblem::UnusableKey) => Ok(false),
+        Err(problem) => Err(problem),
+    }
+}
+
 fn unlock(
     secret: &SealingSecret,
     additional: &[u8],

@@ -3,9 +3,14 @@
 The desktop window should paint and list its chats from the least code that
 can do it. Everything a person reaches only by opening something — Settings,
 the Issues layout, Places › Devices, Decisions, a chat's Outputs, Changes and
-Decisions views, Share, New project, the Agents overview — is a **lazy
-surface**: its code is a chunk of its own, fetched when it is first drawn or
-when the window preloads it.
+Decisions views, Share, New project, the link pop-up, the Agents overview —
+is a **lazy surface**: its code is a chunk of its own, fetched when it is
+first drawn or when the window preloads it.
+
+What startup imports from Settings is its providers and gateways, never its
+views. A context, or words that startup also shows, therefore live beside the
+provider (`settings-wiring.tsx`) or in a module of their own
+(`linked-device-words.ts`), not in the file that draws the view.
 
 ## What loads when
 

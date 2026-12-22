@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 432,
+          "maxItems": 439,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -7002,6 +7002,24 @@
           "type": "string",
           "enum": ["rule"],
           "description": "Present as rule when this ask is a project rule question rather than a blocking agent decision."
+        },
+        "screeningDeadlineMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When an ask still in decision-helper screening will be surfaced automatically by the gateway clock, in Unix milliseconds."
+        },
+        "stakes": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "description": "Stakes level assigned by the decision helper when surfacing the ask."
+        },
+        "whyYou": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "One-line explanation from the decision helper of why this ask needs the person."
         }
       },
       "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]
@@ -7160,6 +7178,11 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it."
+        },
+        "canShowAnyway": {
+          "type": "boolean",
+          "const": true,
+          "description": "Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. Absent otherwise."
         }
       },
       "required": ["ask"]
@@ -7205,8 +7228,8 @@
         },
         "settledBy": {
           "type": "string",
-          "enum": ["chat", "pill", "voice", "auto_pick"],
-          "description": "Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over."
+          "enum": ["chat", "pill", "voice", "auto_pick", "helper"],
+          "description": "Decided or returned: who settled it through decision.settle; pill and helper may return. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over; helper the decision helper."
         },
         "atMs": {
           "type": "integer",
@@ -7604,9 +7627,20 @@
           "maxLength": 1088,
           "x-utf8MaxBytes": 1088,
           "description": "Short summary of what the decision taught, if a reason was given."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Conversation holding this decision."
+        },
+        "canShowAnyway": {
+          "type": "boolean",
+          "description": "Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it."
         }
       },
-      "required": ["askId", "question", "answer", "by", "against"]
+      "required": ["askId", "question", "answer", "by", "against", "canShowAnyway"]
     },
     "DecisionOverviewResult": {
       "type": "object",
@@ -7662,10 +7696,21 @@
           "$ref": "#/$defs/DecisionHelperSettingsState",
           "description": "Persisted helper settings for the requested scope."
         },
+        "notes": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/DecisionHelperNote" },
+          "description": "Notes the decision helper keeps about how the person decides in this scope."
+        },
         "truncated": {
           "type": "boolean",
           "x-continues": "projects recent proposals guesses",
           "description": "Whether projects, recent rows, proposals, or guesses were capped to the protocol limit."
+        },
+        "notesTruncated": {
+          "type": "boolean",
+          "x-continues": "notes",
+          "description": "Whether more helper notes exist in this scope than notes carries."
         }
       },
       "required": [
@@ -7676,7 +7721,9 @@
         "proposals",
         "guesses",
         "helper",
-        "truncated"
+        "notes",
+        "truncated",
+        "notesTruncated"
       ]
     },
     "ProjectRuleSource": {
@@ -8058,8 +8105,20 @@
     "DecisionHelperFlags": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Persisted helper preference flags for decisions and project rules.",
+      "description": "Persisted helper preference flags and optional model choice for decisions and project rules.",
       "properties": {
+        "screen": {
+          "type": "boolean",
+          "description": "Whether the decision helper screens new asks before showing them in Decisions."
+        },
+        "sendBack": {
+          "type": "boolean",
+          "description": "Whether the decision helper may return asks to the coding agent (off by default)."
+        },
+        "answer": {
+          "type": "boolean",
+          "description": "Whether the decision helper may answer easy-to-undo asks automatically (off and disabled until phase 6)."
+        },
         "askWhy": {
           "type": "boolean",
           "description": "Whether the decision page asks for a short reason after a correction."
@@ -8067,9 +8126,23 @@
         "ruleQuestions": {
           "type": "boolean",
           "description": "Whether rule questions and post-reason rule offers are enabled."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Optional agent identifier chosen for the decision helper; omitted uses the gateway default."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Optional model identifier chosen for the decision helper; omitted uses the agent default."
         }
       },
-      "required": ["askWhy", "ruleQuestions"]
+      "required": ["screen", "sendBack", "answer", "askWhy", "ruleQuestions"]
     },
     "DecisionHelperSettingsState": {
       "type": "object",
@@ -8100,17 +8173,31 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["set", "inherit", "own"],
-          "description": "set updates one flag; inherit drops a project override; own forks defaults into a project override."
+          "enum": ["set", "inherit", "own", "setModel", "clearModel"],
+          "description": "set updates one boolean flag; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default."
         },
         "key": {
           "type": "string",
-          "enum": ["askWhy", "ruleQuestions"],
+          "enum": ["screen", "sendBack", "answer", "askWhy", "ruleQuestions"],
           "description": "Setting key to update when kind is set."
         },
         "value": {
           "type": "boolean",
           "description": "New boolean value when kind is set."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Agent identifier when kind is setModel."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Model identifier when kind is setModel."
         }
       },
       "required": ["kind"]
@@ -8151,6 +8238,253 @@
         }
       },
       "required": ["helper"]
+    },
+    "DecisionHelperNote": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One note the decision helper keeps about how the person decides.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Unique identifier of the helper note."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Note text or pointer to a confirmed project rule."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Short label of where this note was learned."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier owning this note."
+        },
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Confirmed project rule identifier when this note became a rule pointer."
+        },
+        "ruleRev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Revision of the confirmed rule pointed to by this note."
+        }
+      },
+      "required": ["id", "text", "source"]
+    },
+    "DecisionHelperReturn": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One ask returned to a coding agent by the decision helper.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Conversation where the ask was returned."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Identifier of the returned ask."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "Question text of the returned ask."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "Reason the decision helper sent the ask back."
+        },
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the ask was returned, in Unix milliseconds."
+        }
+      },
+      "required": ["conversationId", "askId", "question", "why", "atMs"]
+    },
+    "DecisionHelperAnswered": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One ask answered automatically by the decision helper (populated in phase 6).",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Conversation where the ask was answered."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Identifier of the answered ask."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "Question text of the answered ask."
+        },
+        "choice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Choice label picked by the decision helper."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "One-line reason for the helper's choice."
+        },
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the ask was answered, in Unix milliseconds."
+        }
+      },
+      "required": ["conversationId", "askId", "question", "choice", "reason", "atMs"]
+    },
+    "DecisionHelperQueueParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters for reading the caller's live decision helper queue.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Optional project identifier filter; omitted returns across all projects."
+        }
+      },
+      "required": []
+    },
+    "DecisionHelperQueueResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Live screening count and helper-returned asks for the caller.",
+      "properties": {
+        "screening": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of open asks currently being screened by the helper."
+        },
+        "returned": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/DecisionHelperReturn" },
+          "description": "Asks returned by the helper that have not been re-shown anyway."
+        },
+        "answered": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/DecisionHelperAnswered" },
+          "description": "Asks answered by the helper (always empty in phase 5)."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "returned answered",
+          "description": "Whether more returned or answered asks exist than the lists carry."
+        }
+      },
+      "required": ["screening", "returned", "answered", "truncated"]
+    },
+    "DecisionShowAnywayParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters for re-surfacing a helper-returned ask to the person.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Conversation that held the returned ask."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Ask identifier of the helper-returned ask."
+        }
+      },
+      "required": ["conversationId", "askId"]
+    },
+    "DecisionShowAnywayResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Freshly surfaced ask re-opened for the person after Show me anyway.",
+      "properties": {
+        "ask": {
+          "$ref": "#/$defs/OwnerAsk",
+          "description": "Re-surfaced ask waiting in Decisions with shownAtMs set."
+        }
+      },
+      "required": ["ask"]
+    },
+    "DecisionForgetNoteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters for deleting one decision helper note owned by the caller.",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Identifier of the helper note to delete."
+        }
+      },
+      "required": ["noteId"]
+    },
+    "DecisionForgetNoteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of deleting a decision helper note.",
+      "properties": {
+        "deleted": {
+          "type": "boolean",
+          "description": "Whether the named note existed and was removed."
+        }
+      },
+      "required": ["deleted"]
     },
     "DecisionAgentGuess": {
       "type": "object",
@@ -10726,7 +11060,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -10818,9 +11152,230 @@
         "artifacts",
         "tabs",
         "readOthers",
-        "github"
+        "github",
+        "records"
       ],
-      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more."
+      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more."
+    },
+    "AppRecordCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a list of an app's records stopped. Give it back as it was answered.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision reached."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many records the app had deleted."
+        }
+      },
+      "required": ["revision", "deletions"]
+    },
+    "AppRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One record an installed app keeps on this gateway.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        },
+        "json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24576,
+          "x-utf8MaxBytes": 24576,
+          "description": "The record's value, as JSON text."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The app's revision at this write. Each write takes the next one, and none is used twice."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat whose agent wrote this revision. Absent when the app's own page wrote it."
+        }
+      },
+      "required": ["key", "json", "revision"]
+    },
+    "AppRecordListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "maxLength": 257,
+          "pattern": "^([A-Za-z0-9._-]+/)*$",
+          "description": "Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record."
+        },
+        "after": {
+          "$ref": "#/$defs/AppRecordCursor",
+          "description": "Go on after this cursor. Absent starts at the first record."
+        }
+      },
+      "required": []
+    },
+    "AppRecordListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of an app's records.",
+      "properties": {
+        "records": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/AppRecord" },
+          "description": "The records, oldest write first."
+        },
+        "cursor": {
+          "$ref": "#/$defs/AppRecordCursor",
+          "description": "Go on from here, for the next page now or for what changes later."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether more records are held after this page now."
+        },
+        "restarted": {
+          "type": "boolean",
+          "description": "The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered."
+        }
+      },
+      "required": ["records", "cursor", "more", "restarted"]
+    },
+    "AppRecordReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one of the app's records. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        }
+      },
+      "required": ["key"]
+    },
+    "AppRecordReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The record held at the key.",
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/AppRecord",
+          "description": "The record. Absent when the key holds none."
+        }
+      },
+      "required": []
+    },
+    "AppRecordWriteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        },
+        "json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24576,
+          "x-utf8MaxBytes": 24576,
+          "description": "The value, as JSON text of at most 24 KiB, so that the request fits one 64 KiB frame when each character is escaped. Refused invalid_request when it is not JSON."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected."
+        }
+      },
+      "required": ["key", "json"]
+    },
+    "AppRecordWriteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The record was kept.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The app's revision at this write. Each write takes the next one, and none is used twice."
+        }
+      },
+      "required": ["revision"]
+    },
+    "AppRecordDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected."
+        }
+      },
+      "required": ["key"]
+    },
+    "AppRecordDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The key holds no record now.",
+      "properties": {
+        "deleted": {
+          "type": "boolean",
+          "description": "Whether this call deleted a record. False when the key held none."
+        }
+      },
+      "required": ["deleted"]
+    },
+    "AppRecordErrorCode": {
+      "type": "string",
+      "enum": ["app_record_conflict", "app_records_full"],
+      "description": "Why the gateway refused a record write or delete. app_record_conflict: the key does not hold the revision the caller expected, and nothing changed; the error's details name the revision held now (AppRecordConflict). app_records_full: the app keeps 2,000 records or 16 MiB, as much as it may; delete some first."
+    },
+    "AppRecordConflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The details of app_record_conflict.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision the key holds now, 0 when it holds no record."
+        }
+      },
+      "required": ["revision"]
     },
     "AppsStarterParams": {
       "type": "object",
@@ -10920,7 +11475,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11085,7 +11640,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "Every permission now turned off."
         }
@@ -11154,7 +11709,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11179,7 +11734,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
@@ -11264,7 +11819,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -11563,7 +12118,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -12345,7 +12900,9 @@
         "rule_stale",
         "stale_rule_basis",
         "rule_limit_reached",
-        "rule_question_not_allowed"
+        "rule_question_not_allowed",
+        "helper_answer_disabled",
+        "ask_not_returned"
       ],
       "description": "Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_exited means the agent's process ended before it answered initialize, so nothing was sent to it (details: ConversationAgentExit, its exit code or signal); what it printed is in the gateway log only, and the same command starts it again. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. context_not_restored means the agent refused to reopen this conversation's saved session after a restart, so nothing was sent; every later message is refused the same way until conversation.startFresh carries the conversation on in a new session that is given the earlier turns. agent_unavailable means this gateway does not offer the conversation's agent right now: its catalog does not list it, it is a catalog agent not enabled here or whose launch changed since it was enabled, or its program is not installed; nothing was sent to it, and the same command fails the same way until the agent is listed, enabled and installed here; an agent already running for a launch that is no longer offered is ended at the next parking sweep (every few seconds) once it is idle with no app review waiting and no background command running (its lease ends revoked), and the next message opens the launch enabled then. A team conversation runs only agents a team sandbox can run, and asks for another with environment_unavailable, whose LeaseRefusal is agent_unavailable. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. share_comment_only: a person holding only a comment share attempted a Drive command such as sending a turn; nothing was saved or sent, and they can comment on the chat or ask the owner for use access. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. method_unavailable: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); stale_version, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_cap, the artifact holds its 200 versions; quota, a comment or reply past its artifact's or thread's room, or bytes past the conversation's held room; outputs_full, the conversation records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. selection_changed means the agent or model changed before admission of a send, steer or model choice. model_not_offered_by_provider means the conversation's model is in the catalog but the account its agent runs on does not offer it, by the agent's own whole model list and under no provider ID the catalog names for it: nothing was sent, a record of the refusal was kept, and choosing a model the picker offers is what changes the answer."
     },

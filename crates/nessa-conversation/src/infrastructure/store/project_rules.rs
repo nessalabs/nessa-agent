@@ -1283,32 +1283,57 @@ pub(super) fn waiting_ask_conversations_in_project(
     Ok(conversations)
 }
 
+struct HelperSettingsRow {
+    screen: i64,
+    send_back: i64,
+    answer: i64,
+    ask_why: i64,
+    rule_questions: i64,
+    agent: Option<String>,
+    model: Option<String>,
+    rev: i64,
+}
+
 fn read_helper_row(
     connection: &Connection,
     organization: &str,
     owner: &str,
     project_key: &str,
 ) -> Result<Option<(HelperSettingsFlags, u64)>, ConversationError> {
-    let row: Option<(i64, i64, i64)> = connection
+    let row = connection
         .prepare_cached(
-            "SELECT ask_why, rule_questions, rev
+            "SELECT screen, send_back, answer, ask_why, rule_questions, agent, model, rev
              FROM helper_settings
              WHERE organization_id = ?1 AND owner_id = ?2 AND project_id = ?3",
         )
         .map_err(failed)?
         .query_row(params![organization, owner, project_key], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            Ok(HelperSettingsRow {
+                screen: row.get(0)?,
+                send_back: row.get(1)?,
+                answer: row.get(2)?,
+                ask_why: row.get(3)?,
+                rule_questions: row.get(4)?,
+                agent: row.get(5)?,
+                model: row.get(6)?,
+                rev: row.get(7)?,
+            })
         })
         .optional()
         .map_err(failed)?;
     match row {
         None => Ok(None),
-        Some((ask_why, rule_questions, rev)) => Ok(Some((
+        Some(row) => Ok(Some((
             HelperSettingsFlags {
-                ask_why: ask_why != 0,
-                rule_questions: rule_questions != 0,
+                screen: row.screen != 0,
+                send_back: row.send_back != 0,
+                answer: row.answer != 0,
+                ask_why: row.ask_why != 0,
+                rule_questions: row.rule_questions != 0,
+                agent: row.agent,
+                model: row.model,
             },
-            from_i64(rev)?,
+            from_i64(row.rev)?,
         ))),
     }
 }
@@ -1358,12 +1383,21 @@ pub(super) fn update_helper_settings(
 
     match (project_id, change) {
         (None, HelperSettingsChange::Set { key, value }) => {
-            let mut next = current.defaults;
-            match key {
-                HelperSettingsKey::AskWhy => next.ask_why = value,
-                HelperSettingsKey::RuleQuestions => next.rule_questions = value,
-            }
-            upsert_helper_row(&tx, organization, owner, "", next, next_rev)?;
+            let mut next = current.defaults.clone();
+            apply_flag_change(&mut next, key, value)?;
+            upsert_helper_row(&tx, organization, owner, "", &next, next_rev)?;
+        }
+        (None, HelperSettingsChange::SetModel { agent, model }) => {
+            let mut next = current.defaults.clone();
+            next.agent = Some(agent);
+            next.model = Some(model);
+            upsert_helper_row(&tx, organization, owner, "", &next, next_rev)?;
+        }
+        (None, HelperSettingsChange::ClearModel) => {
+            let mut next = current.defaults.clone();
+            next.agent = None;
+            next.model = None;
+            upsert_helper_row(&tx, organization, owner, "", &next, next_rev)?;
         }
         (None, HelperSettingsChange::Inherit | HelperSettingsChange::Own) => {
             return Err(ConversationError::InvalidInput);
@@ -1376,19 +1410,40 @@ pub(super) fn update_helper_settings(
             .map_err(failed)?
             .execute(params![organization, owner, project])
             .map_err(failed)?;
-            upsert_helper_row(&tx, organization, owner, "", current.defaults, next_rev)?;
+            upsert_helper_row(&tx, organization, owner, "", &current.defaults, next_rev)?;
         }
         (Some(project), HelperSettingsChange::Own) => {
-            let next = current.own.unwrap_or(current.defaults);
-            upsert_helper_row(&tx, organization, owner, project, next, next_rev)?;
+            let next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
+            upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
         }
         (Some(project), HelperSettingsChange::Set { key, value }) => {
-            let mut next = current.own.unwrap_or(current.defaults);
-            match key {
-                HelperSettingsKey::AskWhy => next.ask_why = value,
-                HelperSettingsKey::RuleQuestions => next.rule_questions = value,
-            }
-            upsert_helper_row(&tx, organization, owner, project, next, next_rev)?;
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
+            apply_flag_change(&mut next, key, value)?;
+            upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
+        }
+        (Some(project), HelperSettingsChange::SetModel { agent, model }) => {
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
+            next.agent = Some(agent);
+            next.model = Some(model);
+            upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
+        }
+        (Some(project), HelperSettingsChange::ClearModel) => {
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
+            next.agent = None;
+            next.model = None;
+            upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
         }
     }
 
@@ -1397,22 +1452,50 @@ pub(super) fn update_helper_settings(
     Ok(updated)
 }
 
+fn apply_flag_change(
+    flags: &mut HelperSettingsFlags,
+    key: HelperSettingsKey,
+    value: bool,
+) -> Result<(), ConversationError> {
+    match key {
+        HelperSettingsKey::Screen => flags.screen = value,
+        HelperSettingsKey::SendBack => flags.send_back = value,
+        HelperSettingsKey::Answer => {
+            if value {
+                return Err(ConversationError::HelperAnswerDisabled);
+            }
+            flags.answer = false;
+        }
+        HelperSettingsKey::AskWhy => flags.ask_why = value,
+        HelperSettingsKey::RuleQuestions => flags.rule_questions = value,
+    }
+    Ok(())
+}
+
 fn upsert_helper_row(
     connection: &Connection,
     organization: &str,
     owner: &str,
     project_key: &str,
-    flags: HelperSettingsFlags,
+    flags: &HelperSettingsFlags,
     rev: u64,
 ) -> Result<(), ConversationError> {
     connection
         .prepare_cached(
-            "INSERT INTO helper_settings (organization_id, owner_id, project_id, rev, ask_why, rule_questions)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO helper_settings (
+                organization_id, owner_id, project_id, rev,
+                screen, send_back, answer, ask_why, rule_questions, agent, model
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT (organization_id, owner_id, project_id) DO UPDATE SET
                  rev = excluded.rev,
+                 screen = excluded.screen,
+                 send_back = excluded.send_back,
+                 answer = excluded.answer,
                  ask_why = excluded.ask_why,
-                 rule_questions = excluded.rule_questions",
+                 rule_questions = excluded.rule_questions,
+                 agent = excluded.agent,
+                 model = excluded.model",
         )
         .map_err(failed)?
         .execute(params![
@@ -1420,8 +1503,13 @@ fn upsert_helper_row(
             owner,
             project_key,
             to_i64(rev)?,
+            i64::from(flags.screen),
+            i64::from(flags.send_back),
+            i64::from(flags.answer),
             i64::from(flags.ask_why),
             i64::from(flags.rule_questions),
+            flags.agent.as_deref(),
+            flags.model.as_deref(),
         ])
         .map_err(failed)?;
     Ok(())
@@ -1459,6 +1547,22 @@ pub(super) fn delete_project_rule_rows(
     connection
         .prepare_cached(
             "DELETE FROM project_rules
+             WHERE organization_id = ?1 AND project_id = ?2",
+        )
+        .map_err(failed)?
+        .execute(params![organization, project_id])
+        .map_err(failed)?;
+    connection
+        .prepare_cached(
+            "DELETE FROM helper_notes
+             WHERE organization_id = ?1 AND project_id = ?2",
+        )
+        .map_err(failed)?
+        .execute(params![organization, project_id])
+        .map_err(failed)?;
+    connection
+        .prepare_cached(
+            "DELETE FROM channel_helpers
              WHERE organization_id = ?1 AND project_id = ?2",
         )
         .map_err(failed)?

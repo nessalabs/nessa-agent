@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
@@ -19,7 +19,10 @@ import {
   filterFor,
   listLine,
   stateLabel,
+  sentBackByHelper,
+  stateOf,
   type Decision,
+  type DecisionOutcome,
   type DecisionsFilter,
 } from "../../model/decisions"
 import { agentName, agentOf } from "../../model/workspace-index"
@@ -36,6 +39,13 @@ import {
   useWaitingAnswer,
 } from "../decisions/decision-answers"
 import { waitingForTurn } from "../failure-copy"
+import { useInsightsSource } from "../decisions/decision-ports"
+import { useRemovalFocus } from "../decisions/removal-focus"
+import {
+  ShowAnywayButton,
+  ShowAnywayStatus,
+  useShowAnyway,
+} from "../decisions/show-anyway"
 import { AutoPickLine, ChangeAnswer } from "../chrome/auto-pick"
 import { useDecisions } from "../chrome/decisions-source"
 import type { ViewFrame } from "./view-frame"
@@ -182,10 +192,10 @@ function DecisionsFocus({
                       type="button"
                       className="decisions-dialog-item"
                       aria-current={each.ask.askId === selected || undefined}
-                      data-state={each.outcome.state}
+                      data-state={stateOf(each)}
                       onClick={() => setSelected(each.ask.askId)}
                     >
-                      <span className="decisions-dot" data-state={each.outcome.state} />
+                      <span className="decisions-dot" data-state={stateOf(each)} />
                       <span className="decisions-dialog-question">
                         {each.ask.question}
                       </span>
@@ -343,15 +353,16 @@ function DecisionDetail({
   onPick: (index: number) => void
 }) {
   const outcome = decision.outcome
+  const state = stateOf(decision)
   const ask = decision.ask
   const chosen = outcome.state === "decided" ? outcome.choice : undefined
   const recommended = ask.choices[ask.recommended]
   return (
     <article className="decisions-detail" data-decision-detail={ask.askId}>
       <p className="decisions-detail-meta">
-        <span className="decisions-dot" data-state={outcome.state} />
-        <span data-state={outcome.state} className="decisions-dialog-state">
-          {stateLabel(outcome)}
+        <span className="decisions-dot" data-state={state} />
+        <span data-state={state} className="decisions-dialog-state">
+          {stateLabel(decision)}
         </span>
         <span>
           · Asked{asker ? ` by ${asker}` : ""} · {dayAndTime(decision.askedAtMs, now)}
@@ -386,13 +397,13 @@ function DecisionDetail({
         </div>
       ) : null}
       {outcome.state === "returned" ? (
-        <div className="decisions-detail-banner" data-returned="">
-          <p className="decisions-detail-banner-head">
-            <b>You sent it back</b>
-            <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
-          </p>
-          <blockquote className="decisions-dialog-said">{outcome.reason}</blockquote>
-        </div>
+        <ReturnedBanner
+          key={ask.askId}
+          sessionId={sessionId}
+          decision={decision}
+          outcome={outcome}
+          now={now}
+        />
       ) : null}
       {outcome.state === "replaced" ? (
         <div className="decisions-detail-banner" data-replaced="">
@@ -414,7 +425,12 @@ function DecisionDetail({
           </p>
         </div>
       ) : null}
-      {outcome.state === "waiting" && !answering ? (
+      {state === "screening" ? (
+        <p className="decisions-dialog-line" data-screening="">
+          The helper is reading it first. You can answer once it reaches you.
+        </p>
+      ) : null}
+      {state === "waiting" && !answering ? (
         <p className="decisions-dialog-line">Answer it in the chat.</p>
       ) : null}
       <ul className="decisions-detail-choices" aria-label="Choices">
@@ -498,5 +514,50 @@ function DecisionDetail({
         </section>
       ) : null}
     </article>
+  )
+}
+
+function ReturnedBanner({
+  sessionId,
+  decision,
+  outcome,
+  now,
+}: {
+  sessionId: string
+  decision: Decision
+  outcome: Extract<DecisionOutcome, { state: "returned" }>
+  now: number
+}) {
+  const { askId, question } = decision.ask
+  const insights = useInsightsSource()
+  const control = useShowAnyway(sessionId, askId)
+  const offered = decision.canShowAnyway === true && insights !== null
+  const banner = useRef<HTMLDivElement>(null)
+  const focus = useRemovalFocus(offered ? [askId] : [], () =>
+    banner.current?.querySelector<HTMLElement>("[data-show-anyway-answer]"),
+  )
+  return (
+    <div
+      ref={banner}
+      className="decisions-detail-banner"
+      data-returned=""
+      data-returned-by={outcome.settledBy}
+      {...focus(askId)}
+    >
+      <p className="decisions-detail-banner-head">
+        <b>{outcome.settledBy === "helper" ? sentBackByHelper : "You sent it back"}</b>
+        <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
+      </p>
+      <blockquote className="decisions-dialog-said">{outcome.reason}</blockquote>
+      {offered ? (
+        <ShowAnywayButton
+          control={control}
+          question={question}
+          className="decisions-returned-action"
+          data-decision-show-anyway={askId}
+        />
+      ) : null}
+      <ShowAnywayStatus control={control} className="decisions-dialog-line" />
+    </div>
   )
 }

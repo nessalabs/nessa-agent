@@ -1,5 +1,5 @@
 import type { ConversationEffects } from "../../application/ports"
-import type { OwnerAskView } from "../../model/owner-ask"
+import { isScreeningAsk, type OwnerAskView } from "../../model/owner-ask"
 
 /** A decision an agent asked the person, in the conversation the list names. */
 export interface WaitingAsk {
@@ -7,6 +7,10 @@ export interface WaitingAsk {
   /** The conversation's title as the list has it, null before it has one. */
   title: string | null
   ask: OwnerAskView
+}
+
+export function waitsOnPerson(waiting: WaitingAsk | undefined): waiting is WaitingAsk {
+  return waiting !== undefined && !isScreeningAsk(waiting.ask)
 }
 
 /**
