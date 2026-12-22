@@ -1,9 +1,32 @@
+import { resolve } from "node:path"
 import type { Page } from "playwright"
 import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import type { DesktopHost, HostAsks } from "./api.ts"
+import { repoRoot } from "./capabilities.ts"
 import { gatewayHost } from "./desktop-host.mjs"
 
 export const HOST_PAGE = "/desktop.html"
+
+const SANDBOX_PROXY = "http://nessa-sandbox.localhost/proxy.html"
+
+async function serveAppSandbox(page: Page): Promise<void> {
+  await page.route(SANDBOX_PROXY, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      path: resolve(repoRoot, "src/desktop/widgets/app/sandbox/proxy.html"),
+    }),
+  )
+  await page.addInitScript((url) => {
+    if (window.top !== window) return
+    document.addEventListener("readystatechange", () => {
+      if (document.querySelector('meta[name="nessa-app-sandbox"]')) return
+      const meta = document.createElement("meta")
+      meta.name = "nessa-app-sandbox"
+      meta.content = url
+      document.head.append(meta)
+    })
+  }, SANDBOX_PROXY)
+}
 
 export async function openHostPage(
   page: Page,
@@ -14,6 +37,7 @@ export async function openHostPage(
     readonly engine?: "chromium" | "webkit"
   },
 ): Promise<void> {
+  await serveAppSandbox(page)
   await page.addInitScript(gatewayHost, {
     endpoint: options.url.replace(/^http/, "ws"),
     credential: options.credential,

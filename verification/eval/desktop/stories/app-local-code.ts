@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story, waitFor, type World } from "../../src/index.ts"
+import { gateway, mock, story, waitFor, type World } from "../../src/index.ts"
 import { connectApp, installPackage } from "../apps.ts"
 import { grantSwitches, hostWindow, settledApps, switchedOn } from "../pages/apps.ts"
 import { APPS_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
@@ -16,8 +16,18 @@ export default story(
   {
     rule: "APPGRANT-004",
     scenario: "local-code-needs-this-computers-yes",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "records.read"],
-    world: { gateway: gateway.local(), records: [auditRecords] },
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "records.read",
+    ],
+    world: {
+      gateway: gateway.local(),
+      agents: { codex: mock.codex() },
+      records: [auditRecords],
+    },
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()

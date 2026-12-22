@@ -27,7 +27,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: terminal-pane-shell-reflow-switch-details-rename-beside-and-end
 - **TERM-002**: When opening a terminal fails from `ControlOrMeta+KeyJ`, the `+` menu, or the switcher, the window raises a deduplicated failure toast with the shared sentence for that `TerminalOpenFailure`, offers any actionable next step (channel settings, terminal list, or retry), and logs nothing to the console (`#2231`).
   Required scenarios: terminal-open-unavailable-raises-toast-and-logs-nothing
-- **TERM-003**: In a project's tab, a freshly opened terminal's grid, its first row with the prompt and cursor, starts at least a gutter (8 px) below the pane header's buttons (Terminal Details and End Terminal), at every width, as it does in a workspace pane. In a tab only a chat's or a widget's header floats over its body, which makes its own room (opt-in by `.workspace-session-pane` / `.workspace-widget-window`); a terminal's header keeps its row, its name left to the tab, so full-screen programs never draw under the buttons.
+- **TERM-003**: In a project's tab, a freshly opened terminal's grid, its first row with the prompt and cursor, starts at least a gutter (8 px) below the project's tab strip, at every width, and no header button lies over that row. A terminal alone in its tab keeps no header row: its name and its close are the tab's, and Terminal Details sits in the bottom right corner, shown under the pointer or keyboard focus. A terminal beside another pane in the tab keeps its header row, its first row a gutter below the header's buttons, as in a workspace pane.
   Required scenarios: terminal-tab-first-row-clears-header
 
 ## Plan

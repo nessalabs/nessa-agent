@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { auditRecords } from "../records/audit.ts"
 import { audited } from "../apps.ts"
 import { createApp, hostWindow } from "../pages/apps.ts"
@@ -10,8 +10,18 @@ export default story(
   {
     rule: "INSTAPP-001",
     scenario: "install-keeps-reviewed-package",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "records.read"],
-    world: { gateway: gateway.local(), records: [auditRecords] },
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "records.read",
+    ],
+    world: {
+      gateway: gateway.local(),
+      agents: { codex: mock.codex() },
+      records: [auditRecords],
+    },
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()

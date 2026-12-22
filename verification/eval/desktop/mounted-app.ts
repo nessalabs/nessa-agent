@@ -24,10 +24,14 @@ export async function loadStudentWorkspacePackage() {
 }
 
 export async function saveStudySheetInWindow({ people, abort }: CheckContext) {
-  const owner = await people.owner.client()
+  const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
   const review = await owner.apps.review(pkg)
-  assert.deepEqual(review.requestedCapabilities, ["artifacts", "issues", "tabs"])
+  assert.deepEqual([...review.requestedCapabilities].sort(), [
+    "artifacts",
+    "issues",
+    "tabs",
+  ])
   await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
   await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
   const own = (await owner.apps.installed()).find(
@@ -68,7 +72,7 @@ export async function mountedAppSidebar(
   engine: Engine,
   { people, abort }: CheckContext,
 ): Promise<void> {
-  const owner = await people.owner.client()
+  const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
   const review = await owner.apps.review(pkg)
   await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
@@ -161,7 +165,7 @@ export async function mountedAppSidebar(
   await innerFrame.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
   await backToToday.waitFor()
 
-  await page.locator(".sidebar-row").filter({ hasText: "Library" }).first().click()
+  await page.locator(".library-entry").click()
   await page.locator('[data-cover="place-view"][data-place="library"]').waitFor()
   await sidebarRow.click()
   await page.locator('[data-cover="place-view"][data-place="app"]').waitFor()
@@ -170,6 +174,7 @@ export async function mountedAppSidebar(
   await backToToday.click()
   await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
 
+  await sidebarRow.hover()
   await page.locator('[aria-label="Unpin Student workspace"]').click()
   await waitFor(
     () => sidebarRow.count(),

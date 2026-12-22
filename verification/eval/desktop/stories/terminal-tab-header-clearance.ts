@@ -6,22 +6,27 @@ import { makeChannel } from "../stores.ts"
 
 interface Clearance {
   readonly paneWidth: number
-  readonly gridTop: number | null
-  readonly buttonsBottom: number | null
+  readonly rowTop: number | null
+  readonly rowBottom: number | null
+  readonly tabsBottom: number | null
+  readonly buttonTops: readonly number[]
 }
 
 async function clearance(page: Page): Promise<Clearance> {
   return page.locator(".project-page .workspace-terminal-pane").evaluate((pane) => {
-    const grid = pane.querySelector('[data-slot="terminal"]')?.getBoundingClientRect()
-    const buttons = Array.from(
-      pane.querySelectorAll(".workspace-pane-actions button"),
-    ).map((button) => button.getBoundingClientRect())
+    const row = pane.querySelector('[data-slot="terminal-row"]')?.getBoundingClientRect()
     return {
       paneWidth: pane.getBoundingClientRect().width,
-      gridTop: grid?.top ?? null,
-      buttonsBottom: buttons.length
-        ? Math.max(...buttons.map((each) => each.bottom))
-        : null,
+      rowTop: row?.top ?? null,
+      rowBottom: row?.bottom ?? null,
+      tabsBottom:
+        document
+          .querySelector('.project-tabs [role="tab"][aria-selected="true"]')
+          ?.getBoundingClientRect().bottom ?? null,
+      buttonTops: Array.from(pane.querySelectorAll(".workspace-pane-actions button"))
+        .map((button) => button.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.height > 0)
+        .map((box) => box.top),
     }
   })
 }
@@ -80,18 +85,24 @@ export default story(
         const measured: Clearance = await waitFor(
           () => clearance(page),
           (each) =>
-            each.gridTop !== null &&
-            each.buttonsBottom !== null &&
+            each.rowTop !== null &&
+            each.tabsBottom !== null &&
+            each.buttonTops.length > 0 &&
             (!resized || each.paneWidth < before),
           abort,
-          `terminal grid and header buttons to lay out at ${width}px`,
+          `terminal first row, tab strip and details button to lay out at ${width}px`,
+        )
+        const { rowTop, rowBottom, tabsBottom, buttonTops } = measured
+        assert.ok(rowTop !== null && rowBottom !== null && tabsBottom !== null)
+        assert.ok(
+          rowTop - tabsBottom >= 8,
+          `at ${width}px the terminal's first row starts at least a gutter (8 px) below the tab strip ` +
+            `(row top ${rowTop}, tabs bottom ${tabsBottom})`,
         )
         assert.ok(
-          measured.gridTop !== null &&
-            measured.buttonsBottom !== null &&
-            measured.gridTop - measured.buttonsBottom >= 8,
-          `at ${width}px the terminal's first row starts at least a gutter (8 px) below the header's buttons ` +
-            `(grid top ${measured.gridTop}, buttons bottom ${measured.buttonsBottom})`,
+          buttonTops.every((top) => top >= rowBottom),
+          `at ${width}px no header button lies over the terminal's first row ` +
+            `(row bottom ${rowBottom}, button tops ${buttonTops.join(", ")})`,
         )
         before = measured.paneWidth
       }

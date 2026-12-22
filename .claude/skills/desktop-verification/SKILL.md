@@ -1,117 +1,110 @@
 ---
 name: desktop-verification
-description: Verify desktop window UI changes in real browsers (Chromium and WebKit) with the scripts under verification/desktop — run the checks that cover a change before handing it off, reproduce a reviewer's finding as a script, measure the frame budget in a production build, and report the numbers as evidence. Use when changing or reviewing anything a person sees or does in src/desktop (layout, motion, focus, drag, titlebar, responsive widths, Settings, the Agents overview), when a reviewer reports a visual or timing bug, or when asked about the performance budget.
+description: Verify desktop window UI changes in real browsers (Chromium and WebKit) with the evaluation suite's desktop stories and the coherence probe — run the checks that cover a change before handing it off, reproduce a reviewer's finding as a story, measure the frame budget, and report the numbers as evidence. Use when changing or reviewing anything a person sees or does in src/desktop (layout, motion, focus, drag, titlebar, responsive widths, Settings, the Agents overview), when a reviewer reports a visual or timing bug, or when asked about the performance budget.
 ---
 
 # Desktop verification
 
 The rule this skill serves is
 [Browser verification for UI](../../../CODING_STANDARDS.md#browser-verification-for-ui);
-read it first. The folder is described in
-[`verification/README.md`](../../../verification/README.md), and the things we
-always test are in
-[`verification/desktop/CHECKLIST.md`](../../../verification/desktop/CHECKLIST.md).
-This skill is how to use them; it restates neither.
-
-**New checks go only to the evaluation suite.** The scripts below still run,
-through `verification/eval/legacy/` until the desktop area moves them in, but
-nothing new is added under `verification/desktop/`: a check a change needs is
-a story in its area's folder under `verification/eval/` (see
-[Evaluation checks](../../../CODING_STANDARDS.md#evaluation-checks) and
-[docs/design/eval-suite.md](../../../docs/design/eval-suite.md)).
+read it first. The checks are stories in the evaluation suite, described in
+[`verification/eval/README.md`](../../../verification/eval/README.md) and
+[docs/design/eval-suite.md](../../../docs/design/eval-suite.md). A new check is
+a story in its area's folder there, tied to its rule.
 
 ## 1. Pick the checks that cover the change
 
-| The change touches | Run |
-| --- | --- |
-| anything in `src/desktop/` (always, first) | `smoke.mjs` |
-| any file `scripts/visual-review/ui-sources.mjs` counts as UI, before every push | `pnpm eval:coherence -- --shots <dir>` (`verification/eval/desktop/coherence.ts`), read by the visual coherence review |
-| the drifting ambient light (`ui/ambient-light.tsx`, `.desktop-ambient-light`) | `ambient-overview.mjs` |
-| `ui/icon-button.*`, or any icon-only control | `icon-buttons.mjs` (`--layout classic` for the classic shell) |
-| a key cap (`<kbd>`), a list row (`ui/list-row.*`, the kit's sidebar rows), the identity at a sidebar's foot (`ui/identity.*`) or another repeated pattern | `shared-controls.mjs` |
-| titlebar, column heads, side columns, Settings chrome, the picture band, anything that slides | `safe-area.mjs` |
-| a cover — anything drawn over part of the window that stays mounted under it (`ui/cover.ts`: Settings, the Agents overview, the New channel flow, a full view, the splash) — its entrance, or the motion setting | `covers.mjs` |
-| the side rail, its toggle or a full view (`workspace/ui/chrome/side-rail.*`), the window frame (`.workspace-window`), anything that places a column from the workspace's edge | `columns.mjs` |
-| drag and drop, `drop.ts`, `drag.ts`, pane headers | `drag.mjs` |
-| keys, `focus.ts`, panes being added/closed/focused, dialogs, the overview | `focus.mjs` |
-| widgets: `src/desktop/widgets/`, a widget's pane or the window, Escape for the widget in front, the edge peek's Escape | `widgets.mjs` |
-| MCP Apps: `src/desktop/widgets/app/`, the sandbox proxy, `src-tauri/src/app_sandbox.rs` | `mcp-apps.mjs` |
-| an app's review: reading it while the app's call or message waits (`appCall` and `stale()` in `gateway-source.ts`, the `callTool` and `sendMessage` routing in `dependencies.ts`), and who asks, and what, on the card or in the overview (`approval-request.tsx`, `gateway-views.ts`) | `app-review.mjs` |
-| an agent's command in a review, including bidi (`said.tsx`, `ApprovalCommand`, the overview row) | `command-order.mjs` |
-| a file an agent published, shown and saved: its card (`conversation/ui/published-files.tsx`), a held picture read back and verified (`ui/held-files.tsx`, `adapters/browser/held-file-urls.ts`, `ui/message-images.tsx`), where the transcript places it, and saving it (`saveFile` in `src/host/window.ts`, `src-tauri/src/saving/`) | `published-files.mjs --shots <dir>` |
-| a session row's own actions: its hover buttons, its menu, rename, delete, and that it takes no swipe (`session-list.tsx`, `session-row-actions.tsx`) | `session-rows.mjs --shots <dir>` |
-| widths: approval card, composer (its thinking control too), column titles, Settings sidebar | `responsive.mjs --shots <dir>` |
-| a Settings page: its masthead, tabs, the bar's title on scroll, search landing, its focus ring (`src/desktop/settings/ui/`) | `settings-page.mjs` |
-| `index.html`'s load fallback, the panel's stage and window size | `load-fallback.mjs` |
-| where the window's workspace comes from (`main.tsx`, `model/workspace-backend.ts`, `adapters/host-gateway.ts`), the gateway source's connect and reconnect wait (`workspace/adapters/gateway/gateway-source.ts`), the index's failure sentences (`readFailureCopy` for `"index"` in `workspace/ui/failure-copy.ts`), the empty workspace. A `?seeded` page is the seeded large workspace row | `gateway-states.mjs` |
-| a conversation the window listed but could not read (`readFailureCopy` for `"conversation"` in `workspace/ui/failure-copy.ts`, the transcript note, the Agents peek) | `conversation-unread.mjs` |
-| a saved record the open chat could not read (`UnreadablePartLine` in `src/conversation/ui/unreadable-part.tsx`, placed with `placeNotes` on the panel and the desktop) | `transcript-unreadable.mjs --shots <dir>` |
-| the same, once the window does read a gateway: its handshake, the conversation list, a transcript, a turn made elsewhere (needs the agent signed in on this machine, or `--scripted` for none; not in `run-all.mjs`) | `gateway-window.mjs` |
-| UI, gateway, ACP, or MCP behavior, signed out: a permission, a failed turn, a cancel, in Chromium and WebKit, with one verdict and an evidence directory | `pnpm test:e2e:scripted` (`scripted-e2e.mjs`; `--mode prod` for a production build) |
-| motion, FLIP, rendering, selectors, anything on the budget's list, or a perf claim | `perf-budget.mjs` (production build) |
-| startup time, heap, paint, a full pane cap, one long transcript | `alpha-perf.mjs` (production build; opt-in, not in `run-all`) |
-| a seeded large workspace (opt-in; not in `run-all.mjs`) | `workspace-load.mjs` |
-| a UI branch before hand-off | `run-all.mjs` (the functional checks above, not `gateway-window.mjs` or `pnpm test:e2e:scripted`; gateway-window needs a signed-in agent unless `--scripted`, and runs on its own) |
+Each row names the rule to pass to `pnpm eval --only <rule>`.
 
-Then walk the CHECKLIST groups the change touches and do their manual items.
-A behaviour the change adds or alters that no script covers is a gap: add a
-story for it in its area's folder under `verification/eval/`, tied to its rule.
+| The change touches | Rule |
+| --- | --- |
+| anything in `src/desktop/` (always, first) | `SMOKE-001` |
+| any file `scripts/visual-review/ui-sources.mjs` counts as UI, when the visual coherence review is due | `pnpm eval:coherence -- --shots <dir>`, read by the visual coherence review; `COHERENCE-001` |
+| the drifting ambient light (`ui/ambient-light.tsx`, `.desktop-ambient-light`) | `AMBIENT-001` |
+| `ui/icon-button.*`, or any icon-only control | `ICONBTN-001` |
+| a key cap (`<kbd>`), a list row (`ui/list-row.*`, the kit's sidebar rows), the identity at a sidebar's foot (`ui/identity.*`) or another repeated pattern | `SHAREDCTL-001` |
+| titlebar, column heads, side columns, Settings chrome, the picture band, anything that slides | `SAFEAREA-001` |
+| a control in a window's or pane's top row, beside the titlebar's Add and the sidebar toggle | `SAFEAREA-001`, `BROWSERTAB-002`, `TERM-003` |
+| a cover (`ui/cover.ts`: Settings, the Agents overview, the New channel flow, a full view, the splash), its entrance, or the motion setting | `COVER-001` |
+| the side rail, its toggle or a full view, the window frame (`.workspace-window`), anything that places a column from the workspace's edge | `COLUMNS-001` |
+| drag and drop, `drop.ts`, `drag.ts`, pane headers | `DRAG-001` |
+| keys, `focus.ts`, panes being added, closed or focused, dialogs, the overview | `FOCUS-001` |
+| widgets: `src/desktop/widgets/`, a widget's pane or the window, Escape for the widget in front | `WIDGET-001` |
+| MCP Apps: `src/desktop/widgets/app/`, the sandbox proxy, `src-tauri/src/app_sandbox.rs` | `MCPHOST-001` |
+| an app's review: reading it while the app's call or message waits, and who asks, and what | `APPREV-001` |
+| an agent's command in a review, including bidi (`said.tsx`, `ApprovalCommand`) | `REVIEW-008` |
+| a file an agent published, its card, a held picture and saving it | `PUBFILES-001` |
+| a session row's own actions (`session-list.tsx`, `session-row-actions.tsx`) | `SESSROW-001` |
+| widths: approval card, composer, column titles, Settings sidebar | `RESP-001` |
+| a Settings page: masthead, tabs, title on scroll, search landing, focus ring (`src/desktop/settings/ui/`) | `SETPAGE-001` |
+| `index.html`'s load fallback, the panel's stage and window size | `LOADFALL-001` |
+| where the window's workspace comes from, the gateway source's connect and reconnect wait, the index's failure sentences, the empty workspace | `GWSTATE-001` |
+| a conversation the window listed but could not read | `UNREAD-001` |
+| a saved record the open chat could not read (`src/conversation/ui/unreadable-part.tsx`) | `UNREADABLE-001` |
+| the window reading a gateway: its handshake, the conversation list, a transcript, a turn made elsewhere | `GWWIN-001` |
+| motion, FLIP, rendering, selectors, or a perf claim | `PERFBUDGET-001` |
+| startup time, heap, paint, one long transcript | `STARTLOAD-001`, `CLS-001`, `ALPHAPERF-001`, `LONGCHAT-001` |
+| a seeded large workspace | `WSLOAD-001` |
+
+For anything else, search `verification/eval/*/stories/` for the component, its
+selector or its rule. A behaviour the change adds or alters that no story covers
+is a gap: add the story.
 
 ## 2. Run
 
+A story drives the built window against a built gateway, so build both first,
+and again after changing either. An old build silently tests old code. Terminal
+stories need the gateway built with terminals, the way
+[the eval-world action](../../../.github/actions/eval-world/action.yml) does it.
+
 ```sh
-pnpm desktop:dev                        # optional; a running dev server is reused
-node verification/desktop/scripts/smoke.mjs
-node verification/desktop/scripts/safe-area.mjs --only settings,edge-peek
-node verification/desktop/scripts/perf-budget.mjs --runs 3 --only split-right,drag-drop
-node verification/desktop/scripts/run-all.mjs --skip-perf --out /tmp/verify.json
+cargo build -p nessa-server             # the gateway
+pnpm eval:web                           # the window
+pnpm eval --only SMOKE-001 --only SAFEAREA-001
+pnpm eval --only BROWSERTAB-003 --engine webkit --tier full
+pnpm eval:coherence -- --help           # the screens it can shoot
 ```
 
-`--help` on any script lists its checks and options. Useful ones:
-`--engine chromium|webkit|chromium,webkit`, `--layout columns|sidebar`,
-`--only <names>`, `--headed`, `--mode prod`, `--out`, `--shots`.
-
-Iterate on the quick tier, then run the whole set once:
-
-1. **While working:** the check that covers the change, with `--quick` (one
-   engine, one layout, one size — add `--engine webkit` when the change is
-   WebKit-sensitive) and `--only` for the scenarios it touches. Seconds, not
-   minutes. Not evidence.
-2. **Once it holds:** `run-all.mjs` on the final tree, every engine, layout
-   and size, and `perf-budget.mjs` if the change is on the budget's list. This
-   is what the report cites.
+`--only` takes a rule ID, a story file's name or an area, and repeats. Iterate on
+the stories that cover the change; run them all once on the final tree. The
+`--tier pr --changed-from origin/main` form is what CI runs.
 
 ## 3. Read the output
 
-- stderr: `ok` / `FAIL` / `ERROR` per result, with each failure on its own
-  line; perf prints a table (max, median, frames over 50 ms, each run).
-- stdout / `--out`: the JSON; each result keeps its detail (a focus trail,
-  the frames that broke, LoAF attribution for slow frames).
-- Exit codes are in [`verification/README.md` › Output](../../../verification/README.md#output).
-  Exit `2` is not a pass: read the message; if the UI moved, update
-  `lib/selectors.mjs` or the area file under `lib/selectors/` that holds the name.
-- perf: trust a row only after `calibration` held. Report max **and** median
-  over several runs; attribute every over-budget frame from its LoAF entry
-  (script, source position, forced layout) before proposing a fix. Numbers
-  from `--mode dev` are not the budget's.
-
-**Known-harmless noise** (already filtered or labelled; see CHECKLIST.md › Console errors):
-the fresh-browser `/favicon.ico` 404; a dev-server reload because someone else's edit landed mid-run (re-run). A
-single headless perf outlier: re-run `--headed` with more `--runs`.
+- One line per story that did not pass, then
+  `eval: N cases, N passed, N failed, N not reached`. Receipts go to
+  `target/eval/results.json` and `target/eval/junit.xml`.
+- **`notReached` is not a pass.** The line names what was missing: a gateway or
+  window that is not built, or a browser that is not installed. The command can
+  look clean with nothing run. Fix what is missing, or report the check as not
+  run and why.
+- **A passing total does not cover a rule that was filtered out.** `--engine`
+  and `--tier` drop a requested rule without a line, and the rest can still
+  pass. A receipt does not record its engine, so give each engine its own run
+  and `--out`. Then find a passed receipt in that run's `results.json` for each
+  rule the change needs there, and name any that is missing.
+- **`over budget … before this check started` is not a result either.** The
+  story never ran. Run it alone.
+- A failure that main has too is reported as inherited, with main's run. It
+  still leaves the screen unproven: look at that screen yourself.
+- perf: `PERFBUDGET-001` prints its frame numbers only when it fails. When it
+  passes, report the pass and how many runs. For a perf claim, measure and
+  report max and median, and attribute every over-budget frame before
+  proposing a fix.
 
 ## 4. WebKit
 
-The app runs in WKWebView. Scripts default to both engines where the engines
-differ (safe area, drag, focus, responsive, smoke); `perf-budget` is
-Chromium-only. When a failure is WebKit-only:
+The app runs in WKWebView, so Chromium alone is not evidence. When a failure is
+WebKit-only:
 
-1. Re-run that check alone: `--engine webkit --only <name> --headed`.
+1. Re-run that story alone with `--engine webkit`. Only a story that needs
+   `world.window.webkit` runs there; a run that says `0 checks` checked nothing.
 2. Decide whether it is Playwright's WebKit or the product: Playwright's WebKit
    differs from WKWebView in places (pointer events outside the viewport).
    Reproduce it in the app (`pnpm app`) before calling it a bug, and say which
    you did.
 3. For an intermittent WebKit failure, re-run it a few times and report the
-   count ("failed 1 of 3"), so the report says how often rather than whether.
+   count ("failed 1 of 3").
 
 ## 5. Prove the check bites (revert probe)
 
@@ -119,8 +112,8 @@ A check that passes against the bug proves nothing. For a fix, or a new check:
 
 1. Run the check on the fixed tree — it holds.
 2. Revert the fix in the source (only the fix's hunk), and **show that the
-   revert landed** (`git diff` the hunk, or print the changed lines). Touch the
-   file so Vite reloads it; with `--mode prod` the build is fresh each run.
+   revert landed** (`git diff` the hunk, or print the changed lines). Rebuild what
+   the revert changed (`pnpm eval:web`, or the gateway).
 3. Run the same check — it must fail, with the failure the bug produces.
 4. Restore the fix, confirm `git diff` is back to the intended change, and run
    the check once more — it holds.
@@ -141,12 +134,12 @@ print them, and do the revert probe above to show it catches the bug.
 Report against [evidence and closure](../../../CODING_STANDARDS.md#evidence-and-closure):
 
 - the exact tree (`git rev-parse HEAD` plus "with uncommitted changes to …"),
-  mode (dev/prod), engines, layouts, sizes, and the commands run;
+  engines, sizes, and the commands run;
 - per check: held / failed / could not run, with the failing lines verbatim;
-- perf: the table (max, median, over-50 per row, runs, throttle, calibration
+- for a perf claim or a perf failure: the table (max, median, over-50 per row, runs, throttle, calibration
   ratio), and attribution for any over-budget frame;
 - for a fix: the revert probe — failing before, holding after;
-- what was checked by hand (which CHECKLIST items), and what was not run and why;
+- what was checked by hand, and what was not run or not reached and why;
 - anything intermittent, with its count, and anything WebKit-only, with
   whether it was reproduced in the app.
 
@@ -159,6 +152,7 @@ The lines that prove the check go on the pull request, in the description and
 in one comment. Screenshots stay local: never commit them or put them in a pull
 request; describe what a shot showed in words instead.
 
-Quote only the short lines: each `ok` or `FAIL` for that check, and the
+Quote only the short lines: the `eval:` total, "passed" or "not run" for each
+needed rule on each engine it applies to, each line that did not pass, and the
 assertion lines from a revert probe. Leave out the JSON document and the
 server warmup.
