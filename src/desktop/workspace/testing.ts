@@ -116,6 +116,7 @@ export interface FakeSource extends WorkspaceSource {
     reason: WorkspaceFailureReason | undefined,
     diagnostic?: FailureDiagnostic,
   ): void
+  eraseChat(sessionId: string): void
   /** Holds a method's answers until `release` is called. */
   hold(method: Method): void
   release(method: Method): Promise<void>
@@ -132,6 +133,7 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const calls: unknown[][] = []
   // The summaries as the source last said them, so pin and archive report the next revision.
   const archived = new Set<string>()
+  const deleted = new Set<string>()
   const summaries = new Map(index.sessions.map((session) => [session.id, session]))
   const emit = (update: WorkspaceUpdate) => {
     if (update.kind === "session") {
@@ -206,6 +208,22 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     },
     emit,
     index: () => answer("index", [], () => index),
+    chatFate: (sessionId) =>
+      answer("chatFate", [sessionId], () =>
+        deleted.has(sessionId)
+          ? "deleted"
+          : summaries.has(sessionId) || archived.has(sessionId)
+            ? "kept"
+            : "missing",
+      ),
+    eraseChat: (sessionId) => {
+      deleted.add(sessionId)
+      emit({
+        kind: "session-removed",
+        sessionId,
+        revision: (summaries.get(sessionId)?.revision ?? 0) + 1,
+      })
+    },
     transcript: (sessionId, freshness) =>
       answer("transcript", [sessionId], () => {
         if (archived.has(sessionId)) throw new WorkspaceSourceError("unknown-session")

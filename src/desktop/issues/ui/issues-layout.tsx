@@ -4,6 +4,7 @@ import { WorkspaceShell, type SidebarRegion } from "../../workspace"
 import type { WorkspaceState } from "../../workspace/application/workspace-state"
 import { issuesActions, type IssuesState } from "../adapters/store/issues-store"
 import { shownChannel } from "../adapters/store/project-tabs-root"
+import { newTask, showLibrary } from "../adapters/store/project-tabs-commands"
 import { projectLanding } from "../adapters/store/link-landing"
 import { IssuesContent } from "./issues-view"
 import { IssuesSidebar } from "./issues-sidebar"
@@ -21,9 +22,10 @@ const region: SidebarRegion = {
   content: IssuesContent,
   rightPanel: false,
   showAgents: () => issuesActions.allShown(),
+  showLibrary,
   titlebarNewSession: false,
   titlebarExtra: TitlebarNewTab,
-  newItem: () => issuesActions.newTaskAsked(),
+  newItem: newTask,
   links: projectLanding,
   activeChannel: (state) =>
     shownChannel(state as { issues: IssuesState; workspace: WorkspaceState }),

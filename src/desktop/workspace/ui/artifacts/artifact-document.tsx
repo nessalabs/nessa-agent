@@ -84,6 +84,8 @@ export interface ArtifactParts {
   readonly title: string
   readonly kind: ArtifactKind
   readonly version: number | undefined
+  readonly newest: FilePart | undefined
+  readonly gone: boolean
   readonly actions: ReactNode
   readonly body: ReactNode
   readonly leading: ReactNode
@@ -195,6 +197,19 @@ export function ArtifactDocument({
         commentsSettled,
       ),
     [messages, artifactId, comments, commentsSettled],
+  )
+  const newest = useMemo<FilePart | undefined>(
+    () =>
+      artifactShown.version && {
+        kind: "file",
+        artifactId,
+        version: artifactShown.version.version,
+        name: artifactShown.version.name,
+        digest: artifactShown.version.digest,
+        mimeType: artifactShown.version.mimeType,
+        size: artifactShown.version.size,
+      },
+    [artifactShown.version, artifactId],
   )
   const editing =
     kind === "document" && (choices.mode === "editing" || draft !== undefined)
@@ -600,6 +615,8 @@ export function ArtifactDocument({
         title,
         kind,
         version: version?.version,
+        newest,
+        gone,
         actions,
         body,
         leading,
