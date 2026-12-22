@@ -48,10 +48,15 @@ export function seededWindow(search: string): SeededWindow {
     const now = () => spec.now
     const coordinated = new URLSearchParams(search).has("coordinators")
     const planned = new URLSearchParams(search).has("plan")
+    const screening = new URLSearchParams(search).has("screening")
     const nudged = new URLSearchParams(search).has("nudge")
     return {
       workspace: inMemorySource(schedule(now), {
-        index: coordinated ? withCoordinators(built.index) : built.index,
+        index: coordinated
+          ? withCoordinators(built.index)
+          : screening
+            ? withScreening(built.index, built.transcripts, spec.now)
+            : built.index,
         transcripts: nudged
           ? withNudge(built.transcripts)
           : planned
@@ -106,6 +111,35 @@ function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Tra
     },
   })
   return next
+}
+
+function withScreening(
+  index: WorkspaceIndex,
+  transcripts: ReadonlyMap<string, Transcript>,
+  now: number,
+): WorkspaceIndex {
+  const [id] = [...transcripts].find(([, each]) => each.messages.length > 1) ?? []
+  return {
+    ...index,
+    sessions: index.sessions.map((session) =>
+      session.id === id
+        ? {
+            ...session,
+            ask: {
+              askId: "seeded-screening",
+              question: "Keep the old invoice layout for existing customers?",
+              choices: [
+                { label: "Keep it", consequence: "Old customers see the old layout." },
+                { label: "Move everyone", consequence: "Everyone gets the new layout." },
+              ],
+              recommended: 1,
+              reason: "One layout is less to test.",
+              screeningDeadlineMs: now + 60_000,
+            },
+          }
+        : session,
+    ),
+  }
 }
 
 function withNudge(

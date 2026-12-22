@@ -42,7 +42,7 @@ export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 // A decision an agent asked the person: the panel's and the desktop window's card.
-export { OwnerAskCard } from "./ui/owner-ask-card"
+export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
 export {
   AccessRequestCard,
   AccessRequestHost,
@@ -50,9 +50,10 @@ export {
 } from "./ui/access-request-card"
 export type { RaiseOutcome } from "./model/access-approval"
 export { forgetChatApprovals } from "./ui/access-approvals"
+export { waitsOnPerson } from "./adapters/store/asks"
 export { useOwnerAsks } from "./ui/use-owner-asks"
 export type { OwnerAskAccessView, OwnerAskView } from "./model/owner-ask"
-export { undoLabels } from "./model/owner-ask"
+export { isScreeningAsk, screeningLabel, undoLabels } from "./model/owner-ask"
 export { usageLimitOnClientClock } from "./model"
 // Files a conversation holds, read back verified and shown: the panel's
 // transcripts and the desktop window's alike.

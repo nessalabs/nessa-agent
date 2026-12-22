@@ -13,6 +13,7 @@ export type GatewayAsk =
   | "tabs"
   | "readOthers"
   | "github"
+  | "records"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -39,6 +40,11 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   },
   artifacts: {
     label: "Save artifacts under its name",
+    group: "Its project",
+    critical: false,
+  },
+  records: {
+    label: "Keep data for itself and its agents",
     group: "Its project",
     critical: false,
   },

@@ -64,6 +64,10 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | artifact.edits | fixed | 64 | nessa-conversation ArtifactEdits::MAX_EDITS | an edit_artifact call with more edits is refused invalid_request and nothing is recorded |
 | artifact.document_bytes | fixed | 8388608 | nessa-conversation MAX_DOCUMENT_BYTES | an edit_artifact or a publish_file replace over a document larger than this is refused too_large and nothing is recorded |
 | artifact.read_range_bytes | fixed | 32768 | attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactReadParams maxBytes | the most bytes one artifact.read answers with; its base64 fits the socket's ordinary frame |
+| app.records | fixed | 2000 | nessa-apps-core record::MAX_RECORDS | a write that would add one more record to an app holding this many is refused app_records_full and nothing is stored |
+| app.record_bytes | fixed | 24576 | nessa-apps-core record::MAX_RECORD_BYTES, the schema's AppRecordWriteParams json | a record's JSON longer than this is refused invalid_request and nothing is stored |
+| app.records_bytes | fixed | 16777216 | nessa-apps-core record::MAX_SHELF_BYTES | a write that would take an app's records past this together is refused app_records_full and nothing is stored |
+| app.record_page | fixed | 100 | nessa-app-package MAX_PAGE_RECORDS, the schema's AppRecordListResult records | the most records one record.list answers with, fewer when their bytes fill the frame; the cursor goes on from the last |
 | attachment.write_piece_bytes | fixed | 32768 | attachments socket::MAX_PIECE_BYTES, the schema's AttachmentWriteParams data | the most bytes one attachment.write piece carries; its base64 fits the socket's ordinary frame |
 | server.socket_uploads | fixed | 256 | attachments socket::MAX_SOCKET_UPLOADS | uploads attachment.write receives in pieces at once across the gateway; past this a first piece is refused temporarily_unavailable and nothing starts |
 | artifact.read_busy_wait | fixed | 2000 | attachments HeldReads::BUSY_WAIT | how long one artifact.read waits, queued in arrival order, for the store's one read slot before it answers temporarily_unavailable |

@@ -2727,6 +2727,12 @@ pub struct OwnerAsk {
     pub asked_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screening_deadline_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stakes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_you: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2774,6 +2780,8 @@ pub struct OwnerDecision {
     pub auto_pick_paused: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick_due_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_show_anyway: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum OwnerDecisionState {
@@ -2933,6 +2941,9 @@ pub struct DecisionRecentRow {
     pub against: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taught: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub can_show_anyway: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2948,7 +2959,9 @@ pub struct DecisionOverviewResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_question: Option<DecisionRuleQuestion>,
     pub helper: DecisionHelperSettingsState,
+    pub notes: Vec<DecisionHelperNote>,
     pub truncated: bool,
+    pub notes_truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3080,8 +3093,15 @@ pub struct RuleChangeResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DecisionHelperFlags {
+    pub screen: bool,
+    pub send_back: bool,
+    pub answer: bool,
     pub ask_why: bool,
     pub rule_questions: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3099,6 +3119,10 @@ pub struct DecisionHelperChange {
     pub key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3112,6 +3136,73 @@ pub struct DecisionSetHelperParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DecisionSetHelperResult {
     pub helper: DecisionHelperSettingsState,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperNote {
+    pub id: String,
+    pub text: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_rev: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperReturn {
+    pub conversation_id: String,
+    pub ask_id: String,
+    pub question: String,
+    pub why: String,
+    pub at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperAnswered {
+    pub conversation_id: String,
+    pub ask_id: String,
+    pub question: String,
+    pub choice: String,
+    pub reason: String,
+    pub at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperQueueParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperQueueResult {
+    pub screening: u64,
+    pub returned: Vec<DecisionHelperReturn>,
+    pub answered: Vec<DecisionHelperAnswered>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionShowAnywayParams {
+    pub conversation_id: String,
+    pub ask_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionShowAnywayResult {
+    pub ask: OwnerAsk,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionForgetNoteParams {
+    pub note_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionForgetNoteResult {
+    pub deleted: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4252,6 +4343,8 @@ pub enum AppCapability {
     ReadOthers,
     #[serde(rename = "github")]
     Github,
+    #[serde(rename = "records")]
+    Records,
 }
 impl AppCapability {
     pub fn as_str(self) -> &'static str {
@@ -4268,8 +4361,96 @@ impl AppCapability {
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
             Self::Github => "github",
+            Self::Records => "records",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordCursor {
+    pub revision: u64,
+    pub deletions: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecord {
+    pub key: String,
+    pub json: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<AppRecordCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordListResult {
+    pub records: Vec<AppRecord>,
+    pub cursor: AppRecordCursor,
+    pub more: bool,
+    pub restarted: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordReadParams {
+    pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<AppRecord>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordWriteParams {
+    pub key: String,
+    pub json: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordWriteResult {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordDeleteParams {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordDeleteResult {
+    pub deleted: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppRecordErrorCode {
+    #[serde(rename = "app_record_conflict")]
+    AppRecordConflict,
+    #[serde(rename = "app_records_full")]
+    AppRecordsFull,
+}
+impl AppRecordErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AppRecordConflict => "app_record_conflict",
+            Self::AppRecordsFull => "app_records_full",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordConflict {
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11827,6 +12008,9 @@ pub mod product_method {
     pub const DECISION_LOG: &str = "decision.log";
     pub const DECISION_OVERVIEW: &str = "decision.overview";
     pub const DECISION_SET_HELPER: &str = "decision.setHelper";
+    pub const DECISION_HELPER_QUEUE: &str = "decision.helperQueue";
+    pub const DECISION_SHOW_ANYWAY: &str = "decision.showAnyway";
+    pub const DECISION_FORGET_NOTE: &str = "decision.forgetNote";
     pub const PROJECT_RULES: &str = "project.rules";
     pub const RULE_CHANGE: &str = "rule.change";
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
@@ -11839,6 +12023,10 @@ pub mod product_method {
     pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_SAVE: &str = "artifact.save";
+    pub const RECORD_LIST: &str = "record.list";
+    pub const RECORD_READ: &str = "record.read";
+    pub const RECORD_WRITE: &str = "record.write";
+    pub const RECORD_DELETE: &str = "record.delete";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
     pub const ARTIFACT_COMMENT: &str = "artifact.comment";
@@ -12343,7 +12531,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 364
+                items.len() <= 371
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12430,6 +12618,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "decision.log",
     "decision.overview",
     "decision.setHelper",
+    "decision.helperQueue",
+    "decision.showAnyway",
+    "decision.forgetNote",
     "project.rules",
     "rule.change",
     "conversation.delete",
@@ -12442,6 +12633,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.opened",
     "artifact.revise",
     "artifact.save",
+    "record.list",
+    "record.read",
+    "record.write",
+    "record.delete",
     "artifact.comments",
     "artifact.replies",
     "artifact.comment",
@@ -12862,6 +13057,9 @@ pub enum ProductMethod {
     DecisionLog,
     DecisionOverview,
     DecisionSetHelper,
+    DecisionHelperQueue,
+    DecisionShowAnyway,
+    DecisionForgetNote,
     ProjectRules,
     RuleChange,
     ConversationDelete,
@@ -12874,6 +13072,10 @@ pub enum ProductMethod {
     ArtifactOpened,
     ArtifactRevise,
     ArtifactSave,
+    RecordList,
+    RecordRead,
+    RecordWrite,
+    RecordDelete,
     ArtifactComments,
     ArtifactReplies,
     ArtifactComment,
@@ -13232,6 +13434,9 @@ impl ProductMethod {
         ProductMethod::DecisionLog,
         ProductMethod::DecisionOverview,
         ProductMethod::DecisionSetHelper,
+        ProductMethod::DecisionHelperQueue,
+        ProductMethod::DecisionShowAnyway,
+        ProductMethod::DecisionForgetNote,
         ProductMethod::ProjectRules,
         ProductMethod::RuleChange,
         ProductMethod::ConversationDelete,
@@ -13244,6 +13449,10 @@ impl ProductMethod {
         ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactSave,
+        ProductMethod::RecordList,
+        ProductMethod::RecordRead,
+        ProductMethod::RecordWrite,
+        ProductMethod::RecordDelete,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
         ProductMethod::ArtifactComment,
@@ -13605,6 +13814,9 @@ impl ProductMethod {
             "decision.log" => Some(ProductMethod::DecisionLog),
             "decision.overview" => Some(ProductMethod::DecisionOverview),
             "decision.setHelper" => Some(ProductMethod::DecisionSetHelper),
+            "decision.helperQueue" => Some(ProductMethod::DecisionHelperQueue),
+            "decision.showAnyway" => Some(ProductMethod::DecisionShowAnyway),
+            "decision.forgetNote" => Some(ProductMethod::DecisionForgetNote),
             "project.rules" => Some(ProductMethod::ProjectRules),
             "rule.change" => Some(ProductMethod::RuleChange),
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
@@ -13617,6 +13829,10 @@ impl ProductMethod {
             "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.save" => Some(ProductMethod::ArtifactSave),
+            "record.list" => Some(ProductMethod::RecordList),
+            "record.read" => Some(ProductMethod::RecordRead),
+            "record.write" => Some(ProductMethod::RecordWrite),
+            "record.delete" => Some(ProductMethod::RecordDelete),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
             "artifact.comment" => Some(ProductMethod::ArtifactComment),
@@ -13983,6 +14199,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => "decision.log",
             ProductMethod::DecisionOverview => "decision.overview",
             ProductMethod::DecisionSetHelper => "decision.setHelper",
+            ProductMethod::DecisionHelperQueue => "decision.helperQueue",
+            ProductMethod::DecisionShowAnyway => "decision.showAnyway",
+            ProductMethod::DecisionForgetNote => "decision.forgetNote",
             ProductMethod::ProjectRules => "project.rules",
             ProductMethod::RuleChange => "rule.change",
             ProductMethod::ConversationDelete => "conversation.delete",
@@ -13995,6 +14214,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactSave => "artifact.save",
+            ProductMethod::RecordList => "record.list",
+            ProductMethod::RecordRead => "record.read",
+            ProductMethod::RecordWrite => "record.write",
+            ProductMethod::RecordDelete => "record.delete",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
             ProductMethod::ArtifactComment => "artifact.comment",
@@ -14357,6 +14580,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => Some("conversation.write"),
             ProductMethod::DecisionOverview => Some("conversation.write"),
             ProductMethod::DecisionSetHelper => Some("conversation.write"),
+            ProductMethod::DecisionHelperQueue => Some("conversation.write"),
+            ProductMethod::DecisionShowAnyway => Some("conversation.write"),
+            ProductMethod::DecisionForgetNote => Some("conversation.write"),
             ProductMethod::ProjectRules => Some("conversation.write"),
             ProductMethod::RuleChange => Some("conversation.write"),
             ProductMethod::ConversationDelete => Some("conversation.write"),
@@ -14369,6 +14595,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactSave => Some("conversation.write"),
+            ProductMethod::RecordList => Some("conversation.read"),
+            ProductMethod::RecordRead => Some("conversation.read"),
+            ProductMethod::RecordWrite => Some("conversation.write"),
+            ProductMethod::RecordDelete => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
             ProductMethod::ArtifactComment => Some("conversation.write"),
@@ -14730,6 +14960,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => false,
             ProductMethod::DecisionOverview => false,
             ProductMethod::DecisionSetHelper => false,
+            ProductMethod::DecisionHelperQueue => false,
+            ProductMethod::DecisionShowAnyway => false,
+            ProductMethod::DecisionForgetNote => false,
             ProductMethod::ProjectRules => false,
             ProductMethod::RuleChange => false,
             ProductMethod::ConversationDelete => false,
@@ -14742,6 +14975,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactSave => false,
+            ProductMethod::RecordList => false,
+            ProductMethod::RecordRead => false,
+            ProductMethod::RecordWrite => false,
+            ProductMethod::RecordDelete => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
             ProductMethod::ArtifactComment => true,
@@ -15101,6 +15338,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => ProductLane::Requests,
             ProductMethod::DecisionOverview => ProductLane::Requests,
             ProductMethod::DecisionSetHelper => ProductLane::Requests,
+            ProductMethod::DecisionHelperQueue => ProductLane::Requests,
+            ProductMethod::DecisionShowAnyway => ProductLane::Requests,
+            ProductMethod::DecisionForgetNote => ProductLane::Requests,
             ProductMethod::ProjectRules => ProductLane::Requests,
             ProductMethod::RuleChange => ProductLane::Requests,
             ProductMethod::ConversationDelete => ProductLane::Deletions,
@@ -15113,6 +15353,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactSave => ProductLane::Controls,
+            ProductMethod::RecordList => ProductLane::Controls,
+            ProductMethod::RecordRead => ProductLane::Controls,
+            ProductMethod::RecordWrite => ProductLane::Controls,
+            ProductMethod::RecordDelete => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
             ProductMethod::ArtifactComment => ProductLane::Requests,
@@ -15479,6 +15723,9 @@ impl ProductMethod {
             ProductMethod::DecisionLog => Some(&["DecisionLogResult"]),
             ProductMethod::DecisionOverview => Some(&["DecisionOverviewResult"]),
             ProductMethod::DecisionSetHelper => Some(&["DecisionSetHelperResult"]),
+            ProductMethod::DecisionHelperQueue => Some(&["DecisionHelperQueueResult"]),
+            ProductMethod::DecisionShowAnyway => Some(&["DecisionShowAnywayResult"]),
+            ProductMethod::DecisionForgetNote => Some(&["DecisionForgetNoteResult"]),
             ProductMethod::ProjectRules => Some(&["ProjectRulesResult"]),
             ProductMethod::RuleChange => Some(&["RuleChangeResult"]),
             ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
@@ -15491,6 +15738,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactSave => Some(&["ArtifactSaveResult"]),
+            ProductMethod::RecordList => Some(&["AppRecordListResult"]),
+            ProductMethod::RecordRead => Some(&["AppRecordReadResult"]),
+            ProductMethod::RecordWrite => Some(&["AppRecordWriteResult"]),
+            ProductMethod::RecordDelete => Some(&["AppRecordDeleteResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
             ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
@@ -16002,6 +16253,15 @@ impl ProductMethod {
             ProductMethod::DecisionSetHelper => ProductParams::DecisionSetHelper(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::DecisionHelperQueue => ProductParams::DecisionHelperQueue(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionShowAnyway => ProductParams::DecisionShowAnyway(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionForgetNote => ProductParams::DecisionForgetNote(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ProjectRules => ProductParams::ProjectRules(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -16036,6 +16296,18 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactSave => ProductParams::ArtifactSave(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordList => ProductParams::RecordList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordRead => ProductParams::RecordRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordWrite => ProductParams::RecordWrite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordDelete => ProductParams::RecordDelete(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
@@ -17056,6 +17328,9 @@ pub enum ProductParams {
     DecisionLog(DecisionLogParams),
     DecisionOverview(DecisionOverviewParams),
     DecisionSetHelper(DecisionSetHelperParams),
+    DecisionHelperQueue(DecisionHelperQueueParams),
+    DecisionShowAnyway(DecisionShowAnywayParams),
+    DecisionForgetNote(DecisionForgetNoteParams),
     ProjectRules(ProjectRulesParams),
     RuleChange(RuleChangeParams),
     ConversationDelete(ConversationDeleteParams),
@@ -17068,6 +17343,10 @@ pub enum ProductParams {
     ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactSave(ArtifactSaveParams),
+    RecordList(AppRecordListParams),
+    RecordRead(AppRecordReadParams),
+    RecordWrite(AppRecordWriteParams),
+    RecordDelete(AppRecordDeleteParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
     ArtifactComment(ArtifactCommentParams),
@@ -17437,6 +17716,9 @@ impl ProductParams {
             ProductParams::DecisionLog(_) => ProductMethod::DecisionLog,
             ProductParams::DecisionOverview(_) => ProductMethod::DecisionOverview,
             ProductParams::DecisionSetHelper(_) => ProductMethod::DecisionSetHelper,
+            ProductParams::DecisionHelperQueue(_) => ProductMethod::DecisionHelperQueue,
+            ProductParams::DecisionShowAnyway(_) => ProductMethod::DecisionShowAnyway,
+            ProductParams::DecisionForgetNote(_) => ProductMethod::DecisionForgetNote,
             ProductParams::ProjectRules(_) => ProductMethod::ProjectRules,
             ProductParams::RuleChange(_) => ProductMethod::RuleChange,
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
@@ -17449,6 +17731,10 @@ impl ProductParams {
             ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactSave(_) => ProductMethod::ArtifactSave,
+            ProductParams::RecordList(_) => ProductMethod::RecordList,
+            ProductParams::RecordRead(_) => ProductMethod::RecordRead,
+            ProductParams::RecordWrite(_) => ProductMethod::RecordWrite,
+            ProductParams::RecordDelete(_) => ProductMethod::RecordDelete,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
             ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,

@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -45,7 +46,8 @@ export function AddressBar({
   children?: ReactNode
 }) {
   const [editing, setEditing] = useState(false)
-  const [text, setText] = useState("")
+  const [typed, setTyped] = useState<string | null>(null)
+  const text = typed ?? url
   const [at, setAt] = useState(0)
   const [found, setFound] = useState<{ query: string; visits: readonly Visit[] }>({
     query: "",
@@ -82,7 +84,7 @@ export function AddressBar({
   }
   const edit = () => {
     onPrepare?.()
-    setText(url)
+    setTyped(null)
     setAt(0)
     setChose(false)
     setAsks((count) => count + 1)
@@ -99,6 +101,10 @@ export function AddressBar({
     input.current?.focus()
     input.current?.select()
   }, [editing, asks])
+  const untouched = editing && typed === null
+  useLayoutEffect(() => {
+    if (untouched) input.current?.select()
+  }, [untouched, url])
   const stop = () => {
     asked.current += 1
     setEditing(false)
@@ -129,10 +135,15 @@ export function AddressBar({
             aria-activedescendant={open ? `${list}-${shown}` : undefined}
             value={text}
             onChange={(event) => {
-              setText(event.target.value)
+              setTyped(event.target.value)
               setAt(0)
               setChose(false)
               lookup(event.target.value)
+            }}
+            onSelect={({ currentTarget: field }) => {
+              const whole =
+                field.selectionStart === 0 && field.selectionEnd === field.value.length
+              if (untouched && !whole) setTyped(field.value)
             }}
             onBlur={stop}
             onKeyDown={(event) => {

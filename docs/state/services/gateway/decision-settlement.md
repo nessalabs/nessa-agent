@@ -5,11 +5,15 @@ kind: statechart
 status: implemented
 parent: gateway
 summary: Every way an agent's ask to its owner ends goes through one settle
-  path, checked by one Cedar action, decision.settle. Settling is two steps
-  under the chat's summary lock (bind, then confirm or take back), so each ask
-  has one confirmed outcome and the decision log records who settled it and
-  whether it was decided or sent back (Rethink, only from the pill).
+  path, checked by one Cedar action, decision.settle. Normal asks start in
+  screening until the person's decision helper surfaces or returns them (when
+  returning is on) or the 20-second gateway deadline surfaces them; access asks
+  and rule questions bypass screening. Settling is two steps under the chat's
+  summary lock (bind, then confirm or take back), and confirmed outcomes trigger
+  learn-<askId> once, submitted under a stable id and closed only after the
+  helper accepted it.
 sources:
+  - crates/nessa-conversation-core/src/decision_helper.rs
   - crates/nessa-conversation/src/application/service/settle.rs
   - crates/nessa-conversation/src/application/service/auto_picks.rs
   - crates/nessa-conversation/src/application/service/turn_origins.rs
@@ -23,114 +27,134 @@ sources:
   - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
-sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
+  - design/features/agents/decision-helper.md
+sourceRevision: "efa066f891e6d03943f331eb5080ad711cbe2c8e"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
+  sourceRevision: "efa066f891e6d03943f331eb5080ad711cbe2c8e"
   checker: tlc-1.7.4
-  date: 2026-12-19T08:00:30.673Z
+  date: 2026-12-22T07:24:27.792Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: 0f20dde85f69df392a1d94d7976d62d027816ee2042f07ba8c9a509ff73e83a2
-  states: 1236
+  modelDigest: a955a1d9f8f57f48fc5fddfb5acb07149a1d5de349158361a036f73021845e15
+  states: 856
   held:
+    - TypeOK
     - OneConfirmedOutcome
     - OutcomeMatchesLog
     - OneWriterAtATime
     - OneLiveAsk
     - AutoPickOnlyWhenAllowed
-    - ReturnedOnlyByThePill
+    - ReturnedOnlyByPillOrHelper
     - LockNamesThePendingAsk
+    - AccessNeverScreened
+    - NobodyActsOnAnUnshownAsk
+    - LearnsOnlyConfirmed
+    - LearnsOnce
+    - ClosedMeansLearned
+    - ScreeningCanFinish
+    - ConfirmedCanLearn
+    - NeverStuckScreening
+    - EveryDecisionLearned
   broke: []
   unchecked: []
 ---
 # Settle an agent's ask
 
-An agent asks its owner a question with `ask_owner`. The ask waits on the
-chat's summary until one of these ends it: a message the person types in
-the chat, an answer from the decision page (which names the ask it
-answers), auto-pick once its wait is over, a newer ask that replaces it, or
-the person losing access to the chat. All of them go through one settle
-path in the conversation service, and the writers that send an answer to
-the agent ask one Cedar action, `decision.settle`.
+An agent asks its owner a question with `ask_owner`. When helper screening is
+enabled for the person and project, normal decision asks start in `Screening`
+(`shownAtMs` unset, `screening_deadline_ms = askedAtMs + 20_000`) while chat
+shows the agent's question at once. Access asks and rule questions bypass
+screening and enter `Waiting` immediately (`shownAtMs = askedAtMs`).
+
+All writers that send an answer to the agent go through one settle path in the
+conversation service behind one Cedar action, `decision.settle`: a message the
+person types in chat (allowed even while screening), an answer from the
+decision page (the pill, only once shown), a voice call answer (only once
+shown), auto-pick (only once shown and due from `shownAtMs`), or the decision
+helper (Phase 5: `returned` only while screening when returning is turned on).
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Waiting: ask_owner / ask kept on the summary, shown now
-    Waiting --> Pending: settle(chat | pill | voice | auto-pick) [decision.settle allows] / answer bound, summary lock held
-    Pending --> Decided: the agent took the answer [kind decided] / log row with settledBy and choice
-    Pending --> Returned: the agent took the message [kind returned, pill only] / log row with settledBy and reason
-    Pending --> Waiting: refused before the agent took it / answer left undelivered
+    [*] --> Screening: ask_owner [screenable and helper on] / shownAtMs unset, 20s deadline saved
+    [*] --> Waiting: ask_owner [access, rule question, or helper off] / shownAtMs = askedAtMs
+    Screening --> Waiting: decision_screen(surface) or 20s deadline / shownAtMs = now
+    Screening --> Pending: settle(chat) or settle(helper, returned) [decision.settle allows] / answer bound, lock held
+    Waiting --> Pending: settle(chat | pill | voice | auto-pick) [decision.settle allows] / answer bound, lock held
+    Pending --> Decided: agent took answer [kind decided] / log row written, learn-<askId> once
+    Pending --> Returned: agent took message [kind returned, pill or helper] / log row written, learn-<askId> once
+    Pending --> Waiting: refused before delivery [shown] / answer left undelivered
+    Pending --> Screening: refused before delivery [unshown] / answer left undelivered
     Pending --> Pending: gateway restarts / lock dropped, binding kept
-    Pending --> Decided: next writer or repair reads the saved turn [delivered, kind decided]
-    Pending --> Returned: next writer or repair reads the saved turn [delivered, kind returned]
-    Pending --> Waiting: next writer or repair reads the saved turn [not delivered]
+    Pending --> Decided: repair reads saved turn [delivered, kind decided] / learn-<askId> once
+    Pending --> Returned: repair reads saved turn [delivered, kind returned] / learn-<askId> once
+    Pending --> Waiting: repair reads saved turn [not delivered, shown]
+    Pending --> Screening: repair reads saved turn [not delivered, unshown]
+    Screening --> Replaced: agent asks again
     Waiting --> Replaced: agent asks again
-    Pending --> Replaced: agent asks again after a restart
-    Waiting --> Waiting: the person pauses auto-pick
-    Waiting --> Withdrawn: the person it was asked of lost the chat
+    Pending --> Replaced: agent asks again after restart
+    Waiting --> Waiting: person pauses auto-pick
+    Screening --> Withdrawn: person lost access to chat
+    Waiting --> Withdrawn: person lost access to chat
     Decided --> [*]
     Returned --> [*]
     Replaced --> [*]
     Withdrawn --> [*]
 ```
 
-- **One path, one lock.** The settle path takes the chat's summary lock,
-  asks `decision.settle`, binds the answer (the decision row's
-  `answer_attempt`), sends it to the agent and then confirms it or leaves it
-  undelivered, all while holding the lock. A second writer waits for the lock and
-  then finds the ask settled, so a message typed meanwhile is a message
-  after the answer.
-- **Auto-pick is one of the writers.** It sends the recommended choice
-  through the same path as the person, named `auto-pick-<askId>`, so a
-  retry is the same message. `decision.settle` admits it only when the
-  agent allowed auto-pick on the ask, the recommended choice is easy to
-  undo, the person's decision settings have auto-pick on, the ask is not
-  paused, and the wait has passed, counted from `shownAtMs`. Until a
-  decision helper screens asks, an ask is shown when it is kept, so
-  `shownAtMs` equals `askedAtMs`.
-- **Who settled it.** A decided outcome records `settledBy`: `chat` for a typed
-  message, `pill` for an answer naming its ask from the decision page,
-  `voice` for one from a voice call, `auto_pick` for auto-pick. The policy refuses any other writer.
-  Later phases add their own writers and outcomes.
-- **Sent back.** A Rethink from the decision page says the question itself
-  is wrong. It is a settle of kind `returned` on the same path: the message
-  goes to the agent as "Rethink: " and the person's words (the gateway adds
-  the prefix, and refuses a return without words), and the log records
-  `returned` with the words as its `reason`. Only the pill sends an ask back: the message carries
-  `returnsAsk` with the ask it names, and `decision.settle` forbids a return
-  from any other writer (`decision.return_only_from_pill`). A typed message
-  that does not name the ask stays a chat answer. The bound answer keeps its
-  kind, so a restart repairs a return as returned.
-- **Assumptions.** An ask may list up to four assumptions, each a guess or a
-  fact the agent found, which the page shows with Not true beside each.
-- **Restart.** A restart drops the lock with an answer bound. The next
-  writer, or the repair that runs when the chat is read, reads the saved
-  turn: delivered means decided, not delivered means it waits again. A
-  reply in the chat or losing access repair it first, and while the saved
-  turn cannot say, they are refused and tried again. A newer ask from the
-  agent replaces it even then: the agent asking again is at work, and the
-  log names that ask replaced. If the agent did get that answer, the log
-  says replaced where it should say decided, and the model does not see
-  it: it checks the log, not what the agent received.
-- **The log.** Every settled ask keeps its row in the decision log for its
-  chat, with no cap; deleting the chat deletes them. One read of
-  `conversation.decisions` lists the newest 100 and says `complete: false`
-  when older rows exist beyond them.
+- **Screening and 20-second deadline.** Normal asks enter `Screening` when the
+  person's helper is enabled and healthy; `screening_deadline_ms` is persisted
+  so a gateway restart cannot strand an ask. A surface verdict, the timeout,
+  the helper being turned off, its turn ending without a verdict, or a failed
+  dispatch sets `shownAtMs = now`, keeps which of these it was in
+  `surface_cause`, and moves the ask to `Waiting`. An ask that ends
+  or is shown any way but by the helper's own verdict, including one replaced
+  or withdrawn, also stops the helper's turn. Access asks and rule questions never enter `Screening`.
+- **Chat stays immediate; late verdicts drop.** Chat shows the agent's question
+  right away, and a typed chat reply settles as `Decided by chat` even while
+  `Screening`. Any late `decision_screen` verdict arriving after surfacing or
+  settlement is dropped. Pill, voice, and auto-pick cannot act until `shownAtMs`
+  is set, and auto-pick counts strictly from `shownAtMs`.
+- **One path, one lock.** The settle path takes the chat's summary lock, asks
+  `decision.settle`, binds the answer (`answer_attempt`), sends it to the agent,
+  and confirms or takes it back under the lock.
+- **Sent back.** Either the person's pill Rethink or the decision helper (while
+  screening, when `sendBack` is on in Cedar and the person still has drive
+  standing) settles with kind `returned`.
+- **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
+  owe `learn-<askId>` (never bind or take-back). A background loop submits the
+  turn under that stable id and sets `learn_closed_at_ms` only after the helper
+  accepted it, so a crash in between submits the same id again and still runs
+  one turn. A failed send is retried for 24 hours. A turn the
+  store kept but never confirmed cannot be sent under the same id again, so it is
+  closed. When the helper is off for
+  the person and project the row is closed without a turn. The model leaves out
+  the helper being off and the 24-hour limit, and follows the learn turn of one
+  ask, since each ask's turn is independent. `reason-<askId>` turns take the
+  same loop.
 
 ## Rules the model checks
 
 | Rule | Meaning |
 |---|---|
 | `OneConfirmedOutcome` | Each ask is confirmed at most once. |
-| `OutcomeMatchesLog` | A decided or returned ask was confirmed once; a waiting, replaced or withdrawn one never. |
-| `OneWriterAtATime` | Never two answers bound at once. The model binds in one step, which is what holding the lock from the policy check to the bind gives; the probe that lets auto-pick bind on a check made before the lock breaks it. |
-| `OneLiveAsk` | At most one ask is waiting or pending, and it is the newest. |
-| `AutoPickOnlyWhenAllowed` | Auto-pick only settles an easy recommended choice whose wait is over and that the person has not paused, even when its look ran before the pause. |
+| `OutcomeMatchesLog` | A decided or returned ask was confirmed once; a screening, waiting, replaced or withdrawn one never. |
+| `OneWriterAtATime` | Never two answers bound at once. |
+| `OneLiveAsk` | At most one ask is screening, waiting, or pending, and it is the newest. |
+| `AutoPickOnlyWhenAllowed` | Auto-pick only settles a shown, easy recommended choice whose wait is over and that the person has not paused. |
+| `ReturnedOnlyByPillOrHelper` | An ask ends as returned only when the pill or the decision helper bound it. |
 | `LockNamesThePendingAsk` | A held summary lock belongs to the one pending ask. |
-| `ReturnedOnlyByThePill` | An ask ends as returned only when the pill bound it; the probe that lets a typed chat message send an ask back breaks it. |
+| `AccessNeverScreened` | Direct asks (access asks and rule questions) never enter screening and are shown immediately. |
+| `NobodyActsOnAnUnshownAsk` | Pill and auto-pick never settle an ask before it is shown. |
+| `LearnsOnlyConfirmed` | `learn-<askId>` runs only after an outcome is confirmed (`decided` or `returned`), never on bind. |
+| `LearnsOnce` | `learn-<askId>` runs at most once per ask. |
+| `ClosedMeansLearned` | A learn turn is closed only after the helper accepted it. |
+| `ScreeningCanFinish` | Every screening ask has the 20-second deadline timeout enabled. |
+| `ConfirmedCanLearn` | Every confirmed ask that has not yet learned has `Learn` enabled. |
+| `NeverStuckScreening` | Liveness: every screening ask eventually leaves screening. |
+| `EveryDecisionLearned` | Liveness: every confirmed decided or returned ask eventually runs `learn` once and is closed. |
 
 The negative controls are in
 [decision-settlement.mjs](../../../../scripts/state-docs/probes/decision-settlement.mjs).

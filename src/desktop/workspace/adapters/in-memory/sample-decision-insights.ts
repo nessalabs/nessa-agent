@@ -1,11 +1,14 @@
 import type { DecisionInsightsSource } from "../../application/ports"
 import {
+  applyHelperSettingsChange,
+  helperDefault,
   proposalStale,
   type DecisionDay,
   type DecisionInsights,
   type DecisionTotals,
   type HelperNote,
   type HelperQueue,
+  type HelperScopeState,
   type HelperSettings,
   type ProjectRule,
   type RecentDecision,
@@ -27,7 +30,7 @@ interface SampleProject {
   readonly guesses: readonly AgentGuess[]
   readonly nextQuestion?: RuleQuestion
   readonly recent: readonly RecentDecision[]
-  own?: HelperSettings
+  own?: HelperSettings | undefined
 }
 
 const perDay: readonly (readonly [number, number])[] = [
@@ -111,6 +114,15 @@ function seedProjects(): Map<string, SampleProject> {
             answer: "Yes",
             by: "helper",
             against: false,
+          },
+          {
+            askId: "helper-lint",
+            sessionId: "helper-sample-lint",
+            question: "Fix the lint warning in billing.rs?",
+            answer: "The agent can decide this itself",
+            by: "sent-back",
+            against: false,
+            canShowAnyway: true,
           },
         ],
       },
@@ -263,6 +275,8 @@ const seededNotes: readonly HelperNote[] = [
 ]
 
 const seededQueue: HelperQueue = {
+  truncated: false,
+  failed: false,
   screening: 1,
   answered: [
     {
@@ -284,13 +298,7 @@ const seededQueue: HelperQueue = {
   ],
 }
 
-const seededDefaults: HelperSettings = {
-  screen: true,
-  sendBack: true,
-  answer: false,
-  askWhy: true,
-  ruleQuestions: true,
-}
+const seededDefaults: HelperSettings = { ...helperDefault, sendBack: true }
 
 export function sampleDecisionInsights({
   now,
@@ -351,6 +359,11 @@ export function sampleDecisionInsights({
         rules: 0,
       },
     )
+  const helperOf = (one: SampleProject | undefined): HelperScopeState => ({
+    defaults,
+    rev: helperRev,
+    ...(one?.own ? { own: one.own } : {}),
+  })
   const read = (projectId: string | null): DecisionInsights => {
     const one = projectId === null ? undefined : projects.get(projectId)
     const listed = rows()
@@ -365,11 +378,7 @@ export function sampleDecisionInsights({
         : days(),
       totals: one ? totalsOf(one) : sum(listed.map((each) => each.totals)),
       projects: listed,
-      helper: {
-        defaults,
-        rev: helperRev,
-        ...(one?.own ? { own: one.own } : {}),
-      },
+      helper: helperOf(one),
       notes,
       proposals: one ? one.proposals : [],
       guesses: one ? one.guesses : [],
@@ -382,6 +391,7 @@ export function sampleDecisionInsights({
     rules: (projectId) =>
       Promise.resolve({ rules: projects.get(projectId)?.rules ?? [], truncated: false }),
     queue: () => queue,
+    readQueueAgain: () => {},
     explain: () => {
       changed()
       return Promise.resolve("saved")
@@ -477,27 +487,27 @@ export function sampleDecisionInsights({
       return Promise.resolve("done")
     },
     setHelper: (projectId, change, baseRev) => {
-      if (baseRev !== helperRev) {
-        changed()
-        return Promise.resolve("stale")
-      }
       const one = projectId === null ? undefined : projects.get(projectId)
-      if (projectId !== null && !one) return Promise.resolve("refused")
-      if (change.kind === "inherit") {
-        if (one) delete one.own
-      } else if (change.kind === "own") {
-        if (one) one.own = one.own ?? defaults
-      } else if (one) {
-        one.own = { ...(one.own ?? defaults), [change.key]: change.on }
-      } else defaults = { ...defaults, [change.key]: change.on }
-      helperRev += 1
-      changed()
-      return Promise.resolve("done")
+      if (projectId !== null && !one) return Promise.resolve({ status: "refused" })
+      const { status, next } = applyHelperSettingsChange(
+        helperOf(one),
+        one !== undefined,
+        change,
+        baseRev,
+      )
+      if (status === "done") {
+        defaults = next.defaults
+        helperRev = next.rev
+        if (one) one.own = next.own
+      }
+      if (status !== "refused") changed()
+      return Promise.resolve(status === "done" ? { status, helper: next } : { status })
     },
     forgetNote: (noteId) => {
+      const found = notes.some((each) => each.id === noteId)
       notes = notes.filter((each) => each.id !== noteId)
       changed()
-      return Promise.resolve("done")
+      return Promise.resolve(found ? "done" : "gone")
     },
     changeAnswer: (_sessionId, askId) => {
       queue = {
@@ -513,7 +523,7 @@ export function sampleDecisionInsights({
         returned: queue.returned.filter((each) => each.askId !== askId),
       }
       changed()
-      return Promise.resolve("sent")
+      return Promise.resolve({ answer: "shown", askId })
     },
     subscribe: (listener) => {
       listeners.add(listener)

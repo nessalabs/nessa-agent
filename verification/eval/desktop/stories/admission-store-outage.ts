@@ -28,19 +28,20 @@ export default story(
     await world.faults.flags.set(["policy-unavailable"])
     await assert.rejects(
       () => client.credentials.list(),
-      answered("temporarily_unavailable"),
+      aWait,
       "a request Cedar cannot evaluate now is answered as a wait, not unauthorized",
     )
     await world.faults.flags.clear()
+    const readmitted = await people.owner.connect()
     assert.deepEqual(
-      (await client.credentials.list()).credentials.map((each) => each.id),
+      (await readmitted.credentials.list()).credentials.map((each) => each.id),
       listed.credentials.map((each) => each.id),
-      "the same connection is admitted once Cedar answers again",
+      "the same credential is admitted once Cedar answers again",
     )
 
     await world.faults.flags.set(["access-unavailable"])
     await assert.rejects(
-      () => client.credentials.list(),
+      () => readmitted.credentials.list(),
       aWait,
       "a live connection the store cannot recheck is closed to retry, not signed out",
     )

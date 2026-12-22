@@ -41,6 +41,11 @@ the store has no installed records. Unreadable or invalid records return an
 error. Asset integrity is still checked on load. Removal matches the exact
 canonical ID and deletes its manifest and assets in one transaction.
 
+Each installed app also has a shelf of records: JSON values under keys, each
+with a revision and its writer (`write_record`, `delete_record`, `record`,
+`records`). `nessa_apps_core::record` decides revisions, limits and cursors.
+Records stay through an update and go with the app.
+
 | Operation | Stored outcome |
 | --- | --- |
 | Remove an installed ID | That app and its assets are gone. Other apps keep their original records. |
