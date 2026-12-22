@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, CopySignature, Initiator, KeySecret, Status, UnsignedCopy,
+    AccountKeeper, CopySignature, Initiator, KeySecret, Order, Status, UnsignedCopy,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_cloud_contract::{KeyRef, KeyUse};
@@ -11,18 +11,27 @@ use nessa_copies::domain::KeyProblem;
 
 pub struct AccountCopyKeys(pub Arc<AccountKeeper>);
 
+impl AccountCopyKeys {
+    async fn order(&self) -> Result<Order, KeyProblem> {
+        let order = self.0.admits(Initiator::Upkeep).await;
+        order.map_err(problem_of)
+    }
+}
+
 #[async_trait]
 impl CopyKeys for AccountCopyKeys {
     async fn ready(&self) -> Result<(), KeyProblem> {
-        match self.0.status().await.map_err(problem_of)?.status {
+        let status = self.0.status(&self.order().await?).await;
+        match status.map_err(problem_of)?.status {
             Status::Ready | Status::Changing => Ok(()),
             Status::NoneYet | Status::Missing | Status::Waiting => Err(KeyProblem::Missing),
         }
     }
 
     async fn key_for(&self, key: &str) -> Result<CopyKey, KeyProblem> {
+        let order = self.order().await?;
         let keys = self.0.keys().await.map_err(problem_of)?;
-        let made = keys.artifact_key_for(Initiator::Upkeep, key, KeyUse::Copy);
+        let made = keys.artifact_key_for(order, key, KeyUse::Copy);
         made.await.map(copy_key).map_err(problem_of)
     }
 
@@ -33,8 +42,9 @@ impl CopyKeys for AccountCopyKeys {
     }
 
     async fn remove_key(&self, key: &str) -> Result<(), KeyProblem> {
+        let order = self.order().await?;
         let keys = self.0.keys().await.map_err(problem_of)?;
-        let removed = keys.remove_artifact_key(Initiator::Upkeep, key).await;
+        let removed = keys.remove_artifact_key(order, key).await;
         removed.map_err(problem_of)
     }
 

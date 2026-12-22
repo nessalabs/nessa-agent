@@ -179,7 +179,7 @@ async fn asking_for_each_keys_copies_reads_the_list_once_and_sees_what_changed()
     for one in &all {
         assert_eq!(
             copies.locked_with(&one.key).await.unwrap(),
-            [one.clone()],
+            std::slice::from_ref(one),
             "{:?}",
             one.place
         );

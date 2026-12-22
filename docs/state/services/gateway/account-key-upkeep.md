@@ -17,13 +17,14 @@ model:
   config: tla/services/gateway/AccountKeyUpkeep.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T12:28:25.822Z
+  date: 2026-12-22T13:30:22.293Z
   config: tla/services/gateway/AccountKeyUpkeep.cfg
-  modelDigest: 8f34ee5f53c9716e08d39e54441eb239d49665631e4997ab615208a4a546d805
-  states: 340
+  modelDigest: 941f034c6f81486f2043de8404a74301920046880f7e34046bf006dd1f08efd2
+  states: 1423
   held:
     - TypeOK
     - WorksOnlyForThePresent
+    - ChangesTheAskersOnly
     - KnownWorkIsPickedUp
     - NeverRushed
     - PauseIsForThePresent
@@ -52,6 +53,9 @@ Every call asks who is signed in, before it and after it, so the answer is kept
 beside the vault. It holds for one opening of the vault only. A read that
 started before the sign-in changed is dropped.
 
+A change can wait for another call to end. It carries who asked and in which
+opening of the vault. If either is another when its turn comes, it is refused.
+
 ## When it runs
 
 ```mermaid
@@ -60,11 +64,14 @@ stateDiagram-v2
     Due --> Running: the signal is taken first
     Running --> Resting: nothing left
     Running --> Failed: no answer, or a refusal
-    Running --> Asked: the service asked for a pause
     Resting --> Due: 5 minutes, or a signal
     Failed --> Due: 5 seconds, doubled up to 5 minutes, or a signal
-    Asked --> Due: the time the service named, no signal shortens it
 ```
+
+A pause the service names comes on top. It can be named in any answer, also in
+the answer to what a person did here. It is kept with the account and lasts its
+time: a run under way ends there, no signal shortens it, and neither does signing in again, opening the
+vault again, or a sign-in that can't be read for a moment.
 
 A signal is a sign-in, an opened vault, or a change the person made here. The
 loop takes it before it starts, so one that comes during a run starts the next.
@@ -79,8 +86,9 @@ model looks at one half: whom it works for, or when.
 | Rule | Meaning |
 |---|---|
 | `WorksOnlyForThePresent` | A call is made only for the person who is signed in now. |
+| `ChangesTheAskersOnly` | A change that waited is made for the person who asked, in the opening of the vault they asked in, or not at all. |
 | `KnownWorkIsPickedUp` | Work this gateway knows of is under way, or has a time it is tried. |
-| `NeverRushed` | After a failure the loop waits or was told to look, and a pause the service asked for always passes. |
+| `NeverRushed` | After a failure the loop waits or was told to look, and a pause the service named for the account always passes. |
 | `PauseIsForThePresent` | One person's failures never hold up the next. |
 
 Each control in

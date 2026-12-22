@@ -71,6 +71,9 @@ struct Names {
     listed: Mutex<Vec<NamedDevice>>,
     asked: AtomicUsize,
     never_answers: AtomicBool,
+    at_list: AtomicBool,
+    reached: tokio::sync::Notify,
+    go_on: tokio::sync::Notify,
 }
 
 #[async_trait]
@@ -80,18 +83,34 @@ impl DeviceNames for Names {
         if self.never_answers.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
         }
+        if self.at_list.load(Ordering::SeqCst) {
+            self.reached.notify_one();
+            self.go_on.notified().await;
+        }
         Ok(self.listed.lock().unwrap().clone())
+    }
+}
+
+fn cloud_caller() -> CloudCaller {
+    CloudCaller {
+        organization_id: "organization".into(),
+        principal_id: "person".into(),
+        credential_id: "credential".into(),
     }
 }
 
 #[derive(Default)]
 struct CloudHistory {
     refuses_the_end: AtomicBool,
+    never_answers: AtomicBool,
 }
 
 #[async_trait]
 impl CloudAudit for CloudHistory {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
+        if self.never_answers.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         let ends = matches!(record.event, CloudAuditEvent::Disconnected);
         if ends && self.refuses_the_end.load(Ordering::SeqCst) {
             return Err(AuditUnavailable);

@@ -698,9 +698,7 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
     };
 
     let saved = ctx.store.save(ctx.admitted_generation, &verified).await;
-    if saved.is_err() {
-        notify_watchers(&ctx.watchers);
-    }
+    notify_watchers(&ctx.watchers);
     match saved {
         Ok(()) => {}
         Err(StoreError::Locked) => {

@@ -20,7 +20,7 @@ use nessa_vault::application::{Caller, Clock, ObservationClock, Session, Vault};
 use nessa_vault::domain::{Failure, Passphrase, RecoveryCode};
 use nessa_vault::infrastructure::{EncryptedFileVault, FileAudit, OsEntropy as VaultEntropy};
 use nessa_vault::test_support::StandInDeviceKeys;
-use support::{by_person, caller, lets_in, Cloud, Device};
+use support::{by_person, lets_in, order, order_by, Cloud, Device};
 
 struct Wall;
 
@@ -144,7 +144,7 @@ async fn a_person_is_replaced_only_when_the_caller_knew_them(store: &dyn PeopleS
     );
 }
 
-async fn only_a_newer_list_replaces_the_one_seen(store: &dyn KeysSeen) {
+async fn only_a_newer_list_replaces_the_one_seen(store: &dyn KeysSeen, at: u64) {
     let key = SeenKey {
         account: "me",
         owner: "friend",
@@ -156,7 +156,7 @@ async fn only_a_newer_list_replaces_the_one_seen(store: &dyn KeysSeen) {
         revision,
         signature: signature.to_owned(),
     };
-    assert_eq!(store.newest(key).await, Ok(None));
+    assert_eq!(store.newest(at, key).await, Ok(None));
     let first = seen(2, 1, 5, "one");
     let steps = [
         (first.clone(), first.clone()),
@@ -166,11 +166,21 @@ async fn only_a_newer_list_replaces_the_one_seen(store: &dyn KeysSeen) {
         (seen(3, 2, 1, "next"), seen(3, 2, 1, "next")),
     ];
     for (offered, kept) in steps {
-        assert_eq!(store.keep_the_newer(key, offered).await, Ok(kept.clone()));
-        assert_eq!(store.newest(key).await, Ok(Some(kept)));
+        assert_eq!(
+            store.keep_the_newer(at, key, offered).await,
+            Ok(kept.clone())
+        );
+        assert_eq!(store.newest(at, key).await, Ok(Some(kept)));
     }
     let mine = SeenKey { owner: "me", ..key };
-    assert_eq!(store.newest(mine).await, Ok(None));
+    assert_eq!(store.newest(at, mine).await, Ok(None));
+    let over = Err(StoreProblem::Locked);
+    assert_eq!(store.newest(at + 1, key).await, over);
+    let late = seen(4, 3, 1, "late");
+    assert_eq!(
+        store.keep_the_newer(at + 1, key, late).await,
+        Err(StoreProblem::Locked)
+    );
 }
 
 fn answered() -> Answered {
@@ -250,12 +260,12 @@ fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 4] {
 async fn both_stores_keep_people_and_lists_by_the_same_rules() {
     let stand_in = Cloud::new().device(1, 1, None).vault;
     a_person_is_replaced_only_when_the_caller_knew_them(&*stand_in, 1).await;
-    only_a_newer_list_replaces_the_one_seen(&*stand_in).await;
+    only_a_newer_list_replaces_the_one_seen(&*stand_in, 1).await;
     let root = tempfile::tempdir().unwrap();
     let computer = Computer::new(root.path());
     let store = computer.store();
     a_person_is_replaced_only_when_the_caller_knew_them(&store, computer.generation()).await;
-    only_a_newer_list_replaces_the_one_seen(&store).await;
+    only_a_newer_list_replaces_the_one_seen(&store, computer.generation()).await;
 }
 
 #[tokio::test]
@@ -370,11 +380,11 @@ async fn spec_keyrun_005_the_vaults_own_code_and_store_carry_a_device_through() 
     let laptop = cloud.device(1, 1, None);
     let keys = computer.keys_of(&laptop);
     assert_eq!(
-        keys.create(caller()).await,
+        keys.create(order(&keys)).await,
         Err(AccountKeyProblem::RecoveryCodeMissing)
     );
     let written = computer.makes_a_code();
-    keys.create(caller()).await.unwrap();
+    keys.create(order(&keys)).await.unwrap();
     keys.keep_up().await.unwrap();
     let at = computer.generation();
     let codes = VaultCodes::new(computer.vault.clone());
@@ -382,10 +392,10 @@ async fn spec_keyrun_005_the_vaults_own_code_and_store_carry_a_device_through() 
     assert!(!code.needs_locking);
     let friend = cloud.first_device(2, 4, 2).await;
     let id = support::key_id();
-    keys.artifact_key_for(by_person(), &id, KeyUse::Copy)
+    keys.artifact_key_for(order_by(&keys, by_person()), &id, KeyUse::Copy)
         .await
         .unwrap();
-    keys.share_artifact_key(by_person(), &id, &friend.account)
+    keys.share_artifact_key(order_by(&keys, by_person()), &id, &friend.account)
         .await
         .unwrap();
     computer.opens_again();
@@ -405,11 +415,11 @@ async fn spec_keyrun_005_the_vaults_own_code_and_store_carry_a_device_through() 
     let other = Computer::new(other_root.path());
     let keys = other.keys_of(&lost_everything);
     assert_eq!(
-        keys.recover(caller(), "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG")
+        keys.recover(order(&keys), "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG")
             .await,
         Err(AccountKeyProblem::RecoveryCodeWrong)
     );
-    keys.recover(caller(), &written).await.unwrap();
+    keys.recover(order(&keys), &written).await.unwrap();
     keys.keep_up().await.unwrap();
     let taken = VaultCodes::new(other.vault.clone())
         .current(other.generation())

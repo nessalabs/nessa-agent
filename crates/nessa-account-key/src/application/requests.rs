@@ -2,18 +2,29 @@ use std::collections::VecDeque;
 
 use ring::digest::{digest, SHA256};
 
+use super::Progress;
+
 const MOST_REQUESTS: usize = 256;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Asked {
-    New,
-    DoneBefore,
-    ForSomethingElse,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Request {
+    pub(super) account: String,
+    pub(super) principal: String,
+    pub(super) id: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct ForSomethingElse;
+
+struct Asked {
+    request: Request,
+    what: [u8; 32],
+    reached: Progress,
 }
 
 #[derive(Default)]
 pub(super) struct Requests {
-    done: VecDeque<([String; 3], [u8; 32])>,
+    asked: VecDeque<Asked>,
 }
 
 pub(super) fn digest_of(what: &str) -> [u8; 32] {
@@ -23,18 +34,32 @@ pub(super) fn digest_of(what: &str) -> [u8; 32] {
 }
 
 impl Requests {
-    pub(super) fn asked(&self, by: &[String; 3], what: &[u8; 32]) -> Asked {
-        match self.done.iter().find(|(asked_by, _)| asked_by == by) {
-            None => Asked::New,
-            Some((_, done)) if done == what => Asked::DoneBefore,
-            Some(_) => Asked::ForSomethingElse,
+    pub(super) fn starts(
+        &mut self,
+        request: &Request,
+        what: [u8; 32],
+    ) -> Result<Progress, ForSomethingElse> {
+        if let Some(asked) = self.asked.iter().find(|one| one.request == *request) {
+            return if asked.what == what {
+                Ok(asked.reached)
+            } else {
+                Err(ForSomethingElse)
+            };
         }
+        if self.asked.len() == MOST_REQUESTS {
+            self.asked.pop_front();
+        }
+        self.asked.push_back(Asked {
+            request: request.clone(),
+            what,
+            reached: Progress::Sent,
+        });
+        Ok(Progress::NothingSent)
     }
 
-    pub(super) fn done(&mut self, by: [String; 3], what: [u8; 32]) {
-        if self.done.len() == MOST_REQUESTS {
-            self.done.pop_front();
+    pub(super) fn reaches(&mut self, request: &Request, reached: Progress) {
+        if let Some(asked) = self.asked.iter_mut().find(|one| one.request == *request) {
+            asked.reached = reached;
         }
-        self.done.push_back((by, what));
     }
 }

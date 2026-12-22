@@ -1,4 +1,6 @@
 use super::*;
+use crate::product::account_key::the_page_after;
+use nessa_account_key::application::DeviceView;
 
 #[tokio::test]
 async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show() {
@@ -200,12 +202,7 @@ async fn spec_keyrun_008_the_history_names_who_did_what_and_holds_no_secret() {
 async fn spec_keyrun_001_signing_out_ends_what_the_methods_answer_for() {
     let (first, _, _) = two_computers().await;
     has_a_key(&first).await;
-    let caller = CloudCaller {
-        organization_id: "organization".into(),
-        principal_id: "person".into(),
-        credential_id: "credential".into(),
-    };
-    first.connections.disconnect(caller).await.unwrap();
+    first.connections.disconnect(cloud_caller()).await.unwrap();
     has_code(&first, "accountKey.status", json!({}), "nessa_cloud_not_connected").await;
 }
 
@@ -216,12 +213,7 @@ async fn spec_keyrun_001_a_sign_out_whose_history_failed_still_ends_the_answers(
     let generation = first.vault.unlocked_generation().unwrap();
     let store = VaultCloudConnectionStore(first.vault.clone());
     first.cloud_audit.refuses_the_end.store(true, Ordering::SeqCst);
-    let caller = CloudCaller {
-        organization_id: "organization".into(),
-        principal_id: "person".into(),
-        credential_id: "credential".into(),
-    };
-    assert!(first.connections.disconnect(caller).await.is_err());
+    assert!(first.connections.disconnect(cloud_caller()).await.is_err());
     assert!(store.load(generation).await.unwrap().is_none());
     has_code(&first, "accountKey.status", json!({}), "nessa_cloud_not_connected").await;
 }
@@ -257,17 +249,50 @@ async fn spec_keyrun_009_names_never_hold_up_the_list_and_are_asked_for_sparingl
     first.time.set(NOW_MS + 330_000);
     assert_eq!(name(&asks().await), "Studio");
     assert_eq!(asked(), 2);
+    first.cloud_audit.never_answers.store(true, Ordering::SeqCst);
+    let slow_sign_out = first.connections.disconnect(cloud_caller());
+    let listing = async {
+        tokio::task::yield_now().await;
+        tokio::time::timeout(Duration::from_secs(4), asks()).await
+    };
+    tokio::select! {
+        biased;
+        _ = slow_sign_out => panic!("the sign-out ended"),
+        rows = listing => assert_eq!(name(&rows.unwrap()), "Studio"),
+    }
+}
+
+#[tokio::test]
+async fn spec_keyrun_001_no_list_is_given_after_signing_out_while_names_were_read() {
+    let (first, second, _) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    first.time.set(NOW_MS + 30_000);
+    first.names.at_list.store(true, Ordering::SeqCst);
+    let (refused, ()) = tokio::join!(
+        first.refuses("accountKey.devices", json!({})),
+        async {
+            first.names.reached.notified().await;
+            first.connections.disconnect(cloud_caller()).await.unwrap();
+            first.names.go_on.notify_one();
+        }
+    );
+    assert_eq!(refused, "nessa_cloud_not_connected");
 }
 
 #[test]
 fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
-    let rows: Vec<u32> = (0..120).rev().collect();
-    let place = |row: &u32| format!("{row:04}");
-    let mut cursor = None;
+    let rows: Vec<_> = (0..120)
+        .rev()
+        .map(|number| DeviceView {
+            device: format!("device_{number}"),
+            this: false,
+        })
+        .collect();
+    let mut cursor: Option<String> = None;
     let mut read = Vec::new();
     loop {
-        let (page, next) =
-            crate::product::account_key::page(rows.clone(), cursor, place);
+        let (page, next) = the_page_after(rows.clone(), cursor.as_deref());
         assert!(page.len() <= 50);
         read.extend(page);
         cursor = next;
@@ -275,5 +300,7 @@ fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
             break;
         }
     }
-    assert_eq!(read, (0..120).collect::<Vec<_>>());
+    assert_eq!(read, rows);
+    let (exactly, next) = the_page_after(rows[..50].to_vec(), None);
+    assert_eq!((exactly.len(), next), (50, None));
 }

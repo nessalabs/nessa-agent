@@ -10,14 +10,12 @@ pub enum Ended {
     WaitsForApproval,
     LeftWork,
     Failed,
-    AskedToWait { ms: u64 },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pace {
     failures: u8,
     starts_at_ms: u64,
-    asked_by_service: bool,
 }
 
 impl Pace {
@@ -26,7 +24,6 @@ impl Pace {
         Self {
             failures: kani::any(),
             starts_at_ms: kani::any(),
-            asked_by_service: kani::any(),
         }
     }
 
@@ -37,21 +34,16 @@ impl Pace {
             Ended::WaitsForApproval => (0, APPROVAL_WAIT_MS),
             Ended::LeftWork => (0, FIRST_WAIT_MS),
             Ended::Failed => (self.failures.saturating_add(1), self.next_wait_ms()),
-            Ended::AskedToWait { ms } => (
-                self.failures.saturating_add(1),
-                ms.min(LONGEST_ASKED_MS).max(self.next_wait_ms()),
-            ),
         };
         Self {
             failures,
             starts_at_ms: now_ms.saturating_add(wait_ms),
-            asked_by_service: matches!(ended, Ended::AskedToWait { .. }),
         }
     }
 
     #[must_use]
     pub fn wait_ms(self, signalled: bool, now_ms: u64) -> u64 {
-        if signalled && !self.asked_by_service {
+        if signalled {
             0
         } else {
             self.starts_at_ms.saturating_sub(now_ms)
@@ -64,6 +56,33 @@ impl Pace {
         } else {
             FIRST_WAIT_MS << self.failures
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ServicePause {
+    until_ms: u64,
+}
+
+impl ServicePause {
+    #[cfg(kani)]
+    pub(crate) fn any() -> Self {
+        Self {
+            until_ms: kani::any(),
+        }
+    }
+
+    #[must_use]
+    pub fn asked(self, ms: u64, now_ms: u64) -> Self {
+        let until_ms = now_ms.saturating_add(ms.min(LONGEST_ASKED_MS));
+        Self {
+            until_ms: self.until_ms.max(until_ms),
+        }
+    }
+
+    #[must_use]
+    pub fn left_ms(self, now_ms: u64) -> u64 {
+        self.until_ms.saturating_sub(now_ms)
     }
 }
 

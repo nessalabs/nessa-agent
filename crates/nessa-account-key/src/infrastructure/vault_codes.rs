@@ -70,7 +70,7 @@ impl VaultCodes {
         };
         match self
             .vault
-            .use_persons_code(&lease, RecoveryPublicKey(*half))
+            .use_persons_code(&lease, generation, RecoveryPublicKey(*half))
         {
             Ok(()) => Ok(true),
             Err(Failure::SessionOwned | Failure::SessionClosed) => Ok(false),

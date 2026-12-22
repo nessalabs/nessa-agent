@@ -11,7 +11,7 @@ use nessa_cloud_sealing::{
 use super::{
     keys::{In, Open, Trusted},
     line::Recorded,
-    AccountKeys, Action, Caller, Initiator, Session, Status, StatusView,
+    AccountKeys, Action, Initiator, Order, Session, Status, StatusView,
 };
 use crate::domain::{
     earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
@@ -224,7 +224,17 @@ fn ends(kept: &mut Kept, approval: &str) {
 impl AccountKeys {
     pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let open = self.open().await?;
+        self.status_of(open).await
+    }
+
+    pub async fn status_for(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
+        let _turn = self.turn.lock().await;
+        let (open, _) = self.open_for(order).await?;
+        self.status_of(open).await
+    }
+
+    async fn status_of(&self, mut open: Open) -> Result<StatusView, AccountKeyProblem> {
         if open.kept.joining.is_some() {
             self.go_on_joining(&mut open).await?;
         }
@@ -255,31 +265,26 @@ impl AccountKeys {
         })
     }
 
-    pub async fn ask_to_be_let_in(&self, caller: Caller) -> Result<JoiningView, AccountKeyProblem> {
+    pub async fn ask_to_be_let_in(&self, order: Order) -> Result<JoiningView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
-        self.audited(
-            &line,
-            Initiator::Person(caller),
-            Action::AskToBeLetIn,
-            async |_| {
-                if self.refresh(&mut open).await?.is_some() {
-                    return Err(AccountKeyProblem::AlreadyExists);
-                }
-                if open.line.account_key().await?.is_none() {
-                    return Err(AccountKeyProblem::Missing);
-                }
-                open.kept.joining = Some(KeptJoining {
-                    request: new_id(&*self.world.entropy, "request_")?,
-                    nonce: ApprovalNonce::random(&*self.world.entropy)?,
-                    approval: None,
-                    expires_at_ms: self.world.clock.now_ms() + APPROVAL_LASTS_MS,
-                    progress: Joining::Asked,
-                });
-                self.save(&open).await
-            },
-        )
+        self.audited(&line, by, Action::AskToBeLetIn, async |_| {
+            if self.refresh(&mut open).await?.is_some() {
+                return Err(AccountKeyProblem::AlreadyExists);
+            }
+            if open.line.account_key().await?.is_none() {
+                return Err(AccountKeyProblem::Missing);
+            }
+            open.kept.joining = Some(KeptJoining {
+                request: new_id(&*self.world.entropy, "request_")?,
+                nonce: ApprovalNonce::random(&*self.world.entropy)?,
+                approval: None,
+                expires_at_ms: self.world.clock.now_ms() + APPROVAL_LASTS_MS,
+                progress: Joining::Asked,
+            });
+            self.save(&open).await
+        })
         .await?;
         self.go_on_joining(&mut open).await?;
         joining_view(&open)?.ok_or(AccountKeyProblem::ApprovalNotFound)
@@ -287,16 +292,16 @@ impl AccountKeys {
 
     pub async fn confirm_number(
         &self,
-        caller: Caller,
+        order: Order,
         approval: &str,
         typed: &str,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         self.audited(
             &line,
-            Initiator::Person(caller),
+            by,
             Action::ConfirmNumber {
                 approval: approval.to_owned(),
             },
@@ -325,25 +330,20 @@ impl AccountKeys {
         }
     }
 
-    pub async fn stop_asking(&self, caller: Caller) -> Result<(), AccountKeyProblem> {
+    pub async fn stop_asking(&self, order: Order) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
-        self.audited(
-            &line,
-            Initiator::Person(caller),
-            Action::StopAsking,
-            async |on| {
-                let Some(joining) = open.kept.joining.take() else {
-                    return Ok(());
-                };
-                self.save(&open).await?;
-                if let Some(approval) = joining.approval {
-                    self.close(&on, &open, &approval).await?;
-                }
-                Ok(())
-            },
-        )
+        self.audited(&line, by, Action::StopAsking, async |on| {
+            let Some(joining) = open.kept.joining.take() else {
+                return Ok(());
+            };
+            self.save(&open).await?;
+            if let Some(approval) = joining.approval {
+                self.close(&on, &open, &approval).await?;
+            }
+            Ok(())
+        })
         .await
     }
 
@@ -509,9 +509,9 @@ impl AccountKeys {
         .map(|_| ())
     }
 
-    pub async fn approvals(&self) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
+    pub async fn approvals(&self, order: &Order) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, _) = self.open_for(order).await?;
         let now = self.is_in(&mut open).await?;
         let listed = open.line.approvals().await?;
         let time = self.world.clock.now_ms();
@@ -661,12 +661,12 @@ impl AccountKeys {
 
     pub async fn let_in(
         &self,
-        caller: Caller,
+        order: Order,
         approval: &str,
         typed: &str,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         let one = open
             .kept
@@ -676,7 +676,7 @@ impl AccountKeys {
             .cloned();
         self.audited(
             &line,
-            Initiator::Person(caller),
+            by,
             Action::LetIn {
                 approval: approval.to_owned(),
                 device: one.as_ref().map(|one| one.device.clone()),
@@ -727,13 +727,13 @@ impl AccountKeys {
         .await
     }
 
-    pub async fn turn_away(&self, caller: Caller, approval: &str) -> Result<(), AccountKeyProblem> {
+    pub async fn turn_away(&self, order: Order, approval: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         self.audited(
             &line,
-            Initiator::Person(caller),
+            by,
             Action::TurnAway {
                 approval: approval.to_owned(),
             },

@@ -6,11 +6,12 @@ use nessa_timer::clock;
 use tokio::sync::{Mutex, Notify};
 use zeroize::Zeroizing;
 
-use super::requests::{digest_of, Asked, Requests};
+use super::requests::{digest_of, ForSomethingElse, Request, Requests};
 use super::{
-    AccountKeys, ApprovalView, Caller, DeviceView, Session, SignedIn, Status, StatusView, Upkept,
+    AccountKeys, ApprovalView, Caller, DeviceView, Initiator, Order, Progress, Session, SignedIn,
+    Status, StatusView, StoreProblem, Upkept,
 };
-use crate::domain::{AccountKeyProblem, KeyServiceProblem};
+use crate::domain::AccountKeyProblem;
 
 const LOOKS_AT_THE_VAULT_EVERY: Duration = Duration::from_secs(5);
 
@@ -82,16 +83,16 @@ impl AccountKeeper {
         self.signal.notify_one();
     }
 
-    pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
-        self.keys().await?.status().await
+    pub async fn status(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
+        self.keys.status_for(order).await
     }
 
-    pub async fn approvals(&self) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
-        self.keys().await?.approvals().await
+    pub async fn approvals(&self, order: &Order) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
+        self.keys.approvals(order).await
     }
 
-    pub async fn devices(&self) -> Result<Vec<DeviceView>, AccountKeyProblem> {
-        self.keys().await?.devices().await
+    pub async fn devices(&self, order: &Order) -> Result<Vec<DeviceView>, AccountKeyProblem> {
+        self.keys.devices(order).await
     }
 
     pub async fn change(
@@ -100,49 +101,87 @@ impl AccountKeeper {
         request: &str,
         change: Change,
     ) -> Result<StatusView, ChangeProblem> {
-        let what = digest_of(&change.words());
-        let mut requests = self.requests.lock().await;
-        let session = self.present().await?;
-        let by = [
-            session.account,
-            caller.principal_id.clone(),
-            request.to_owned(),
-        ];
-        match requests.asked(&by, &what) {
-            Asked::DoneBefore => return Ok(self.keys.status().await?),
-            Asked::ForSomethingElse => return Err(ChangeProblem::RequestReused),
-            Asked::New => {}
-        }
-        let changed = self.makes(caller, change).await;
-        self.looks_soon();
-        changed?;
-        requests.done(by, what);
-        drop(requests);
-        Ok(self.keys.status().await?)
-    }
-
-    async fn makes(&self, caller: Caller, change: Change) -> Result<(), ChangeProblem> {
-        let keys = &self.keys;
-        match change {
-            Change::Create => keys.create(caller).await?,
-            Change::Ask => keys.ask_to_be_let_in(caller).await.map(drop)?,
-            Change::ConfirmNumber { approval, number } => {
-                keys.confirm_number(caller, &approval, &number).await?;
-            }
-            Change::StopAsking => keys.stop_asking(caller).await?,
-            Change::LetIn { approval, number } => {
-                keys.let_in(caller, &approval, &number).await?;
-            }
-            Change::TurnAway { approval } => keys.turn_away(caller, &approval).await?,
-            Change::Recover { code } => keys.recover(caller, &code).await?,
-            Change::RemoveDevice { device } => keys.remove_device(caller, &device).await?,
+        let order = self.admits(Initiator::Person(caller.clone())).await?;
+        if matches!(
+            change,
             Change::SetServerAccess {
                 on: true,
-                confirmed: false,
-            } => return Err(ChangeProblem::NotConfirmed),
-            Change::SetServerAccess { on, .. } => keys.set_server_access(caller, on).await?,
+                confirmed: false
+            }
+        ) {
+            return Err(ChangeProblem::NotConfirmed);
+        }
+        let request = Request {
+            account: order.session().account.clone(),
+            principal: caller.principal_id,
+            id: request.to_owned(),
+        };
+        let mut requests = self.requests.lock().await;
+        self.keys.still(&order)?;
+        let before = requests
+            .starts(&request, digest_of(&change.words()))
+            .map_err(|ForSomethingElse| ChangeProblem::RequestReused)?;
+        if before != Progress::Done {
+            let removes = matches!(change, Change::RemoveDevice { .. });
+            let gets_in = matches!(change, Change::Create | Change::Recover { .. });
+            let mut changed = self.makes(order.clone(), change).await;
+            self.looks_soon();
+            if before == Progress::Sent {
+                changed = match changed {
+                    Err(AccountKeyProblem::DeviceNotFound) if removes => Ok(()),
+                    Err(AccountKeyProblem::AlreadyExists)
+                        if gets_in && self.is_in(&order).await? =>
+                    {
+                        Ok(())
+                    }
+                    changed => changed,
+                };
+            }
+            requests.reaches(
+                &request,
+                match &changed {
+                    Ok(()) => Progress::Done,
+                    Err(_) => before.max(order.progress()),
+                },
+            );
+            changed?;
+        }
+        drop(requests);
+        Ok(self.keys.status_for(&order).await?)
+    }
+
+    async fn is_in(&self, order: &Order) -> Result<bool, AccountKeyProblem> {
+        let status = self.keys.status_for(order).await?.status;
+        Ok(matches!(status, Status::Ready | Status::Changing))
+    }
+
+    async fn makes(&self, order: Order, change: Change) -> Result<(), AccountKeyProblem> {
+        let keys = &self.keys;
+        match change {
+            Change::Create => keys.create(order).await?,
+            Change::Ask => keys.ask_to_be_let_in(order).await.map(drop)?,
+            Change::ConfirmNumber { approval, number } => {
+                keys.confirm_number(order, &approval, &number).await?;
+            }
+            Change::StopAsking => keys.stop_asking(order).await?,
+            Change::LetIn { approval, number } => {
+                keys.let_in(order, &approval, &number).await?;
+            }
+            Change::TurnAway { approval } => keys.turn_away(order, &approval).await?,
+            Change::Recover { code } => keys.recover(order, &code).await?,
+            Change::RemoveDevice { device } => keys.remove_device(order, &device).await?,
+            Change::SetServerAccess { on, .. } => keys.set_server_access(order, on).await?,
         }
         Ok(())
+    }
+
+    pub async fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {
+        self.present().await?;
+        self.keys.admits(initiator)
+    }
+
+    pub fn still(&self, order: &Order) -> Result<(), AccountKeyProblem> {
+        self.keys.still(order)
     }
 
     async fn present(&self) -> Result<Session, AccountKeyProblem> {
@@ -169,22 +208,13 @@ impl AccountKeeper {
                 Status::NoneYet | Status::Missing => return Ended::Rested,
                 Status::Ready | Status::Changing => {}
             },
-            Err(problem) => return ended_with(&problem),
+            Err(_) => return Ended::Failed,
         }
         match self.keys.keep_up().await {
             Ok(Upkept::Resting | Upkept::NeedsUnlock) => Ended::Rested,
             Ok(Upkept::MoreToDo) => Ended::LeftWork,
-            Err(problem) => ended_with(&problem),
+            Err(_) => Ended::Failed,
         }
-    }
-}
-
-fn ended_with(problem: &AccountKeyProblem) -> Ended {
-    match problem {
-        AccountKeyProblem::Service(KeyServiceProblem::SlowDown { seconds }) => Ended::AskedToWait {
-            ms: u64::from(*seconds) * 1_000,
-        },
-        _ => Ended::Failed,
     }
 }
 
@@ -211,30 +241,31 @@ impl Works {
     }
 
     async fn looks(&mut self, keeper: &AccountKeeper) {
-        let session = keeper.signed_in.look().await.ok().flatten();
-        let present = keeper.signed_in.generation().zip(session);
-        if self.present != present {
+        let looked = keeper.signed_in.look().await;
+        let is_known = looked != Err(StoreProblem::Unavailable);
+        let present = keeper.signed_in.generation().zip(looked.ok().flatten());
+        if is_known && self.present != present {
             self.present = present;
             self.pace = Pace::default();
         }
-        let wait_ms = self.pace.wait_ms(self.signalled, self.now_ms());
-        if self.present.is_some() && wait_ms == 0 {
+        let wait = match &self.present {
+            Some((_, session)) if is_known => Duration::from_millis(
+                self.pace
+                    .wait_ms(self.signalled, self.now_ms())
+                    .max(keeper.keys.pause_left_ms(&session.account)),
+            ),
+            _ => LOOKS_AT_THE_VAULT_EVERY,
+        };
+        if wait.is_zero() {
             self.signalled = false;
             let ended = keeper.works_once().await;
-            let session = keeper.signed_in.look().await.ok().flatten();
-            if self.present == keeper.signed_in.generation().zip(session) {
-                self.pace = self.pace.after(ended, self.now_ms());
-            }
+            self.pace = self.pace.after(ended, self.now_ms());
             return;
         }
-        let wait = LOOKS_AT_THE_VAULT_EVERY.min(match self.present {
-            Some(_) => Duration::from_millis(wait_ms),
-            None => LOOKS_AT_THE_VAULT_EVERY,
-        });
         tokio::select! {
             () = keeper.signal.notified() => self.signalled = true,
-            () = keeper.signed_in.changed() => {}
-            () = clock::sleep(wait) => {}
+            () = keeper.signed_in.changed() => self.signalled = true,
+            () = clock::sleep(wait.min(LOOKS_AT_THE_VAULT_EVERY)) => {}
         }
     }
 }

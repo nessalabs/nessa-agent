@@ -5,11 +5,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_device_pairing::application::MachineName;
-use nessa_protocol::nessa_cloud::devices::validate_name;
 use nessa_timer::clock;
 
 use crate::nessa_cloud::application::NessaCloudConnections;
-use crate::nessa_cloud::directory::application::DevicesError;
+use crate::nessa_cloud::directory::application::{listed_name, DevicesError};
 use crate::nessa_cloud::domain::VerifiedCloudConnection;
 
 const ASKS_AGAIN_AFTER_MS: u64 = 30_000;
@@ -96,9 +95,7 @@ impl KnownDevices {
         let name = self.this.machine.machine_name();
         let unnamed = unnamed(device);
         NamedDevice {
-            name: name
-                .filter(|name| validate_name(name).is_ok())
-                .unwrap_or(unnamed.name),
+            name: listed_name(name),
             kind: NamedKind::of_platform(self.this.platform),
             device: unnamed.device,
         }
@@ -124,16 +121,10 @@ impl KnownDevices {
         if devices.is_empty() {
             return;
         }
-        let Ok(Some((_, connection))) = self.connections.current_connection().await else {
-            return;
-        };
-        let account = connection.account().user_id();
-        if !self.asks_now(account, devices) {
-            return;
-        }
-        let found = clock::timeout(LONGEST_WAIT, self.names.list(&connection)).await;
+        let found = clock::timeout(LONGEST_WAIT, self.finds(devices)).await;
         match found.unwrap_or(Err(DevicesError::Offline)) {
-            Ok(found) => {
+            Ok(None) => {}
+            Ok(Some((account, found))) => {
                 let mut listed = self.listed();
                 if listed.account == account {
                     listed.devices = found
@@ -147,6 +138,21 @@ impl KnownDevices {
                 "the names of this account's devices could not be read"
             ),
         }
+    }
+
+    async fn finds(
+        &self,
+        devices: &[&str],
+    ) -> Result<Option<(String, Vec<NamedDevice>)>, DevicesError> {
+        let Ok(Some((_, connection))) = self.connections.current_connection().await else {
+            return Ok(None);
+        };
+        let account = connection.account().user_id();
+        if !self.asks_now(account, devices) {
+            return Ok(None);
+        }
+        let found = self.names.list(&connection).await?;
+        Ok(Some((account.to_owned(), found)))
     }
 
     fn asks_now(&self, account: &str, devices: &[&str]) -> bool {

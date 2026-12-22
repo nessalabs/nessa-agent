@@ -6,6 +6,7 @@ import {
   type ServerResponse,
 } from "node:http"
 import type { AddressInfo } from "node:net"
+import { realTimer } from "../src/index.ts"
 import { writeCloudConfig } from "./nessa-cloud-config.ts"
 import { PretendCopiesService } from "./pretend-copies-service.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
@@ -88,7 +89,7 @@ export class PretendNessaCloud {
 
   private signsIn(asked: URL, res: ServerResponse): void {
     const { privateKey } = this.issuer
-    const issuedAtMs = Date.now()
+    const issuedAtMs = realTimer().wallNow!()
     const claims = {
       kind: "account",
       account: this.account,
