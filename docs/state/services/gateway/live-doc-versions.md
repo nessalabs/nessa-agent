@@ -7,7 +7,7 @@ parent: gateway
 summary: A version is a copy of the saved text at one place in the change log,
   owed in the same write as the change; the agent's edit is applied to the text
   as it is now and always gets a version of its own.
-sourceRevision: "357563a60c9678c8e05b6fa1d623b8f4a43fd7ce"
+sourceRevision: "e7e0f5da5fb90753f32f60b1423a6bde020e80d4"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
