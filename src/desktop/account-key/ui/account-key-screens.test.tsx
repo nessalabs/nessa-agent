@@ -809,6 +809,25 @@ describe("the person's computers", () => {
     expect(dialog()?.querySelector("input")?.value).toBe("")
   })
 
+  it("ACCOUNTKEY-016 same-name: shows and removes the right one of two with the same name", async () => {
+    const twins = [other("one-a1b2", "Mac mini"), other("two-c3d4", "Mac mini")]
+    const { sent } = await shows(onlyMe, same, twins)
+    await press("See all…")
+    const rows = [...document.querySelectorAll("[data-account-key-computer]")]
+    expect(rows.map((each) => each.textContent)).toEqual([
+      "MacBook ProThis computer",
+      "Mac mini (a1b2)Remove…",
+      "Mac mini (c3d4)Remove…",
+    ])
+    await pressRemove("Mac mini (c3d4)")
+    expect(dialog()?.textContent).toContain("Remove Mac mini (c3d4)?")
+    await type(sampleRecoveryCode)
+    await press("Remove")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "remove_device", deviceId: "two-c3d4", code: sampleRecoveryCode },
+    ])
+  })
+
   it("ACCOUNTKEY-016 lost-removal: a lost answer is sent again under the same id, for the same computer", async () => {
     let lost = true
     const answers: string[] = []
@@ -884,9 +903,12 @@ describe("the person's computers", () => {
   })
 
   it("ACCOUNTKEY-016 failed-yes: Not me after a yes that may count points to the list", async () => {
-    await shows({ ...onlyMe, requests: [air] }, (source) => ({
+    let now: AccountKeyStanding = { ...onlyMe, requests: [air] }
+    await shows(now, (source) => ({
       ...source,
+      standing: async () => now,
       change: async () => {
+        now = onlyMe
         throw new CloudRefused({ kind: "recovery_code_needed" })
       },
     }))

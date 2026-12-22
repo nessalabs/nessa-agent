@@ -148,7 +148,7 @@ function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): strin
     case "unread":
       return view.text
     case "list":
-      return "They can open your synced artifacts and private pages."
+      return "These can open your synced artifacts and private pages, or may be able to soon."
     case "remove":
       return "It can’t open anything new, but keeps what it already has. A computer you let in with only the recovery code may have to ask again."
   }

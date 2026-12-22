@@ -249,6 +249,17 @@ describe("the person's computers", () => {
     expect(about("mini")).toMatchObject({ alert: undefined, again: undefined })
   })
 
+  it("ACCOUNTKEY-016 removed-elsewhere: says so when somebody was faster", () => {
+    const change = { kind: "remove_device", deviceId: "old", code: "code" } as const
+    expect(
+      computersView(
+        { value: [device("old")], refusal: undefined },
+        { kind: "refused", id: "1", change, refusal: { kind: "gone" } },
+        device("old"),
+      ),
+    ).toMatchObject({ alert: "old was already removed.", busy: false })
+  })
+
   it("ACCOUNTKEY-016 every-order: removes only the computer on the screen, and says so only when it is gone", () => {
     const { found, shown, states } = explore(computersView)
     expect(found).toEqual([])
