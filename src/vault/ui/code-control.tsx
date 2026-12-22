@@ -1,9 +1,14 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Button } from "@nessa-ui/react/button"
 import { usePortalContainer } from "@nessa-ui/react/lib/portal-container"
 import type { VaultSource } from "../application/ports"
-import { useVaultForeground, useVaultSource, useVaultStanding } from "./provider"
+import {
+  useVaultChangeOwnership,
+  useVaultForeground,
+  useVaultSource,
+  useVaultStanding,
+} from "./provider"
 import {
   codeStepAbout,
   codeStepBusy,
@@ -27,7 +32,6 @@ const setOn = new Intl.DateTimeFormat(undefined, {
 const read = (source: VaultSource) => source.status().catch(() => undefined)
 
 function MountedCodeControl({ source }: { source: VaultSource }) {
-  const container = usePortalContainer()
   const [shown, setShown] = useState(false)
   const [replaces, setReplaces] = useState(false)
   const standing = useVaultStanding()
@@ -46,7 +50,6 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
     setShown(false)
     end()
   }
-  const { step, steps } = useRecoveryCode(source, shown, close)
   const setAt = standing?.recoveryCodeSetAt
   return (
     <>
@@ -67,25 +70,77 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
         </Button>
       </span>
       {shown ? (
-        <Dialog
-          open
-          container={container}
-          title={codeStepTitle(step)}
-          description={codeStepAbout(step, replaces)}
-          onOpenChange={(next) => {
-            if (!next && !codeStepBusy(step)) close()
-          }}
-        >
-          <div className="vault-dialog" data-vault-code={step?.kind}>
-            <RecoveryCodeSteps
-              step={step}
-              steps={steps}
-              hasCode={replaces}
-              onCancel={close}
-            />
-          </div>
-        </Dialog>
+        <CodeDialog
+          source={source}
+          replaces={replaces}
+          onConfirmed={close}
+          onCancel={close}
+        />
       ) : null}
     </>
+  )
+}
+
+export function VaultRecoveryCodeDialog(ends: {
+  onConfirmed: () => void
+  onCancel: () => void
+}) {
+  const source = useVaultSource()
+  const { begin, end } = useVaultChangeOwnership()
+  const [shown, setShown] = useState(false)
+  const latest = useRef(ends)
+  latest.current = ends
+  useEffect(() => {
+    if (source && begin()) setShown(true)
+    else latest.current.onCancel()
+    return end
+  }, [source, begin, end])
+  const close = (then: () => void) => () => {
+    setShown(false)
+    end()
+    then()
+  }
+  return source && shown ? (
+    <CodeDialog
+      source={source}
+      replaces={false}
+      onConfirmed={close(ends.onConfirmed)}
+      onCancel={close(ends.onCancel)}
+    />
+  ) : null
+}
+
+function CodeDialog({
+  source,
+  replaces,
+  onConfirmed,
+  onCancel,
+}: {
+  source: VaultSource
+  replaces: boolean
+  onConfirmed: () => void
+  onCancel: () => void
+}) {
+  const container = usePortalContainer()
+  const { step, steps } = useRecoveryCode(source, true, onConfirmed)
+  return (
+    <Dialog
+      open
+      container={container}
+      title={codeStepTitle(step)}
+      description={codeStepAbout(step, replaces)}
+      onOpenChange={(next) => {
+        if (!next && !codeStepBusy(step)) onCancel()
+      }}
+    >
+      <div className="vault-dialog" data-vault-code={step?.kind}>
+        <RecoveryCodeSteps
+          step={step}
+          steps={steps}
+          hasCode={replaces}
+          onCancel={onCancel}
+        />
+      </div>
+    </Dialog>
   )
 }

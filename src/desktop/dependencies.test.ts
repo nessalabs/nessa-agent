@@ -620,6 +620,7 @@ describe("the window's workspace", () => {
     activeWorkspace.switchWorkspace("cloud-1")
     expect(await cloud?.accountKey?.standing()).toMatchObject({ servers: "servers" })
     expect(await ownCloud?.accountKey?.standing()).toMatchObject({ servers: "only_me" })
+    expect([cloud?.vaultHere?.(), ownCloud?.vaultHere?.()]).toEqual([false, true])
     await ownCloud?.accountKey?.change("id", {
       kind: "approve",
       requestId: "a",

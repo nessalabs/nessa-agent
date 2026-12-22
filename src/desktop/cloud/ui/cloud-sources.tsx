@@ -17,6 +17,7 @@ export interface CloudSources {
   readonly copies?: CopiesSource
   readonly accountKey?: AccountKeySource
   readonly usage?: UsageSource
+  readonly vaultHere?: () => boolean
 }
 
 interface CloudPorts {
