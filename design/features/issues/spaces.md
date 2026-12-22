@@ -56,7 +56,7 @@ the latest answer.
 - **SPACE-001** [property]: Every Space names exactly one home and, for every kind of tab, whether it may open there. A project, a set of loose tabs, the Library and an app never share an id, and an app's id reads back as that app.
 - **SPACE-002** [property]: In every state reached by opening, choosing, closing and selecting tabs in each kind of Space, a tab that arrives is of a kind that Space allows, no tab is open twice, and the front is an open tab or the home.
 - **SPACE-003** [property]: A step that opens a tab a Space does not allow changes nothing: not its tabs, its front, the place shown, the parked tabs, a parked tab on screen or the tab numbering. A new chat is not started for a Space that may not show it. Joining two Spaces moves the tabs the other one allows and leaves the rest where they are.
-- **SPACE-004** [property]: An app opens nothing until an answer names it. After an answer it opens the kinds named, web page history whenever web pages are named, and a New tab whenever anything is named. A later answer replaces the earlier one and closes no tab.
+- **SPACE-004** [property]: An app opens nothing until an answer names it. After an answer it opens the kinds named, and web page history whenever web pages are named. It never holds a New tab: what is there is what the app opened. A later answer replaces the earlier one and closes no tab.
 
 Projects and loose tabs keep the behaviour they had. PROJ-001 to PROJ-019 in
 [project places](project-places.md) own it, and their checks did not change.

@@ -40,7 +40,6 @@ import {
 } from "../model/project-tabs"
 import { useStripShown } from "./strip-shown"
 import { useTabLabel } from "./tab-label"
-import { homeOf } from "../model/space"
 import { selectMayOpen } from "../adapters/store/places-slice"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { dragRow, type RowDrop } from "./recents-drag"
@@ -368,9 +367,7 @@ export function TitlebarNewTab() {
   const project = shown.kind === "project" ? shown.project : null
   const strip = useStripShown(project)
   const mayAdd = useIssuesSelector(
-    (root) =>
-      project === null ||
-      (homeOf(project) !== "app" && selectMayOpen(root, project, "new")),
+    (root) => project === null || selectMayOpen(root, project, "new"),
   )
   if (
     !mayAdd ||

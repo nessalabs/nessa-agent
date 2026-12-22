@@ -89,8 +89,8 @@ has an answer, which the slice keeps in `apps`.
 Projects, loose tabs and apps show this way. An app's home is its own page,
 drawn by `ui/app-homes.tsx` over the project page and kept mounted while a tab
 is in front, so the app is never loaded again. An app asks for a tab through
-its page's bridge, and `appTabOpened` puts it in the app's Space with the
-gateway's answer, in one step ([an app's tabs](../../../../../design/features/desktop/app-tabs.md)).
+its page's bridge, and `appTabOpened` puts it in the app's Space once
+`appOpeningsAnswered` has kept the gateway's answer ([an app's tabs](../../../../../design/features/desktop/app-tabs.md)).
 `appClosed` takes the Space away when the app is removed, or is unpinned with
 no tabs left. The Library still draws its own page, chosen by the sidebar's
 view ([places screen](places-screen.md)). The rules are in

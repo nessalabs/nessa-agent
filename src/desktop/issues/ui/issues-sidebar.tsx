@@ -185,6 +185,14 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                 <PlaceRow
                   key={app.appId}
                   glyph="library"
+                  icon={
+                    <span className="issues-side-slot">
+                      <AppFace
+                        face={{ kind: "app", name: appName(app.appId) }}
+                        size={16}
+                      />
+                    </span>
+                  }
                   label={appName(app.appId)}
                   current={isPlace(current, { project: appSpaceOf(app.appId) })}
                   count=""

@@ -1,8 +1,16 @@
 import type { UnknownAction } from "@reduxjs/toolkit"
-import type { WorkspaceCommand } from "../../../workspace/adapters/store/commands"
-import type { WorkspaceState } from "../../../workspace/application/workspace-state"
+import {
+  canOpenBeside,
+  openBeside,
+  type WorkspaceCommand,
+} from "../../../workspace/adapters/store/commands"
+import {
+  paneIds,
+  type WorkspaceState,
+} from "../../../workspace/application/workspace-state"
 import type { ArrivingTab } from "../../model/project-tabs"
 import { appSpaceOf, type AppOpening } from "../../model/space"
+import { openPageBeside } from "./link-landing"
 import { placesActions, shownTab, type PlacesState } from "./places-slice"
 
 export interface AppTabAsked {
@@ -10,7 +18,6 @@ export interface AppTabAsked {
   readonly tab:
     | { readonly kind: "page"; readonly url: string }
     | { readonly kind: "chat"; readonly conversationId: string }
-  readonly opens: readonly ("page" | "chat")[]
   readonly inView: "home" | "pane" | null
 }
 
@@ -25,6 +32,29 @@ const isListed = ({ sessions }: WorkspaceState, tab: AppTabAsked["tab"]) =>
 const placesIn = (state: unknown) =>
   (state as { issues: { places: PlacesState } }).issues.places
 
+export function answerAppOpenings(
+  appId: string,
+  opens: readonly ("page" | "chat")[],
+): UnknownAction {
+  return placesActions.appOpeningsAnswered({
+    appId,
+    opens: opens.map((kind) => openingOf[kind]),
+  })
+}
+
+function besideThePage(tab: AppTabAsked["tab"]): WorkspaceCommand<boolean> {
+  return (dispatch, getState) => {
+    if (!dispatch(canOpenBeside())) return false
+    if (tab.kind === "page") {
+      const page = { url: tab.url, private: false, sessionId: null }
+      return dispatch(openPageBeside(page)) !== null
+    }
+    const sessionId = tab.conversationId
+    dispatch(openBeside({ sessionId, replace: false }))
+    return paneIds(getState().workspace.panes).includes(sessionId)
+  }
+}
+
 export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
   return (dispatch, getState, { newId }) => {
     const { workspace } = getState()
@@ -33,15 +63,18 @@ export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
       asked.tab.kind === "page"
         ? asked.tab
         : { kind: "chat", sessionId: asked.tab.conversationId }
+    if (asked.inView === "pane" && dispatch(besideThePage(asked.tab))) return true
     const shown = shownTab(placesIn(getState()))
-    const homeShown =
-      shown !== null && shown.project === appSpaceOf(asked.appId) && shown.tab === null
     dispatch(
       placesActions.appTabOpened({
         appId: asked.appId,
-        opens: asked.opens.map((kind) => openingOf[kind]),
         tab,
-        front: asked.inView === "pane" || (asked.inView === "home" && homeShown),
+        front:
+          asked.inView === "home" &&
+          workspace.content === "panes" &&
+          shown !== null &&
+          shown.project === appSpaceOf(asked.appId) &&
+          shown.tab === null,
         draftId: newId(),
       }),
     )

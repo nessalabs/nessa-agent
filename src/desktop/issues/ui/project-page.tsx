@@ -185,6 +185,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
+  const appHome = front === null && homeOf(project) === "app"
   return (
     <div
       ref={page}
@@ -212,7 +213,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         />
       )}
       <div
-        className="project-tab-body nessa-inset-panel"
+        className={appHome ? "project-tab-body" : "project-tab-body nessa-inset-panel"}
         role="tabpanel"
         id={panelId(project)}
         aria-labelledby={parked ? undefined : tabId(project, shownId)}
@@ -220,7 +221,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       >
         {front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
-        ) : front === null && homeOf(project) === "app" ? null : holdsPanes(front) ? (
+        ) : appHome ? null : holdsPanes(front) ? (
           <div className="project-chat">{panes}</div>
         ) : front.kind === "new" ? (
           <NewTab

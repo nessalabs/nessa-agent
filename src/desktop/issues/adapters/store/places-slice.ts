@@ -114,18 +114,47 @@ function change(
       .filter((tab) => !before.tabs.some((each) => each.id === tab.id))
       .map((tab) => tab.id),
   )
+  const chats = new Set(
+    after.tabs.flatMap((tab) => (tab.kind === "chat" && added.has(tab.id) ? tab.id : [])),
+  )
   return {
     ...state,
     shown: sameShown ? state.shown : shown,
-    projects: { ...state.projects, [project]: after },
+    projects: {
+      ...(chats.size === 0 ? state.projects : withoutChats(state.projects, chats)),
+      [project]: after,
+    },
     parking:
       added.size === 0
         ? state.parking
         : parkedWithout(
             state.parking,
-            (tab, home) => home === project && added.has(tab.id),
+            (tab, home) => chats.has(tab.id) || (home === project && added.has(tab.id)),
           ),
   }
+}
+
+function withoutChats(
+  projects: PlacesState["projects"],
+  chats: ReadonlySet<string>,
+): PlacesState["projects"] {
+  return Object.fromEntries(
+    Object.entries(projects).map(([home, tabs]) => [
+      home,
+      tabs.tabs.reduce(
+        (left, tab) => (chats.has(tab.id) ? tabsModel.close(left, tab.id) : left),
+        tabs,
+      ),
+    ]),
+  )
+}
+
+export function chatPlace(state: PlacesState, sessionId: string): string | null {
+  const id = tabsModel.chatTabId(sessionId)
+  const held = Object.entries(state.projects).find(([, { tabs }]) =>
+    tabs.some((tab) => tab.id === id),
+  )
+  return held?.[0] ?? null
 }
 
 type Project = { readonly project: string }
@@ -171,14 +200,20 @@ export function tabsMovedBetween(
   }
 }
 
+function tabsRemoved(
+  { projects, parking }: PlacesState,
+  space: string,
+): Pick<PlacesState, "projects" | "parking"> {
+  return {
+    projects: without(projects, space),
+    parking: parkedWithout(parking, (_, home) => home === space),
+  }
+}
+
 export function spaceClosed(state: PlacesState, space: string): PlacesState {
   if (!isGeneral(space)) return state
-  const held = Object.hasOwn(state.projects, space)
-  const parking = parkedWithout(state.parking, (_, home) => home === space)
-  if (!held && parking === state.parking) return state
-  const projects = Object.fromEntries(
-    Object.entries(state.projects).filter(([project]) => project !== space),
-  )
+  const { projects, parking } = tabsRemoved(state, space)
+  if (projects === state.projects && parking === state.parking) return state
   const wasShown = state.shown.kind === "project" && state.shown.project === space
   const next = Object.keys(projects).find(
     (project) =>
@@ -218,21 +253,6 @@ function without<T>(
   return Object.hasOwn(record, key)
     ? Object.fromEntries(Object.entries(record).filter(([each]) => each !== key))
     : record
-}
-
-function chatOnlyIn(state: PlacesState, space: string, sessionId: string): PlacesState {
-  const id = tabsModel.chatTabId(sessionId)
-  const projects = Object.fromEntries(
-    Object.entries(state.projects).map(([home, tabs]) => [
-      home,
-      home === space ? tabs : tabsModel.close(tabs, id),
-    ]),
-  )
-  return {
-    ...state,
-    projects,
-    parking: parkedWithout(state.parking, (tab) => tab.id === id),
-  }
 }
 
 type Opening = Project & { readonly draftId: string }
@@ -481,33 +501,33 @@ const placesSlice = createSlice({
     appTabOpened: (
       state,
       {
-        payload: { appId, opens, tab, front },
+        payload: { appId, tab, front },
       }: PayloadAction<{
         appId: string
-        opens: readonly AppOpening[]
         tab: tabsModel.ArrivingTab
         front: boolean
         draftId: string
       }>,
     ) => {
-      const opened = state.opened + 1
       const space = appSpaceOf(appId)
+      const inUse =
+        tab.kind === "chat" &&
+        !front &&
+        shownTab(state)?.tab?.id === tabsModel.chatTabId(tab.sessionId)
+      if (inUse) return state
+      const opened = state.opened + 1
       const next = change(
-        { ...state, apps: { ...state.apps, [appId]: opens } },
+        state,
         space,
         (tabs) => tabsModel.arrive(tabs, tab, opened, front),
         front ? { kind: "project", project: space } : state.shown,
       )
-      return {
-        ...(tab.kind === "chat" ? chatOnlyIn(next, space, tab.sessionId) : next),
-        opened,
-      }
+      return { ...next, opened }
     },
     appClosed: (state, { payload: { appId } }: PayloadAction<{ appId: string }>) => {
       const space = appSpaceOf(appId)
       const apps = without(state.apps, appId)
-      const projects = without(state.projects, space)
-      const parking = parkedWithout(state.parking, (_, home) => home === space)
+      const { projects, parking } = tabsRemoved(state, space)
       const wasShown = state.shown.kind === "project" && state.shown.project === space
       if (
         apps === state.apps &&

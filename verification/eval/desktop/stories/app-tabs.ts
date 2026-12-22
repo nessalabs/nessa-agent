@@ -141,6 +141,11 @@ export default story(
     await press("page")
     await home.waitFor({ state: "hidden" })
     await said("page+chat")
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.getAttribute("aria-selected")),
+      "true",
+      "the keyboard follows to the opened tab, not into the hidden app",
+    )
     await waitFor(
       () => tabs.count(),
       (count) => count === 2,

@@ -42,6 +42,7 @@ import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
+  chatPlace,
   followed,
   frontsUnheld,
   pageClosed,
@@ -107,6 +108,8 @@ const namesItsTab = isAnyOf(
   placesActions.parkedShown,
 )
 
+const leavesPanes = isAnyOf(placesActions.appTabOpened, placesActions.appClosed)
+
 const closesPane = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeInFront)
 
 type Drawn =
@@ -170,6 +173,9 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     return project === null ? null : { kind: "page", project, pageId: item.pageId }
   }
   if (item.kind === "session") {
+    const place = chatPlace(issues.places, item.sessionId)
+    if (place !== null && homeOf(place) === "app")
+      return { kind: "chat", project: place, lead: false, sessionId: item.sessionId }
     const project = channelOfItem(workspace, item.sessionId)
     if (
       project === undefined ||
@@ -606,6 +612,11 @@ function projectTabs(reducer: RootReducer): RootReducer {
             frontsUnheld(forgot.issues.places, heldPages(homesOf(state))),
           )
     const next = swapPanes(state, gone)
+    if (
+      leavesPanes(action) &&
+      tabKeyOf(state.issues.places) === tabKeyOf(next.issues.places)
+    )
+      return next
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const focused = focusedPaneItem(next)

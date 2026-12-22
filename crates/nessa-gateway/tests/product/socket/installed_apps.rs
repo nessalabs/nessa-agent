@@ -2845,7 +2845,7 @@ mod admission {
         let answered = tab_asked(&mut peer, chat(&uuid::Uuid::new_v4().to_string())).await;
         assert_eq!(answered["error"]["code"], "temporarily_unavailable", "{answered}");
         let answered = tab_asked(&mut peer, page()).await;
-        assert_eq!(answered["payload"], json!({ "opens": ["page"] }), "{answered}");
+        assert_eq!(answered["payload"], json!({ "opens": ["page", "chat"] }), "{answered}");
     }
 
     #[tokio::test]

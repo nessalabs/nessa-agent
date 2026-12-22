@@ -74,8 +74,7 @@ export function mayOpen(id: string, kind: OpenKind, apps: AppOpenings): boolean 
   if (space.kind !== "app") return opens[space.kind][kind]
   const { appId } = space
   const allowed = appId !== null && Object.hasOwn(apps, appId) ? (apps[appId] ?? []) : []
-  if (kind === "new") return allowed.length > 0
-  return allowed.includes(kind === "history" ? "browser" : kind)
+  return kind !== "new" && allowed.includes(kind === "history" ? "browser" : kind)
 }
 
 export function mayBecome(

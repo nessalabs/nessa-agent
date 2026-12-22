@@ -4,6 +4,7 @@ import type { AppTabs } from "../../installed-apps/ui/app-tabs-context"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import {
+  answerAppOpenings,
   openAppTabOnceListed,
   type AppTabStore,
 } from "../adapters/store/app-tabs-commands"
@@ -29,9 +30,9 @@ export function useAppPlaces(drawn: boolean): AppTabs {
   return useMemo(
     () => ({
       drawn,
+      answered: (appId, opens) => void dispatch(answerAppOpenings(appId, opens)),
       open: (asked, settled) => openAppTabOnceListed(store, asked, after, settled),
-      forget: (appId) =>
-        void dispatch(placesActions.appOpeningsAnswered({ appId, opens: [] })),
+      forget: (appId) => void dispatch(answerAppOpenings(appId, [])),
     }),
     [store, dispatch, drawn],
   )

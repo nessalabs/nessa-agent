@@ -1,4 +1,5 @@
 .issues-content {
+  --project-strip-height: 46px;
   position: relative;
   display: flex;
   flex: 1;
@@ -16,7 +17,7 @@
 }
 
 .app-home[data-strip] {
-  top: 46px;
+  top: var(--project-strip-height);
 }
 
 .app-home[hidden] {

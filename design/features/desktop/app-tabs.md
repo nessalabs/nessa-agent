@@ -4,8 +4,9 @@
 
 An app is a place with a home, the app itself, and tabs beside it, like a
 project (Saurav, 2026-12-22: projects, the Library and apps are one
-primitive). The app may ask for a tab: a web page, or a chat of its own. It gets only what the person allowed when they set it up, and when it
-doesn't, the person and the app are told why.
+primitive). The app may ask for a tab: a web page, or a chat of its own. It
+gets only what the person allowed when they set it up, and when it doesn't, the
+person and the app are told why.
 
 Sources:
 
@@ -21,7 +22,8 @@ Sources:
   app may open something; it opens only what an answer allowed.
 - An app opens a tab only from a press: each press in its page lets it open one
   tab, and the press is used up by the asking. A page that opens tabs by itself
-  is refused without asking the gateway, as a browser refuses a pop-up. This is
+  is refused without asking the gateway, as a browser refuses a pop-up. A press
+  not used within 30 seconds of the last one no longer counts. This is
   about the person's attention, not about permission, so the window owns it.
 - A chat that is not in the app's project and one that doesn't exist get the
   same answer, so an app can't find out what else there is.
@@ -31,9 +33,16 @@ Sources:
   open ends with the session that answered. Nothing compares versions or
   listings.
 - A tab opened for an app comes to the front only while the app's page is what
-  the person has in front of them. Otherwise it opens behind.
+  the person has in front of them. Otherwise it opens behind, and moves no
+  focus.
+- An app's page in a pane keeps its pane. What it opens goes in a pane beside
+  it, or, when there is no room for one, behind in the app's place.
 - A chat has one tab in the window. Opening it for an app moves that tab to
-  the app's place.
+  the app's place, unless the person is reading it: then it stays where it is.
+  Opening it elsewhere moves it back.
+- The person has no + in an app's place. They start chats and pages in their
+  projects; an app's place holds what the app opened. A link opened there once
+  the app may no longer open pages opens as a loose tab.
 - Tabs are drawn only in the Issues layout. In the others an opening is
   refused, and the person is told where tabs show.
 - A chat the app has just started may be allowed before the window has listed
@@ -53,6 +62,7 @@ stateDiagram-v2
     [*] --> NoPress
     NoPress --> Pressed: the person presses in the page
     Pressed --> Asking: the page asks for a tab
+    Pressed --> NoPress: 30 seconds pass
     NoPress --> NoPress: the page asks for a tab, refused
     Asking --> Opened: the gateway says yes, and the page is still there
     Asking --> Told: the gateway says no, and the person is told why
@@ -66,6 +76,7 @@ stateDiagram-v2
 | --- | --- |
 | Press, ask, yes | the tab opens |
 | Ask with no press, or a second ask on one press | refused, `app_tab_needs_press`, nothing sent |
+| Press, 30 seconds, ask | refused, `app_tab_needs_press`, nothing sent |
 | Press, ask, the page is replaced, yes | nothing opens |
 | Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |
@@ -76,14 +87,14 @@ stateDiagram-v2
 
 - **APPTAB-001**: `tab.open` runs only on an app's own session, and Cedar admits it only when the person left the app's `tabs` permission on. A web page needs nothing more. A chat must be in the app's own project; one elsewhere and one that doesn't exist are both refused `app_tab_not_its_own`. Without the permission every opening is refused `app_tabs_off`. A yes names every kind of tab the app may open at that moment, each decided by the same policy.
   Required scenarios: tab-allowed, tab-permission-off, tab-not-its-own, person-session-refused
-- **APPTAB-002** [property]: In every state reached by presses, asks, answers in any order, the page being replaced and the session ending, a tab opens only on the gateway's yes to that ask, at most once per ask, for the page that asked and is still there; there are never more asks than presses; and every refused ask of a page still there is answered to the page, with its reason.
-  Required scenarios: opens-only-on-yes, one-ask-per-press, replaced-page-opens-nothing, refusal-names-why
+- **APPTAB-002** [property]: In every state reached by presses, asks, answers in any order, the page being replaced and the session ending, a press going unused for its time, a tab opens only on the gateway's yes to that ask, at most once per ask, for the page that asked and is still there; there are never more asks than presses; and every refused ask of a page still there is answered to the page, with its reason.
+  Required scenarios: opens-only-on-yes, one-ask-per-press, press-lapses, replaced-page-opens-nothing, refusal-names-why
 - **APPTAB-003**: A refused opening the person pressed for shows them the app's name and the reason in words: tabs are off for this app and where to turn them on, it asked for something outside its project, Nessa couldn't check, or this window's layout has no tabs. An opening nobody pressed for shows nothing.
   Required scenarios: person-told-why, unasked-is-quiet
-- **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. The app's page keeps running while another tab is in front.
-  Required scenarios: opens-in-the-apps-place, page-keeps-running, opened-behind
+- **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page. A chat has one tab in the whole window. The app's page keeps running while another tab is in front.
+  Required scenarios: opens-in-the-apps-place, page-keeps-running, opened-behind, beside-the-pane, one-tab-per-chat
 - **APPTAB-005** [property]: What a place may open is the last answer the app's open session got. When the session ends, as it does when the permission is turned off, the app is updated or it is uninstalled, the answer is forgotten. The place closes, with its tabs, when the app is uninstalled, or is unpinned and has no tabs.
-  Required scenarios: permission-off-forgets, uninstall-closes-the-place
+  Required scenarios: permission-off-forgets, uninstall-closes-the-place, link-after-the-session
 
 ## Cost
 
@@ -100,7 +111,7 @@ places.
   and the row table in `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`,
   whose mutants each break a row.
 - APPTAB-002, 005: `src/desktop/installed-apps/model/app-tabs.test.ts` visits every
-  reachable state of the bridge and catches six broken versions of it;
+  reachable state of the bridge and catches seven broken versions of it;
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`,
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.
 - APPTAB-003: the words in `app-tabs.test.ts`; `verification/eval/desktop/stories/app-tabs.ts`.

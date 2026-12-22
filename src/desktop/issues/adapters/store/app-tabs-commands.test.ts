@@ -2,22 +2,32 @@ import { describe, expect, it } from "vitest"
 import {
   followWorkspace,
   loadWorkspace,
+  openAppView,
+  openSession as openChat,
+  showContent,
 } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { fakeSource, settle, summary, testStore } from "../../../workspace/testing"
+import { panesOf, type PaneLayout } from "../../../split-panes/model/pane-layout"
+import { isGeneral } from "../../model/general-tabs"
+import { projectLanding } from "./link-landing"
 import { leadTab } from "../../model/project-tabs"
 import { listedApps, placesEnded } from "../../model/app-places"
 import { appSpaceOf } from "../../model/space"
-import { openAppTab, openAppTabOnceListed, type AppTabAsked } from "./app-tabs-commands"
+import {
+  answerAppOpenings,
+  openAppTab,
+  openAppTabOnceListed,
+  type AppTabAsked,
+} from "./app-tabs-commands"
 import { placesActions, selectHeldApps, tabsOf, type PlacesState } from "./places-slice"
-import { selectTab, showProject } from "./project-tabs-commands"
+import { chooseInNewTab, selectTab, showProject } from "./project-tabs-commands"
 
 const app = appSpaceOf("notes")
 const url = "https://a.test/"
 const ask = (over: Partial<AppTabAsked> = {}): AppTabAsked => ({
   appId: "notes",
   tab: { kind: "page", url },
-  opens: ["page", "chat"],
   inView: "home",
   ...over,
 })
@@ -26,6 +36,7 @@ async function window() {
   const store = testStore(fakeSource())
   await store.dispatch(loadWorkspace())
   await settle()
+  store.dispatch(answerAppOpenings("notes", ["page", "chat"]))
   const places = () =>
     (store.getState() as unknown as { issues: { places: PlacesState } }).issues.places
   const session = Object.keys(store.getState().workspace.sessions)[0] ?? ""
@@ -80,6 +91,7 @@ describe("[APPTAB-004|unit|opens-once-listed] a chat the window hasn't listed ye
     const store = testStore(source)
     await store.dispatch(loadWorkspace())
     store.dispatch(followWorkspace())
+    store.dispatch(answerAppOpenings("notes", ["page", "chat"]))
     await settle()
     store.dispatch(showProject(app))
     const settled: boolean[] = []
@@ -141,11 +153,94 @@ describe("[APPTAB-004|unit|opened-behind] an answer that comes late", () => {
     expect(tabsOf(places(), app)).toMatchObject({ front: leadTab, tabs: [{ url }] })
   })
 
-  it("comes to the front for a page beside a chat", async () => {
+  it("stays behind while something else covers the app's page", async () => {
     const { store, places } = await window()
-    store.dispatch(showProject("desktop"))
+    store.dispatch(showProject(app))
+    store.dispatch(showContent({ content: "agents" }))
+    store.dispatch(openAppTab(ask()))
+    expect(store.getState().workspace.content).toBe("agents")
+    expect(tabsOf(places(), app).front).toBe(leadTab)
+  })
+
+  it("leaves the pane the person works in focused", async () => {
+    const { store } = await window()
+    store.dispatch(showProject("gateway"))
+    store.dispatch(openAppView({ app: { appId: "notes", view: "home" }, beside: true }))
+    const panes = () => store.getState().workspace.panes
+    const before = panes()
+    expect(before?.focused).not.toBe(panesOf(before as PaneLayout)[0]?.key)
+    store.dispatch(openAppTab(ask({ inView: null })))
+    expect(panes()).toBe(before)
+    store.dispatch(placesActions.appClosed({ appId: "notes" }))
+    expect(panes()).toBe(before)
+  })
+
+  it("leaves a chat the person is reading where it is", async () => {
+    const { store, places, session } = await window()
+    store.dispatch(openChat({ sessionId: session }))
+    const before = places()
+    const chat = { kind: "chat", conversationId: session } as const
+    store.dispatch(openAppTab(ask({ tab: chat, inView: null })))
+    expect(places()).toBe(before)
+  })
+})
+
+describe("[APPTAB-004|unit|beside-the-pane] an app's page in a pane", () => {
+  it("keeps its page, and gets the tab in a pane beside it", async () => {
+    const { store, places, session } = await window()
+    store.dispatch(showProject("gateway"))
+    store.dispatch(openAppView({ app: { appId: "notes", view: "home" }, beside: true }))
+    const items = () =>
+      panesOf(store.getState().workspace.panes as PaneLayout).map((pane) => pane.item)
+    const page = "a:notes:home"
+    expect(items()).toContain(page)
+    const chat = { kind: "chat", conversationId: session } as const
+    store.dispatch(openAppTab(ask({ tab: chat, inView: "pane" })))
+    expect(items()).toEqual(expect.arrayContaining([page, `s:${session}`]))
+    const before = items().length
     store.dispatch(openAppTab(ask({ inView: "pane" })))
+    expect(items()).toHaveLength(before + 1)
+    expect(items()).toContain(page)
+    expect(places().shown).toEqual({ kind: "project", project: "gateway" })
+  })
+})
+
+describe("[APPTAB-004|unit|one-tab-per-chat] a chat an app opened", () => {
+  it("is found in the app's place from anywhere else in the window", async () => {
+    const { store, places, session } = await window()
+    const chat = { kind: "chat", conversationId: session } as const
+    store.dispatch(openAppTab(ask({ tab: chat, inView: null })))
+    store.dispatch(openChat({ sessionId: session }))
     expect(places().shown).toEqual({ kind: "project", project: app })
+  })
+
+  it("leaves the app's place when the person opens it in its project", async () => {
+    const { store, places, session } = await window()
+    const chat = { kind: "chat", conversationId: session } as const
+    store.dispatch(openAppTab(ask({ tab: chat, inView: null })))
+    store.dispatch(showProject("desktop"))
+    store.dispatch(placesActions.newTabAdded({ project: "desktop" }))
+    const { front } = tabsOf(places(), "desktop")
+    store.dispatch(chooseInNewTab("desktop", front, { kind: "chat", sessionId: session }))
+    expect(tabsOf(places(), app).tabs).toEqual([])
+    expect(tabsOf(places(), "desktop").front).toBe(`chat:${session}`)
+  })
+})
+
+describe("[APPTAB-005|unit|link-after-the-session] a link opened in the app's place", () => {
+  it("opens as a loose tab once the app may no longer open pages", async () => {
+    const { store, places } = await window()
+    store.dispatch(showProject(app))
+    store.dispatch(openAppTab(ask()))
+    store.dispatch(answerAppOpenings("notes", []))
+    const page = { url: "https://b.test/", private: false, sessionId: null }
+    const tab = store.dispatch(projectLanding.open(page))
+    const { shown } = places()
+    expect(shown.kind === "project" && isGeneral(shown.project)).toBe(true)
+    expect(shown.kind === "project" && tabsOf(places(), shown.project).tabs[0]?.id).toBe(
+      tab,
+    )
+    expect(tabsOf(places(), app).tabs).toHaveLength(1)
   })
 })
 

@@ -48,10 +48,11 @@ export function useFrameBridge(
       appTabs.forget(appId)
     },
     open: (tab, opens) => {
+      appTabs.answered(appId, opens)
       const wait = { stop: () => {} }
       waits.current.add(wait)
       wait.stop = appTabs.open(
-        () => ({ appId, tab, opens, inView: inView.current }),
+        () => ({ appId, tab, inView: inView.current }),
         (opened) => {
           waits.current.delete(wait)
           if (opened) resolve(failure)

@@ -1,4 +1,4 @@
-import { useContext } from "react"
+import { useContext, useLayoutEffect, useRef } from "react"
 import { appName } from "../../installed-apps/model/app-name"
 import { sidebarView } from "../../installed-apps/model/app-views"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
@@ -27,12 +27,29 @@ export function AppHomes() {
     active ?? undefined,
     apps && listedApps(apps, held).map((app) => app.appId),
   )
+  const homes = useRef(new Map<string, HTMLElement>())
+  useLayoutEffect(() => {
+    const focused = document.activeElement
+    const left = [...homes.current].some(
+      ([appId, home]) => appId !== active && home.contains(focused),
+    )
+    if (left)
+      document
+        .querySelector<HTMLElement>('.project-tabs [role="tab"][aria-selected="true"]')
+        ?.focus()
+  }, [active])
   return kept.map((appId) => {
     const app = apps?.find((each) => each.appId === appId)
     const shown = appId === active
     return (
       <section
         key={appId}
+        ref={(home) => {
+          if (home) homes.current.set(appId, home)
+          return () => {
+            homes.current.delete(appId)
+          }
+        }}
         className="app-home nessa-inset-panel"
         data-app-home={appId}
         data-strip={strip || undefined}

@@ -15,6 +15,15 @@ import { AppSessionClosed, type AppSessions } from "./app-sessions"
 
 export const appContextNotification = "nessa/app-context"
 
+export const pressLastsMs = 30_000
+
+export type After = (ms: number, run: () => void) => () => void
+
+const afterTimeout: After = (ms, run) => {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
+
 export interface FrameTabs {
   open(tab: TabAsk, opens: readonly TabKind[]): void
   refused(code: string): void
@@ -55,10 +64,12 @@ export function frameBridge(
   sessions: AppSessions | undefined,
   holder: string,
   tabs: FrameTabs,
+  after: After = afterTimeout,
 ): FrameBridge {
   let state = openBridge(appId, shown, { calls: pendingLimit, bytes: retainedBytesLimit })
   let post: ((message: unknown) => void) | undefined
   let ended = false
+  let keepPress = () => {}
 
   const dispatch = (event: BridgeEvent) => {
     if (ended) return
@@ -105,7 +116,12 @@ export function frameBridge(
     },
     listening: () => dispatch({ type: "documentListening", document: state.document }),
     project: (projectId) => dispatch({ type: "project", projectId }),
-    pressed: () => dispatch({ type: "pressed", document: state.document }),
+    pressed: () => {
+      const { document } = state
+      keepPress()
+      dispatch({ type: "pressed", document })
+      keepPress = after(pressLastsMs, () => dispatch({ type: "pressLapsed", document }))
+    },
     tabsDrawn: (drawn) => dispatch({ type: "tabsDrawn", drawn }),
     heard: (id, method, params) =>
       dispatch({ type: "frameCall", document: state.document, id, method, params }),
@@ -116,6 +132,7 @@ export function frameBridge(
     end: () => {
       if (ended) return
       ended = true
+      keepPress()
       post = undefined
       if (sessions?.release(appId, holder)) tabs.ended()
     },

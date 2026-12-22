@@ -2,13 +2,14 @@ use super::app_session::still_reaches;
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::session::{AppCallAsk, ScopedAppSession};
+use nessa_browser_contracts::page::PageUrl;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{TabErrorCode, TabKind, TabOpenParams, TabOpenResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::Deserialize;
-use url::Url;
 
 pub(super) const TAB_OPEN: &str = "tab.open";
+pub const MAX_TAB_URL_BYTES: usize = 8_192;
 
 fn ask_for(kind: TabKind) -> AppCallAsk {
     match kind {
@@ -19,6 +20,7 @@ fn ask_for(kind: TabKind) -> AppCallAsk {
 
 pub(super) async fn asks(
     state: &ProductRouteState,
+    session: &ScopedAppSession,
     frame: &RequestFrame,
     own_project: Option<&str>,
 ) -> Result<Vec<AppCallAsk>, &'static str> {
@@ -28,6 +30,12 @@ pub(super) async fn asks(
         (TabKind::Page, Some(url), None) if web_page(&url) => Ok(vec![ask_for(TabKind::Page)]),
         (TabKind::Chat, None, Some(chat)) => {
             let chat = ConversationId::new(&chat).map_err(|_| invalid)?;
+            if matches!(
+                still_reaches(state, session, TAB_OPEN, &[]).await,
+                Ok(false)
+            ) {
+                return Ok(Vec::new());
+            }
             Ok(vec![if in_project(state, &chat, own_project).await? {
                 ask_for(TabKind::Chat)
             } else {
@@ -39,12 +47,7 @@ pub(super) async fn asks(
 }
 
 fn web_page(url: &str) -> bool {
-    url.len() <= 8_192
-        && Url::parse(url).is_ok_and(|page| {
-            matches!(page.scheme(), "https" | "http")
-                && page.username().is_empty()
-                && page.password().is_none()
-        })
+    url.len() <= MAX_TAB_URL_BYTES && PageUrl::parse(url).is_ok()
 }
 
 async fn in_project(
@@ -63,13 +66,9 @@ pub(super) async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     id: &str,
-    own_project: Option<&str>,
 ) -> OutgoingMessage {
     let mut opens = Vec::new();
     for kind in [TabKind::Page, TabKind::Chat] {
-        if kind == TabKind::Chat && own_project.is_none() {
-            continue;
-        }
         match still_reaches(state, session, TAB_OPEN, &[ask_for(kind)]).await {
             Ok(true) => opens.push(kind),
             Ok(false) => {}

@@ -6,6 +6,7 @@ import {
   canOpenBeside,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
+import { mayOpen } from "../../model/space"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { drawnConversation, selectHeldPages } from "./project-tabs-root"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
@@ -24,9 +25,10 @@ const pageFrom = ({ url, private: priv, sessionId }: LinkPage) => ({
 
 function openPageTab(page: LinkPage): WorkspaceCommand<string | null> {
   return (dispatch, getState, { newId }) => {
-    const { shown } = placesIn(getState())
+    const { shown, apps } = placesIn(getState())
     const project =
-      shown.kind === "project" || shown.kind === "page"
+      (shown.kind === "project" || shown.kind === "page") &&
+      mayOpen(shown.project, "browser", apps)
         ? shown.project
         : generalSpaceOf(newId())
     dispatch(placesActions.projectShown({ project, draftId: newId() }))
@@ -38,10 +40,10 @@ function openPageTab(page: LinkPage): WorkspaceCommand<string | null> {
   }
 }
 
-function openPageBeside(page: LinkPage): WorkspaceCommand<string | null> {
+export function openPageBeside(page: LinkPage): WorkspaceCommand<string | null> {
   return (dispatch, getState, { measure }) => {
-    const { shown } = placesIn(getState())
-    if (shown.kind !== "project") return null
+    const { shown, apps } = placesIn(getState())
+    if (shown.kind !== "project" || !mayOpen(shown.project, "browser", apps)) return null
     const { project } = shown
     dispatch(placesActions.pageAdded({ project, ...pageFrom(page) }))
     const pageId = tabsOf(placesIn(getState()), project).tabs.at(-1)?.id ?? ""

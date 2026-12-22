@@ -3,7 +3,7 @@ import type { Action } from "@reduxjs/toolkit"
 import { checkReachable } from "../../../model/check-reachable"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { leadTab, type ArrivingTab, type NewTabChoice } from "../../model/project-tabs"
-import { appSpaceOf, librarySpace, mayOpen, type AppOpening } from "../../model/space"
+import { appSpaceOf, librarySpace, mayOpen } from "../../model/space"
 import {
   followed,
   frontsUnheld,
@@ -58,17 +58,17 @@ const answers = [
   placesActions.appOpeningsAnswered({ appId: "notes", opens: ["chat"] }),
 ]
 
-const asked = (opens: readonly AppOpening[], tab: ArrivingTab, front: boolean) =>
-  placesActions.appTabOpened({ appId: "notes", opens, tab, front, draftId })
+const asked = (tab: ArrivingTab, front: boolean) =>
+  placesActions.appTabOpened({ appId: "notes", tab, front, draftId })
 
 const page = { kind: "page", url: "https://a.test" } as const
 const chat = { kind: "chat", sessionId: "s" } as const
 
 const appOpeners = [
-  asked(["browser", "chat"], page, true),
-  asked(["browser"], page, false),
-  asked(["browser", "chat"], chat, true),
-  asked(["browser"], chat, true),
+  asked(page, true),
+  asked(page, false),
+  asked(chat, true),
+  asked(chat, false),
 ]
 
 interface World {
@@ -126,7 +126,7 @@ function stepWith(reduce: Reduce) {
     const strayed = spaces.some((space) => {
       const held = new Set(tabsOf(before, space).tabs.map((tab) => tab.id))
       return tabsOf(after, space).tabs.some(
-        (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, after.apps),
+        (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before.apps),
       )
     })
     return {
@@ -139,13 +139,13 @@ function stepWith(reduce: Reduce) {
 
 function refused(places: PlacesState, action: Action): boolean {
   if (placesActions.appTabOpened.match(action)) {
-    const { opens, tab } = action.payload
+    const { tab } = action.payload
     const arrives = !tabsOf(places, app).tabs.some((each) =>
       tab.kind === "page"
         ? each.kind === "browser" && each.url === tab.url
         : each.kind === "chat" && each.sessionId === tab.sessionId,
     )
-    return arrives && !opens.includes(tab.kind === "page" ? "browser" : "chat")
+    return arrives && !mayOpen(app, tab.kind === "page" ? "browser" : "chat", places.apps)
   }
   if (placesActions.spaceMerged.match(action)) {
     const { from, into } = action.payload
@@ -225,6 +225,7 @@ function explore(space: string, reduce: Reduce) {
             return new Set(tabs.map((tab) => tab.id)).size === tabs.length
           }),
       },
+      { name: "a chat has one tab in the window", check: chatOnce },
       {
         name: "the front is open or the home",
         check: ({ places }) =>
@@ -235,6 +236,14 @@ function explore(space: string, reduce: Reduce) {
       },
     ],
   })
+}
+
+const chatOnce = ({ places }: World) => {
+  const chats = spaces
+    .flatMap((each) => tabsOf(places, each).tabs)
+    .concat(places.parking.parked.map(({ tab }) => tab))
+    .filter(({ kind }) => kind === "chat")
+  return new Set(chats.map(({ id }) => id)).size === chats.length
 }
 
 describe("[SPACE-002|property] [SPACE-003|property] every Space on one tab model", () => {
@@ -250,10 +259,11 @@ describe("[SPACE-002|property] [SPACE-003|property] every Space on one tab model
   )
 
   it("catches a store that forgets what an app was allowed", () => {
-    const lax: Reduce = (state, action) => ({
-      ...placesReducer({ ...state, apps: { notes: ["browser", "terminal"] } }, action),
-      apps: state.apps,
-    })
+    const lax: Reduce = (state, action) => {
+      const given = { ...state, apps: { notes: ["browser", "terminal"] as const } }
+      const next = placesReducer(given, action)
+      return next === given ? state : { ...next, apps: state.apps }
+    }
     expect(explore(app, lax).violation?.invariant).toBe("only what may open arrives")
   })
 
@@ -461,24 +471,21 @@ describe("[SPACE-003|property] a new chat in a Space", () => {
   it("parks nothing of its own when the tabs dropped on it are refused", async () => {
     const store = await shownIn(app)
     const sessionId = Object.keys(store.getState().workspace.sessions)[0]
-    const open = (space: string) => {
-      store.dispatch(placesActions.newTabAdded({ project: space }))
-      const { front } = tabsOf(store.getState().issues.places, space)
-      const choice = { kind: "chat", sessionId } as const
-      store.dispatch(
-        placesActions.newTabChosen({ project: space, tab: front, choice, draftId }),
-      )
-    }
     const answer = (opens: readonly "chat"[]) =>
       store.dispatch(placesActions.appOpeningsAnswered({ appId: "notes", opens }))
     answer(["chat"])
-    open(app)
+    store.dispatch(asked(chat, true))
     store.dispatch(showProject(loose))
-    open(loose)
+    store.dispatch(placesActions.newTabAdded({ project: loose }))
+    const { front } = tabsOf(store.getState().issues.places, loose)
+    const choice = { kind: "chat", sessionId } as const
+    store.dispatch(
+      placesActions.newTabChosen({ project: loose, tab: front, choice, draftId }),
+    )
     answer([])
     const before = store.getState().issues.places
-    expect(tabsOf(before, app).tabs).toEqual(tabsOf(before, loose).tabs)
     expect(tabsOf(before, app).tabs).toHaveLength(1)
+    expect(tabsOf(before, loose).tabs).toHaveLength(1)
     store.dispatch(parkSpace(loose, app))
     expect(store.getState().issues.places).toBe(before)
   })

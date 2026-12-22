@@ -325,7 +325,7 @@ pub(super) async fn serve<S>(
             let project = own_project(&state, &session).await;
             let project = project.as_deref();
             let asked = if frame.method == TAB_OPEN {
-                app_tabs::asks(&state, &frame, project).await
+                app_tabs::asks(&state, &session, &frame, project).await
             } else {
                 asks(&mut frame, project)
             };
@@ -396,7 +396,7 @@ async fn dispatch(
     own_project: Option<&str>,
 ) -> OutgoingMessage {
     if frame.method == TAB_OPEN {
-        return app_tabs::answer(state, session, &frame.id, own_project).await;
+        return app_tabs::answer(state, session, &frame.id).await;
     }
     if frame.method == "artifact.save" {
         return super::app_artifacts::save(state, session, frame).await;

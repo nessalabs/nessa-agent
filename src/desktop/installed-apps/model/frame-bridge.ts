@@ -72,6 +72,7 @@ export type BridgeEvent =
   | { readonly type: "documentListening"; readonly document: number }
   | { readonly type: "project"; readonly projectId: string | undefined }
   | { readonly type: "pressed"; readonly document: number }
+  | { readonly type: "pressLapsed"; readonly document: number }
   | { readonly type: "tabsDrawn"; readonly drawn: boolean }
 
 export type BridgeAnswer =
@@ -300,6 +301,10 @@ export function bridgeStep(
     case "pressed":
       return event.document === state.document && !state.pressed
         ? [{ ...state, pressed: true }, []]
+        : [state, []]
+    case "pressLapsed":
+      return event.document === state.document && state.pressed
+        ? [{ ...state, pressed: false }, []]
         : [state, []]
     case "tabsDrawn":
       return event.drawn === state.tabsDrawn

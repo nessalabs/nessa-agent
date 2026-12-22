@@ -3,7 +3,7 @@ import { NessaRpcError } from "@nessa/client"
 import { appSessions, type AppSessionClient } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
-import { frameBridge } from "./frame-bridge-driver"
+import { frameBridge, pressLastsMs, type After } from "./frame-bridge-driver"
 
 const shown = { view: "main", place: "pane" } as const
 
@@ -288,7 +288,7 @@ describe("the app's own context", () => {
     params: { ...shown, projectId: "ch_abcdefgh27" },
   }
 
-  function pressedPage(call: (method: string) => Promise<unknown>) {
+  function pressedPage(call: (method: string) => Promise<unknown>, after?: After) {
     const { sessions } = world()
     const told: unknown[] = []
     const posted: unknown[] = []
@@ -302,6 +302,7 @@ describe("the app's own context", () => {
         refused: (code) => told.push(code),
         ended: () => told.push("ended"),
       },
+      after,
     )
     bridge.opened((message) => posted.push(message))
     bridge.tabsDrawn(true)
@@ -343,6 +344,33 @@ describe("the app's own context", () => {
     expect(posted).toMatchObject([
       { id: 1, error: { data: { code: "app_tab_needs_press" } } },
     ])
+  })
+
+  it("[APPTAB-003|unit|press-lapses] keeps a press only for its time, counted from the last one", async () => {
+    const timers: { ms: number; run: () => void; stopped: boolean }[] = []
+    const after: After = (ms, run) => {
+      const timer = { ms, run, stopped: false }
+      timers.push(timer)
+      return () => {
+        timer.stopped = true
+      }
+    }
+    const { bridge, posted } = pressedPage(async () => ({ opens: ["page"] }), after)
+    bridge.pressed()
+    bridge.pressed()
+    expect(timers.map(({ ms, stopped }) => ({ ms, stopped }))).toEqual([
+      { ms: pressLastsMs, stopped: true },
+      { ms: pressLastsMs, stopped: false },
+    ])
+    timers[1]?.run()
+    bridge.heard(1, "tab.open", askedPage)
+    await settle()
+    expect(posted).toMatchObject([
+      { id: 1, error: { data: { code: "app_tab_needs_press" } } },
+    ])
+    bridge.pressed()
+    bridge.end()
+    expect(timers.every(({ stopped }, index) => stopped || index === 1)).toBe(true)
   })
 
   it("[APPTAB-002|unit|replaced-page-opens-nothing] opens nothing for a page that was replaced", async () => {

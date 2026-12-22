@@ -50,6 +50,7 @@ function events({ bridge }: World): readonly BridgeEvent[] {
   return [
     ...documents.flatMap((document): readonly BridgeEvent[] => [
       { type: "pressed", document },
+      { type: "pressLapsed", document },
       ...[1, 2].map((id) => ({
         type: "frameCall" as const,
         document,
@@ -82,6 +83,7 @@ function advance(step: Step) {
     let { paid, press } = world
     let asked: Ask | undefined
     if (event.type === "pressed" && event.document === live) press = true
+    if (event.type === "pressLapsed" && event.document === live) press = false
     if (event.type === "documentLeft") {
       press = false
       paid = []
@@ -240,6 +242,12 @@ describe("tabs an app opens", () => {
           effects,
         ]
       },
+    ],
+    [
+      "keeps a press past its time",
+      "pressIsKept",
+      (state, event) =>
+        event.type === "pressLapsed" ? [state, []] : bridgeStep(state, event),
     ],
     [
       "asks without a press",
