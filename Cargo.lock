@@ -3886,6 +3886,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-account-key-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-agent-credentials"
 version = "0.1.0"
 dependencies = [

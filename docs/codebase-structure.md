@@ -2889,6 +2889,10 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
   approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
+- `crates/nessa-account-key-core`: what a device decides about the account key, with no
+  I/O: letting a device in, which record to believe, the next upkeep step. Each
+  `*_proofs.rs` holds the Kani proofs of the file beside it. Rules:
+  [account-key.md](../design/features/gateway/account-key.md).
 
 ## Reusable local vault
 

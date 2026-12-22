@@ -100,6 +100,8 @@ models link back to the source that owns those decisions.
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
 - [Delete a file a chat published](output-unpublish.md)
 - [Ask the agent to show a file its reply names](named-file-nudge.md)
+- [Let a new device into the account key](account-device-approval.md) (proposed)
+- [Keep, replace and re-lock the account key](account-key-keeping.md) (proposed)
 - [Index a catalogue's artifacts for the Library](artifact-index.md)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
 - [Settle a model change before an agent opens](model-change-settle.md)
