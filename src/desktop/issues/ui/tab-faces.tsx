@@ -11,6 +11,7 @@ import { type PaneLayout, panesOf } from "../../split-panes/model/pane-layout"
 import { appName } from "../../installed-apps/model/app-name"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { terminalAgentOf } from "../../workspace/model/terminal"
+import { spaceOf } from "../model/space"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 
 export function useTabLayout(
@@ -115,7 +116,12 @@ export function ProjectFace({
     (root) =>
       root.workspace.channels.find((each) => each.id === project)?.name ?? project,
   )
-  return <AppFace face={projectFace(project, name)} size={size} working={working} />
+  const space = spaceOf(project)
+  const face =
+    space.kind === "app"
+      ? ({ kind: "app", name: appName(space.appId ?? "") } as const)
+      : projectFace(project, name)
+  return <AppFace face={face} size={size} working={working} />
 }
 
 export function PaneFace({ item, size = 16 }: { item: string; size?: number }) {

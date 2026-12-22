@@ -8,7 +8,7 @@ use nessa_account_key::application::{
 use nessa_account_key::domain::{devices_of, recovery_half, AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
 use nessa_cloud_contract::{ArtifactKey, ContentsDigest, KeyHolder, KeyRef, KeyUse};
-use support::{account, by_person, caller, half, Cloud};
+use support::{account, by_person, half, order, order_by, Cloud};
 use tokio::sync::Notify;
 
 #[tokio::test]
@@ -20,16 +20,16 @@ async fn spec_acctkey_013_the_first_key_needs_a_recovery_code() {
         Status::NoneYet
     );
     assert_eq!(
-        laptop.keys().create(caller()).await,
+        laptop.keys().create(order(laptop.keys())).await,
         Err(AccountKeyProblem::RecoveryCodeMissing)
     );
     laptop.vault.new_code(1);
-    laptop.keys().create(caller()).await.unwrap();
+    laptop.keys().create(order(laptop.keys())).await.unwrap();
     assert!(laptop.vault.code().unwrap().needs_locking);
     assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
     assert!(!laptop.vault.code().unwrap().needs_locking);
     assert_eq!(
-        laptop.keys().create(caller()).await,
+        laptop.keys().create(order(laptop.keys())).await,
         Err(AccountKeyProblem::AlreadyExists)
     );
 }
@@ -38,7 +38,10 @@ async fn spec_acctkey_013_the_first_key_needs_a_recovery_code() {
 async fn spec_acctkey_013_two_devices_making_the_first_key_end_with_one() {
     let cloud = Cloud::new();
     let (one, other) = (cloud.device(1, 1, Some(1)), cloud.device(1, 2, Some(2)));
-    let (first, second) = tokio::join!(one.keys().create(caller()), other.keys().create(caller()));
+    let (first, second) = tokio::join!(
+        one.keys().create(order(one.keys())),
+        other.keys().create(order(other.keys()))
+    );
     assert_ne!(first.is_ok(), second.is_ok());
     assert_eq!(cloud.service.history(&account(1)).len(), 1);
 }
@@ -53,12 +56,12 @@ async fn spec_acctkey_013_a_crash_at_any_write_or_answer_leaves_a_key_to_go_on_f
             laptop
                 .directory
                 .fail_next(std::iter::repeat_n(Fault::AnswerLost, lost));
-            let _ = laptop.keys().create(caller()).await;
+            let _ = laptop.keys().create(order(laptop.keys())).await;
             laptop.vault.fail_after(None);
             laptop.restart();
             while laptop.keys().status().await.is_err() {}
             if laptop.secret().is_none() {
-                laptop.keys().create(caller()).await.unwrap();
+                laptop.keys().create(order(laptop.keys())).await.unwrap();
             }
             assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
             assert_eq!(laptop.keys().status().await.unwrap().status, Status::Ready);
@@ -74,15 +77,18 @@ async fn spec_acctkey_014_losing_every_device_takes_the_recovery_code() {
     let key = lost.new_key().await;
     let new = cloud.device(1, 2, None);
     assert_eq!(
-        new.keys().recover(caller(), "nonsense").await,
+        new.keys().recover(order(new.keys()), "nonsense").await,
         Err(AccountKeyProblem::RecoveryCodeWrong)
     );
     assert_eq!(
-        new.keys().recover(caller(), "code 2").await,
+        new.keys().recover(order(new.keys()), "code 2").await,
         Err(AccountKeyProblem::RecoveryCodeWrong)
     );
     assert_eq!(new.secret(), None);
-    new.keys().recover(caller(), "code 1").await.unwrap();
+    new.keys()
+        .recover(order(new.keys()), "code 1")
+        .await
+        .unwrap();
     assert_eq!(new.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(new.keys().status().await.unwrap().status, Status::Ready);
     let opened = new
@@ -131,10 +137,13 @@ async fn spec_acctkey_014_a_new_code_replaces_the_old_one_through_crashes_and_of
                 assert_eq!(laptop.vault.code().unwrap().half, half(2));
                 let new = cloud.device(1, 2, None);
                 assert_eq!(
-                    new.keys().recover(caller(), "code 1").await,
+                    new.keys().recover(order(new.keys()), "code 1").await,
                     Err(AccountKeyProblem::RecoveryCodeWrong)
                 );
-                new.keys().recover(caller(), "code 2").await.unwrap();
+                new.keys()
+                    .recover(order(new.keys()), "code 2")
+                    .await
+                    .unwrap();
             }
         }
     }
@@ -150,7 +159,7 @@ async fn spec_acctkey_015_a_removed_device_is_out_and_things_made_later_stay_clo
     let kept_by_thief = desktop.vault.kept(&desktop.account);
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     let record = cloud.service.history(&account(1)).pop().unwrap();
@@ -179,7 +188,10 @@ async fn spec_acctkey_015_a_removed_device_is_out_and_things_made_later_stay_clo
         .is_err());
     assert_eq!(desktop.secret(), None);
     let new = cloud.device(1, 3, None);
-    new.keys().recover(caller(), "code 1").await.unwrap();
+    new.keys()
+        .recover(order(new.keys()), "code 1")
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -193,11 +205,17 @@ async fn spec_acctkey_015_a_crash_while_removing_a_device_finishes_with_one_new_
             laptop
                 .directory
                 .fail_next(std::iter::repeat_n(Fault::AnswerLost, lost));
-            let _ = laptop.keys().remove_device(caller(), &desktop.name).await;
+            let _ = laptop
+                .keys()
+                .remove_device(order(laptop.keys()), &desktop.name)
+                .await;
             laptop.vault.fail_after(None);
             laptop.restart();
             while laptop.keys().status().await.is_err() {}
-            let again = laptop.keys().remove_device(caller(), &desktop.name).await;
+            let again = laptop
+                .keys()
+                .remove_device(order(laptop.keys()), &desktop.name)
+                .await;
             assert!(matches!(
                 again,
                 Ok(()) | Err(AccountKeyProblem::DeviceNotFound)
@@ -215,13 +233,16 @@ async fn spec_acctkey_015_the_last_or_an_unknown_device_is_not_removed() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;
     assert_eq!(
-        laptop.keys().remove_device(caller(), &laptop.name).await,
+        laptop
+            .keys()
+            .remove_device(order(laptop.keys()), &laptop.name)
+            .await,
         Err(AccountKeyProblem::LastDevice)
     );
     assert_eq!(
         laptop
             .keys()
-            .remove_device(caller(), &support::device(9))
+            .remove_device(order(laptop.keys()), &support::device(9))
             .await,
         Err(AccountKeyProblem::DeviceNotFound)
     );
@@ -244,7 +265,7 @@ async fn spec_acctkey_016_an_old_or_strange_record_is_refused() {
         let other = elsewhere.next_device(&stranger, next).await;
         stranger
             .keys()
-            .remove_device(caller(), &other.name)
+            .remove_device(order(stranger.keys()), &other.name)
             .await
             .unwrap();
         let theirs = elsewhere.service.history(&account(1)).pop().unwrap();
@@ -272,7 +293,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     let key = mine.new_key().await;
     let id = key.key.key.as_str();
     mine.keys()
-        .share_artifact_key(by_person(), id, &friend.account)
+        .share_artifact_key(order_by(mine.keys(), by_person()), id, &friend.account)
         .await
         .unwrap();
     let opened = friend
@@ -296,7 +317,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     );
     let old = cloud.service.versions(id).pop().unwrap();
     mine.keys()
-        .share_artifact_key(by_person(), id, &other.account)
+        .share_artifact_key(order_by(mine.keys(), by_person()), id, &other.account)
         .await
         .unwrap();
     friend
@@ -315,7 +336,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     );
     friend.directory.tell(Lie::None);
     mine.keys()
-        .stop_sharing_artifact_key(by_person(), id, &friend.account)
+        .stop_sharing_artifact_key(order_by(mine.keys(), by_person()), id, &friend.account)
         .await
         .unwrap();
     assert!(friend
@@ -336,7 +357,7 @@ async fn spec_acctkey_017_people_keep_access_when_keys_are_replaced_and_leave_wh
     let id = key.key.key.as_str();
     for person in [&friend, &left] {
         mine.keys()
-            .share_artifact_key(by_person(), id, &person.account)
+            .share_artifact_key(order_by(mine.keys(), by_person()), id, &person.account)
             .await
             .unwrap();
     }
@@ -347,7 +368,7 @@ async fn spec_acctkey_017_people_keep_access_when_keys_are_replaced_and_leave_wh
         .unwrap()
         .push(left.account.clone());
     mine.keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(mine.keys()), &desktop.name)
         .await
         .unwrap();
     assert_eq!(mine.keys().keep_up().await, Ok(Upkept::Resting));
@@ -375,7 +396,7 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
     let key = mine.new_key().await;
     let id = key.key.key.as_str();
     mine.keys()
-        .share_artifact_key(by_person(), id, &friend.account)
+        .share_artifact_key(order_by(mine.keys(), by_person()), id, &friend.account)
         .await
         .unwrap();
     let theirs = elsewhere.service.history(&imposter.account).pop().unwrap();
@@ -383,7 +404,7 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
     let changed = mine.keys().check_code(&friend.account).await.unwrap_err();
     assert_eq!(
         mine.keys()
-            .share_artifact_key(by_person(), id, &friend.account)
+            .share_artifact_key(order_by(mine.keys(), by_person()), id, &friend.account)
             .await,
         Err(changed.clone())
     );
@@ -392,12 +413,12 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
     };
     assert_eq!(
         mine.keys()
-            .trust_person_again(caller(), &friend.account, "00000")
+            .trust_person_again(order(mine.keys()), &friend.account, "00000")
             .await,
         Err(changed.clone())
     );
     mine.keys()
-        .trust_person_again(caller(), &friend.account, code)
+        .trust_person_again(order(mine.keys()), &friend.account, code)
         .await
         .unwrap();
     assert_eq!(
@@ -405,7 +426,7 @@ async fn spec_acctkey_017_a_person_whose_key_was_swapped_is_not_shared_with_unti
         Ok(code)
     );
     mine.keys()
-        .share_artifact_key(by_person(), id, &friend.account)
+        .share_artifact_key(order_by(mine.keys(), by_person()), id, &friend.account)
         .await
         .unwrap();
 }
@@ -431,14 +452,14 @@ async fn spec_acctkey_019_server_access_reaches_every_key_and_leaves_with_a_new_
     assert!(!has_servers(&cloud, &keys[0].key.key));
     laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .unwrap();
     assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
     assert!(keys.iter().all(|key| has_servers(&cloud, &key.key.key)));
     laptop
         .keys()
-        .set_server_access(caller(), false)
+        .set_server_access(order(laptop.keys()), false)
         .await
         .unwrap();
     cloud.copies.fail.store(true, Ordering::SeqCst);
@@ -469,7 +490,7 @@ async fn spec_acctkey_019_a_version_a_copy_still_uses_is_never_lost() {
     }]);
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     assert_eq!(
@@ -503,7 +524,7 @@ async fn spec_acctkey_020_one_key_id_gives_one_key_through_crashes_and_races() {
     assert_eq!(cloud.service.versions(&id).len(), 1);
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     assert_eq!(
@@ -516,7 +537,7 @@ async fn spec_acctkey_020_one_key_id_gives_one_key_through_crashes_and_races() {
     for _ in 0..2 {
         laptop
             .keys()
-            .remove_artifact_key(Initiator::Upkeep, &id)
+            .remove_artifact_key(order_by(laptop.keys(), Initiator::Upkeep), &id)
             .await
             .unwrap();
         assert!(cloud.service.versions(&id).is_empty());
@@ -580,7 +601,9 @@ async fn spec_acctkey_021_a_copy_is_the_owners_only_when_the_owner_signed_those_
     let keys = mine.keys();
     let is_signed = keys.copy_is_signed(&mine.account, copy, &theirs).await;
     assert_eq!(is_signed, Ok(false));
-    keys.remove_device(caller(), &desktop.name).await.unwrap();
+    keys.remove_device(order(keys), &desktop.name)
+        .await
+        .unwrap();
     let is_signed = keys.copy_is_signed(&mine.account, copy, &signed).await;
     assert_eq!(is_signed, Ok(true));
     assert_eq!(
@@ -591,7 +614,9 @@ async fn spec_acctkey_021_a_copy_is_the_owners_only_when_the_owner_signed_those_
         Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable))
     );
     let removed = cloud.next_device(&mine, 5).await;
-    keys.remove_device(caller(), &removed.name).await.unwrap();
+    keys.remove_device(order(keys), &removed.name)
+        .await
+        .unwrap();
     let is_signed = keys.copy_is_signed(&mine.account, copy, &signed).await;
     assert_eq!(is_signed, Ok(true));
     keys.keep_up().await.unwrap();
@@ -620,7 +645,7 @@ async fn spec_acctkey_017_sharing_twice_leaves_one_entry_and_both_see_the_same_c
             .fail_next(std::iter::repeat_n(Fault::AnswerLost, lost));
         while mine
             .keys()
-            .share_artifact_key(by_person(), &id, &friend.account)
+            .share_artifact_key(order_by(mine.keys(), by_person()), &id, &friend.account)
             .await
             .is_err()
         {}
@@ -657,7 +682,7 @@ async fn spec_acctkey_011_waiting_work_is_told_when_the_key_is_ready_and_when_it
     assert_eq!(*ready.borrow_and_update(), Some(1));
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     desktop.keys().status().await.unwrap();
@@ -673,7 +698,7 @@ async fn spec_acctkey_017_a_key_the_service_made_or_changed_is_never_used() {
     let key = mine.key(&id).await;
     let key = key.unwrap();
     mine.keys()
-        .share_artifact_key(by_person(), &id, &friend.account)
+        .share_artifact_key(order_by(mine.keys(), by_person()), &id, &friend.account)
         .await
         .unwrap();
     let real = cloud.service.versions(&id).pop().unwrap();
@@ -739,7 +764,7 @@ async fn spec_acctkey_017_a_persons_next_key_counts_only_when_the_old_one_signed
     mine.keys().check_code(&friend.account).await.unwrap();
     friend
         .keys()
-        .remove_device(caller(), &spare.name)
+        .remove_device(order(friend.keys()), &spare.name)
         .await
         .unwrap();
     mine.keys().check_code(&friend.account).await.unwrap();
@@ -749,7 +774,7 @@ async fn spec_acctkey_017_a_persons_next_key_counts_only_when_the_old_one_signed
         let spare = elsewhere.next_device(&imposter, number).await;
         imposter
             .keys()
-            .remove_device(caller(), &spare.name)
+            .remove_device(order(imposter.keys()), &spare.name)
             .await
             .unwrap();
     }
@@ -774,7 +799,7 @@ async fn spec_acctkey_019_a_choice_made_while_keys_are_locked_again_is_not_lost(
     cloud.copies.put("report", &key.unwrap(), 1);
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     let (reached, go_on) = (std::sync::Arc::default(), std::sync::Arc::default());
@@ -786,7 +811,7 @@ async fn spec_acctkey_019_a_choice_made_while_keys_are_locked_again_is_not_lost(
         tokio::sync::Notify::notified(&reached).await;
         laptop
             .keys()
-            .set_server_access(caller(), true)
+            .set_server_access(order(laptop.keys()), true)
             .await
             .unwrap();
         go_on.notify_one();
@@ -805,13 +830,13 @@ async fn spec_acctkey_015_a_removal_the_service_held_back_helps_no_device_remove
     cloud.service.hold_back_saves(true);
     assert!(laptop
         .keys()
-        .remove_device(caller(), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name)
         .await
         .is_err());
     cloud.service.hold_back_saves(false);
     laptop
         .keys()
-        .remove_device(caller(), &tablet.name)
+        .remove_device(order(laptop.keys()), &tablet.name)
         .await
         .unwrap();
     let held_back = cloud.service.held_back().pop().unwrap();
@@ -828,7 +853,7 @@ async fn spec_acctkey_019_a_key_the_servers_can_open_is_not_given_out_once_acces
     let desktop = cloud.next_device(&laptop, 2).await;
     laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -836,7 +861,7 @@ async fn spec_acctkey_019_a_key_the_servers_can_open_is_not_given_out_once_acces
     laptop.key(&id).await.unwrap();
     laptop
         .keys()
-        .set_server_access(caller(), false)
+        .set_server_access(order(laptop.keys()), false)
         .await
         .unwrap();
     for device in [&laptop, &desktop] {
@@ -862,7 +887,7 @@ async fn spec_acctkey_020_a_key_made_while_access_was_turned_off_is_made_again()
     let laptop = cloud.first_device(1, 1, 1).await;
     laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -872,7 +897,7 @@ async fn spec_acctkey_020_a_key_made_while_access_was_turned_off_is_made_again()
         gate.reached.notified().await;
         laptop
             .keys()
-            .set_server_access(caller(), false)
+            .set_server_access(order(laptop.keys()), false)
             .await
             .unwrap();
         laptop.keys().keep_up().await.unwrap();
@@ -892,11 +917,14 @@ async fn spec_acctkey_019_a_device_that_gets_in_finishes_what_a_lost_one_started
     let id = support::key_id();
     lost.key(&id).await.unwrap();
     lost.keys()
-        .remove_device(caller(), &old.name)
+        .remove_device(order(lost.keys()), &old.name)
         .await
         .unwrap();
     let new = cloud.device(1, 3, None);
-    new.keys().recover(caller(), "code 1").await.unwrap();
+    new.keys()
+        .recover(order(new.keys()), "code 1")
+        .await
+        .unwrap();
     assert_eq!(new.keys().status().await.unwrap().status, Status::Changing);
     assert_eq!(new.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(new.keys().status().await.unwrap().status, Status::Ready);
@@ -925,7 +953,7 @@ async fn spec_acctkey_019_one_key_that_fails_does_not_stop_the_others() {
         .push(bad.unwrap().0.clone());
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     assert!(laptop.keys().keep_up().await.is_err());
@@ -952,19 +980,26 @@ async fn spec_acctkey_016_a_device_that_was_shut_out_does_not_start_from_an_olde
     let desktop = cloud.next_device(&laptop, 2).await;
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     desktop.keys().status().await.unwrap();
     assert_eq!(desktop.secret(), None);
     desktop.directory.tell(Lie::OldAccountKey(1));
     assert_eq!(
-        desktop.keys().recover(caller(), "code 1").await,
+        desktop
+            .keys()
+            .recover(order(desktop.keys()), "code 1")
+            .await,
         Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable))
     );
     assert_eq!(desktop.directory.saves_sent(), 0);
     desktop.directory.tell(Lie::None);
-    desktop.keys().recover(caller(), "code 1").await.unwrap();
+    desktop
+        .keys()
+        .recover(order(desktop.keys()), "code 1")
+        .await
+        .unwrap();
     assert_eq!(desktop.secret(), laptop.secret());
 }
 
@@ -1009,7 +1044,7 @@ async fn spec_acctkey_018_what_a_device_does_by_itself_is_on_record_with_its_out
     assert_eq!(desktop.keys().keep_up().await, Ok(Upkept::NeedsUnlock));
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     desktop.keys().status().await.unwrap();
@@ -1048,7 +1083,7 @@ async fn spec_acctkey_018_work_that_ends_after_signing_out_settles_nothing() {
     cloud.copies.put("report", &key, 1);
     laptop
         .keys()
-        .remove_device(caller(), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name)
         .await
         .unwrap();
     let before = laptop.vault.kept(&laptop.account).settled;
@@ -1082,7 +1117,7 @@ async fn spec_acctkey_019_a_key_made_while_access_is_turned_on_reaches_the_serve
         gate.reached.notified().await;
         laptop
             .keys()
-            .set_server_access(caller(), true)
+            .set_server_access(order(laptop.keys()), true)
             .await
             .unwrap();
         laptop.keys().keep_up().await.unwrap();
@@ -1104,7 +1139,7 @@ async fn spec_acctkey_017_a_key_that_only_pretends_to_follow_is_not_shared_with(
     mine.keys().check_code(&friend.account).await.unwrap();
     friend
         .keys()
-        .remove_device(caller(), &spare.name)
+        .remove_device(order(friend.keys()), &spare.name)
         .await
         .unwrap();
     let elsewhere = Cloud::new();
@@ -1116,7 +1151,11 @@ async fn spec_acctkey_017_a_key_that_only_pretends_to_follow_is_not_shared_with(
     mine.directory.tell(Lie::NewestPerson(Box::new(forged)));
     let shared = mine
         .keys()
-        .share_artifact_key(by_person(), &key.key.key, &friend.account)
+        .share_artifact_key(
+            order_by(mine.keys(), by_person()),
+            &key.key.key,
+            &friend.account,
+        )
         .await;
     assert!(matches!(
         shared,
@@ -1124,7 +1163,11 @@ async fn spec_acctkey_017_a_key_that_only_pretends_to_follow_is_not_shared_with(
     ));
     mine.directory.tell(Lie::None);
     mine.keys()
-        .share_artifact_key(by_person(), &key.key.key, &friend.account)
+        .share_artifact_key(
+            order_by(mine.keys(), by_person()),
+            &key.key.key,
+            &friend.account,
+        )
         .await
         .unwrap();
 }
@@ -1138,14 +1181,14 @@ async fn spec_acctkey_019_an_old_list_does_not_bring_back_a_key_the_servers_had(
     let old = cloud.service.versions(&id).pop().unwrap();
     laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
     assert!(has_servers(&cloud, &id));
     laptop
         .keys()
-        .set_server_access(caller(), false)
+        .set_server_access(order(laptop.keys()), false)
         .await
         .unwrap();
     laptop.directory.tell(Lie::ArtifactKey(Box::new(old)));
@@ -1173,12 +1216,12 @@ async fn spec_acctkey_019_nothing_more_goes_to_the_servers_once_access_is_off() 
     }
     laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .unwrap();
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     let (reached, go_on) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
@@ -1187,7 +1230,7 @@ async fn spec_acctkey_019_nothing_more_goes_to_the_servers_once_access_is_off() 
         reached.notified().await;
         laptop
             .keys()
-            .set_server_access(caller(), false)
+            .set_server_access(order(laptop.keys()), false)
             .await
             .unwrap();
         go_on.notify_one();
@@ -1204,7 +1247,7 @@ async fn spec_acctkey_019_a_run_that_missed_a_key_does_not_count_as_finished() {
     laptop.new_key().await;
     laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -1225,7 +1268,7 @@ async fn spec_acctkey_019_a_run_that_missed_a_key_does_not_count_as_finished() {
             make.reached.notified().await;
             laptop
                 .keys()
-                .set_server_access(caller(), false)
+                .set_server_access(order(laptop.keys()), false)
                 .await
                 .unwrap();
             let read = laptop.directory.pause_at_read();
@@ -1249,14 +1292,14 @@ async fn spec_acctkey_023_a_choice_that_failed_can_not_come_back_after_the_oppos
     cloud.service.hold_back_saves(true);
     assert!(laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .is_err());
     cloud.service.hold_back_saves(false);
     let on = cloud.service.held_back().pop().unwrap();
     laptop
         .keys()
-        .set_server_access(caller(), false)
+        .set_server_access(order(laptop.keys()), false)
         .await
         .unwrap();
     laptop.directory.tell(Lie::AccountKey(Box::new(on)));
@@ -1273,7 +1316,7 @@ async fn spec_acctkey_016_another_record_in_the_place_of_an_accepted_one_is_refu
     cloud.service.hold_back_saves(true);
     assert!(laptop
         .keys()
-        .set_server_access(caller(), true)
+        .set_server_access(order(laptop.keys()), true)
         .await
         .is_err());
     cloud.service.hold_back_saves(false);
@@ -1285,7 +1328,15 @@ async fn spec_acctkey_016_another_record_in_the_place_of_an_accepted_one_is_refu
     assert!(laptop.key(&support::key_id()).await.is_err());
     assert_eq!(laptop.directory.server_locks(), 0);
     laptop.directory.tell(Lie::None);
-    assert_eq!(laptop.keys().devices().await.unwrap().len(), 2);
+    assert_eq!(
+        laptop
+            .keys()
+            .devices(&order(laptop.keys()))
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
     assert_eq!(phone.secret(), laptop.secret());
 }
 
@@ -1306,7 +1357,7 @@ async fn spec_acctkey_019_keys_that_always_fail_do_not_keep_the_others_waiting()
     cloud.copies.bad.lock().unwrap().extend(bad);
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     for _ in 0..2 {
@@ -1338,7 +1389,7 @@ async fn spec_acctkey_021_a_removed_device_signs_nothing_once_its_removal_is_fin
     let revision = before.held.as_ref().unwrap().accepted.seen.revision;
     laptop
         .keys()
-        .remove_device(caller(), &thief.name)
+        .remove_device(order(laptop.keys()), &thief.name)
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -1367,7 +1418,7 @@ async fn spec_acctkey_015_a_removed_device_drops_the_key_when_the_audit_is_full(
     let desktop = cloud.next_device(&laptop, 2).await;
     laptop
         .keys()
-        .remove_device(caller(), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name)
         .await
         .unwrap();
     desktop.audit.full.store(true, Ordering::SeqCst);
@@ -1398,7 +1449,7 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
     let keys = laptop.keys();
     let (copy, page) = (support::key_id(), support::key_id());
     laptop.key(&copy).await.unwrap();
-    keys.artifact_key_for(Initiator::Upkeep, &page, KeyUse::Page)
+    keys.artifact_key_for(order_by(keys, Initiator::Upkeep), &page, KeyUse::Page)
         .await
         .unwrap();
     let refused = Some(AccountKeyProblem::NotTrusted);
@@ -1421,7 +1472,9 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
     laptop.directory.tell(Lie::None);
     let first = cloud.service.versions(&page)[0].key.clone();
     cloud.service.use_versions(vec![first]);
-    keys.remove_device(caller(), &desktop.name).await.unwrap();
+    keys.remove_device(order(keys), &desktop.name)
+        .await
+        .unwrap();
     assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
     let versions = cloud.service.versions(&page);
     assert_eq!(versions.len(), 2);
@@ -1444,7 +1497,7 @@ async fn spec_acctkey_019_open_work_is_told_when_its_key_is_replaced_on_every_de
         .into();
     laptop
         .keys()
-        .remove_device(caller(), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name)
         .await
         .unwrap();
     for (device, told) in [&laptop, &desktop].into_iter().zip(&mut told) {

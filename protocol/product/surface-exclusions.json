@@ -8,6 +8,7 @@
   "providers.closeIssue": "A conditional provider write requires a freshly authorized board card and an explicit policy grant.",
   "providers.probe": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog.",
   "artifact.save": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifact.revise and an agent publishes with publish_file.",
+  "tab.open": "Only an installed app's own session asks to open a tab beside itself; a person opens tabs in the window and an agent with the window's commands.",
   "record.list": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools.",
   "record.read": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools.",
   "record.write": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools.",

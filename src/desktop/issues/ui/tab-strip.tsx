@@ -21,8 +21,10 @@ import { pageKeys } from "./tab-keys"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import type { TabPages } from "../model/tab-pages"
 import { AddButton } from "./general-tabs"
+import { selectMayOpen } from "../adapters/store/places-slice"
 import { hasHome } from "../model/space"
 import { useHomeTab } from "./home-tab"
+import { useIssuesSelector } from "./issues-selector"
 import { BrowserTabCard } from "./browser-tab-card"
 import { ParkedDock } from "./parked-dock"
 
@@ -59,6 +61,7 @@ export function TabStrip({
 }) {
   const dispatch = useWorkspaceDispatch()
   const home = useHomeTab(project)
+  const mayAdd = useIssuesSelector((root) => selectMayOpen(root, project, "new"))
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const list = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -132,10 +135,12 @@ export function TabStrip({
           {parking.parked.length > 0 ? (
             <span className="project-tabs-rule" aria-hidden />
           ) : null}
-          <AddButton
-            shortcut={shortcutOf(pageKeys, "newTab")}
-            onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
-          />
+          {mayAdd ? (
+            <AddButton
+              shortcut={shortcutOf(pageKeys, "newTab")}
+              onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
+            />
+          ) : null}
           {tools}
           {carded ? (
             <BrowserTabCard
