@@ -12,6 +12,7 @@ import {
 } from "../../testing/part-contract"
 import { standInWorld } from "../../testing/stand-in-world"
 import { askedAgainMs, gatewayCopies, type CopiesClient } from "./copies"
+import { copiesWhenUsed } from "./copies-when-used"
 
 const id = (index: number) => index.toString(16).padStart(32, "0")
 const ref = (index: number, gatewayId = "local"): ArtifactRef => ({
@@ -169,6 +170,19 @@ partContract<CopiesChange>("the gateway's copies", (): PartWorld<CopiesChange> =
 })
 
 describe("the gateway's copies", () => {
+  it("[CLOUDUI-014|test|connection-loads-when-used] is loaded once by the first question, and then tells those who already followed", async () => {
+    const gateway = scriptedGateway()
+    const load = vi.fn(async () => copiesOf(gateway))
+    const copies = copiesWhenUsed(load)
+    const changed = vi.fn()
+    copies.follow(changed)
+    expect(load).not.toHaveBeenCalled()
+    await Promise.all([copies.standing(), copies.statesOf([ref(0)])])
+    expect(load).toHaveBeenCalledTimes(1)
+    await copies.change("one", { kind: "keep_all", on: false })
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
   it("[CLOUDUI-014|test|whole-lists] reads every computer, and asks for states as many at a time as the gateway takes", async () => {
     const gateway = scriptedGateway(150)
     const copies = copiesOf(gateway)

@@ -93,8 +93,8 @@ stateDiagram-v2
   Required scenarios: refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows, connection-loads-when-used
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
   Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat
-- **CLOUDUI-014**: A window on a gateway reads and changes copies through it, with every page and each refusal's own reason. Each artifact is asked for on its own computer. Where that computer has no Nessa Cloud account its artifacts say off, and one that can't be reached fails the read instead of guessing. It asks again every 30 seconds, every 5 while copies are on their way, and when the window is returned to.
-  Required scenarios: whole-lists, each-on-its-own-computer, opened-in-pieces, asked-again, gateway-refusals, turned-on-in-the-window
+- **CLOUDUI-014**: A window on a gateway reads and changes copies through it, with every page and each refusal's own reason. Each artifact is asked for on its own computer. Where that computer has no Nessa Cloud account its artifacts say off, and one that can't be reached fails the read instead of guessing. It asks again every 30 seconds, every 5 while copies are on their way, and when the window is returned to. Its code is loaded by the first question.
+  Required scenarios: connection-loads-when-used, whole-lists, each-on-its-own-computer, opened-in-pieces, asked-again, gateway-refusals, turned-on-in-the-window
 
 ## Alternatives
 

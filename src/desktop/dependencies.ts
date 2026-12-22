@@ -4,7 +4,7 @@ import {
   pageShown,
   type CloudAccountKeyClient,
 } from "./cloud/adapters/gateway/account-key"
-import { gatewayCopies } from "./cloud/adapters/gateway/copies"
+import { copiesWhenUsed } from "./cloud/adapters/gateway/copies-when-used"
 import { gatewayUsage } from "./cloud/adapters/gateway/usage"
 import {
   cloudChangesMs,
@@ -755,12 +755,15 @@ export function createDesktopDependencies(
           visible: () => document.visibilityState === "visible",
           after,
         }),
-        copies: gatewayCopies({
-          connected,
-          clientOf: async (gatewayId) =>
-            (await clientOf(gatewayId)) as WindowGatewayClient,
-          changes: [windowReturns(window)],
-          after,
+        copies: copiesWhenUsed(async () => {
+          const { gatewayCopies } = await import("./cloud/adapters/gateway/copies")
+          return gatewayCopies({
+            connected,
+            clientOf: async (gatewayId) =>
+              (await clientOf(gatewayId)) as WindowGatewayClient,
+            changes: [windowReturns(window)],
+            after,
+          })
         }),
         vaultHere: () => gatewayId() === LOCAL_GATEWAY_ID,
       },
