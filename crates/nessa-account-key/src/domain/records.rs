@@ -1,6 +1,7 @@
+use super::DeviceCard;
 use nessa_cloud_contract::{
-    AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, EarlierSecret,
-    SaveAccountKeyRequest, ServerAccess,
+    AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, DeviceIntroduction,
+    EarlierSecret, SaveAccountKeyRequest, ServerAccess,
 };
 use nessa_cloud_sealing::{
     account_key_statement, from_text, from_text_32, lock_account_secret,
@@ -86,13 +87,15 @@ pub fn device_lock(
     account: &str,
     version: u32,
     secret: &AccountSecret,
-    device: &str,
-    half: &[u8; 32],
+    card: &DeviceCard,
+    introductions: Vec<DeviceIntroduction>,
 ) -> Result<AccountKeyLock, SealingProblem> {
     Ok(AccountKeyLock {
         holder: AccountKeyHolder::Device {
-            device: device.to_owned(),
-            sealing: to_text(half),
+            device: card.device.clone(),
+            sealing: to_text(&card.sealing),
+            signing: to_text(&card.signing),
+            introductions,
         },
         locked: lock_account_secret(
             entropy,
@@ -100,9 +103,9 @@ pub fn device_lock(
             AccountSecretLock {
                 account,
                 version,
-                holder: AccountSecretFor::Device(device),
+                holder: AccountSecretFor::Device(&card.device),
             },
-            half,
+            &card.sealing,
         )?,
     })
 }
@@ -135,7 +138,7 @@ pub fn first_record(
     entropy: &dyn Entropy,
     account: &str,
     secret: &AccountSecret,
-    device: (&str, &[u8; 32]),
+    device: &DeviceCard,
     recovery: &[u8; 32],
 ) -> Result<Draft, SealingProblem> {
     let halves = AccountKeys::of(secret)?.halves();
@@ -145,7 +148,7 @@ pub fn first_record(
         server_access: ServerAccess::Off,
         earlier: Vec::new(),
         locks: vec![
-            device_lock(entropy, account, 1, secret, device.0, device.1)?,
+            device_lock(entropy, account, 1, secret, device, Vec::new())?,
             recovery_lock(entropy, account, 1, secret, recovery)?,
         ],
     })
@@ -155,20 +158,20 @@ pub fn with_device(
     entropy: &dyn Entropy,
     record: &AccountKey,
     secret: &AccountSecret,
-    device: &str,
-    half: &[u8; 32],
+    card: &DeviceCard,
+    introductions: Vec<DeviceIntroduction>,
 ) -> Result<Draft, SealingProblem> {
     let mut draft = Draft::of(record);
     draft.locks.retain(|lock| {
-        !matches!(&lock.holder, AccountKeyHolder::Device { device: one, .. } if one == device)
+        !matches!(&lock.holder, AccountKeyHolder::Device { device, .. } if *device == card.device)
     });
     draft.locks.push(device_lock(
         entropy,
         &record.public_key.account,
         record.public_key.version,
         secret,
-        device,
-        half,
+        card,
+        introductions,
     )?);
     Ok(draft)
 }
@@ -198,7 +201,7 @@ pub fn next_version(
     record: &AccountKey,
     secret: &AccountSecret,
     next: &AccountSecret,
-    without: Option<&str>,
+    left_out: &[String],
     server_access: ServerAccess,
 ) -> Result<Draft, SealingProblem> {
     let account = &record.public_key.account;
@@ -235,15 +238,28 @@ pub fn next_version(
     let mut locks = Vec::with_capacity(record.locks.len());
     for lock in &record.locks {
         match &lock.holder {
-            AccountKeyHolder::Device { device, .. } if Some(device.as_str()) == without => {}
-            AccountKeyHolder::Device { device, sealing } => locks.push(device_lock(
-                entropy,
-                account,
-                version,
-                next,
+            AccountKeyHolder::Device { device, .. } if left_out.contains(device) => {}
+            AccountKeyHolder::Device {
                 device,
-                &from_text_32(sealing)?,
-            )?),
+                sealing,
+                signing,
+                introductions,
+            } => {
+                let card = DeviceCard {
+                    device: device.clone(),
+                    sealing: from_text_32(sealing)?,
+                    signing: from_text_32(signing)?,
+                };
+                let introductions = introductions.clone();
+                locks.push(device_lock(
+                    entropy,
+                    account,
+                    version,
+                    next,
+                    &card,
+                    introductions,
+                )?);
+            }
             AccountKeyHolder::Recovery { sealing } => locks.push(recovery_lock(
                 entropy,
                 account,
@@ -317,7 +333,7 @@ pub fn own_secret(
 ) -> Result<Option<AccountSecret>, SealingProblem> {
     let mine = to_text(&public_half(sealing)?);
     let Some(lock) = record.locks.iter().find(|lock| {
-        matches!(&lock.holder, AccountKeyHolder::Device { device: one, sealing }
+        matches!(&lock.holder, AccountKeyHolder::Device { device: one, sealing, .. }
             if one == device && *sealing == mine)
     }) else {
         return Ok(None);

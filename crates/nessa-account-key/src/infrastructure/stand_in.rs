@@ -11,13 +11,14 @@ use nessa_cloud_contract::{
     SaveAccountKeyRequest, ServerAccess, ServerLock, ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{
-    account_key_statement, approval_promise, artifact_key_statement, from_text, from_text_32,
-    signed_by, to_text, ApprovalNonce, Asking,
+    account_key_statement, approval_promise, artifact_key_statement, can_be_locked_for, from_text,
+    from_text_32, signed_by, to_text, ApprovalNonce, Asking,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
+use super::os::OsEntropy;
 use crate::application::{Clock, KeyDirectory, KeyServices, Session};
 use crate::domain::{follows, halves_of, KeyServiceProblem, APPROVAL_LASTS_MS};
 
@@ -726,10 +727,15 @@ impl KeyDirectory for StandInDirectory {
                 }
                 let nonce = ApprovalNonce::read(&from_text(&request.shown.nonce).map_err(refused)?)
                     .map_err(refused)?;
+                let sealing = from_text_32(&request.shown.sealing).map_err(refused)?;
+                if !can_be_locked_for(&OsEntropy, &sealing).map_err(refused)? {
+                    return Err(KeyServiceProblem::Refused);
+                }
                 let promise = approval_promise(Asking {
                     account: &one.account,
                     device: &one.device,
-                    sealing: &from_text_32(&request.shown.sealing).map_err(refused)?,
+                    sealing: &sealing,
+                    signing: &from_text_32(&request.shown.signing).map_err(refused)?,
                     nonce: &nonce,
                 });
                 if promise != one.promise {

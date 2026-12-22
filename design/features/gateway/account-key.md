@@ -12,7 +12,8 @@ The formats and the service's own rules are in the
 This file holds what the gateway decides. The charts and models are in
 [Let a new device into the account key](../../../docs/state/services/gateway/account-device-approval.md),
 [Keep and replace the account key](../../../docs/state/services/gateway/account-key-keeping.md),
-[Turn server access on and off](../../../docs/state/services/gateway/account-key-choices.md) and
+[Turn server access on and off](../../../docs/state/services/gateway/account-key-choices.md),
+[Which of your devices the others trust](../../../docs/state/services/gateway/account-device-trust.md) and
 [Whose key an artifact key is locked for](../../../docs/state/services/gateway/account-key-people.md).
 
 ## Requirements
@@ -67,8 +68,16 @@ This file holds what the gateway decides. The charts and models are in
 - **ACCTKEY-023** [model]: A choice that failed, on this device or another, can't come back after the person made the opposite one: server access that was turned off stays off, and a device that was turned away stays out. A choice is done only when the change this device wrote is stored. Artifact keys count as finished only for the record they were locked for.
   Model rules: gateway-account-key-choices#ChoiceStays, gateway-account-key-choices#NothingSentAfterOff, gateway-account-key-choices#ServersCannotOpenNewThings, gateway-account-key-choices#SettledMeansLocked
   Required scenarios: a-choice-that-failed-can-not-come-back-after-the-opposite-one, a-device-turned-away-after-a-failed-yes-stays-out, a-failed-yes-can-be-taken-back-after-the-service-calls-the-approval-closed, a-failed-yes-can-be-taken-back-after-ten-minutes, off-on-another-device-also-stops-an-on-that-failed-here, on-also-stops-an-off-that-failed-on-another-device, a-failed-yes-is-over-once-the-account-key-changed, a-yes-is-not-sent-for-a-key-it-was-not-noted-for, no-more-yeses-are-sent-than-can-be-noted, off-is-written-also-after-the-service-said-that-something-changed, off-is-written-also-when-another-device-changed-something-first, turning-away-is-written-also-after-something-changed, a-removal-is-written-also-after-something-changed, a-yes-is-written-also-when-the-device-is-named-already
+- **ACCTKEY-024** [provable]: A device trusts the devices whose number the person compared on it, and whoever those introduced, one after the other. A lock whose name, signing key or sealing key nobody it trusts signed for counts for nothing.
+  Proof: `proof_acctkey_024`
+  Required scenarios: a-lock-somebody-changed-is-not-trusted, devices-learn-of-each-other-through-the-one-that-let-them-in
+- **ACCTKEY-025** [model]: Removing a device locks the new account key only for devices the remover trusts without the removed one, so nothing a thief wrote with a stolen device survives it. A device introduces only itself and those the person compared on it. Every other change keeps the devices. The history names each device that was left out.
+  Model rules: gateway-account-device-trust#ThiefIsOut, gateway-account-device-trust#TheirOwnStay
+  Required scenarios: a-stolen-devices-own-devices-leave-with-it, a-device-the-remover-does-not-know-is-let-in-again, nobody-passes-on-a-device-they-only-heard-of, turning-servers-off-keeps-every-device
 
 ## Known limits
+
+- A device that got in with only the recovery code is a stranger to the others until the person compares a number with it. When one of them removes a device, it is left out too and has to be let in again.
 
 - Someone who gets in with only the recovery code can't tell a swapped account key from the real one until their old things fail to open. The contract accepts this.
 - The first time you share with a person, the service tells you their key. It is kept from then on. If it was a wrong one, what you shared until you compared codes stays open to the service.
@@ -87,7 +96,7 @@ This file holds what the gateway decides. The charts and models are in
 ## Plan
 
 - [x] `formats` The locks, signatures and numbers, held to the contract's test values, in `nessa-cloud-sealing`.
-- [x] `models` Four TLA+ models with their controls.
+- [x] `models` Five TLA+ models with their controls.
 - [x] `rules` The decisions, without any I/O, in `nessa-account-key-core`.
 - [x] `service` What runs them, the calls to the key service and a stand-in for it, in `nessa-account-key`.
 - [ ] `gateway` The saved state in the vault, the `accountKey.*` methods, audit and wiring.

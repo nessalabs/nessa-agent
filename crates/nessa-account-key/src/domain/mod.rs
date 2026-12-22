@@ -1,11 +1,11 @@
-mod check_code;
+mod devices;
 mod ids;
 mod kept;
 mod limits;
 mod problem;
 mod records;
 
-pub use check_code::check_code;
+pub use devices::{ComparedDevice, DeviceCard, Introducer};
 pub use ids::{device_id, has_hex, new_id, DEVICE_PREFIX};
 pub use kept::{Accepted, Answered, Held, Kept, KeptJoining, KeptLettingIn, SentYes, Settled};
 pub use limits::{APPROVAL_LASTS_MS, LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND};

@@ -2,12 +2,14 @@ use nessa_account_key_core::{Joining, LettingIn, Seen};
 use nessa_cloud_contract::ApprovalShown;
 use nessa_cloud_sealing::{
     from_text, from_text_32, to_text, AccountSecret, ApprovalNonce, Halves, SealingProblem,
-    SealingSecret,
+    SealingSecret, SigningSecret,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use zeroize::Zeroizing;
 
-use crate::domain::{Accepted, Answered, Held, Kept, KeptJoining, KeptLettingIn, SentYes, Settled};
+use crate::domain::{
+    Accepted, Answered, ComparedDevice, Held, Kept, KeptJoining, KeptLettingIn, SentYes, Settled,
+};
 
 struct SecretText(Zeroizing<String>);
 
@@ -53,6 +55,7 @@ struct HeldRow {
 #[serde(deny_unknown_fields)]
 struct AnswerRow {
     by: String,
+    device_signing: String,
     nonce: String,
     version: u32,
     sealing: String,
@@ -102,8 +105,17 @@ struct SettledRow {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct ComparedRow {
+    device: String,
+    signing: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct KeptRow {
     sealing: SecretText,
+    signing: SecretText,
+    compared: Vec<ComparedRow>,
     held: Option<HeldRow>,
     first: Option<SecretText>,
     newest: Option<AcceptedRow>,
@@ -149,6 +161,7 @@ fn accepted(row: AcceptedRow) -> Accepted {
 fn answer_row(one: &Answered) -> AnswerRow {
     AnswerRow {
         by: one.by.clone(),
+        device_signing: to_text(&one.signing),
         nonce: to_text(&one.nonce),
         version: one.version,
         sealing: to_text(&one.halves.sealing),
@@ -159,6 +172,7 @@ fn answer_row(one: &Answered) -> AnswerRow {
 fn answered(row: AnswerRow) -> Result<Answered, Damaged> {
     Ok(Answered {
         by: row.by,
+        signing: from_text_32(&row.device_signing)?,
         nonce: from_text_32(&row.nonce)?,
         version: row.version,
         halves: Halves {
@@ -235,6 +249,15 @@ fn letting_in(row: LettingInRow) -> Result<KeptLettingIn, Damaged> {
 pub(super) fn to_row(kept: &Kept) -> Result<Zeroizing<Vec<u8>>, Damaged> {
     let row = KeptRow {
         sealing: SecretText::of(kept.sealing.expose()),
+        signing: SecretText::of(kept.signing.expose()),
+        compared: kept
+            .compared
+            .iter()
+            .map(|one| ComparedRow {
+                device: one.device.clone(),
+                signing: to_text(&one.signing),
+            })
+            .collect(),
         held: kept.held.as_ref().map(|held| HeldRow {
             secret: SecretText::of(held.secret.expose()),
             accepted: accepted_row(&held.accepted),
@@ -270,6 +293,17 @@ pub(super) fn from_row(bytes: &[u8]) -> Result<Kept, Damaged> {
     let row: KeptRow = serde_json::from_slice(bytes)?;
     Ok(Kept {
         sealing: SealingSecret::read(&row.sealing.bytes()?)?,
+        signing: SigningSecret::read(&row.signing.bytes()?)?,
+        compared: row
+            .compared
+            .into_iter()
+            .map(|one| {
+                Ok(ComparedDevice {
+                    signing: from_text_32(&one.signing)?,
+                    device: one.device,
+                })
+            })
+            .collect::<Result<_, Damaged>>()?,
         held: match row.held {
             Some(held) => Some(Held {
                 secret: AccountSecret::read(&held.secret.bytes()?)?,

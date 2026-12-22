@@ -8,7 +8,8 @@ use nessa_account_key::application::{
     StoreProblem, Trust,
 };
 use nessa_account_key::domain::{
-    Accepted, AccountKeyProblem, Answered, Held, Kept, KeptJoining, KeptLettingIn, SentYes, Settled,
+    Accepted, AccountKeyProblem, Answered, ComparedDevice, Held, Kept, KeptJoining, KeptLettingIn,
+    SentYes, Settled,
 };
 use nessa_account_key::infrastructure::os::OsEntropy;
 use nessa_account_key::infrastructure::sqlite::EncryptedStore;
@@ -186,6 +187,7 @@ async fn only_a_newer_list_replaces_the_one_seen(store: &dyn KeysSeen, at: u64) 
 fn answered() -> Answered {
     Answered {
         by: "device_2".into(),
+        signing: [5; 32],
         nonce: [4; 32],
         version: 3,
         halves: person(5, 3).halves,
@@ -202,9 +204,14 @@ fn everything_kept() -> Kept {
     };
     let shown = ApprovalShown {
         sealing: "sealing".into(),
+        signing: "signing".into(),
         nonce: "nonce".into(),
     };
     Kept {
+        compared: vec![ComparedDevice {
+            device: "device_2".into(),
+            signing: [6; 32],
+        }],
         held: Some(Held {
             secret: AccountSecret::random(&OsEntropy).unwrap(),
             accepted: accepted.clone(),
@@ -247,9 +254,10 @@ fn everything_kept() -> Kept {
     }
 }
 
-fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 4] {
+fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 5] {
     [
         Some(*kept.sealing.expose()),
+        Some(*kept.signing.expose()),
         kept.held.as_ref().map(|held| *held.secret.expose()),
         kept.first.as_ref().map(|first| *first.expose()),
         kept.joining.as_ref().map(|one| *one.nonce.expose()),

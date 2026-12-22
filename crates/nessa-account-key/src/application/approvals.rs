@@ -4,8 +4,8 @@ use nessa_cloud_contract::{
     AskForApprovalRequest, CloseApprovalRequest, ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{
-    approval_number, approval_promise, from_text_32, public_half, to_text, AccountKeys as KeyPairs,
-    Answering, ApprovalNonce, Asking, Halves, SealingProblem,
+    approval_number, approval_promise, from_text_32, signing_half, to_text,
+    AccountKeys as KeyPairs, Answering, ApprovalNonce, Asking, Halves, SealingProblem,
 };
 
 use super::{
@@ -14,8 +14,9 @@ use super::{
     AccountKeys, Action, Initiator, Order, Session, Status, StatusView,
 };
 use crate::domain::{
-    earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
-    KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS, DEVICE_PREFIX,
+    devices_of, earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered,
+    ComparedDevice, DeviceCard, Kept, KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes,
+    APPROVAL_LASTS_MS, DEVICE_PREFIX,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,6 +118,7 @@ fn read(approval: Approval) -> Result<Record, KeyServiceProblem> {
 fn read_answer(answer: &ApprovalAnswer) -> Result<Answered, SealingProblem> {
     Ok(Answered {
         by: answer.by.clone(),
+        signing: from_text_32(&answer.signing)?,
         nonce: from_text_32(&answer.nonce)?,
         version: answer.account_key.version,
         halves: Halves {
@@ -126,41 +128,47 @@ fn read_answer(answer: &ApprovalAnswer) -> Result<Answered, SealingProblem> {
     })
 }
 
-fn read_shown(shown: &ApprovalShown) -> Result<([u8; 32], ApprovalNonce), SealingProblem> {
+fn read_shown(
+    device: &str,
+    shown: &ApprovalShown,
+) -> Result<(DeviceCard, ApprovalNonce), SealingProblem> {
     Ok((
-        from_text_32(&shown.sealing)?,
+        DeviceCard {
+            device: device.to_owned(),
+            sealing: from_text_32(&shown.sealing)?,
+            signing: from_text_32(&shown.signing)?,
+        },
         ApprovalNonce::read(&from_text_32(&shown.nonce)?)?,
     ))
 }
 
 fn fits(account: &str, device: &str, promise: &str, shown: &ApprovalShown) -> bool {
-    read_shown(shown).is_ok_and(|(sealing, nonce)| {
-        approval_promise(Asking {
-            account,
-            device,
-            sealing: &sealing,
-            nonce: &nonce,
-        }) == promise
-    })
+    read_shown(device, shown)
+        .is_ok_and(|(card, nonce)| approval_promise(asking(account, &card, &nonce)) == promise)
+}
+
+fn asking<'a>(account: &'a str, card: &'a DeviceCard, nonce: &'a ApprovalNonce) -> Asking<'a> {
+    Asking {
+        account,
+        device: &card.device,
+        sealing: &card.sealing,
+        signing: &card.signing,
+        nonce,
+    }
 }
 
 fn number(
     account: &str,
-    device: &str,
-    sealing: &[u8; 32],
+    card: &DeviceCard,
     nonce: &ApprovalNonce,
     answer: &Answered,
 ) -> Result<String, SealingProblem> {
     let answer_nonce = ApprovalNonce::read(&answer.nonce)?;
     Ok(approval_number(
-        Asking {
-            account,
-            device,
-            sealing,
-            nonce,
-        },
+        asking(account, card, nonce),
         Answering {
             by: &answer.by,
+            signing: &answer.signing,
             nonce: &answer_nonce,
             version: answer.version,
             halves: &answer.halves,
@@ -178,8 +186,7 @@ fn joining_number(
     };
     number(
         &session.account,
-        &session.device,
-        &public_half(&kept.sealing)?,
+        &kept.card(&session.device)?,
         &joining.nonce,
         answer,
     )
@@ -193,8 +200,8 @@ fn letting_in_number(
     let Some(shown) = one.progress.shown() else {
         return Ok(None);
     };
-    let (sealing, nonce) = read_shown(shown)?;
-    number(&session.account, &one.device, &sealing, &nonce, &one.answer).map(Some)
+    let (card, nonce) = read_shown(&one.device, shown)?;
+    number(&session.account, &card, &nonce, &one.answer).map(Some)
 }
 
 fn joining_view(open: &Open) -> Result<Option<JoiningView>, AccountKeyProblem> {
@@ -394,19 +401,18 @@ impl AccountKeys {
             return self.stop_joining(open).await;
         }
         let device = open.line.session.device.clone();
-        let sealing = public_half(&open.kept.sealing)?;
+        let card = open.kept.card(&device)?;
         let record = match &joining.approval {
             Some(approval) => open.line.approval(approval).await?.map(read).transpose()?,
             None => {
                 let request = AskForApprovalRequest {
                     request_id: joining.request.clone(),
                     device: device.clone(),
-                    promise: approval_promise(Asking {
-                        account: &open.line.session.account,
-                        device: &device,
-                        sealing: &sealing,
-                        nonce: &joining.nonce,
-                    }),
+                    promise: approval_promise(asking(
+                        &open.line.session.account,
+                        &card,
+                        &joining.nonce,
+                    )),
                 };
                 let line = open.line.clone();
                 let asked = self
@@ -445,7 +451,8 @@ impl AccountKeys {
             request_id: new_id(&*self.world.entropy, "request_")?,
             revision: record.revision,
             shown: ApprovalShown {
-                sealing: to_text(&sealing),
+                sealing: to_text(&card.sealing),
+                signing: to_text(&card.signing),
                 nonce: to_text(joining.nonce.expose()),
             },
         };
@@ -502,7 +509,13 @@ impl AccountKeys {
             return Err(AccountKeyProblem::NotTrusted);
         }
         let line = open.line.clone();
+        let approver = ComparedDevice {
+            device: answer.by.clone(),
+            signing: answer.signing,
+        };
         self.audited(&line, Initiator::Upkeep, Action::GetIn, async |_| {
+            let named: Vec<_> = devices_of(&found.record).collect();
+            open.kept.compares(approver, &named);
             self.goes_on_with(open, found).await
         })
         .await
@@ -574,6 +587,7 @@ impl AccountKeys {
                     answer_request: new_id(&*self.world.entropy, "request_")?,
                     answer: Answered {
                         by: open.line.session.device.clone(),
+                        signing: signing_half(&open.kept.signing),
                         nonce: *ApprovalNonce::random(&*self.world.entropy)?.expose(),
                         version: now.record.public_key.version,
                         halves,
@@ -622,6 +636,7 @@ impl AccountKeys {
             revision,
             answer: ApprovalAnswer {
                 by: one.answer.by.clone(),
+                signing: to_text(&one.answer.signing),
                 nonce: to_text(&one.answer.nonce),
                 account_key: AccountKeyHalves {
                     version: one.answer.version,
@@ -692,8 +707,9 @@ impl AccountKeys {
                     .progress
                     .may_let_in(same, time, one.expires_at_ms)
                     .ok_or(AccountKeyProblem::ApprovalNumberWrong)?;
-                let (half, _) = read_shown(shown)?;
-                let version = self.is_in(&mut open).await?.version();
+                let (card, _) = read_shown(&one.device, shown)?;
+                let now = self.is_in(&mut open).await?;
+                let version = now.version();
                 let sent = SentYes {
                     approval: approval.to_owned(),
                     device: one.device.clone(),
@@ -704,8 +720,15 @@ impl AccountKeys {
                         return Err(KeyServiceProblem::Unavailable.into());
                     }
                     open.kept.sent_yes.push(sent);
-                    self.save(&open).await?;
                 }
+                let named: Vec<_> = devices_of(&now.record).collect();
+                open.kept.compares(card.compared(), &named);
+                self.save(&open).await?;
+                let session = &line.session;
+                let introduction = open
+                    .kept
+                    .introducer(&session.account, &session.device)
+                    .introduces(&card);
                 self.change(&on, &mut open, |now| {
                     if now.version() != version {
                         return Err(AccountKeyProblem::KeyChanging);
@@ -714,8 +737,8 @@ impl AccountKeys {
                         &*self.world.entropy,
                         &now.record,
                         &now.secret,
-                        &one.device,
-                        &half,
+                        &card,
+                        vec![introduction.clone()],
                     )?))
                 })
                 .await?;
@@ -744,10 +767,11 @@ impl AccountKeys {
                 let mut yes = open.kept.sent_yes.iter();
                 let yes = yes.find(|one| one.approval == approval).cloned();
                 if let Some(yes) = yes {
-                    self.replace(&on, &mut open, |now| {
+                    self.replace(&on, &mut open, order.initiator(), |now| {
                         Ok((Some(yes.device.clone()), now.record.server_access))
                     })
                     .await?;
+                    open.kept.forgets_device(&yes.device);
                 } else if !is_open {
                     return Err(AccountKeyProblem::ApprovalNotFound);
                 }

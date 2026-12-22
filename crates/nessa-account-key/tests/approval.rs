@@ -244,6 +244,7 @@ async fn spec_acctkey_012_a_swapped_key_changes_the_number() {
         .halves();
     desktop.directory.tell(Lie::Answer(ApprovalAnswer {
         by: laptop.name.clone(),
+        signing: to_text(&support::half(8)),
         nonce: to_text(&[7; 32]),
         account_key: AccountKeyHalves {
             version: 1,
@@ -291,6 +292,7 @@ async fn spec_acctkey_012_a_key_that_breaks_its_promise_is_never_shown_a_number(
     desktop.keys().status().await.unwrap();
     laptop.directory.tell(Lie::Shown(ApprovalShown {
         sealing: to_text(&support::half(9)),
+        signing: to_text(&support::half(8)),
         nonce: to_text(&[9; 32]),
     }));
     let listed = laptop

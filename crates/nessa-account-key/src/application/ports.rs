@@ -273,6 +273,9 @@ pub enum Action {
     RemoveDevice {
         device: String,
     },
+    LeaveOutDevices {
+        devices: Vec<String>,
+    },
     SetServerAccess {
         on: bool,
     },

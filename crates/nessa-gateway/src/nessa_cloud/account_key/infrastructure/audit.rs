@@ -90,6 +90,9 @@ fn action_json(action: &Action) -> (&'static str, Value) {
         Action::TurnAway { approval } => ("turn-away", json!({ "approval": approval })),
         Action::Recover => ("recover", nothing),
         Action::RemoveDevice { device } => ("remove-device", json!({ "device": device })),
+        Action::LeaveOutDevices { devices } => {
+            ("leave-out-devices", json!({ "devices": devices }))
+        }
         Action::SetServerAccess { on } => ("set-server-access", json!({ "on": on })),
         Action::LockForRecoveryCode => ("lock-for-recovery-code", nothing),
         Action::TakeRecoveryCode => ("take-recovery-code", nothing),
