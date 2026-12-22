@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { AccountKeyChange } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   anyOf,
@@ -10,11 +9,18 @@ import {
   sawStanding,
   type OpeningView,
 } from "../model/opening"
-import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { onlyAbout, useAccountKey, type AccountKeyControls } from "./account-key"
 import { CodeForm, formId } from "./code-form"
 import { RestedButton } from "./rested-button"
 import { SharedNumber } from "./shared-number"
 import "./account-key.css"
+
+const opensThings = [
+  "ask_devices",
+  "confirm",
+  "stop_asking",
+  "use_recovery_code",
+] as const
 
 export function OpenHereDialog({
   account,
@@ -26,27 +32,17 @@ export function OpenHereDialog({
   return <OpenHere controls={useAccountKey(account)} onClose={onClose} />
 }
 
-const opensThings: readonly AccountKeyChange["kind"][] = [
-  "ask_devices",
-  "confirm",
-  "stop_asking",
-  "use_recovery_code",
-]
-
-export function onlyOpening(controls: AccountKeyControls): AccountKeyControls {
-  const { change } = controls
-  return change.kind === "none" || opensThings.includes(change.change.kind)
-    ? controls
-    : { ...controls, change: { kind: "none" } }
-}
-
 export function OpenHere({
-  controls: { heard, change, opening, send, retry, readAgain, dismiss },
+  controls,
   onClose,
 }: {
   controls: AccountKeyControls
   onClose: () => void
 }) {
+  const { heard, change, opening, send, retry, readAgain, dismiss } = onlyAbout(
+    controls,
+    opensThings,
+  )
   const id = useId()
   const [typing, setTyping] = useState(false)
   const [typed, setTyped] = useState("")

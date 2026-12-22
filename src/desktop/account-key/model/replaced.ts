@@ -110,12 +110,14 @@ export function newCodeView(
 }
 
 export interface AskingReplaced {
+  readonly elsewhere: number
   readonly showing: boolean
   readonly version: number | undefined
   readonly putOff: number | undefined
 }
 
 export const notAsking: AskingReplaced = {
+  elsewhere: 0,
   showing: false,
   version: undefined,
   putOff: undefined,
@@ -125,28 +127,42 @@ export type AskingReplacedEvent =
   | { readonly type: "replaced"; readonly version: number }
   | { readonly type: "not_replaced" }
   | { readonly type: "signed_out" }
-  | { readonly type: "asked_elsewhere"; readonly version: number }
+  | { readonly type: "opened_elsewhere" }
+  | { readonly type: "closed_elsewhere"; readonly version: number | undefined }
   | { readonly type: "close" }
 
 export function askingReplacedReducer(
   state: AskingReplaced,
   event: AskingReplacedEvent,
 ): AskingReplaced {
+  const { elsewhere, showing, version, putOff } = state
   switch (event.type) {
-    case "replaced": {
-      const { version } = event
-      const showing = state.showing || version !== state.putOff
-      return showing === state.showing && version === state.version
+    case "replaced":
+      return event.version === version
         ? state
-        : { ...state, showing, version }
-    }
+        : asked({ ...state, version: event.version })
     case "not_replaced":
-      return { ...notAsking, showing: state.showing }
+      return version === undefined && putOff === undefined
+        ? state
+        : { ...notAsking, elsewhere, showing }
     case "signed_out":
-      return notAsking
-    case "asked_elsewhere":
-      return { showing: false, version: event.version, putOff: event.version }
+      return { ...notAsking, elsewhere }
+    case "opened_elsewhere":
+      return { ...state, elsewhere: elsewhere + 1, showing: false }
+    case "closed_elsewhere":
+      return asked({
+        ...state,
+        elsewhere: elsewhere - 1,
+        putOff: event.version ?? putOff,
+      })
     case "close":
-      return { ...state, showing: false, putOff: state.version }
+      return { ...state, showing: false, putOff: version }
   }
+}
+
+function asked(state: AskingReplaced): AskingReplaced {
+  const { elsewhere, showing, version, putOff } = state
+  return elsewhere === 0 && version !== undefined && version !== putOff
+    ? { ...state, showing: true }
+    : { ...state, showing: showing && elsewhere === 0 }
 }

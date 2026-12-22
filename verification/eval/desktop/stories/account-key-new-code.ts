@@ -51,22 +51,23 @@ export default story(
           await switched(page)
         })
 
+        const saysTheyCanNot = (page: Page) =>
+          rowSays(page, "Nessa can’t read them", abort)
         await forgets(before)
         assert.equal((await owner().accountKey.status()).state, "replaced")
-        await inSettings(async (page) => {
-          await page.locator("[data-account-key-replaced]").waitFor({ timeout: STEP_MS })
-          await press(page, "Yes, it was me")
-          await rowSays(page, "Nessa can’t read them", abort)
-        })
+        await inSettings(saysTheyCanNot, (page) => press(page, "Yes, it was me"))
+        assert.equal((await owner().accountKey.status()).state, "ready")
 
         await forgets(before)
-        await inSettings(async (page) => {
+        await inSettings(saysTheyCanNot, async (page) => {
           await press(page, "No, take it back")
           await typesCode(page, second)
           await press(page, "Take it back")
-          await rowSays(page, "Nessa can’t read them", abort)
+          await page
+            .locator("[data-account-key-replaced]")
+            .waitFor({ state: "detached", timeout: STEP_MS })
         })
-        assert.equal((await owner().accountKey.status()).newCodeWaiting, true)
+        assert.equal((await owner().accountKey.status()).state, "ready")
       },
     ),
 )

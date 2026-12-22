@@ -1379,6 +1379,14 @@ export const screens = [
     },
     { name: "settings-new-code-waits", cloud: "key-new-code" },
     {
+      name: "security-new-code-waits",
+      cloud: "key-new-code",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Security", exact: true }).click()
+        await page.locator('[data-setting="new-recovery-code"]').waitFor()
+      },
+    },
+    {
       name: "account-key-new-code",
       cloud: "key-new-code",
       open: async (page) => {

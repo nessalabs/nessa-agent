@@ -12,7 +12,7 @@ import {
 } from "../model/making"
 import type { HeardStanding } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
-import { onlyOpening, OpenHere } from "./open-here-dialog"
+import { OpenHere } from "./open-here-dialog"
 import { CheckReplaced } from "./replaced-dialog"
 
 interface StepProps {
@@ -101,8 +101,7 @@ function Making({ account, onEnd }: StepProps) {
   }, [ready, onEnd])
 
   const cancel = () => onEnd({ kind: "cancelled" })
-  if (view.kind === "open_here")
-    return <OpenHere controls={onlyOpening(controls)} onClose={cancel} />
+  if (view.kind === "open_here") return <OpenHere controls={controls} onClose={cancel} />
   if (view.kind === "check_replaced")
     return <CheckReplaced controls={controls} onClose={cancel} />
   if (view.kind === "make_code")

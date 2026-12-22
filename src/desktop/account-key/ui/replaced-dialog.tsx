@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -12,13 +13,15 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { useCloudSources } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { replacedView, type ReplacedStep, type ReplacedView } from "../model/replaced"
-import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { onlyAbout, useAccountKey, type AccountKeyControls } from "./account-key"
 import { CodeForm, formId } from "./code-form"
-import { onlyOpening, OpenHere } from "./open-here-dialog"
+import { OpenHere } from "./open-here-dialog"
 import { RestedButton } from "./rested-button"
 import "./account-key.css"
 
-export const ReplacedSeen = createContext<(version: number) => void>(() => {})
+type Ends = (version: number | undefined) => void
+export const ReplacedAsked = createContext<() => Ends>(() => () => {})
+const answersReplaced = ["accept_replaced", "use_recovery_code"] as const
 
 export function ReplacedDialog({
   account,
@@ -37,25 +40,32 @@ export function CheckReplaced({
   controls: AccountKeyControls
   onClose: () => void
 }) {
-  const { heard, change, opening, send, retry, readAgain, dismiss } = controls
+  const { heard, change, opening, send, retry, readAgain, dismiss } = onlyAbout(
+    controls,
+    answersReplaced,
+  )
   const id = useId()
   const [step, setStep] = useState<ReplacedStep>("ask")
   const [typed, setTyped] = useState("")
-  const seen = useContext(ReplacedSeen)
+  const asks = useContext(ReplacedAsked)
   const { vaultHere } = useCloudSources()
   const here = vaultHere?.() ?? false
   const version = heard.value?.kind === "replaced" ? heard.value.version : undefined
+  const latest = useRef(version)
+  if (version !== undefined) latest.current = version
   useEffect(() => {
-    if (here && version !== undefined) seen(version)
-  }, [here, version, seen])
+    if (!here) return
+    const ends = asks()
+    return () => ends(latest.current)
+  }, [here, asks])
+  useEffect(() => dismiss, [dismiss])
   const view = replacedView(heard, change, step)
   const done = view.kind === "done"
   useEffect(() => {
     if (done) onClose()
   }, [done, onClose])
   if (view.kind === "done") return null
-  if (view.kind === "open_here")
-    return <OpenHere controls={onlyOpening(controls)} onClose={onClose} />
+  if (view.kind === "open_here") return <OpenHere controls={controls} onClose={onClose} />
 
   const asked = view.kind === "reading" || view.kind === "unread" ? undefined : view
   const busy = opening || asked?.busy === true
@@ -141,7 +151,7 @@ function aboutReplaced(
     case "unread":
       return view.text
     case "ask":
-      return "This happens when you put a new recovery code to use without the old one. If you didn’t, someone else may be using one of your devices."
+      return "Switching recovery codes without the old one does this. If that wasn’t you, someone else may have one of your devices."
     case "code":
       return "Type your recovery code. Only this computer keeps the key. You let your other devices in again afterwards."
   }

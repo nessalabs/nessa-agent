@@ -616,6 +616,76 @@ describe("a key somebody replaced", () => {
   })
 })
 
+describe("a replaced key beside other dialogs", () => {
+  const dialogs = () => document.querySelectorAll('[role="dialog"]').length
+  function told(first: AccountKeyStanding) {
+    let now = first
+    const tells = new Set<() => void>()
+    const tries: string[] = []
+    const wrap = (inner: AccountKeySource): AccountKeySource => ({
+      ...inner,
+      standing: async () => now,
+      follow: (changed) => {
+        tells.add(changed)
+        return () => void tells.delete(changed)
+      },
+      change: async (_, change) => {
+        tries.push(change.kind)
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    const becomes = (next: AccountKeyStanding) =>
+      act(async () => {
+        now = next
+        for (const tell of [...tells]) tell()
+      })
+    return { wrap, becomes, tries }
+  }
+
+  it("ACCOUNTKEY-014 lost-yes: later requests still come up after a yes whose answer was lost", async () => {
+    const { wrap, becomes } = told(replaced)
+    await shows(replaced, wrap)
+    await press("Yes, it was me")
+    await becomes(onlyMe)
+    expect(dialog()).toBeNull()
+    await becomes({ ...onlyMe, requests: [air] })
+    expect(dialog()?.textContent).toContain("Approve MacBook Air?")
+  })
+
+  it("ACCOUNTKEY-014 lost-approval: takes the place of an approval, and never sends that one again", async () => {
+    const { wrap, becomes, tries } = told({ ...onlyMe, requests: [air] })
+    await shows(replaced, wrap)
+    await press("Approve")
+    expect(button("Try again")).toBeDefined()
+    await becomes(replaced)
+    expect(dialogs()).toBe(1)
+    expect(dialog()?.textContent).toContain("Did you replace your key?")
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+    await rest()
+    expect(button("Yes, it was me")?.disabled).toBe(false)
+    expect(button("Try again")).toBeUndefined()
+    await press("Yes, it was me")
+    expect(tries).toEqual(["approve", "accept_replaced"])
+  })
+
+  it("ACCOUNTKEY-014 one-at-a-time: a newer key never opens a second question over the row's", async () => {
+    const { wrap, becomes } = told(replaced)
+    await shows(replaced, wrap)
+    await closes()
+    await press("Check…")
+    let most = 0
+    const watching = new MutationObserver(() => (most = Math.max(most, dialogs())))
+    watching.observe(document.body, { childList: true, subtree: true })
+    await becomes({ kind: "replaced", version: 3 })
+    await rest()
+    watching.disconnect()
+    expect(most).toBeLessThanOrEqual(1)
+    expect(dialogs()).toBe(1)
+    await closes()
+    expect(dialog()).toBeNull()
+  })
+})
+
 describe("a new recovery code", () => {
   const waits: AccountKeyStanding = { ...onlyMe, codeWaits: true }
 
@@ -680,5 +750,36 @@ describe("a new recovery code", () => {
     expect(said()).toContain("Nessa Cloud still uses your old one")
     await inSecurity(false)
     expect(said()).not.toContain("Your new recovery code")
+  })
+
+  it("ACCOUNTKEY-015 locked-half-way: keeps the dialog and the typed code when the vault locks", async () => {
+    let isLocked = false
+    let tell = () => {}
+    const { sent } = await shows(waits, (inner) => ({
+      ...inner,
+      standing: async () => {
+        if (isLocked) throw new CloudRefused({ kind: "locked" })
+        return inner.standing()
+      },
+      follow: (changed) => {
+        const before = tell
+        tell = () => {
+          before()
+          changed()
+        }
+        return inner.follow(changed)
+      },
+    }))
+    await press("Switch…")
+    await type(sampleRecoveryCode)
+    isLocked = true
+    await act(async () => tell())
+    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe(
+      sampleRecoveryCode,
+    )
+    isLocked = false
+    await press("Switch")
+    expect(sent).toHaveLength(1)
+    expect(dialog()).toBeNull()
   })
 })

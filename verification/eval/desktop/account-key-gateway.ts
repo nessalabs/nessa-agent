@@ -74,15 +74,19 @@ async function signedIn({ world, people, abort }: Context, config: string) {
       await owner.vault.lock()
       assert.ok(databases().length > 0, "the gateway keeps a database")
       for (const path of databases()) rmSync(path, { force: true })
-      for (const [path, kept] of all) writeFileSync(path, kept)
+      for (const [path, kept] of all) writeFileSync(path, kept, { mode: 0o600 })
       owner = await restarted()
       await owner.vault.unlock(PASSPHRASE)
     },
-    inSettings: async (check: (page: Page) => Promise<void>) => {
+    inSettings: async (
+      check: (page: Page) => Promise<void>,
+      before: (page: Page) => Promise<void> = async () => {},
+    ) => {
       const { page, errors, close } = await people.owner.window("chromium", {
         host: "desktop",
       })
       try {
+        await before(page)
         await openSettingsTab(page, abort, "Connections", "Accounts")
         await check(page)
         assert.deepEqual(errors(), [])

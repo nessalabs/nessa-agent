@@ -6,7 +6,7 @@ import { Choice, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { whoCanUnlock, type Unlocker, type WhoCanUnlock } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
 import { ReviewedApproval } from "./approvals"
-import { NewCodeRow } from "./new-code-row"
+import { NewCodeDialog, NewCodeRow, useSwitching } from "./new-code-row"
 import { OpenHereDialog } from "./open-here-dialog"
 import { ReplacedDialog } from "./replaced-dialog"
 
@@ -27,6 +27,7 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
   const endJoining = useCallback(() => setJoining(false), [])
   const [checking, setChecking] = useState(false)
   const endChecking = useCallback(() => setChecking(false), [])
+  const code = useSwitching()
   const view = whoCanUnlock(heard, change)
   return (
     <>
@@ -66,7 +67,12 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
           onAgain={view.again === "change" ? retry : readAgain}
         />
       ) : null}
-      {view.kind === "choice" && view.codeWaits ? <NewCodeRow account={account} /> : null}
+      {view.kind === "choice" && view.codeWaits ? (
+        <NewCodeRow>
+          <RowAction onClick={code.open}>Switch…</RowAction>
+        </NewCodeRow>
+      ) : null}
+      {code.switching ? <NewCodeDialog account={account} onClose={code.close} /> : null}
       {checking ? <ReplacedDialog account={account} onClose={endChecking} /> : null}
       {asking ? (
         <LetServersDialog

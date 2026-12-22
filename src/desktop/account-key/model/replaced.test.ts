@@ -348,8 +348,10 @@ describe("when the question comes up by itself", () => {
     const events: readonly AskingReplacedEvent[] = [
       ...[2, 3].flatMap((version) => [
         { type: "replaced" as const, version },
-        { type: "asked_elsewhere" as const, version },
+        { type: "closed_elsewhere" as const, version },
       ]),
+      { type: "closed_elsewhere", version: undefined },
+      { type: "opened_elsewhere" },
       { type: "not_replaced" },
       { type: "signed_out" },
       { type: "close" },
@@ -357,23 +359,30 @@ describe("when the question comes up by itself", () => {
     const seen = new Map<string, AskingReplaced>([["", notAsking]])
     for (const state of seen.values())
       for (const event of events) {
+        if (event.type === "opened_elsewhere" && state.elsewhere > 1) continue
+        if (event.type === "closed_elsewhere" && state.elsewhere === 0) continue
+        if (event.type === "close" && !state.showing) continue
         const next = askingReplacedReducer(state, event)
-        const again = (version: number) =>
+        const shows = (version: number) =>
           askingReplacedReducer(next, { type: "replaced", version }).showing
-        if (event.type === "replaced" && event.version !== state.putOff)
-          expect(next.showing).toBe(true)
-        if (event.type === "asked_elsewhere") {
-          expect(next.showing).toBe(false)
-          expect(again(event.version)).toBe(false)
-          expect(again(event.version + 1)).toBe(true)
+        const { elsewhere, showing, version, putOff } = next
+        if (elsewhere > 0) {
+          expect(showing).toBe(false)
+          expect(shows(2) || shows(3)).toBe(false)
+        } else {
+          if (version !== undefined && version !== putOff) expect(showing).toBe(true)
+          if (event.type === "close" && version !== undefined)
+            expect(shows(version)).toBe(false)
+          if (event.type === "closed_elsewhere" && event.version !== undefined) {
+            expect(shows(5 - event.version)).toBe(true)
+            if (version === event.version) expect(showing).toBe(false)
+          }
+          if (["signed_out", "not_replaced"].includes(event.type))
+            expect(shows(2)).toBe(true)
         }
-        if (event.type === "close" && state.version !== undefined)
-          expect(again(state.version)).toBe(false)
-        if (event.type === "signed_out" || event.type === "not_replaced")
-          expect(again(2)).toBe(true)
-        if (event.type === "signed_out") expect(next.showing).toBe(false)
+        if (event.type === "signed_out") expect(showing).toBe(false)
         seen.set(JSON.stringify(next), next)
       }
-    expect(seen.size).toBeGreaterThan(8)
+    expect(seen.size).toBeGreaterThan(20)
   })
 })

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useState, type ReactNode } fro
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useCloudSources } from "../../cloud"
-import { ItemRow, RowAction } from "../../settings/ui/settings-controls"
+import { ItemRow } from "../../settings/ui/settings-controls"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { newCodeView, type NewCodeStep, type NewCodeView } from "../model/replaced"
 import { useAccountKey } from "./account-key"
@@ -15,31 +15,48 @@ export function OwnNewCodeRow() {
 }
 
 function HeardNewCodeRow() {
-  const { heard } = useAccountKey("new-code")
-  const { value, refusal } = heard
+  const { value, refusal } = useAccountKey("new-code").heard
+  const { switching, open, close } = useSwitching()
   const waits = value?.kind === "open" && value.codeWaits === true
-  return waits && refusal?.kind !== "signed_out" ? (
-    <NewCodeRow account="new-code" />
-  ) : null
-}
-
-export function NewCodeRow({ account }: { account: string }) {
-  const [switching, setSwitching] = useState(false)
-  const close = useCallback(() => setSwitching(false), [])
   return (
     <>
-      <ItemRow
-        data-setting="new-recovery-code"
-        label="Your new recovery code"
-        detail="Nessa Cloud still uses your old one. Keep both until you switch."
-        control={<RowAction onClick={() => setSwitching(true)}>Switch…</RowAction>}
-      />
-      {switching ? <NewCodeDialog account={account} onClose={close} /> : null}
+      {waits && refusal?.kind !== "signed_out" ? (
+        <NewCodeRow>
+          <Button variant="tinted" size="28" onClick={open}>
+            Switch…
+          </Button>
+        </NewCodeRow>
+      ) : null}
+      {switching ? <NewCodeDialog account="new-code" onClose={close} /> : null}
     </>
   )
 }
 
-function NewCodeDialog({ account, onClose }: { account: string; onClose: () => void }) {
+export function useSwitching() {
+  const [switching, setSwitching] = useState(false)
+  const open = useCallback(() => setSwitching(true), [])
+  const close = useCallback(() => setSwitching(false), [])
+  return { switching, open, close }
+}
+
+export function NewCodeRow({ children }: { children: ReactNode }) {
+  return (
+    <ItemRow
+      data-setting="new-recovery-code"
+      label="Your new recovery code"
+      detail="Nessa Cloud still uses your old one. Keep both until you switch."
+      control={children}
+    />
+  )
+}
+
+export function NewCodeDialog({
+  account,
+  onClose,
+}: {
+  account: string
+  onClose: () => void
+}) {
   const { heard, change, opening, send, retry, readAgain, dismiss } =
     useAccountKey(account)
   const id = useId()
