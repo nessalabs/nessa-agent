@@ -445,7 +445,7 @@ impl DocLog for SqlDocLog {
                 params![version, doc],
             )?;
             tx.execute(
-                "UPDATE receipts SET version = ? WHERE doc = ? AND seq = ?",
+                "UPDATE receipts SET version = ? WHERE doc = ? AND seq <= ? AND version IS NULL",
                 params![version, doc, seq],
             )?;
             Ok(())

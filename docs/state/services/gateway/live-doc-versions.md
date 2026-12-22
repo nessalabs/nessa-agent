@@ -63,6 +63,7 @@ stateDiagram-v2
     Saving --> Owed: saved with its version owed
     Saving --> Deciding: no answer, asked again
     Owed --> Answered: version made
+    Owed --> Answered: someone else took the last version / saved, but in no version
     Answered --> [*]
     Refused --> [*]
 ```

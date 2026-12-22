@@ -501,9 +501,20 @@ impl Session {
         self.timer = VersionTimer::since(first);
     }
 
-    async fn room_for_versions(&self, more: usize) -> Result<(), DocRefusal> {
-        let left = self.ports.versions.left(&self.doc).await?;
-        if (left as usize) < self.owed.len() + more {
+    async fn room_for_versions(&self, texts: &[&str]) -> Result<(), DocRefusal> {
+        let left = self.ports.versions.left(&self.doc).await? as usize;
+        if left >= self.owed.len() + texts.len() {
+            return Ok(());
+        }
+        let newest = self.ports.versions.newest(&self.doc).await?.text;
+        let owed = self.owed.iter().map(|owed| owed.version.text.as_ref());
+        let mut before = newest.as_str();
+        let mut needed = 0;
+        for text in owed.chain(texts.iter().copied()) {
+            needed += usize::from(text != before);
+            before = text;
+        }
+        if left < needed {
             return Err(DocRefusal::VersionCap);
         }
         Ok(())
@@ -514,12 +525,12 @@ impl Session {
         if !self.log.has_unversioned() {
             return Ok(());
         }
-        self.room_for_versions(1).await?;
+        let text: Arc<str> = self.merged.text().into();
+        self.room_for_versions(&[&text]).await?;
         let Some(write) = self.log.version()? else {
             return Ok(());
         };
         let at_ms = self.save(write, None, None, None, None).await?;
-        let text: Arc<str> = self.merged.text().into();
         for owed in write.owes.into_iter().flatten() {
             self.owe(owed, text.clone(), at_ms);
         }
@@ -565,8 +576,9 @@ impl Session {
         if !fits(0, located.text.len(), self.ports.document_bytes) {
             return Err(DocRefusal::TooLarge);
         }
-        self.room_for_versions(1 + usize::from(self.log.has_unversioned()))
-            .await?;
+        let texts = [before.as_str(), located.text.as_str()];
+        let typed = usize::from(!self.log.has_unversioned());
+        self.room_for_versions(&texts[typed..]).await?;
         let write = self.log.agent_edit()?;
         let delta = self.merged.splice(&located.splices);
         let delta = delta.map_err(|refusal| self.refuse(refusal))?;

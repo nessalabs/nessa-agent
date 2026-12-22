@@ -142,7 +142,9 @@ export const probes = [
     name: "Count an owed version as made",
     expectedRules: ["DoneIsAVersion"],
     mutate: (spec) =>
-      spec
-        .replace("/\\ versioned' = typed\n  /\\ UNCHANGED <<typed, text, inAVersion,", "/\\ versioned' = typed\n  /\\ inAVersion' = typed\n  /\\ UNCHANGED <<typed, text,"),
+      spec.replace(
+        "/\\ versioned' = typed\n  /\\ UNCHANGED <<typed, text, inAVersion,",
+        "/\\ versioned' = typed\n  /\\ inAVersion' = typed\n  /\\ UNCHANGED <<typed, text,",
+      ),
   },
 ]

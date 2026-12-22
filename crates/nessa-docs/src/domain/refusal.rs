@@ -11,6 +11,7 @@ pub enum DocRefusal {
     Full,
     Ended,
     VersionCap,
+    SavedWithoutVersion,
     Edit(EditRefusal),
     Unavailable,
 }

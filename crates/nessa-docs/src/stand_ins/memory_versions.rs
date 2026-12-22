@@ -3,6 +3,7 @@ use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal}
 use crate::domain::DocId;
 use async_trait::async_trait;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Default)]
@@ -16,7 +17,7 @@ struct Kept {
 #[derive(Clone)]
 pub struct MemoryVersions {
     pub faults: Faults,
-    cap: usize,
+    cap: Arc<AtomicUsize>,
     docs: Arc<Mutex<HashMap<DocId, Kept>>>,
 }
 
@@ -24,9 +25,17 @@ impl MemoryVersions {
     pub fn new(cap: usize) -> Self {
         Self {
             faults: Faults::default(),
-            cap,
+            cap: Arc::new(AtomicUsize::new(cap)),
             docs: Arc::default(),
         }
+    }
+
+    pub fn raise_cap(&self, cap: usize) {
+        self.cap.store(cap, Ordering::SeqCst);
+    }
+
+    fn cap(&self) -> usize {
+        self.cap.load(Ordering::SeqCst)
     }
 
     pub fn publish(&self, doc: &DocId, text: &str) {
@@ -105,7 +114,7 @@ impl DocVersions for MemoryVersions {
     async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal> {
         self.reach().await?;
         self.with(doc, |kept| {
-            number(self.cap.saturating_sub(kept.texts.len()))
+            number(self.cap().saturating_sub(kept.texts.len()))
         })
     }
 
@@ -123,7 +132,7 @@ impl DocVersions for MemoryVersions {
                 kept.made.push((version.seq, newest));
                 return Ok(newest);
             }
-            if kept.texts.len() >= self.cap {
+            if kept.texts.len() >= self.cap() {
                 return Err(VersionRefusal::Capped);
             }
             kept.texts.push(version.text.clone());

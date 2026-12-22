@@ -187,11 +187,14 @@ impl LiveDocs {
             let session = opened(&self.ports, doc, &mut session).await?;
             session.edit(edit).await?;
         }
-        self.settle(doc, &slot).await?;
+        match self.settle(doc, &slot).await {
+            Ok(()) | Err(DocRefusal::VersionCap) => {}
+            Err(refusal) => return Err(refusal),
+        }
         let mut session = slot.session.lock().await;
         let session = opened(&self.ports, doc, &mut session).await?;
         match session.receipt(&edit.author, &edit.request).await? {
-            Some(receipt) => receipt.version.ok_or(DocRefusal::VersionCap),
+            Some(receipt) => receipt.version.ok_or(DocRefusal::SavedWithoutVersion),
             None => Ok(session.version()),
         }
     }
@@ -267,7 +270,7 @@ impl LiveDocs {
         }
     }
 
-    pub async fn recover(&self) -> Result<(), DocRefusal> {
+    pub async fn recover(self: &Arc<Self>) -> Result<(), DocRefusal> {
         let mut after = None;
         loop {
             let page = self.ports.log.docs(after.as_ref(), RECOVERY_PAGE).await;
@@ -279,12 +282,16 @@ impl LiveDocs {
                 return Ok(());
             };
             after = Some(last.doc.clone());
-            for logged in page {
-                if let Err(refusal) = self.recover_one(&logged).await {
-                    let doc = &logged.doc;
-                    tracing::warn!(%doc, ?refusal, "a live document was not recovered");
-                }
-            }
+            let recovered = page.into_iter().map(|logged| {
+                let live = self.clone();
+                tokio::spawn(async move {
+                    if let Err(refusal) = live.recover_one(&logged).await {
+                        let doc = &logged.doc;
+                        tracing::warn!(%doc, ?refusal, "a live document was not recovered");
+                    }
+                })
+            });
+            finish(recovered.collect()).await;
         }
     }
 

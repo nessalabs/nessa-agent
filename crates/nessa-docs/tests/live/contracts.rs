@@ -138,7 +138,10 @@ async fn log_contract(log: &dyn DocLog) {
         owes,
         ..change(head, person("ana"))
     };
-    let first = owing(5, vec![owes(5, VersionBy::People)]);
+    let first = LogEntry {
+        request: Some(RequestId::new("late")),
+        ..owing(5, vec![owes(5, VersionBy::People)])
+    };
     log.write(&doc, copied.session, first).await.unwrap();
     let second = owing(6, vec![owes(6, VersionBy::People)]);
     log.write(&doc, copied.session, second).await.unwrap();
@@ -147,12 +150,22 @@ async fn log_contract(log: &dyn DocLog) {
     let copied = log.claim(&doc).await.unwrap();
     assert_eq!((copied.head, copied.versioned, copied.version), (6, 3, 6));
     assert_eq!(copied.owed, []);
+    let again = owing(7, vec![owes(7, VersionBy::People)]);
+    log.write(&doc, copied.session, again).await.unwrap();
+    log.version_made(&doc, copied.session, 7, 8).await.unwrap();
+    let late = RequestId::new("late");
+    let covered = Receipt {
+        seq: 5,
+        version: Some(8),
+    };
+    assert_eq!(log.receipt(&doc, &ana, &late).await, Ok(Some(covered)));
+    assert_eq!(log.receipt(&doc, &ana, &request).await, receipt(Some(6)));
 
     log.drop_doc(&doc).await.unwrap();
     log.drop_doc(&doc).await.unwrap();
     log.drop_doc(&DocId::new("never")).await.unwrap();
     let late = log
-        .write(&doc, copied.session, change(7, person("ana")))
+        .write(&doc, copied.session, change(8, person("ana")))
         .await;
     assert_eq!(late, Err(DocLogError::Gone));
     assert_eq!(log.claim(&doc).await, Err(DocLogError::Gone));

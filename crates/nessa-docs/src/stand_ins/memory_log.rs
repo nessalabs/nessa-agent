@@ -182,8 +182,9 @@ impl DocLog for MemoryDocLog {
             log.owed.retain(|record| record.owed.seq != seq);
             if log.owed.len() < before {
                 log.version = version;
-                for receipt in log.receipts.values_mut().filter(|receipt| receipt.0 == seq) {
-                    receipt.1 = Some(version);
+                let covered = log.receipts.values_mut().filter(|receipt| receipt.0 <= seq);
+                for receipt in covered {
+                    receipt.1.get_or_insert(version);
                 }
             }
             Ok(())

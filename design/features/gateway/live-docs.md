@@ -39,6 +39,9 @@ Sources:
   today.
 - HTML pages are not live documents.
 
+- **Every port answers or fails within a deadline of its own.** One stuck
+  document holds up no other, but its own session waits for its ports.
+
 ## Requirements
 
 - **LIVEDOC-001** [model]: Whatever is lost, repeated or late, a change a person was told is saved stays saved, nobody is shown a change that can still be lost, and every connected window with nothing left to send holds the saved text. No change is taken from a person after their access ended, and a deleted document stays deleted.
@@ -56,8 +59,8 @@ Sources:
   Required scenarios: same-word-bold-and-link
 - **LIVEDOC-007**: Access is asked for every join and every change. When a person's access ends their connection ends at once and shows nothing more, and a change adding under another person's writer number is refused.
   Required scenarios: read-only-cannot-change, access-ends-at-once, another-writers-number, unknown-access-changes-nothing, a-stranger-opens-nothing, a-stuck-document-holds-up-no-other
-- **LIVEDOC-008**: A version is made on Done, when the last person who can write leaves, five minutes after the first change not yet in a version, and for each agent edit, whose version comes after one for what people typed before it. Text equal to the newest version makes none. At the version cap an agent's edit is refused before it changes anything, and people's typing goes on. A version someone else published is kept: a session with nothing unversioned takes its text before the next change, and otherwise the live text becomes the version after it.
-  Required scenarios: done, last-writer-leaves, five-minutes, people-first-then-agent, unchanged-makes-none, version-cap, another-writers-version-is-kept, contributors-after-a-restart, the-cap-reached-by-someone-else
+- **LIVEDOC-008**: A version is made on Done, when the last person who can write leaves, five minutes after the first change not yet in a version, and for each agent edit, whose version comes after one for what people typed before it. Text equal to the newest version makes none. At the version cap an agent's edit is refused before it changes anything, and people's typing goes on. When someone else takes the last version after the edit was saved, its answer says it was saved without a version. A version someone else published is kept: a session with nothing unversioned takes its text before the next change, and otherwise the live text becomes the version after it.
+  Required scenarios: done, last-writer-leaves, five-minutes, people-first-then-agent, unchanged-makes-none, version-cap, another-writers-version-is-kept, contributors-after-a-restart, the-cap-reached-by-someone-else, an-edit-saved-without-a-version, an-unchanged-text-at-the-cap, the-cap-and-a-restart
 - **LIVEDOC-009**: When a save fails, its answer is lost, or the gateway restarts, everyone is told to join again, and what they typed is saved once after they do. A version owed before is made when the gateway starts again.
   Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart, a-copy-keeps-the-text, a-copy-keeps-who-typed, an-old-live-id-names-nobody
 - **LIVEDOC-010**: A change that is malformed, too large, touches anything but the shared text, or is missing changes before it is refused with its own reason, and neither the text nor anyone else is affected. A window that falls too far behind is told to join again. A document takes at most 64 connections.
