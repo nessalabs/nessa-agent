@@ -2,6 +2,7 @@ import { expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import {
   agreementCopy,
+  agreementCount,
   applyHelperSettingsChange,
   canRetryShowAnyway,
   chartTop,
@@ -150,6 +151,9 @@ it("says how often the helper guessed right in plain counts", () => {
   expect(agreementCopy(0, 0)).toBe("No predictions yet")
   expect(agreementCopy(1, 1)).toBe("Guessed your choice in 1 of 1 decision")
   expect(agreementCopy(1, 2)).toBe("Guessed your choice in 1 of 2 decisions")
+  expect(agreementCount(0, 0)).toBe("No predictions yet")
+  expect(agreementCount(1, 1)).toBe("1 of 1 decision")
+  expect(agreementCount(34, 40)).toBe("34 of 40 decisions")
 })
 
 it("offers Show me anyway again only when another try could work", () => {

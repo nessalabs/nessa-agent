@@ -553,6 +553,7 @@ function ReturnedBanner({
         <ShowAnywayButton
           control={control}
           question={question}
+          className="decisions-returned-action"
           data-decision-show-anyway={askId}
         />
       ) : null}

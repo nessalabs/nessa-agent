@@ -16,7 +16,7 @@ import {
 } from "@nessa-ui/react/table"
 import { DesktopIcon } from "../../../ui/icons"
 import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
-import { agentForProvider } from "../../../model/composer-options"
+import { agentForProvider, shortModelName } from "../../../model/composer-options"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
   DropdownMenu,
@@ -36,6 +36,7 @@ import { sentBackByHelper } from "../../model/decisions"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
 import {
   agreementCopy,
+  agreementCount,
   chartTop,
   dayTotal,
   helperFor,
@@ -351,7 +352,10 @@ function Tiles({ insights }: { insights: DecisionInsights }) {
         caption="Helper guessed right"
         value={guessed === undefined ? "–" : `${guessed}%`}
       >
-        <span className="decisions-overview-faint" data-decisions-agreement="">
+        <span className="decisions-overview-faint" aria-hidden="true">
+          {agreementCount(totals.guessed, totals.predicted)}
+        </span>
+        <span className="sr-only" data-decisions-agreement="">
           {agreementCopy(totals.guessed, totals.predicted)}
         </span>
       </Stat>
@@ -589,15 +593,20 @@ function HelperSection({
     settings.agent === undefined
       ? undefined
       : agentChoice(settings.agent)?.description.catalogProvider
-  const selectedModel =
+  const listedModel =
     settings.model === undefined
       ? undefined
-      : (models.find(
+      : models.find(
           (each) =>
             each.modelId === settings.model &&
             (settings.agent === undefined ||
               agentForProvider(each.provider) === settings.agent),
-        ) ??
+        )
+  const modelName = listedModel ? shortModelName(listedModel, models) : settings.model
+  const selectedModel =
+    settings.model === undefined
+      ? undefined
+      : (listedModel ??
         (fallbackProvider === undefined
           ? undefined
           : {
@@ -652,10 +661,10 @@ function HelperSection({
                   <dd>{settings[key] ? "On" : "Off"}</dd>
                 </div>
               ))}
-              {settings.model ? (
+              {modelName ? (
                 <div>
                   <dt>Model</dt>
-                  <dd>{settings.model}</dd>
+                  <dd>{modelName}</dd>
                 </div>
               ) : null}
             </dl>
@@ -684,9 +693,7 @@ function HelperSection({
               <SettingsRow
                 label="Helper model"
                 detail={
-                  settings.model
-                    ? `Uses ${settings.model}.`
-                    : "Uses the gateway default model."
+                  modelName ? `Uses ${modelName}.` : "Uses the gateway default model."
                 }
                 control={
                   <div
@@ -822,6 +829,7 @@ function RecentDecisionItem({
         <ShowAnywayButton
           control={control}
           question={each.question}
+          className="decisions-overview-recent-action"
           data-decisions-recent-show-anyway={each.askId}
         />
       ) : null}

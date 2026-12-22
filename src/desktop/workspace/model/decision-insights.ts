@@ -25,8 +25,13 @@ export function isHelperSettingEnabled(key: HelperSettingKey): boolean {
 }
 
 export function agreementCopy(guessed: number, predicted: number): string {
+  const count = agreementCount(guessed, predicted)
+  return predicted <= 0 ? count : `Guessed your choice in ${count}`
+}
+
+export function agreementCount(guessed: number, predicted: number): string {
   if (predicted <= 0) return "No predictions yet"
-  return `Guessed your choice in ${guessed} of ${predicted} decision${predicted === 1 ? "" : "s"}`
+  return `${guessed} of ${predicted} decision${predicted === 1 ? "" : "s"}`
 }
 
 export const helperOff: HelperSettings = {

@@ -694,8 +694,12 @@ describe("Decisions in the focus view", () => {
         reason: "Already answered in project instructions.",
         atMs: 86 * minute,
       })
+    let shownAgain = false
     const { source } = decisionsOf(() => [
-      { ...helperReturned("helperRet"), canShowAnyway: true },
+      {
+        ...helperReturned("helperRet"),
+        ...(shownAgain ? {} : { canShowAnyway: true as const }),
+      },
       helperReturned("shownBefore"),
       decision("pillRet", 80, {
         state: "returned",
@@ -748,6 +752,23 @@ describe("Decisions in the focus view", () => {
     )
     await click(showBtn)
     expect(shownCalls).toHaveLength(1)
+
+    shownAgain = true
+    const row = selectSession(store.getState(), "a")
+    if (!row) throw new Error("no session a")
+    await act(async () =>
+      fake.emit({
+        kind: "session",
+        session: { ...row, ask: ask("again"), revision: row.revision + 1 },
+      }),
+    )
+    await settle()
+    await frames()
+    const after = dialog()?.querySelector('[data-returned-by="helper"]')
+    expect(after?.querySelector("[data-decision-show-anyway]")).toBeNull()
+    expect(after?.querySelector('[role="status"]')?.textContent).toBe(
+      "It is back in Decisions.",
+    )
 
     await openOn("shownBefore")
     const before = dialog()?.querySelector('[data-returned-by="helper"]')

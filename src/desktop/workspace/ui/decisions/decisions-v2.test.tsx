@@ -901,6 +901,10 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
   expect(find("[data-decisions-agreement]").textContent).toBe(
     "Guessed your choice in 34 of 40 decisions",
   )
+  expect(
+    find("[data-decisions-agreement]").parentElement?.querySelector("[aria-hidden]")
+      ?.textContent,
+  ).toBe("34 of 40 decisions")
   await click('[data-decisions-project-row="payments"] button')
   await act(async () => settle(10))
   expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("payments")
@@ -2141,4 +2145,43 @@ it("[DHLP-009|test|helper-model-selectable] offers only models an agent can run,
     { kind: "clearModel" },
     expect.any(Number),
   )
+})
+
+it("[DHLP-009|test|helper-model-named] names the helper's model as its picker does, and falls back to the id of one not listed", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const claude = fixtureCatalog.agents.find((each) => each.agent === "claude")
+  const listed = claude?.models[0]
+  if (!listed) throw new Error("no Claude model in the fixture")
+  const withModel = (model: string) =>
+    controlled({
+      read: async (projectId) => {
+        const insights = await sample.read(projectId)
+        return {
+          ...insights,
+          helper: {
+            ...insights.helper,
+            defaults: { ...insights.helper.defaults, agent: "claude", model },
+          },
+        }
+      },
+    }).source
+  const words = () => find("[data-decisions-helper]").textContent
+  const inherited = () => find("[data-decisions-helper-inherited]").textContent
+
+  await open({ insights: withModel(listed.modelId), catalog: fixtureCatalog })
+  await click('[data-decisions-place="overview"]')
+  const short = listed.displayName.replace("Claude ", "")
+  expect(words()).toContain(`Uses ${short}.`)
+  expect(words()).not.toContain(listed.modelId)
+  await click('[data-decisions-project-row="payments"] button')
+  expect(inherited()).toContain(`Model${short}`)
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  resetOverviewProject()
+
+  await open({ insights: withModel("old-model"), catalog: fixtureCatalog })
+  await click('[data-decisions-place="overview"]')
+  expect(words()).toContain("Uses old-model.")
+  await click('[data-decisions-project-row="payments"] button')
+  expect(inherited()).toContain("Modelold-model")
 })

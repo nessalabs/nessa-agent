@@ -686,6 +686,7 @@ p.decisions-overview-faint {
 }
 
 .decisions-overview-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -978,6 +979,20 @@ p.decisions-overview-faint {
 
   .decisions-overview-list li {
     flex-wrap: wrap;
+  }
+
+  .decisions-overview-list li:has(> .decisions-overview-recent-action) {
+    row-gap: 4px;
+  }
+
+  .decisions-overview-list
+    li:has(> .decisions-overview-recent-action)
+    > .decisions-overview-item {
+    flex-basis: 100%;
+  }
+
+  .decisions-overview-recent-action {
+    margin-inline-start: calc(var(--spacing) * -2.5);
   }
 }
 

@@ -446,6 +446,11 @@ li[data-dim] > .decisions-choice {
   margin-inline-start: calc(var(--spacing) * -2);
 }
 
+.decisions-returned-action {
+  align-self: flex-start;
+  margin-inline-start: calc(var(--spacing) * -2.5);
+}
+
 .auto-pick-choices {
   display: flex;
   flex-wrap: wrap;
