@@ -94,8 +94,8 @@ impl KeyReaders for PageKeyReaders {
         let private: Vec<String> = shared
             .map_err(|_| KeyServiceProblem::Unavailable)?
             .into_iter()
-            .filter(|one| one.mode == Mode::Private)
-            .map(|one| one.page)
+            .filter(|one| one.mode() == Mode::Private)
+            .map(|one| one.page().to_owned())
             .collect();
         self.keeper
             .still_reads(&private, key, person)
