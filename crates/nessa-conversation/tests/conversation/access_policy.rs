@@ -4219,11 +4219,7 @@ fn spec_dhlp_012_only_the_person_asked_sends_a_change() {
     let shared = Initiator::Shared(SharedInitiator::new("person-2").unwrap());
     let grant = Initiator::Grant(GrantInitiator::new("phone", 1).unwrap());
     let agent = Initiator::Agent(
-        AgentSource::new(
-            &record.id().to_string(),
-            ExecutionId::new("source").unwrap(),
-        )
-        .unwrap(),
+        AgentSource::new(record.id().to_string(), ExecutionId::new("source").unwrap()).unwrap(),
     );
     for (who, asked_of, initiator, allowed) in [
         ("person-1", None, &owner, true),
