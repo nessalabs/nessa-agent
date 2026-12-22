@@ -1,40 +1,33 @@
-export interface ChatReference {
-  readonly kind: "chat"
-  readonly conversationId: string
-}
+export type ShowRefusal = "invalid_request" | "not_found" | "unavailable"
 
-export type Reference = ChatReference
+export type Shown =
+  | { readonly kind: "show"; readonly conversationId: string }
+  | { readonly kind: "refused"; readonly code: ShowRefusal }
 
-export type OpenRefusal = "invalid_request" | "not_found" | "unavailable"
+export type ChatListing = "listed" | "unlisted" | "unread"
 
-export type Opened =
-  | { readonly kind: "open"; readonly reference: Reference }
-  | { readonly kind: "refused"; readonly code: OpenRefusal }
-
-export interface AppReach {
-  readonly projectId: string | undefined
-  readonly unread: (conversationId: string) => boolean
-  readonly projectOf: (conversationId: string) => string | undefined
-}
-
-function readReference(value: unknown): Reference | undefined {
+function chatOf(value: unknown): string | undefined {
   if (value === null || typeof value !== "object") return undefined
   const { kind, conversationId } = value as Partial<Record<string, unknown>>
   return kind === "chat" &&
     typeof conversationId === "string" &&
     conversationId.length > 0
-    ? { kind, conversationId }
+    ? conversationId
     : undefined
 }
 
-export function openedByApp(asked: unknown, reach: AppReach): Opened {
-  const reference = readReference(asked)
-  if (reference === undefined) return { kind: "refused", code: "invalid_request" }
-  if (reach.unread(reference.conversationId))
-    return { kind: "refused", code: "unavailable" }
-  const { projectId } = reach
-  return projectId !== undefined &&
-    reach.projectOf(reference.conversationId) === projectId
-    ? { kind: "open", reference }
-    : { kind: "refused", code: "not_found" }
+export function shownFor(
+  reference: unknown,
+  listing: (conversationId: string) => ChatListing,
+): Shown {
+  const conversationId = chatOf(reference)
+  if (conversationId === undefined) return { kind: "refused", code: "invalid_request" }
+  switch (listing(conversationId)) {
+    case "listed":
+      return { kind: "show", conversationId }
+    case "unread":
+      return { kind: "refused", code: "unavailable" }
+    case "unlisted":
+      return { kind: "refused", code: "not_found" }
+  }
 }

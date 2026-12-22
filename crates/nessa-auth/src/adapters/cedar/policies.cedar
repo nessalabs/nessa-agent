@@ -513,6 +513,21 @@ when {
     ["record.list", "record.read", "record.write", "record.delete"].contains(resource.appMethod)
 };
 
+@id("app_call.references")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("tabs") &&
+    resource.appMethod == "reference.open"
+};
+
 // How much one app may keep and run at once, so one runaway app cannot
 // crowd out the owner's own work or another app's. The defaults are high,
 // to stop a runaway rather than to ration ordinary use: an app keeps at

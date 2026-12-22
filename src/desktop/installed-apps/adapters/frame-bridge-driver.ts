@@ -9,8 +9,11 @@ import {
   type BridgeAnswer,
   type BridgeEvent,
   type BridgeShown,
+  type FrameCall,
 } from "../model/frame-bridge"
 import { AppSessionClosed, type AppSessions } from "./app-sessions"
+
+const openReference = "reference.open"
 
 export const appContextNotification = "nessa/app-context"
 
@@ -42,6 +45,21 @@ export function frameBridge(
   let state = openBridge(appId, shown, { calls: pendingLimit, bytes: retainedBytesLimit })
   let post: ((message: unknown) => void) | undefined
   let ended = false
+  const shows = new WeakMap<object, () => string | undefined>()
+
+  const settled = (call: FrameCall, result: unknown): BridgeAnswer => {
+    const show =
+      typeof call.params === "object" && call.params !== null
+        ? shows.get(call.params)
+        : undefined
+    if (show === undefined) return { kind: "result", result }
+    if (ended || call.document !== state.document)
+      return { kind: "error", code: "not_focused" }
+    const refused = show()
+    return refused === undefined
+      ? { kind: "result", result: {} }
+      : { kind: "error", code: refused }
+  }
 
   const dispatch = (event: BridgeEvent) => {
     if (ended) return
@@ -59,7 +77,7 @@ export function frameBridge(
           ? sessions.call(appId, call.method, call.params)
           : Promise.reject(new AppSessionClosed())
         ).then(
-          (result) => answered({ kind: "result", result }),
+          (result) => answered(settled(call, result)),
           (cause: unknown) => answered({ kind: "error", code: refusalCode(cause) }),
         )
       } else if (effect.document === state.document) {
@@ -84,6 +102,16 @@ export function frameBridge(
     project: (projectId) => dispatch({ type: "project", projectId }),
     heard: (id, method, params) =>
       dispatch({ type: "frameCall", document: state.document, id, method, params }),
+    open: (id, reference, show) => {
+      if (typeof reference === "object" && reference !== null) shows.set(reference, show)
+      dispatch({
+        type: "frameCall",
+        document: state.document,
+        id,
+        method: openReference,
+        params: reference,
+      })
+    },
     left: () => {
       post = undefined
       dispatch({ type: "documentLeft" })

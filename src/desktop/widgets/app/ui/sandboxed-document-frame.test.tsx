@@ -40,6 +40,7 @@ function recorder() {
     opened: () => said.push("opened"),
     listening: () => said.push("listening"),
     heard: (...call) => heard.push(call),
+    open: () => said.push("open"),
     left: () => said.push("left"),
   }
   return { link, heard, said }
@@ -238,6 +239,7 @@ describe("a press in the page (APPPANE-003)", () => {
 
   it("[APPREF-001|test|only-the-page-in-use] [APPREF-002|test|hidden-page-may-not-ask] opens a reference only for a page that is shown and has the keyboard", () => {
     const opened: unknown[] = []
+    const asked: { id: unknown; show: () => string | undefined }[] = []
     act(() =>
       root.render(
         <SandboxedDocumentFrame
@@ -248,6 +250,10 @@ describe("a press in the page (APPPANE-003)", () => {
           onOpen={(reference) => {
             opened.push(reference)
             return opened.length === 1 ? undefined : "not_found"
+          }}
+          bridge={{
+            ...recorder().link,
+            open: (id, _reference, show) => asked.push({ id, show }),
           }}
         />,
       ),
@@ -270,12 +276,25 @@ describe("a press in the page (APPPANE-003)", () => {
     expect(ask(2)).toEqual(refused(2, "not_focused"))
     expect(opened).toEqual([])
     say({ jsonrpc: "2.0", method: pagePressed, params })
-    expect(ask(3)).toEqual([{ jsonrpc: "2.0", id: 3, result: {} }])
-    expect(ask(4)).toEqual(refused(4, "not_found"))
+    expect(ask(3)).toEqual([])
+    expect(asked.map(({ id }) => id)).toEqual([3])
+    expect(opened).toEqual([])
+    const show = asked[0]?.show
+    expect(show?.()).toBeUndefined()
+    expect(show?.()).toBe("not_found")
     expect(opened).toEqual([reference, reference])
     container.setAttribute("inert", "")
+    expect(show?.()).toBe("not_focused")
     expect(ask(5)).toEqual(refused(5, "not_focused"))
     container.removeAttribute("inert")
     expect(opened).toHaveLength(2)
+    const endless: Record<string, unknown> = { kind: "chat", conversationId: "c1" }
+    endless.self = endless
+    post.mockClear()
+    say({ jsonrpc: "2.0", id: 6, method: pageOpen, params: endless })
+    expect(post.mock.calls.map(([message]) => message)).toEqual(
+      refused(6, "invalid_request"),
+    )
+    expect(asked).toHaveLength(1)
   })
 })

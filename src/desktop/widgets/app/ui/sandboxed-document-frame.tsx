@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { appDocument, cspPolicy } from "../model/csp"
 import { underCover } from "../../../ui/cover"
-import { copyJson, refuseFor, reply, type Outgoing } from "../model/json-rpc"
+import { copyJson, refuseFor } from "../model/json-rpc"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import { guardFrameFocus, type FrameFocusGuard } from "../adapters/dom/frame-focus"
@@ -23,6 +23,7 @@ export interface FrameBridgeLink {
   opened(post: (message: unknown) => void): void
   listening(): void
   heard(id: unknown, method: unknown, params: unknown): void
+  open(id: unknown, reference: unknown, show: () => string | undefined): void
   left(): void
 }
 
@@ -42,11 +43,6 @@ export function heardCall(data: unknown): {
     method: params === undefined ? undefined : asked.method,
     params,
   }
-}
-
-function openAnswer(id: unknown, refusal: string | undefined): Outgoing | undefined {
-  if (typeof id !== "string" && typeof id !== "number") return undefined
-  return refusal === undefined ? reply(id, {}) : refuseFor(id, refusal)
 }
 
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024
@@ -400,14 +396,23 @@ export function SandboxedDocumentFrame({
         const url = openableLink((message.params as { url?: unknown } | undefined)?.url)
         if (url) callbacks.current.onOpenLink?.(url)
       } else if (message.method === pageOpen && poster.current) {
-        const { onOpen } = callbacks.current
-        const code = !onOpen
-          ? "unavailable"
-          : hasKeyboard()
-            ? onOpen(message.params)
-            : "not_focused"
-        const answer = openAnswer((event.data as { id?: unknown }).id, code)
-        if (answer) poster.current?.(answer)
+        const { id } = event.data as { id?: unknown }
+        const { onOpen, bridge: link } = callbacks.current
+        const reference = copyJson(message.params)
+        const refused =
+          !onOpen || !link
+            ? "unavailable"
+            : !hasKeyboard()
+              ? "not_focused"
+              : reference === undefined
+                ? "invalid_request"
+                : undefined
+        if (refused === undefined)
+          link?.open(id, reference, () =>
+            hasKeyboard() ? callbacks.current.onOpen?.(reference) : "not_focused",
+          )
+        else if (typeof id === "string" || typeof id === "number")
+          poster.current(refuseFor(id, refused))
       } else if (
         message.method === pageSaveFile &&
         view.document.activeElement === element

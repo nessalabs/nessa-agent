@@ -17,6 +17,7 @@ import { selectSession } from "../../workspace/adapters/store/selectors"
 import { fakeSource, testStore } from "../../workspace/testing"
 import { pageOpen } from "../../widgets/app/ui/sandboxed-document-frame"
 import { sandboxMethods } from "../../widgets/app/model/sandbox-methods"
+import type { AppSessions } from "../adapters/app-sessions"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
 import type { InstalledApp } from "@nessa/client"
@@ -327,6 +328,12 @@ describe("MountedAppPage (MNTAPP-003)", () => {
 
   let store = testStore(fakeSource())
   const left = vi.fn()
+  const admitted = vi.fn<AppSessions["call"]>(async () => ({}))
+  const sessions: AppSessions = {
+    want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
+    release: () => {},
+    call: admitted,
+  }
 
   type Listing =
     | { readonly kind: "reading" }
@@ -360,7 +367,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             gateway: gateway as never,
             outsideKeys: undefined,
             sandbox,
-            appSessions: undefined,
+            appSessions: sessions,
             installable: true,
             requestId: () => "req-1",
             listing,
@@ -392,7 +399,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     await flush()
   }
 
-  it("[APPREF-001|test|window-opens-own-chat] opens the app's own chat from its page, and no other", async () => {
+  it("[APPREF-001|test|window-opens-own-chat] shows the chat the gateway admits, and none it refuses", async () => {
     store = testStore(fakeSource())
     await store.dispatch(loadWorkspace())
     const projectId = selectSession(store.getState(), "b")?.channelId
@@ -446,7 +453,8 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     }
     const shown = () => JSON.stringify(store.getState().workspace.panes)
     const before = shown()
-    await mountPage("open-notes", gateway, listing("another-project"))
+    await mountPage("open-notes", gateway, listing(projectId))
+    admitted.mockRejectedValueOnce(new NessaRpcError("not_found", "", undefined))
     const page = await loaded()
     expect(await page.ask(1, "b")).toMatchObject({
       id: 1,
@@ -457,9 +465,12 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       id: 2,
       error: { message: "not_found" },
     })
+    expect(admitted).toHaveBeenCalledWith("open-notes", "reference.open", {
+      kind: "chat",
+      conversationId: "b",
+    })
     expect(shown()).toBe(before)
     expect(left).not.toHaveBeenCalled()
-    await renderPage("open-notes", gateway, listing(projectId))
     expect(await page.ask(3, "b")).toEqual({ jsonrpc: "2.0", id: 3, result: {} })
     expect(shown()).toContain('"s:b"')
     expect(left).toHaveBeenCalledWith({ type: "workspaceMoved" })

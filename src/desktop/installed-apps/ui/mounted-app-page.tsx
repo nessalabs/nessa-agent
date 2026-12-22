@@ -66,7 +66,7 @@ export function MountedAppPage({
           ? undefined
           : { kind: "view_removed" }
   const bridge = useFrameBridge(appId, view, place)
-  const openReference = useOpenReference(appId, place)
+  const openReference = useOpenReference(place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
