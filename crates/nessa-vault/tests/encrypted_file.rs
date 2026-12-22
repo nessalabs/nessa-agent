@@ -11,13 +11,13 @@ fn password() -> Passphrase {
 fn corruption_and_a_second_setup_preserve_the_committed_vault() {
     let root = tempfile::tempdir().unwrap();
     let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
-    let key = repository.create(&password(), &[]).unwrap();
+    let key = repository.create(&password(), None, &[]).unwrap();
     let name = EntryName::new("inbox-key").unwrap();
     repository.write(&key, &name, b"secret").unwrap();
     let file = root.path().join("vault/entries.enc");
     let original = std::fs::read(&file).unwrap();
     assert!(matches!(
-        repository.create(&password(), &[]),
+        repository.create(&password(), None, &[]),
         Err(Failure::AlreadyConfigured)
     ));
     assert_eq!(std::fs::read(&file).unwrap(), original);
@@ -41,7 +41,7 @@ fn independent_repository_writers_keep_each_others_entries() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("vault");
     let repository = EncryptedFileVault::new(path.clone(), Arc::new(OsEntropy));
-    repository.create(&password(), &[]).unwrap();
+    repository.create(&password(), None, &[]).unwrap();
     let workers: Vec<_> = (0..4)
         .map(|i| {
             let path = path.clone();
@@ -75,7 +75,7 @@ fn independent_repository_writers_keep_each_others_entries() {
 #[test]
 fn entry_and_passphrase_limits_are_enforced_before_storage() {
     assert!(matches!(
-        Passphrase::new("12345678901".into()),
+        Passphrase::new("123".into()),
         Err(Failure::PassphrasePolicy)
     ));
     assert!(matches!(
@@ -93,7 +93,7 @@ fn entry_and_passphrase_limits_are_enforced_before_storage() {
     ));
     let root = tempfile::tempdir().unwrap();
     let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
-    let key = repository.create(&password(), &[]).unwrap();
+    let key = repository.create(&password(), None, &[]).unwrap();
     assert_eq!(
         repository.write(&key, &EntryName::new("entry").unwrap(), &vec![0; 16385]),
         Err(Failure::Capacity)

@@ -1,4 +1,7 @@
-use crate::domain::{ChangePublication, EntryName, Failure, Passphrase, Secret, Status, VaultKey};
+use crate::domain::{
+    ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
+    RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, Status, VaultKey,
+};
 /// The authenticated initiator; fields contain identifiers, never credentials.
 #[derive(Clone, Debug)]
 pub struct Caller {
@@ -22,7 +25,7 @@ pub struct AuditRecord {
 pub trait Audit: Send + Sync {
     fn record(&self, record: &AuditRecord) -> Result<(), Failure>;
 }
-/// Monotonic elapsed seconds for bounded failed-attempt cooldowns.
+/// Monotonic elapsed seconds for the waits after wrong passwords.
 pub trait Clock: Send + Sync {
     fn seconds(&self) -> u64;
 }
@@ -30,28 +33,72 @@ pub trait Clock: Send + Sync {
 pub trait Entropy: Send + Sync {
     fn fill(&self, bytes: &mut [u8]) -> Result<(), Failure>;
 }
+/// The key store of this computer, holding at most one key for this vault folder.
+/// It never prompts: a locked or refusing store is `DeviceKeyUnavailable`.
+pub trait DeviceKeyStore: Send + Sync {
+    /// `None` only when the store answered that it holds no key.
+    fn load(&self) -> Result<Option<DeviceKey>, Failure>;
+    /// Called only after `load` found none, and followed by another `load`.
+    fn save(&self, key: &DeviceKey) -> Result<(), Failure>;
+}
+/// Wrong passwords counted for the vault. `cleared` tells one run of tries from
+/// the next, so a try from an earlier run is never given back to a later one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tries {
+    pub wrong: u32,
+    pub cleared: u64,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TriesChange {
+    /// Before a password is tried.
+    Add,
+    /// The try added as this count was never judged.
+    GiveBack(Tries),
+    /// The right password or code.
+    Clear,
+}
 /// One encrypted repository; adapters own bounded IO and cryptographic formats.
 pub trait Repository: Send + Sync {
     fn configured(&self) -> Result<bool, Failure>;
+    /// Refuses an existing vault, and a short password without a code or key store.
     fn create(
         &self,
         passphrase: &Passphrase,
+        code: Option<&RecoveryCode>,
         entries: &[(EntryName, Secret)],
     ) -> Result<VaultKey, Failure>;
+    /// Only `WrongPassphrase` means the password was judged.
     fn unlock(&self, passphrase: &Passphrase) -> Result<VaultKey, Failure>;
-    /// Replace only the passphrase encryption, preserving every entry. The caller
-    /// seals shared key state before dispatch and never automatically retries.
+    fn unlock_with_code(&self, code: &RecoveryCode) -> Result<VaultKey, Failure>;
+    /// Replace the password lock and the data key, preserving every entry. The
+    /// caller seals shared key state before dispatch and never automatically retries.
     fn change_passphrase(
         &self,
         current_key: &VaultKey,
         new_passphrase: &Passphrase,
     ) -> ChangePublication;
+    fn make_code(&self) -> Result<RecoveryCode, Failure>;
+    /// Replace the recovery lock and the data key, keeping the password.
+    fn change_recovery(&self, key: &VaultKey, change: RecoveryChange<'_>) -> RecoveryPublication;
+    fn recovery(&self) -> Result<Option<RecoveryLock>, Failure>;
+    /// The account key is locked to `public_key`. Says whether that is this
+    /// vault's code, which is the only time its mark is cleared.
+    fn account_locked(
+        &self,
+        key: &VaultKey,
+        public_key: &RecoveryPublicKey,
+    ) -> Result<bool, Failure>;
+    /// Whether this computer can keep the key a short password needs.
+    fn keeps_device_keys(&self) -> bool;
+    /// Kept across restarts for a vault with a short password.
+    fn tries(&self) -> Result<Tries, Failure>;
+    fn change_tries(&self, change: TriesChange) -> Result<Tries, Failure>;
     fn read(&self, key: &VaultKey, name: &EntryName) -> Result<Option<Secret>, Failure>;
     fn write(&self, key: &VaultKey, name: &EntryName, value: &[u8]) -> Result<(), Failure>;
     fn delete(&self, key: &VaultKey, name: &EntryName) -> Result<(), Failure>;
 }
 
-/// UTC observation time assigned by the durable audit adapter, not external-effect time.
+/// UTC observation time assigned by a durable adapter, not external-effect time.
 pub trait ObservationClock: Send + Sync {
     fn unix_millis(&self) -> Result<u64, Failure>;
 }

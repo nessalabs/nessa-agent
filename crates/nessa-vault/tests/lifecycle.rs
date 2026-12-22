@@ -1,3 +1,4 @@
+mod support;
 use nessa_vault::{
     application::{Audit, AuditRecord, Caller, Clock, Repository, Vault},
     domain::{EntryName, Failure, Passphrase, Status},
@@ -160,13 +161,7 @@ impl Repository for Gated {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    fn create(
-        &self,
-        p: &Passphrase,
-        e: &[(EntryName, nessa_vault::domain::Secret)],
-    ) -> Result<nessa_vault::domain::VaultKey, Failure> {
-        self.inner.create(p, e)
-    }
+    passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<nessa_vault::domain::VaultKey, Failure> {
         self.started.send(()).unwrap();
         self.resume.lock().unwrap().recv().unwrap();
@@ -254,7 +249,7 @@ fn an_explicit_lock_fences_an_unlock_still_deriving_its_key() {
 #[test]
 fn another_connection_cannot_cancel_an_unlock_still_deriving_its_key() {
     let f = Fixture::new();
-    f.repository.create(&password(), &[]).unwrap();
+    f.repository.create(&password(), None, &[]).unwrap();
     let (started, waiting) = mpsc::sync_channel(1);
     let (resume, released) = mpsc::sync_channel(1);
     let vault = Vault::new(
@@ -481,7 +476,7 @@ fn stale_consumer_reads_writes_and_rollbacks_cannot_touch_a_new_unlock() {
 #[test]
 fn failed_opening_releases_its_reservation_for_another_connection() {
     let f = Fixture::new();
-    f.repository.create(&password(), &[]).unwrap();
+    f.repository.create(&password(), None, &[]).unwrap();
     let first = f.vault.session("failed-opening".into(), caller());
     let second = f.vault.session("next-opening".into(), caller());
     assert_eq!(
@@ -541,13 +536,7 @@ impl Repository for RejectGuesses {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    fn create(
-        &self,
-        passphrase: &Passphrase,
-        initial: &[(EntryName, nessa_vault::domain::Secret)],
-    ) -> Result<nessa_vault::domain::VaultKey, Failure> {
-        self.inner.create(passphrase, initial)
-    }
+    passes_on_recovery!(inner);
     fn unlock(&self, passphrase: &Passphrase) -> Result<nessa_vault::domain::VaultKey, Failure> {
         if self.reject.load(Ordering::SeqCst) {
             Err(Failure::WrongPassphrase)
@@ -590,181 +579,66 @@ fn rejecting_vault(f: &Fixture) -> (Arc<Vault>, Arc<RejectGuesses>) {
         repository,
     )
 }
-#[test]
-fn controller_cooldowns_are_independent_and_survive_reconnect_and_other_success() {
-    let f = Fixture::new();
-    let (vault, repository) = rejecting_vault(&f);
-    let owner = vault.session("owner-first".into(), controller("owner", "desktop"));
-    vault.create(&owner.lease(), password(), &[]).unwrap();
-    vault.lock(&owner.lease()).unwrap();
-    let adversary = vault.session("bad-first".into(), controller("owner", "other-device"));
-    for _ in 0..5 {
-        assert_eq!(
-            vault.unlock(&adversary.lease(), password()),
-            Err(Failure::WrongPassphrase)
-        );
-    }
-    drop(adversary);
-    let adversary = vault.session(
-        "bad-reconnected".into(),
-        controller("owner", "other-device"),
-    );
-    assert_eq!(
-        vault.unlock(&adversary.lease(), password()),
-        Err(Failure::Cooldown)
-    );
-    repository.reject.store(false, Ordering::SeqCst);
-    assert_eq!(
-        vault.unlock(&owner.lease(), password()),
-        Ok(Status::Unlocked)
-    );
-    vault.lock(&owner.lease()).unwrap();
-    // A different successful controller must not reset this penalty.
-    assert_eq!(
-        vault.unlock(&adversary.lease(), password()),
-        Err(Failure::Cooldown)
-    );
-    f.clock.0.store(30, Ordering::SeqCst);
-    assert_eq!(
-        vault.unlock(&adversary.lease(), password()),
-        Ok(Status::Unlocked)
-    );
-}
-#[test]
-fn controller_partial_failures_survive_reconnect_and_distinct_principals_are_separate() {
-    let f = Fixture::new();
-    let (vault, _) = rejecting_vault(&f);
-    let initial = vault.session("first".into(), controller("first-owner", "surface"));
-    for _ in 0..4 {
-        assert_eq!(
-            vault.unlock(&initial.lease(), password()),
-            Err(Failure::WrongPassphrase)
-        );
-    }
-    drop(initial);
-    let next = vault.session("reconnected".into(), controller("first-owner", "surface"));
-    assert_eq!(
-        vault.unlock(&next.lease(), password()),
-        Err(Failure::WrongPassphrase)
-    );
-    assert_eq!(
-        vault.unlock(&next.lease(), password()),
-        Err(Failure::Cooldown)
-    );
-    let independent = vault.session("independent".into(), controller("other-owner", "surface"));
-    assert_eq!(
-        vault.unlock(&independent.lease(), password()),
-        Err(Failure::WrongPassphrase)
-    );
-}
-#[test]
-fn bounded_caller_capacity_preserves_existing_controllers_and_penalties() {
-    let f = Fixture::new();
-    let (vault, repository) = rejecting_vault(&f);
-    let owner = vault.session("owner".into(), caller());
-    vault.create(&owner.lease(), password(), &[]).unwrap();
-    vault.lock(&owner.lease()).unwrap();
-    // This published library bound includes the successful owner above.
-    for index in 0..nessa_vault::contract::MAXIMUM_COOLDOWN_CALLERS - 1 {
-        let session = vault.session(
-            format!("lease-{index}"),
-            controller("other", &format!("credential-{index}")),
-        );
+fn wrong_times(vault: &Arc<Vault>, session: &nessa_vault::application::Session, times: usize) {
+    for _ in 0..times {
         assert_eq!(
             vault.unlock(&session.lease(), password()),
             Err(Failure::WrongPassphrase)
         );
     }
-    let first = vault.session(
-        "first-reconnected".into(),
-        controller("other", "credential-0"),
-    );
-    for _ in 0..4 {
+}
+#[test]
+fn spec_vaultshort_007_count_shared_by_devices() {
+    let f = Fixture::new();
+    let (vault, repository) = rejecting_vault(&f);
+    let owner = vault.session("owner".into(), controller("owner", "desktop"));
+    vault.create(&owner.lease(), password(), &[]).unwrap();
+    vault.lock(&owner.lease()).unwrap();
+    let phone = vault.session("phone".into(), controller("owner", "phone"));
+    wrong_times(&vault, &phone, 3);
+    drop(phone);
+    let phone = vault.session("phone again".into(), controller("owner", "phone"));
+    wrong_times(&vault, &phone, 1);
+    let visitor = vault.session("visitor".into(), controller("other", "tablet"));
+    wrong_times(&vault, &visitor, 1);
+    for session in [&owner, &phone, &visitor] {
         assert_eq!(
-            vault.unlock(&first.lease(), password()),
-            Err(Failure::WrongPassphrase)
+            vault.unlock(&session.lease(), password()),
+            Err(Failure::Cooldown)
         );
     }
-    let overflow = vault.session("overflow".into(), controller("other", "untracked"));
-    assert_eq!(
-        vault.unlock(&overflow.lease(), password()),
-        Err(Failure::Capacity)
-    );
-    assert_eq!(
-        vault.unlock(&first.lease(), password()),
-        Err(Failure::Cooldown)
-    );
+    assert_eq!(vault.standing().unwrap().retry_after_seconds, 30);
+    f.clock.0.store(30, Ordering::SeqCst);
     repository.reject.store(false, Ordering::SeqCst);
     assert_eq!(
         vault.unlock(&owner.lease(), password()),
         Ok(Status::Unlocked)
     );
     vault.lock(&owner.lease()).unwrap();
-    // Quiet unverified slots expire, while the successful controller stays known.
-    f.clock.0.store(30, Ordering::SeqCst);
-    assert_eq!(
-        vault.unlock(&overflow.lease(), password()),
-        Ok(Status::Unlocked)
-    );
+    repository.reject.store(true, Ordering::SeqCst);
+    wrong_times(&vault, &phone, 5);
 }
 #[test]
-fn caller_budget_identity_allocation_is_bounded_before_derivation() {
+fn spec_vaultshort_007_waits_double() {
     let f = Fixture::new();
     let (vault, _) = rejecting_vault(&f);
-    let session = vault.session(
-        "oversized".into(),
-        controller(
-            &"a".repeat(nessa_vault::contract::MAXIMUM_COOLDOWN_IDENTITY_BYTES + 1),
-            "credential",
-        ),
-    );
-    assert_eq!(
-        vault.unlock(&session.lease(), password()),
-        Err(Failure::Capacity)
-    );
-    let maximum = nessa_vault::contract::MAXIMUM_COOLDOWN_IDENTITY_BYTES;
-    let accepted = vault.session(
-        "bounded".into(),
-        controller(&"a".repeat(maximum / 2), &"b".repeat(maximum - maximum / 2)),
-    );
-    assert_eq!(
-        vault.unlock(&accepted.lease(), password()),
-        Err(Failure::WrongPassphrase)
-    );
+    let session = vault.session("waiting".into(), caller());
+    wrong_times(&vault, &session, 5);
+    let mut now = 0;
+    for wait in [30, 60, 120, 240, 480, 960, 1920, 3600, 3600] {
+        f.clock.0.store(now + wait - 1, Ordering::SeqCst);
+        assert_eq!(
+            vault.unlock(&session.lease(), password()),
+            Err(Failure::Cooldown)
+        );
+        now += wait;
+        f.clock.0.store(now, Ordering::SeqCst);
+        wrong_times(&vault, &session, 1);
+    }
 }
 
 #[test]
-fn caller_quiet_window_expires_partial_failures_without_erasing_active_cooldown() {
-    let f = Fixture::new();
-    let (vault, _) = rejecting_vault(&f);
-    let caller = vault.session("quiet-window".into(), caller());
-    for _ in 0..4 {
-        assert_eq!(
-            vault.unlock(&caller.lease(), password()),
-            Err(Failure::WrongPassphrase)
-        );
-    }
-    f.clock.0.store(30, Ordering::SeqCst);
-    for _ in 0..5 {
-        assert_eq!(
-            vault.unlock(&caller.lease(), password()),
-            Err(Failure::WrongPassphrase)
-        );
-    }
-    f.clock.0.store(59, Ordering::SeqCst);
-    assert_eq!(
-        vault.unlock(&caller.lease(), password()),
-        Err(Failure::Cooldown)
-    );
-    f.clock.0.store(60, Ordering::SeqCst);
-    assert_eq!(
-        vault.unlock(&caller.lease(), password()),
-        Err(Failure::WrongPassphrase)
-    );
-}
-
-#[test]
-fn saturated_caller_cooldown_deadline_cannot_wrap_or_appear_elapsed() {
+fn saturated_deadline_cannot_wrap_or_appear_elapsed() {
     let f = Fixture::new();
     let (vault, _) = rejecting_vault(&f);
     let session = vault.session("saturated-clock".into(), caller());
@@ -793,7 +667,7 @@ impl Audit for RejectFailureEvidence {
     }
 }
 #[test]
-fn failed_guess_evidence_failure_cannot_reset_a_reconnecting_callers_budget() {
+fn failed_guess_evidence_failure_cannot_reset_the_count() {
     let f = Fixture::new();
     let repository = Arc::new(RejectGuesses {
         inner: f.repository.clone(),
@@ -811,45 +685,5 @@ fn failed_guess_evidence_failure_cannot_reset_a_reconnecting_callers_budget() {
     assert_eq!(
         vault.unlock(&reconnected.lease(), password()),
         Err(Failure::Cooldown)
-    );
-    let independent = vault.session(
-        "other-evidence-caller".into(),
-        controller("other", "credential"),
-    );
-    assert_eq!(
-        vault.unlock(&independent.lease(), password()),
-        Err(Failure::AuditUnavailable)
-    );
-}
-
-#[test]
-fn successful_controller_budget_survives_quiet_expiry_and_new_caller_pressure() {
-    let f = Fixture::new();
-    let (vault, _) = rejecting_vault(&f);
-    let owner = vault.session("known-controller".into(), caller());
-    vault.create(&owner.lease(), password(), &[]).unwrap();
-    vault.lock(&owner.lease()).unwrap();
-    f.clock.0.store(30, Ordering::SeqCst);
-    for index in 0..nessa_vault::contract::MAXIMUM_COOLDOWN_CALLERS - 1 {
-        let caller = vault.session(
-            format!("new-{index}"),
-            controller("other", &format!("new-credential-{index}")),
-        );
-        assert_eq!(
-            vault.unlock(&caller.lease(), password()),
-            Err(Failure::WrongPassphrase)
-        );
-    }
-    let overflow = vault.session(
-        "untracked-after-quiet".into(),
-        controller("other", "overflow-after-quiet"),
-    );
-    assert_eq!(
-        vault.unlock(&overflow.lease(), password()),
-        Err(Failure::Capacity)
-    );
-    assert_eq!(
-        vault.unlock(&owner.lease(), password()),
-        Err(Failure::WrongPassphrase)
     );
 }

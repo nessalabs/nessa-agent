@@ -1,12 +1,16 @@
-use super::{Audit, AuditRecord, Caller, Clock, Repository};
+use super::{Audit, AuditRecord, Caller, Clock, Repository, Tries, TriesChange};
 use crate::{
     contract,
-    domain::{ChangePublication, EntryName, Failure, Passphrase, Secret, Status, VaultKey},
+    domain::{
+        ChangePublication, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
+        RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, Status, VaultKey,
+    },
 };
+use nessa_vault_core::protection::Protection;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
-    Arc, Mutex, Weak,
+    Arc, Mutex, MutexGuard, PoisonError, Weak,
 };
 /// Observation of a connection's lifetime. Clones do not retain its right to unlock.
 #[derive(Clone)]
@@ -22,6 +26,20 @@ struct LeaseState {
     id: String,
     caller: Caller,
     alive: AtomicBool,
+    /// A code made on this connection that locks nothing yet.
+    code: Mutex<Option<MadeCode>>,
+}
+struct MadeCode {
+    code: RecoveryCode,
+    typed_back: bool,
+}
+impl LeaseState {
+    fn code(&self) -> Result<MutexGuard<'_, Option<MadeCode>>, Failure> {
+        self.code.lock().map_err(|_| Failure::Unavailable)
+    }
+    fn forget_code(&self) {
+        *self.code.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
 }
 /// Unique close guard owned by the connection loop, independently of request clones.
 pub struct Session {
@@ -42,6 +60,7 @@ impl Session {
         }
         self.closed = true;
         self.lease.0.alive.store(false, Ordering::SeqCst);
+        self.lease.0.forget_code();
         self.vault.close_lease(&self.lease, "connection_closed")
     }
 }
@@ -55,74 +74,37 @@ struct Unlocked {
     key: VaultKey,
     lease: Weak<LeaseState>,
 }
-struct CallerAttempts {
-    principal: Box<str>,
-    credential: Box<str>,
-    failures: usize,
-    retry_at: u64,
-    expires_at: u64,
-    verified: bool,
+/// The wait owed for the count this process last saw. A count it did not know,
+/// after a restart or from another process, starts its whole wait.
+#[derive(Default)]
+struct Wait {
+    counted: Option<Tries>,
+    ends_at: u64,
 }
-impl CallerAttempts {
-    fn matches(&self, caller: &Caller) -> bool {
-        self.principal.as_ref() == caller.principal && self.credential.as_ref() == caller.credential
+impl Wait {
+    fn start(&mut self, counted: Tries, now: u64) {
+        self.counted = Some(counted);
+        self.ends_at = match contract::waits().seconds(counted.wrong) {
+            0 => 0,
+            seconds => now.saturating_add(u64::from(seconds)),
+        };
     }
-    fn deadline(now: u64) -> u64 {
-        now.saturating_add(contract::COOLDOWN_SECONDS as u64)
-    }
-    fn pending(now: u64, deadline: u64) -> bool {
-        // A saturated monotonic deadline cannot be proven elapsed.
-        deadline == u64::MAX || now < deadline
+    fn remaining(&mut self, counted: Tries, now: u64) -> u64 {
+        if self.counted != Some(counted) {
+            self.start(counted, now);
+        }
+        match self.ends_at {
+            // A saturated monotonic deadline cannot be proven elapsed.
+            u64::MAX => u64::MAX,
+            ends_at => ends_at.saturating_sub(now),
+        }
     }
 }
 struct State {
     unlocked: Option<Unlocked>,
     pending: Option<Weak<LeaseState>>,
-    attempts: Vec<CallerAttempts>,
+    wait: Wait,
     generation: u64,
-}
-impl State {
-    fn attempts(&mut self, caller: &Caller, now: u64) -> Result<&mut CallerAttempts, Failure> {
-        if caller
-            .principal
-            .len()
-            .saturating_add(caller.credential.len())
-            > contract::MAXIMUM_COOLDOWN_IDENTITY_BYTES
-        {
-            return Err(Failure::Capacity);
-        }
-        // Do not evict active penalties or known successful controllers. A new
-        // identity at capacity is refused rather than resetting another budget.
-        self.attempts
-            .retain(|attempt| attempt.verified || CallerAttempts::pending(now, attempt.expires_at));
-        let index = match self
-            .attempts
-            .iter()
-            .position(|attempt| attempt.matches(caller))
-        {
-            Some(index) => index,
-            None => {
-                if self.attempts.len() >= contract::MAXIMUM_COOLDOWN_CALLERS {
-                    return Err(Failure::Capacity);
-                }
-                self.attempts.push(CallerAttempts {
-                    principal: caller.principal.as_str().into(),
-                    credential: caller.credential.as_str().into(),
-                    failures: 0,
-                    retry_at: 0,
-                    expires_at: CallerAttempts::deadline(now),
-                    verified: false,
-                });
-                self.attempts.len() - 1
-            }
-        };
-        let attempt = &mut self.attempts[index];
-        if !CallerAttempts::pending(now, attempt.expires_at) {
-            attempt.failures = 0;
-            attempt.retry_at = 0;
-        }
-        Ok(attempt)
-    }
 }
 // Dropped before the derivation permit, including on early refusal or unwind.
 // The permit ensures that this reservation cannot belong to another opening.
@@ -151,6 +133,24 @@ impl ChangeReceipt {
         self.audit_failed
     }
 }
+/// What a person is told before they type anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    pub status: Status,
+    /// This computer can keep the key a password under 15 characters needs.
+    pub short_password: bool,
+    pub recovery: Option<RecoveryLock>,
+    /// Seconds until another password is taken.
+    pub retry_after_seconds: u64,
+}
+enum Proof {
+    Password(Passphrase),
+    Code(RecoveryCode),
+}
+struct Setup<'a> {
+    entries: &'a [(EntryName, Secret)],
+    code: Option<RecoveryCode>,
+}
 /// Session-scoped unlock and reusable secret access; no process-global store.
 pub struct Vault {
     repository: Arc<dyn Repository>,
@@ -175,7 +175,7 @@ impl Vault {
             state: Mutex::new(State {
                 unlocked: None,
                 pending: None,
-                attempts: Vec::new(),
+                wait: Wait::default(),
                 generation: 0,
             }),
             derivation: Mutex::new(()),
@@ -190,11 +190,12 @@ impl Vault {
                 id,
                 caller,
                 alive: AtomicBool::new(true),
+                code: Mutex::new(None),
             })),
             closed: false,
         }
     }
-    fn state(&self) -> Result<std::sync::MutexGuard<'_, State>, Failure> {
+    fn state(&self) -> Result<MutexGuard<'_, State>, Failure> {
         self.state.lock().map_err(|_| Failure::Unavailable)
     }
     fn live(state: &mut State) -> Option<Arc<LeaseState>> {
@@ -229,6 +230,23 @@ impl Vault {
             Status::Unconfigured
         })
     }
+    /// `status`, and what the next step needs. An open vault owes no wait.
+    pub fn standing(&self) -> Result<Standing, Failure> {
+        let status = self.status()?;
+        let retry_after_seconds = match status {
+            Status::Locked => {
+                let counted = self.repository.tries()?;
+                self.state()?.wait.remaining(counted, self.clock.seconds())
+            }
+            Status::Unconfigured | Status::Unlocked => 0,
+        };
+        Ok(Standing {
+            status,
+            short_password: self.repository.keeps_device_keys(),
+            recovery: self.repository.recovery()?,
+            retry_after_seconds,
+        })
+    }
     fn evidence(
         &self,
         lease: &Lease,
@@ -252,7 +270,7 @@ impl Vault {
             })
             .map_err(|_| Failure::AuditUnavailable)
     }
-    fn admit(&self, lease: &Lease) -> Result<(u64, PendingOpening<'_>), Failure> {
+    fn admit(&self, lease: &Lease, waits: bool) -> Result<(u64, PendingOpening<'_>), Failure> {
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
         }
@@ -265,10 +283,11 @@ impl Vault {
         {
             return Err(Failure::SessionOwned);
         }
-        let now = self.clock.seconds();
-        let attempts = state.attempts(&lease.0.caller, now)?;
-        if attempts.retry_at != 0 && CallerAttempts::pending(now, attempts.retry_at) {
-            return Err(Failure::Cooldown);
+        if waits {
+            let counted = self.repository.tries()?;
+            if state.wait.remaining(counted, self.clock.seconds()) > 0 {
+                return Err(Failure::Cooldown);
+            }
         }
         state.pending = Some(Arc::downgrade(&lease.0));
         Ok((state.generation, PendingOpening(&self.state)))
@@ -282,13 +301,210 @@ impl Vault {
         passphrase: Passphrase,
         initial: &[(EntryName, Secret)],
     ) -> Result<Status, Failure> {
-        passphrase.validate_setup()?;
-        self.open(lease, passphrase, Some(initial))
+        let typed_back = lease
+            .0
+            .code()?
+            .as_ref()
+            .filter(|made| made.typed_back)
+            .map(|made| made.code.clone());
+        self.admit_password(&passphrase, typed_back.is_some())?;
+        self.open(
+            lease,
+            Proof::Password(passphrase),
+            Some(Setup {
+                entries: initial,
+                code: typed_back,
+            }),
+        )
     }
-    /// Derive/verify a key with bounded KDF admission and failed-attempt cooldown.
+    /// Refuse a password this computer or vault can't take before anything is sealed.
+    fn admit_password(&self, passphrase: &Passphrase, has_code: bool) -> Result<(), Failure> {
+        match passphrase.protection()? {
+            Protection::Alone => Ok(()),
+            Protection::WithComputerKey if !self.repository.keeps_device_keys() => {
+                Err(Failure::DeviceKeyUnavailable)
+            }
+            Protection::WithComputerKey if !has_code => Err(Failure::RecoveryCodeNeeded),
+            Protection::WithComputerKey => Ok(()),
+        }
+    }
+    /// Derive/verify a key with bounded KDF admission and a growing wait after
+    /// wrong passwords.
     /// Publication rechecks the owning connection and explicit-lock generation.
     pub fn unlock(&self, lease: &Lease, passphrase: Passphrase) -> Result<Status, Failure> {
-        self.open(lease, passphrase, None)
+        self.open(lease, Proof::Password(passphrase), None)
+    }
+    /// Open with the person's recovery code. It never waits: 128 random bits
+    /// can't be guessed, and a wrong code changes no count.
+    pub fn unlock_with_code(&self, lease: &Lease, code: RecoveryCode) -> Result<Status, Failure> {
+        self.open(lease, Proof::Code(code), None)
+    }
+    /// Make a code for the person to write down. It opens nothing until
+    /// `confirm_recovery_code`, and is forgotten when the vault locks or this
+    /// connection closes.
+    pub fn make_recovery_code(&self, lease: &Lease) -> Result<RecoveryCode, Failure> {
+        let status = self.may_set_code(lease)?;
+        let code = self.repository.make_code()?;
+        self.evidence(
+            lease,
+            "recovery_code_made",
+            (status, status),
+            "explicit_request",
+            "not_in_use",
+            None,
+        )?;
+        *lease.0.code()? = Some(MadeCode {
+            code: code.clone(),
+            typed_back: false,
+        });
+        if !lease.is_active() {
+            lease.0.forget_code();
+            return Err(Failure::SessionClosed);
+        }
+        Ok(code)
+    }
+    fn may_set_code(&self, lease: &Lease) -> Result<Status, Failure> {
+        if !lease.is_active() {
+            return Err(Failure::SessionClosed);
+        }
+        if self.status()? == Status::Unconfigured {
+            return Ok(Status::Unconfigured);
+        }
+        let mut state = self.state()?;
+        let owner = Self::live(&mut state).ok_or(Failure::Locked)?;
+        if !Arc::ptr_eq(&owner, &lease.0) {
+            return Err(Failure::SessionOwned);
+        }
+        match &state.unlocked {
+            Some(unlocked) if unlocked.key.keeps_its_password() => Ok(Status::Unlocked),
+            Some(_) => Err(Failure::PasswordChangeNeeded),
+            None => Err(Failure::Locked),
+        }
+    }
+    /// The person typed the made code back. An open vault is locked to it now,
+    /// under a new data key; a vault not made yet is when it is made.
+    pub fn confirm_recovery_code(
+        &self,
+        lease: &Lease,
+        typed: &RecoveryCode,
+    ) -> Result<Status, Failure> {
+        let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
+        let status = self.may_set_code(lease)?;
+        {
+            let mut made = lease.0.code()?;
+            let made = made.as_mut().ok_or(Failure::RecoveryCodeNeeded)?;
+            if !made.code.is(typed) {
+                return Err(Failure::WrongRecoveryCode);
+            }
+            if status == Status::Unconfigured {
+                self.evidence(
+                    lease,
+                    "recovery_code_changed",
+                    (status, status),
+                    "typed_back",
+                    "ready_for_setup",
+                    None,
+                )?;
+                made.typed_back = true;
+                return Ok(status);
+            }
+        }
+        let changed = self.change_recovery(lease, RecoveryChange::New(typed));
+        if matches!(changed, Ok(()) | Err(Failure::RecoveryCodeNotConfirmed)) {
+            lease.0.forget_code();
+        }
+        changed.map(|()| Status::Unlocked)
+    }
+    /// Lock this vault to the person's one code, set on another computer. See
+    /// `RecoveryChange::Shared` for where the public half may come from.
+    pub fn use_persons_code(
+        &self,
+        lease: &Lease,
+        public_key: RecoveryPublicKey,
+    ) -> Result<(), Failure> {
+        let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
+        if self.repository.recovery()?.map(|lock| lock.public_key) == Some(public_key) {
+            return Ok(());
+        }
+        self.change_recovery(lease, RecoveryChange::Shared(public_key))
+    }
+    fn change_recovery(&self, lease: &Lease, change: RecoveryChange<'_>) -> Result<(), Failure> {
+        let cause = match change {
+            RecoveryChange::New(_) => "typed_back",
+            RecoveryChange::Shared(_) => "set_on_another_computer",
+        };
+        let row = |transition, result| {
+            self.evidence(
+                lease,
+                "recovery_code_changed",
+                transition,
+                cause,
+                result,
+                None,
+            )
+        };
+        let open = (Status::Unlocked, Status::Unlocked);
+        row(open, "requested")?;
+        let mut state = self.state()?;
+        let owner = Self::live(&mut state).ok_or(Failure::Locked)?;
+        if !Arc::ptr_eq(&owner, &lease.0) {
+            return Err(Failure::SessionOwned);
+        }
+        let unlocked = state.unlocked.as_mut().ok_or(Failure::Locked)?;
+        let publication = catch_unwind(AssertUnwindSafe(|| {
+            self.repository.change_recovery(&unlocked.key, change)
+        }))
+        .unwrap_or(RecoveryPublication::Uncertain);
+        match publication {
+            RecoveryPublication::Unchanged(problem) => {
+                drop(state);
+                row(open, "unchanged")?;
+                Err(problem)
+            }
+            RecoveryPublication::Committed(key) => {
+                unlocked.key = key;
+                drop(state);
+                row(open, "committed").map_err(|_| Failure::RecoveryCodeNotConfirmed)
+            }
+            // The held key may no longer open the file, and either code may.
+            RecoveryPublication::Uncertain => {
+                state.unlocked = None;
+                state.generation = state.generation.wrapping_add(1);
+                drop(state);
+                let _ = row((Status::Unlocked, Status::Locked), "not_confirmed");
+                Err(Failure::RecoveryCodeNotConfirmed)
+            }
+        }
+    }
+    /// The vault's recovery lock, for the account key that has to follow it.
+    pub fn recovery(&self) -> Result<Option<RecoveryLock>, Failure> {
+        self.repository.recovery()
+    }
+    /// The cloud confirmed that the account key is locked to `public_key` and to
+    /// no other code. The vault's mark is cleared only if that is its own code,
+    /// which is what the answer says.
+    pub fn account_locked(&self, public_key: &RecoveryPublicKey) -> Result<bool, Failure> {
+        let mut state = self.state()?;
+        let lease = Lease(Self::live(&mut state).ok_or(Failure::Locked)?);
+        let key = &state.unlocked.as_ref().ok_or(Failure::Locked)?.key;
+        let row = |result| {
+            self.evidence(
+                &lease,
+                "account_locked",
+                (Status::Unlocked, Status::Unlocked),
+                "cloud_receipt",
+                result,
+                None,
+            )
+        };
+        row("requested")?;
+        let followed = self.repository.account_locked(key, public_key)?;
+        row(if followed {
+            "committed"
+        } else {
+            "another_code"
+        })?;
+        Ok(followed)
     }
     /// Change only the encrypted file's passphrase, then require explicit unlock.
     /// Errors are pre-admission refusals; every returned receipt means the shared
@@ -299,8 +515,8 @@ impl Vault {
         lease: &Lease,
         new_passphrase: Passphrase,
     ) -> Result<ChangeReceipt, Failure> {
-        new_passphrase.validate_setup()?;
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
+        self.admit_password(&new_passphrase, self.repository.recovery()?.is_some())?;
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
         }
@@ -343,6 +559,7 @@ impl Vault {
         }
         let key = state.unlocked.take().ok_or(Failure::Locked)?.key;
         state.generation = state.generation.wrapping_add(1);
+        lease.0.forget_code();
         let seal_audit_failed = evidence(
             "lock",
             (Status::Unlocked, Status::Locked),
@@ -381,13 +598,18 @@ impl Vault {
     fn open(
         &self,
         lease: &Lease,
-        passphrase: Passphrase,
-        initial: Option<&[(EntryName, Secret)]>,
+        proof: Proof,
+        setup: Option<Setup<'_>>,
     ) -> Result<Status, Failure> {
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
-        let (generation, _pending) = self.admit(lease)?;
+        let guess = setup.is_none() && matches!(proof, Proof::Password(_));
+        let (generation, _pending) = self.admit(lease, guess)?;
         let before = self.status()?;
-        let action = if initial.is_some() { "setup" } else { "unlock" };
+        let action = match (&proof, &setup) {
+            (_, Some(_)) => "setup",
+            (Proof::Password(_), None) => "unlock",
+            (Proof::Code(_), None) => "recovery_unlock",
+        };
         self.evidence(
             lease,
             action,
@@ -396,29 +618,19 @@ impl Vault {
             "requested",
             None,
         )?;
-        let derived = match initial {
-            Some(entries) => self.repository.create(&passphrase, entries),
-            None => self.repository.unlock(&passphrase),
+        let derived = match (&proof, setup) {
+            (Proof::Password(passphrase), Some(Setup { entries, code })) => {
+                self.repository.create(passphrase, code.as_ref(), entries)
+            }
+            (Proof::Password(passphrase), None) => self.guess(passphrase),
+            (Proof::Code(code), _) => self
+                .repository
+                .unlock_with_code(code)
+                .inspect(|_| self.clear_tries()),
         };
         let key = match derived {
             Ok(key) => key,
             Err(problem) => {
-                {
-                    let mut state = self.state()?;
-                    if problem == Failure::WrongPassphrase {
-                        let attempts = state
-                            .attempts
-                            .iter_mut()
-                            .find(|attempt| attempt.matches(&lease.0.caller))
-                            .ok_or(Failure::Unavailable)?;
-                        attempts.failures += 1;
-                        attempts.expires_at = CallerAttempts::deadline(self.clock.seconds());
-                        if attempts.failures >= contract::FAILED_ATTEMPTS {
-                            attempts.retry_at = attempts.expires_at;
-                            attempts.failures = 0;
-                        }
-                    }
-                }
                 self.evidence(
                     lease,
                     action,
@@ -493,15 +705,42 @@ impl Vault {
             )?;
             return Err(Failure::SessionClosed);
         }
-        let attempts = state
-            .attempts
-            .iter_mut()
-            .find(|attempt| attempt.matches(&lease.0.caller))
-            .ok_or(Failure::Unavailable)?;
-        attempts.failures = 0;
-        attempts.retry_at = 0;
-        attempts.verified = true;
+        if action == "setup" {
+            lease.0.forget_code();
+        }
         Ok(Status::Unlocked)
+    }
+    /// One counted try. The count goes up before the password is judged, and
+    /// only a judged wrong password leaves it there.
+    fn guess(&self, passphrase: &Passphrase) -> Result<VaultKey, Failure> {
+        let added = {
+            let mut state = self.state()?;
+            let added = self.repository.change_tries(TriesChange::Add)?;
+            state.wait.counted = Some(added);
+            added
+        };
+        let judged = self.repository.unlock(passphrase);
+        match &judged {
+            Ok(_) => self.clear_tries(),
+            Err(Failure::WrongPassphrase) => {
+                self.state()?.wait.start(added, self.clock.seconds());
+            }
+            // Left counted when giving it back fails, which only waits longer.
+            Err(_) => {
+                if let Ok(counted) = self.repository.change_tries(TriesChange::GiveBack(added)) {
+                    self.state()?.wait.counted = Some(counted);
+                }
+            }
+        }
+        judged
+    }
+    /// The vault was opened. A count that can't be cleared only waits longer.
+    fn clear_tries(&self) {
+        if let Ok(counted) = self.repository.change_tries(TriesChange::Clear) {
+            if let Ok(mut state) = self.state() {
+                state.wait.start(counted, self.clock.seconds());
+            }
+        }
     }
     /// Locking erases the retained key before reporting an audit failure.
     pub fn lock(&self, lease: &Lease) -> Result<Status, Failure> {
@@ -525,6 +764,7 @@ impl Vault {
             state.generation = state.generation.wrapping_add(1);
             state.unlocked.take().is_some()
         };
+        lease.0.forget_code();
         if cleared {
             self.evidence(
                 lease,
@@ -651,6 +891,9 @@ fn refusal(problem: Failure) -> &'static str {
         Failure::WrongPassphrase => "wrong_passphrase_or_ciphertext",
         Failure::AlreadyConfigured => "already_configured",
         Failure::Capacity => "capacity",
+        Failure::DeviceKeyMissing => "device_key_missing",
+        Failure::DeviceKeyUnavailable => "device_key_unavailable",
+        Failure::WrongRecoveryCode => "wrong_recovery_code",
         _ => "unavailable",
     }
 }

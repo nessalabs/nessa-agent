@@ -1,3 +1,4 @@
+mod support;
 use nessa_local_storage::PrivateTempFile;
 use nessa_vault::{
     application::{
@@ -263,9 +264,7 @@ impl Repository for ChosenOutcome {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    fn create(&self, p: &Passphrase, e: &[(EntryName, Secret)]) -> Result<VaultKey, Failure> {
-        self.inner.create(p, e)
-    }
+    passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
         self.inner.unlock(p)
     }
@@ -438,9 +437,7 @@ impl Repository for GateRepository {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    fn create(&self, p: &Passphrase, e: &[(EntryName, Secret)]) -> Result<VaultKey, Failure> {
-        self.inner.create(p, e)
-    }
+    passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
         self.inner.unlock(p)
     }
@@ -576,6 +573,7 @@ fn real_file_faults_preserve_prepublication_bytes_and_classify_postreplace_uncer
         let key = repo
             .create(
                 &phrase(OLD),
+                None,
                 &[(
                     entry("synthetic"),
                     Secret::new(b"retained synthetic value".to_vec()),
@@ -621,7 +619,7 @@ impl Entropy for FailedEntropy {
 #[test]
 fn new_entropy_refusal_keeps_the_original_file_and_weak_change_never_dispatches_publication() {
     let f = Fixture::new();
-    let key = f.repo.create(&phrase(OLD), &[]).unwrap();
+    let key = f.repo.create(&phrase(OLD), None, &[]).unwrap();
     let bytes = std::fs::read(f.file()).unwrap();
     let repo = EncryptedFileVault::new(f.root.path().join("vault"), Arc::new(FailedEntropy));
     assert_eq!(
@@ -747,9 +745,7 @@ impl Repository for PanicRepository {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    fn create(&self, p: &Passphrase, e: &[(EntryName, Secret)]) -> Result<VaultKey, Failure> {
-        self.inner.create(p, e)
-    }
+    passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
         self.inner.unlock(p)
     }
@@ -953,6 +949,7 @@ fn shared_file_lock_prevents_an_old_key_writer_from_overwriting_changed_cipherte
     let first = baseline
         .create(
             &phrase(OLD),
+            None,
             &[(
                 entry("retained"),
                 Secret::new(b"original synthetic".to_vec()),
@@ -999,7 +996,7 @@ fn shared_file_lock_prevents_an_old_key_writer_from_overwriting_changed_cipherte
 #[test]
 fn weak_direct_repository_change_does_not_create_a_vault_directory() {
     let f = Fixture::new();
-    let key = f.repo.create(&phrase(OLD), &[]).unwrap();
+    let key = f.repo.create(&phrase(OLD), None, &[]).unwrap();
     let path = f.root.path().join("absent-vault");
     let repo = EncryptedFileVault::new(path.clone(), Arc::new(OsEntropy));
     assert_eq!(

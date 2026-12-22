@@ -56,7 +56,7 @@ fn derivation_erases_its_initialized_scratch_before_deallocation() {
     let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
     let passphrase = Passphrase::new("disposable scratch verification words".into()).unwrap();
     OBSERVE.store(true, Ordering::SeqCst);
-    let created = repository.create(&passphrase, &[]);
+    let created = repository.create(&passphrase, None, &[]);
     OBSERVE.store(false, Ordering::SeqCst);
     assert!(created.is_ok());
     assert!(

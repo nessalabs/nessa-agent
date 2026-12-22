@@ -44,6 +44,7 @@ nessa-changes = { path = "../nessa-changes" }
 nessa-issues = { path = "../nessa-issues" }
 base64 = "0.22"
 ring = "=0.17.14"
+nessa-hpke = { path = "../nessa-hpke" }
 # The local-network announcement while native linking listens there
 # (device_pairing::infrastructure::announcer), so a phone that scanned the
 # desktop's code finds the gateway. No async runtime of its own.

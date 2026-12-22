@@ -141,7 +141,7 @@ fn validate(rows: &[Stored]) -> Result<(), Failure> {
             return Err(Failure::AuditUnavailable);
         }
         let valid = match row.action.as_str() {
-            "setup" | "unlock" if row.target.is_none() => {
+            "setup" | "unlock" | "recovery_unlock" if row.target.is_none() => {
                 match (row.cause.as_str(), row.result.as_str()) {
                     ("explicit_request", "requested") => row.before == row.after,
                     ("verified_receipt", "published") => row.after == "unlocked",
@@ -151,6 +151,9 @@ fn validate(rows: &[Stored]) -> Result<(), Failure> {
                         "wrong_passphrase_or_ciphertext"
                         | "already_configured"
                         | "capacity"
+                        | "device_key_missing"
+                        | "device_key_unavailable"
+                        | "wrong_recovery_code"
                         | "unavailable",
                     ) => true,
                     _ => false,
@@ -168,6 +171,38 @@ fn validate(rows: &[Stored]) -> Result<(), Failure> {
                     }
                     _ => false,
                 }
+            }
+            "recovery_code_made" => {
+                row.target.is_none()
+                    && row.before == row.after
+                    && row.before != "locked"
+                    && (row.cause.as_str(), row.result.as_str())
+                        == ("explicit_request", "not_in_use")
+            }
+            "recovery_code_changed" if row.target.is_none() => {
+                match (row.cause.as_str(), row.result.as_str()) {
+                    ("typed_back", "ready_for_setup") => {
+                        row.before == "unconfigured" && row.after == "unconfigured"
+                    }
+                    (
+                        "typed_back" | "set_on_another_computer",
+                        "requested" | "unchanged" | "committed",
+                    ) => row.before == "unlocked" && row.after == "unlocked",
+                    ("typed_back" | "set_on_another_computer", "not_confirmed") => {
+                        row.before == "unlocked" && row.after == "locked"
+                    }
+                    _ => false,
+                }
+            }
+            "account_locked" => {
+                row.target.is_none()
+                    && row.before == "unlocked"
+                    && row.after == "unlocked"
+                    && row.cause == "cloud_receipt"
+                    && matches!(
+                        row.result.as_str(),
+                        "requested" | "committed" | "another_code"
+                    )
             }
             "lock" => {
                 row.target.is_none()
