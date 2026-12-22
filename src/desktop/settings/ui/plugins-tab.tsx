@@ -148,12 +148,8 @@ function useNamedWorkspace(): string | undefined {
   return active && active.workspaces.length > 1 ? active.activeLabel : undefined
 }
 
-function usePluginSources(
-  catalogue: PluginSources["catalogue"],
-  workspace: string | undefined,
-): PluginSources {
+function usePluginSources(catalogue: PluginSources["catalogue"]): PluginSources {
   return {
-    ...(workspace === undefined ? {} : { workspace }),
     app: useAppsReading(),
     mcpServer: useMcpServerList(),
     hooks: useHooksReading(),
@@ -171,8 +167,8 @@ function ownerTrail(tab: SettingsTabId): string {
 export function PluginsTab() {
   const catalogue = useAppCatalogue()
   const workspace = useNamedWorkspace()
-  const sources = usePluginSources(catalogue.reading, workspace)
-  const listing = pluginsListing(sources)
+  const sources = usePluginSources(catalogue.reading)
+  const listing = pluginsListing(sources, workspace)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
   const { add } = catalogue
@@ -305,7 +301,7 @@ export function PluginsTab() {
                 App from a folder…
               </MenuItem>
               <MenuItem onSelect={addServer} data-plugins-add-server="">
-                {workspace === undefined ? "MCP server…" : `MCP server in ${workspace}…`}
+                {workspace === undefined ? "MCP server…" : `MCP server for ${workspace}…`}
               </MenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -313,7 +309,7 @@ export function PluginsTab() {
           <Button size="sm" onClick={addServer} data-plugins-add="">
             {workspace === undefined
               ? "Add MCP server…"
-              : `Add MCP server in ${workspace}…`}
+              : `Add MCP server for ${workspace}…`}
           </Button>
         )}
       </div>

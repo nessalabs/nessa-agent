@@ -8,8 +8,9 @@ import { changedStarter } from "../apps.ts"
 export async function hostWindow(
   person: Person,
   abort: AbortSignal,
+  options: { readonly userAgent?: string } = {},
 ): Promise<{ readonly window: Window; readonly host: DesktopHost }> {
-  const window = await person.window("chromium", { host: "desktop" })
+  const window = await person.window("chromium", { host: "desktop", ...options })
   if (window.host === undefined) throw new Error("the window opened without its host")
   await openAppsSettings(window.page, abort)
   return { window, host: window.host }

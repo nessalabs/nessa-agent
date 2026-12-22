@@ -614,6 +614,8 @@ if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 
+const workspacesFixture =
+  pluginsPreview && params.get("workspaces") === "two" ? environmentsFixture() : undefined
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
@@ -730,7 +732,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                   >
                                     <TeamsProvider gateway={teamsPreview}>
                                       <ActiveWorkspaceProvider
-                                        controller={environments?.workspace}
+                                        controller={
+                                          (environments ?? workspacesFixture)?.workspace
+                                        }
                                       >
                                         <EnvironmentsProvider
                                           source={environments?.source}

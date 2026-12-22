@@ -93,7 +93,6 @@ export interface CookieHelperFacts {
 export interface PluginSources {
   readonly app: Reading<InstalledAppFacts>
   readonly mcpServer: McpServersReading
-  readonly workspace?: string
   readonly hooks: Reading<HooksFacts>
   readonly cookieHelper: Reading<CookieHelperFacts>
   readonly catalogue: CatalogueReading
@@ -287,7 +286,7 @@ function serverCards(
   managed: readonly ListedRow[],
   workspace: string | undefined,
 ): PluginCard[] {
-  const author = workspace === undefined ? "On this gateway" : `In ${workspace}`
+  const author = workspace ?? "On this gateway"
   return [
     ...groups.map((group) =>
       serverCard(`name:${group.name}`, group.rows, author, workspace),
@@ -325,17 +324,17 @@ function cookieHelperCard(helper: CookieHelperFacts): PluginCard {
   })
 }
 
-function cardsOf(sources: PluginSources, kind: PluginKind): PluginCard[] {
+function cardsOf(
+  sources: PluginSources,
+  kind: PluginKind,
+  workspace: string | undefined,
+): PluginCard[] {
   switch (kind) {
     case "app":
       return sources.app.kind === "read" ? sources.app.items.map(appCard) : []
     case "mcpServer":
       return sources.mcpServer.kind === "read"
-        ? serverCards(
-            sources.mcpServer.groups,
-            sources.mcpServer.managed,
-            sources.workspace,
-          )
+        ? serverCards(sources.mcpServer.groups, sources.mcpServer.managed, workspace)
         : []
     case "hooks":
       return sources.hooks.kind === "read" ? sources.hooks.items.map(hooksCard) : []
@@ -371,10 +370,13 @@ function unreadNotes(sources: PluginSources, unread: readonly PluginKind[]): str
   ]
 }
 
-export function pluginsListing(sources: PluginSources): PluginsListing {
+export function pluginsListing(
+  sources: PluginSources,
+  workspace?: string,
+): PluginsListing {
   const unread = pluginKinds.filter((kind) => sources[kind].kind === "unread")
   return {
-    cards: pluginKinds.flatMap((kind) => cardsOf(sources, kind)).sort(byName),
+    cards: pluginKinds.flatMap((kind) => cardsOf(sources, kind, workspace)).sort(byName),
     offers: offerCards(sources).sort(byName),
     catalogue:
       sources.catalogue.kind === "unread"

@@ -2,6 +2,8 @@
 import { act, useContext, useLayoutEffect, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot, type Root } from "react-dom/client"
+import { ActiveWorkspaceProvider } from "../../workspace"
+import { environmentsFixture } from "../fixture/environments-fixture"
 import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest"
 import {
   NessaRpcError,
@@ -686,6 +688,20 @@ function Catalogued({
     </InstalledAppsProvider>
   )
 }
+
+it("[PLUGIN-017|test|server-names-its-workspace] names the workspace where a server is added only when there are several", async () => {
+  const add = () => host.querySelector("[data-plugins-add]")?.textContent
+  await act(async () => root.render(<Catalogued gateway={undefined} />))
+  expect(add()).toBe("Add MCP server…")
+  await act(async () =>
+    root.render(
+      <ActiveWorkspaceProvider controller={environmentsFixture().workspace}>
+        <Catalogued gateway={undefined} />
+      </ActiveWorkspaceProvider>,
+    ),
+  )
+  expect(add()).toBe("Add MCP server for This Mac…")
+})
 
 async function visitElsewhere(gateway: InstalledAppsGateway) {
   await act(async () => root.render(<Catalogued gateway={gateway} elsewhere />))
