@@ -50,7 +50,9 @@ const CHECKED: [(&str, &str); 17] = [
     ("opens", "check_copy"),
 ];
 
-const LEFT_OUT: [(&str, &str); 2] = [
+const LEFT_OUT: [(&str, &str); 4] = [
+    ("makes", "lock_page_key"),
+    ("opens", "open_page_key"),
     ("makes", "lock_with_password"),
     ("opens", "open_with_password"),
 ];
@@ -321,6 +323,7 @@ fn artifact_statement(input: &Value) -> Vec<u8> {
     artifact_key_statement(
         text(&input["owner"]),
         &read(&input["key"]),
+        read(&input["use"]),
         input["revision"].as_u64().unwrap(),
         &read::<Vec<LockedKey>>(&input["holders"]),
     )

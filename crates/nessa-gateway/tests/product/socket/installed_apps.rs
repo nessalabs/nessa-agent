@@ -1715,8 +1715,12 @@ mod catalogue {
             .collect()
     }
 
-    fn nessa() -> (String, String) {
-        (SHIPPED[0].app.to_owned(), "nessa".to_owned())
+    fn with_shipped(team: &[&str]) -> Vec<(String, String)> {
+        ["experiments", "student-workspace"]
+            .iter()
+            .map(|app| ((*app).to_owned(), "nessa".to_owned()))
+            .chain(team.iter().map(|app| ((*app).to_owned(), "team".to_owned())))
+            .collect()
     }
 
     #[test]
@@ -1753,8 +1757,8 @@ mod catalogue {
     async fn spec_plugin_018_shipped_is_made_by_nessa() {
         let (state, session, _kept, _folder) = admin().await;
         let entries = catalogue(&state, &session).await;
-        assert_eq!(listed(&entries), vec![nessa()]);
-        let shipped = &entries[0];
+        assert_eq!(listed(&entries), with_shipped(&[]));
+        let shipped = &entries[1];
         assert_eq!(shipped["name"], json!(SHIPPED[0].name));
         assert_eq!(shipped["description"], json!(SHIPPED[0].description));
         assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
@@ -1822,13 +1826,14 @@ mod catalogue {
                 ))
                 .collect::<Vec<_>>(),
             vec![
+                (SHIPPED[1].name, "0.1.0", "nessa"),
                 (SHIPPED[0].name, "0.1.0", "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
             ]
         );
-        assert!(entries[1].get("description").is_none());
-        assert_eq!(entries[1]["digest"], json!(digest));
+        assert!(entries[2].get("description").is_none());
+        assert_eq!(entries[2]["digest"], json!(digest));
         let read = payload(
             call(
                 &state,
@@ -1877,7 +1882,7 @@ mod catalogue {
             );
         }
         assert!(kept.0.lock().unwrap().is_empty());
-        assert_eq!(listed(&catalogue(&state, &session).await), vec![nessa()]);
+        assert_eq!(listed(&catalogue(&state, &session).await), with_shipped(&[]));
         let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
         assert_eq!(reviewed["trust"], json!("local"));
     }
@@ -1907,7 +1912,7 @@ mod catalogue {
             ),
             json!({ "requestId": "a2", "changed": true })
         );
-        assert_eq!(listed(&catalogue(&state, &session).await), vec![nessa()]);
+        assert_eq!(listed(&catalogue(&state, &session).await), with_shipped(&[]));
         let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
         assert_eq!(reviewed["trust"], json!("local"), "an approval is one record");
         assert_eq!(
@@ -1959,7 +1964,7 @@ mod catalogue {
         );
         assert_eq!(
             listed(&catalogue(&state, &session).await),
-            vec![nessa(), ("notes".into(), "team".into()), ("notes".into(), "team".into())]
+            with_shipped(&["notes", "notes"])
         );
         payload(
             call(
@@ -1972,7 +1977,7 @@ mod catalogue {
         );
         assert_eq!(
             listed(&catalogue(&state, &session).await),
-            vec![nessa()],
+            with_shipped(&[]),
             "an app installed at any version is left out"
         );
         for (digest, app) in [(&later_digest, "notes"), (&sourced_digest, "calendar")] {
@@ -1998,7 +2003,7 @@ mod catalogue {
             )
             .await,
         );
-        assert_eq!(listed(&catalogue(&state, &session).await).len(), 3);
+        assert_eq!(listed(&catalogue(&state, &session).await).len(), 4);
         let read = payload(
             call(
                 &state,
@@ -2022,7 +2027,7 @@ mod catalogue {
             let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
                 manifest["requestedCapabilities"] = json!([
                     "list", "read", "create", "subscribe", "stop", "send", "issues", "allIssues",
-                    "artifacts", "tabs", "readOthers", "github"
+                    "artifacts", "tabs", "readOthers", "github", "records"
                 ]);
                 manifest["desktop"] = json!(["notifications", "tray"]);
             })

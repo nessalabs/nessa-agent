@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { searchEnginePreference } from "../../browser/search-engine"
 import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
-import { BrowserTab, CookieHelpersContext } from "./browser-settings"
+import { BrowserTab } from "./browser-settings"
+import { CookieHelpersContext } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement

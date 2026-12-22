@@ -12,7 +12,12 @@ const continuationNames = [
   "earlier",
   "before",
 ]
-const scopedMarkers = new Set(["queueComplete", "unreadableTruncated", "artifactsTotal"])
+const scopedMarkers = new Set([
+  "queueComplete",
+  "unreadableTruncated",
+  "artifactsTotal",
+  "notesTruncated",
+])
 const continuation = new RegExp(`^(?:${continuationNames.join("|")})$`)
 
 export const knownGaps = {}

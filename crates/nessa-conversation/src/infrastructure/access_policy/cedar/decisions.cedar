@@ -23,7 +23,35 @@ forbid (
     resource
 )
 when { context has settle && context.settle.kind == "returned" }
-unless { context.settle.actor == "pill" };
+unless { ["pill", "helper"].contains(context.settle.actor) };
+
+@id("decision.no_ui_on_unshown_ask")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.settle",
+    resource
+)
+when {
+    context has settle &&
+    context.settle.stillScreening &&
+    ["pill", "voice", "auto_pick"].contains(context.settle.actor)
+};
+
+@id("decision.helper_return_only_when_allowed")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.settle",
+    resource
+)
+when { context has settle && context.settle.actor == "helper" }
+unless {
+    context.settle.kind == "returned" &&
+    context.settle.stillScreening &&
+    context.settle.askKind != "rule" &&
+    context.settle has helper &&
+    context.settle.helper.sendBackOn &&
+    !context.settle.helper.access
+};
 
 @id("decision.voice_only_easy")
 forbid (
@@ -124,6 +152,7 @@ permit (
     resource is NessaConversation::Channel
 )
 when {
+    principal.isHelper &&
     principal in resource.owner &&
     principal.organization == resource.organization &&
     context has ruleChange &&
@@ -141,4 +170,74 @@ unless {
     context has ruleChange &&
     (context.ruleChange.actor == "person" ||
      !["confirm", "reject", "edit", "retire", "decline"].contains(context.ruleChange.operation))
+};
+
+@id("helper.only_allowed_actions")
+forbid (
+    principal is NessaConversation::AgentTurn,
+    action,
+    resource
+)
+when { principal.isHelper }
+unless {
+    action in [
+        NessaConversation::Action::"decision.screen",
+        NessaConversation::Action::"helper.context_read",
+        NessaConversation::Action::"helper.notes_write",
+        NessaConversation::Action::"conversation.read_turns",
+        NessaConversation::Action::"changes.read",
+        NessaConversation::Action::"project.rules",
+        NessaConversation::Action::"rule.change"
+    ]
+};
+
+@id("helper.decision_screen")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"decision.screen",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.isHelper &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    (if resource has askedOf then resource.askedOf == principal.id else resource.ownerKind == "person")
+};
+
+@id("helper.context_read_conversation")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"helper.context_read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.isHelper &&
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("helper.context_read_channel")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"helper.context_read",
+    resource is NessaConversation::Channel
+)
+when {
+    principal.isHelper &&
+    principal in resource.owner &&
+    principal.organization == resource.organization
+};
+
+@id("helper.notes_write")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"helper.notes_write",
+    resource is NessaConversation::Channel
+)
+when {
+    principal.isHelper &&
+    principal in resource.owner &&
+    principal.organization == resource.organization
 };

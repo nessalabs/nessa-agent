@@ -1126,6 +1126,12 @@ pub struct OwnerAsk {
     pub asked_of: Option<String>,
     #[serde(default, skip_serializing_if = "OwnerAskKind::is_decision")]
     pub kind: OwnerAskKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screening_deadline_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stakes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_you: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -1408,6 +1414,9 @@ impl RaisedAccess {
             assumptions: Vec::new(),
             asked_of: None,
             kind: OwnerAskKind::Decision,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         }
     }
 }
@@ -1580,10 +1589,22 @@ impl OwnerAsk {
                         }
                     }
             });
+        let stakes_ok = self
+            .stakes
+            .as_deref()
+            .is_none_or(|s| matches!(s, "low" | "medium" | "high"));
+        let why_you_ok = self.why_you.as_deref().is_none_or(|text| {
+            line(
+                text,
+                nessa_conversation_core::decision_helper::MAX_WHY_YOU_BYTES,
+            )
+        });
         if !summary
             || !background
             || !steps
             || !assumptions
+            || !stakes_ok
+            || !why_you_ok
             || !self.choices.iter().all(|choice| {
                 details(&choice.pros)
                     && details(&choice.cons)
@@ -1628,13 +1649,11 @@ impl OwnerAsk {
     }
 
     pub fn auto_pick_deadline(&self, settings: DecisionSettings) -> Option<u64> {
-        self.shown_at_ms.map(|shown| {
-            nessa_conversation_core::decision_voice_lease::auto_pick_due_ms(
-                shown,
-                self.call_pause_ended_at_ms,
-                u64::from(settings.auto_pick_after_seconds) * 1000,
-            )
-        })
+        nessa_conversation_core::decision_helper::auto_pick_due_if_shown(
+            self.shown_at_ms,
+            self.call_pause_ended_at_ms,
+            u64::from(settings.auto_pick_after_seconds) * 1000,
+        )
     }
 
     pub fn named_choice(&self, text: &str) -> Option<usize> {
@@ -1731,6 +1750,8 @@ pub struct OwnerDecision {
     /// the owner turned auto-pick off, or paused it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick_due_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_show_anyway: bool,
 }
 
 /// How an ask stopped waiting.
@@ -1844,6 +1865,8 @@ impl Settlement {
 /// and in the decision it settles.
 pub const AUTO_PICK_SURFACE: &str = "auto-pick";
 
+pub const HELPER_SURFACE: &str = "decision-helper";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionActor {
@@ -1851,10 +1874,17 @@ pub enum DecisionActor {
     Pill,
     Voice,
     AutoPick,
+    Helper,
 }
 
 impl DecisionActor {
-    pub const ALL: [DecisionActor; 4] = [Self::Chat, Self::Pill, Self::Voice, Self::AutoPick];
+    pub const ALL: [DecisionActor; 5] = [
+        Self::Chat,
+        Self::Pill,
+        Self::Voice,
+        Self::AutoPick,
+        Self::Helper,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -1862,6 +1892,7 @@ impl DecisionActor {
             Self::Pill => "pill",
             Self::Voice => "voice",
             Self::AutoPick => "auto_pick",
+            Self::Helper => "helper",
         }
     }
 }

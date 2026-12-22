@@ -2623,6 +2623,12 @@ export interface OwnerAsk {
   askedOf?: string
   /** Present as rule when this ask is a project rule question rather than a blocking agent decision. */
   kind?: "rule"
+  /** When an ask still in decision-helper screening will be surfaced automatically by the gateway clock, in Unix milliseconds. */
+  screeningDeadlineMs?: number
+  /** Stakes level assigned by the decision helper when surfacing the ask. */
+  stakes?: "low" | "medium" | "high"
+  /** One-line explanation from the decision helper of why this ask needs the person. */
+  whyYou?: string
 }
 /** Confirmed project rule cited by an ask assumption. */
 export interface OwnerAskRuleRef {
@@ -2674,6 +2680,8 @@ export interface OwnerDecision {
   autoPickPaused?: true
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
+  /** Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. Absent otherwise. */
+  canShowAnyway?: true
 }
 /** How an ask stopped waiting: decided, returned to the agent by the person (Rethink) because the question rests on something that is not so, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
@@ -2696,8 +2704,8 @@ export interface OwnerDecisionOutcome {
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
-  /** Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
-  settledBy?: "chat" | "pill" | "voice" | "auto_pick"
+  /** Decided or returned: who settled it through decision.settle; pill and helper may return. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over; helper the decision helper. */
+  settledBy?: "chat" | "pill" | "voice" | "auto_pick" | "helper"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
@@ -2835,6 +2843,10 @@ export interface DecisionRecentRow {
   against: boolean
   /** Short summary of what the decision taught, if a reason was given. */
   taught?: string
+  /** Conversation holding this decision. */
+  conversationId?: string
+  /** Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. */
+  canShowAnyway: boolean
 }
 /** Overview statistics computed from the caller's project decision log. */
 export interface DecisionOverviewResult {
@@ -2856,8 +2868,12 @@ export interface DecisionOverviewResult {
   nextQuestion?: DecisionRuleQuestion
   /** Persisted helper settings for the requested scope. */
   helper: DecisionHelperSettingsState
+  /** Notes the decision helper keeps about how the person decides in this scope. */
+  notes: DecisionHelperNote[]
   /** Whether projects, recent rows, proposals, or guesses were capped to the protocol limit. */
   truncated: boolean
+  /** Whether more helper notes exist in this scope than notes carries. */
+  notesTruncated: boolean
 }
 /** Structured origin of a project rule or proposal; never carries a person's private decision reason. */
 export interface ProjectRuleSource {
@@ -2996,12 +3012,22 @@ export interface RuleChangeResult {
   /** Whether rule history entries were capped to the protocol payload limit. */
   truncated: boolean
 }
-/** Persisted helper preference flags for decisions and project rules. */
+/** Persisted helper preference flags and optional model choice for decisions and project rules. */
 export interface DecisionHelperFlags {
+  /** Whether the decision helper screens new asks before showing them in Decisions. */
+  screen: boolean
+  /** Whether the decision helper may return asks to the coding agent (off by default). */
+  sendBack: boolean
+  /** Whether the decision helper may answer easy-to-undo asks automatically (off and disabled until phase 6). */
+  answer: boolean
   /** Whether the decision page asks for a short reason after a correction. */
   askWhy: boolean
   /** Whether rule questions and post-reason rule offers are enabled. */
   ruleQuestions: boolean
+  /** Optional agent identifier chosen for the decision helper; omitted uses the gateway default. */
+  agent?: string
+  /** Optional model identifier chosen for the decision helper; omitted uses the agent default. */
+  model?: string
 }
 /** Persisted helper defaults, optional project override, and CAS revision. */
 export interface DecisionHelperSettingsState {
@@ -3014,12 +3040,16 @@ export interface DecisionHelperSettingsState {
 }
 /** Keyed change to helper settings applied with compare-and-set on baseRev. */
 export interface DecisionHelperChange {
-  /** set updates one flag; inherit drops a project override; own forks defaults into a project override. */
-  kind: "set" | "inherit" | "own"
+  /** set updates one boolean flag; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default. */
+  kind: "set" | "inherit" | "own" | "setModel" | "clearModel"
   /** Setting key to update when kind is set. */
-  key?: "askWhy" | "ruleQuestions"
+  key?: "screen" | "sendBack" | "answer" | "askWhy" | "ruleQuestions"
   /** New boolean value when kind is set. */
   value?: boolean
+  /** Agent identifier when kind is setModel. */
+  agent?: string
+  /** Model identifier when kind is setModel. */
+  model?: string
 }
 /** Parameters for updating helper settings with compare-and-set on baseRev. */
 export interface DecisionSetHelperParams {
@@ -3034,6 +3064,87 @@ export interface DecisionSetHelperParams {
 export interface DecisionSetHelperResult {
   /** Latest helper settings and incremented revision. */
   helper: DecisionHelperSettingsState
+}
+/** One note the decision helper keeps about how the person decides. */
+export interface DecisionHelperNote {
+  /** Unique identifier of the helper note. */
+  id: string
+  /** Note text or pointer to a confirmed project rule. */
+  text: string
+  /** Short label of where this note was learned. */
+  source: string
+  /** Project identifier owning this note. */
+  projectId?: string
+  /** Confirmed project rule identifier when this note became a rule pointer. */
+  ruleId?: string
+  /** Revision of the confirmed rule pointed to by this note. */
+  ruleRev?: number
+}
+/** One ask returned to a coding agent by the decision helper. */
+export interface DecisionHelperReturn {
+  /** Conversation where the ask was returned. */
+  conversationId: string
+  /** Identifier of the returned ask. */
+  askId: string
+  /** Question text of the returned ask. */
+  question: string
+  /** Reason the decision helper sent the ask back. */
+  why: string
+  /** When the ask was returned, in Unix milliseconds. */
+  atMs: number
+}
+/** One ask answered automatically by the decision helper (populated in phase 6). */
+export interface DecisionHelperAnswered {
+  /** Conversation where the ask was answered. */
+  conversationId: string
+  /** Identifier of the answered ask. */
+  askId: string
+  /** Question text of the answered ask. */
+  question: string
+  /** Choice label picked by the decision helper. */
+  choice: string
+  /** One-line reason for the helper's choice. */
+  reason: string
+  /** When the ask was answered, in Unix milliseconds. */
+  atMs: number
+}
+/** Parameters for reading the caller's live decision helper queue. */
+export interface DecisionHelperQueueParams {
+  /** Optional project identifier filter; omitted returns across all projects. */
+  projectId?: string
+}
+/** Live screening count and helper-returned asks for the caller. */
+export interface DecisionHelperQueueResult {
+  /** Number of open asks currently being screened by the helper. */
+  screening: number
+  /** Asks returned by the helper that have not been re-shown anyway. */
+  returned: DecisionHelperReturn[]
+  /** Asks answered by the helper (always empty in phase 5). */
+  answered: DecisionHelperAnswered[]
+  /** Whether more returned or answered asks exist than the lists carry. */
+  truncated: boolean
+}
+/** Parameters for re-surfacing a helper-returned ask to the person. */
+export interface DecisionShowAnywayParams {
+  /** Conversation that held the returned ask. */
+  conversationId: string
+  /** Ask identifier of the helper-returned ask. */
+  askId: string
+}
+/** Freshly surfaced ask re-opened for the person after Show me anyway. */
+export interface DecisionShowAnywayResult {
+  /** Re-surfaced ask waiting in Decisions with shownAtMs set. */
+  ask: OwnerAsk
+}
+/** Parameters for deleting one decision helper note owned by the caller. */
+export interface DecisionForgetNoteParams {
+  /** Identifier of the helper note to delete. */
+  noteId: string
+}
+/** Result of deleting a decision helper note. */
+export interface DecisionForgetNoteResult {
+  /** Whether the named note existed and was removed. */
+  deleted: boolean
 }
 /** Recurring guess assumption agents made across settled decisions. */
 export interface DecisionAgentGuess {
@@ -4039,7 +4150,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
+/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -4053,8 +4164,93 @@ export const AppCapability = {
   Tabs: "tabs",
   ReadOthers: "readOthers",
   Github: "github",
+  Records: "records",
 } as const
 export type AppCapability = (typeof AppCapability)[keyof typeof AppCapability]
+/** Where a list of an app's records stopped. Give it back as it was answered. */
+export interface AppRecordCursor {
+  /** The revision reached. */
+  revision: number
+  /** How many records the app had deleted. */
+  deletions: number
+}
+/** One record an installed app keeps on this gateway. */
+export interface AppRecord {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+  /** The record's value, as JSON text. */
+  json: string
+  /** The app's revision at this write. Each write takes the next one, and none is used twice. */
+  revision: number
+  /** The chat whose agent wrote this revision. Absent when the app's own page wrote it. */
+  conversationId?: string
+}
+/** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordListParams {
+  /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record. */
+  prefix?: string
+  /** Go on after this cursor. Absent starts at the first record. */
+  after?: AppRecordCursor
+}
+/** One page of an app's records. */
+export interface AppRecordListResult {
+  /** The records, oldest write first. */
+  records: AppRecord[]
+  /** Go on from here, for the next page now or for what changes later. */
+  cursor: AppRecordCursor
+  /** Whether more records are held after this page now. */
+  more: boolean
+  /** The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered. */
+  restarted: boolean
+}
+/** Read one of the app's records. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordReadParams {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+}
+/** The record held at the key. */
+export interface AppRecordReadResult {
+  /** The record. Absent when the key holds none. */
+  record?: AppRecord
+}
+/** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordWriteParams {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+  /** The value, as JSON text of at most 24 KiB, so that the request fits one 64 KiB frame when each character is escaped. Refused invalid_request when it is not JSON. */
+  json: string
+  /** Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected. */
+  ifRevision?: number
+}
+/** The record was kept. */
+export interface AppRecordWriteResult {
+  /** The app's revision at this write. Each write takes the next one, and none is used twice. */
+  revision: number
+}
+/** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordDeleteParams {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+  /** Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected. */
+  ifRevision?: number
+}
+/** The key holds no record now. */
+export interface AppRecordDeleteResult {
+  /** Whether this call deleted a record. False when the key held none. */
+  deleted: boolean
+}
+/** Why the gateway refused a record write or delete. app_record_conflict: the key does not hold the revision the caller expected, and nothing changed; the error's details name the revision held now (AppRecordConflict). app_records_full: the app keeps 2,000 records or 16 MiB, as much as it may; delete some first. */
+export const AppRecordErrorCode = {
+  AppRecordConflict: "app_record_conflict",
+  AppRecordsFull: "app_records_full",
+} as const
+export type AppRecordErrorCode =
+  (typeof AppRecordErrorCode)[keyof typeof AppRecordErrorCode]
+/** The details of app_record_conflict. */
+export interface AppRecordConflict {
+  /** The revision the key holds now, 0 when it holds no record. */
+  revision: number
+}
 /** Make the starter app package for a new app (apps.starter): static, or dynamic with a server. Nothing is installed or kept. */
 export interface AppsStarterParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -4735,6 +4931,8 @@ export const ConversationErrorCode = {
   StaleRuleBasis: "stale_rule_basis",
   RuleLimitReached: "rule_limit_reached",
   RuleQuestionNotAllowed: "rule_question_not_allowed",
+  HelperAnswerDisabled: "helper_answer_disabled",
+  AskNotReturned: "ask_not_returned",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -11905,7 +12103,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 432,
+  maxReadyMethods: 439,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12206,6 +12404,9 @@ export const ProductMethod = {
   DecisionLog: "decision.log",
   DecisionOverview: "decision.overview",
   DecisionSetHelper: "decision.setHelper",
+  DecisionHelperQueue: "decision.helperQueue",
+  DecisionShowAnyway: "decision.showAnyway",
+  DecisionForgetNote: "decision.forgetNote",
   ProjectRules: "project.rules",
   RuleChange: "rule.change",
   ConversationDelete: "conversation.delete",
@@ -12218,6 +12419,10 @@ export const ProductMethod = {
   ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
   ArtifactSave: "artifact.save",
+  RecordList: "record.list",
+  RecordRead: "record.read",
+  RecordWrite: "record.write",
+  RecordDelete: "record.delete",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
@@ -12667,6 +12872,9 @@ export const productReadyMethods = [
   "decision.log",
   "decision.overview",
   "decision.setHelper",
+  "decision.helperQueue",
+  "decision.showAnyway",
+  "decision.forgetNote",
   "project.rules",
   "rule.change",
   "conversation.delete",
@@ -12679,6 +12887,10 @@ export const productReadyMethods = [
   "artifact.opened",
   "artifact.revise",
   "artifact.save",
+  "record.list",
+  "record.read",
+  "record.write",
+  "record.delete",
   "artifact.comments",
   "artifact.replies",
   "artifact.comment",
@@ -13103,6 +13315,9 @@ export const productMethodGrants = {
   "decision.log": "conversation.write",
   "decision.overview": "conversation.write",
   "decision.setHelper": "conversation.write",
+  "decision.helperQueue": "conversation.write",
+  "decision.showAnyway": "conversation.write",
+  "decision.forgetNote": "conversation.write",
   "project.rules": "conversation.write",
   "rule.change": "conversation.write",
   "conversation.delete": "conversation.write",
@@ -13115,6 +13330,10 @@ export const productMethodGrants = {
   "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.save": "conversation.write",
+  "record.list": "conversation.read",
+  "record.read": "conversation.read",
+  "record.write": "conversation.write",
+  "record.delete": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",

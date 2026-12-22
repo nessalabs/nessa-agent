@@ -172,6 +172,8 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.StaleRuleBasis]: "other",
   [ConversationErrorCode.RuleLimitReached]: "other",
   [ConversationErrorCode.RuleQuestionNotAllowed]: "other",
+  [ConversationErrorCode.HelperAnswerDisabled]: "other",
+  [ConversationErrorCode.AskNotReturned]: "other",
 }
 
 /**

@@ -14,6 +14,7 @@ struct Published {
     audit: Arc<Audit>,
     folder: tempfile::TempDir,
     source: ConversationId,
+    metadata: Arc<LocalConversationStore>,
     _data: tempfile::TempDir,
 }
 
@@ -88,6 +89,7 @@ async fn published_with(
         audit,
         folder,
         source,
+        metadata,
         _data: data,
     }
 }
@@ -1599,4 +1601,97 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
         "{missing}"
     );
     let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_it_is_cut() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::{Conversation, ConversationRole, Creation};
+    use nessa_auth::domain::{Owner, PrincipalId};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let long = format!("{}é tail", "x".repeat(16 * 1024 - 1));
+    let plain = "y".repeat(16 * 1024 + 1);
+    for (name, text) in [
+        ("short.txt", "  kept whole\n"),
+        ("long.txt", long.as_str()),
+        ("plain.txt", plain.as_str()),
+    ] {
+        fs::write(fixture.folder.path().join(name), text).unwrap();
+        let sent = tools.call("publish_file", json!({"path": name})).await;
+        assert_eq!(sent["isError"], false, "{sent}");
+        fixture.attachments.held.hold(
+            "org",
+            &fixture.source.to_string(),
+            text.as_bytes(),
+            "text/plain",
+        );
+    }
+    let _ = release.send(());
+
+    let (org, person) = (
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("person").unwrap(),
+    );
+    let helper = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
+    let made = Conversation::new(
+        helper.clone(),
+        Creation::new(
+            Owner::person(org.clone(), person.clone()),
+            person.clone(),
+            "decision-helper".into(),
+            "make-helper".into(),
+            1_000,
+        )
+        .unwrap(),
+        AgentId::CLAUDE,
+        ConversationModelId::new("test").unwrap(),
+        ConversationApprovalMode::Ask,
+    )
+    .with_role(ConversationRole::DecisionHelper);
+    ConversationRepository::create(fixture.metadata.as_ref(), made)
+        .await
+        .unwrap();
+    ConversationSummaries::register_channel_helper(
+        fixture.metadata.as_ref(),
+        &org,
+        "default",
+        &person,
+        &helper,
+        1_000,
+    )
+    .await
+    .unwrap();
+
+    let listed = fixture
+        .service
+        .helper_list_project_artifacts(&helper, &caller("list"), Some(fixture.source.clone()))
+        .await
+        .unwrap();
+    let artifacts = listed["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 3);
+    for artifact in artifacts {
+        let read = fixture
+            .service
+            .helper_read_project_artifact(
+                &helper,
+                &caller("read"),
+                fixture.source.clone(),
+                artifact["artifactId"].as_str().unwrap().to_owned(),
+                None,
+            )
+            .await
+            .unwrap();
+        let (content, cut) = match artifact["name"].as_str().unwrap() {
+            "short.txt" => ("  kept whole\n".to_owned(), false),
+            "plain.txt" => ("y".repeat(16 * 1024), true),
+            _ => ("x".repeat(16 * 1024 - 1), true),
+        };
+        assert_eq!(read["content"], content);
+        assert_eq!(read["truncated"], cut);
+    }
 }

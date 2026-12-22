@@ -37,6 +37,16 @@ export interface OwnerAskView {
    * change, then that label as their answer. Its second is Not now.
    */
   access?: OwnerAskAccessView
+  shownAtMs?: number
+  screeningDeadlineMs?: number
+}
+
+export const screeningLabel = "Screening…"
+
+export function isScreeningAsk(
+  ask: Pick<OwnerAskShown, "screeningDeadlineMs" | "shownAtMs">,
+): boolean {
+  return ask.screeningDeadlineMs !== undefined && ask.shownAtMs === undefined
 }
 
 /** The access an agent asked for, and what approving allows, in Nessa's words. */

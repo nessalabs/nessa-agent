@@ -1,6 +1,6 @@
 # Send-to-visible latency in two open chat windows
 
-The benchmark sends 256 bytes from the production desktop composer after the sender
+A measurement sends 256 bytes from the production desktop composer after the sender
 and viewer have both rendered the same seed turn. A unique marker identifies each
 send. The scripted agent removes provider startup variability. Both browser contexts
 use real product sockets and disposable local gateways.
@@ -17,26 +17,25 @@ are unshaped.
 
 ## Run
 
-From the checkout whose product binaries and windows you want to exercise, run
+`CHATSPEED-001` times the owner route over 40 messages:
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm exec playwright install chromium
 cargo build --locked -p nessa-server
-node verification/desktop/scripts/two-window-chat.mjs --route owner --samples 1000 --sessions 3 --output /tmp/owner.json
-node verification/desktop/scripts/two-window-chat.mjs --route retained --samples 1000 --sessions 3 --output /tmp/retained.json
+pnpm eval:web
+pnpm eval --only CHATSPEED-001
 ```
 
-The two commands each build a production window and use bundled Chromium.
-Use `--samples 3 --sessions 1` for a short run. `MCP_LIVE_NESSA` selects an
-already built server. The report identifies the checkout and hashes the executable.
-Pass `--binary-revision SHA` when using a separately built binary so the
-report records its source revision. A complete checkpoint replaces the previous
-report atomically after each attempted send. An incomplete setup is distinguished
-from a completed workload and a missed turn. The exit status is unsuccessful
-on a setup error, a miss at five seconds or a p95 above the route target.
+It prints p50, p95 and the slowest message, counted from the click and from the
+sender's own window, with the clock error. It fails when the second window is more
+than 350 ms behind the first at the median. The 350 ms p95 target from the click is
+for a quiet machine, so the check prints that number and does not enforce it. It sends through the
+composer in one window and reads the paint in a second window behind the shaped
+link. A message that has not shown after five seconds fails the check.
 
-## What the report measures
+Nothing measures the retained route now. The numbers recorded for it, and for the
+workloads below, came from a script deleted in #2045.
+
+## What the recorded reports measured
 
 - The sender's click handler records the action before product handling. The sent
   product frame maps the unique marker to its execution ID. A separate origin

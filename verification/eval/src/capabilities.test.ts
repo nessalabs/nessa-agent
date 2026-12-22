@@ -28,6 +28,7 @@ import {
 import type { ProcessPort } from "./process.ts"
 import { AGENT_HANDLES } from "./agents.ts"
 import { bridgePresent, CLOCK_CLEAN, ENGINE_PHASES, FEATURE_PHASES } from "./layout.ts"
+import { nativePackages } from "./native-app.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
 import { impliedNeeds, startWorld } from "./world.ts"
@@ -49,6 +50,7 @@ function fakeEnv(
     isRoot?: boolean
     realCliEnabled?: boolean
     platform?: NodeJS.Platform
+    display?: boolean
     tools?: Readonly<Record<string, string>>
   } = {},
 ): CapabilityEnv {
@@ -88,6 +90,8 @@ function fakeEnv(
         ? { found: `/browsers/${engine}` }
         : { error: `the Playwright ${engine} browser is not installed` },
     webWindow: () => "/repo/target/eval/web",
+    nativeApp: () => "/repo/target/eval/native",
+    hasDisplay: () => options.display === true,
     postgresUrl: () => options.postgres,
     isRoot: () => options.isRoot === true,
     realCliEnabled: () => options.realCliEnabled === true,
@@ -693,4 +697,44 @@ describe("a world refuses what it cannot reach", () => {
       )
     },
   )
+})
+
+describe("the built app", () => {
+  const packages = Object.fromEntries(
+    Object.values(nativePackages("/repo/target/eval/native")).map((path) => [path, ""]),
+  )
+  const tools = {
+    WebKitWebDriver: "/usr/bin/WebKitWebDriver",
+    "dbus-daemon": "/usr/bin/dbus-daemon",
+    "dpkg-deb": "/usr/bin/dpkg-deb",
+  }
+  const ready = { gateway: true, platform: "linux", display: true, tools } as const
+  const absence = (files: Files, options: Parameters<typeof fakeEnv>[1]) =>
+    registry["world.window.native"].absence(fakeEnv(files, options))
+
+  test("is reached with its packages, tools and a display", () => {
+    assert.equal(absence(packages, ready), undefined)
+  })
+
+  test("says which part is absent", () => {
+    const { [nativePackages("/repo/target/eval/native").newer]: _, ...partial } = packages
+    assert.match(
+      absence(partial, ready) ?? "",
+      /newer\.deb \(build it with pnpm eval:native\)/,
+    )
+    assert.match(absence(packages, { ...ready, display: false }) ?? "", /DISPLAY/)
+    assert.match(absence(packages, { ...ready, platform: "darwin" }) ?? "", /Linux only/)
+    assert.match(
+      absence(packages, { ...ready, gateway: false }) ?? "",
+      /no gateway binary/,
+    )
+    for (const name of Object.keys(tools))
+      assert.match(
+        absence(packages, {
+          ...ready,
+          tools: { ...tools, [name]: undefined as never },
+        }) ?? "",
+        new RegExp(name),
+      )
+  })
 })

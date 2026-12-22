@@ -675,7 +675,7 @@ bound by this gate. A harness whose whole purpose is to read this repository's
 configuration and drive a signer would, behind an injected port, be testing
 itself. What it can be held to is the same split as everywhere else: the pure
 pieces live in a module a test can import — `updater-manifest.mjs` beside
-`updater-harness.mjs`, which starts a server the moment it is imported — and
+`verification/eval/desktop/native-app/update-harness.ts`, which starts a server the moment it is imported — and
 what the tool cannot verify about itself is said plainly rather than implied.
 
 The substitute must be able to produce the failure cases, not only the happy

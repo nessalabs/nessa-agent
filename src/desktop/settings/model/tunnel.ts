@@ -1,4 +1,4 @@
-import { noticeText } from "./linked-devices"
+import { noticeText } from "./linked-device-words"
 import type { FailureKind, LinkingApply, Outcome, Switching } from "./linked-devices"
 
 /** How the tunnel is carried: a free quick address, or the person's own hostname. */

@@ -4,12 +4,18 @@ version = "0.2.2"
 description = "Nessa — a floating agent composer"
 authors = ["Nessa Labs"]
 edition = "2021"
-# Two binaries: Nessa itself, and the host each installed app runs in as an
-# app of its own (`src/bin/nessa-app-host.rs`).
 default-run = "nessa-app"
 # The lockfile pulls crates that need edition 2024 (icu_normalizer_data 2.x).
 # Packaged rustc 1.83 cannot build it; rustup's stable can.
 rust-version = "1.89"
+
+[[bin]]
+name = "nessa-app-host"
+path = "src/bin/nessa-app-host/main.rs"
+
+[[bin]]
+name = "nessa-panel"
+path = "src/bin/nessa-panel/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -11,7 +11,12 @@ import type {
   DecisionChangeNote,
   DecisionDayBucket,
   DecisionExplainResult,
+  DecisionForgetNoteResult,
+  DecisionHelperAnswered,
   DecisionHelperFlags,
+  DecisionHelperNote,
+  DecisionHelperQueueResult,
+  DecisionHelperReturn,
   DecisionHelperSettingsState,
   DecisionLogResult,
   DecisionLogRow,
@@ -22,6 +27,7 @@ import type {
   DecisionRecentRow,
   DecisionRuleQuestion,
   DecisionSetHelperResult,
+  DecisionShowAnywayResult,
   OwnerAsk,
   OwnerAskRuleRef,
   OwnerDecision,
@@ -1597,6 +1603,17 @@ function ownerAsk(value: unknown): OwnerAsk {
           return { kind }
         })()
       : {}),
+    ...(ask.screeningDeadlineMs === undefined
+      ? {}
+      : { screeningDeadlineMs: time(ask, "screeningDeadlineMs") }),
+    ...(Object.hasOwn(ask, "stakes")
+      ? (() => {
+          const stakes = word(ask, "stakes", ["low", "medium", "high"] as const)
+          if (stakes === undefined) throw new Error("Invalid conversation ask stakes")
+          return { stakes }
+        })()
+      : {}),
+    ...(Object.hasOwn(ask, "whyYou") ? { whyYou: text(ask, "whyYou", 160, false) } : {}),
   }
 }
 
@@ -1737,13 +1754,14 @@ export function pauseAutoPickApplied(value: unknown): boolean {
  */
 function settlerOf(
   outcome: Record<string, unknown>,
-): "chat" | "pill" | "voice" | "auto_pick" {
+): "chat" | "pill" | "voice" | "auto_pick" | "helper" {
   const settledBy = outcome.settledBy
   if (
     settledBy !== "chat" &&
     settledBy !== "pill" &&
     settledBy !== "voice" &&
-    settledBy !== "auto_pick"
+    settledBy !== "auto_pick" &&
+    settledBy !== "helper"
   )
     throw new Error("Invalid conversation decision settledBy")
   return settledBy
@@ -1823,7 +1841,11 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     const ask = ownerAsk(entry.ask)
     if (seen.has(ask.askId)) throw new Error("Conversation decision listed twice")
     seen.add(ask.askId)
+    const reopens = entry.canShowAnyway
+    if (reopens !== undefined && reopens !== true)
+      throw new Error("Invalid conversation canShowAnyway")
     if (entry.outcome === undefined) {
+      if (reopens) throw new Error("Invalid conversation canShowAnyway")
       const paused = entry.autoPickPaused
       if (paused !== undefined && paused !== true)
         throw new Error("Invalid conversation autoPickPaused")
@@ -1835,7 +1857,10 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     if (entry.autoPickPaused !== undefined || entry.autoPickDueAtMs !== undefined)
       throw new Error("Invalid conversation decision")
-    return { ask, outcome: decisionOutcome(ask, entry.outcome) }
+    const outcome = decisionOutcome(ask, entry.outcome)
+    if (reopens && (outcome.state !== "returned" || outcome.settledBy !== "helper"))
+      throw new Error("Invalid conversation canShowAnyway")
+    return { ask, outcome, ...(reopens ? { canShowAnyway: true as const } : {}) }
   })
   if (typeof item.complete !== "boolean")
     throw new Error("Invalid conversation decisions complete")
@@ -1984,14 +2009,21 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     if (by !== "you" && by !== "helper" && by !== "sent-back")
       throw new Error("Invalid decision recent actor")
     flag(entry, "against")
+    flag(entry, "canShowAnyway")
     const taught = optionalSchemaText(entry, "taught", "DecisionRecentRow")
+    const convId = optionalSchemaText(entry, "conversationId", "DecisionRecentRow")
+    if (convId !== undefined && !conversationIdPattern.test(convId)) {
+      throw new Error("Invalid decision recent conversationId")
+    }
     return {
       askId: schemaText(entry, "askId", "DecisionRecentRow"),
       question: schemaText(entry, "question", "DecisionRecentRow"),
       answer: schemaText(entry, "answer", "DecisionRecentRow"),
       by: by as DecisionRecentActor,
       against: entry.against as boolean,
+      canShowAnyway: entry.canShowAnyway as boolean,
       ...(taught === undefined ? {} : { taught }),
+      ...(convId === undefined ? {} : { conversationId: convId }),
     }
   })
   const seenProposals = new Set<string>()
@@ -2023,7 +2055,21 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     ? decisionRuleQuestion(item.nextQuestion)
     : undefined
   const helper = decisionHelperSettingsState(item.helper)
+  const seenNotes = new Set<string>()
+  const notes = items(
+    item,
+    "notes",
+    shapeMaxItems("DecisionOverviewResult", "notes"),
+  ).map((entry) => {
+    const note = decisionHelperNote(entry)
+    if (seenNotes.has(note.id)) {
+      throw new Error("Repeated decision helper note id")
+    }
+    seenNotes.add(note.id)
+    return note
+  })
   flag(item, "truncated")
+  flag(item, "notesTruncated")
   return {
     ...(projectId === undefined ? {} : { projectId }),
     days,
@@ -2034,7 +2080,9 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     guesses,
     ...(nextQuestion === undefined ? {} : { nextQuestion }),
     helper,
+    notes,
     truncated: item.truncated as boolean,
+    notesTruncated: item.notesTruncated as boolean,
   }
 }
 
@@ -2107,11 +2155,41 @@ function decisionRuleQuestion(value: unknown): DecisionRuleQuestion {
 
 function decisionHelperFlags(value: unknown): DecisionHelperFlags {
   const entry = record(value)
+  flag(entry, "screen")
+  flag(entry, "sendBack")
+  flag(entry, "answer")
   flag(entry, "askWhy")
   flag(entry, "ruleQuestions")
+  const agent = optionalSchemaText(entry, "agent", "DecisionHelperFlags")
+  const model = optionalSchemaText(entry, "model", "DecisionHelperFlags")
   return {
+    screen: entry.screen as boolean,
+    sendBack: entry.sendBack as boolean,
+    answer: entry.answer as boolean,
     askWhy: entry.askWhy as boolean,
     ruleQuestions: entry.ruleQuestions as boolean,
+    ...(agent === undefined ? {} : { agent }),
+    ...(model === undefined ? {} : { model }),
+  }
+}
+
+function decisionHelperNote(value: unknown): DecisionHelperNote {
+  const entry = record(value)
+  const projectId = optionalSchemaText(entry, "projectId", "DecisionHelperNote")
+  const ruleId = optionalSchemaText(entry, "ruleId", "DecisionHelperNote")
+  let ruleRev: number | undefined
+  if (Object.hasOwn(entry, "ruleRev")) {
+    const parsed = count(entry, "ruleRev")
+    if (parsed < 1) throw new Error("Invalid decision helper note ruleRev")
+    ruleRev = parsed
+  }
+  return {
+    id: schemaText(entry, "id", "DecisionHelperNote"),
+    text: schemaText(entry, "text", "DecisionHelperNote"),
+    source: schemaText(entry, "source", "DecisionHelperNote"),
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(ruleId === undefined ? {} : { ruleId }),
+    ...(ruleRev === undefined ? {} : { ruleRev }),
   }
 }
 
@@ -2218,6 +2296,76 @@ export function decisionSetHelper(value: unknown): DecisionSetHelperResult {
   const item = record(value)
   return {
     helper: decisionHelperSettingsState(item.helper),
+  }
+}
+
+export function decisionHelperQueue(value: unknown): DecisionHelperQueueResult {
+  const item = record(value)
+  const screening = count(item, "screening")
+  const returned = items(
+    item,
+    "returned",
+    shapeMaxItems("DecisionHelperQueueResult", "returned"),
+  ).map((entry): DecisionHelperReturn => {
+    const convId = schemaText(entry, "conversationId", "DecisionHelperReturn")
+    if (!conversationIdPattern.test(convId)) {
+      throw new Error("Invalid decision helper return conversationId")
+    }
+    const askId = schemaText(entry, "askId", "DecisionHelperReturn")
+    if (!validOwnerAskId(askId)) {
+      throw new Error("Invalid decision helper return askId")
+    }
+    return {
+      conversationId: convId,
+      askId,
+      question: schemaText(entry, "question", "DecisionHelperReturn"),
+      why: schemaText(entry, "why", "DecisionHelperReturn"),
+      atMs: time(entry, "atMs"),
+    }
+  })
+  const answered = items(
+    item,
+    "answered",
+    shapeMaxItems("DecisionHelperQueueResult", "answered"),
+  ).map((entry): DecisionHelperAnswered => {
+    const convId = schemaText(entry, "conversationId", "DecisionHelperAnswered")
+    if (!conversationIdPattern.test(convId)) {
+      throw new Error("Invalid decision helper answered conversationId")
+    }
+    const askId = schemaText(entry, "askId", "DecisionHelperAnswered")
+    if (!validOwnerAskId(askId)) {
+      throw new Error("Invalid decision helper answered askId")
+    }
+    return {
+      conversationId: convId,
+      askId,
+      question: schemaText(entry, "question", "DecisionHelperAnswered"),
+      choice: schemaText(entry, "choice", "DecisionHelperAnswered"),
+      reason: schemaText(entry, "reason", "DecisionHelperAnswered"),
+      atMs: time(entry, "atMs"),
+    }
+  })
+  flag(item, "truncated")
+  return {
+    screening,
+    returned,
+    answered,
+    truncated: item.truncated as boolean,
+  }
+}
+
+export function decisionShowAnyway(value: unknown): DecisionShowAnywayResult {
+  const item = record(value)
+  return {
+    ask: ownerAsk(item.ask),
+  }
+}
+
+export function decisionForgetNote(value: unknown): DecisionForgetNoteResult {
+  const item = record(value)
+  flag(item, "deleted")
+  return {
+    deleted: item.deleted as boolean,
   }
 }
 

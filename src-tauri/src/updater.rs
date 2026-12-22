@@ -41,32 +41,11 @@
 //! current, refused — drives the real flow in [`tests`]. The arrows point at
 //! the two implementations of each: the real one, and the one the tests use.
 //!
-//! What the ports do not buy, stated plainly because the standard asks for it
-//! and because a seam is easy to mistake for coverage. The adapters themselves
-//! are unverified: `PluginReleases` turning the plugin's three answers into
-//! `Checked`; `PanelOutcome` reading [`Announced`] and the order it manages
-//! before it emits; `PluginInstall` and what the plugin does with a half-written
-//! install; `RestartsTheApp`, which ends the process. `retain`'s rule is tested
-//! through [`claim`] and [`refill`], but its `manage`-or-refill branch on a real
-//! `AppHandle` is not. Nothing here has been exercised against a real release
-//! endpoint or a real restart; `scripts/desktop/updater-harness.mjs` is how that
-//! is done by hand, and it says what it cannot reach either.
-//!
 //! `Checked` is what one check found and `Offer` is what the panel is told
 //! about it; [`offer`] is the whole of the rule connecting them, kept pure so
 //! the "say nothing" cases are decided in one readable place. What the panel
 //! then *does* — notice, tab, dismissal — is the panel's own decision and lives
 //! in `src/panel/application/update-surface.ts`.
-//!
-//! `Simulated` is the third source and is compiled only into a debug build: it
-//! answers "yes, `9.9.9`" from `NESSA_FAKE_UPDATE` without a network, so the
-//! decision, the notice, and the install can be watched in `pnpm app` with
-//! nothing published. It cannot install anything, and the install says so
-//! through the same failure path a refused download uses. The *other* way to
-//! watch this locally — the real plugin, real HTTP, real manifest parse,
-//! against a server on this machine — needs no code here at all: it is a
-//! `--config` endpoint merge, `scripts/desktop/updater-harness.mjs
-//! --check-only`, and `docs/codebase-structure.md` has both recipes.
 
 #[cfg(debug_assertions)]
 use std::env;
@@ -599,7 +578,7 @@ fn admits_install(executable: std::io::Result<PathBuf>) -> Result<(), String> {
             "this build is not an installed one. The updater replaces the directory the \
              running executable is in, which here is the build directory — so nothing was \
              downloaded. Install a packaged build, or exercise the download with \
-             scripts/desktop/updater-harness.mjs."
+             verification/eval/desktop/native-app/update-harness.ts."
                 .to_string(),
         ),
         Err(error) => Err(format!("cannot tell what is running ({error})")),
