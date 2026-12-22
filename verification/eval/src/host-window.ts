@@ -1,11 +1,11 @@
 import { resolve } from "node:path"
 import type { Page } from "playwright"
-import { sandboxMetaName } from "../../../src/desktop/widgets/app/adapters/dom/sandbox-origin.ts"
 import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import type { DesktopHost, HostAsks } from "./api.ts"
 import { gatewayHost } from "./desktop-host.mjs"
 
 export const HOST_PAGE = "/desktop.html"
+const SANDBOX_META = "nessa-app-sandbox"
 const SANDBOX_URL = "http://nessa-sandbox.localhost/proxy.html"
 const SANDBOX_PROXY = resolve(
   import.meta.dirname,
@@ -30,7 +30,7 @@ async function serveSandbox(page: Page): Promise<void> {
         { once: true },
       )
     },
-    { name: sandboxMetaName, url: SANDBOX_URL },
+    { name: SANDBOX_META, url: SANDBOX_URL },
   )
 }
 

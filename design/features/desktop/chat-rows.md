@@ -22,7 +22,10 @@ Sources, each quoted where a rule below rests on it:
 
 - The window is the gateway's web window in Chromium, signed in as the
   owner. Each chat gets one message first, because the list holds only chats
-  something was said in or an app saved a file in.
+  something was said in or an app saved a file in. That is one rule: a chat is
+  listed exactly when it has a summary, and archiving makes none. The list's
+  bound is applied after ownership and the archive filter, and the list says
+  whether it is whole.
 - The gateway's view is read through `@nessa/client`: a deleted chat's read
   is refused `conversation_deleted`.
 - [Rename a tab and inspect conversation details](../../../docs/state/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md)

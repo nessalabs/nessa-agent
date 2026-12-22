@@ -5973,27 +5973,6 @@ impl ConversationService {
     /// (`listing_shows_only_the_callers_conversations_and_opens_nothing`).
     /// What a list costs is the caller's own conversations, never the
     /// gateway's (`a_list_reads_only_the_callers_conversations_however_many_others_there_are`).
-    ///
-    /// A conversation with no summary is left out: nothing was ever said in
-    /// it — one opened only to hold an upload, say — and a list of what was
-    /// said has nothing to show for it
-    /// (`a_conversation_nothing_was_said_in_is_not_listed`). Only something
-    /// said, or a file an app saved in it
-    /// (`spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it`),
-    /// makes a summary — archiving makes none
-    /// (`archiving_a_conversation_nothing_was_said_in_changes_nothing`) — so
-    /// "has a summary" is the one rule. That includes
-    /// conversations from before summaries were kept, which are not given a
-    /// summary after the fact. A conversation naming an agent this build
-    /// cannot open is listed like any other: it is its owner's to see and to
-    /// delete. The bound is applied after ownership and the archive filter
-    /// (`the_archive_filter_applies_before_the_bound`), and the list says
-    /// whether it is whole ([`ConversationList::complete`]): a list exactly at
-    /// the bound with nothing behind it is complete
-    /// (`a_list_says_whether_the_bound_left_any_out`), and one that met a
-    /// record or summary of this caller's it could not read is not — only
-    /// this caller's, since nobody else's is read
-    /// (`an_unreadable_row_makes_its_owners_list_incomplete_and_nobody_elses`).
     pub async fn list(
         &self,
         caller: ConversationCaller,
