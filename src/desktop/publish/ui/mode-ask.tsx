@@ -1,19 +1,32 @@
 import { useEffect, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Checkbox } from "@nessa-ui/react/checkbox"
+import { maySend, type CloudRefusal } from "../../cloud"
 import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import {
+  accessFixed,
   afterGoingPrivate,
   nextStepToPrivate,
   type GoingPrivate as Going,
 } from "../model/share"
 import { AddressField } from "./address-field"
-import { ChangeNote, isBusy, isMoving } from "./change-note"
+import { SharingNote, isBusy, isMoving } from "./change-note"
 import { useAddress } from "./first-publish"
 import { PersonAvatar } from "./person-row"
 import { FrameCancel, ShareFrame } from "./share-frame"
+import { refusalWords } from "./refusal-words"
 import type { Sharing } from "./use-sharing"
+
+const backOnline = "It goes back online."
+
+function Fixed({ why }: { why: CloudRefusal | undefined }) {
+  return why ? (
+    <p className="publish-problem" role="alert">
+      {refusalWords(why)}
+    </p>
+  ) : null
+}
 
 interface ModeAskProps {
   readonly sharing: Sharing
@@ -23,9 +36,10 @@ interface ModeAskProps {
 }
 
 export function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
-  const { field, good } = useAddress(sharing, page.address)
+  const { field, good, aboutAddress } = useAddress(sharing, page.address)
   const busy = isBusy(sharing)
   const { pageId, name, change: over, kind } = page
+  const fixed = accessFixed(page)
   const isPublic = page.access === "public"
   useEffect(() => {
     if (isPublic) onDone()
@@ -44,7 +58,7 @@ export function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">
           <Button
             variant="inverse"
             size="30"
-            disabled={busy || !good}
+            disabled={busy || !good || fixed !== undefined}
             onClick={() =>
               sharing.send({ kind: "make_public", pageId, name: field.name, over })
             }
@@ -56,17 +70,14 @@ export function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">
     >
       <p className="publish-lead">
         {kind === "doc"
-          ? "Anyone with the link will be able to read it, without an account. Earlier versions and comments stay private, and only people you add can edit."
-          : "Anyone with the link will be able to open it, without an account, and read its code. Earlier versions stay private."}
+          ? "Anyone with the link will be able to read it, without an account. Comments stay private, and only people you add can edit."
+          : "Anyone with the link will be able to open it, without an account, and read its code."}{" "}
+        The page keeps only the version people see now.
+        {page.state === "down" ? ` ${backOnline}` : ""}
       </p>
+      <Fixed why={fixed} />
       <AddressField {...field} disabled={busy} />
-      {field.taken ? null : (
-        <ChangeNote
-          change={sharing.change}
-          onRetry={sharing.retry}
-          onAside={sharing.dismiss}
-        />
-      )}
+      {aboutAddress ? null : <SharingNote sharing={sharing} />}
     </ShareFrame>
   )
 }
@@ -75,16 +86,18 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
   const [leftOut, setLeftOut] = useState<readonly string[]>([])
   const [going, setGoing] = useState<Going | null>(null)
   const { change, send, dismiss } = sharing
-  const isPrivate = page.access === "private"
+  const next = nextStepToPrivate(page, people, leftOut)
+  const isDone = next.kind === "done" && maySend(change)
   useEffect(() => {
     if (!going) return
-    const next = afterGoingPrivate(going, page, people, change.kind)
-    if (next.kind === "send") send(next.change)
-    if (next.kind === "stop") setGoing(null)
+    const after = afterGoingPrivate(going, page, people, change.kind)
+    if (after.kind === "wait") return
+    if (after.kind === "send") send(after.change)
+    else setGoing(null)
   }, [going, page, people, change.kind, send])
   useEffect(() => {
-    if (isPrivate && !going) onDone()
-  }, [isPrivate, going, onDone])
+    if (isDone) onDone()
+  }, [isDone, onDone])
   const busy = going !== null || isBusy(sharing)
   const others = people.filter((each) => each.role !== "owner")
   const aside = () => {
@@ -93,8 +106,7 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
     onDone()
   }
   const start = () => {
-    const first = nextStepToPrivate(page, people, leftOut)
-    if (first && send(first)) setGoing({ leftOut })
+    if (next.kind === "send" && send(next.change)) setGoing({ leftOut })
   }
   return (
     <ShareFrame
@@ -103,14 +115,22 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
       footer={
         <>
           <FrameCancel onClick={aside} />
-          <Button variant="inverse" size="30" disabled={busy} onClick={start}>
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={busy || next.kind !== "send"}
+            onClick={start}
+          >
             {going !== null && isMoving(sharing) ? "Making it private…" : "Make private"}
           </Button>
         </>
       }
     >
       <p className="publish-lead">
-        The public link stops working. Copies people already made stay with them.
+        {page.access === "private"
+          ? "This page was just made private somewhere else."
+          : "The public link stops working, and the page keeps only the version people see now. Copies people already made stay with them."}
+        {page.state === "down" ? ` ${backOnline}` : ""}
         {others.length > 0 ? " Who keeps access?" : ""}
       </p>
       <div className="publish-rows publish-keep">
@@ -132,9 +152,9 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
           </label>
         ))}
       </div>
-      <ChangeNote
-        change={change}
-        onRetry={sharing.retry}
+      <Fixed why={next.kind === "cannot" ? next.why : undefined} />
+      <SharingNote
+        sharing={sharing}
         onAside={() => {
           setGoing(null)
           dismiss()

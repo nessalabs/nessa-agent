@@ -4,7 +4,7 @@ import { refusalOf } from "../../cloud"
 import { ArtifactGlyph } from "../../workspace/ui/artifacts/artifact-glyph"
 import type { PublishSource } from "../application/ports"
 import type { PageKind } from "../model/page"
-import { ChangeNote, isBusy, isMoving } from "./change-note"
+import { SharingNote, isBusy, isMoving } from "./change-note"
 import { linkText } from "./link-address"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
@@ -45,9 +45,9 @@ export function DeletePage({
         <>
           <FrameCancel onClick={onClose} />
           <Button
-            variant="danger"
+            variant="destructive"
             size="30"
-            className="publish-delete"
+
             disabled={!page || isBusy(sharing)}
             onClick={() => {
               if (page) sharing.send({ kind: "delete", pageId, over: page.change })
@@ -76,11 +76,7 @@ export function DeletePage({
         The link stops working for everyone, and what people added on the page is deleted.
         This can’t be undone. Your own copy stays in your Library.
       </p>
-      <ChangeNote
-        change={sharing.change}
-        onRetry={sharing.retry}
-        onAside={sharing.dismiss}
-      />
+      <SharingNote sharing={sharing} staleShown />
     </ShareFrame>
   )
 }

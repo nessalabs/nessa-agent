@@ -57,7 +57,12 @@ export function nothingHeld<T, C>(): Held<T, C> {
   return { read: { ...noRead<T>(), key }, change: none }
 }
 
-export function maySend<C>(change: HeldChange<C>): boolean {
+export type SettledChange<C> = Extract<
+  HeldChange<C>,
+  { readonly kind: "none" | "refused" }
+>
+
+export function maySend<C>(change: HeldChange<C>): change is SettledChange<C> {
   return change.kind === "none" || change.kind === "refused"
 }
 

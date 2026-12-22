@@ -6,20 +6,19 @@ import { refusalOf, useCloudSources, useHeld } from "../../cloud"
 import { DesktopIcon } from "../../ui/icons"
 import { ago } from "../../workspace/model/decisions"
 import type { PublishSource } from "../application/ports"
-import type { PageAccess, PageRelease, PublishedPage } from "../model/page"
-import type { PageChange } from "../model/page-change"
-import { openChange, pageAsPressed } from "../model/share"
+import type { PageAccess, PageRelease } from "../model/page"
+import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SettingRow } from "./access-rows"
-import { ChangeNote, isBusy } from "./change-note"
+import { SharingNote, isBusy } from "./change-note"
 import { DeletePage } from "./delete-page"
 import { LinkRow } from "./link-row"
 import { AppRules, type LiveProps } from "./live-page"
 import { GoPrivate, GoPublic } from "./mode-ask"
 import { AppPeople, PeopleList } from "./page-people"
 import { PageVisits } from "./page-visits"
-import { Pick } from "./pick"
+import { Pick as Choose } from "./pick"
 import { ReadShown } from "./read-shown"
-import { everyRow, useSharing } from "./use-sharing"
+import { dropRefusal, everyRow, useSharing } from "./use-sharing"
 import "../../library/ui/library.css"
 import "./publish.css"
 import "./share-action.css"
@@ -67,7 +66,11 @@ function Settings({
     sharing,
     page,
     people,
-    onAccess: setAsked,
+    clash: value?.clash ?? null,
+    onAccess: (access) => {
+      dropRefusal(sharing)
+      setAsked(access)
+    },
   }
   return (
     <div className="library-page publish-page" data-page-settings={pageId}>
@@ -90,9 +93,10 @@ function Settings({
         <>
           <Tabs
             value={shownTab}
-            onValueChange={(next) =>
+            onValueChange={(next) => {
+              dropRefusal(sharing)
               setTab(tabs.find((each) => each === next) ?? "general")
-            }
+            }}
           >
             <TabsList aria-label={live.page.name} className="library-tabs">
               {tabs.map((each) => (
@@ -117,7 +121,7 @@ function Settings({
               <PageVisits source={source} pageId={pageId} />
             ) : null}
             {shownTab === "versions" ? (
-              <Versions source={source} page={live.page} />
+              <Versions source={source} sharing={sharing} page={live.page} />
             ) : null}
           </div>
           {asked === "public" ? (
@@ -149,6 +153,12 @@ function Settings({
   )
 }
 
+const offlineWords = {
+  stopped: "Nessa stopped this page, so nobody can open it.",
+  down: "This page is taken down, so nobody can open it.",
+  unpublished: "This page has no version online yet, so nobody can open it.",
+} as const
+
 const unlockNames = {
   mine: "Only me and people I share with",
   servers: "Nessa’s servers too",
@@ -162,11 +172,7 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
     <>
       <LinkRow url={page.url} mayOpen={page.state === "live"} />
       {page.state === "live" ? null : (
-        <p className="publish-note">
-          {page.state === "stopped"
-            ? "Nessa stopped this page, so nobody can open it."
-            : "This page is taken down, so nobody can open it."}
-        </p>
+        <p className="publish-note">{offlineWords[page.state]}</p>
       )}
       <div className="publish-rows">
         {page.kind === "app" ? (
@@ -175,13 +181,14 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
           <AccessRow
             kind="doc"
             access={page.access}
+            fixed={accessFixed(page)}
             disabled={busy}
             onAccess={live.onAccess}
           />
         )}
         {page.access === "private" ? (
           <SettingRow name="Who can unlock it" wide>
-            <Pick
+            <Choose
               value={serversCanRead ? "servers" : "mine"}
               names={unlockNames}
               label="Who can unlock it"
@@ -203,14 +210,10 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
           </SettingRow>
         ) : null}
       </div>
-      <ChangeNote
-        change={sharing.change}
-        onRetry={sharing.retry}
-        onAside={sharing.dismiss}
-      />
+      <SharingNote sharing={sharing} />
       <div className="publish-row publish-delete-row">
         <span className="publish-row-name">Delete this page</span>
-        <Button variant="danger" size="28" className="publish-delete" onClick={onDelete}>
+        <Button variant="destructive" size="28" onClick={onDelete}>
           Delete…
         </Button>
       </div>
@@ -218,27 +221,31 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
   )
 }
 
-function Versions({ source, page }: { source: PublishSource; page: PublishedPage }) {
+function Versions({
+  source,
+  sharing,
+  page,
+}: Pick<LiveProps, "source" | "sharing" | "page">) {
   const { pageId } = page
   const now = useNow(60_000)
-  const held = useHeld<
-    { readonly releases: readonly PageRelease[]; readonly over: number },
-    PageChange
-  >(`releases:${pageId}`, {
+  const { read } = useHeld<{
+    readonly releases: readonly PageRelease[]
+    readonly over: number
+    readonly isLive: boolean
+  }>(`releases:${pageId}`, {
     read: async () => {
-      const { change: over } = await source.page(pageId)
+      const { change: over, state } = await source.page(pageId)
       const releases = await everyRow(async (after) => {
         const { releases: rows, next } = await source.releases(pageId, after)
         return { rows, ...(next === undefined ? {} : { next }) }
       })
-      return { releases, over }
+      return { releases, over, isLive: state === "live" }
     },
-    change: (requestId, change) => source.change(requestId, change),
     follow: (changed) => source.follow(changed),
   })
   return (
-    <ReadShown read={held.read}>
-      {({ releases, over }) => (
+    <ReadShown read={read}>
+      {({ releases, over, isLive }) => (
         <>
           <ul className="publish-rows">
             {releases.map(({ releaseId, version, what, by, at, live }) => (
@@ -250,15 +257,15 @@ function Versions({ source, page }: { source: PublishSource; page: PublishedPage
                     {by} · {ago(at, now)}
                   </small>
                 </span>
-                {live && page.state === "live" ? (
+                {live && isLive ? (
                   <span className="publish-live">Live</span>
                 ) : (
                   <Button
                     variant="tinted"
                     size="28"
-                    disabled={isBusy(held)}
+                    disabled={isBusy(sharing)}
                     onClick={() =>
-                      held.send({ kind: "make_live", pageId, releaseId, over })
+                      sharing.send({ kind: "make_live", pageId, releaseId, over })
                     }
                   >
                     {live ? "Publish again" : "Go back to this"}
@@ -267,7 +274,10 @@ function Versions({ source, page }: { source: PublishSource; page: PublishedPage
               </li>
             ))}
           </ul>
-          <ChangeNote change={held.change} onRetry={held.retry} onAside={held.dismiss} />
+          <SharingNote
+            sharing={sharing}
+            staleShown={read.kind === "read" && read.stale !== undefined}
+          />
         </>
       )}
     </ReadShown>

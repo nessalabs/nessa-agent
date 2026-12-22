@@ -10,7 +10,7 @@ import { GoPrivate, GoPublic } from "./mode-ask"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import { NotPublished, PageStopped, Stop } from "./stops"
-import type { Sharing } from "./use-sharing"
+import { dropRefusal, type Sharing } from "./use-sharing"
 
 export function ShareBox({
   source,
@@ -28,11 +28,15 @@ export function ShareBox({
   const sidebar = useSidebarView()
   const [asked, setAsked] = useState<PageAccess | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
-  const { read, change, dismiss, reread } = sharing
+  const { read, reread } = sharing
   const close = useCallback(() => {
-    if (change.kind === "refused") dismiss()
+    dropRefusal(sharing)
     onClose()
-  }, [change.kind, dismiss, onClose])
+  }, [sharing, onClose])
+  const ask = (access: PageAccess) => {
+    dropRefusal(sharing)
+    setAsked(access)
+  }
   const answered = useCallback(() => setAsked(null), [])
   const deleted = useCallback(() => {
     setDeleting(null)
@@ -57,7 +61,7 @@ export function ShareBox({
         <ReadShown read={read}>{() => null}</ReadShown>
       </ShareFrame>
     )
-  const { people } = read.value
+  const { people, clash } = read.value
   const screen = shareScreen(read.value)
   switch (screen.kind) {
     case "stop":
@@ -73,7 +77,14 @@ export function ShareBox({
     case "first":
       return <FirstPublish sharing={sharing} offer={screen.offer} onClose={close} />
     case "down":
-      return <NotPublished sharing={sharing} page={screen.page} onClose={close} />
+      return (
+        <NotPublished
+          sharing={sharing}
+          page={screen.page}
+          clash={clash}
+          onClose={close}
+        />
+      )
     case "stopped":
       return <PageStopped page={screen.page} onClose={close} />
     case "clash":
@@ -92,7 +103,8 @@ export function ShareBox({
           sharing={sharing}
           page={page}
           people={people}
-          onAccess={setAsked}
+          clash={clash}
+          onAccess={ask}
           onClose={close}
           {...(sidebar
             ? {

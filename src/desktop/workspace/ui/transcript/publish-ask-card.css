@@ -14,7 +14,9 @@
   font-weight: 600;
 }
 
-.publish-ask > span {
+.publish-ask-facts {
+  display: grid;
+  gap: 4px;
   overflow-wrap: anywhere;
   color: var(--desktop-muted);
 }

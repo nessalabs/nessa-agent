@@ -64,3 +64,7 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
     follow: (changed) => source.follow(changed),
   })
 }
+
+export function dropRefusal({ change, dismiss }: Sharing): void {
+  if (change.kind === "refused") dismiss()
+}

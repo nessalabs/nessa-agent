@@ -95,7 +95,9 @@ export const RequestRow = memo(function RequestRow({
   if (!summary) return null
   const agent = agentName(agentOf(summary.model))
   const agentCommand =
-    approval && approval.origin.kind !== "app" ? shownCommand(approval.command) : ""
+    approval && approval.origin.kind !== "app" && !approval.publish
+      ? shownCommand(approval.command)
+      : ""
   // Not before all of what it allows is shown (`Approval.loading`).
   const answerable =
     approval !== null &&
@@ -205,7 +207,7 @@ export const RequestRow = memo(function RequestRow({
         <AgentTile model={summary.model} size={requestTile} />
         <span className="agents-row-text">
           <span className="agents-row-title agents-truncate">{summary.title}</span>
-          {refused || unreadable || !approval || approval.origin.kind === "app" ? (
+          {refused || unreadable || agentCommand === "" ? (
             <span className="agents-request-why agents-truncate">
               {refused ? (
                 <span className="agents-request-failure" role="status">
@@ -223,7 +225,7 @@ export const RequestRow = memo(function RequestRow({
               )}
             </span>
           ) : null}
-          {approval && approval.origin.kind !== "app" && !refused && !unreadable ? (
+          {agentCommand !== "" && !refused && !unreadable ? (
             // An agent's command already says what is asked, so it is the row's second line.
             <code className="agents-request-command agents-truncate" title={agentCommand}>
               <bdi dir="ltr">{agentCommand}</bdi>

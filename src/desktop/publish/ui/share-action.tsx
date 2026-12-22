@@ -1,11 +1,12 @@
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Share } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
-import { refusalOf, useCloudSources } from "../../cloud"
+import { refusalOf, useCloudSources, type CloudRefusalKind } from "../../cloud"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { PublishSource } from "../application/ports"
 import { shareLabel, type ShareLabel } from "../model/share"
 import { ShareBoxSurface } from "./share-box-surface"
+import { ReturnFocus } from "./return-focus"
 import { useSharing } from "./use-sharing"
 import "./share-action.css"
 
@@ -14,6 +15,12 @@ const labels: Readonly<Record<ShareLabel, string>> = {
   update: "Update",
   share: "Share",
 }
+
+const nothingToShare: ReadonlySet<CloudRefusalKind> = new Set([
+  "not_available",
+  "not_publishable",
+  "gone",
+])
 
 export interface ShareActionProps {
   readonly artifact: ArtifactRef
@@ -35,9 +42,11 @@ function PublishAction({
   const sharing = useSharing(source, { artifact })
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const action = useRef<HTMLButtonElement>(null)
+  const focusAction = useCallback(() => action.current?.focus(), [])
   const { read } = sharing
   if (read.kind === "reading") return null
-  if (read.kind === "failed" && refusalOf(read.error).kind === "not_available")
+  if (read.kind === "failed" && nothingToShare.has(refusalOf(read.error).kind))
     return null
   const standing = read.kind === "read" ? read.value.standing : undefined
   const label = standing ? shareLabel(standing) : "share"
@@ -47,12 +56,15 @@ function PublishAction({
     <>
       {isApp && isLive ? (
         <span className="artifact-toolbar-note">
-          <span className="publish-live">Live</span>
+          <span className="publish-live" title="Live">
+            Live
+          </span>
         </span>
       ) : null}
       <Button
         variant={label === "publish" ? "inverse" : "tinted"}
         size="28"
+        ref={action}
         className="publish-action"
         data-artifact-action="publish"
         aria-label={labels[label]}
@@ -62,13 +74,15 @@ function PublishAction({
         <span>{labels[label]}</span>
       </Button>
       {open ? (
-        <ShareBoxSurface
-          source={source}
-          sharing={sharing}
-          name={name}
-          onClose={close}
-          onLeave={onLeave}
-        />
+        <ReturnFocus value={focusAction}>
+          <ShareBoxSurface
+            source={source}
+            sharing={sharing}
+            name={name}
+            onClose={close}
+            onLeave={onLeave}
+          />
+        </ReturnFocus>
       ) : null}
     </>
   )

@@ -10,7 +10,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--nessa-success, oklch(68% 0.15 155));
+  background: var(--nessa-notification-success);
   content: "";
 }
 
@@ -18,23 +18,13 @@
   margin-inline-start: 6px;
 }
 
+.artifact-toolbar-note:has(> .publish-live) {
+  flex: none;
+}
+
 @container artifact-toolbar (max-width: 320px) {
-  .publish-action {
-    width: 32px;
-    margin-inline-start: 0;
-    padding-inline: 0;
-  }
-
-  .publish-action > span,
   .artifact-toolbar .publish-live {
-    display: none;
-  }
-
-  .artifact-toolbar > .artifact-toolbar-name {
-    min-width: 24px;
-  }
-
-  .artifact-toolbar > .artifact-toolbar-spacer {
-    min-width: 0;
+    gap: 0;
+    font-size: 0;
   }
 }

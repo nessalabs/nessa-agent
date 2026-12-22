@@ -9,8 +9,19 @@ import { parseQualifiedId } from "../../model/gateway-id"
 import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { shownWhole, type Approval, type ApprovalOption } from "../../model/transcript"
 import { failureCopy } from "../failure-copy"
-import { DeadlineRing } from "./approval-card"
+import { ApprovalLoading, DeadlineRing } from "./approval-card"
+import { publishAskTitle } from "./approval-request"
+import { Saying, spoken } from "./said"
 import "./publish-ask-card.css"
+
+export function PublishAskFacts({ ask }: { ask: PublishAsk }) {
+  return (
+    <div className="publish-ask-facts">
+      {ask.url === undefined ? null : <LinkAddress url={ask.url} />}
+      <span>{publishAskWords(ask).who}</span>
+    </div>
+  )
+}
 
 export function PublishAskCard({
   sessionId,
@@ -28,26 +39,38 @@ export function PublishAskCard({
   const answer = useRememberedValue(sessionId, answerLive)
   if (answeredElsewhere(answer, approval.id)) return null
   const off = answering(answer, approval.id) || !shownWhole(approval)
-  const { title, who, publish } = publishAskWords(ask)
+  const title = publishAskTitle(ask)
   const once = approval.options.find((each) => each.choice === "once")
   const refuse = approval.options.find((each) => each.choice === "deny")
   const said = { sessionId, approvalId: approval.id, initiator: "person" } as const
-  const no = (option: ApprovalOption) =>
-    void dispatch(deny({ ...said, optionId: option.id }))
+  const no = (option: ApprovalOption) => dispatch(deny({ ...said, optionId: option.id }))
+  const change = async (option: ApprovalOption) => {
+    if ((await no(option)) !== "sent") return
+    openShareBox({
+      artifact: {
+        gatewayId: parseQualifiedId(sessionId).gatewayId,
+        artifactId: ask.artifactId,
+      },
+      name: ask.title,
+    })
+  }
   return (
     <div
       className="publish-ask"
       role="group"
-      aria-label={title}
+      aria-label={spoken(title)}
       data-review={approval.id}
       data-publish-ask={ask.artifactId}
     >
       <strong className="publish-ask-title">
-        {title}
+        <Saying said={title} />
         {approval.deadline ? <DeadlineRing deadline={approval.deadline} /> : null}
       </strong>
-      {ask.url === undefined ? null : <LinkAddress url={ask.url} />}
-      <span>{who}</span>
+      {approval.loading ? (
+        <ApprovalLoading sessionId={sessionId} approval={approval} />
+      ) : (
+        <PublishAskFacts ask={ask} />
+      )}
       {answer?.failure ? <span role="status">{failureCopy(answer.failure)}</span> : null}
       <div className="publish-ask-answers">
         {refuse ? (
@@ -56,20 +79,16 @@ export function PublishAskCard({
               variant="ghost"
               size="30"
               disabled={off}
-              onClick={() => {
-                openShareBox({
-                  artifact: {
-                    gatewayId: parseQualifiedId(sessionId).gatewayId,
-                    artifactId: ask.artifactId,
-                  },
-                  name: ask.title,
-                })
-                no(refuse)
-              }}
+              onClick={() => void change(refuse)}
             >
               Change…
             </Button>
-            <Button variant="tinted" size="30" disabled={off} onClick={() => no(refuse)}>
+            <Button
+              variant="tinted"
+              size="30"
+              disabled={off}
+              onClick={() => void no(refuse)}
+            >
               Not now
             </Button>
           </>
@@ -83,7 +102,7 @@ export function PublishAskCard({
               void dispatch(approve({ ...said, scope: "once", optionId: once.id }))
             }
           >
-            {publish}
+            {publishAskWords(ask).act}
           </Button>
         ) : null}
       </div>

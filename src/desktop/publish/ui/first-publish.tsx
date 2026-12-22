@@ -1,29 +1,35 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import type { AddressOffer, PublishOffer } from "../model/page"
+import { nameFault, type AddressOffer, type PublishOffer } from "../model/page"
 import { firstAccess } from "../model/share"
 import { AccessRow, SwitchRow } from "./access-rows"
-import { AddressField, addressFault } from "./address-field"
-import { ChangeNote, isBusy, isMoving } from "./change-note"
+import { AddressField, type AddressFault } from "./address-field"
+import { SharingNote, isBusy, isMoving } from "./change-note"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import type { Sharing } from "./use-sharing"
 
-export function refusedAddress({ change }: Sharing): string | undefined {
-  if (change.kind !== "refused" || change.refusal.kind !== "address_taken")
-    return undefined
-  const { change: asked } = change
-  if (asked.kind === "make_public") return asked.name
+type RefusedAddress = { readonly name: string; readonly fault: AddressFault }
+
+function refusedAddress({ change }: Sharing): RefusedAddress | undefined {
+  if (change.kind !== "refused") return undefined
+  const { change: asked, refusal } = change
+  const { kind } = refusal
+  if (kind !== "address_taken" && kind !== "address_not_allowed") return undefined
+  const fault = kind === "address_taken" ? "taken" : "not_allowed"
+  if (asked.kind === "make_public") return { name: asked.name, fault }
   return asked.kind === "publish" && asked.to.access === "public"
-    ? asked.to.name
+    ? { name: asked.to.name, fault }
     : undefined
 }
 
 export function useAddress(sharing: Sharing, address: AddressOffer) {
   const [name, setName] = useState(address.suggested)
-  const taken = refusedAddress(sharing) === name
+  const refused = refusedAddress(sharing)
+  const fault = refused?.name === name ? refused.fault : nameFault(name, address.longest)
   return {
-    field: { name, address, taken, onName: setName },
-    good: addressFault(name, address, taken) === undefined,
+    field: { name, address, fault, onName: setName },
+    good: fault === undefined,
+    aboutAddress: refused !== undefined,
   }
 }
 
@@ -38,7 +44,7 @@ export function FirstPublish({
 }) {
   const [access, setAccess] = useState(() => firstAccess(offer))
   const [together, setTogether] = useState(offer.rules.together)
-  const { field, good } = useAddress(sharing, offer.address)
+  const { field, good, aboutAddress } = useAddress(sharing, offer.address)
   const isPublic = access === "public"
   const busy = isBusy(sharing)
   const { artifact, version, name, kind, rules } = offer
@@ -89,13 +95,7 @@ export function FirstPublish({
       {kind === "app" ? (
         <p className="publish-note">People who open the app can also read its code.</p>
       ) : null}
-      {field.taken ? null : (
-        <ChangeNote
-          change={sharing.change}
-          onRetry={sharing.retry}
-          onAside={sharing.dismiss}
-        />
-      )}
+      {aboutAddress ? null : <SharingNote sharing={sharing} />}
     </ShareFrame>
   )
 }

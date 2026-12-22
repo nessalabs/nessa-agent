@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useCloudSources } from "../../cloud"
 import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
 import { ShareBoxSurface } from "./share-box-surface"
+import { ReturnFocus } from "./return-focus"
 import { useSharing } from "./use-sharing"
 import type { PublishSource } from "../application/ports"
 
@@ -37,6 +38,10 @@ export function ShareBoxHost() {
   ) : null
 }
 
+function focusComposer() {
+  document.querySelector<HTMLElement>(".desktop-composer textarea")?.focus()
+}
+
 function AskedBox({
   source,
   asked,
@@ -48,11 +53,13 @@ function AskedBox({
 }) {
   const sharing = useSharing(source, { artifact: asked.artifact })
   return (
-    <ShareBoxSurface
-      source={source}
-      sharing={sharing}
-      name={asked.name}
-      onClose={onClose}
-    />
+    <ReturnFocus value={focusComposer}>
+      <ShareBoxSurface
+        source={source}
+        sharing={sharing}
+        name={asked.name}
+        onClose={onClose}
+      />
+    </ReturnFocus>
   )
 }

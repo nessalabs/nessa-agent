@@ -1,33 +1,36 @@
-import { Check } from "lucide-react"
-import { nameFault, tidyAddressName, type AddressOffer } from "../model/page"
+import { tidyAddressName, type AddressOffer, type NameFault } from "../model/page"
 import "./publish.css"
 
-export function addressFault(
-  name: string,
-  { longest }: AddressOffer,
-  taken: boolean,
-): string | undefined {
-  const fault = nameFault(name, longest)
-  if (fault === "empty") return "Needs a name"
-  if (fault === "too_long") return `At most ${longest} letters`
-  if (fault === "characters") return "Can’t end with a dash"
-  return taken ? "Taken" : undefined
+export type AddressFault = NameFault | "taken" | "not_allowed"
+
+function faultWords(fault: AddressFault, { longest }: AddressOffer): string {
+  switch (fault) {
+    case "empty":
+      return "Needs a name"
+    case "too_long":
+      return `At most ${longest} letters`
+    case "characters":
+      return "Can’t end with a dash"
+    case "taken":
+      return "Taken"
+    case "not_allowed":
+      return "Can’t be used"
+  }
 }
 
 export function AddressField({
   name,
   address,
-  taken,
+  fault,
   disabled,
   onName,
 }: {
   name: string
   address: AddressOffer
-  taken: boolean
+  fault: AddressFault | undefined
   disabled: boolean
   onName: (name: string) => void
 }) {
-  const fault = addressFault(name, address, taken)
   return (
     <label className="publish-field publish-address">
       <input
@@ -44,9 +47,7 @@ export function AddressField({
         }
       />
       <span>{address.ending}</span>
-      <small data-bad={fault === undefined ? undefined : ""} role="status">
-        {fault ?? <Check aria-label="Can be used" />}
-      </small>
+      <small role="status">{fault ? faultWords(fault, address) : null}</small>
     </label>
   )
 }

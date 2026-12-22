@@ -1,3 +1,4 @@
+import type { CloudRefusal } from "../../cloud"
 import type { ReactNode } from "react"
 import { Switch } from "@nessa-ui/react/switch"
 import type { PageAccess, PageKind } from "../model/page"
@@ -40,26 +41,26 @@ export function SettingRow({
 export function AccessRow({
   kind,
   access,
-  fixed = false,
+  fixed,
   disabled,
   onAccess,
 }: {
   kind: PageKind
   access: PageAccess
-  fixed?: boolean
+  fixed?: CloudRefusal | undefined
   disabled: boolean
   onAccess: (access: PageAccess) => void
 }) {
   return (
     <SettingRow
       name={accessQuestion[kind]}
-      {...(fixed ? { note: refusalWords({ kind: "shared_content_stays" }) } : {})}
+      {...(fixed ? { note: refusalWords(fixed) } : {})}
     >
       <Pick
         value={access}
         names={accessNames}
         label={accessQuestion[kind]}
-        disabled={disabled || fixed}
+        disabled={disabled || fixed !== undefined}
         onPick={onAccess}
       />
     </SettingRow>

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ChevronLeft } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../clock"
@@ -6,15 +6,14 @@ import { useHeld } from "../../cloud"
 import { dayAndTime } from "../../model/day-label"
 import type { PublishSource } from "../application/ports"
 import type { AnyoneRole, ContentCopy, PublishedPage } from "../model/page"
-import type { PageChange } from "../model/page-change"
 import type { PagePerson } from "../model/people"
 import { openChange, peopleAsPressed } from "../model/share"
 import { SettingRow } from "./access-rows"
-import { ChangeNote, isBusy } from "./change-note"
+import { SharingNote, isBusy } from "./change-note"
 import { PersonRow, roleNames } from "./person-row"
 import { Pick } from "./pick"
 import { ReadShown } from "./read-shown"
-import { everyRow, type Sharing } from "./use-sharing"
+import { dropRefusal, everyRow, type Sharing } from "./use-sharing"
 import "./publish.css"
 
 interface PeopleProps {
@@ -26,13 +25,18 @@ interface PeopleProps {
 export function AddByEmail({
   label,
   disabled,
+  refused,
   onAdd,
 }: {
   label: string
+  refused?: string | undefined
   disabled: boolean
   onAdd: (email: string) => boolean
 }) {
   const [email, setEmail] = useState("")
+  useEffect(() => {
+    if (refused !== undefined) setEmail((typed) => typed || refused)
+  }, [refused])
   const asked = email.trim()
   const good = /^\S+@\S+\.\S+$/.test(asked)
   return (
@@ -59,6 +63,7 @@ export function AddByEmail({
 }
 
 export function PeopleList({ sharing, page, people }: PeopleProps) {
+  const { change } = sharing
   const busy = isBusy(sharing)
   const { pageId } = page
   const { anyone, on, change: overTogether } = page.together
@@ -67,6 +72,11 @@ export function PeopleList({ sharing, page, people }: PeopleProps) {
       <AddByEmail
         label="Add someone by email"
         disabled={busy}
+        refused={
+          change.kind === "refused" && change.change.kind === "invite"
+            ? change.change.email
+            : undefined
+        }
         onAdd={(email) => sharing.send({ kind: "invite", pageId, email, role: "edit" })}
       />
       <ul className="publish-rows">
@@ -106,17 +116,17 @@ export function PeopleList({ sharing, page, people }: PeopleProps) {
           )
         })}
       </ul>
-      <ChangeNote
-        change={sharing.change}
-        onRetry={sharing.retry}
-        onAside={sharing.dismiss}
-      />
+      <SharingNote sharing={sharing} />
     </>
   )
 }
 
 export function AppPeople({ source, ...props }: PeopleProps & { source: PublishSource }) {
   const [copies, setCopies] = useState(false)
+  const show = (next: boolean) => {
+    dropRefusal(props.sharing)
+    setCopies(next)
+  }
   if (copies)
     return (
       <>
@@ -125,13 +135,13 @@ export function AppPeople({ source, ...props }: PeopleProps & { source: PublishS
             variant="ghost"
             size="icon-sm"
             label="Back to people"
-            onClick={() => setCopies(false)}
+            onClick={() => show(false)}
           >
             <ChevronLeft />
           </Button>
           <span>Earlier copies</span>
         </div>
-        <EarlierCopies source={source} page={props.page} />
+        <EarlierCopies source={source} sharing={props.sharing} page={props.page} />
       </>
     )
   return (
@@ -139,7 +149,7 @@ export function AppPeople({ source, ...props }: PeopleProps & { source: PublishS
       <PeopleList {...props} />
       <div className="publish-foot">
         <span />
-        <button type="button" className="publish-text" onClick={() => setCopies(true)}>
+        <button type="button" className="publish-text" onClick={() => show(true)}>
           Earlier copies
         </button>
       </div>
@@ -147,13 +157,17 @@ export function AppPeople({ source, ...props }: PeopleProps & { source: PublishS
   )
 }
 
-function EarlierCopies({ source, page }: { source: PublishSource; page: PublishedPage }) {
+function EarlierCopies({
+  source,
+  sharing,
+  page,
+}: Omit<PeopleProps, "people"> & { source: PublishSource }) {
   const { pageId } = page
   const now = useNow(60_000)
-  const held = useHeld<
-    { readonly copies: readonly ContentCopy[]; readonly over: number },
-    PageChange
-  >(`copies:${pageId}`, {
+  const { read } = useHeld<{
+    readonly copies: readonly ContentCopy[]
+    readonly over: number
+  }>(`copies:${pageId}`, {
     read: async () => {
       const { together } = await source.page(pageId)
       const copies = await everyRow(async (after) => {
@@ -162,11 +176,10 @@ function EarlierCopies({ source, page }: { source: PublishSource; page: Publishe
       })
       return { copies, over: together.change }
     },
-    change: (requestId, change) => source.change(requestId, change),
     follow: (changed) => source.follow(changed),
   })
   return (
-    <ReadShown read={held.read}>
+    <ReadShown read={read}>
       {({ copies, over }) => (
         <>
           {copies.length === 0 ? (
@@ -184,9 +197,9 @@ function EarlierCopies({ source, page }: { source: PublishSource; page: Publishe
                 <Button
                   variant="tinted"
                   size="28"
-                  disabled={isBusy(held)}
+                  disabled={isBusy(sharing)}
                   onClick={() =>
-                    held.send({
+                    sharing.send({
                       kind: "go_back_to_content",
                       pageId,
                       copyId,
@@ -199,7 +212,10 @@ function EarlierCopies({ source, page }: { source: PublishSource; page: Publishe
               </li>
             ))}
           </ul>
-          <ChangeNote change={held.change} onRetry={held.retry} onAside={held.dismiss} />
+          <SharingNote
+            sharing={sharing}
+            staleShown={read.kind === "read" && read.stale !== undefined}
+          />
         </>
       )}
     </ReadShown>

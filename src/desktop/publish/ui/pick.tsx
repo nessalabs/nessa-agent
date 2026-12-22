@@ -1,13 +1,5 @@
 import type { ReactNode } from "react"
-import { ChevronDown } from "lucide-react"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuRadioGroup,
-  MenuRadioItem,
-} from "../../ui/menu"
-import "./publish.css"
+import { ChoiceMenu } from "../../ui/choice-menu"
 
 export function Pick<T extends string>({
   value,
@@ -24,36 +16,17 @@ export function Pick<T extends string>({
   onPick: (value: T) => void
   extra?: ReactNode
 }) {
-  const choices = Object.keys(names) as T[]
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="publish-pick"
-          disabled={disabled}
-          aria-label={`${label}: ${names[value]}`}
-        >
-          <span>{names[value]}</span>
-          <ChevronDown aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <MenuRadioGroup
-          value={value}
-          onValueChange={(next) => {
-            const found = choices.find((choice) => choice === next)
-            if (found && found !== value) onPick(found)
-          }}
-        >
-          {choices.map((choice) => (
-            <MenuRadioItem key={choice} value={choice}>
-              {names[choice]}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-        {extra}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ChoiceMenu
+      tone="quiet"
+      align="end"
+      className="publish-pick"
+      value={value}
+      options={(Object.keys(names) as T[]).map((id) => ({ id, label: names[id] }))}
+      label={label}
+      disabled={disabled}
+      onChange={onPick}
+      extra={extra}
+    />
   )
 }

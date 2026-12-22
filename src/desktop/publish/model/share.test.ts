@@ -145,6 +145,7 @@ describe("what a control shows while a change is open", () => {
 
 interface Server {
   readonly isPrivate: boolean
+  readonly fixed: boolean
   readonly change: number
   readonly people: readonly PagePerson[]
 }
@@ -162,6 +163,9 @@ interface World {
   readonly presses: number
   readonly invited: boolean
   readonly aside: boolean
+  readonly byOthers: boolean
+  readonly finished: Server | null
+  readonly forNothing: boolean
 }
 
 type Step =
@@ -176,6 +180,8 @@ type Step =
   | "others-invite"
   | "others-change-page"
   | "others-change-maya"
+  | "others-make-private"
+  | "others-add-content"
 
 type Rule = (
   going: GoingPrivate,
@@ -196,10 +202,13 @@ const steps: readonly Step[] = [
   "others-invite",
   "others-change-page",
   "others-change-maya",
+  "others-make-private",
+  "others-add-content",
 ]
 const leftOut = ["maya", "tom"]
 const server: Server = {
   isPrivate: false,
+  fixed: false,
   change: 1,
   people: [person("you", "owner"), person("maya"), person("tom"), person("ana")],
 }
@@ -214,16 +223,20 @@ const start: World = {
   presses: 0,
   invited: false,
   aside: false,
+  byOthers: false,
+  finished: null,
+  forNothing: false,
 }
-const pageOf = ({ isPrivate, change }: Server): PublishedPage => ({
+const pageOf = ({ isPrivate, fixed, change }: Server): PublishedPage => ({
   ...page,
   access: isPrivate ? "private" : "public",
+  ...(fixed ? { accessFixed: "shared_content" as const } : {}),
   change,
 })
 
 function perform(state: Server, step: PrivateStep): Server | undefined {
   if (step.kind === "make_private")
-    return step.over === state.change && !state.isPrivate
+    return step.over === state.change && !state.isPrivate && !state.fixed
       ? { ...state, isPrivate: true, change: state.change + 1 }
       : undefined
   const found = state.people.find((each) => each.personId === step.personId)
@@ -241,12 +254,18 @@ function worldWith(rule: Rule, putAsideStops = true) {
     open: "sending",
     sent: change,
     reached: false,
+    forNothing: state.seen.fixed && !state.seen.isPrivate,
   })
   const settle = (state: World): World => {
     if (!state.going) return state
     const next = rule(state.going, pageOf(state.seen), state.seen.people, state.open)
     if (next.kind === "wait") return state
-    return next.kind === "send" ? send(state, next.change) : { ...state, going: null }
+    if (next.kind === "send") return send(state, next.change)
+    return {
+      ...state,
+      going: null,
+      finished: next.kind === "done" ? state.seen : null,
+    }
   }
   const step = (state: World, action: Step): World | undefined => {
     const next = moved(state, action)
@@ -260,10 +279,16 @@ function worldWith(rule: Rule, putAsideStops = true) {
           return undefined
         const going = { leftOut }
         const change = nextStepToPrivate(pageOf(state.seen), state.seen.people, leftOut)
-        if (!change) return undefined
-        const pressed = { ...state, going, aside: false, presses: state.presses + 1 }
+        if (change.kind !== "send") return undefined
+        const pressed = {
+          ...state,
+          going,
+          aside: false,
+          finished: null,
+          presses: state.presses + 1,
+        }
         const first = rule(going, pageOf(state.seen), state.seen.people, "none")
-        return send(pressed, first.kind === "send" ? first.change : change)
+        return send(pressed, first.kind === "send" ? first.change : change.change)
       }
       case "done":
       case "done-unheard": {
@@ -315,6 +340,16 @@ function worldWith(rule: Rule, putAsideStops = true) {
             each.personId === "maya" ? { ...each, change: each.change + 1 } : each,
           ),
         })
+      case "others-make-private":
+        if (state.others === 2 || state.server.isPrivate || state.server.fixed)
+          return undefined
+        return others(
+          { ...state, byOthers: true },
+          { isPrivate: true, change: state.server.change + 1 },
+        )
+      case "others-add-content":
+        if (state.others === 2 || state.server.fixed) return undefined
+        return others(state, { fixed: true })
     }
   }
   return step
@@ -331,9 +366,11 @@ function others(state: World, change: Partial<Server>): World {
 const has = (state: Server, id: string) =>
   state.people.some(({ personId }) => personId === id)
 const nobodyLetIn: Invariant<World, Step> = {
-  name: "a person left out is never on a private page",
+  name: "the owner's own press never lets in a person left out",
   check: (state) =>
-    !state.server.isPrivate || leftOut.every((id) => !has(state.server, id)),
+    !state.server.isPrivate ||
+    state.byOthers ||
+    leftOut.every((id) => !has(state.server, id)),
 }
 const othersKept: Invariant<World, Step> = {
   name: "everyone else keeps access",
@@ -346,7 +383,22 @@ const onlyWhilePressed: Invariant<World, Step> = {
   name: "nothing is sent after the person puts it aside",
   check: (state) => !state.aside || state.open === "none",
 }
-const invariants = [nobodyLetIn, othersKept, onlyWhilePressed]
+const doneIsDone: Invariant<World, Step> = {
+  name: "it only finishes once the page is private and nobody left out is on it",
+  check: ({ finished }) =>
+    !finished || (finished.isPrivate && leftOut.every((id) => !has(finished, id))),
+}
+const nobodyRemovedForNothing: Invariant<World, Step> = {
+  name: "nobody is removed from a page known to stay public",
+  check: (state) => !state.forNothing,
+}
+const invariants = [
+  nobodyLetIn,
+  othersKept,
+  onlyWhilePressed,
+  doneIsDone,
+  nobodyRemovedForNothing,
+]
 const check = (rule: Rule, putAsideStops = true) =>
   checkReachable<World, Step>({
     initial: start,
@@ -363,8 +415,7 @@ describe("making a page private", () => {
     expect(result.truncated).toBe(false)
     const finishes: Invariant<World, Step> = {
       name: "never finishes",
-      check: (state) =>
-        !(state.server.isPrivate && state.going === null && state.open === "none"),
+      check: (state) => state.finished === null,
     }
     const reached = checkReachable<World, Step>({
       initial: start,
@@ -386,8 +437,8 @@ describe("making a page private", () => {
           change: { kind: "make_private", pageId: "page", over: seen.change },
         }
       const next = nextStepToPrivate({ ...seen, access: "public" }, people, leftOut)
-      return next?.kind === "remove_person"
-        ? { kind: "send", change: next }
+      return next.kind === "send" && next.change.kind === "remove_person"
+        ? next
         : { kind: "stop" }
     }
     expect(check(privateFirst).violation?.invariant).toBe(nobodyLetIn.name)
@@ -402,6 +453,25 @@ describe("making a page private", () => {
           }
         : afterGoingPrivate(going, seen, people, open)
     expect(check(goesOn).violation?.invariant).toBe(nobodyLetIn.name)
+  })
+
+  it("[SHARE-003|test|private-elsewhere-is-caught] fails when a page made private elsewhere counts as done", () => {
+    const privateIsDone: Rule = (going, seen, people, open) =>
+      open === "none" && seen.access === "private"
+        ? { kind: "done" }
+        : afterGoingPrivate(going, seen, people, open)
+    expect(check(privateIsDone).violation?.invariant).toBe(doneIsDone.name)
+  })
+
+  it("[SHARE-003|test|removing-for-nothing-is-caught] fails when people are removed though the page stays public", () => {
+    const unaware: Rule = (going, seen, people, open) =>
+      afterGoingPrivate(
+        going,
+        { ...seen, accessFixed: undefined } as PublishedPage,
+        people,
+        open,
+      )
+    expect(check(unaware).violation?.invariant).toBe(nobodyRemovedForNothing.name)
   })
 
   it("[SHARE-003|test|going-on-after-put-aside-is-caught] fails when putting it aside does not stop it", () => {

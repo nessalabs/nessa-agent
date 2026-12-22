@@ -1,6 +1,7 @@
-import type { ReactNode } from "react"
+import { useContext, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { ReturnFocus } from "./return-focus"
 import "./publish.css"
 
 export function ShareFrame({
@@ -14,6 +15,7 @@ export function ShareFrame({
   onClose: () => void
   children: ReactNode
 }) {
+  const onReturnFocus = useContext(ReturnFocus)
   return (
     <Dialog
       open
@@ -21,6 +23,7 @@ export function ShareFrame({
       title={title}
       className="publish-dialog"
       footer={footer}
+      {...(onReturnFocus ? { onReturnFocus } : {})}
       onOpenChange={(open) => {
         if (!open) onClose()
       }}

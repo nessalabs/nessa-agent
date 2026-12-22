@@ -1,4 +1,5 @@
-import type { HeldChange } from "../../cloud/model/held"
+import { maySend, type HeldChange } from "../../cloud/model/held"
+import type { CloudRefusal } from "../../cloud/model/refusal"
 import type { PageClash } from "./clash"
 import type { PageAccess, PublishedPage, PublishOffer, PublishStop } from "./page"
 import type { PublishStanding } from "./page"
@@ -38,7 +39,7 @@ export function shareLabel(standing: PublishStanding): ShareLabel {
 }
 
 export function openChange<C>(change: HeldChange<C>): C | undefined {
-  return change.kind === "none" || change.kind === "refused" ? undefined : change.change
+  return maySend(change) ? undefined : change.change
 }
 
 export function pageAsPressed(
@@ -79,39 +80,56 @@ export function firstAccess(offer: PublishOffer): PageAccess {
   return offer.kind === "app" ? "public" : "private"
 }
 
+export function accessFixed({
+  state,
+  accessFixed: why,
+}: Pick<PublishedPage, "state" | "accessFixed">): CloudRefusal | undefined {
+  if (state === "stopped") return { kind: "page_stopped" }
+  return why === undefined ? undefined : { kind: "shared_content_stays" }
+}
+
 export type PrivateStep = Extract<
   PageChange,
   { readonly kind: "make_private" | "remove_person" }
 >
 
+export type NextToPrivate =
+  | { readonly kind: "send"; readonly change: PrivateStep }
+  | { readonly kind: "done" }
+  | { readonly kind: "cannot"; readonly why: CloudRefusal }
+
 export function nextStepToPrivate(
   page: PublishedPage,
   people: readonly PagePerson[],
   leftOut: readonly string[],
-): PrivateStep | undefined {
+): NextToPrivate {
   const { pageId } = page
-  if (page.access === "private") return undefined
+  const isPrivate = page.access === "private"
+  const why = isPrivate ? undefined : accessFixed(page)
+  if (why) return { kind: "cannot", why }
   const person = people.find(
     (each) => each.role !== "owner" && leftOut.includes(each.personId),
   )
-  return person
-    ? {
+  if (person)
+    return {
+      kind: "send",
+      change: {
         kind: "remove_person",
         pageId,
         personId: person.personId,
         overPerson: person.change,
-      }
-    : { kind: "make_private", pageId, over: page.change }
+      },
+    }
+  return isPrivate
+    ? { kind: "done" }
+    : { kind: "send", change: { kind: "make_private", pageId, over: page.change } }
 }
 
 export interface GoingPrivate {
   readonly leftOut: readonly string[]
 }
 
-export type AfterGoing =
-  | { readonly kind: "wait" }
-  | { readonly kind: "send"; readonly change: PrivateStep }
-  | { readonly kind: "stop" }
+export type AfterGoing = NextToPrivate | { readonly kind: "wait" | "stop" }
 
 export function afterGoingPrivate(
   going: GoingPrivate,
@@ -121,6 +139,5 @@ export function afterGoingPrivate(
 ): AfterGoing {
   if (change === "refused") return { kind: "stop" }
   if (change !== "none") return { kind: "wait" }
-  const next = nextStepToPrivate(page, people, going.leftOut)
-  return next ? { kind: "send", change: next } : { kind: "stop" }
+  return nextStepToPrivate(page, people, going.leftOut)
 }

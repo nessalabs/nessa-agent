@@ -2,15 +2,16 @@ import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { PublishSource } from "../application/ports"
+import type { PageClash } from "../model/clash"
 import type { PageAccess, PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
-import { openChange, pageAsPressed } from "../model/share"
+import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SwitchRow } from "./access-rows"
-import { ChangeNote, isBusy } from "./change-note"
+import { SharingNote, isBusy } from "./change-note"
 import { LinkRow } from "./link-row"
 import { AppPeople, PeopleList } from "./page-people"
 import { ShareFrame } from "./share-frame"
-import type { Sharing } from "./use-sharing"
+import { dropRefusal, type Sharing } from "./use-sharing"
 import "./publish.css"
 
 export interface LiveProps {
@@ -18,6 +19,7 @@ export interface LiveProps {
   readonly sharing: Sharing
   readonly page: PublishedPage
   readonly people: readonly PagePerson[]
+  readonly clash: PageClash | null
   readonly onAccess: (access: PageAccess) => void
 }
 
@@ -29,13 +31,16 @@ export function LiveApp({
   onSettings,
   ...live
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
-  const { sharing, page } = live
+  const { sharing, page, clash } = live
   const [tab, setTab] = useState<Tab>("link")
   return (
     <ShareFrame title={page.name} onClose={onClose}>
       <Tabs
         value={tab}
-        onValueChange={(next) => setTab(next === "people" ? "people" : "link")}
+        onValueChange={(next) => {
+          dropRefusal(sharing)
+          setTab(next === "people" ? "people" : "link")
+        }}
       >
         <TabsList aria-label={page.name} className="publish-tabs">
           {(Object.keys(tabNames) as Tab[]).map((each) => (
@@ -51,15 +56,11 @@ export function LiveApp({
         ) : (
           <>
             <LinkRow url={page.url} />
-            <ReadyVersion sharing={sharing} page={page} />
+            <ReadyVersion sharing={sharing} page={page} clash={clash} />
             <div className="publish-rows">
               <AppRules {...live} />
             </div>
-            <ChangeNote
-              change={sharing.change}
-              onRetry={sharing.retry}
-              onAside={sharing.dismiss}
-            />
+            <SharingNote sharing={sharing} />
             <div className="publish-foot">
               <span>
                 {page.liveVersion === undefined
@@ -80,17 +81,18 @@ export function LiveDoc({
   onSettings,
   ...live
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
-  const { sharing, page, people } = live
+  const { sharing, page, people, clash } = live
   return (
     <ShareFrame title={`Share ${page.name}`} onClose={onClose}>
       <AccessRow
         kind="doc"
         access={page.access}
+        fixed={accessFixed(page)}
         disabled={isBusy(sharing)}
         onAccess={live.onAccess}
       />
       <LinkRow url={page.url} />
-      <ReadyVersion sharing={sharing} page={page} />
+      <ReadyVersion sharing={sharing} page={page} clash={clash} />
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} />
       <div className="publish-foot">
@@ -129,7 +131,7 @@ export function AppRules({
       <AccessRow
         kind="app"
         access={page.access}
-        fixed={page.accessFixed !== undefined}
+        fixed={accessFixed(page)}
         disabled={busy}
         onAccess={onAccess}
       />
@@ -163,9 +165,25 @@ export function AppRules({
   )
 }
 
-function ReadyVersion({ sharing, page }: Pick<LiveProps, "sharing" | "page">) {
+function ReadyVersion({
+  sharing,
+  page,
+  clash,
+}: Pick<LiveProps, "sharing" | "page" | "clash">) {
   const { ready, pageId, change: over, liveVersion } = page
   if (!ready) return null
+  if (clash && clash.merge.kind !== "merged")
+    return (
+      <div className="publish-callout">
+        <span>
+          <strong>Two versions need merging</strong>
+          <small>
+            {clash.theirs.by} published after your last look. Your version waits until
+            both are one.
+          </small>
+        </span>
+      </div>
+    )
   const updating = openChange(sharing.change)?.kind === "update"
   return (
     <div className="publish-callout">
