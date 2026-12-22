@@ -637,7 +637,9 @@ it("[PLUGIN-020|test|settled-by-the-gateway] turns what an app may do in Nessa t
   const page = container.querySelector('[data-installed-app-grants="notes"]')
   expect(page?.textContent).toContain("Read your other projects and chats")
   expect(page?.textContent).toContain("Only if you trust where it came from")
-  expect(page?.textContent).toContain("Changing this stops the chats it is running.")
+  expect(page?.textContent).toContain(
+    "Changing what it may do in Nessa stops the chats it is running.",
+  )
   await act(async () => ask("list")?.click())
   await settle()
   expect(gateway.setPermission).toHaveBeenCalledWith("notes", "list", false, "req")
@@ -682,8 +684,42 @@ it("[PLUGIN-020|test|unread-permissions-said] says what it may do in Nessa could
   draw(gateway)
   await settle()
   expect(turned("list", "tray")).toEqual([undefined, "false"])
-  expect(container.querySelector("[data-installed-app-may-unread]")?.textContent).toBe(
-    "Couldn’t read what it may do in Nessa.",
+  const unread = container.querySelector("[data-installed-app-may-unread]")
+  expect(unread?.textContent).toContain("Couldn’t read what it may do in Nessa")
+  gateway.permissions.mockResolvedValue({ requested: ["list"], turnedOff: [] })
+  await act(async () => unread?.querySelector("button")?.click())
+  await settle()
+  expect(turned("list", "tray")).toEqual(["true", "false"])
+  expect(container.querySelector("[data-installed-app-may-unread]")).toBeNull()
+})
+
+it("[PLUGIN-020|test|unread-permissions-said] shows what it may do here while the gateway has not answered", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  gateway.permissions.mockReturnValue(new Promise(() => {}))
+  host.installedAppGrants.mockResolvedValue({ requested: ["tray"], granted: ["tray"] })
+  draw(gateway)
+  await settle()
+  expect(turned("list", "tray")).toEqual([undefined, "true"])
+})
+
+it("[PLUGIN-020|test|signed-in-again] signs a program in again after a refused change, and says when it may be signed out", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  gateway.servers_.set("notes", "node")
+  gateway.setPermission.mockRejectedValue(new Error("the store is closed"))
+  draw(gateway)
+  await settle()
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(host.handInstalledAppCredential).toHaveBeenCalledTimes(1)
+  const said = () => container.querySelector('[data-refused="notes"]')?.textContent
+  expect(said()).toBe("That didn’t work. Try again.")
+  host.handInstalledAppCredential.mockRejectedValueOnce(new Error("disk"))
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(said()).toBe(
+    "That didn’t work, and Notes may be signed out of Nessa. Turn the switch again.",
   )
 })
 

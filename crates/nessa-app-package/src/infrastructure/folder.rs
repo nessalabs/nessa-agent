@@ -35,7 +35,7 @@ impl FolderRefusal {
 
 pub fn read_package_folder(folder: &Path) -> Result<InlinePackage, FolderRefusal> {
     let root = fs::canonicalize(folder).map_err(|_| FolderRefusal::Unreadable)?;
-    let manifest = read_inside(&root, APP_MANIFEST, MAX_MANIFEST_BYTES)
+    let manifest = read_inside(&root, APP_MANIFEST, MAX_MANIFEST_BYTES as u64)
         .map_err(|error| refused(&error, FolderRefusal::NoApp))?;
     if manifest.len() > MAX_MANIFEST_BYTES {
         return Err(FolderRefusal::Invalid);
@@ -55,8 +55,8 @@ pub fn read_package_folder(folder: &Path) -> Result<InlinePackage, FolderRefusal
         return Err(FolderRefusal::TooLarge);
     }
     let mut held = BTreeMap::new();
-    for (path, _) in declared {
-        let file = read_inside(&root, &path, MAX_PACKAGE_BYTES)
+    for (path, size) in declared {
+        let file = read_inside(&root, &path, size)
             .map_err(|error| refused(&error, FolderRefusal::MissingFile))?;
         held.insert(path, file);
     }
@@ -75,14 +75,14 @@ fn refused(error: &io::Error, missing: FolderRefusal) -> FolderRefusal {
     }
 }
 
-fn read_inside(root: &Path, path: &str, limit: usize) -> io::Result<Vec<u8>> {
+fn read_inside(root: &Path, path: &str, limit: u64) -> io::Result<Vec<u8>> {
     let place = fs::canonicalize(root.join(path))?;
     if !place.starts_with(root) || !fs::metadata(&place)?.is_file() {
         return Err(ErrorKind::PermissionDenied.into());
     }
     let mut bytes = Vec::new();
     File::open(&place)?
-        .take(limit as u64 + 1)
+        .take(limit + 1)
         .read_to_end(&mut bytes)?;
     Ok(bytes)
 }

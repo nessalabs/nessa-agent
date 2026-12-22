@@ -1,7 +1,11 @@
 import { useContext, useMemo } from "react"
-import { folderRefusalWords } from "../adapters/installed-apps-gateway"
+import {
+  AppUnfinishedError,
+  folderRefusalWords,
+} from "../adapters/installed-apps-gateway"
 import { signInAfterInstall } from "../adapters/open-standalone-app"
 import { noAppYet } from "../model/app-changes"
+import { setupIsLive } from "../model/setup-sheet"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 export function useAppFolder(): (() => void) | undefined {
@@ -18,8 +22,11 @@ export function useAppFolder(): (() => void) | undefined {
           if (chosen === null) return
           const pkg = { ...chosen, assets: [...chosen.assets] }
           const review = await from.review(pkg)
-          const installed = await from.installed()
-          const placed = installed.some(({ appId }) => appId === review.appId)
+          const held = (await from.installed()).find(
+            ({ appId }) => appId === review.appId,
+          )
+          if (held && !setupIsLive(held.setup)) throw new AppUnfinishedError(held.appId)
+          const placed = held
             ? await update(gateway, pkg)
             : await setUp(gateway, pkg, review)
           if (placed) await signInAfterInstall(from, pkg, review, requestId)

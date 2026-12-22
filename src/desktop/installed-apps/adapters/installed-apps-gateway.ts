@@ -118,11 +118,15 @@ export class AppNotPlacedError extends Error {
 
 export class AppSignedOutError extends Error {
   readonly appId: string
+  readonly saved: boolean
 
-  constructor(appId: string, cause: unknown) {
-    super("The permission changed; the app was not signed in again", { cause })
+  constructor(appId: string, saved: boolean, cause: unknown) {
+    super("The app was not signed in again after its permission was asked to change", {
+      cause,
+    })
     this.name = "AppSignedOutError"
     this.appId = appId
+    this.saved = saved
   }
 }
 
@@ -131,7 +135,9 @@ export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
     return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
   if (cause instanceof AppSignedOutError)
-    return `The change is saved, but ${appName(cause.appId)} couldn’t sign in to Nessa again. Turn the switch off and on again.`
+    return cause.saved
+      ? `The change is saved, but ${appName(cause.appId)} couldn’t sign in to Nessa again. Turn the switch off and on again.`
+      : `That didn’t work, and ${appName(cause.appId)} may be signed out of Nessa. Turn the switch again.`
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_package_invalid":
@@ -196,7 +202,19 @@ const folderWords: Readonly<Record<string, string>> = {
   app_folder_unreadable: "Nessa couldn’t read that folder.",
 }
 
+export class AppUnfinishedError extends Error {
+  readonly appId: string
+
+  constructor(appId: string) {
+    super("The app is installed, but its setup did not finish")
+    this.name = "AppUnfinishedError"
+    this.appId = appId
+  }
+}
+
 export function folderRefusalWords(cause: unknown): string {
+  if (cause instanceof AppUnfinishedError)
+    return `The setup of ${appName(cause.appId)} didn’t finish. Uninstall it, then add it again.`
   return typeof cause === "string" && Object.hasOwn(folderWords, cause)
     ? (folderWords[cause] ?? refusalWords(cause))
     : refusalWords(cause)

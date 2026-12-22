@@ -1696,6 +1696,19 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-app-unread",
+    page: "/settings-preview.html?view=plugins&apps=unread",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]')
+        .click()
+      await page.locator("[data-installed-app-may-unread]").waitFor()
+    },
+    sources: ["src/desktop/installed-apps/ui/app-settings.tsx"],
+  },
+  {
     name: "settings-plugins-app-unfinished",
     page: "/settings-preview.html?view=plugins&apps=unfinished",
     ready: '[data-plugin="app:student-workspace"]',

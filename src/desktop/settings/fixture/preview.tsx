@@ -540,6 +540,8 @@ const pluginsAppsFixture = pluginsPreview
           : {},
     )
   : undefined
+if (pluginsAppsFixture && params.get("apps") === "unread")
+  pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
 if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,

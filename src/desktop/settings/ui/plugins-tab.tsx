@@ -301,15 +301,21 @@ export function PluginsTab() {
                 App from a folder…
               </MenuItem>
               <MenuItem onSelect={addServer} data-plugins-add-server="">
-                {workspace === undefined ? "MCP server…" : `MCP server for ${workspace}…`}
+                <span className="settings-plugins-add-label">
+                  {workspace === undefined
+                    ? "MCP server…"
+                    : `MCP server for ${workspace}…`}
+                </span>
               </MenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
           <Button size="sm" onClick={addServer} data-plugins-add="">
-            {workspace === undefined
-              ? "Add MCP server…"
-              : `Add MCP server for ${workspace}…`}
+            <span className="settings-plugins-add-label">
+              {workspace === undefined
+                ? "Add MCP server…"
+                : `Add MCP server for ${workspace}…`}
+            </span>
           </Button>
         )}
       </div>

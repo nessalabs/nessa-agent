@@ -1584,6 +1584,61 @@ it("[PLUGIN-021|test|folder-refusal-said] says why a folder holds no app, and no
   expect(review).not.toHaveBeenCalled()
 })
 
+it("[PLUGIN-021|test|folder-unfinished-said] sends an app whose setup did not finish to be uninstalled first", async () => {
+  const { package: pkg, review } = packageOf(labEntry)
+  const update = vi.fn()
+  const gateway = offering([labEntry], {
+    review: vi.fn(async () => review),
+    installed: vi.fn(async () => [
+      {
+        appId: "lab-notes",
+        packageVersion: "0.4.1",
+        digest: "d".repeat(64),
+        setup: { step: "row", trust: "local" },
+      } as InstalledApp,
+    ]),
+    update,
+  })
+  await addFrom(async () => pkg, gateway)
+  expect(refusedWords()).toBe(
+    "The setup of Lab notes didn’t finish. Uninstall it, then add it again.",
+  )
+  expect(update).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-021|test|replaced-gateway-changes-nothing] places nothing here for an update a replaced gateway answers late", async () => {
+  const { package: pkg, review } = packageOf(labEntry)
+  const app = {
+    appId: "lab-notes",
+    packageVersion: "0.4.1",
+    digest: "d".repeat(64),
+    setup: { step: "live", trust: "local" },
+  } as InstalledApp
+  let answer: (update: {
+    kind: "updated"
+    app: InstalledApp
+    review: typeof review
+  }) => void = () => {}
+  const first = offering([labEntry], {
+    review: vi.fn(async () => review),
+    installed: vi.fn(async () => [app]),
+    update: vi.fn(
+      () =>
+        new Promise<never>((resolve) => {
+          answer = resolve as unknown as typeof answer
+        }),
+    ),
+  })
+  await addFrom(async () => pkg, first)
+  expect(first.update).toHaveBeenCalledTimes(1)
+  hostWindow.acceptAppSetup.mockClear()
+  await drawCatalogue(offering([labEntry]))
+  await act(async () => answer({ kind: "updated", app, review }))
+  await settle()
+  expect(hostWindow.acceptAppSetup).not.toHaveBeenCalled()
+  expect(refusedWords()).toBeUndefined()
+})
+
 it("[PLUGIN-021|test|replaced-gateway-changes-nothing] reads no folder into a gateway that replaced the one asked", async () => {
   let choose: (pkg: CheckedAppPackage["package"]) => void = () => {}
   const first = offering([labEntry], { review: vi.fn() })

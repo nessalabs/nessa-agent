@@ -69,15 +69,19 @@ async function changePermission(
   permission: AppCapability,
   on: boolean,
 ): Promise<void> {
-  await gateway.setPermission(appId, permission, on, requestId())
+  const refused = await failureOf(
+    gateway.setPermission(appId, permission, on, requestId()),
+  )
+  gateway.ensureLive()
   try {
     const { package: pkg, review } = await gateway.read(appId)
     if (appSignsIn(review) && (await appMayRun(appId)))
       await handAppCredential(gateway, appId, pkg, review.digest, requestId)
   } catch (cause) {
     if (cause instanceof GatewayReplacedError) throw cause
-    throw new AppSignedOutError(appId, cause)
+    throw new AppSignedOutError(appId, refused === undefined, cause)
   }
+  if (refused !== undefined) throw refused
 }
 
 function useRunningApps(): readonly string[] {

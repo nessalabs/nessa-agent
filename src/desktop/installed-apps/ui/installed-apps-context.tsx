@@ -105,9 +105,13 @@ async function placeHere(
   review: AppReview,
   pkg: AppPackage,
   computer: () => Promise<readonly string[]>,
-): Promise<void> {
+  live: () => boolean,
+): Promise<boolean> {
   try {
-    await acceptAppSetup(review, pkg, await computer())
+    const accepted = await computer()
+    if (!live()) return false
+    await acceptAppSetup(review, pkg, accepted)
+    return true
   } catch (cause) {
     throw new AppNotPlacedError(review.appId, cause)
   }
@@ -324,12 +328,16 @@ export function InstalledAppsProvider({
           turnedOff: answer.turnedOff,
           mountedSidebar: answer.pin,
         })
-        if (gatewayRef.current !== from || !setupIsLive(installed.setup)) return false
-        await placeHere(review, pkg, async () => answer.computer)
+        if (!setupIsLive(installed.setup)) return false
+        return await placeHere(
+          review,
+          pkg,
+          async () => answer.computer,
+          () => gatewayRef.current === from,
+        )
       } finally {
         refresh()
       }
-      return true
     },
     [ask, canInstall, makeRequestId, refresh],
   )
@@ -337,18 +345,22 @@ export function InstalledAppsProvider({
   const updates = useRef<Promise<unknown>>(Promise.resolve())
   const updateNow = useCallback(
     async (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
-      if (gatewayRef.current !== from || !canInstall) return false
+      const live = () => gatewayRef.current === from
+      if (!live() || !canInstall) return false
       changes.current += 1
       try {
         const checked = await from.update(pkg, makeRequestId())
-        if (checked.kind === "updated") {
-          await placeHere(checked.review, pkg, async () =>
-            (await installedAppGrants(checked.review.appId)).granted.filter((name) =>
-              checked.review.desktop.includes(name),
-            ),
+        if (!live()) return false
+        if (checked.kind === "updated")
+          return await placeHere(
+            checked.review,
+            pkg,
+            async () =>
+              (await installedAppGrants(checked.review.appId)).granted.filter((name) =>
+                checked.review.desktop.includes(name),
+              ),
+            live,
           )
-          return true
-        }
         const computer = await installedAppGrants(checked.review.appId)
         const answer = await ask(
           from,
@@ -362,8 +374,7 @@ export function InstalledAppsProvider({
           turnedOff: answer.turnedOff,
         })
         if (approved.kind !== "updated") return false
-        await placeHere(approved.review, pkg, async () => answer.computer)
-        return true
+        return await placeHere(approved.review, pkg, async () => answer.computer, live)
       } finally {
         refresh()
       }

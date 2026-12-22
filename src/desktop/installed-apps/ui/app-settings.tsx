@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react"
+import { useContext, useEffect, useReducer, useState } from "react"
 import type { AppPermissions, InstalledApp } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
@@ -140,13 +140,11 @@ export function AppSettings({
   )
 }
 
-interface AppMayAnswer {
-  readonly inNessa: AppPermissions | undefined
-  readonly here: Awaited<ReturnType<typeof installedAppGrants>> | undefined
-}
-
-const valueOf = <T,>(settled: PromiseSettledResult<T>): T | undefined =>
-  settled.status === "fulfilled" ? settled.value : undefined
+type InNessa =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unread" }
+  | ({ readonly kind: "read" } & AppPermissions)
+type OnThisComputer = Awaited<ReturnType<typeof installedAppGrants>>
 
 function AppMay({
   app,
@@ -160,25 +158,43 @@ function AppMay({
   const { appId, digest } = app
   const { ended } = changes.state
   const { gateway } = useContext(InstalledAppsContext)
-  const [answer, setAnswer] = useState<AppMayAnswer>()
+  const [inNessa, setInNessa] = useState<InNessa>({ kind: "reading" })
+  const [here, setHere] = useState<OnThisComputer>()
+  const [again, readAgain] = useReducer((asked: number) => asked + 1, 0)
   useEffect(() => {
     if (!gateway) return
     let current = true
-    void Promise.allSettled([gateway.permissions(appId), installedAppGrants(appId)]).then(
-      ([inNessa, here]) => {
-        if (current) setAnswer({ inNessa: valueOf(inNessa), here: valueOf(here) })
+    void gateway.permissions(appId).then(
+      (read) => {
+        if (current) setInNessa({ kind: "read", ...read })
+      },
+      () => {
+        if (current) setInNessa({ kind: "unread" })
       },
     )
     return () => {
       current = false
     }
-  }, [gateway, appId, digest, ended])
-  if (!answer) return null
-  const { inNessa, here } = answer
+  }, [gateway, appId, digest, ended, again])
+  useEffect(() => {
+    let current = true
+    void installedAppGrants(appId).then(
+      (read) => {
+        if (current) setHere(read)
+      },
+      () => {
+        if (current) setHere(undefined)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [appId, digest, ended])
+  const asked = inNessa.kind === "read" ? inNessa.requested : []
   const rows = [
-    ...(inNessa?.requested ?? []).map((ask) => ({
+    ...asked.map((ask) => ({
       ask,
-      on: !inNessa?.turnedOff.includes(ask),
+      on: inNessa.kind === "read" && !inNessa.turnedOff.includes(ask),
       held: heldBy("permission"),
       turn: (on: boolean) => changes.turnPermission(appId, ask, on),
     })),
@@ -189,40 +205,38 @@ function AppMay({
       turn: (on: boolean) => changes.turnGrant(appId, ask, on),
     })),
   ]
+  const unread = inNessa.kind === "unread"
+  if (rows.length === 0 && !unread) return null
   return (
-    <>
-      {rows.length === 0 ? null : (
-        <div className="settings-section" data-installed-app-grants={appId}>
-          <Group
-            title="It can"
-            note={
-              app.running ? "Changing this stops the chats it is running." : undefined
-            }
-          >
-            {rows.map(({ ask, on, held, turn }) => {
-              const { label, caution } = namedAsk(ask)
-              return (
-                <ItemRow
-                  key={ask}
-                  label={label}
-                  detail={caution}
-                  control={<Toggle checked={on} disabled={held} onChange={turn} />}
-                  data-installed-app-ask={ask}
-                />
-              )
-            })}
-          </Group>
-        </div>
-      )}
-      {inNessa ? null : (
-        <p
-          className="settings-plugins-note"
-          role="status"
-          data-installed-app-may-unread=""
-        >
-          Couldn’t read what it may do in Nessa.
-        </p>
-      )}
-    </>
+    <div className="settings-section" data-installed-app-grants={appId}>
+      <Group
+        title="It can"
+        note={
+          app.running && asked.length > 0
+            ? "Changing what it may do in Nessa stops the chats it is running."
+            : undefined
+        }
+      >
+        {unread ? (
+          <ItemRow
+            label="Couldn’t read what it may do in Nessa"
+            control={<RowAction onClick={readAgain}>Try again</RowAction>}
+            data-installed-app-may-unread=""
+          />
+        ) : null}
+        {rows.map(({ ask, on, held, turn }) => {
+          const { label, caution } = namedAsk(ask)
+          return (
+            <ItemRow
+              key={ask}
+              label={label}
+              detail={caution}
+              control={<Toggle checked={on} disabled={held} onChange={turn} />}
+              data-installed-app-ask={ask}
+            />
+          )
+        })}
+      </Group>
+    </div>
   )
 }
