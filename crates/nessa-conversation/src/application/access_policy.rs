@@ -943,10 +943,6 @@ impl<'a> OwnerAccess<'a> {
         }
     }
 
-    /// Whether `caller` may read `conversation` (`conversation.read`),
-    /// without asking which refusal it would be told: for a list, which
-    /// leaves out what it may not read.
-    ///
     /// # Errors
     /// `Unavailable` when the policy could not decide.
     pub fn admits(

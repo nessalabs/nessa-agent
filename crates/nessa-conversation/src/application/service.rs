@@ -6357,11 +6357,6 @@ impl ConversationService {
             known
         }
     }
-    /// The listed conversations `caller` may read, in order: a listing is
-    /// an index, and each row it found is admitted again here, rows that
-    /// differ only in what the policy never sees sharing one decision
-    /// ([`OwnerAccess::admits_each`]). A policy that cannot decide fails the
-    /// list rather than shortening it.
     fn admitted(
         &self,
         listed: Vec<ListedConversation>,

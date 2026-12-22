@@ -217,9 +217,6 @@ impl ConversationService {
         self.reached_owners(caller, first)
     }
 
-    /// `first`, then the person an app may list for, then every group in
-    /// `caller`'s closure now, root first. A caller with no membership, or a disabled one, is in no group.
-    ///
     /// # Errors
     /// `Unavailable` when the registry could not be read.
     pub(super) fn reached_owners(

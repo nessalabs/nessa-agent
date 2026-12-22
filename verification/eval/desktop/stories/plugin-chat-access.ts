@@ -76,7 +76,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, abort }) => {
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const { conversationId } = await owner.conversation.create({
       agent: "codex",
       approvalMode: "full",

@@ -104,9 +104,6 @@ when {
     !resource.deleted
 };
 
-// Full chat access, held by an installed app its person allowed it to:
-// `principal.app` is read from the app's live credential at each decision.
-// `readOthers` reads that person's own chats, `allChats` also uses them.
 @id("app.all_chats_locate")
 permit (
     principal is NessaConversation::Person,

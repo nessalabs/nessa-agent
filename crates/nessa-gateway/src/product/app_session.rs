@@ -19,13 +19,6 @@
 //! How much an app may keep and run is not decided here: the conversation
 //! service asks Cedar (`appCredential.use`) where a create or a send takes
 //! effect, and answers `app_limit_reached` itself (`principals`).
-//!
-//! The app's principal is its own (`app:<hash of owner, organization,
-//! audience, app>`), so the conversation access policy admits it to the
-//! conversations it created and those in the project made for it, and to its
-//! owner's own only while the owner allows `readOthers` or `allChats`. The
-//! ordinary dispatcher is never reached, so nothing else on the socket
-//! (terminals, windows, settings, credentials, notices) is served.
 use std::sync::Arc;
 use std::time::Duration;
 

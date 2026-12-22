@@ -315,7 +315,7 @@ impl AppReaches for LocalCredentialStore {
             }
             Ok(Some(AppReach {
                 app: binding.app().clone(),
-                acts_for: owner_principal(registry)?,
+                acts_for: binding.person().clone(),
                 capabilities: binding.capabilities().clone(),
             }))
         })
@@ -638,6 +638,14 @@ mod tests {
         .unwrap() else {
             panic!("the panel issues once")
         };
+        let acts_for = |app: &crate::application::session::ScopedAppSession| {
+            let context = app.app_identity().context();
+            store
+                .reach(context.organization_id(), context.principal_id(), 120)
+                .unwrap()
+                .unwrap()
+                .acts_for
+        };
         let app = ready(
             AuthenticateAppSession {
                 credentials: &store,
@@ -648,6 +656,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(app.binding().app().as_str(), "notes");
+        assert_eq!(
+            &acts_for(&app),
+            panel.context().principal_id(),
+            "APPCHATS-002: it reaches the chats of the window that opened it"
+        );
         // The app is the owner's whichever of the owner's surfaces approved
         // it: issued again from the owner's own credential, it is the same
         // app, so its conversations stay its own.
@@ -683,6 +696,7 @@ mod tests {
             again.app_identity().context().principal_id(),
             app.app_identity().context().principal_id()
         );
+        assert_eq!(&acts_for(&again), owner.context().principal_id());
     }
 
     #[test]

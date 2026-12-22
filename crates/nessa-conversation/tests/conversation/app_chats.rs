@@ -441,3 +441,27 @@ fn spec_appchats_003_an_apps_message_never_settles_a_question_asked_of_the_perso
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_appchats_005_a_stop_an_app_asks_for_names_the_app() {
+    let chats = Chats::with(AppCapability::AllChats);
+    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
+    assert!(chats.stops(&id, "mine").await);
+    let service = &chats.fixture.service;
+    let kept = service
+        .lookup_command(
+            service.commands().unwrap(),
+            id.clone(),
+            caller(APP, "stop"),
+            crate::application::service::mutation::stop_lookup_binding(
+                &id,
+                &caller(APP, "stop"),
+                "mine",
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.binding().actor().principal_id(), APP);
+}

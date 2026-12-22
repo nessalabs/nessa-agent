@@ -341,11 +341,6 @@ when {
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-// What a request may ask beyond its method. `fullAccess`, a conversation
-// whose agent runs any tool unasked, and `channel`, a project that is not the
-// app's: only `allChats` lets an app start a chat with either. Never,
-// whatever its owner approved: `environment`, the owner's; `linkedFiles`: a file or upload
-// from this computer. The gateway names each one a request asks for.
 @id("app_call.shape")
 forbid (
     principal is Nessa::Actor,

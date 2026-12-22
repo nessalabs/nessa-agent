@@ -354,9 +354,8 @@ impl ConversationService {
             .fenced = false;
     }
 
-    /// Stop every conversation of `caller`'s principal that has work, those it
-    /// owns, started, or has in the project made for it, as `caller`. A chat
-    /// the person started and the app only sent to is left running: its agent is closed under the submission lock, so a message
+    /// Stop every conversation of `caller`'s principal that has work, as
+    /// `caller`: its agent is closed under the submission lock, so a message
     /// on its way finishes landing first and settles on the stopped agent,
     /// and what was queued goes with it; then each detached command of its
     /// is stopped, its result withdrawn, and an ask auto-pick would answer

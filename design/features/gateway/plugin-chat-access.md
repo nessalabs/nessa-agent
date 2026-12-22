@@ -19,8 +19,10 @@ Sources:
   permission a verb, which asks a person seven questions about one choice.
 - `readOthers` stays the narrower ask, and this work makes it real: list, read
   and follow, never change. A plugin that only summarizes asks for less.
-- "Every chat" is every chat of the person who set the plugin up, on this
-  gateway. It is never a group's chat, or one another person shared.
+- "Every chat" is every chat of the sign-in that opened the plugin, on this
+  gateway: the desktop window's, when it is open there. That is the person
+  its issues already name. It is never a group's chat, or one another person
+  shared.
 - The plugin acts as itself, for that person. A message it sends names the
   plugin, and never reads as the person's own.
 - A plugin never answers a review or a question, changes a chat's access,
@@ -65,4 +67,44 @@ Sources:
 
 ## Verification
 
-Not built yet. Each scenario names its check when it is.
+- APPCHATS-001: `setup-sheet.test.ts` (`critical-cards`: one unfolded card,
+  with the full-access sentence; `off-until-allowed`: off when the sheet opens
+  and when an update asks for it the first time).
+- APPCHATS-002, 003, 004: `spec_appchats_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs`, over the real
+  Cedar policy and a credential the test turns off:
+  - 002: `an_app_that_reads_others_lists_and_reads_its_persons_chats`
+    (read-others-reads), `an_app_without_either_permission_reaches_only_its_own`
+    (neither-is-own-only), `another_persons_chat_is_not_there_for_an_app`
+    (other-owner-refused), `a_deleted_chat_is_refused_to_an_app`
+    (deleted-chat-refused).
+  - 003: `an_app_with_all_chats_sends_to_and_stops_a_persons_chat`
+    (all-chats-sends, full-access-chat-sent-to),
+    `an_app_with_all_chats_starts_the_persons_own_chats`
+    (all-chats-starts-in-project, all-chats-starts-at-full-access),
+    `a_fork_an_app_makes_keeps_the_sources_access_and_owner`
+    (all-chats-forks), `an_app_that_only_reads_others_changes_no_chat`
+    (read-others-changes-nothing).
+  - Limits of the permission: `an_app_with_all_chats_cannot_delete_a_persons_chat`,
+    `an_apps_message_never_settles_a_question_asked_of_the_person`,
+    `chats_an_app_starts_for_its_person_count_toward_its_limit`.
+- APPCHATS-002: `the_owners_desktop_window_issues_and_no_other_surface_does`
+  in `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`: a
+  plugin opened in the desktop window reaches that window's chats.
+- APPCHATS-003: `app_chat_access_rows` in nessa-auth's `policy_table_tests.rs`
+  holds each call a plugin may make against each permission.
+- APPCHATS-003, 004, 005: eval story
+  `verification/eval/desktop/stories/plugin-chat-access.ts`, a plugin page in
+  a pane: it finds the person's chat, sends to it, the chat names it, and
+  turned off it sends nothing more (turned-off-mid-session).
+- APPCHATS-004: `spec_appchats_004_an_app_reaches_only_while_its_credential_is_live`
+  (nessa-auth) and `spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call`
+  (nessa-gateway), which also covers followed-chat-stops: a plugin follows a
+  chat only over its own session, which asks for its credential again at every
+  call and on the gateway's recheck timer, and closes when it is gone.
+- APPCHATS-005: `spec_appchats_005_an_apps_message_is_kept_as_the_apps_and_never_the_persons`
+  and `spec_appchats_005_a_stop_an_app_asks_for_names_the_app`
+  (change-is-audited; the starts and the fork above check the recorded
+  creator), `spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not`
+  (refusal-is-audited), and `gateway-views.test.ts` and `transcript.test.tsx`
+  (sender-is-the-plugin).
