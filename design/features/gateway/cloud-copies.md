@@ -15,7 +15,7 @@ the copies of a computer that is off.
 ## Observations and assumptions
 
 - The artifact store gives each artifact a `change` number that never goes back,
-  and sends a hint after a commit. A hint can be lost, so the numbers decide.
+  and sends a hint after a commit (ARTSTORE-027). A hint can be lost, so the numbers decide.
 - The cloud's shelf has a run, and each artifact an attempt and a revision. What
   arrives for an earlier one is refused.
 - One gateway at a time owns the store.
@@ -27,6 +27,8 @@ the copies of a computer that is off.
   details carry the artifact's `change` (COPIES-011 in nessa-pages).
 - A request can be done though its answer is lost, and can arrive after the
   gateway gave up on it.
+- A write to the copies store can land after the gateway gave up on it, because the
+  database already had it.
 - The sign-in token is gone after signing out, and the stop has at most 10
   seconds before that.
 
@@ -82,9 +84,9 @@ the copies of a computer that is off.
 - **COPY-001**: Once copies are off or the person signed out, and the cloud answered, none of this computer's copies is there and nothing sent before can bring one back.
   Model rules: gateway-copy-standing#NothingAfterOff, gateway-copy-standing#SignedOutIsOwed
   Required scenarios: nothing-after-sign-out, a-late-save-after-stopping, turned-off-while-sending
-- **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten.
+- **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten. A write to the store that was given up on changes nothing once another one was made: each says which version of the facts it read, and a version is never used twice.
   Model rules: gateway-copy-follower#CopiedIsThere, gateway-copy-follower#NoneForgotten
-  Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash
+  Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash, late-store-write
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
   Model rules: gateway-copy-follower#CatchesUp
   Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
@@ -131,6 +133,8 @@ the copies of a computer that is off.
   Required scenarios: every-app-once
 - **COPY-023**: A copy whose key this computer can't trust or read any more, such as one locked while somebody else had replaced the account key, is sent again from the artifact itself under the new key. Only the computer that keeps the artifact does this, only while its copies are on, and doing it twice sends nothing twice. If it doesn't fit, that shows like any other copy that doesn't fit, and the other copies go on. While the account key is replaced and the person hasn't answered yet, copies wait as they do without a key.
   Required scenarios: sent-again-after-the-key-was-taken-back, kept-on-another-computer, sent-again-twice, sent-again-does-not-fit, sent-again-breaks-anywhere
+- **COPY-024**: A change of an artifact, also a file published in a chat, starts being copied about 2 seconds after it, or when the work in hand is done. Changes in between are taken together. If the hint is lost, it is copied within 10 minutes.
+  Required scenarios: written-while-resting, published-in-a-chat
 
 ## Order
 
@@ -150,7 +154,7 @@ the copies of a computer that is off.
 
 ## Bounds
 
-With `a` artifacts and `p` parts of one (at most 256): following is O(a) time in
+With `a` artifacts and `p` parts of one (at most 256): following is done at most once every 2 seconds while artifacts change, and otherwise every 10 minutes. It is O(a) time in
 pages of 200 of the artifacts and of what is kept about copies, with one page of each in memory, also after many were deleted. Comparing with the cloud's list, at the
 start and every 6 hours, first finds this computer among the `c` open shelves, O(c), and then is O(a) time and memory in pages of 50 from the cloud, and
 gives up after 2,000 pages or a cursor that repeats. Sending one artifact is O(p) time and one part of
@@ -170,11 +174,8 @@ Reading a piece costs at most two parts, and the last one is kept.
 
 ## Known limits
 
-- The artifact store sends no hint yet, so a change is copied within 10 minutes.
-  A change to the copies' settings is done at once.
 - The store is open only on a gateway that has agents. Without it copies
   can't be turned on, and the methods that need it answer `copies_storage_unavailable`.
-- Files a chat publishes are copied once the chat writes them to the artifact store.
 
 ## Verification
 
@@ -192,10 +193,11 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `http.rs` runs the story over HTTP, and `store.rs` holds SQLite and Postgres to
   the same rules.
 - `crates/nessa-gateway/tests/product/socket/copies.rs`: COPY-010, COPY-011, COPY-014 and
-  COPY-016 to COPY-021 and COPY-023 with the real methods, account key and artifact store, and a cloud in memory.
+  COPY-016 to COPY-021, COPY-023 and COPY-024 with the real methods, account key and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
 - `crates/nessa-artifacts/tests/artifacts/store.rs`: COPY-022.
 - `verification/eval/turns/stories/cloud-copies.ts`: COPY-018 through a real gateway.
+  `cloud-copies-of-chat-files.ts`: COPY-024, a file an agent publishes in a chat.
 
 ## Adversarial review
 

@@ -1053,7 +1053,7 @@ pub(super) async fn product_state(
     let mut shared_account = None;
     let copied_artifacts = nessa_cloud
         .as_ref()
-        .map(|cloud| cloud.copied_artifacts.clone());
+        .map(|cloud| (cloud.copied_artifacts.clone(), cloud.copies.clone()));
     if let Some(nessa_cloud) = nessa_cloud {
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
@@ -1414,9 +1414,10 @@ pub(super) async fn product_state(
             shared_service.bind_app_holdings(by_principal.clone());
             record_tools.attach((*shared_service).clone(), by_principal);
         }
-        if let Some((copied, store)) =
+        if let Some(((copied, copies), store)) =
             copied_artifacts.zip(shared_service.artifact_store().cloned())
         {
+            let changes = store.changes();
             copied.bind(
                 store,
                 organization.clone(),
@@ -1426,6 +1427,9 @@ pub(super) async fn product_state(
                     organization: organization.clone(),
                 }),
             );
+            if let Some(copies) = copies {
+                tokio::spawn(copies.follows_artifacts(changes));
+            }
         }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
