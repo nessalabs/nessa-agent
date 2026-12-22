@@ -29,6 +29,7 @@ async fn a_change_leaves_what_was_asked_and_how_it_ended() {
     audit
         .record(&invited(Outcome::Done {
             result: Some("member_1".into()),
+            taken: None,
             left: None,
         }))
         .await

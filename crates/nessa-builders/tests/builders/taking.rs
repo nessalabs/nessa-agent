@@ -1,4 +1,4 @@
-use nessa_builders::application::{Action, Outcome, Place};
+use nessa_builders::application::{Action, How, Outcome, Place, TakenHow};
 use nessa_builders::domain::{digest_of, BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{Fault, StandInKeys, StandInService};
 use nessa_cloud_contract::{
@@ -531,13 +531,21 @@ async fn spec_pagebuild_018_before_and_after() {
             }
         );
         assert_eq!(records[0].outcome, Outcome::Requested);
-        assert_eq!(
-            records[1].outcome,
-            Outcome::Done {
-                result: Some("artifact-1@1".into()),
-                left: None
-            }
-        );
+        let done = |how| Outcome::Done {
+            result: Some("artifact-1@1".into()),
+            taken: Some(TakenHow {
+                release: both.first.clone(),
+                how,
+            }),
+            left: None,
+        };
+        assert_eq!(records[1].outcome, done(How::Made));
+        both.maya
+            .builders
+            .take_in(&caller(), "two", &both.page, None)
+            .await
+            .unwrap();
+        assert_eq!(both.maya.audit.outcomes().pop(), Some(done(How::AlreadyIn)));
     }
 }
 

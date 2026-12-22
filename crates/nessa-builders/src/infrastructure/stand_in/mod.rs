@@ -2,7 +2,7 @@ mod library;
 mod service;
 mod wire;
 
-pub use library::{StandInKeys, StandInMaker, StandInShelf};
+pub use library::{StandInKeys, StandInMaker, StandInShelf, Told};
 pub use service::{Fault, StandInPages, StandInService};
 pub use wire::StandInWire;
 

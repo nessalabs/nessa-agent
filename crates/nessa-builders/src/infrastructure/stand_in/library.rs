@@ -7,7 +7,7 @@ use tokio::sync::Barrier;
 
 use super::{hold, StandInPages, StandInService};
 use crate::application::{
-    Added, Caller, Filed, Handed, Made, MadeRelease, PageKeys, Place, ReleaseMaker, Shelf,
+    Added, Caller, Filed, Handed, KeyTurn, Made, MadeRelease, PageKeys, Place, ReleaseMaker, Shelf,
     VersionHere,
 };
 use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile};
@@ -25,6 +25,7 @@ struct Library {
     links: BTreeMap<String, String>,
     requests: BTreeMap<String, (String, Filed)>,
     before_add: Option<Vec<u8>>,
+    refuse_filing: bool,
     unavailable: bool,
 }
 
@@ -109,6 +110,10 @@ impl StandInShelf {
         hold(&self.library).before_add = Some(bytes.to_vec());
     }
 
+    pub fn refuse_next_filing(&self) {
+        hold(&self.library).refuse_filing = true;
+    }
+
     pub fn set_unavailable(&self, unavailable: bool) {
         hold(&self.library).unavailable = unavailable;
     }
@@ -131,6 +136,7 @@ impl StandInShelf {
 
     pub fn remove(&self, artifact: &str) {
         let mut library = hold(&self.library);
+        library.artifacts.remove(artifact);
         library.links.retain(|_, linked| linked != artifact);
     }
 
@@ -141,6 +147,15 @@ impl StandInShelf {
     fn open(&self) -> Result<std::sync::MutexGuard<'_, Library>, BuildersProblem> {
         let library = hold(&self.library);
         if library.unavailable {
+            Err(BuildersProblem::StorageUnavailable)
+        } else {
+            Ok(library)
+        }
+    }
+
+    fn filing(&self) -> Result<std::sync::MutexGuard<'_, Library>, BuildersProblem> {
+        let mut library = self.open()?;
+        if std::mem::take(&mut library.refuse_filing) {
             Err(BuildersProblem::StorageUnavailable)
         } else {
             Ok(library)
@@ -180,6 +195,14 @@ impl Shelf for StandInShelf {
             .collect())
     }
 
+    async fn filed(&self, _: &Caller, request: &str) -> Result<Option<Filed>, BuildersProblem> {
+        let library = self.open()?;
+        Ok(library
+            .requests
+            .get(request)
+            .map(|(_, filed)| filed.clone()))
+    }
+
     async fn make(
         &self,
         _: &Caller,
@@ -187,7 +210,7 @@ impl Shelf for StandInShelf {
         place: &Place,
         file: NewFile,
     ) -> Result<Filed, BuildersProblem> {
-        let mut library = self.open()?;
+        let mut library = self.filing()?;
         let digest = digest_of(&file.bytes);
         if let Some(filed) = library.answered(request, &digest)? {
             return Ok(filed);
@@ -203,7 +226,7 @@ impl Shelf for StandInShelf {
         file: NewFile,
     ) -> Result<Made, BuildersProblem> {
         self.first_takes.wait().await;
-        let mut library = self.open()?;
+        let mut library = self.filing()?;
         let digest = digest_of(&file.bytes);
         if let Some(filed) = library.answered(request, &digest)? {
             return Ok(Made::Filed(filed));
@@ -228,7 +251,7 @@ impl Shelf for StandInShelf {
         over: u32,
         file: NewFile,
     ) -> Result<Added, BuildersProblem> {
-        let mut library = self.open()?;
+        let mut library = self.filing()?;
         let asked = format!("{artifact} {over} {}", digest_of(&file.bytes));
         if let Some(filed) = library.answered(request, &asked)? {
             return Ok(Added::Filed(filed));
@@ -257,8 +280,39 @@ impl Shelf for StandInShelf {
 
 pub struct StandInKeys {
     handed: Mutex<Handed>,
-    refuse: Mutex<Option<&'static str>>,
-    taken_back: Mutex<Vec<(String, String)>>,
+    refuse: Arc<Mutex<Option<&'static str>>>,
+    told: Arc<Mutex<Vec<Told>>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Told {
+    Turn,
+    TurnOver,
+    PeopleChanged,
+    TakenBack(String, String),
+}
+
+struct StandInTurn {
+    page: String,
+    refuse: Arc<Mutex<Option<&'static str>>>,
+    told: Arc<Mutex<Vec<Told>>>,
+}
+
+impl Drop for StandInTurn {
+    fn drop(&mut self) {
+        hold(&self.told).push(Told::TurnOver);
+    }
+}
+
+#[async_trait]
+impl KeyTurn for StandInTurn {
+    async fn take_back(&self, _: &Caller, account: &str) -> Result<(), &'static str> {
+        if let Some(cause) = *hold(&self.refuse) {
+            return Err(cause);
+        }
+        hold(&self.told).push(Told::TakenBack(self.page.clone(), account.to_owned()));
+        Ok(())
+    }
 }
 
 impl StandInKeys {
@@ -266,8 +320,8 @@ impl StandInKeys {
     pub fn new(handed: Handed) -> Arc<Self> {
         Arc::new(Self {
             handed: Mutex::new(handed),
-            refuse: Mutex::default(),
-            taken_back: Mutex::default(),
+            refuse: Arc::default(),
+            told: Arc::default(),
         })
     }
 
@@ -279,8 +333,22 @@ impl StandInKeys {
         *hold(&self.refuse) = Some(cause);
     }
 
+    pub fn allow(&self) {
+        *hold(&self.refuse) = None;
+    }
+
     pub fn taken_back(&self) -> Vec<(String, String)> {
-        hold(&self.taken_back).clone()
+        self.told()
+            .into_iter()
+            .filter_map(|told| match told {
+                Told::TakenBack(page, account) => Some((page, account)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn told(&self) -> Vec<Told> {
+        hold(&self.told).clone()
     }
 
     #[must_use]
@@ -295,12 +363,17 @@ impl PageKeys for StandInKeys {
         hold(&self.handed).clone()
     }
 
-    async fn take_back(&self, page: &str, account: &str) -> Result<(), &'static str> {
-        if let Some(cause) = *hold(&self.refuse) {
-            return Err(cause);
-        }
-        hold(&self.taken_back).push((page.to_owned(), account.to_owned()));
-        Ok(())
+    async fn turn(&self, page: &str) -> Box<dyn KeyTurn> {
+        hold(&self.told).push(Told::Turn);
+        Box::new(StandInTurn {
+            page: page.to_owned(),
+            refuse: self.refuse.clone(),
+            told: self.told.clone(),
+        })
+    }
+
+    async fn people_changed(&self, _: &str) {
+        hold(&self.told).push(Told::PeopleChanged);
     }
 
     async fn open(

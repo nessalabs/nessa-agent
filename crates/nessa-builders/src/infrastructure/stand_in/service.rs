@@ -347,6 +347,12 @@ impl StandInService {
         Ok(stored.page.clone())
     }
 
+    pub fn remove_release(&self, page: &str, release: &str) {
+        if let Ok(stored) = hold(&self.world).stored(page) {
+            stored.releases.retain(|one| one.release != release);
+        }
+    }
+
     pub fn take_down(&self, page: &str) {
         let mut world = hold(&self.world);
         let since_ms = world.tick();

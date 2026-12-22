@@ -132,6 +132,9 @@ pub trait Shelf: Send + Sync {
         artifact: &str,
     ) -> Result<Vec<VersionHere>, BuildersProblem>;
 
+    async fn filed(&self, caller: &Caller, request: &str)
+        -> Result<Option<Filed>, BuildersProblem>;
+
     async fn make(
         &self,
         caller: &Caller,
@@ -169,12 +172,14 @@ pub struct Source {
 pub struct ReleaseRecord {
     pub release: String,
     pub digest: String,
+    pub was_live: bool,
     pub source: Option<Source>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TakenRecord {
     pub artifact: String,
+    pub over: u32,
     pub release: String,
     pub digest: String,
     pub merges: Option<u32>,
@@ -220,10 +225,17 @@ pub enum Handed {
 }
 
 #[async_trait]
+pub trait KeyTurn: Send + Sync {
+    async fn take_back(&self, caller: &Caller, account: &str) -> Result<(), &'static str>;
+}
+
+#[async_trait]
 pub trait PageKeys: Send + Sync {
     async fn handed(&self, page: &str) -> Handed;
 
-    async fn take_back(&self, page: &str, account: &str) -> Result<(), &'static str>;
+    async fn turn(&self, page: &str) -> Box<dyn KeyTurn>;
+
+    async fn people_changed(&self, page: &str);
 
     async fn open(
         &self,
@@ -286,6 +298,8 @@ pub enum Action {
         page: String,
         person: String,
         change: u64,
+        was: Option<&'static str>,
+        account: Option<String>,
     },
     RestoreSave {
         page: String,
@@ -310,11 +324,25 @@ impl Action {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum How {
+    Made,
+    Added,
+    AlreadyIn,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenHow {
+    pub release: String,
+    pub how: How,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Requested,
     Done {
         result: Option<String>,
+        taken: Option<TakenHow>,
         left: Option<&'static str>,
     },
     Failed {

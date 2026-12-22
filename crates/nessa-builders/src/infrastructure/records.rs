@@ -15,6 +15,7 @@ CREATE TABLE release_records(
     page TEXT NOT NULL,
     release TEXT NOT NULL,
     digest TEXT NOT NULL,
+    was_live INTEGER NOT NULL,
     artifact TEXT,
     version INTEGER,
     note TEXT,
@@ -23,10 +24,11 @@ CREATE TABLE release_records(
 CREATE TABLE taken_records(
     page TEXT NOT NULL,
     artifact TEXT NOT NULL,
+    over INTEGER NOT NULL,
     release TEXT NOT NULL,
     digest TEXT NOT NULL,
     merges INTEGER,
-    PRIMARY KEY(page, artifact, release));
+    PRIMARY KEY(page, artifact, over, release));
 CREATE TABLE kept_requests(
     key TEXT PRIMARY KEY,
     seq INTEGER NOT NULL UNIQUE,
@@ -37,6 +39,7 @@ CREATE TABLE kept_requests(
     page text NOT NULL,
     release text NOT NULL,
     digest text NOT NULL,
+    was_live bigint NOT NULL,
     artifact text,
     version bigint,
     note text,
@@ -45,10 +48,11 @@ CREATE TABLE kept_requests(
 CREATE TABLE taken_records(
     page text NOT NULL,
     artifact text NOT NULL,
+    over bigint NOT NULL,
     release text NOT NULL,
     digest text NOT NULL,
     merges bigint,
-    PRIMARY KEY(page, artifact, release));
+    PRIMARY KEY(page, artifact, over, release));
 CREATE TABLE kept_requests(
     key text PRIMARY KEY,
     seq bigint NOT NULL UNIQUE,
@@ -80,12 +84,13 @@ impl SqlReleaseRecords {
     }
 }
 
+fn misfit() -> SqlError {
+    SqlError::Invalid("a version does not fit its type".into())
+}
+
 fn number(value: Option<i64>) -> Result<Option<u32>, SqlError> {
     value
-        .map(|value| {
-            u32::try_from(value)
-                .map_err(|_| SqlError::Invalid("a version does not fit its type".into()))
-        })
+        .map(|value| u32::try_from(value).map_err(|_| misfit()))
         .transpose()
 }
 
@@ -96,6 +101,7 @@ fn record(row: &Row) -> Result<ReleaseRecord, SqlError> {
     Ok(ReleaseRecord {
         release: row.get(0)?,
         digest: row.get(1)?,
+        was_live: row.get::<i64>(5)? != 0,
         source: artifact.zip(version).map(|(artifact, version)| Source {
             artifact,
             version,
@@ -111,7 +117,7 @@ impl ReleaseRecords for SqlReleaseRecords {
         self.run(move |store| {
             store.read(|tx| {
                 tx.query(
-                    "SELECT release, digest, artifact, version, note \
+                    "SELECT release, digest, artifact, version, note, was_live \
                      FROM release_records WHERE page = ?1 ORDER BY release",
                     params![page],
                 )?
@@ -135,13 +141,24 @@ impl ReleaseRecords for SqlReleaseRecords {
                     .map(|source| i64::from(source.version));
                 let note = record.source.and_then(|source| source.note);
                 tx.execute(
-                    "INSERT INTO release_records(page, release, digest, artifact, version, note) \
-                     VALUES(?1, ?2, ?3, ?4, ?5, ?6) \
+                    "INSERT INTO release_records\
+                     (page, release, digest, artifact, version, note, was_live) \
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7) \
                      ON CONFLICT(page, release) DO UPDATE SET \
                      artifact = COALESCE(release_records.artifact, excluded.artifact), \
                      version = COALESCE(release_records.version, excluded.version), \
-                     note = COALESCE(release_records.note, excluded.note)",
-                    params![page, record.release, record.digest, artifact, version, note],
+                     note = COALESCE(release_records.note, excluded.note), \
+                     was_live = CASE WHEN excluded.was_live = 1 THEN 1 \
+                     ELSE release_records.was_live END",
+                    params![
+                        page,
+                        record.release,
+                        record.digest,
+                        artifact,
+                        version,
+                        note,
+                        i64::from(record.was_live)
+                    ],
                 )?;
                 Ok(())
             })
@@ -155,17 +172,18 @@ impl ReleaseRecords for SqlReleaseRecords {
         self.run(move |store| {
             store.read(|tx| {
                 tx.query(
-                    "SELECT release, digest, merges FROM taken_records \
-                     WHERE page = ?1 AND artifact = ?2 ORDER BY release",
+                    "SELECT over, release, digest, merges FROM taken_records \
+                     WHERE page = ?1 AND artifact = ?2 ORDER BY over, release",
                     params![page, artifact],
                 )?
                 .iter()
                 .map(|row| {
                     Ok(TakenRecord {
                         artifact: artifact.clone(),
-                        release: row.get(0)?,
-                        digest: row.get(1)?,
-                        merges: number(row.get(2)?)?,
+                        over: u32::try_from(row.get::<i64>(0)?).map_err(|_| misfit())?,
+                        release: row.get(1)?,
+                        digest: row.get(2)?,
+                        merges: number(row.get(3)?)?,
                     })
                 })
                 .collect()
@@ -180,12 +198,13 @@ impl ReleaseRecords for SqlReleaseRecords {
         self.run(move |store| {
             store.write(|tx| {
                 tx.execute(
-                    "INSERT INTO taken_records(page, artifact, release, digest, merges) \
-                     VALUES(?1, ?2, ?3, ?4, ?5) \
-                     ON CONFLICT(page, artifact, release) DO UPDATE SET merges = excluded.merges",
+                    "INSERT INTO taken_records(page, artifact, over, release, digest, merges) \
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6) \
+                     ON CONFLICT(page, artifact, over, release) DO UPDATE SET merges = excluded.merges",
                     params![
                         page,
                         record.artifact,
+                        i64::from(record.over),
                         record.release,
                         record.digest,
                         record.merges.map(i64::from)

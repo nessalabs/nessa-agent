@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::kept::Asked;
 use super::service::{Done, PageBuilders, MOST_PAGES};
 use super::standing::of_page;
-use super::{Action, Caller, Handed};
+use super::{Action, Caller, Handed, KeyTurn};
 use crate::domain::{request_id_for, BuildersProblem, PagesProblem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,11 +50,16 @@ fn page_role_slug(role: PageRole) -> &'static str {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-enum KeyHolder {
-    Account(String),
-    NoAccountYet,
-    NotOnTheList,
+#[derive(Clone, Serialize, Deserialize)]
+struct PersonBefore {
+    role: PageRole,
+    account: Option<String>,
+}
+
+struct Before {
+    person: Option<PersonBefore>,
+    again: bool,
+    finished: bool,
 }
 
 fn of_person(problem: PagesProblem) -> BuildersProblem {
@@ -162,6 +167,7 @@ impl PageBuilders {
                 .invite(page, &asked)
                 .await
                 .map_err(of_page)?;
+            self.parts.keys.people_changed(page).await;
             Ok(self.person(page, member).await)
         })
         .await
@@ -176,20 +182,21 @@ impl PageBuilders {
         change: u64,
         role: InviteRole,
     ) -> Result<PersonHere, BuildersProblem> {
-        let was = self.everyone(page).await.and_then(|people| {
-            people
-                .into_iter()
-                .find(|member| member.member == person)
-                .map(|member| page_role_slug(member.role))
-        });
-        let action = Action::SetRole {
+        let action = |was| Action::SetRole {
             page: page.to_owned(),
             person: person.to_owned(),
             change,
             was,
             role: role_slug(role),
         };
+        let asked_here = Asked::new(caller, request, &action(None))?;
+        let before = self.person_before(&asked_here, page, person).await;
+        let was = before.as_ref().ok().and_then(|known| known.person.as_ref());
+        let action = action(was.map(|was| page_role_slug(was.role)));
         self.audited(caller, request, action, async {
+            if let Err(BuildersProblem::RequestReused) = before {
+                return Err(BuildersProblem::RequestReused);
+            }
             let asked = MemberRoleRequest {
                 request_id: request_id_for("set_role", page, request),
                 revision: change,
@@ -201,31 +208,41 @@ impl PageBuilders {
                 .set_role(page, person, &asked)
                 .await
                 .map_err(of_person)?;
+            self.parts.keys.people_changed(page).await;
             Ok(self.person(page, member).await)
         })
         .await
     }
 
-    async fn key_holder(
+    async fn person_before(
         &self,
         asked: &Asked,
         page: &str,
         person: &str,
-    ) -> Result<KeyHolder, BuildersProblem> {
-        if let Some(kept) = self.recall::<KeyHolder, ()>(asked).await? {
-            return Ok(kept.plan);
+    ) -> Result<Before, BuildersProblem> {
+        if let Some(kept) = self.recall::<Option<PersonBefore>, ()>(asked).await? {
+            return Ok(Before {
+                person: kept.plan,
+                again: true,
+                finished: kept.answer.is_some(),
+            });
         }
         let everyone = self
             .everyone(page)
             .await
             .ok_or(BuildersProblem::Pages(PagesProblem::Unavailable))?;
-        let holder = match everyone.into_iter().find(|member| member.member == person) {
-            None => KeyHolder::NotOnTheList,
-            Some(member) => member
-                .account
-                .map_or(KeyHolder::NoAccountYet, KeyHolder::Account),
-        };
-        self.begin(asked, &holder).await
+        let before = everyone
+            .into_iter()
+            .find(|member| member.member == person)
+            .map(|member| PersonBefore {
+                role: member.role,
+                account: member.account,
+            });
+        Ok(Before {
+            person: self.begin(asked, &before).await?,
+            again: false,
+            finished: false,
+        })
     }
 
     pub async fn remove_person(
@@ -236,36 +253,77 @@ impl PageBuilders {
         person: &str,
         change: u64,
     ) -> Result<(), BuildersProblem> {
-        let action = Action::RemovePerson {
+        let action = |was: Option<PersonBefore>| Action::RemovePerson {
             page: page.to_owned(),
             person: person.to_owned(),
             change,
+            was: was.as_ref().map(|was| page_role_slug(was.role)),
+            account: was.and_then(|was| was.account),
         };
-        let asked_here = Asked::new(caller, request, &action)?;
-        self.audited(caller, request, action, async {
-            let holder = self.key_holder(&asked_here, page, person).await?;
+        let asked_here = Asked::new(caller, request, &action(None))?;
+        let before = self.person_before(&asked_here, page, person).await;
+        let was = before.as_ref().ok().and_then(|known| known.person.clone());
+        self.audited(caller, request, action(was), async {
+            let before = before?;
+            if before.finished {
+                return Ok(removed(None));
+            }
             let asked = RemoveMemberRequest {
                 request_id: request_id_for("remove_person", page, request),
                 revision: change,
             };
+            let turn = self.parts.keys.turn(page).await;
             self.parts
                 .pages
                 .remove(page, person, &asked)
                 .await
                 .map_err(of_person)?;
-            let left = match holder {
-                KeyHolder::Account(account) => {
-                    self.parts.keys.take_back(page, &account).await.err()
+            let left = match before.person {
+                None => Some("key_holder_not_known"),
+                Some(PersonBefore { account: None, .. }) => None,
+                Some(PersonBefore {
+                    account: Some(account),
+                    ..
+                }) => {
+                    let removed_before = before.again.then_some(person);
+                    self.key_left(caller, page, turn.as_ref(), removed_before, &account)
+                        .await
                 }
-                KeyHolder::NoAccountYet => None,
-                KeyHolder::NotOnTheList => Some("key_holder_not_known"),
             };
-            Ok(Done {
-                answer: (),
-                result: None,
-                left,
-            })
+            if left.is_none() {
+                self.finish(&asked_here, &()).await?;
+            }
+            Ok(removed(left))
         })
         .await
+    }
+
+    async fn key_left(
+        &self,
+        caller: &Caller,
+        page: &str,
+        turn: &dyn KeyTurn,
+        removed_before: Option<&str>,
+        account: &str,
+    ) -> Option<&'static str> {
+        if let Some(person) = removed_before {
+            let Some(everyone) = self.everyone(page).await else {
+                return Some("invited_again_not_known");
+            };
+            let here = member_of(&everyone, Some(account));
+            if here.is_some_and(|member| member.member != person) {
+                return None;
+            }
+        }
+        turn.take_back(caller, account).await.err()
+    }
+}
+
+fn removed(left: Option<&'static str>) -> Done<()> {
+    Done {
+        answer: (),
+        result: None,
+        taken: None,
+        left,
     }
 }

@@ -1,9 +1,9 @@
-use nessa_builders::application::DraftAsk;
+use nessa_builders::application::{DraftAsk, KeptRequests};
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{Fault, StandInShelf};
 use nessa_cloud_contract::PageKind;
 
-use super::support::{caller, two_builders, Nessa, TwoBuilders, BOTH};
+use super::support::{caller, open_records, two_builders, Nessa, TwoBuilders, BOTH};
 
 fn ask(page: &str, version: u32, replaces: Option<&str>) -> DraftAsk {
     DraftAsk {
@@ -136,7 +136,7 @@ async fn spec_pagebuild_009_two_windows_make_one_artifact() {
             maya.builders.take_in(&me, "one", &both.page, None),
             maya.builders.take_in(&me, "two", &both.page, None),
         );
-        assert_eq!(one.unwrap(), two.unwrap());
+        assert_eq!(one.unwrap().filed, two.unwrap().filed);
         assert_eq!(maya.shelf.artifacts().len(), 1);
     }
 }
@@ -232,4 +232,258 @@ async fn spec_pagebuild_012_the_same_copy_after_a_new_release() {
         maya_publishes(&both, b"first+maya").await;
         assert_eq!(copy().await, first);
     }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_009_already_in_is_remembered() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let other = both
+            .service
+            .add_page("other-dana", PageKind::App, ("user_dana", "Dana"));
+        let builders = &both.dana.builders;
+        let take =
+            |page: String| async move { builders.take_in(&caller(), "same", &page, None).await };
+        let first = take(both.page.clone()).await.unwrap();
+        maya_publishes(&both, b"first+maya").await;
+        assert_eq!(take(both.page.clone()).await.unwrap(), first);
+        assert_eq!(both.dana.shelf.versions_of("app").len(), 1);
+        assert_eq!(take(other).await, Err(BuildersProblem::RequestReused));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_009_what_was_made_is_found_first() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.service
+            .change(&both.page, |page| page.options.copies = true);
+        let copy = || async {
+            both.maya
+                .builders
+                .copy(
+                    &caller(),
+                    "copy",
+                    "https://trip-planner-dana.nessa.page",
+                    &nessa_builders::application::Place::default(),
+                )
+                .await
+        };
+        let take = || async {
+            both.maya
+                .builders
+                .take_in(&caller(), "take", &both.page, None)
+                .await
+        };
+        *both.maya.requests.forget_answers.lock().unwrap() = true;
+        assert_eq!(copy().await, Err(BuildersProblem::StorageUnavailable));
+        assert_eq!(take().await, Err(BuildersProblem::StorageUnavailable));
+        *both.maya.requests.forget_answers.lock().unwrap() = false;
+        both.service
+            .change(&both.page, |page| page.options.copies = false);
+        both.service.remove_release(&both.page, &both.first);
+        assert_eq!(copy().await.unwrap().release, both.first);
+        assert_eq!(take().await.unwrap().release, both.first);
+        assert_eq!(both.maya.shelf.artifacts().len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_009_a_removed_release_does_not_block_a_request() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let maya = Nessa::of(&both.service, "user_maya", via);
+        let take = || async {
+            maya.builders
+                .take_in(&caller(), "take", &both.page, None)
+                .await
+        };
+        maya.shelf.refuse_next_filing();
+        assert_eq!(take().await, Err(BuildersProblem::StorageUnavailable));
+        let second = maya_publishes(&both, b"first+maya").await;
+        both.service.remove_release(&both.page, &both.first);
+        assert_eq!(take().await.unwrap().release, second);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_012_a_removed_release_does_not_block_a_copy() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.service
+            .change(&both.page, |page| page.options.copies = true);
+        let place = nessa_builders::application::Place::default();
+        let me = caller();
+        let copy = || {
+            both.dana
+                .builders
+                .copy(&me, "copy", "https://trip-planner-dana.nessa.page", &place)
+        };
+        both.dana.shelf.refuse_next_filing();
+        assert_eq!(copy().await, Err(BuildersProblem::StorageUnavailable));
+        let second = maya_publishes(&both, b"first+maya").await;
+        both.service.remove_release(&both.page, &both.first);
+        assert_eq!(copy().await, Err(BuildersProblem::ReleaseNotFound));
+        assert_eq!(copy().await.unwrap().release, second);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_009_a_deleted_artifact_does_not_block_a_request() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        maya_publishes(&both, b"first+maya").await;
+        let take = || async {
+            both.dana
+                .builders
+                .take_in(&caller(), "take", &both.page, None)
+                .await
+        };
+        both.dana.shelf.refuse_next_filing();
+        assert_eq!(take().await, Err(BuildersProblem::StorageUnavailable));
+        both.dana.shelf.remove("app");
+        assert_ne!(take().await.unwrap().filed.artifact, "app");
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_003_a_late_retry_does_not_move_the_merge() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana.shelf.edit("app", b"first+dana");
+        maya_publishes(&both, b"first+maya").await;
+        let take = |request: &'static str, over: u32| {
+            let builders = &both.dana.builders;
+            let page = both.page.clone();
+            async move {
+                builders
+                    .take_in(&caller(), request, &page, Some(over))
+                    .await
+            }
+        };
+        both.dana.shelf.refuse_next_filing();
+        assert_eq!(
+            take("late", 2).await,
+            Err(BuildersProblem::StorageUnavailable)
+        );
+        both.dana.shelf.edit("app", b"first+dana+more");
+        take("next", 3).await.unwrap();
+        assert_eq!(
+            take("late", 2).await,
+            Err(BuildersProblem::NewerVersion { newest: 4 })
+        );
+        let standing = both
+            .dana
+            .builders
+            .standing(&caller(), &both.page)
+            .await
+            .unwrap();
+        assert_eq!(standing.merging, Some(3));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_002_an_old_release_that_was_removed_was_still_live() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let dana = &both.dana.builders;
+        assert!(
+            dana.standing(&caller(), &both.page)
+                .await
+                .unwrap()
+                .published
+        );
+        let take = |request: &'static str| {
+            let page = both.page.clone();
+            async move { dana.take_in(&caller(), request, &page, None).await }
+        };
+        let second = maya_publishes(&both, b"first+maya").await;
+        both.service.remove_release(&both.page, &both.first);
+        assert!(
+            dana.standing(&caller(), &both.page)
+                .await
+                .unwrap()
+                .published
+        );
+        assert_eq!(take("two").await.unwrap().filed.version, 2);
+        maya_publishes(&both, b"first+maya+maya").await;
+        both.service.remove_release(&both.page, &second);
+        assert_eq!(take("three").await.unwrap().filed.version, 3);
+        let standing = dana.standing(&caller(), &both.page).await.unwrap();
+        assert_eq!(standing.merging, None);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_002_what_is_already_in_needs_no_list_of_releases() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana.pages.fail_next("releases", [Fault::Offline]);
+        both.dana
+            .builders
+            .take_in(&caller(), "one", &both.page, None)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_009_a_refused_request_can_be_decided_again() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        maya_publishes(&both, b"first+maya").await;
+        let take = || async {
+            both.dana
+                .builders
+                .take_in(&caller(), "take", &both.page, None)
+                .await
+        };
+        both.dana.shelf.edit_before_next_add(b"first+dana");
+        assert_eq!(
+            take().await,
+            Err(BuildersProblem::NewerVersion { newest: 2 })
+        );
+        assert_eq!(take().await, Err(BuildersProblem::UnpublishedVersions));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_013_a_refused_draft_can_be_decided_again() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana.shelf.edit("app", b"first+dana");
+        let builders = &both.dana.builders;
+        let draft = ask(&both.page, 2, None);
+        let me = caller();
+        let send = || builders.publish_draft(&me, "one", &draft);
+        both.dana.pages.fail_next("set_draft", [Fault::Offline]);
+        send().await.unwrap_err();
+        both.dana.shelf.edit("app", b"first+dana+more");
+        let other = builders
+            .publish_draft(&caller(), "two", &ask(&both.page, 3, None))
+            .await
+            .unwrap()
+            .draft
+            .unwrap()
+            .release;
+        assert_eq!(send().await, Err(BuildersProblem::AnotherDraft));
+        builders
+            .close_draft(&caller(), "close", &both.page, &other)
+            .await
+            .unwrap();
+        maya_publishes(&both, b"first+maya").await;
+        let shown = send().await.unwrap().draft.unwrap();
+        assert_eq!(shown.over, None);
+    }
+}
+
+#[tokio::test]
+async fn the_newest_requests_are_remembered() {
+    let disk = tempfile::tempdir().unwrap();
+    let kept = open_records(&disk);
+    for one in 0..=2_000 {
+        kept.begin(&one.to_string(), "ask", "plan").await.unwrap();
+    }
+    assert_eq!(kept.find("0").await.unwrap(), None);
+    assert!(kept.find("1").await.unwrap().is_some());
 }

@@ -4,7 +4,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 
 use super::{
     Action, AuditRecord, BuildersAudit, Caller, KeptRequests, Outcome, PageKeys, Pages,
-    ReleaseMaker, ReleaseRecords, Shelf,
+    ReleaseMaker, ReleaseRecords, Shelf, TakenHow,
 };
 use crate::domain::{BuildersProblem, PageHosts};
 
@@ -29,6 +29,7 @@ pub struct PageBuilders {
 pub(super) struct Done<Answer> {
     pub answer: Answer,
     pub result: Option<String>,
+    pub taken: Option<TakenHow>,
     pub left: Option<&'static str>,
 }
 
@@ -37,6 +38,7 @@ impl<Answer> Done<Answer> {
         Self {
             answer,
             result: Some(result.into()),
+            taken: None,
             left: None,
         }
     }
@@ -79,6 +81,7 @@ impl PageBuilders {
         record.outcome = match &ended {
             Ok(done) => Outcome::Done {
                 result: done.result.clone(),
+                taken: done.taken.clone(),
                 left: done.left,
             },
             Err(problem) => Outcome::Failed {

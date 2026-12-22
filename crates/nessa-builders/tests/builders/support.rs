@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_builders::application::{
-    AuditRecord, BuildersAudit, BuildersParts, Caller, Handed, Outcome, PageBuilders, Pages,
-    ReleaseMaker, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
+    AuditRecord, BuildersAudit, BuildersParts, Caller, Handed, KeptRequest, KeptRequests, Outcome,
+    PageBuilders, Pages, ReleaseMaker, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
 };
 use nessa_builders::domain::{digest_of, BuildersProblem, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
@@ -95,6 +95,38 @@ impl ReleaseRecords for Records {
     }
 }
 
+pub struct Requests {
+    kept: SqlReleaseRecords,
+    pub forget_answers: Mutex<bool>,
+}
+
+#[async_trait]
+impl KeptRequests for Requests {
+    async fn find(&self, key: &str) -> Result<Option<KeptRequest>, BuildersProblem> {
+        self.kept.find(key).await
+    }
+
+    async fn begin(
+        &self,
+        key: &str,
+        ask: &str,
+        plan: &str,
+    ) -> Result<KeptRequest, BuildersProblem> {
+        self.kept.begin(key, ask, plan).await
+    }
+
+    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem> {
+        if *self.forget_answers.lock().unwrap() {
+            return Err(BuildersProblem::StorageUnavailable);
+        }
+        self.kept.finish(key, answer).await
+    }
+
+    async fn forget(&self, key: &str) -> Result<(), BuildersProblem> {
+        KeptRequests::forget(&self.kept, key).await
+    }
+}
+
 pub struct Nessa {
     pub pages: Arc<StandInPages>,
     pub cloud: Arc<dyn Pages>,
@@ -102,6 +134,7 @@ pub struct Nessa {
     pub keys: Arc<StandInKeys>,
     pub audit: Arc<KeptAudit>,
     pub records: Arc<Records>,
+    pub requests: Arc<Requests>,
     pub builders: PageBuilders,
     maker: Arc<StandInMaker>,
     disk: TempDir,
@@ -156,7 +189,10 @@ impl Nessa {
             kept: open_records(&disk),
             broken: Mutex::new(false),
         });
-        let requests = Arc::new(records.kept.clone());
+        let requests = Arc::new(Requests {
+            kept: records.kept.clone(),
+            forget_answers: Mutex::new(false),
+        });
         let maker = StandInMaker::new(pages.clone(), shelf.clone());
         let builders = PageBuilders::new(BuildersParts {
             pages: cloud.clone(),
@@ -164,7 +200,7 @@ impl Nessa {
             records: records.clone(),
             keys: keys.clone(),
             maker: maker.clone(),
-            requests,
+            requests: requests.clone(),
             audit: audit.clone(),
             hosts: PageHosts::new("nessa.page"),
             most_file_bytes: MOST_FILE_BYTES,
@@ -176,6 +212,7 @@ impl Nessa {
             keys,
             audit,
             records,
+            requests,
             builders,
             maker,
             disk,

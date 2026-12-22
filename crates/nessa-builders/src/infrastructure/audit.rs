@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use serde_json::{json, Value};
 
-use crate::application::{Action, AuditRecord, BuildersAudit, Outcome};
+use crate::application::{Action, AuditRecord, BuildersAudit, How, Outcome};
 use crate::domain::BuildersProblem;
 
 pub type UnixMilliseconds = Arc<dyn Fn() -> u64 + Send + Sync>;
@@ -67,8 +67,28 @@ fn write(directory: &Path, name: &str, value: &Value) -> std::io::Result<()> {
 fn outcome_json(outcome: &Outcome) -> (&'static str, Value) {
     match outcome {
         Outcome::Requested => ("requested", json!({})),
-        Outcome::Done { result, left } => ("done", json!({ "result": result, "left": left })),
+        Outcome::Done {
+            result,
+            taken,
+            left,
+        } => (
+            "done",
+            json!({
+                "result": result,
+                "release": taken.as_ref().map(|taken| &taken.release),
+                "how": taken.as_ref().map(|taken| how(taken.how)),
+                "left": left,
+            }),
+        ),
         Outcome::Failed { cause } => ("failed", json!({ "failure": cause })),
+    }
+}
+
+fn how(how: How) -> &'static str {
+    match how {
+        How::Made => "made",
+        How::Added => "added",
+        How::AlreadyIn => "already_in",
     }
 }
 
@@ -110,7 +130,15 @@ fn target_json(action: &Action) -> Value {
             page,
             person,
             change,
-        } => json!({ "pageId": page, "personId": person, "expectedChange": change }),
+            was,
+            account,
+        } => json!({
+            "pageId": page,
+            "personId": person,
+            "expectedChange": change,
+            "roleBefore": was,
+            "accountId": account,
+        }),
         Action::RestoreSave { page, save, change } => {
             json!({ "pageId": page, "saveId": save, "expectedChange": change })
         }

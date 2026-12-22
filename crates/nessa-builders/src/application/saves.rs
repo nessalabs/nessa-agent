@@ -57,6 +57,7 @@ impl PageBuilders {
             Ok(Done {
                 answer: PutBack { replaced },
                 result: kept,
+                taken: None,
                 left: None,
             })
         })

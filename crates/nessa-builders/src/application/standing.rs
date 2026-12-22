@@ -36,9 +36,11 @@ fn known(taken: &[TakenRecord]) -> Vec<Known<&str>> {
 }
 
 pub(super) fn waiting(versions: &[VersionHere], taken: &[TakenRecord]) -> Option<u32> {
-    let newest = versions.first()?;
+    let [newest, before, ..] = versions else {
+        return None;
+    };
     let merges = taken.iter().find_map(|record| {
-        (record.digest == newest.digest)
+        (record.digest == newest.digest && record.over == before.number)
             .then_some(record.merges)
             .flatten()
     });
@@ -108,17 +110,36 @@ impl PageBuilders {
         version: &VersionHere,
         records: &[ReleaseRecord],
     ) -> Result<bool, BuildersProblem> {
-        let same: Vec<&str> = records
+        let same: Vec<&ReleaseRecord> = records
             .iter()
             .filter(|record| record.digest == version.digest)
-            .map(|record| record.release.as_str())
             .collect();
-        if same.is_empty() {
-            return Ok(false);
+        if same.is_empty() || same.iter().any(|record| record.was_live) {
+            return Ok(!same.is_empty());
         }
         Ok(self.every_release(page).await?.iter().any(|release| {
-            release.last_live_at_ms.is_some() && same.contains(&release.release.as_str())
+            release.last_live_at_ms.is_some()
+                && same.iter().any(|record| record.release == release.release)
         }))
+    }
+
+    async fn seen_live(
+        &self,
+        page: &str,
+        records: &[ReleaseRecord],
+        live: Option<&str>,
+    ) -> Result<(), BuildersProblem> {
+        let unseen = records
+            .iter()
+            .find(|record| Some(record.release.as_str()) == live && !record.was_live);
+        if let Some(record) = unseen {
+            let record = ReleaseRecord {
+                was_live: true,
+                ..record.clone()
+            };
+            self.parts.records.keep(page, &record).await?;
+        }
+        Ok(())
     }
 
     pub async fn standing(
@@ -136,6 +157,7 @@ impl PageBuilders {
             None => None,
         };
         let records = self.parts.records.of(page_id).await?;
+        self.seen_live(page_id, &records, live.as_deref()).await?;
         let Some(artifact) = self.parts.shelf.artifact_of(caller, page_id).await? else {
             return Ok(StandingHere {
                 artifact: None,
@@ -232,6 +254,7 @@ impl PageBuilders {
                 &ReleaseRecord {
                     release: release.to_owned(),
                     digest: digest.to_owned(),
+                    was_live: false,
                     source: Some(source),
                 },
             )

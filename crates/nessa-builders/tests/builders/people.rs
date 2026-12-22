@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use nessa_builders::application::{Handed, Outcome, PersonState};
+use nessa_builders::application::{Action, Handed, Outcome, PersonState};
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
-use nessa_builders::infrastructure::stand_in::Fault;
+use nessa_builders::infrastructure::stand_in::{Fault, Told};
 use nessa_cloud_contract::{InviteRole, PageRole};
 
 use super::support::{caller, two_builders, BOTH};
@@ -142,6 +142,17 @@ async fn spec_pagebuild_015_removed_then_the_key() {
             both.dana.keys.taken_back(),
             [(both.page.clone(), "user_ravi".to_owned())]
         );
+        assert_eq!(
+            both.dana.keys.told(),
+            [
+                Told::PeopleChanged,
+                Told::Turn,
+                Told::TurnOver,
+                Told::Turn,
+                Told::TakenBack(both.page.clone(), "user_ravi".into()),
+                Told::TurnOver,
+            ]
+        );
         let everyone = both.dana.builders.everyone(&both.page).await.unwrap();
         assert!(everyone.iter().all(|member| member.member != ravi));
         let gone = both
@@ -171,6 +182,7 @@ async fn spec_pagebuild_015_the_key_cannot_be_taken_back() {
             both.dana.audit.outcomes().pop(),
             Some(Outcome::Done {
                 result: None,
+                taken: None,
                 left: Some("vault_locked")
             })
         );
@@ -351,5 +363,101 @@ async fn spec_pagebuild_018_no_email_in_the_audit() {
             .emails(&both.page)
             .contains(&"ravi@example.com".to_owned()));
         assert!(!format!("{:?}", both.dana.audit.records()).contains("example.com"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_someone_invited_again_keeps_the_key() {
+    for via in BOTH {
+        for answered in [true, false] {
+            let both = two_builders(via).await;
+            let ravi = both
+                .service
+                .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+            if !answered {
+                both.dana.pages.fail_next("remove", [Fault::AnswerLost]);
+            }
+            let me = caller();
+            let remove = || {
+                both.dana
+                    .builders
+                    .remove_person(&me, "one", &both.page, &ravi, 1)
+            };
+            assert_eq!(remove().await.is_ok(), answered);
+            both.service
+                .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+            remove().await.unwrap();
+            let taken_back = both.dana.keys.taken_back().len();
+            assert_eq!(taken_back, usize::from(answered));
+            let calls = both.dana.pages.calls();
+            let removes = calls.iter().filter(|(name, _)| *name == "remove").count();
+            assert_eq!(removes, if answered { 1 } else { 2 });
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_a_key_still_owed_is_taken_back_by_a_repeat() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        let me = caller();
+        let remove = || {
+            both.dana
+                .builders
+                .remove_person(&me, "one", &both.page, &ravi, 1)
+        };
+        both.dana.keys.refuse("vault_locked");
+        remove().await.unwrap();
+        both.dana.keys.allow();
+        both.dana.pages.fail_next("members", [Fault::Offline]);
+        remove().await.unwrap();
+        assert!(both.dana.keys.taken_back().is_empty());
+        remove().await.unwrap();
+        assert_eq!(both.dana.keys.taken_back().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_018_the_role_before_stays_in_the_audit() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        both.dana.pages.fail_next("set_role", [Fault::AnswerLost]);
+        let builders = &both.dana.builders;
+        for _ in 0..2 {
+            let _ = builders
+                .set_role(&caller(), "one", &both.page, &ravi, 1, InviteRole::Edit)
+                .await;
+        }
+        let last = both.dana.audit.records().pop().unwrap();
+        assert!(matches!(last.outcome, Outcome::Done { .. }));
+        assert!(matches!(
+            last.action,
+            Action::SetRole {
+                was: Some("view"),
+                role: "edit",
+                ..
+            }
+        ));
+        builders
+            .remove_person(&caller(), "two", &both.page, &ravi, 2)
+            .await
+            .unwrap();
+        let last = both.dana.audit.records().pop().unwrap();
+        assert_eq!(
+            last.action,
+            Action::RemovePerson {
+                page: both.page.clone(),
+                person: ravi,
+                change: 2,
+                was: Some("edit"),
+                account: Some("user_ravi".into()),
+            }
+        );
     }
 }

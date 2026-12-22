@@ -3087,7 +3087,7 @@ application::ports
   Shelf           ◀── StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
   KeptRequests    ◀── infrastructure::SqlReleaseRecords
-  PageKeys        ◀── StandInKeys
+  PageKeys, KeyTurn ◀── StandInKeys
   ReleaseMaker    ◀── StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit
 ```
