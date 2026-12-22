@@ -73,6 +73,21 @@ const joinCardSources = [
 const SHARES = "src/desktop/shares/"
 
 const librarySources = ["src/desktop/library/"]
+const FOLDER = "[data-library-own-folder]"
+
+const libraryActions = (name, act) => ({
+  name: `library-actions-${name}`,
+  page: "/desktop.html?cloud=library-all",
+  ready: css.workspace,
+  size: { width: 1440, height: 900 },
+  open: async (page) => {
+    await openLibrary(page)
+    await page.getByRole("tab", { name: "Artifacts" }).click()
+    await page.locator(FOLDER).first().waitFor()
+    await act(page)
+  },
+  sources: librarySources,
+})
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -1928,6 +1943,19 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...[
+    ["builders", "?cloud=build-builders&view=builders", ".building-row"],
+    ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
+    ["two-changes", "?cloud=build-merge"],
+    ["two-changes-merged", "?cloud=build-merged"],
+    ["copy", "?cloud=publish-live&view=copy"],
+  ].map(([name, query, ready = '[role="dialog"]']) => ({
+    name: `building-${name}`,
+    page: `/building-preview.html${query}`,
+    ready,
+    size: { width: 760, height: 480 },
+    sources: ["building-preview.html", "src/desktop/publish/ui/"],
+  })),
   {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
@@ -2396,6 +2424,37 @@ export const screens = [
     open: openLibrary,
     sources: librarySources,
   },
+  libraryActions("folders", async () => {}),
+  libraryActions("card-menu", async (page) => {
+    await page.locator("[data-library-card]").first().click({ button: "right" })
+    await page.getByRole("menuitem").first().waitFor()
+  }),
+  libraryActions("page-menu", async (page) => {
+    await page.locator(".library-title").click({ button: "right" })
+    await page.getByRole("menuitem").first().waitFor()
+  }),
+  libraryActions("naming", async (page) => {
+    await page.locator(FOLDER).first().focus()
+    await page.keyboard.press("F2")
+    await page.locator('[data-slot="folder-tile-field"]').waitFor()
+  }),
+  libraryActions("where-menu", async (page) => {
+    await page.locator('[data-library-filter="where"]').click()
+    await page.getByRole("menuitemradio").first().waitFor()
+  }),
+  libraryActions("list", async (page) => {
+    await page.getByRole("radio", { name: "List" }).click()
+    await page.locator("[data-library-results='list']").waitFor()
+  }),
+  libraryActions("in-folder", async (page) => {
+    await page.locator(FOLDER).first().click()
+    await page.locator(".library-crumb-back").waitFor()
+  }),
+  libraryActions("phone-list", async (page) => {
+    await page.getByRole("radio", { name: "List" }).click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator("[data-library-results='list']").waitFor()
+  }),
   {
     name: "library-type-menu",
     page: "/desktop.html",

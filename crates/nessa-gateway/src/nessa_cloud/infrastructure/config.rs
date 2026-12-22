@@ -28,6 +28,7 @@ pub struct NessaCloudConfig {
     pub web_url: Url,
     pub hooks_url: Url,
     pub devices_url: Url,
+    pub pages_url: Url,
     pub issuer_public_key: IssuerPublicKey,
 }
 
@@ -45,6 +46,7 @@ impl NessaCloudConfig {
             web_url: defaults.web_url,
             hooks_url: defaults.hooks_url,
             devices_url: defaults.devices_url,
+            pages_url: defaults.pages_url,
             issuer_public_key: IssuerPublicKey::from_bytes(defaults.issuer_public_key),
         }
     }
@@ -91,6 +93,7 @@ impl CloudEndpoint for ConfiguredCloudEndpoint {
         {
             let mut pairs = url.query_pairs_mut();
             pairs.append_pair("gateway_key", &self.gateway_key.to_hex());
+            pairs.append_pair("device", &self.gateway_key.device_id());
             pairs.append_pair("redirect_uri", redirect_uri);
             pairs.append_pair("state", state);
             if let Some(provider) = provider {

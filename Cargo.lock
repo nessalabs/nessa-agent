@@ -4035,6 +4035,31 @@ name = "nessa-apps-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-artifacts"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-artifacts",
+ "nessa-artifacts-core",
+ "nessa-auth",
+ "nessa-local-storage",
+ "nessa-protocol",
+ "nessa-sdk",
+ "nessa-sql",
+ "nessa-timer",
+ "nessa-types",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nessa-artifacts-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-attachments"
 version = "0.1.0"
 dependencies = [

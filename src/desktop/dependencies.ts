@@ -1,4 +1,5 @@
 import type { CloudSources } from "./cloud"
+import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
@@ -305,6 +306,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nessaCloud: NessaCloudGateway | undefined
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway | undefined
   readonly cloud: CloudSources | undefined
+  readonly libraryFolders: FolderSource | undefined
   /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
@@ -884,6 +886,7 @@ export function createDesktopDependencies(
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
     cloud: samples?.cloud,
+    libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??
       (source

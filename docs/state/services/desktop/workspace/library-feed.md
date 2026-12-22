@@ -22,8 +22,9 @@ sources:
   - src/desktop/workspace/model/sidebar-view.ts
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/library/model/library-row.ts
+  - src/desktop/library/model/library-place.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
-sourceRevision: "8614bbe716071d1a4b4afe9445ae3036ecae8943"
+sourceRevision: "382f6ee6ce9e6b8497610766d9bd603e52923f7a"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
@@ -57,7 +58,11 @@ that project. Filters: **Type** (the artifact kinds that exist, each with its ic
 name), **From** (Anyone, Made for me, Shared with me) and a search over names. Opening a card
 opens the artifact in the chat's focus view. A Recents card shows how long
 ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
-person's open, "Published 1h ago" otherwise.
+person's open, "Updated 1h ago" otherwise. Before it, a grey word can say "Published" or "Only
+here". Folders, that word and the **Where** filter are in the
+[Library actions contract](../../../../../design/features/desktop/library-actions.md):
+they decide what is drawn from this feed's rows, never what the feed asks,
+except that an open folder is asked by its id.
 
 The gateway's side is [Index a catalogue's artifacts for the
 Library](../gateway/artifact-index.md): each gateway pages its own listing by
