@@ -24,7 +24,7 @@ sources:
   - src/desktop/library/model/library-row.ts
   - src/desktop/library/model/library-place.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
-sourceRevision: "8614bbe716071d1a4b4afe9445ae3036ecae8943"
+sourceRevision: "a5cadd2a8f170763e426db676d84908d98eee545"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
