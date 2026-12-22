@@ -11,12 +11,12 @@ export interface LivePage {
   readonly bounds: { left: number; top: number; width: number; height: number } | null
 }
 
-type Pages = { live: Record<string, LivePage>; closed: string[] }
+type Pages = { live: Record<string, LivePage>; closed: string[]; yielded: string[] }
 
 export async function installLivePages(page: Page): Promise<void> {
   await page.evaluate(() => {
     type Action = { kind: string; url?: string; bounds?: LivePage["bounds"] }
-    const pages: Pages = { live: {}, closed: [] }
+    const pages: Pages = { live: {}, closed: [], yielded: [] }
     const drawn = new Map<string, HTMLElement>()
     const win = window as unknown as Record<string, unknown>
     win.__livePages = pages
@@ -43,6 +43,10 @@ export async function installLivePages(page: Page): Promise<void> {
       if (!view.isConnected) document.body.append(view)
     }
     win.__fakeBrowser = (key: string, action: Action) => {
+      if (action.kind === "yield") {
+        pages.yielded.push(key)
+        return Promise.resolve(null)
+      }
       if (action.kind === "close") {
         pages.closed.push(key)
         delete pages.live[key]
@@ -168,6 +172,9 @@ const emit = (page: Page, event: string, payload: unknown): Promise<void> =>
 
 export const clickLinkInPage = (page: Page, key: string, url: string): Promise<void> =>
   emit(page, "nessa://browser-open-tab", { key, url, private: false, preview: true })
+
+export const yieldedPages = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as { __livePages: Pages }).__livePages.yielded)
 
 export const pressInPage = (page: Page, key: string): Promise<void> =>
   emit(page, "nessa://browser-input", { key, press: null })

@@ -154,7 +154,9 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
                 const pressed = [escapeKey, ...previewKeys].find(({ chord }) =>
                   matchesChord(press, chord, isMac),
                 )
-                if (pressed) run(pressed.command)
+                if (!pressed || (pressed.command === "keep" && !keepable)) return false
+                run(pressed.command)
+                return true
               }}
               controlRef={controls}
               trailing={trailing}

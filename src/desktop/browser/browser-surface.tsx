@@ -185,7 +185,7 @@ export function BrowserSurface({
   onOpenTab?: (url: string, priv?: boolean) => void
   onOpenPreview?: (url: string, priv: boolean) => void
   onPagePress?: () => void
-  onPageKey?: (press: ChordEvent) => void
+  onPageKey?: (press: ChordEvent) => boolean
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
@@ -544,9 +544,8 @@ export function BrowserSurface({
       listenPageInput(({ key, press }) => {
         if (!live || key !== owner.current || !visible.current) return
         if (!press) return pressListener.current?.()
-        if (!keyListener.current) return
-        void previewPane(key, { kind: "yield" }).catch(() => undefined)
-        keyListener.current(press)
+        if (keyListener.current?.(press))
+          void previewPane(key, { kind: "yield" }).catch(() => undefined)
       }),
     )
     keep(

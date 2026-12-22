@@ -115,15 +115,35 @@
     post({ kind: "openPreview", href: link.href })
   }
   window.addEventListener("click", openInPreview)
-  const pressed = (event) => {
-    if (event.isTrusted) post({ kind: "pressed" })
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.isTrusted) post({ kind: "pressed" })
+    },
+    true,
+  )
+  const every = window.setInterval.bind(window)
+  const stop = window.clearInterval.bind(window)
+  let watching = 0
+  let held = false
+  const watchFrame = () => {
+    if (document.activeElement?.tagName !== "IFRAME") {
+      stop(watching)
+      watching = 0
+      return
+    }
+    const holds = document.hasFocus()
+    if (holds && !held) post({ kind: "pressed" })
+    held = holds
   }
-  window.addEventListener("pointerdown", pressed, true)
   window.addEventListener("blur", (event) => {
-    if (event.target === window && document.activeElement?.tagName === "IFRAME") pressed(event)
+    if (!event.isTrusted || event.target !== window || watching) return
+    held = false
+    watching = every(watchFrame, 100)
   })
   window.addEventListener("keydown", (event) => {
-    if (!event.isTrusted || event.defaultPrevented || event.repeat || event.isComposing) return
+    if (!event.isTrusted || event.defaultPrevented || event.repeat) return
+    if (event.isComposing || event.keyCode === 229) return
     const { code, metaKey, ctrlKey, shiftKey, altKey } = event
     const modified = metaKey || ctrlKey
     if (code !== "Escape" && !(code === "Enter" && modified)) return

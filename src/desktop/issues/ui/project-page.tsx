@@ -536,7 +536,10 @@ function BrowserTabPage({
         )
       }
       onPagePress={() => {
-        if (split) workspaceDispatch(focusPane({ pane: split.pane }))
+        if (!split) return
+        workspaceDispatch(focusPane({ pane: split.pane }))
+        const caret = document.activeElement
+        if (caret instanceof HTMLElement && !split.element.contains(caret)) caret.blur()
       }}
       onPrivateChange={(priv) => {
         const url = priv ? tab.url : ""

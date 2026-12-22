@@ -14,16 +14,22 @@ function pageAt(address: string, framed = false) {
   const at = new URL(address)
   const sent: Sent[] = []
   const heard: [string, Listener][] = []
+  const ticking: (() => void)[] = []
   const shown: Record<string, unknown> = {
     addEventListener: () => undefined,
     title: "",
     activeElement: null,
     fullscreenElement: null,
+    hasFocus: () => true,
   }
   const frame = {
     ipc: { postMessage: (text: string) => sent.push(JSON.parse(text) as Sent) },
     addEventListener: (kind: string, listener: Listener) => {
       heard.push([kind, listener])
+    },
+    setInterval: (run: () => void) => ticking.push(run),
+    clearInterval: () => {
+      ticking.length = 0
     },
   } as Record<string, unknown>
   frame.top = framed ? {} : frame
@@ -42,6 +48,10 @@ function pageAt(address: string, framed = false) {
     sent,
     shown,
     tell,
+    tick: () => {
+      for (const run of [...ticking]) run()
+      return ticking.length
+    },
     click(html: string, press: Record<string, unknown> = {}) {
       const box = document.createElement("div")
       box.innerHTML = html
@@ -156,19 +166,36 @@ it("[LINKPOP-007|unit|page-keys] hands on Escape and command-Enter the page left
   page.tell("keydown", { ...plain, code: "Enter" })
   for (const left of ["defaultPrevented", "repeat", "isComposing"])
     page.tell("keydown", { ...plain, [left]: true })
+  page.tell("keydown", { ...plain, keyCode: 229 })
   page.tell("keydown", { ...plain, isTrusted: false })
   page.shown.fullscreenElement = {}
   page.tell("keydown", plain)
   expect(page.sent).toEqual([])
 })
 
-it("[TABSPLIT-006|unit|page-press] reports a press in the page, or in a frame inside it", () => {
+it("[TABSPLIT-006|unit|page-press] reports a press in the page", () => {
   const page = pageAt("https://example.com/")
   page.tell("pointerdown", {})
   page.tell("pointerdown", { isTrusted: false })
   page.tell("blur", {})
+  expect(page.tick(), "no frame was entered").toBe(0)
   expect(page.sent).toEqual([{ kind: "pressed", channel: "abc" }])
+})
+
+it("[TABSPLIT-006|unit|frame-again] reports each return to the same frame, and never a frame the page focused by itself", () => {
+  const page = pageAt("https://example.com/")
+  let focused = false
+  page.shown.hasFocus = () => focused
   page.shown.activeElement = { tagName: "IFRAME" }
   page.tell("blur", {})
-  expect(page.sent).toHaveLength(2)
+  page.tick()
+  expect(page.sent, "the keyboard is elsewhere").toHaveLength(0)
+  for (const presses of [1, 2]) {
+    focused = true
+    page.tick()
+    page.tick()
+    expect(page.sent).toHaveLength(presses)
+    focused = false
+    page.tick()
+  }
 })

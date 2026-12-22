@@ -112,6 +112,11 @@ export default story(
     await page.locator(".workspace-session-pane[data-pane-focused]").first().waitFor()
     await pressInPage(page, loaded.key)
     await page.locator(".workspace-browser-pane[data-pane-focused]").first().waitFor()
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.tagName),
+      "BODY",
+      "the chat gives up the caret, so it cannot take the pane back",
+    )
     await page.keyboard.press("ControlOrMeta+w")
     await count(1, "the chat alone once the page's pane closes")
     assert.equal((await livePages(page)).length, 0, "closing the pane closes the page")

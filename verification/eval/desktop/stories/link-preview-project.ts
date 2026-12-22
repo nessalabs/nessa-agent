@@ -8,6 +8,7 @@ import {
   projectChatInWindow,
   shownPage,
   stripTabs,
+  yieldedPages,
 } from "../linked-pages.ts"
 
 const NOTES = "https://notes.test/read"
@@ -52,8 +53,14 @@ export default story(
     await page.mouse.click(4, 4)
     await gone("a click outside")
 
-    await keyInPage(page, (await open()).key, "Escape")
+    const left = await open()
+    await keyInPage(page, left.key, "Escape")
     await gone("Escape inside the page")
+    assert.deepEqual(
+      await yieldedPages(page),
+      [left.key],
+      "the page hands the keyboard back to the window",
+    )
 
     const popped = await open()
     await clickLinkInPage(page, popped.key, NEXT)
