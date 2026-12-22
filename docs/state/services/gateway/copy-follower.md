@@ -14,10 +14,10 @@ model:
   config: tla/services/gateway/CopyFollower.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T09:51:42.857Z
+  date: 2026-12-22T09:57:43.620Z
   config: tla/services/gateway/CopyFollower.cfg
-  modelDigest: bd4218bea4151f9e37a0b987f18ee69f0402bcf4866da7b06f43371ff6fa3309
-  states: 1686
+  modelDigest: 87122e3459b116c23308e8aa6783172d3a33e16a380cb3ac55177d11cac09130
+  states: 1643
   held:
     - CopiedIsThere
     - NoneForgotten
@@ -58,6 +58,8 @@ known to say.
   then refused if it arrives after the removal.
 - After a removal was tried, the copy is saved again even if the cloud still
   shows the right one, because the removal may still be on its way.
+- A removal ends the attempt in the cloud. Another device that was locking the
+  copy again can then not bring it back.
 
 ## Rules the model checks
 
@@ -69,11 +71,12 @@ known to say.
 | `NoneForgotten` | The gateway never loses sight of a copy it may have made. |
 | `CatchesUp` | When changes and failures end, the copy says what the artifact says, or is gone if it should be. |
 
-The recorded run follows one artifact through a new version, two changes of
-whether it is copied, and one failure. A wider run by hand on 2026-12-22, with
-`TurnsOn = 1`, `TurnsOff = 1`, `Revisions = 1`, `Toggles = 2`, `Failures = 2`,
-`Stops = 1` and `StartsOn = TRUE`, also checked `NothingAfterOff` and
-`StoppedElsewhereStays` of the same file. It held every rule over 774,247 states.
+The recorded run follows one artifact through two changes, each a new version or
+whether it is copied, and one failure or one other device that locks the copy
+again. A wider run by hand on 2026-12-22, with `TurnsOn = 1`, `TurnsOff = 1`,
+`Changes = 2`, `Failures = 2`, `Stops = 1` and `StartsOn = TRUE`, also checked
+`NothingAfterOff` and `StoppedElsewhereStays` of the same file. It held every rule
+over 893,039 states.
 
 The cloud's side is the shelf in the
 [copies contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/copies/copies.md),

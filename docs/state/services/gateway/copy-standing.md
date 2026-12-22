@@ -14,10 +14,10 @@ model:
   config: tla/services/gateway/CopyStanding.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T09:51:44.009Z
+  date: 2026-12-22T09:57:44.945Z
   config: tla/services/gateway/CopyStanding.cfg
-  modelDigest: 40e018673d88e56d2d4b9fcd2eaf69e8724e131aa0a53b394b7b308820871857
-  states: 507
+  modelDigest: fac79ec088c144a2effd5403ce0f1e7f96bb5aaac7e5bd2decc1d355db877a59
+  states: 807
   held:
     - NothingAfterOff
     - SignedOutIsOwed
@@ -39,8 +39,8 @@ stateDiagram-v2
     Starting --> On: the cloud named the run
     On --> Starting: the cloud has another run
     On --> Off: stopped from another device
-    Starting --> Stopping: turned off or signed out
-    On --> Stopping: turned off or signed out
+    Starting --> Stopping: turned off, signed out or switched account
+    On --> Stopping: turned off, signed out or switched account
     Stopping --> Off: the cloud let everything go
 ```
 
@@ -57,6 +57,14 @@ Signing out does the same and then finishes. If the cloud can't be reached, the
 standing stays `Stopping`. It is done when the same account signs in here again,
 before anything else. Another account has its own standing and can't touch it.
 
+Signing in as someone else over an account runs no sign-out. The gateway turns
+every standing that isn't the signed-in account's to `Stopping` when the
+connection changes and when it starts.
+
+The cloud remembers a request for seven days. A start older than that isn't
+repeated: the gateway takes the run from the list of open shelves. If the shelf
+is closed, another device may have stopped it, so copies turn off.
+
 When the cloud refuses with `copies_stopped`, the gateway asks which shelves are
 open. A closed one was stopped from another device, so copies turn off here too.
 An open one with another run was started again elsewhere, so this gateway starts
@@ -69,14 +77,16 @@ too and compares every copy.
 | `NothingAfterOff` | Once copies are off, no copy is there, whatever arrives late. |
 | `SignedOutIsOwed` | A sign-out never leaves an open shelf that nobody will stop. |
 | `OnlyTheSignedIn` | The gateway sends nothing for an account that isn't signed in. |
-| `OwedStopsEnd` | While the account stays signed in, a stop that is owed gets done. |
+| `OwedStopsEnd` | While the account stays signed in, a stop that is owed gets done. What is on for another account becomes owed. |
 | `StoppedElsewhereStays` | Copies stopped from another device don't come back by themselves. |
 
 The model has two accounts that sign in and out in turn. Copying is one request
 in it; [one artifact's copy](copy-follower.md) has the rest. Two sign-ins, one
 turning on and one stop from another device are recorded. A wider
 run by hand on 2026-12-22 with three sign-ins, turning on twice, turning off once,
-one failure and one stop held every rule over 107,062 states.
+one failure and one stop held every rule over 111,325 states.
+Repeating a start the cloud has forgotten needs one failure more than the
+recorded run; by hand it broke `StoppedElsewhereStays`.
 
 The negative controls are in
 [copy-follower.mjs](../../../../scripts/state-docs/probes/copy-follower.mjs).

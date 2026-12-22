@@ -42,6 +42,13 @@ export const probes = [
     "FencesRemoval == FALSE",
   ),
   probe(
+    follower,
+    "Let another device's save bring back a copy that was removed",
+    ["NoneForgotten"],
+    "EndsAttempt == TRUE",
+    "EndsAttempt == FALSE",
+  ),
+  probe(
     standing,
     "Call copies off before the cloud let them go",
     ["NothingAfterOff"],
@@ -81,6 +88,6 @@ export const probes = [
     "Work on a stop that is owed to an account that is signed out",
     ["OnlyTheSignedIn"],
     "WorksFor(a) == who = a",
-    "WorksFor(a) == TRUE",
+    "WorksFor(a) == who # None",
   ),
 ]

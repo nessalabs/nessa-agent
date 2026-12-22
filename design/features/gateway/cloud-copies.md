@@ -19,6 +19,12 @@ the copies of a computer that is off.
 - The cloud's shelf has a run, and each artifact an attempt and a revision. What
   arrives for an earlier one is refused.
 - One gateway at a time owns the store.
+- The cloud remembers a request id for seven days. After that the same request
+  would count as a new one.
+- The gateway keeps its device id across sign-ins, because it comes from its own
+  key. The cloud lets only that device start its copies.
+- A removal ends the attempt in hand, and a copy's sealed details carry the
+  artifact's `change`. Both are asked of the contract's owner on 2026-12-22.
 - A request can be done though its answer is lost, and can arrive after the
   gateway gave up on it.
 - The sign-in token is gone after signing out, and the stop has at most 10
@@ -54,6 +60,13 @@ the copies of a computer that is off.
   noted as still to be deleted, and are deleted when the same account signs in
   here again. Any other device of the person can delete them sooner.
 
+- **Signing in as someone else counts as leaving.** That path runs no sign-out, so
+  the gateway looks at which account is signed in when the connection changes and
+  when it starts. What another account had on becomes a stop that is owed.
+- **The cloud's list is compared, not trusted.** At the start and every 6 hours
+  the gateway lists its copies. A missing one is sent again and one that shouldn't
+  be there is removed, also after the cloud was restored from a backup.
+
 ## Requirements
 
 - **COPY-001**: Once copies are off or the person signed out, and the cloud answered, none of this computer's copies is there and nothing sent before can bring one back.
@@ -61,21 +74,21 @@ the copies of a computer that is off.
   Required scenarios: nothing-after-sign-out, a-late-save-after-stopping, turned-off-while-sending
 - **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten.
   Model rules: gateway-copy-follower#CopiedIsThere, gateway-copy-follower#NoneForgotten
-  Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal
+  Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
   Model rules: gateway-copy-follower#CatchesUp
-  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint
+  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
 - **COPY-004**: Copies stopped from another device turn off here too, and stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere
-- **COPY-005**: Signing out drops the work in hand, tries the stop three times within 10 seconds, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. A start whose answer was lost is sent again with its own request id before the stop.
+- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop three times within 10 seconds, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. A start whose answer was lost is sent again with its own request id before the stop.
   Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
-  Required scenarios: sign-out-offline, sign-out-while-starting, owed-stop-on-sign-in, another-account
+  Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
   Required scenarios: only-own-artifacts, only-sealed-leaves
-- **COPY-007** [provable]: For every set of versions, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions.
+- **COPY-007** [provable]: For every set of versions that aren't empty, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions. An artifact whose newest version is empty or over 64 MiB is `not_copyable`.
   Proof: `proof_copy_007`
-  Required scenarios: files-that-fit, too-large-to-copy
+  Required scenarios: files-that-fit, too-large-to-copy, empty-version
 - **COPY-008**: A new version sends only the parts the last copy doesn't have. A copy that already says the artifact's change is not sent again.
   Required scenarios: only-new-parts, already-there
 - **COPY-009**: When the limit is reached, older versions are left out first. If the newest doesn't fit either, that artifact waits, the others go on, and the status says full.
@@ -86,10 +99,10 @@ the copies of a computer that is off.
   Required scenarios: bad-signature, wrong-part, older-copy, unknown-key
 - **COPY-012**: Reading a version in pieces gives that version's bytes even if the copy is replaced in between, or says it is gone.
   Required scenarios: replaced-while-reading, removed-while-reading
-- **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off.
-  Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version
-- **COPY-014**: Turning copies on or off, leaving an artifact out, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made.
-  Required scenarios: each-change-is-recorded, no-record-no-change
+- **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
+  Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
+- **COPY-014**: Turning copies on or off, leaving an artifact out, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made. Stopping at sign-out is the exception: it happens, and its record is written later.
+  Required scenarios: each-change-is-recorded, no-record-no-change, sign-out-without-record
 - **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
   Required scenarios: the-same-request, reused-request
 
@@ -100,7 +113,7 @@ the copies of a computer that is off.
 | The gateway stops | after the cloud saved, before the record | The next start reads the copy, sees it says this change, and only records it |
 | The artifact changes | while its copy is being sent | The copy is recorded with the change that was read, so the newer one is sent next |
 | The artifact is deleted | while its copy is being sent | The copy is saved or not. Then a new attempt starts and the copy is removed |
-| A save arrives late | after a newer attempt | The cloud refuses it |
+| A save arrives late | after a newer attempt or a removal | The cloud refuses it |
 | A removal arrives late | after the artifact is copied again | The copy has a newer revision, so the cloud refuses it |
 | The person signs out | while a part is on its way | The work is dropped and the run is stopped. The part is refused, or deleted with the run |
 | Another device locks the copy again | while it is being sent | One of the two is refused `attempt_replaced` or `changed` and reads again |

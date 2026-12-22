@@ -15,7 +15,8 @@ vars == <<who, leaving, phase, run, ask, job, shelf, net, other, left>>
 
 \* who: the account signed in, on disk with phase (off, starting, on,
 \* stopping), run and ask of each account. ask: the request id of its newest
-\* start, and whether that start's answer is known.
+\* start, whether that start's answer is known, and whether it is too old to
+\* repeat, because the cloud remembers a request for seven days only.
 \* leaving: a sign-out is under way.
 \* job: the request the gateway waits for, and its answer.
 \* shelf: each account's run in the cloud, whether it is open and holds a copy,
@@ -29,7 +30,7 @@ Idle == [kind |-> "none", ans |-> None]
 Init ==
   /\ who = None /\ leaving = FALSE
   /\ phase = [a \in Accounts |-> "off"] /\ run = [a \in Accounts |-> 0]
-  /\ ask = [a \in Accounts |-> [id |-> 0, known |-> TRUE]]
+  /\ ask = [a \in Accounts |-> [id |-> 0, known |-> TRUE, old |-> FALSE]]
   /\ job = Idle
   /\ shelf = [a \in Accounts |-> [run |-> 0, open |-> FALSE, copy |-> FALSE, start |-> 0]]
   /\ net = {} /\ other = [a \in Accounts |-> FALSE]
@@ -46,14 +47,34 @@ RunToStop(a) == shelf[a].run
 WorksFor(a) == who = a
 AnsweredBefore(m) == m.run <= shelf[m.who].start
 MustLearnStart(a) == ~ask[a].known
+MayRepeat(a) == ~ask[a].old
 
-NewStart(a) == [ask EXCEPT ![a] = [id |-> @.id + 1, known |-> FALSE]]
+NewStart(a) == [ask EXCEPT ![a] = [id |-> @.id + 1, known |-> FALSE, old |-> FALSE]]
 
 LetGo == job' = Idle /\ net' = {[m EXCEPT !.live = FALSE] : m \in net}
 
 SignIn(a) ==
   /\ who = None /\ Spend("signIn") /\ who' = a
   /\ UNCHANGED <<leaving, phase, run, ask, job, shelf, net, other>>
+
+\* Another account signs in over this one. Nothing departs, so what the first one
+\* had on is turned to stopping when the gateway next looks.
+Switch(a) ==
+  /\ who # None /\ who # a /\ ~leaving /\ Spend("signIn") /\ who' = a /\ LetGo
+  /\ UNCHANGED <<leaving, phase, run, ask, shelf, other>>
+
+Notice(a) ==
+  /\ who # None /\ who # a /\ phase[a] \in {"starting", "on"}
+  /\ phase' = [phase EXCEPT ![a] = "stopping"]
+  /\ UNCHANGED <<who, leaving, run, ask, job, shelf, net, other, left>>
+
+\* Seven days pass. Nothing sent before is still on its way.
+GrowOld(a) ==
+  /\ ~ask[a].known /\ ~ask[a].old /\ job = Idle
+  /\ \A m \in net : m.who # a
+  /\ ask' = [ask EXCEPT ![a].old = TRUE]
+  /\ shelf' = [shelf EXCEPT ![a].start = 0]
+  /\ UNCHANGED <<who, leaving, phase, run, job, net, other, left>>
 
 TurnOn ==
   /\ who # None /\ ~leaving /\ phase[who] = "off" /\ Spend("on")
@@ -78,7 +99,7 @@ SignedOut ==
   /\ UNCHANGED <<phase, run, ask, shelf, other, left>>
 
 StopElsewhere(a) ==
-  /\ phase[a] = "on" /\ shelf[a].open /\ Spend("stop")
+  /\ phase[a] \in {"starting", "on"} /\ shelf[a].open /\ Spend("stop")
   /\ shelf' = [shelf EXCEPT ![a].open = FALSE, ![a].copy = FALSE]
   /\ other' = [other EXCEPT ![a] = TRUE]
   /\ UNCHANGED <<who, leaving, phase, run, ask, job, net>>
@@ -94,9 +115,19 @@ Send(a, kind, r) ==
   /\ UNCHANGED <<who, leaving, run, ask, shelf, other, left>>
 
 Start(a) ==
-  /\ WorksFor(a) /\ job = Idle
+  /\ WorksFor(a) /\ job = Idle /\ MayRepeat(a)
   /\ phase[a] = "starting" \/ (phase[a] = "stopping" /\ MustLearnStart(a))
   /\ Send(a, "start", ask[a].id) /\ UNCHANGED phase
+
+\* A start too old to repeat is learned from the list of open shelves. A closed
+\* one may have been stopped from another device, so copies turn off.
+LearnFromShelf(a) ==
+  /\ WorksFor(a) /\ job = Idle /\ MustLearnStart(a) /\ ~MayRepeat(a)
+  /\ ask' = [ask EXCEPT ![a].known = TRUE]
+  /\ run' = [run EXCEPT ![a] = shelf[a].run]
+  /\ phase' = [phase EXCEPT ![a] =
+       IF ~shelf[a].open THEN "off" ELSE IF @ = "starting" THEN "on" ELSE @]
+  /\ UNCHANGED <<who, leaving, job, shelf, net, other, left>>
 
 Copy(a) ==
   /\ WorksFor(a) /\ job = Idle /\ phase[a] = "on"
@@ -140,12 +171,12 @@ Answered ==
   /\ UNCHANGED <<who, leaving, shelf, net, other, left>>
 
 Work ==
-  \/ \E a \in Accounts : Start(a) \/ Copy(a) \/ Stop(a)
+  \/ \E a \in Accounts : Start(a) \/ LearnFromShelf(a) \/ Notice(a) \/ Copy(a) \/ Stop(a)
   \/ Answered
 Arrive == \E m \in net : Deliver(m)
 
 Next ==
-  \/ \E a \in Accounts : SignIn(a) \/ StopElsewhere(a)
+  \/ \E a \in Accounts : SignIn(a) \/ Switch(a) \/ GrowOld(a) \/ StopElsewhere(a)
   \/ TurnOn \/ TurnOff \/ SignOut \/ SignedOut \/ Fail \/ Work \/ Arrive
 
 Spec ==
@@ -157,7 +188,7 @@ NothingAfterOff ==
 
 \* A sign-out never leaves copies that nobody will stop.
 SignedOutIsOwed ==
-  \A a \in Accounts : (who # a /\ shelf[a].open) => phase[a] = "stopping"
+  \A a \in Accounts : (who # a /\ shelf[a].open) => phase[a] # "off"
 
 \* Copies stopped from another device don't come back by themselves.
 StoppedElsewhereStays == \A a \in Accounts : other[a] => ~shelf[a].copy
@@ -165,8 +196,13 @@ StoppedElsewhereStays == \A a \in Accounts : other[a] => ~shelf[a].copy
 \* The gateway waits only for requests of the account that is signed in.
 OnlyTheSignedIn == \A m \in net : m.live => m.who = who
 
-\* While the account stays signed in, a stop that is owed gets done.
+\* While the account stays signed in, a stop that is owed gets done, and what is
+\* on for another account becomes owed. A broken rule above is left to its own
+\* name, since TLC reports this one without one.
 OwedStopsEnd ==
   \A a \in Accounts :
-    (who = a /\ phase[a] = "stopping") ~> (phase[a] = "off" \/ who # a)
+    /\ (who = a /\ phase[a] = "stopping")
+         ~> (phase[a] = "off" \/ who # a \/ ~OnlyTheSignedIn)
+    /\ (who \notin {a, None} /\ phase[a] # "off")
+         ~> (phase[a] = "stopping" \/ who \in {a, None} \/ ~OnlyTheSignedIn)
 ====

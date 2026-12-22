@@ -9,7 +9,7 @@
 EXTENDS Naturals, TLC
 
 \* How often each thing may happen, and whether copies are on to begin with.
-CONSTANTS TurnsOn, TurnsOff, Revisions, Toggles, Failures, Stops, StartsOn
+CONSTANTS TurnsOn, TurnsOff, Changes, Failures, Stops, StartsOn
 
 VARIABLES src, keep, phase, run, ask, there, at, job, cloud, net, other, left
 vars == <<src, keep, phase, run, ask, there, at, job, cloud, net, other, left>>
@@ -36,8 +36,8 @@ Init ==
   /\ ask = [id |-> 0, known |-> TRUE] /\ job = Idle
   /\ cloud = [run |-> run, open |-> StartsOn, start |-> 0, att |-> 0, rev |-> 0, copy |-> 0]
   /\ net = {} /\ other = FALSE
-  /\ left = [on |-> TurnsOn, off |-> TurnsOff, revise |-> Revisions,
-              keep |-> Toggles, fail |-> Failures, stop |-> Stops]
+  /\ left = [on |-> TurnsOn, off |-> TurnsOff, change |-> Changes,
+              fail |-> Failures, stop |-> Stops]
 
 Spend(what) == left[what] > 0 /\ left' = [left EXCEPT ![what] = @ - 1]
 
@@ -51,6 +51,7 @@ AlreadySays(c) == there # "leaving" /\ cloud.copy = c
 FencesRemoval == TRUE
 AfterOff(kept) == IF cloud.open THEN "stopping" ELSE "off"
 SaveFits(m) == cloud.open /\ m.run = cloud.run /\ m.rev = cloud.rev /\ m.att = cloud.att
+EndsAttempt == TRUE
 AfterRefusal == IF cloud.open THEN "starting" ELSE "off"
 
 NewStart == ask' = [id |-> ask.id + 1, known |-> FALSE]
@@ -59,11 +60,11 @@ NewStart == ask' = [id |-> ask.id + 1, known |-> FALSE]
 LetGo == job' = Idle /\ net' = {[m EXCEPT !.live = FALSE] : m \in net}
 
 Revise ==
-  /\ Spend("revise") /\ src' = src + 1
+  /\ Spend("change") /\ src' = src + 1
   /\ UNCHANGED <<keep, disk, job, cloud, net, other>>
 
 Toggle ==
-  /\ Spend("keep") /\ keep' = ~keep
+  /\ Spend("change") /\ keep' = ~keep
   /\ UNCHANGED <<src, disk, job, cloud, net, other>>
 
 TurnOn ==
@@ -82,6 +83,16 @@ StopElsewhere ==
   /\ phase = "on" /\ cloud.open /\ Spend("stop")
   /\ cloud' = [cloud EXCEPT !.open = FALSE, !.copy = 0] /\ other' = TRUE
   /\ UNCHANGED <<source, disk, job, net>>
+
+\* Another device locks the copy again for a new key: it starts an attempt,
+\* and saves what the copy says after the revision it was answered. It counts as
+\* one of the failures.
+LockAgain ==
+  /\ cloud.open /\ cloud.copy # 0 /\ Spend("fail")
+  /\ cloud' = [cloud EXCEPT !.att = @ + 1]
+  /\ net' = net \cup {[live |-> FALSE, kind |-> "save", run |-> cloud.run,
+                       att |-> cloud.att + 1, rev |-> cloud.rev, c |-> cloud.copy]}
+  /\ UNCHANGED <<source, disk, job, other>>
 
 Crash ==
   /\ job # Idle /\ Spend("fail") /\ LetGo
@@ -115,8 +126,11 @@ After(m) ==
     [] m.kind = "save" ->
          IF SaveFits(m) THEN [cloud EXCEPT !.copy = m.c, !.rev = @ + 1] ELSE cloud
     [] m.kind = "remove" ->
-         IF cloud.copy # 0 /\ m.rev = cloud.rev THEN [cloud EXCEPT !.copy = 0] ELSE cloud
+         IF cloud.copy # 0 /\ m.rev = cloud.rev
+         THEN [cloud EXCEPT !.copy = 0, !.att = IF EndsAttempt THEN @ + 1 ELSE @]
+         ELSE cloud
 
+\* The cloud answers that there is nothing to remove; that is as good as done.
 AnswerTo(m) ==
   CASE m.kind = "start" -> <<"done", After(m).run, 0>>
     [] m.kind = "stop" -> <<IF m.run = cloud.run THEN "done" ELSE "changed", 0, 0>>
@@ -218,7 +232,7 @@ Work ==
   \/ Remove \/ Fenced \/ Removed \/ Compare
 
 World ==
-  Revise \/ Toggle \/ TurnOn \/ TurnOff \/ StopElsewhere \/ Crash
+  Revise \/ Toggle \/ TurnOn \/ TurnOff \/ StopElsewhere \/ LockAgain \/ Crash
   \/ \E m \in net : Lose(m)
 
 Next == Work \/ World \/ GiveUp \/ \E m \in net : Deliver(m)
