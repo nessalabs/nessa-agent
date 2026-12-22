@@ -1,5 +1,11 @@
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
-import type { AnyoneRole, PageOptions, PersonRole, PublishRules } from "./page"
+import type {
+  AnyoneRole,
+  PageAccess,
+  PageOptions,
+  PersonRole,
+  PublishRules,
+} from "./page"
 
 interface OnPage {
   readonly pageId: string
@@ -61,7 +67,11 @@ export type BuildingChange =
       readonly replaces?: string
     } & OnPage)
   | ({ readonly kind: "close_draft"; readonly releaseId: string } & OnPage)
-  | ({ readonly kind: "merge"; readonly overClash: number } & OnPage)
+  | ({
+      readonly kind: "merge"
+      readonly overClash: number
+      readonly access: PageAccess
+    } & OnPage)
 
 export type ServerChange = {
   readonly kind: "let_servers_read"
