@@ -515,11 +515,13 @@ impl AccountKeys {
         open.line.still()?;
         let now = found.accepted();
         if open.kept.held.as_ref().map(|held| &held.accepted) != Some(&now) {
-            open.kept.holds(Held {
+            let held = Held {
                 secret: found.secret.clone(),
                 accepted: now,
                 server_access: found.has_servers(),
-            });
+            };
+            let named: Vec<_> = devices_of(&found.record).collect();
+            open.kept.holds(held, &named);
             self.save(open).await?;
         }
         open.line.tells(Some(found.version()));
@@ -801,9 +803,7 @@ impl AccountKeys {
                     }
                     Ok((Some(device.to_owned()), now.record.server_access))
                 })
-                .await?;
-                open.kept.forgets_device(device);
-                self.save(&open).await
+                .await
             },
         )
         .await

@@ -182,6 +182,27 @@ async fn spec_acctkey_025_a_stolen_devices_own_devices_leave_with_it() {
 }
 
 #[tokio::test]
+async fn spec_acctkey_025_a_comparison_ends_when_the_device_is_removed_anywhere() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    let lost = cloud.next_device(&laptop, 3).await;
+    let thief = cloud.next_device(&laptop, 4).await;
+    let card = lost.vault.kept(&lost.account).card(&lost.name).unwrap();
+    let before = introduced_by(&laptop, &card);
+    removes(&desktop, &lost.name).await;
+    laptop.keys().keep_up().await.unwrap();
+    thief.keys().keep_up().await.unwrap();
+    let secret = thief.vault.kept(&thief.account).held.unwrap().secret;
+    let introductions = vec![before, introduced_by(&lost, &card)];
+    let draft = with_device(&OsEntropy, &now(&cloud), &secret, &card, introductions).unwrap();
+    writes(&thief, draft).await;
+    assert!(names(&now(&cloud)).contains(&lost.name));
+    removes(&laptop, &thief.name).await;
+    assert_eq!(names(&now(&cloud)), [laptop.name, desktop.name]);
+}
+
+#[tokio::test]
 async fn spec_acctkey_025_nobody_passes_on_a_device_they_only_heard_of() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;

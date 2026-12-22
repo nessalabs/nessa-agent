@@ -41,8 +41,8 @@ This file holds what the gateway decides. The charts and models are in
   Model rules: gateway-account-key-keeping#UnmarkedMeansStored, gateway-account-key-keeping#NewCodeIsKept
 - **ACCTKEY-011**: Both devices show the same six digits. The new one is in only after the person entered them on both, within ten minutes. Either side can stop. Restarts, lost answers and slow answers lose nothing.
   Required scenarios: both-devices-show-the-same-number-and-the-new-one-gets-in, a-wrong-number-lets-nobody-in, an-approval-ends-after-ten-minutes, either-side-can-stop, restarts-and-lost-answers-do-not-break-an-approval, a-device-let-in-twice-or-again-keeps-working, waiting-work-is-told-when-the-key-is-ready-and-when-it-is-gone, both-sides-end-an-approval-on-their-own-clock, an-approval-another-device-answered-is-not-shown, a-device-that-was-shut-out-forgets-its-approvals
-- **ACCTKEY-012**: When the service swaps a key or an answer, the numbers differ or no number is shown. A record of a stranger's account is refused even after the numbers matched. An approval is trusted once and ends by itself.
-  Required scenarios: a-swapped-key-changes-the-number, a-key-that-breaks-its-promise-is-never-shown-a-number, a-strangers-account-is-refused-after-the-numbers-matched, a-promise-or-name-of-another-shape-is-not-kept, a-finished-approval-is-not-trusted-a-second-time, an-approval-that-met-a-stranger-ends-by-itself
+- **ACCTKEY-012**: When the service swaps a key, a device's signing key or an answer, the numbers differ or no number is shown. A record of a stranger's account is refused even after the numbers matched. An approval is trusted once and ends by itself.
+  Required scenarios: a-swapped-key-changes-the-number, a-swapped-signing-key-changes-the-number-or-shows-none, a-key-that-breaks-its-promise-is-never-shown-a-number, a-strangers-account-is-refused-after-the-numbers-matched, a-promise-or-name-of-another-shape-is-not-kept, a-finished-approval-is-not-trusted-a-second-time, an-approval-that-met-a-stranger-ends-by-itself
 - **ACCTKEY-013**: The first account key needs a recovery code. Two devices making it at once end with one. A crash at any write, or a lost answer, still ends in a key this device can use.
   Required scenarios: the-first-key-needs-a-recovery-code, two-devices-making-the-first-key-end-with-one, a-crash-at-any-write-or-answer-leaves-a-key-to-go-on-from
 - **ACCTKEY-014**: With every device lost, only the person's recovery code gets a new device in. Another computer takes the person's one code when its vault was just opened. A new code replaces the old one through crashes and offline times.
@@ -71,14 +71,14 @@ This file holds what the gateway decides. The charts and models are in
 - **ACCTKEY-024** [provable]: A device trusts the devices whose number the person compared on it, and whoever those introduced, one after the other. A lock whose name, signing key or sealing key nobody it trusts signed for counts for nothing.
   Proof: `proof_acctkey_024`
   Required scenarios: a-lock-somebody-changed-is-not-trusted, devices-learn-of-each-other-through-the-one-that-let-them-in
-- **ACCTKEY-025** [model]: Removing a device locks the new account key only for devices the remover trusts without the removed one, so nothing a thief wrote with a stolen device survives it. A device introduces only itself and those the person compared on it. Every other change keeps the devices. The history names each device that was left out.
+- **ACCTKEY-025** [model]: Removing a device locks the new account key only for devices the remover trusts without the removed one, so nothing a thief wrote with a stolen device survives it. A device introduces only itself and those the person compared on it. A comparison ends once the device is no longer in the record. Every other change keeps the devices. The history names each device that was left out.
   Model rules: gateway-account-device-trust#ThiefIsOut, gateway-account-device-trust#TheirOwnStay
-  Required scenarios: a-stolen-devices-own-devices-leave-with-it, a-device-the-remover-does-not-know-is-let-in-again, nobody-passes-on-a-device-they-only-heard-of, turning-servers-off-keeps-every-device
+  Required scenarios: a-stolen-devices-own-devices-leave-with-it, a-comparison-ends-when-the-device-is-removed-anywhere, a-device-the-remover-does-not-know-is-let-in-again, nobody-passes-on-a-device-they-only-heard-of, turning-servers-off-keeps-every-device
 
 ## Known limits
 
 - A device that got in with only the recovery code is a stranger to the others until the person compares a number with it. When one of them removes a device, it is left out too and has to be let in again.
-
+- An introduction has no end. With two stolen devices, the second can write the first one back after it was removed, with an old introduction from a device that is still trusted. A device that never compared a number with the first one then keeps it.
 - Someone who gets in with only the recovery code can't tell a swapped account key from the real one until their old things fail to open. The contract accepts this.
 - The first time you share with a person, the service tells you their key. It is kept from then on. If it was a wrong one, what you shared until you compared codes stays open to the service.
 - Only the device where you said yes to another one can take a failed yes back before that one shows up in the list.

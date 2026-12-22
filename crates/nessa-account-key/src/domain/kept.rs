@@ -116,21 +116,18 @@ impl Kept {
         }
     }
 
-    pub fn compares(&mut self, with: ComparedDevice, named: &[&str]) {
-        self.compared.retain(|one| {
-            let is_coming = || self.sent_yes.iter().any(|yes| yes.device == one.device);
-            one.device != with.device && (named.contains(&one.device.as_str()) || is_coming())
-        });
+    pub fn compares(&mut self, with: ComparedDevice) {
+        self.compared.retain(|one| one.device != with.device);
         self.compared.push(with);
     }
 
-    pub fn forgets_device(&mut self, device: &str) {
-        self.compared.retain(|one| one.device != device);
-    }
-
-    pub fn holds(&mut self, held: Held) {
+    pub fn holds(&mut self, held: Held, named: &[&str]) {
         let version = held.accepted.seen.version;
         self.sent_yes.retain(|one| one.version == version);
+        self.compared.retain(|one| {
+            let mut coming = self.sent_yes.iter();
+            named.contains(&one.device.as_str()) || coming.any(|yes| yes.device == one.device)
+        });
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);
         self.first = None;

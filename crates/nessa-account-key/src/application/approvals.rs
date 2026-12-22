@@ -14,9 +14,9 @@ use super::{
     AccountKeys, Action, Initiator, Order, Session, Status, StatusView,
 };
 use crate::domain::{
-    devices_of, earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered,
-    ComparedDevice, DeviceCard, Kept, KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes,
-    APPROVAL_LASTS_MS, DEVICE_PREFIX,
+    earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, ComparedDevice,
+    DeviceCard, Kept, KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS,
+    DEVICE_PREFIX,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -514,8 +514,7 @@ impl AccountKeys {
             signing: answer.signing,
         };
         self.audited(&line, Initiator::Upkeep, Action::GetIn, async |_| {
-            let named: Vec<_> = devices_of(&found.record).collect();
-            open.kept.compares(approver, &named);
+            open.kept.compares(approver);
             self.goes_on_with(open, found).await
         })
         .await
@@ -708,8 +707,7 @@ impl AccountKeys {
                     .may_let_in(same, time, one.expires_at_ms)
                     .ok_or(AccountKeyProblem::ApprovalNumberWrong)?;
                 let (card, _) = read_shown(&one.device, shown)?;
-                let now = self.is_in(&mut open).await?;
-                let version = now.version();
+                let version = self.is_in(&mut open).await?.version();
                 let sent = SentYes {
                     approval: approval.to_owned(),
                     device: one.device.clone(),
@@ -721,8 +719,7 @@ impl AccountKeys {
                     }
                     open.kept.sent_yes.push(sent);
                 }
-                let named: Vec<_> = devices_of(&now.record).collect();
-                open.kept.compares(card.compared(), &named);
+                open.kept.compares(card.compared());
                 self.save(&open).await?;
                 let session = &line.session;
                 let introduction = open
@@ -771,7 +768,6 @@ impl AccountKeys {
                         Ok((Some(yes.device.clone()), now.record.server_access))
                     })
                     .await?;
-                    open.kept.forgets_device(&yes.device);
                 } else if !is_open {
                     return Err(AccountKeyProblem::ApprovalNotFound);
                 }
