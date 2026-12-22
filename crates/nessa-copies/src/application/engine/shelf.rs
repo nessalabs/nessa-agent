@@ -91,6 +91,7 @@ impl Shelf<CopyHost> for CloudShelf {
             Ok(OpenRun {
                 device: Id::new(one.gateway)?,
                 run: one.run,
+                entries: one.copies.into(),
             })
         });
         Ok(Page {
