@@ -331,7 +331,7 @@ impl Pages {
         let record = match self.held(&ask.request, &fresh).await? {
             Some(held) => held,
             None => {
-                if settings.together || settings.anyone.is_some() {
+                if settings.together {
                     self.can_open(caller, page.as_ref()).await?;
                 }
                 self.claim(&ask.request, fresh).await?

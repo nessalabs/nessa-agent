@@ -359,16 +359,24 @@ async fn spec_pagepub_020_only_someone_who_can_read_it_opens_a_page_to_more_peop
     assert_eq!(pages.set_access(&other, &opened).await, refused);
     assert_eq!(pages.set_access(&other, &opened).await, refused);
     assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+}
 
-    let on = live("request_mine", &down);
-    let on = pages.set_live(&caller(), &on, open).await.unwrap();
-    assert!(on.live.as_ref().unwrap().together);
-    let off = LiveSettings {
-        together: false,
-        anyone: None,
-    };
-    let off = pages.set_live(&other, &live("request_off", &on), off).await;
-    assert!(!off.unwrap().live.unwrap().together);
+#[tokio::test]
+async fn spec_pagepub_020_someone_who_cannot_read_it_may_still_close_it() {
+    let fixture = fixture();
+    let mut view = fixture.published("planner", public("trip")).await;
+    for (who, together) in [(caller(), true), (another_admin(), false)] {
+        let ask = ChangeAsk {
+            change: view.live.as_ref().unwrap().revision,
+            ..ask(&format!("request_{together}"), &view)
+        };
+        let settings = LiveSettings {
+            together,
+            anyone: Some(AnyoneMay::View),
+        };
+        view = fixture.pages.set_live(&who, &ask, settings).await.unwrap();
+        assert_eq!(view.live.as_ref().unwrap().together, together);
+    }
 }
 
 #[tokio::test]
