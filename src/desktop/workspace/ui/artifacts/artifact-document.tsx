@@ -18,7 +18,13 @@ import {
   Sparkle,
 } from "lucide-react"
 import { DocumentEditor } from "@nessa-ui/react/lazy/document-editor"
+import { LiveDocumentEditor } from "@nessa-ui/react/lazy/live-document-editor"
+import { DocumentPeople } from "@nessa-ui/react/document-people"
 import type { DocumentEditorHandle } from "@nessa-ui/react/document-editor"
+import type {
+  LiveDocumentEditorHandle,
+  LivePerson,
+} from "@nessa-ui/react/live-document-editor"
 import { DocumentToolButton } from "@nessa-ui/react/document-editor/tool-button"
 import { Button } from "@nessa-ui/react/button"
 import { Tooltip } from "@nessa-ui/react/tooltip"
@@ -69,6 +75,15 @@ import {
 } from "../../model/artifact-comment-pending"
 import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish"
 import { useCloudSources } from "../../../cloud"
+import {
+  notSavedNote,
+  offersEditing,
+  overNote,
+  useLiveDoc,
+  type DocSession,
+  type NotSaved,
+} from "../../../live-docs"
+import { useRaiseFailure } from "../../../toasts"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
@@ -112,6 +127,11 @@ function spokenAgent(model: ModelRef | undefined): string {
   return agentName(agentOf(model))
 }
 
+type Editor = Omit<DocumentEditorHandle, "replaceMarkdown"> &
+  Partial<Pick<DocumentEditorHandle, "replaceMarkdown">> &
+  Partial<Pick<LiveDocumentEditorHandle, "showPerson">>
+
+const nobody: readonly LivePerson[] = []
 const noMessages: readonly Message[] = []
 const noComments: readonly ArtifactComment[] = []
 
@@ -134,7 +154,7 @@ export function ArtifactDocument({
     () => ({ sessionId, artifactId }),
     [sessionId, artifactId],
   )
-  const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
+  const { drafts, liveDocs, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
   const openLink = useCallback(
     (url: string) => {
@@ -214,14 +234,40 @@ export function ArtifactDocument({
       },
     [artifactShown.version, artifactId],
   )
-  const editing =
-    kind === "document" && (choices.mode === "editing" || draft !== undefined)
+  const raise = useRaiseFailure()
+  const tellNotSaved = useCallback(
+    (reason: NotSaved) =>
+      raise({ key: `live-doc:${artifactId}`, ...notSavedNote(title, reason) }),
+    [artifactId, raise, title],
+  )
+  const liveDoc = useLiveDoc(
+    liveDocs,
+    { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId },
+    tellNotSaved,
+  )
+  const live =
+    kind === "document" && !gone && loaded && !draft && liveDoc?.shown.at !== "alone"
+      ? liveDoc
+      : undefined
+  const over = live?.shown.at === "over" ? live.shown.reason : undefined
+  const shut = gone || over !== undefined
+  const [liveText, setLiveText] = useState<string>()
+  const [people, setPeople] = useState(nobody)
+  const mayEdit =
+    kind === "document" && !gone && (live === undefined || offersEditing(live.shown))
+  const editing = mayEdit && (choices.mode === "editing" || draft !== undefined)
   const [refusal, setRefusal] = useState<ArtifactRefusal | "unknown">()
   const [commentDraft, setCommentDraft] = useState<CommentDraft>()
   const [hovered, setHovered] = useState<string>()
   const [pending, setPending] = useState<string>()
-  const editor = useRef<DocumentEditorHandle>(null)
-  const shownText = editing ? (draft?.text ?? text) : text
+  const editor = useRef<Editor>(null)
+  const shownText = over
+    ? undefined
+    : live
+      ? (liveText ?? text)
+      : editing
+        ? (draft?.text ?? text)
+        : text
   const loadedText = useRef<string | undefined>(undefined)
 
   const mounted = useRef(true)
@@ -264,6 +310,10 @@ export function ArtifactDocument({
 
   const edit = useCallback(
     (next: string) => {
+      if (live) {
+        setLiveText(next)
+        return
+      }
       loadedText.current = next
       if (!drafts || !heldVersion || text === undefined || !editing) return
       drafts.edit(
@@ -272,14 +322,14 @@ export function ArtifactDocument({
         next,
       )
     },
-    [drafts, editing, heldVersion, key, text],
+    [drafts, editing, heldVersion, key, live, text],
   )
 
   useEffect(() => {
     if (!editing || !draft || draft.phase === "conflict") return
     if (loadedText.current === undefined || loadedText.current === draft.text) return
     loadedText.current = draft.text
-    editor.current?.replaceMarkdown(draft.text)
+    editor.current?.replaceMarkdown?.(draft.text)
   }, [editing, draft])
 
   const post = useCallback(
@@ -359,11 +409,17 @@ export function ArtifactDocument({
   const quoteFromSelection = useCallback(
     (wanted: CommentDraft): CommentDraft => {
       const span = editor.current?.getSelectionSource()
+      const source = live ? editor.current?.getMarkdown() : text
       const anchor =
-        span && text !== undefined ? anchorOfSpan(text, span, artifactBounds) : undefined
-      return anchor ? { ...wanted, anchor, quote: anchor.quote } : wanted
+        span && source !== undefined
+          ? anchorOfSpan(source, span, artifactBounds)
+          : undefined
+      if (!anchor) return wanted
+      return source === text
+        ? { ...wanted, anchor, quote: anchor.quote }
+        : { ...wanted, quote: anchor.quote }
     },
-    [text],
+    [live, text],
   )
 
   const openedThread = choices.thread
@@ -383,14 +439,15 @@ export function ArtifactDocument({
 
   const rangesOf = useCallback(
     (comment: ArtifactComment): readonly Range[] => {
-      if (!comment.anchor || text === undefined) return []
-      const span = spanOfAnchor(text, comment.anchor)
+      if (!comment.anchor || shownText === undefined) return []
+      const source = live ? (editor.current?.getMarkdown() ?? shownText) : shownText
+      const span = spanOfAnchor(source, comment.anchor)
       const range = span ? editor.current?.getSourceDomRange(span) : undefined
       if (range) return [range]
       const content = document.querySelector(".artifact-markdown .nessa-document-content")
       return content ? findText(content, comment.anchor.quote).slice(0, 1) : []
     },
-    [text],
+    [live, shownText],
   )
 
   const headings = useMemo(
@@ -429,7 +486,7 @@ export function ArtifactDocument({
   const visibleComments = comments ?? []
   const actions = (
     <>
-      {commentsOffered ? (
+      {commentsOffered && over === undefined ? (
         <IconAction
           action="comments"
           label="Comments"
@@ -444,20 +501,31 @@ export function ArtifactDocument({
           ) : null}
         </IconAction>
       ) : null}
-      {kind === "document" && !gone ? (
+      {mayEdit ? (
         <IconAction
           action="edit"
           label={editing ? "Done editing" : "Edit"}
           pressed={editing}
-          onClick={() => (editing ? void commit("done") : onChoices({ mode: "editing" }))}
+          onClick={() => {
+            if (!editing) onChoices({ mode: "editing" })
+            else if (live) onChoices({ mode: "viewing" })
+            else void commit("done")
+          }}
         >
           <PenLine />
         </IconAction>
       ) : null}
-      {file && !gone ? (
+      {live && !shut ? (
+        <DocumentPeople
+          people={people}
+          data-artifact-people=""
+          onShowPerson={(person) => editor.current?.showPerson?.(person)}
+        />
+      ) : null}
+      {file && !shut ? (
         <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
-      {file && text !== undefined ? (
+      {file && over === undefined && text !== undefined ? (
         <ShareMenu
           sessionId={sessionId}
           file={file}
@@ -469,6 +537,12 @@ export function ArtifactDocument({
   )
 
   const writer = appWriterNote(heldVersion)
+  const waiting =
+    live?.shown.at === "opening" && editing
+      ? "Connecting…"
+      : live?.shown.at === "shared" && live.shown.status === "away"
+        ? "Reconnecting…"
+        : undefined
   const note = gone ? (
     <span className="artifact-toolbar-note">Deleted</span>
   ) : draft?.unsaved ? (
@@ -481,14 +555,23 @@ export function ArtifactDocument({
     >
       {refusal === "unknown" ? "Not saved yet · Try again" : refusalWords(refusal)}
     </span>
-  ) : writer !== undefined ? (
+  ) : waiting !== undefined ? (
+    <span className="artifact-toolbar-note artifact-live-note" role="status">
+      {waiting}
+    </span>
+  ) : writer !== undefined && !live ? (
     <span className="artifact-toolbar-note" data-artifact-writer="app">
       {writer}
     </span>
   ) : null
 
-  const unchanged = !draft || !draftChanged(draft)
-  const railShown = choices.comments && (commentsOffered || commentDraft?.ask === true)
+  const unchanged = live
+    ? shownText === text
+    : draft === undefined || !draftChanged(draft)
+  const railShown =
+    over === undefined &&
+    choices.comments &&
+    (commentsOffered || commentDraft?.ask === true)
   const unsent = useRef(false)
   const noteUnsent = useCallback((now: boolean) => {
     unsent.current = now
@@ -537,13 +620,16 @@ export function ArtifactDocument({
       className="artifact-pane-body"
       data-artifact-kind={kind}
       data-artifact-mode={editing ? "editing" : "viewing"}
+      data-artifact-live={live?.shown.at}
     >
       {gone ? (
         <p className="artifact-pane-note">This was deleted.</p>
-      ) : failed ? (
+      ) : over ? (
+        <p className="artifact-pane-note">{overNote(over)}</p>
+      ) : failed && !live ? (
         <p className="artifact-pane-note">This file is not held here any more.</p>
-      ) : shownText === undefined || !loaded ? null : draft?.phase === "conflict" &&
-        draft.merge ? (
+      ) : (shownText === undefined && !(live && failed)) ||
+        !loaded ? null : draft?.phase === "conflict" && draft.merge ? (
         <ArtifactMerge
           merge={draft.merge}
           agent={agent}
@@ -552,10 +638,12 @@ export function ArtifactDocument({
             if (drafts?.current(key)?.phase === "editing") void commit("done")
           }}
         />
-      ) : kind === "document" ? (
+      ) : kind === "document" || shownText === undefined ? (
         <MarkdownArtifact
-          key={editing ? "edit" : `view:${heldVersion?.digest}`}
-          text={shownText}
+          key={live ? "live" : editing ? "edit" : `view:${heldVersion?.digest}`}
+          text={shownText ?? ""}
+          session={live?.session}
+          onPeople={setPeople}
           editing={editing}
           editor={editor}
           onChange={edit}
@@ -694,6 +782,8 @@ function headingsOf(text: string | undefined): readonly Heading[] {
 
 function MarkdownArtifact({
   text,
+  session,
+  onPeople,
   editing,
   editor,
   onChange,
@@ -714,8 +804,10 @@ function MarkdownArtifact({
   threadHit,
 }: {
   text: string
+  session: DocSession | undefined
+  onPeople: (people: readonly LivePerson[]) => void
   editing: boolean
-  editor: RefObject<DocumentEditorHandle | null>
+  editor: RefObject<Editor | null>
   onOpenLink: (url: string) => void
   onChange: (text: string) => void
   onLoaded: (text: string) => void
@@ -795,6 +887,31 @@ function MarkdownArtifact({
       root.removeEventListener("keydown", release)
     }
   }, [nodes, onCurrent, goTo])
+  const shared = {
+    className: "artifact-document",
+    readOnly: !editing,
+    onMarkdownChange: onChange,
+    onOpenLink: (href: string) => {
+      try {
+        const url = new URL(href)
+        if (["https:", "http:", "mailto:"].includes(url.protocol)) onOpenLink(url.href)
+      } catch {
+        return
+      }
+    },
+    label: "Artifact text",
+    toolbarEnd: (
+      <DocumentToolButton
+        wide
+        label="Ask agent"
+        className="artifact-ask-tool"
+        onClick={() => onComment({ ask: true })}
+      >
+        <Sparkle />
+        Ask agent
+      </DocumentToolButton>
+    ),
+  }
   return (
     <div className="artifact-markdown-frame" data-outline={outline || undefined}>
       <nav className="artifact-outline-panel" aria-label="Outline" inert={!outline}>
@@ -807,34 +924,21 @@ function MarkdownArtifact({
         ) : null}
       </nav>
       <div className="artifact-markdown" ref={scroller}>
-        <DocumentEditor
-          ref={editor}
-          className="artifact-document"
-          defaultMarkdown={initial}
-          readOnly={!editing}
-          onMarkdownChange={onChange}
-          onOpenLink={(href) => {
-            try {
-              const url = new URL(href)
-              if (["https:", "http:", "mailto:"].includes(url.protocol))
-                onOpenLink(url.href)
-            } catch {
-              return
-            }
-          }}
-          label="Artifact text"
-          toolbarEnd={
-            <DocumentToolButton
-              wide
-              label="Ask agent"
-              className="artifact-ask-tool"
-              onClick={() => onComment({ ask: true })}
-            >
-              <Sparkle />
-              Ask agent
-            </DocumentToolButton>
-          }
-        />
+        {session ? (
+          <LiveDocumentEditor
+            {...shared}
+            ref={editor as RefObject<LiveDocumentEditorHandle | null>}
+            session={session}
+            markdown={initial}
+            onPeople={onPeople}
+          />
+        ) : (
+          <DocumentEditor
+            {...shared}
+            ref={editor as RefObject<DocumentEditorHandle | null>}
+            defaultMarkdown={initial}
+          />
+        )}
         {commentsOffered ? (
           <SelectionActions surface={scroller} onComment={onComment} />
         ) : null}

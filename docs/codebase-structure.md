@@ -492,7 +492,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
   when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
   live editor reads. `adapters/gateway/` carries it over `client.docs`, and
-  `testing/docs-room.ts` is a gateway in memory. No screen uses it yet.
+  `testing/docs-room.ts` is a gateway in memory. `model/shown.ts` owns what a
+  view shows of a live document
+  ([contract](../design/features/desktop/live-doc-view.md)), `ui/use-live-doc.ts`
+  follows it, and `ArtifactDocument` in the workspace draws it.
+  `adapters/in-memory/sample-docs.ts` fills the sample window.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns

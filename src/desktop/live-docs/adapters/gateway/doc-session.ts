@@ -23,7 +23,7 @@ export interface GatewayDocOptions {
   readonly artifactId: string
   readonly link: DocLink
   readonly after: (ms: number, run: () => void) => () => void
-  readonly merge: (updates: Uint8Array[]) => Uint8Array
+  readonly merge: (updates: Uint8Array[]) => Uint8Array | Promise<Uint8Array>
   readonly notSaved: (reason: NotSaved) => void
 }
 
@@ -150,7 +150,8 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
     if (to === undefined) return
     let update: Uint8Array
     try {
-      update = updates.length > 1 ? merge([...updates]) : (updates[0] ?? new Uint8Array())
+      update =
+        updates.length > 1 ? await merge([...updates]) : (updates[0] ?? new Uint8Array())
     } catch {
       dispatch({ type: "save_failed", round, why: "apart" })
       return

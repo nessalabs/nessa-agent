@@ -1,0 +1,7 @@
+export type { DocSession, LiveDocKey, LiveDocs } from "./application/ports"
+export type { NotSaved } from "./model/doc"
+export { offersEditing, type LiveShown } from "./model/shown"
+export { gatewayLiveDocs } from "./adapters/gateway/live-docs"
+export type { DocClient } from "./adapters/gateway/doc-link"
+export { useLiveDoc, type LiveDocView } from "./ui/use-live-doc"
+export { notSavedNote, overNote } from "./ui/words"

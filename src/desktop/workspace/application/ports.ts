@@ -28,6 +28,7 @@ import type {
 } from "../model/artifacts"
 import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
+import type { LiveDocs } from "../../live-docs"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -754,6 +755,7 @@ export interface WorkspaceDependencies {
   readonly artifacts?: ArtifactSource
   readonly artifactChanges?: ArtifactChanges
   readonly artifactDrafts?: ArtifactDrafts
+  readonly liveDocs?: LiveDocs
   readonly pageSandbox?: SandboxOrigin
   /**
    * Asks already on their way, for this composed store. A second card joins

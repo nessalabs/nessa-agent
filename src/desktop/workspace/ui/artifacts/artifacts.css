@@ -332,6 +332,7 @@
   margin: 40px auto;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-body);
+  text-align: center;
 }
 
 .artifact-menu {
@@ -1018,6 +1019,14 @@
   font-size: var(--desktop-text-footnote);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.artifact-live-note {
+  animation: artifact-fade-in var(--desktop-fast) ease-out 1s backwards;
+}
+
+[data-artifact-people] {
+  margin-inline: 8px 4px;
 }
 
 .artifact-merge {

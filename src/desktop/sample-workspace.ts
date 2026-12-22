@@ -34,6 +34,8 @@ import {
   type InMemorySource,
 } from "./workspace/sample"
 import type { CloudSources } from "./cloud"
+import type { LiveDocs } from "./live-docs"
+import { sampleDocs, sampleDocScene } from "./live-docs/adapters/in-memory/sample-docs"
 import type { FolderSource } from "./library"
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
@@ -74,6 +76,7 @@ export interface SampleParts {
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
   readonly cloud?: CloudSources
+  readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
 }
 
@@ -83,12 +86,14 @@ export const sampleWorkspace = sampleWorkspaceFor("")
 
 export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const scene = sampleCloudScene(search)
-  return (timers) => sampleParts(timers, scene)
+  const docs = sampleDocScene(search)
+  return (timers) => sampleParts(timers, scene, docs)
 }
 
 function sampleParts(
   { now, elapsed, after }: SampleTimers,
   scene: ReturnType<typeof sampleCloudScene>,
+  docs: ReturnType<typeof sampleDocScene>,
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
@@ -97,6 +102,12 @@ function sampleParts(
     ? sampleFolders({ now, after, weather: () => scene.weather })
     : undefined
   const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
+  const artifacts = inMemoryArtifacts({
+    seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
+    now,
+    digestOf: sampleArtifactDigest,
+    ...(folders ? { folderOf: folders.folderOf } : {}),
+  })
   return {
     source,
     subagents: joinSubagentSources(
@@ -123,12 +134,15 @@ function sampleParts(
     decisionInsights: sampleDecisionInsights({ now }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
-    artifacts: inMemoryArtifacts({
-      seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
-      now,
-      digestOf: sampleArtifactDigest,
-      ...(folders ? { folderOf: folders.folderOf } : {}),
-    }),
+    artifacts,
+    ...(docs
+      ? {
+          liveDocs: sampleDocs(docs, {
+            after,
+            textOf: ({ artifactId }) => artifacts.text(artifactId),
+          }),
+        }
+      : {}),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes"],

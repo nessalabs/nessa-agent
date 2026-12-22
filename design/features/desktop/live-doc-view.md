@@ -1,0 +1,102 @@
+# A live document in the window
+
+## User intent
+
+Someone opens a document in the app while others have it open. They see who is
+there and where each person writes, press Edit, and type along. Where a document
+can't be shared live, it opens and edits as it did before. They always know
+whether they can type and whether something they typed was not saved.
+
+## Sources
+
+- Saurav, 2026-12-22 08:04Z: the Nessa Cloud build, with live documents.
+- Saurav, 2026-12-22 07:41Z and 07:42Z: soft cursors with a ball on top, a name
+  that shrinks into the ball, and avatars stacked close with +N, where a click
+  lists everyone.
+- The mock, "Shared doc", "Editing together": the avatars stand between Edit and
+  Share, and the document keeps its Edit button.
+- [A window's end of a live document](live-doc-session.md) owns saving and
+  joining again. [Live documents](../gateway/live-docs.md) owns the gateway's
+  end. The editor and its cursors are in nessa_ui (`LiveDocumentEditor`).
+
+## Observations
+
+- The gateway says whether a document can be live only when it is joined. A
+  gateway without live documents, a file that isn't Markdown and a document the
+  live side doesn't know all refuse the first join.
+- An edit made the old way waits as a draft on this device until it is saved.
+- A new version of a live document says nothing new to someone who has it open:
+  its text was already there.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Opening
+    Opening --> Shared: joined
+    Opening --> Alone: refused before it was ever joined
+    Shared --> Shared: connection lost or back, may write or not
+    Shared --> Over: no access, deleted, stopped
+    Alone --> [*]
+    Over --> [*]
+```
+
+| State | What the person sees |
+| --- | --- |
+| Opening | The newest saved text, for reading. Edit can be pressed, and typing starts once it is joined. |
+| Shared | The live text, everyone else's caret and their avatars. Edit is there only for someone who may write. |
+| Shared, not connected | The same, and "Reconnecting…" beside the title. Typing goes on and is saved later. |
+| Alone | The view and the editing from before, with drafts. |
+| Over | The reason in place of the text. |
+
+A draft that waits on this device is finished first, the old way. The document
+opens live after that.
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| Whether this view is live, may be typed in, or is over | `src/desktop/live-docs/model/shown.ts` |
+| The live text, carets and people | nessa_ui's `LiveDocumentEditor` |
+| What is not saved, and why | the delivery behind `DocSession` |
+| Which gateway has the document | the session's qualified id, as for every other artifact read |
+| The words | `src/desktop/live-docs/ui/words.ts` |
+
+## Requirements
+
+- **LIVEUI-001**: A document that was joined once never falls back to the old way of editing, and one that was refused before any join always does. After it is over nothing brings it back in that view.
+  Required scenarios: every-order, refused-first
+- **LIVEUI-002**: A person can type only while the document is joined, they pressed Edit, and they may write. Losing the connection does not stop them.
+  Required scenarios: read-only, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
+- **LIVEUI-003**: A draft on this device is finished the old way before the document opens live.
+  Required scenarios: a-draft-first
+- **LIVEUI-004**: Everyone else in the document is shown beside Share, a person once, and nothing is shown when no one else is there. What one person types shows in the other's window, and it is a version of the document once both have closed it.
+  Required scenarios: two-windows-on-a-gateway
+- **LIVEUI-005**: Typing that can't be saved is told in a message, also when the document was closed already.
+  Required scenarios: told-after-closing
+- **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
+  Required scenarios: access-ends, deleted
+- **LIVEUI-007**: The outline, copying and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version.
+  Required scenarios: outline-follows, comment-on-the-saved-text
+
+## Decisions
+
+- **The first join decides.** The window asks nothing else to learn whether a
+  document can be live. Someone who presses Edit before the answer sees
+  "Connecting…" and types a moment later.
+- **Done makes no version by itself.** The gateway makes one when the last
+  person who can write leaves, and every five minutes while they type.
+- **A document that is over shows no text,** also when it only stopped working,
+  since the window can't tell what is still true of it. Opening it again joins
+  again.
+- **Only the person's own words are said to be lost.** The message names the
+  document, because it can come after it was closed.
+
+## Verification
+
+- `model/shown.test.ts` walks every order of joins, access, connection and
+  endings, and four planted mistakes must each be caught.
+- `workspace/ui/artifacts/live-artifact.test.tsx` runs the document view with a
+  live document that the test speaks for.
+- `verification/eval/desktop/live-doc-window.ts` types in a real browser in the
+  sample window: `?cloud=doc-live&liveDoc=<alone|together|reading|away|closed>`.
+- `verification/eval/desktop/stories/live-doc-two-people.ts` publishes a
+  document from a chat and opens it in two windows on a real gateway.

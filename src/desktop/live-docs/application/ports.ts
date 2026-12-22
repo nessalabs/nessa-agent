@@ -1,4 +1,10 @@
-import type { DocEnded, DocJoined, DocPerson, DocSessionStatus } from "../model/doc"
+import type {
+  DocEnded,
+  DocJoined,
+  DocPerson,
+  DocSessionStatus,
+  NotSaved,
+} from "../model/doc"
 
 export interface DocSessionListener {
   have(): Uint8Array | undefined
@@ -18,4 +24,13 @@ export interface DocConnection {
 
 export interface DocSession {
   open(listener: DocSessionListener): DocConnection
+}
+
+export interface LiveDocKey {
+  readonly gatewayId: string
+  readonly artifactId: string
+}
+
+export interface LiveDocs {
+  session(key: LiveDocKey, notSaved: (reason: NotSaved) => void): DocSession
 }

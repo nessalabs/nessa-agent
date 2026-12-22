@@ -1,0 +1,39 @@
+import type { DocEnded, DocSessionStatus } from "./doc"
+
+export type LiveShown =
+  | { readonly at: "opening" }
+  | {
+      readonly at: "shared"
+      readonly mayWrite: boolean
+      readonly status: DocSessionStatus
+    }
+  | { readonly at: "alone" }
+  | { readonly at: "over"; readonly reason: DocEnded }
+
+export type LiveShownEvent =
+  | { readonly type: "joined"; readonly canWrite: boolean }
+  | { readonly type: "access"; readonly canWrite: boolean }
+  | { readonly type: "status"; readonly status: DocSessionStatus }
+  | { readonly type: "ended"; readonly reason: DocEnded }
+
+export const liveOpening: LiveShown = { at: "opening" }
+
+export function liveShown(state: LiveShown, event: LiveShownEvent): LiveShown {
+  if (state.at === "alone" || state.at === "over") return state
+  switch (event.type) {
+    case "joined":
+      return { at: "shared", mayWrite: event.canWrite, status: "together" }
+    case "ended":
+      return state.at === "opening"
+        ? { at: "alone" }
+        : { at: "over", reason: event.reason }
+    case "access":
+      return state.at === "shared" ? { ...state, mayWrite: event.canWrite } : state
+    case "status":
+      return state.at === "shared" ? { ...state, status: event.status } : state
+  }
+}
+
+export function offersEditing(state: LiveShown): boolean {
+  return state.at === "opening" || (state.at === "shared" && state.mayWrite)
+}
