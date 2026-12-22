@@ -22,7 +22,10 @@ import type { PermissionRulesGateway } from "../adapters/permission-rules-gatewa
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { autoPickWords } from "../model/decision-wait"
-import { CookieHelpersContext } from "./browser-settings"
+
+export const CookieHelpersContext = createContext<CookieHelpersSource | undefined>(
+  undefined,
+)
 
 export const LeaveSettings = createContext<() => void>(() => undefined)
 

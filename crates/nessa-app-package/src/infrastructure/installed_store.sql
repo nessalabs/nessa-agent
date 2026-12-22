@@ -94,4 +94,22 @@ CREATE TABLE team_block_ended (
     PRIMARY KEY (organization_id, principal_id, request_id, app_id)
 ) STRICT;
 
-PRAGMA user_version = 7;
+CREATE TABLE installed_app_shelves (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    revision INTEGER NOT NULL CHECK (revision >= 0),
+    deletions INTEGER NOT NULL CHECK (deletions >= 0),
+    records INTEGER NOT NULL CHECK (records >= 0),
+    bytes INTEGER NOT NULL CHECK (bytes >= 0)
+) STRICT;
+
+CREATE TABLE installed_app_records (
+    app_id TEXT NOT NULL REFERENCES installed_apps(app_id),
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    chat TEXT,
+    PRIMARY KEY (app_id, key),
+    UNIQUE (app_id, revision)
+) STRICT;
+
+PRAGMA user_version = 8;

@@ -662,3 +662,26 @@ async fn a_twin_names_its_root_after_a_reopen() {
     assert_eq!(read.twin_of(), Some(&root));
     assert_eq!(read, twin);
 }
+
+#[test]
+fn a_project_file_is_read_only_beneath_its_folder_and_only_to_the_bound() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(directory.path()).unwrap();
+    let data = root.join("data");
+    let work = root.join("work");
+    std::fs::create_dir_all(work.join("inner")).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(work.join("MEMORY.md"), "0123456789").unwrap();
+    std::fs::write(root.join("secret.md"), "outside").unwrap();
+    let folders = LocalChannelFolders::with_system(&data, None, vec![]).unwrap();
+    let folder = ChannelPath::new(work.clone()).unwrap();
+    let read = |name: &str| folders.read_beneath(&folder, name, 4);
+    assert_eq!(read("MEMORY.md"), Ok(b"0123".to_vec()));
+    assert_eq!(read("missing.md"), Err(FolderRefusal::NotFound));
+    assert_eq!(read("inner"), Err(FolderRefusal::Refused));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("secret.md"), work.join("link.md")).unwrap();
+        assert_eq!(read("link.md"), Err(FolderRefusal::Refused));
+    }
+}

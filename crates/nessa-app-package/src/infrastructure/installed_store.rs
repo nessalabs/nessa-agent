@@ -229,6 +229,28 @@ UPDATE installed_apps
 
 PRAGMA user_version = 7;",
     ),
+    Upgrade::new(
+        7,
+        "CREATE TABLE installed_app_shelves (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    revision INTEGER NOT NULL CHECK (revision >= 0),
+    deletions INTEGER NOT NULL CHECK (deletions >= 0),
+    records INTEGER NOT NULL CHECK (records >= 0),
+    bytes INTEGER NOT NULL CHECK (bytes >= 0)
+) STRICT;
+
+CREATE TABLE installed_app_records (
+    app_id TEXT NOT NULL REFERENCES installed_apps(app_id),
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    chat TEXT,
+    PRIMARY KEY (app_id, key),
+    UNIQUE (app_id, revision)
+) STRICT;
+
+PRAGMA user_version = 8;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;
@@ -256,6 +278,8 @@ pub enum StoreError {
     InvalidPackage(PackageError),
     /// The stored manifest describes a different app than the lookup key.
     AppIdentityMismatch,
+    Record(nessa_apps_core::record::RecordRefusal),
+    RecordsExhausted,
 }
 
 impl From<rusqlite::Error> for StoreError {
@@ -408,7 +432,7 @@ fn trust_from_code(code: &str) -> Option<VersionTrust> {
 /// The caller supplies a database path inside its private
 /// fixture directory. No lifecycle route or authorization is attached here.
 pub struct InstalledAppStore {
-    connection: Connection,
+    pub(super) connection: Connection,
 }
 
 impl InstalledAppStore {
@@ -1158,6 +1182,14 @@ impl InstalledAppStore {
         )?;
         transaction.execute(
             "DELETE FROM installed_app_assets WHERE app_id = ?1",
+            [app_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM installed_app_records WHERE app_id = ?1",
+            [app_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM installed_app_shelves WHERE app_id = ?1",
             [app_id],
         )?;
         if transaction.execute("DELETE FROM installed_apps WHERE app_id = ?1", [app_id])? == 0 {

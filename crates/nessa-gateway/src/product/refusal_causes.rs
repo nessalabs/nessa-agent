@@ -152,6 +152,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::StaleRuleBasis(_) => "stale-rule-basis",
         E::RuleLimitReached => "rule-limit-reached",
         E::RuleQuestionNotAllowed => "rule-question-not-allowed",
+        E::HelperAnswerDisabled => "helper-answer-disabled",
+        E::AskNotReturned => "ask-not-returned",
         E::SelectionChanged => "selection-changed",
         E::SelectionNotApplied { code } => code.as_str(),
         E::ModelChangeNotApplied => "model-change-not-applied",

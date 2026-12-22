@@ -139,7 +139,7 @@ pub(super) fn read(connection: &Connection) -> Result<ExportFacts, ConversationE
     let conversations = json_rows(
         connection,
         "SELECT id, organization_id, owner_kind, owner_id, agent, model, approval_mode,
-                creation_revision, change_revision, app_namespace
+                creation_revision, change_revision, app_namespace, role
          FROM conversations ORDER BY id",
         &mut skipped,
         metadata_skip,
@@ -210,6 +210,7 @@ fn conversation_row(row: &Row<'_>) -> Result<Value, Error> {
         "creationRevision": row.get::<_, i64>(7)?,
         "changeRevision": row.get::<_, i64>(8)?,
         "appNamespace": row.get::<_, String>(9)?,
+        "role": row.get::<_, String>(10)?,
     }))
 }
 

@@ -3918,6 +3918,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-account-key"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "getrandom 0.3.4",
+ "nessa-account-key",
+ "nessa-account-key-core",
+ "nessa-cloud-contract",
+ "nessa-cloud-sealing",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-account-key-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-agent-credentials"
 version = "0.1.0"
 dependencies = [
@@ -4579,6 +4604,7 @@ dependencies = [
  "keyring",
  "libc",
  "mdns-sd",
+ "nessa-account-key",
  "nessa-agent-credentials",
  "nessa-agent-launch",
  "nessa-app-package",
@@ -5139,6 +5165,8 @@ dependencies = [
  "libc",
  "nessa-agent-credentials",
  "nessa-agent-launch",
+ "nessa-app-package",
+ "nessa-apps-core",
  "nessa-attachments",
  "nessa-auth",
  "nessa-aws",

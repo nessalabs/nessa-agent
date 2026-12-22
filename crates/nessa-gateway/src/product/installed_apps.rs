@@ -751,6 +751,7 @@ pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
         GrantedCapability::Tabs => AppCapability::Tabs,
         GrantedCapability::ReadOthers => AppCapability::ReadOthers,
         GrantedCapability::Github => AppCapability::Github,
+        GrantedCapability::Records => AppCapability::Records,
     }
 }
 
@@ -768,6 +769,7 @@ fn granted_capability(capability: &AppCapability) -> GrantedCapability {
         AppCapability::Tabs => GrantedCapability::Tabs,
         AppCapability::ReadOthers => GrantedCapability::ReadOthers,
         AppCapability::Github => GrantedCapability::Github,
+        AppCapability::Records => GrantedCapability::Records,
     }
 }
 
@@ -987,7 +989,7 @@ fn project_defaults(
     })
 }
 
-fn code(error: AppsError) -> AppsErrorCode {
+pub(super) fn code(error: AppsError) -> AppsErrorCode {
     match error {
         AppsError::PackageInvalid => AppsErrorCode::AppPackageInvalid,
         AppsError::PackageTooLarge => AppsErrorCode::AppPackageTooLarge,

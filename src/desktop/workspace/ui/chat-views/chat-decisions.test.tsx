@@ -39,7 +39,9 @@ import {
 import { ThreeColumns } from "../layouts/three-columns"
 import { emptyTranscript } from "../../model/transcript"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
+import { DecisionPortsProvider } from "../decisions/decision-ports"
 import { DecisionsProvider } from "../chrome/decisions-source"
+import { sampleDecisionInsights } from "../../adapters/in-memory/sample-decision-insights"
 
 const minute = 60_000
 const now = 100 * minute
@@ -494,6 +496,52 @@ describe("Decisions in the focus view", () => {
     expect(line()?.getAttribute("data-auto-pick-line")).toBe("due")
   })
 
+  it("[DHLP-002|test|surfaced-ask-reads-again] reads again when the helper lets the same question through, with the card and the chat both watching", async () => {
+    const fake = fakeSource()
+    let through = false
+    const live = () => ({
+      ...ask("live"),
+      screeningDeadlineMs: now + minute,
+      ...(through ? { shownAtMs: now } : {}),
+    })
+    const { source, reads } = decisionsOf(() => [
+      {
+        ...decision("live", 99, { state: "waiting" }),
+        ask: live(),
+        ...(through ? { autoPick: { state: "due", atMs: now + 4 * minute } } : {}),
+      },
+    ])
+    const store = await render(source, fake)
+    const say = async () => {
+      const row = selectSession(store.getState(), "a")
+      if (!row) throw new Error("no session a")
+      await act(async () =>
+        fake.emit({
+          kind: "session",
+          session: { ...row, ask: live(), revision: row.revision + 1 },
+        }),
+      )
+      await settle()
+      await frames()
+    }
+    await say()
+    expect(section()?.textContent).toBe("Decisions1")
+    await openOn("live")
+    const detail = () => dialog()?.querySelector('[data-decision-detail="live"]')
+    expect(detail()?.querySelector(".decisions-detail-meta")?.textContent).toContain(
+      "Screening…",
+    )
+    expect(detail()?.textContent).not.toContain("Answer it in the chat")
+    expect(document.querySelector("[data-decisions-answer]")).toBeNull()
+    const before = reads.length
+    through = true
+    await say()
+    expect(reads).toHaveLength(before + 1)
+    const line = document.querySelector("[data-decisions-answer] [data-auto-pick-line]")
+    expect(line?.textContent).toContain("Picks Ship in 4:00")
+    expect(line?.querySelector('[aria-label="Wait for me"]')).not.toBeNull()
+  })
+
   it("says a decision was auto-picked, and Change my answer sends another choice", async () => {
     const fake = fakeSource()
     const { source } = decisionsOf(() => [
@@ -626,5 +674,111 @@ describe("Decisions in the focus view", () => {
     await click(host.querySelector("[data-chat-context-button]"))
     expect(host.querySelector("[data-chat-context]")).not.toBeNull()
     expect(section()).toBeNull()
+  })
+
+  it("[DHLP-002|test|chat-decisions-returned-by-helper] distinguishes helper-returned asks with Show me anyway from person-returned asks", async () => {
+    const fake = fakeSource()
+    const insights = sampleDecisionInsights({ now: () => now })
+    const shownCalls: [string, string][] = []
+    const wrappedInsights = {
+      ...insights,
+      showAnyway: async (sessionId: string, askId: string) => {
+        shownCalls.push([sessionId, askId])
+        return { answer: "shown", askId: "again" } as const
+      },
+    }
+    const helperReturned = (askId: string) =>
+      decision(askId, 85, {
+        state: "returned",
+        settledBy: "helper",
+        reason: "Already answered in project instructions.",
+        atMs: 86 * minute,
+      })
+    let shownAgain = false
+    const { source } = decisionsOf(() => [
+      {
+        ...helperReturned("helperRet"),
+        ...(shownAgain ? {} : { canShowAnyway: true as const }),
+      },
+      helperReturned("shownBefore"),
+      decision("pillRet", 80, {
+        state: "returned",
+        settledBy: "pill",
+        reason: "Please pick the simpler option yourself.",
+        atMs: 81 * minute,
+      }),
+    ])
+    const store = testStore(fake)
+    await store.dispatch(loadWorkspace())
+    await settle()
+    store.dispatch(followWorkspace())
+    store.dispatch(openSession({ sessionId: "a" }))
+    await settle()
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
+            <ClockProvider now={() => now} elapsed={() => now}>
+              <DecisionsProvider source={source}>
+                <DecisionPortsProvider insights={wrappedInsights} call={undefined}>
+                  <DecisionAnswersProvider>
+                    <ThreeColumns hostKind="browser" browserSurface />
+                  </DecisionAnswersProvider>
+                </DecisionPortsProvider>
+              </DecisionsProvider>
+            </ClockProvider>
+          </WidgetRegistryProvider>
+        </Provider>,
+      ),
+    )
+    await frames()
+    await click(host.querySelector("[data-chat-context-button]"))
+    await settle()
+    await frames()
+
+    await openOn("helperRet")
+    const helperBanner = dialog()?.querySelector('[data-returned-by="helper"]')
+    expect(helperBanner?.textContent).toContain("Sent back by the helper")
+    const showBtn = helperBanner?.querySelector('[data-decision-show-anyway="helperRet"]')
+    expect(showBtn?.textContent).toBe("Show me anyway")
+    expect(showBtn?.getAttribute("aria-label")).toBe(
+      "Show me anyway: Question helperRet?",
+    )
+    await click(showBtn)
+    await settle()
+    expect(shownCalls).toEqual([["a", "helperRet"]])
+    expect(helperBanner?.querySelector('[role="status"]')?.textContent).toBe(
+      "It is back in Decisions.",
+    )
+    await click(showBtn)
+    expect(shownCalls).toHaveLength(1)
+
+    shownAgain = true
+    const row = selectSession(store.getState(), "a")
+    if (!row) throw new Error("no session a")
+    await act(async () =>
+      fake.emit({
+        kind: "session",
+        session: { ...row, ask: ask("again"), revision: row.revision + 1 },
+      }),
+    )
+    await settle()
+    await frames()
+    const after = dialog()?.querySelector('[data-returned-by="helper"]')
+    expect(after?.querySelector("[data-decision-show-anyway]")).toBeNull()
+    expect(after?.querySelector('[role="status"]')?.textContent).toBe(
+      "It is back in Decisions.",
+    )
+
+    await openOn("shownBefore")
+    const before = dialog()?.querySelector('[data-returned-by="helper"]')
+    expect(before?.textContent).toContain("Sent back by the helper")
+    expect(before?.querySelector("[data-decision-show-anyway]")).toBeNull()
+    expect(before?.querySelector('[role="status"]')).toBeNull()
+
+    await openOn("pillRet")
+    const pillBanner = dialog()?.querySelector('[data-returned-by="pill"]')
+    expect(pillBanner?.textContent).toContain("You sent it back")
+    expect(pillBanner?.querySelector("[data-decision-show-anyway]")).toBeNull()
   })
 })

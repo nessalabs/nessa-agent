@@ -1,4 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises"
+import type { Page } from "playwright"
 
 export type Timer = {
   now(): number
@@ -20,3 +21,6 @@ export function realTimer(): Required<Timer> {
     },
   }
 }
+
+export const pageNow = (page: Page): Promise<number> =>
+  page.evaluate(() => performance.now())

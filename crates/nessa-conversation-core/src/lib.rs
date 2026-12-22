@@ -8,6 +8,9 @@ mod approval_mode_proofs;
 pub mod decision_explain;
 #[cfg(kani)]
 mod decision_explain_proofs;
+pub mod decision_helper;
+#[cfg(kani)]
+mod decision_helper_proofs;
 pub mod decision_voice_lease;
 #[cfg(kani)]
 mod decision_voice_lease_proofs;

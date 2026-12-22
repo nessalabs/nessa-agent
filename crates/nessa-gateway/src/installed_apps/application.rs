@@ -29,6 +29,8 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 use uuid::Uuid;
 
+use super::records::AppRecords;
+
 /// Who asked: the owner's session, as the audit names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppsCaller {
@@ -233,7 +235,7 @@ fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
     requested_of(package.manifest())
 }
 
-fn requested_of(manifest: &PackageManifest) -> Vec<AppCapability> {
+pub(super) fn requested_of(manifest: &PackageManifest) -> Vec<AppCapability> {
     manifest
         .requested_capabilities()
         .iter()
@@ -250,6 +252,7 @@ fn requested_of(manifest: &PackageManifest) -> Vec<AppCapability> {
             RequestedCapability::Tabs => AppCapability::Tabs,
             RequestedCapability::ReadOthers => AppCapability::ReadOthers,
             RequestedCapability::Github => AppCapability::Github,
+            RequestedCapability::Records => AppCapability::Records,
         })
         .collect()
 }
@@ -418,7 +421,7 @@ pub enum StoreRefusal {
 }
 
 /// The private store of installed packages. Every load verifies the bytes.
-pub trait AppStore: Send {
+pub trait AppStore: AppRecords + Send {
     fn install(
         &mut self,
         package: &VerifiedPackage,
@@ -565,6 +568,19 @@ pub enum AppsEvent {
         made: Option<String>,
     },
     SetupFailed {
+        reason: &'static str,
+    },
+    RecordDeleteRequested {
+        key: String,
+        revision: u64,
+    },
+    RecordDeleted {
+        key: String,
+        revision: Option<u64>,
+    },
+    RecordDeleteFailed {
+        key: String,
+        revision: u64,
         reason: &'static str,
     },
     /// A credential was issued to the app, holding these capabilities.
@@ -1503,7 +1519,7 @@ impl InstalledApps {
         Ok(self.allows(package.manifest(), &team, VersionAction::Install))
     }
 
-    async fn with_store<T: Send + 'static>(
+    pub(super) async fn with_store<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut dyn AppStore) -> T + Send + 'static,
     ) -> Result<T, AppsError> {
@@ -1516,7 +1532,7 @@ impl InstalledApps {
         .map_err(|_| AppsError::StorageUnavailable)?
     }
 
-    fn record(
+    pub(super) fn record(
         &self,
         operation_id: &str,
         request_id: &str,
@@ -1557,7 +1573,7 @@ impl InstalledApps {
 
     /// A record of a refused change. What the caller hears does not change;
     /// a record that cannot be kept is logged.
-    fn record_or_log(
+    pub(super) fn record_or_log(
         &self,
         operation_id: &str,
         request_id: &str,
@@ -2658,7 +2674,7 @@ enum End {
     Erase,
 }
 
-fn reason(error: AppsError) -> &'static str {
+pub fn reason(error: AppsError) -> &'static str {
     match error {
         AppsError::PackageInvalid => "package_invalid",
         AppsError::PackageTooLarge => "package_too_large",
@@ -2686,7 +2702,7 @@ fn credential_error(refusal: CredentialRefusal) -> AppsError {
     }
 }
 
-fn store_error(refusal: StoreRefusal) -> AppsError {
+pub(super) fn store_error(refusal: StoreRefusal) -> AppsError {
     match refusal {
         StoreRefusal::AlreadyInstalled => AppsError::AlreadyInstalled,
         StoreRefusal::NotInstalled => AppsError::NotInstalled,

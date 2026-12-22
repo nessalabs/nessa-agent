@@ -12,7 +12,7 @@
               "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "run": 1,
               "copies": 1,
-              "bytes": 285
+              "bytes": 296
             }
           ],
           "next": null
@@ -205,12 +205,12 @@
                 "key": "key_11111111111111111111111111111111",
                 "version": 1
               },
-              "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+              "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
               "accountKeyVersion": 1,
-              "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+              "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
               "savedAtMs": 1797900000001,
               "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-              "bytes": 285
+              "bytes": 296
             }
           ],
           "next": null
@@ -256,9 +256,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
           "accountKeyVersion": 1,
-          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
           "savedAtMs": 1797900000001,
           "parts": [
             {
@@ -425,9 +425,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -447,9 +447,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "savedAtMs": 1797900000002,
           "parts": [
             {
@@ -478,9 +478,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -517,9 +517,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -556,9 +556,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -596,9 +596,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -635,9 +635,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -674,9 +674,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -713,9 +713,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -753,9 +753,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -795,9 +795,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -835,9 +835,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -874,9 +874,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -917,9 +917,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -1353,6 +1353,10 @@
         "status": 200,
         "body": {
           "account": "user_2abc",
+          "name": "Ann Example",
+          "verifiedEmails": [
+            "ann@example.com"
+          ],
           "username": "saurav"
         }
       }
@@ -1369,6 +1373,8 @@
         "status": 200,
         "body": {
           "account": "user_2abc",
+          "name": null,
+          "verifiedEmails": [],
           "username": null
         }
       }
@@ -1422,7 +1428,7 @@
       "answer": {
         "status": 200,
         "body": {
-          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.in1gFJK3-CsaB2w6ucnYk8N-TIbe86zmLnoAeQOIAfZz4Z2eyriHytuNS37_CvgiNKTDhVqXNpCwslVK8MwhCQ",
+          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
           "expiresAtMs": 1797937140000
         }
       }
@@ -1455,6 +1461,61 @@
           "code": "ccccccccccccccccccccccccccccccccccccccccccc",
           "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvA",
           "origin": "https://k7w2m9x4.nessa.page"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "renewVisitor",
+      "name": "a page that is still open",
+      "request": {
+        "body": {
+          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
+          "expiresAtMs": 1797937140000
+        }
+      }
+    },
+    {
+      "operation": "renewVisitor",
+      "name": "a sign-in from more than 7 days ago",
+      "request": {
+        "body": {
+          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzMzMjM0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.kP57rf4lNgqqUMvtGE1XVQwvCO5OVG-0ImHI3SpM0mTN83S8DLz0AyaXqpr2-D-P16CfAGl4lm3vz9E3VRwSAg",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "renewVisitor",
+      "name": "a service that serves no pages",
+      "request": {
+        "body": {
+          "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
+          "origin": "https://trip-planner-saurav.nessa.page"
         }
       },
       "answer": {
@@ -2786,6 +2847,7 @@
                 "key": "key_11111111111111111111111111111111",
                 "version": 1
               },
+              "use": "copy",
               "revision": 2,
               "serverAccess": "off",
               "accountKeyVersion": 1
@@ -2823,17 +2885,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -2844,18 +2909,21 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "revision": 1,
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       }
     },
@@ -2869,17 +2937,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -2903,17 +2974,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -2936,17 +3010,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -2969,17 +3046,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -3002,17 +3082,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -3036,17 +3119,20 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
         }
       },
       "answer": {
@@ -3069,18 +3155,21 @@
             "key": "key_11111111111111111111111111111111",
             "version": 2
           },
+          "use": "copy",
           "previousRevision": 3,
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "q1oyknto-ON_lqQk5yiaVfH9iaPp4C6SDkfEmOAS_16hu3boh4jxIQncpwiILO1tnJ8zP1Cg6fpzRTT-gr3sSHA_2c5X-6fMX4TGz_MiySs"
             }
           ],
-          "signature": "ZV4tGyTwb5jb-kMIHbIZgXIweXTJAK2dX09VS7dTaLB7jvcduHlPDG0g_pv9S97NWfRrAxpwLQ8q4Aw-qvXtCw"
+          "signature": "XJfIyU-AUJ_YSvG5Jr6cJU6fWfeOIK_mzATuZ--9OwN_i6OeMaw8T6D6lv7MzxPvzxaiC-9EnPV4X48E-QnnCw"
         }
       },
       "answer": {
@@ -3091,18 +3180,21 @@
             "key": "key_11111111111111111111111111111111",
             "version": 2
           },
+          "use": "copy",
           "revision": 1,
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "q1oyknto-ON_lqQk5yiaVfH9iaPp4C6SDkfEmOAS_16hu3boh4jxIQncpwiILO1tnJ8zP1Cg6fpzRTT-gr3sSHA_2c5X-6fMX4TGz_MiySs"
             }
           ],
-          "signature": "ZV4tGyTwb5jb-kMIHbIZgXIweXTJAK2dX09VS7dTaLB7jvcduHlPDG0g_pv9S97NWfRrAxpwLQ8q4Aw-qvXtCw"
+          "signature": "XJfIyU-AUJ_YSvG5Jr6cJU6fWfeOIK_mzATuZ--9OwN_i6OeMaw8T6D6lv7MzxPvzxaiC-9EnPV4X48E-QnnCw"
         }
       }
     },
@@ -3122,13 +3214,16 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "revision": 2,
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3136,12 +3231,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       }
     },
@@ -3179,7 +3276,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3187,12 +3286,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3203,13 +3304,16 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "revision": 2,
           "holders": [
             {
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3217,12 +3321,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       }
     },
@@ -3242,7 +3348,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3250,12 +3358,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3285,7 +3395,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3293,12 +3405,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3327,7 +3441,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3335,12 +3451,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3369,7 +3487,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3377,12 +3497,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3411,7 +3533,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3419,12 +3543,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3454,7 +3580,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -3462,12 +3590,14 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         }
       },
       "answer": {
@@ -3619,6 +3749,7 @@
       "name": "lock it",
       "request": {
         "body": {
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
           "key": {
             "key": "key_11111111111111111111111111111111",
             "version": 1
@@ -3656,7 +3787,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -3695,7 +3827,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -3966,7 +4099,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -4026,7 +4160,8 @@
                 "peopleAtOnce": 10,
                 "liveSecondsPerMonth": 72000,
                 "liveBytes": 10485760,
-                "copyBytes": 262144000
+                "copyBytes": 262144000,
+                "requestsPerMinute": 3000
               },
               "pro": {
                 "publishedPages": 100,
@@ -4035,7 +4170,8 @@
                 "peopleAtOnce": 50,
                 "liveSecondsPerMonth": 720000,
                 "liveBytes": 52428800,
-                "copyBytes": 5368709120
+                "copyBytes": 5368709120,
+                "requestsPerMinute": 3000
               },
               "max": {
                 "publishedPages": 500,
@@ -4044,7 +4180,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               },
               "custom": {
                 "publishedPages": 500,
@@ -4053,7 +4190,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               }
             },
             "overall": {
@@ -4105,7 +4243,8 @@
                 "peopleAtOnce": 10,
                 "liveSecondsPerMonth": 72000,
                 "liveBytes": 10485760,
-                "copyBytes": 262144000
+                "copyBytes": 262144000,
+                "requestsPerMinute": 3000
               },
               "pro": {
                 "publishedPages": 100,
@@ -4114,7 +4253,8 @@
                 "peopleAtOnce": 50,
                 "liveSecondsPerMonth": 720000,
                 "liveBytes": 52428800,
-                "copyBytes": 5368709120
+                "copyBytes": 5368709120,
+                "requestsPerMinute": 3000
               },
               "max": {
                 "publishedPages": 500,
@@ -4123,7 +4263,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               },
               "custom": {
                 "publishedPages": 500,
@@ -4132,7 +4273,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               }
             },
             "overall": {
@@ -4165,7 +4307,8 @@
                 "peopleAtOnce": 10,
                 "liveSecondsPerMonth": 72000,
                 "liveBytes": 10485760,
-                "copyBytes": 262144000
+                "copyBytes": 262144000,
+                "requestsPerMinute": 3000
               },
               "pro": {
                 "publishedPages": 100,
@@ -4174,7 +4317,8 @@
                 "peopleAtOnce": 50,
                 "liveSecondsPerMonth": 720000,
                 "liveBytes": 52428800,
-                "copyBytes": 5368709120
+                "copyBytes": 5368709120,
+                "requestsPerMinute": 3000
               },
               "max": {
                 "publishedPages": 500,
@@ -4183,7 +4327,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               },
               "custom": {
                 "publishedPages": 500,
@@ -4192,7 +4337,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               }
             },
             "overall": {
@@ -4230,7 +4376,8 @@
                 "peopleAtOnce": 10,
                 "liveSecondsPerMonth": 72000,
                 "liveBytes": 10485760,
-                "copyBytes": 262144000
+                "copyBytes": 262144000,
+                "requestsPerMinute": 3000
               },
               "pro": {
                 "publishedPages": 100,
@@ -4239,7 +4386,8 @@
                 "peopleAtOnce": 50,
                 "liveSecondsPerMonth": 720000,
                 "liveBytes": 52428800,
-                "copyBytes": 5368709120
+                "copyBytes": 5368709120,
+                "requestsPerMinute": 3000
               },
               "max": {
                 "publishedPages": 500,
@@ -4248,7 +4396,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               },
               "custom": {
                 "publishedPages": 500,
@@ -4257,7 +4406,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               }
             },
             "overall": {
@@ -4304,7 +4454,8 @@
                 "peopleAtOnce": 10,
                 "liveSecondsPerMonth": 72000,
                 "liveBytes": 10485760,
-                "copyBytes": 262144000
+                "copyBytes": 262144000,
+                "requestsPerMinute": 3000
               },
               "pro": {
                 "publishedPages": 100,
@@ -4313,7 +4464,8 @@
                 "peopleAtOnce": 50,
                 "liveSecondsPerMonth": 720000,
                 "liveBytes": 52428800,
-                "copyBytes": 5368709120
+                "copyBytes": 5368709120,
+                "requestsPerMinute": 3000
               },
               "max": {
                 "publishedPages": 500,
@@ -4322,7 +4474,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               },
               "custom": {
                 "publishedPages": 500,
@@ -4331,7 +4484,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               }
             },
             "overall": {
@@ -4379,7 +4533,8 @@
                 "peopleAtOnce": 10,
                 "liveSecondsPerMonth": 72000,
                 "liveBytes": 10485760,
-                "copyBytes": 262144000
+                "copyBytes": 262144000,
+                "requestsPerMinute": 3000
               },
               "pro": {
                 "publishedPages": 100,
@@ -4388,7 +4543,8 @@
                 "peopleAtOnce": 50,
                 "liveSecondsPerMonth": 720000,
                 "liveBytes": 52428800,
-                "copyBytes": 5368709120
+                "copyBytes": 5368709120,
+                "requestsPerMinute": 3000
               },
               "max": {
                 "publishedPages": 500,
@@ -4397,7 +4553,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               },
               "custom": {
                 "publishedPages": 500,
@@ -4406,7 +4563,8 @@
                 "peopleAtOnce": 100,
                 "liveSecondsPerMonth": 3600000,
                 "liveBytes": 209715200,
-                "copyBytes": 26843545600
+                "copyBytes": 26843545600,
+                "requestsPerMinute": 3000
               }
             },
             "overall": {
@@ -4704,7 +4862,8 @@
                     "peopleAtOnce": 10,
                     "liveSecondsPerMonth": 72000,
                     "liveBytes": 10485760,
-                    "copyBytes": 262144000
+                    "copyBytes": 262144000,
+                    "requestsPerMinute": 3000
                   },
                   "pro": {
                     "publishedPages": 100,
@@ -4713,7 +4872,8 @@
                     "peopleAtOnce": 50,
                     "liveSecondsPerMonth": 720000,
                     "liveBytes": 52428800,
-                    "copyBytes": 5368709120
+                    "copyBytes": 5368709120,
+                    "requestsPerMinute": 3000
                   },
                   "max": {
                     "publishedPages": 500,
@@ -4722,7 +4882,8 @@
                     "peopleAtOnce": 100,
                     "liveSecondsPerMonth": 3600000,
                     "liveBytes": 209715200,
-                    "copyBytes": 26843545600
+                    "copyBytes": 26843545600,
+                    "requestsPerMinute": 3000
                   },
                   "custom": {
                     "publishedPages": 500,
@@ -4731,7 +4892,8 @@
                     "peopleAtOnce": 100,
                     "liveSecondsPerMonth": 3600000,
                     "liveBytes": 209715200,
-                    "copyBytes": 26843545600
+                    "copyBytes": 26843545600,
+                    "requestsPerMinute": 3000
                   }
                 },
                 "overall": {
@@ -4760,7 +4922,8 @@
                       "peopleAtOnce": 10,
                       "liveSecondsPerMonth": 72000,
                       "liveBytes": 10485760,
-                      "copyBytes": 262144000
+                      "copyBytes": 262144000,
+                      "requestsPerMinute": 3000
                     },
                     "pro": {
                       "publishedPages": 100,
@@ -4769,7 +4932,8 @@
                       "peopleAtOnce": 50,
                       "liveSecondsPerMonth": 720000,
                       "liveBytes": 52428800,
-                      "copyBytes": 5368709120
+                      "copyBytes": 5368709120,
+                      "requestsPerMinute": 3000
                     },
                     "max": {
                       "publishedPages": 500,
@@ -4778,7 +4942,8 @@
                       "peopleAtOnce": 100,
                       "liveSecondsPerMonth": 3600000,
                       "liveBytes": 209715200,
-                      "copyBytes": 26843545600
+                      "copyBytes": 26843545600,
+                      "requestsPerMinute": 3000
                     },
                     "custom": {
                       "publishedPages": 500,
@@ -4787,7 +4952,8 @@
                       "peopleAtOnce": 100,
                       "liveSecondsPerMonth": 3600000,
                       "liveBytes": 209715200,
-                      "copyBytes": 26843545600
+                      "copyBytes": 26843545600,
+                      "requestsPerMinute": 3000
                     }
                   },
                   "overall": {
@@ -4876,6 +5042,1810 @@
       }
     }
   ],
+  "live": [
+    {
+      "operation": "livePageHere",
+      "name": "a guest in a public app",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_11111111111111111111111111111111",
+          "room": "room_22222222222222222222222222222222",
+          "revision": 4,
+          "mode": "public",
+          "together": true,
+          "anyone": "edit",
+          "key": null,
+          "generation": 1,
+          "role": null,
+          "liveRole": "edit"
+        }
+      }
+    },
+    {
+      "operation": "livePageHere",
+      "name": "a token of another kind",
+      "request": {},
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "livePageHere",
+      "name": "no page at this address",
+      "request": {},
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "livePageAt",
+      "name": "someone invited opens a private page",
+      "request": {
+        "path": {
+          "address": "k3v9q2m7x1ab"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_11111111111111111111111111111111",
+          "room": "room_22222222222222222222222222222222",
+          "revision": 4,
+          "mode": "private",
+          "together": true,
+          "anyone": null,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          },
+          "generation": 1,
+          "role": "edit",
+          "liveRole": "edit"
+        }
+      }
+    },
+    {
+      "operation": "livePageAt",
+      "name": "a visitor's cookie",
+      "request": {
+        "path": {
+          "address": "k3v9q2m7x1ab"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "livePageAt",
+      "name": "no page at this address, or not for this person",
+      "request": {
+        "path": {
+          "address": "k3v9q2m7x1ab"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "livePage",
+      "name": "the owner of a private app",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_11111111111111111111111111111111",
+          "room": "room_22222222222222222222222222222222",
+          "revision": 4,
+          "mode": "private",
+          "together": true,
+          "anyone": null,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          },
+          "generation": 1,
+          "role": "owner",
+          "liveRole": "owner",
+          "keysNeeded": [
+            {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            }
+          ],
+          "waitsForContent": false
+        }
+      }
+    },
+    {
+      "operation": "livePage",
+      "name": "a device that may not ask",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "livePage",
+      "name": "a private page the caller is not on the list of",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "livePage",
+      "name": "a builder while the page is down",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_11111111111111111111111111111111",
+          "room": "room_22222222222222222222222222222222",
+          "revision": 4,
+          "mode": "public",
+          "together": true,
+          "anyone": "edit",
+          "key": null,
+          "generation": 1,
+          "role": "build",
+          "liveRole": null
+        }
+      }
+    },
+    {
+      "operation": "changeLiveSettings",
+      "name": "visitors may only look from now on",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "together": true,
+          "anyone": "view"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_11111111111111111111111111111111",
+          "room": "room_22222222222222222222222222222222",
+          "revision": 5,
+          "mode": "public",
+          "together": true,
+          "anyone": "view",
+          "key": null,
+          "generation": 1,
+          "role": "owner",
+          "liveRole": "owner"
+        }
+      }
+    },
+    {
+      "operation": "changeLiveSettings",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "together": true,
+          "anyone": "view"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changeLiveSettings",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "together": true,
+          "anyone": "view"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "changeLiveSettings",
+      "name": "it changed since the caller read it",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "together": true,
+          "anyone": "view"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 5
+          }
+        }
+      }
+    },
+    {
+      "operation": "changeLiveSettings",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "together": true,
+          "anyone": "view"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceRoomKey",
+      "name": "the key gets a new version",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_11111111111111111111111111111111",
+          "room": "room_22222222222222222222222222222222",
+          "revision": 5,
+          "mode": "private",
+          "together": true,
+          "anyone": null,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          },
+          "generation": 1,
+          "role": "owner",
+          "liveRole": "owner",
+          "keysNeeded": [
+            {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            },
+            {
+              "key": "key_77777777777777777777777777777777",
+              "version": 2
+            }
+          ],
+          "waitsForContent": false
+        }
+      }
+    },
+    {
+      "operation": "replaceRoomKey",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceRoomKey",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          }
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceRoomKey",
+      "name": "it changed since the caller read it",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 5
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceRoomKey",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "a saved copy",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "bytes": 48213
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "someone who may only look",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "a room the caller may not know about",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "more bytes than one copy may have",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 413,
+        "body": {
+          "error": {
+            "code": "too_large",
+            "message": "Shown in logs only",
+            "allowedBytes": 10485760
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "the owner's storage for this app is full",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "limit_reached",
+            "message": "Shown in logs only",
+            "limit": "live_bytes",
+            "allowed": 10485760,
+            "used": 10480000,
+            "asked": 48213
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "live use is paused",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "live",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadContent",
+      "name": "the bytes are not the ones the path names",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "wrong_digest",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readContent",
+      "name": "the bytes",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "operation": "readContent",
+      "name": "a device that may not read",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readContent",
+      "name": "replaced more than an hour ago",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listSaves",
+      "name": "two earlier copies",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "query": {
+          "limit": 50
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "save": "save_66666666666666666666666666666666",
+              "atMs": 1797926400000,
+              "by": {
+                "kind": "account",
+                "account": "user_2abc"
+              },
+              "byName": "Sam",
+              "replaced": false,
+              "bytes": 51200
+            },
+            {
+              "save": "save_88888888888888888888888888888888",
+              "atMs": 1797840000000,
+              "by": {
+                "kind": "account",
+                "account": "user_2abc"
+              },
+              "byName": "Sam",
+              "replaced": true,
+              "bytes": 51200
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "listSaves",
+      "name": "someone who does not build the app",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "query": {
+          "limit": 50
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listSaves",
+      "name": "a room the caller may not know about",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "query": {
+          "limit": 50
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listSaves",
+      "name": "the list moved on",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "query": {
+          "limit": 50,
+          "after": "djE6NDI"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "cursor_expired",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "yesterday's copy is put back",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "replaced": {
+            "save": "save_99999999999999999999999999999999",
+            "atMs": 1797926400000,
+            "by": {
+              "kind": "account",
+              "account": "user_2abc"
+            },
+            "byName": "Sam",
+            "replaced": true,
+            "bytes": 51200
+          },
+          "page": {
+            "page": "page_11111111111111111111111111111111",
+            "room": "room_22222222222222222222222222222222",
+            "revision": 5,
+            "mode": "public",
+            "together": true,
+            "anyone": "edit",
+            "key": null,
+            "generation": 2,
+            "role": "owner",
+            "liveRole": "owner"
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "it changed since the caller read it",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 5
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "more saved content than one app may have",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "limit_reached",
+            "message": "Shown in logs only",
+            "limit": "live_bytes",
+            "allowed": 10485760,
+            "used": 10480000,
+            "asked": 48213
+          }
+        }
+      }
+    },
+    {
+      "operation": "restoreSave",
+      "name": "live use is paused",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "live",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "content moves into a new private room",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "replaced": null,
+          "page": {
+            "page": "page_11111111111111111111111111111111",
+            "room": "room_22222222222222222222222222222222",
+            "revision": 5,
+            "mode": "private",
+            "together": true,
+            "anyone": null,
+            "key": {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            },
+            "generation": 2,
+            "role": "owner",
+            "liveRole": "owner",
+            "keysNeeded": [
+              {
+                "key": "key_77777777777777777777777777777777",
+                "version": 1
+              }
+            ],
+            "waitsForContent": false,
+            "movedFrom": "room_33333333333333333333333333333333"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "it changed since the caller read it",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 5
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "more saved content than one app may have",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "limit_reached",
+            "message": "Shown in logs only",
+            "limit": "live_bytes",
+            "allowed": 10485760,
+            "used": 10480000,
+            "asked": 48213
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "live use is paused",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "live",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "replaceContent",
+      "name": "the bytes were never uploaded",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "content_missing",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "deleteSave",
+      "name": "an earlier copy is removed",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "deleteSave",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "deleteSave",
+      "name": "no such copy",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "deleteSave",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222",
+          "save": "save_88888888888888888888888888888888"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openSocket",
+      "name": "the connection opens",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        }
+      },
+      "answer": {
+        "status": 101,
+        "body": null
+      }
+    },
+    {
+      "operation": "openSocket",
+      "name": "a page at another address opened it",
+      "request": {
+        "path": {
+          "room": "room_22222222222222222222222222222222"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listMembers",
+      "name": "the owner and a friend",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "query": {}
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "member": "member_44444444444444444444444444444444",
+              "revision": 1,
+              "role": "owner",
+              "state": "joined",
+              "account": "user_2abc",
+              "name": "Sam",
+              "email": "sam@example.com",
+              "here": true
+            },
+            {
+              "member": "member_55555555555555555555555555555555",
+              "revision": 2,
+              "role": "edit",
+              "state": "joined",
+              "account": "user_9xyz",
+              "name": "Kim",
+              "email": "friend@example.com",
+              "here": false
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "listMembers",
+      "name": "a visitor who is not on the list",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "query": {}
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listMembers",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "query": {}
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listMembers",
+      "name": "the list moved on",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "query": {
+          "after": "djE6NDI"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "cursor_expired",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "inviteMember",
+      "name": "a friend is invited",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend@example.com",
+          "role": "edit"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "member": "member_55555555555555555555555555555555",
+          "revision": 1,
+          "role": "edit",
+          "state": "invited",
+          "account": null,
+          "name": "",
+          "email": "friend@example.com",
+          "here": false
+        }
+      }
+    },
+    {
+      "operation": "inviteMember",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend@example.com",
+          "role": "edit"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "inviteMember",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend@example.com",
+          "role": "edit"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "inviteMember",
+      "name": "this email is on the list",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend@example.com",
+          "role": "edit"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "already_invited",
+            "message": "Shown in logs only",
+            "member": "member_55555555555555555555555555555555"
+          }
+        }
+      }
+    },
+    {
+      "operation": "inviteMember",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend@example.com",
+          "role": "edit"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setMemberRole",
+      "name": "a friend may only look from now on",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "role": "view"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "member": "member_55555555555555555555555555555555",
+          "revision": 2,
+          "role": "view",
+          "state": "invited",
+          "account": null,
+          "name": "",
+          "email": "friend@example.com",
+          "here": false
+        }
+      }
+    },
+    {
+      "operation": "setMemberRole",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "role": "view"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setMemberRole",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "role": "view"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setMemberRole",
+      "name": "it changed since the caller read it",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "role": "view"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 5
+          }
+        }
+      }
+    },
+    {
+      "operation": "setMemberRole",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "role": "view"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "removeMember",
+      "name": "a friend is removed and disconnected",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "member": "member_55555555555555555555555555555555"
+        }
+      }
+    },
+    {
+      "operation": "removeMember",
+      "name": "someone who is not the owner",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "removeMember",
+      "name": "a page the caller may not know about",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "removeMember",
+      "name": "it changed since the caller read it",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 5
+          }
+        }
+      }
+    },
+    {
+      "operation": "removeMember",
+      "name": "the request id was used for something else",
+      "request": {
+        "path": {
+          "page": "page_11111111111111111111111111111111",
+          "member": "member_55555555555555555555555555555555"
+        },
+        "body": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    }
+  ],
   "releases": [
     {
       "operation": "createPage",
@@ -4906,6 +6876,7 @@
           "standing": {
             "state": "unpublished"
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 1,
           "createdAtMs": 1797926300000
@@ -4940,6 +6911,7 @@
           "standing": {
             "state": "unpublished"
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 1,
           "createdAtMs": 1797926300000
@@ -5214,6 +7186,7 @@
                 "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "sinceMs": 1797926400000
               },
+              "draft": null,
               "stoppedByNessa": false,
               "revision": 2,
               "createdAtMs": 1797926300000
@@ -5284,6 +7257,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 2,
           "createdAtMs": 1797926300000
@@ -5316,6 +7290,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": true,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -5324,6 +7299,74 @@
     },
     {
       "operation": "readPage",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageVisits",
+      "name": "a page people opened",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "days": [
+            {
+              "startMs": 1797897600000,
+              "opens": 14,
+              "from": {
+                "direct": 3,
+                "whatsapp": 9,
+                "email": 0,
+                "search": 0,
+                "other": 2
+              }
+            }
+          ],
+          "peopleThisWeek": 8,
+          "peopleThisMonth": 8,
+          "readAtMs": 1797926500000
+        }
+      }
+    },
+    {
+      "operation": "readPageVisits",
+      "name": "a page nobody opened yet",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "days": [],
+          "peopleThisWeek": 0,
+          "peopleThisMonth": 0,
+          "readAtMs": 1797926500000
+        }
+      }
+    },
+    {
+      "operation": "readPageVisits",
       "name": "no such page, or no role on it",
       "request": {
         "path": {
@@ -5371,6 +7414,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 2,
           "createdAtMs": 1797926300000
@@ -5598,6 +7642,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 4,
           "createdAtMs": 1797926300000
@@ -5633,6 +7678,7 @@
             "state": "taken_down",
             "sinceMs": 1797926500000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -5782,6 +7828,7 @@
             "state": "taken_down",
             "sinceMs": 1797926500000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -5875,6 +7922,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -6861,6 +8909,28 @@
     },
     {
       "operation": "uploadFile",
+      "name": "publishing is paused",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "uploadFile",
       "name": "a role that may not do this",
       "request": {
         "path": {
@@ -7009,6 +9079,1185 @@
         "body": {
           "error": {
             "code": "release_gone",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "enterPage",
+      "name": "a code that is still good",
+      "request": {
+        "body": {
+          "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "value": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "enterPage",
+      "name": "a code that was used before",
+      "request": {
+        "body": {
+          "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "value": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readOpenedPage",
+      "name": "someone who may read it",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "doc",
+          "room": "room_11111111111111111111111111111111",
+          "revision": 2,
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "key": {
+            "key": "key_dddddddddddddddddddddddddddddddd",
+            "version": 1
+          },
+          "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "files": [
+            {
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "bytes": 300
+            },
+            {
+              "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "bytes": 900
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "readOpenedPage",
+      "name": "no such page, or it may not be opened",
+      "request": {},
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadOpenedFile",
+      "name": "one locked file",
+      "request": {
+        "path": {
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "query": {
+          "revision": 2
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "operation": "renewVisit",
+      "name": "a page that is still open",
+      "request": {},
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "renewVisit",
+      "name": "a visitor who signed in too long ago",
+      "request": {},
+      "answer": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "sign_in_required",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadOpenedFile",
+      "name": "someone who was removed",
+      "request": {
+        "path": {
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "query": {
+          "revision": 2
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a first draft",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "draft": {
+            "release": "release_dddddddddddddddddddddddddddddddd",
+            "room": "room_22222222222222222222222222222222",
+            "address": "k7x2m9qp4t3w",
+            "url": "https://nessa.page/p/k7x2m9qp4t3w",
+            "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "by": "user_2abc",
+            "atMs": 1797926500000
+          },
+          "stoppedByNessa": false,
+          "revision": 2,
+          "createdAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "another builder's draft is there",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "draft_changed",
+            "message": "Shown in logs only",
+            "current": {
+              "release": "release_dddddddddddddddddddddddddddddddd",
+              "room": "room_22222222222222222222222222222222",
+              "address": "k7x2m9qp4t3w",
+              "url": "https://nessa.page/p/k7x2m9qp4t3w",
+              "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "by": "user_2abc",
+              "atMs": 1797926500000
+            }
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "someone ended the draft meanwhile",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "draft_changed",
+            "message": "Shown in logs only",
+            "current": null
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "files still missing",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "release_incomplete",
+            "message": "Shown in logs only",
+            "missing": [
+              "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "the draft ends",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "draft": null,
+          "stoppedByNessa": false,
+          "revision": 2,
+          "createdAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "readPageToCopy",
+      "name": "an app anyone may copy",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "kind": "app",
+          "release": {
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "createdBy": "user_2abc",
+            "createdAtMs": 1797926350000,
+            "lastLiveAtMs": 1797926400000,
+            "content": {
+              "mode": "public",
+              "files": [
+                {
+                  "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                  "bytes": 5120,
+                  "path": "index.html",
+                  "mediaType": "text/html"
+                },
+                {
+                  "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                  "bytes": 900,
+                  "path": "js/app.js",
+                  "mediaType": "text/javascript"
+                }
+              ]
+            },
+            "missing": []
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageToCopy",
+      "name": "copies are off",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "copies_off",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageToCopy",
+      "name": "no such page, or a private one",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "one file",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "the page was taken down and published again",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "release_gone",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a role that may not do this",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a request id used for another change",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "publishing is paused",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a version that was removed",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "release_gone",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a page Nessa stopped",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "page_stopped",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "a role that may not do this",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "a request id used for another change",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "no such page, or a private one",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "copies were turned off meanwhile",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "copies_off",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    }
+  ],
+  "unlock": [
+    {
+      "operation": "allowTask",
+      "name": "an hour for one copy",
+      "request": {
+        "path": {
+          "task": "task_00000000000000000000000000000001"
+        },
+        "body": {
+          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000,
+          "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000
+        }
+      }
+    },
+    {
+      "operation": "allowTask",
+      "name": "sent again after it was ended",
+      "request": {
+        "path": {
+          "task": "task_00000000000000000000000000000001"
+        },
+        "body": {
+          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000,
+          "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000,
+          "endedAtMs": 1797900060000
+        }
+      }
+    },
+    {
+      "operation": "allowTask",
+      "name": "the same task for something else",
+      "request": {
+        "path": {
+          "task": "task_00000000000000000000000000000001"
+        },
+        "body": {
+          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797900060000,
+          "signature": "8jJUuzEHNeHv_y31vXlS_9bPvb9QYBxYNDJiOV5CQb0bDNBOcyoguRlKILn8zVIvQ0DS3BwrLdVASCwrNkORAg"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "endTask",
+      "name": "ended",
+      "request": {
+        "path": {
+          "task": "task_00000000000000000000000000000001"
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "endTask",
+      "name": "someone else's task",
+      "request": {
+        "path": {
+          "task": "task_00000000000000000000000000000001"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopy",
+      "name": "its files",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "details": {
+            "change": 7,
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "chatTitle": "Launch",
+            "files": [
+              {
+                "kind": "content",
+                "version": 1,
+                "name": "plan.md",
+                "mimeType": "text/markdown",
+                "bytes": 16,
+                "parts": 1,
+                "recordedAtMs": 1797900000000
+              }
+            ]
+          },
+          "parts": [
+            {
+              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+              "bytes": 44
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "openCopyPart",
+      "name": "its bytes",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "operation": "openCopy",
+      "name": "a copy the task was not given",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopy",
+      "name": "no such copy",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopy",
+      "name": "the task is over",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "task_ended",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopy",
+      "name": "end-to-end encrypted",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "servers_not_allowed",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopy",
+      "name": "a signature that does not fit",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "cannot_open",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopyPart",
+      "name": "a copy the task was not given",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopyPart",
+      "name": "no such copy",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopyPart",
+      "name": "the task is over",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "task_ended",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopyPart",
+      "name": "end-to-end encrypted",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "servers_not_allowed",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "openCopyPart",
+      "name": "a signature that does not fit",
+      "request": {
+        "path": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e"
+        },
+        "body": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      "answer": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "cannot_open",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "listUnlocks",
+      "name": "two, newest first",
+      "request": {},
+      "answer": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "unlock": "unlock_00000000000000000000000000000002",
+              "atMs": 1797900000002,
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001",
+              "revision": 1,
+              "thing": "part",
+              "task": "task_00000000000000000000000000000001",
+              "outcome": "servers_not_allowed"
+            },
+            {
+              "unlock": "unlock_00000000000000000000000000000001",
+              "atMs": 1797900000001,
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001",
+              "revision": 1,
+              "thing": "details",
+              "task": "task_00000000000000000000000000000001",
+              "outcome": "opened"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    {
+      "operation": "listUnlocks",
+      "name": "a cursor that is gone",
+      "request": {
+        "query": {
+          "after": "djE6NDI"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "cursor_expired",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "forgetUnlocks",
+      "name": "the account was deleted",
+      "request": {
+        "path": {
+          "account": "user_ana"
+        }
+      },
+      "answer": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "operation": "forgetUnlocks",
+      "name": "not nessa-cloud",
+      "request": {
+        "path": {
+          "account": "user_ana"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
             "message": "Shown in logs only"
           }
         }
