@@ -25,7 +25,10 @@ const answers: Record<string, SourceChange> = {
   }),
   waiting: () => ({ bring: never }),
 }
-const answer = answers[query.get("answer") ?? ""]
+const named = <T,>(table: Record<string, T>, name: string | null): T | undefined =>
+  name !== null && Object.hasOwn(table, name) ? table[name] : undefined
+
+const answer = named(answers, query.get("answer"))
 
 const changes = (page: PublishedPage) => (
   <PageClash page={page} onClose={nothing} onSettled={nothing} />
@@ -55,6 +58,6 @@ const root = document.getElementById("root")
 if (!root) throw new Error("The page has no root")
 createRoot(root).render(
   <Scene cloud={cloud} {...(answer ? { change: answer } : {})}>
-    {screens[query.get("view") ?? "changes"] ?? changes}
+    {named(screens, query.get("view")) ?? changes}
   </Scene>,
 )

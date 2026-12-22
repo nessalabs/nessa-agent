@@ -833,6 +833,19 @@ describe("what a press says when it does not go through", () => {
     expect(shown()).toContain("This couldn’t be read again")
   })
 
+  it("[BUILDUI-006|test|not-read] the draft can still be used when the builders cannot be read", async () => {
+    const { source, show } = worldOf("build-draft", {
+      people: async () => {
+        throw new CloudRefused({ kind: "offline" })
+      },
+    })
+    await show(tab(await source.page(pageId)))
+    expect(shown()).toContain("Builders couldn’t be read.")
+    expect(document.querySelector("input")).toBeNull()
+    await press("Close draft")
+    expect((await source.page(pageId)).draft).toBeUndefined()
+  })
+
   it("[BUILDUI-006|test|not-read] drafts that cannot be read say so", async () => {
     const { source, show } = worldOf("build-draft", {
       clash: async () => {

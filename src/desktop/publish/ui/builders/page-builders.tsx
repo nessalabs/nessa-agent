@@ -38,48 +38,52 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
   const { pageId } = page
   const { read, change, press, note } = useEveryone(pageId)
   const isOwner = mayInvite(page)
-  if (read.kind === "failed")
-    return (
-      <div className="building-unread">
-        <ReadFailure text="Builders couldn’t be read." retry={read.retry} />
-      </div>
-    )
   return (
     <div className="building-page">
-      {isOwner ? (
-        <Invite
-          change={change}
-          people={read.kind === "read" ? read.value : []}
-          onInvite={(email) => press({ kind: "invite", pageId, email, role: "build" })}
-        />
-      ) : null}
-      <PressNote note={note} />
-      <ul
-        className="building-rows"
-        aria-label="Builders"
-        aria-busy={read.kind === "reading"}
-      >
-        {read.kind === "read"
-          ? buildersOf(read.value).map((builder) => (
-              <Builder
-                key={builder.personId}
-                builder={builder}
-                {...(isOwner && builder.role !== "owner"
-                  ? {
-                      isBusy: isBusy(change),
-                      onRemove: () =>
-                        press({
-                          kind: "remove_person",
-                          pageId,
-                          personId: builder.personId,
-                          overPerson: builder.change,
-                        }),
-                    }
-                  : {})}
-              />
-            ))
-          : null}
-      </ul>
+      {read.kind === "failed" ? (
+        <div className="building-unread">
+          <ReadFailure text="Builders couldn’t be read." retry={read.retry} />
+        </div>
+      ) : (
+        <>
+          {isOwner ? (
+            <Invite
+              change={change}
+              people={read.kind === "read" ? read.value : []}
+              onInvite={(email) =>
+                press({ kind: "invite", pageId, email, role: "build" })
+              }
+            />
+          ) : null}
+          <PressNote note={note} />
+          <ul
+            className="building-rows"
+            aria-label="Builders"
+            aria-busy={read.kind === "reading"}
+          >
+            {read.kind === "read"
+              ? buildersOf(read.value).map((builder) => (
+                  <Builder
+                    key={builder.personId}
+                    builder={builder}
+                    {...(isOwner && builder.role !== "owner"
+                      ? {
+                          isBusy: isBusy(change),
+                          onRemove: () =>
+                            press({
+                              kind: "remove_person",
+                              pageId,
+                              personId: builder.personId,
+                              overPerson: builder.change,
+                            }),
+                        }
+                      : {})}
+                  />
+                ))
+              : null}
+          </ul>
+        </>
+      )}
       <Drafts
         pageId={pageId}
         onMerge={onMerge}
