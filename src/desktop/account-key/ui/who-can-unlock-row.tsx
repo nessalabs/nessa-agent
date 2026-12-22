@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import type { KeyRequest } from "../../cloud"
 import { Choice, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { whoCanUnlock, type Unlocker, type WhoCanUnlock } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
-import { useReviewRequest } from "./approvals"
+import { ReviewedApproval } from "./approvals"
 import { OpenHereDialog } from "./open-here-dialog"
 
 const name = "Who can unlock my things"
@@ -13,12 +14,14 @@ const options = [
   { id: "servers", label: "Me and Nessa" },
 ] as const
 
-export function WhoCanUnlockRow({ accountId }: { accountId: string }) {
-  const { heard, change, opening, send, retry, readAgain } = useAccountKey(accountId, {
+export function WhoCanUnlockRow({ account }: { account: string }) {
+  const { heard, change, opening, send, retry, readAgain } = useAccountKey(account, {
     newsClearsRefusal: true,
   })
   const [asking, setAsking] = useState(false)
   const [joining, setJoining] = useState(false)
+  const [reviewing, setReviewing] = useState<KeyRequest>()
+  const endReview = useCallback(() => setReviewing(undefined), [])
   const endJoining = useCallback(() => setJoining(false), [])
   const view = whoCanUnlock(heard, change)
   return (
@@ -48,6 +51,7 @@ export function WhoCanUnlockRow({ accountId }: { accountId: string }) {
           onChoose={(next) =>
             next === "servers" ? setAsking(true) : send({ kind: "stop_servers" })
           }
+          onReview={setReviewing}
           onAgain={view.again === "change" ? retry : readAgain}
         />
       ) : null}
@@ -60,7 +64,15 @@ export function WhoCanUnlockRow({ accountId }: { accountId: string }) {
           onClose={() => setAsking(false)}
         />
       ) : null}
-      {joining ? <OpenHereDialog accountId={accountId} onClose={endJoining} /> : null}
+      {reviewing ? (
+        <ReviewedApproval
+          key={reviewing.requestId}
+          account={account}
+          request={reviewing}
+          onDone={endReview}
+        />
+      ) : null}
+      {joining ? <OpenHereDialog account={account} onClose={endJoining} /> : null}
     </>
   )
 }
@@ -69,14 +81,15 @@ function ChoiceRow({
   view: { value, text, again, resting, requests },
   opening,
   onChoose,
+  onReview,
   onAgain,
 }: {
   view: Extract<WhoCanUnlock, { kind: "choice" }>
   opening: boolean
   onChoose: (next: Unlocker) => void
+  onReview: (request: KeyRequest) => void
   onAgain: () => void
 }) {
-  const review = useReviewRequest()
   return (
     <>
       <ItemRow
@@ -106,7 +119,7 @@ function ChoiceRow({
           data-setting="account-key-request"
           label={`${request.name} wants to open your things`}
           detail="Compare the number before you approve it."
-          control={<RowAction onClick={() => review(request)}>Review…</RowAction>}
+          control={<RowAction onClick={() => onReview(request)}>Review…</RowAction>}
         />
       ))}
     </>

@@ -376,7 +376,9 @@ export function NessaCloudRow({
         ) : undefined}
       </ItemRow>
       {account.sync ? <CloudSyncRow view={account.sync} account={account} /> : null}
-      {accountId ? <WhoCanUnlockRow accountId={accountId} /> : null}
+      {signedIn ? (
+        <WhoCanUnlockRow key={signedIn.userId} account={signedIn.userId} />
+      ) : null}
 
       <NessaCloudSignInDialog
         open={cloud.dialogOpen}

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   CloudProvider,
   CloudRefused,
+  CloudSourcesOf,
   type AccountKeyChange,
   type AccountKeySource,
   type AccountKeyStanding,
@@ -60,7 +61,7 @@ async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s
       <VaultProvider source={vault}>
         <CloudProvider sources={sources} newId={newId}>
           <AccountKeyApprovals>
-            <WhoCanUnlockRow accountId="me" />
+            <WhoCanUnlockRow account="me" />
           </AccountKeyApprovals>
         </CloudProvider>
       </VaultProvider>,
@@ -326,6 +327,35 @@ describe("approving another computer", () => {
     expect(sent).toEqual([])
     await press("Review…")
     expect(said()).toContain("Approve MacBook Air?")
+  })
+
+  it("ACCOUNTKEY-005 another-gateway: Settings for another gateway approves there, not in this window's own", async () => {
+    const world = standInWorld()
+    const own = inMemoryAccountKey(onlyMe, world.ports)
+    const other = inMemoryAccountKey({ ...onlyMe, requests: [air] }, world.ports)
+    const ownSources = { accountKey: { ...own, change: vi.fn(own.change) } }
+    const otherSources = { accountKey: other }
+    const newId = () => `id-${++ids}`
+    await act(async () =>
+      root.render(
+        <VaultProvider source={vault}>
+          <CloudProvider sources={ownSources} newId={newId}>
+            <AccountKeyApprovals>
+              <CloudSourcesOf sources={otherSources}>
+                <WhoCanUnlockRow account="me" />
+              </CloudSourcesOf>
+            </AccountKeyApprovals>
+          </CloudProvider>
+        </VaultProvider>,
+      ),
+    )
+    expect(dialog()).toBeNull()
+    await press("Review…")
+    await rest()
+    await press("Approve")
+    expect(await other.standing()).toMatchObject({ requests: [] })
+    expect(ownSources.accountKey.change).not.toHaveBeenCalled()
+    expect(dialog()).toBeNull()
   })
 
   it("ACCOUNTKEY-005 ended-request-closes: a request that ended leaves the screen", async () => {

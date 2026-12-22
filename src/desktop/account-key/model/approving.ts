@@ -14,7 +14,6 @@ export type ApprovingEvent =
       readonly requests: readonly KeyRequest[]
       readonly answering: boolean
     }
-  | { readonly type: "review"; readonly request: KeyRequest }
   | { readonly type: "close" }
 
 export function approvingReducer(state: Approving, event: ApprovingEvent): Approving {
@@ -31,13 +30,6 @@ export function approvingReducer(state: Approving, event: ApprovingEvent): Appro
         ? state
         : { shown: kept, putOff }
     }
-    case "review":
-      return state.shown
-        ? state
-        : {
-            shown: event.request,
-            putOff: state.putOff.filter((id) => id !== event.request.requestId),
-          }
     case "close":
       return state.shown
         ? { shown: undefined, putOff: [...state.putOff, state.shown.requestId] }

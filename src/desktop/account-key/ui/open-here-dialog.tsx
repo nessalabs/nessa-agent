@@ -23,15 +23,15 @@ import { SharedNumber } from "./shared-number"
 import "./account-key.css"
 
 export function OpenHereDialog({
-  accountId,
+  account,
   onClose,
 }: {
-  accountId: string
+  account: string
   onClose: () => void
 }) {
   const id = useId()
   const { heard, change, opening, send, retry, readAgain, dismiss } =
-    useAccountKey(accountId)
+    useAccountKey(account)
   const [typing, setTyping] = useState(false)
   const [typed, setTyped] = useState("")
   const [session, setSession] = useState(newSession)

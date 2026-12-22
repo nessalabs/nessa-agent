@@ -185,11 +185,14 @@ describe("ACCOUNTKEY-005 approving a computer", () => {
           answering,
         })),
       ),
-      ...known.map((one) => ({ type: "review" as const, request: one })),
       { type: "close" },
     ]
     const seen = new Map<string, Approving>([
       [JSON.stringify(noneApproving), noneApproving],
+      ...known.map((shown): [string, Approving] => {
+        const reviewed = { ...noneApproving, shown }
+        return [JSON.stringify(reviewed), reviewed]
+      }),
     ])
     for (const [, state] of seen)
       for (const event of events) {

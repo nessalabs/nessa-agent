@@ -49,6 +49,9 @@ stateDiagram-v2
 | What each standing says and offers | `src/desktop/account-key/model/` |
 | Which request a dialog is about | the open dialog, fixed until it closes |
 
+Settings can show another gateway's account. The row reads, changes and approves
+through that gateway; only a request to this window's own gateway appears by itself.
+
 Assumed of `AccountKeySource`: it tells its followers when another account signs in
 or this one signs out. A refused answer to a change that is sent again is taken as
 final only for a wrong code and an ended request; anything else may still have
@@ -61,11 +64,11 @@ happened the first time.
 - **ACCOUNTKEY-002** [property]: The row never says that only the person can unlock things while the servers may still be able to.
   Required scenarios: every-standing, still-locking-out
 - **ACCOUNTKEY-003**: A change whose answer was lost says so and is sent again under the same id.
-  Required scenarios: lost-answer
+  Required scenarios: lost-answer, sign-in-renewed
 - **ACCOUNTKEY-004**: A new computer opens things only after the person said that both numbers match and the other device approved. A different number stops asking.
   Required scenarios: ask-and-compare, different-number, nobody-answered
 - **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody.
-  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, ended-after-refusal
+  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, ended-after-refusal, another-gateway
 - **ACCOUNTKEY-006**: The recovery code opens things on a new computer. A wrong one can be corrected, and closing forgets it.
   Required scenarios: code-opens, wrong-code, wrong-code-after-lost-answer
 - **ACCOUNTKEY-007**: The screens show in the app's window from the built-in sample account.

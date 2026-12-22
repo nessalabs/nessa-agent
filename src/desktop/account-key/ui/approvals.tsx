@@ -1,13 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useReducer,
-  useRef,
-  useState,
-  type Dispatch,
-  type ReactNode,
-} from "react"
+import { useEffect, useReducer, useState, type Dispatch, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
@@ -26,46 +17,77 @@ import { RestedButton } from "./rested-button"
 import { SharedNumber } from "./shared-number"
 import "./account-key.css"
 
-const Review = createContext<(request: KeyRequest) => void>(() => {})
-
-export function useReviewRequest(): (request: KeyRequest) => void {
-  return useContext(Review)
-}
-
 export function AccountKeyApprovals({ children }: { children: ReactNode }) {
-  const [{ shown }, dispatch] = useReducer(approvingReducer, noneApproving)
   const [layer, setLayer] = useState<HTMLElement | null>(null)
-  const review = useRef((request: KeyRequest) => dispatch({ type: "review", request }))
   return (
-    <Review.Provider value={review.current}>
+    <>
       {children}
       <div ref={setLayer} className="account-key-layer" />
       {layer ? (
         <PortalContainerProvider container={layer}>
-          <WaitingApproval shown={shown} dispatch={dispatch} />
+          <WaitingApprovals />
         </PortalContainerProvider>
       ) : null}
-    </Review.Provider>
+    </>
   )
 }
 
-function WaitingApproval({
+function WaitingApprovals() {
+  const [approving, dispatch] = useReducer(approvingReducer, noneApproving)
+  return <Approval account="window" shown={approving.shown} dispatch={dispatch} />
+}
+
+export function ReviewedApproval({
+  account,
+  request,
+  onDone,
+}: {
+  account: string
+  request: KeyRequest
+  onDone: () => void
+}) {
+  const [{ shown }, dispatch] = useReducer(approvingReducer, {
+    ...noneApproving,
+    shown: request,
+  })
+  const done = shown === undefined
+  useEffect(() => {
+    if (done) onDone()
+  }, [done, onDone])
+  return (
+    <Approval
+      account={account}
+      only={request.requestId}
+      shown={shown}
+      dispatch={dispatch}
+    />
+  )
+}
+
+function Approval({
+  account,
+  only,
   shown,
   dispatch,
 }: {
+  account: string
+  only?: string
   shown: KeyRequest | undefined
   dispatch: Dispatch<ApprovingEvent>
 }) {
   const { heard, change, opening, send, retry, readAgain, dismiss } =
-    useAccountKey("approvals")
+    useAccountKey(account)
   const { value, refusal } = heard
   const signedOut = refusal?.kind === "signed_out"
   const answering = holdsRequest(change, refusal)
   useEffect(() => {
     if (value === undefined && !signedOut) return
-    const requests = value?.kind === "open" && !signedOut ? value.requests : []
+    const asking = value?.kind === "open" && !signedOut ? value.requests : []
+    const requests = asking.filter(
+      (each) => only === undefined || each.requestId === only,
+    )
     dispatch({ type: "requests", requests, answering })
-  }, [value, signedOut, answering, dispatch])
+  }, [value, signedOut, answering, only, dispatch])
   if (!shown) return null
   const { requestId, number } = shown
   return (
