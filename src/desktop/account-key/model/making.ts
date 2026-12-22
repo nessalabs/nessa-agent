@@ -1,0 +1,76 @@
+import type { AccountKeyChange, CloudRefusal, HeldChange } from "../../cloud"
+import { outcomeOf, refusalText } from "./refusals"
+import type { HeardStanding } from "./who-can-unlock"
+
+export type AccountKeyStepEnd =
+  | { readonly kind: "ready" }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "failed"; readonly refusal: CloudRefusal }
+
+export interface MakingSession {
+  readonly sent: boolean
+  readonly code: "unasked" | "asked" | "made"
+}
+
+export const newMaking: MakingSession = { sent: false, code: "unasked" }
+
+export interface MakingWhere {
+  readonly opening: boolean
+  readonly vaultHere: boolean
+}
+
+export type MakingAgain = "read" | "retry" | "send"
+
+export type MakingView =
+  | { readonly kind: "working" }
+  | { readonly kind: "ready" }
+  | { readonly kind: "send" }
+  | { readonly kind: "make_code" }
+  | { readonly kind: "open_here" }
+  | {
+      readonly kind: "problem"
+      readonly refusal: CloudRefusal
+      readonly again: MakingAgain | undefined
+    }
+
+export function makingView(
+  { value: standing, refusal }: HeardStanding,
+  change: HeldChange<AccountKeyChange>,
+  { sent, code }: MakingSession,
+  { opening, vaultHere }: MakingWhere,
+): MakingView {
+  if (code === "asked") return { kind: "make_code" }
+  if (standing?.kind === "open") return { kind: "ready" }
+  const outcome = outcomeOf(change, refusal)
+  const making = change.kind !== "none" && change.change.kind === "create"
+  const busy = outcome.kind === "busy"
+  if (standing && standing.kind !== "none" && !(making && busy))
+    return { kind: "open_here" }
+  if (busy || opening) return { kind: "working" }
+  if (outcome.kind === "unsure") return problem(outcome.refusal, "retry")
+  if (refusal) return problem(refusal, "read")
+  if (standing === undefined) return { kind: "working" }
+  if (outcome.kind === "refused")
+    return outcome.refusal.kind === "recovery_code_missing" && vaultHere
+      ? code === "unasked"
+        ? { kind: "make_code" }
+        : problem(notMadeYet, "send")
+      : problem(outcome.refusal, "send")
+  return sent ? problem(notMadeYet, "send") : { kind: "send" }
+}
+
+const notMadeYet: CloudRefusal = { kind: "unavailable" }
+
+function problem(refusal: CloudRefusal, again: MakingAgain): MakingView {
+  return { kind: "problem", refusal, again: settles(refusal) ? undefined : again }
+}
+
+function settles({ kind }: CloudRefusal): boolean {
+  return ["signed_out", "paused", "not_available", "recovery_code_missing"].includes(kind)
+}
+
+export function makingText(refusal: CloudRefusal): string {
+  return refusal.kind === "recovery_code_missing"
+    ? "First make a recovery code on the computer this account is on, in Settings › Security."
+    : refusalText(refusal)
+}

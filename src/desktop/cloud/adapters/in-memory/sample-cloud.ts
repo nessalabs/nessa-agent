@@ -153,6 +153,7 @@ function picked<T>(table: Readonly<Record<string, T>>, name: string, query: stri
 export function sampleCloud(
   { scene, weather, tripVersions }: SampleCloudScene,
   given: StandInPorts,
+  vaultHasCode?: () => boolean,
 ): CloudSources {
   const ports: StandInPorts = { weather: () => weather, ...given }
   const now = ports.now()
@@ -170,7 +171,7 @@ export function sampleCloud(
     },
     ports,
   )
-  const key = inMemoryAccountKey(accountKey(scene, now), ports)
+  const key = inMemoryAccountKey(accountKey(scene, now), ports, vaultHasCode)
   const copies = inMemoryCopies(
     {
       keeping: scene.keeping ?? true,
@@ -192,6 +193,7 @@ export function sampleCloud(
     publish,
     copies,
     accountKey: key,
+    vaultHere: () => true,
     usage: inMemoryUsage(
       () => ({
         tier: paid ? "pro" : "free",

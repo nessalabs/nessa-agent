@@ -1335,6 +1335,24 @@ export const screens = [
       },
     },
     {
+      name: "account-key-make-code",
+      cloud: "library-offer&vault=no-code",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.locator('[data-vault-code="shown"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-not-made",
+      cloud: "library-offer&vault=elsewhere",
+      ready: '[data-setting="cloud-sync"] [role="switch"]',
+      open: async (page) => {
+        await page.getByRole("switch", { name: "Sync my artifacts" }).click()
+        await page.locator("[data-account-key-step]").waitFor()
+      },
+    },
+    {
       name: "account-key-approve",
       cloud: "library-approve",
       ready: "[data-account-key-approve]",
@@ -1363,7 +1381,7 @@ export const screens = [
     ready: ready ?? '[data-setting="who-can-unlock"]',
     size: { width: 1280, height: 900 },
     ...(open ? { open } : {}),
-    sources: ["src/desktop/account-key/"],
+    sources: ["src/desktop/account-key/", "src/desktop/cloud/ui/cloud-sources.tsx"],
   })),
   {
     name: "settings-mcp-loading",

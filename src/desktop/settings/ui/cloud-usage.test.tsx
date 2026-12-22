@@ -95,6 +95,11 @@ function cloud() {
   let tell = () => {}
   let tellCopies = () => {}
   const sources: CloudSources = {
+    accountKey: {
+      standing: async () => ({ kind: "open", servers: "only_me", requests: [] }),
+      follow: () => () => {},
+      change: async () => {},
+    },
     usage: {
       usage: reads.ask,
       follow: (changed) => {
@@ -567,6 +572,7 @@ describe("the sync switch", () => {
     expect(rests()).toBe(true)
     await press(sync())
     expect(opens).toHaveLength(1)
+    vault.asks = undefined
     await act(async () => opens[0]?.(true))
     expect(part.presses).toHaveLength(1)
   })
@@ -611,6 +617,58 @@ describe("the sync switch", () => {
     await opened("full")
     expect(row("cloud-sync")).toContain("Nessa Cloud is full.")
     expect(sync()?.getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+describe("turning syncing on without a key", () => {
+  async function turnedOn(refusal?: CloudRefusal) {
+    const part = cloud()
+    const made: string[] = []
+    const accountKey: AccountKeySource = {
+      standing: async () =>
+        made.length > 0 && !refusal
+          ? { kind: "open", servers: "only_me", requests: [] }
+          : { kind: "none" },
+      follow: () => () => {},
+      change: async (_id, { kind }) => {
+        made.push(kind)
+        if (refusal) throw new CloudRefused(refusal)
+      },
+    }
+    await render(gatewayOf(connected("sam")), { ...part.sources, accountKey })
+    await part.standings[0]?.answer(standing("off"))
+    await press(sync())
+    await act(async () => new Promise((done) => setTimeout(done)))
+    return { part, made }
+  }
+
+  it("[ACCOUNTKEY-013|test|sync-turned-on] makes the key before anything is synced", async () => {
+    const { part, made } = await turnedOn()
+    expect(made).toEqual(["create"])
+    expect(part.presses.map(({ change }) => change)).toEqual([
+      { kind: "keep_all", on: true },
+    ])
+  })
+
+  it("[ACCOUNTKEY-013|test|no-key-no-sync] syncs nothing when no key was made", async () => {
+    const { part } = await turnedOn({ kind: "paused" })
+    expect(document.body.textContent).toContain("Nessa couldn’t make your key")
+    expect(rests()).toBe(true)
+    await press(
+      [...document.querySelectorAll("button")].find(
+        (each) => each.textContent === "Close",
+      ),
+    )
+    expect(part.presses).toEqual([])
+    expect(rests()).toBe(false)
+    expect(sync()?.getAttribute("aria-checked")).toBe("false")
+  })
+
+  it("[ACCOUNTKEY-013|test|vault-stays-locked] leaves the switch off when the vault stays locked", async () => {
+    vault.opens = false
+    const { part, made } = await turnedOn()
+    expect([...made, ...part.presses]).toEqual([])
+    expect(rests()).toBe(false)
   })
 })
 
