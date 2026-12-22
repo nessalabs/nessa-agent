@@ -156,26 +156,26 @@ export function sampleCloud(
     },
     ports,
   )
-  const keeping = scene.keeping ?? true
+  const copies = inMemoryCopies(
+    {
+      keeping: scene.keeping ?? true,
+      locked: scene.key === "locked" || scene.key === "asking",
+      computers: [
+        { computerId: LOCAL_GATEWAY_ID, name: "This Mac", here: true, awake: true },
+        {
+          computerId: asleepComputer,
+          name: "Mac mini",
+          here: false,
+          awake: !scene.asleep,
+        },
+      ],
+      artifacts: sampleCopies(scene, now),
+    },
+    ports,
+  )
   return {
     publish,
-    copies: inMemoryCopies(
-      {
-        keeping,
-        locked: scene.key === "locked" || scene.key === "asking",
-        computers: [
-          { computerId: LOCAL_GATEWAY_ID, name: "This Mac", here: true, awake: true },
-          {
-            computerId: asleepComputer,
-            name: "Mac mini",
-            here: false,
-            awake: !scene.asleep,
-          },
-        ],
-        artifacts: copies(scene, now),
-      },
-      ports,
-    ),
+    copies,
     accountKey: inMemoryAccountKey(accountKey(scene, now), ports),
     usage: inMemoryUsage(
       () => ({
@@ -184,11 +184,12 @@ export function sampleCloud(
         publishedPages: { used: publish.count(), most: paid ? null : mostPages },
         liveSeconds: { used: (12 * hour) / 1000, most: paid ? null : (20 * hour) / 1000 },
         copiedBytes: {
-          used: keeping ? 140 * mebibyte : 0,
+          used: copies.isKeeping() ? 140 * mebibyte : 0,
           most: paid ? null : 250 * mebibyte,
         },
         readAt: ports.now(),
       }),
+      [publish, copies],
       ports,
     ),
   }
@@ -480,7 +481,7 @@ function visits(from: number, counts: readonly number[]): readonly VisitDay[] {
   }))
 }
 
-function copies(scene: Scene, now: number): readonly CopySeed[] {
+function sampleCopies(scene: Scene, now: number): readonly CopySeed[] {
   const own = (
     artifactId: string,
     name: string,

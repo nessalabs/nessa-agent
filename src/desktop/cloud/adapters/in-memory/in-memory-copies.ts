@@ -28,7 +28,11 @@ export interface CopiesSeed {
 const rowsAtOnce = 50
 const encoder = new TextEncoder()
 
-export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): CopiesSource {
+export interface InMemoryCopies extends CopiesSource {
+  readonly isKeeping: () => boolean
+}
+
+export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): InMemoryCopies {
   let keeping = seed.keeping
   const states = new Map<string, Exclude<CopyState, "off">>(
     seed.artifacts.map(({ row, state }) => [
@@ -78,6 +82,7 @@ export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): CopiesSou
     states.set(key, change.on ? "copied" : "only_here")
   })
   return {
+    isKeeping: () => keeping,
     standing: () => part.answer(standing),
     statesOf: (artifacts) =>
       part.answer(
