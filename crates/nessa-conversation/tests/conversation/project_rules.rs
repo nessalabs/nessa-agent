@@ -21,10 +21,11 @@ use super::{
 };
 use crate::application::service::settle::SettleAttempt;
 use crate::application::{
-    AgentPlace, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-    ConversationAgents, ConversationCaller, ConversationDependencies, ConversationError,
-    ConversationLimits, ConversationRepository, ConversationService, ConversationSummaries,
-    HelperSettingsChange, HelperSettingsKey, StoredRuleSource,
+    AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
+    ConversationError, ConversationLimits, ConversationRepository, ConversationService,
+    ConversationSummaries, FolderRefusal, HelperSettingsChange, HelperSettingsKey,
+    StoredRuleSource,
 };
 use crate::conversation_test_support::{
     claude_erasers, in_process_environment, runtime_message_commit_clock, AcceptingAudit,
@@ -78,6 +79,42 @@ impl DecisionHelperHook for RecordingHook {
     }
 }
 
+type ProjectFile = Arc<Mutex<Option<Result<Vec<u8>, FolderRefusal>>>>;
+
+struct ScriptedFolders {
+    local: LocalChannelFolders,
+    project_file: ProjectFile,
+}
+
+impl ChannelFolders for ScriptedFolders {
+    fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        self.local.accept_folder(chosen)
+    }
+    fn accept_resource(&self, path: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        self.local.accept_resource(path)
+    }
+    fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
+        self.local.make(id)
+    }
+    fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal> {
+        self.local.let_go(id)
+    }
+    fn read_beneath(
+        &self,
+        folder: &ChannelPath,
+        relative: &str,
+        most_bytes: usize,
+    ) -> Result<Vec<u8>, FolderRefusal> {
+        match self.project_file.lock().unwrap().clone() {
+            Some(scripted) => scripted.map(|mut bytes| {
+                bytes.truncate(most_bytes);
+                bytes
+            }),
+            None => self.local.read_beneath(folder, relative, most_bytes),
+        }
+    }
+}
+
 struct Harness {
     _dir: tempfile::TempDir,
     store: Arc<LocalConversationStore>,
@@ -86,6 +123,7 @@ struct Harness {
     service: ConversationService,
     hook: Arc<RecordingHook>,
     now_ms: u64,
+    project_file: ProjectFile,
 }
 
 struct ChannelAwareAgentSource {
@@ -249,7 +287,11 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
     if let Some(reader) = group_reader {
         service.bind_group_closure(reader);
     }
-    let folders = Arc::new(LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap());
+    let project_file = Arc::new(Mutex::new(None));
+    let folders = Arc::new(ScriptedFolders {
+        local: LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap(),
+        project_file: Arc::clone(&project_file),
+    });
     service.bind_channels(channels.clone(), folders);
     let hook = Arc::new(RecordingHook::default());
     service.bind_decision_helper_hook(hook.clone());
@@ -261,6 +303,7 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
         service,
         hook,
         now_ms,
+        project_file,
     }
 }
 

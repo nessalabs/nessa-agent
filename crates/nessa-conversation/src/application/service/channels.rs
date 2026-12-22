@@ -217,6 +217,14 @@ pub trait ChannelFolders: Send + Sync {
     fn read_icon(&self, _root: &ChannelPath, _relative: &str) -> Option<Vec<u8>> {
         None
     }
+    fn read_beneath(
+        &self,
+        _folder: &ChannelPath,
+        _relative: &str,
+        _most_bytes: usize,
+    ) -> Result<Vec<u8>, FolderRefusal> {
+        Err(FolderRefusal::Unavailable)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

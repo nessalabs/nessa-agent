@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::time::Duration;
 
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
@@ -28,7 +27,7 @@ use super::project_rules::{RuleChangeRequest, RuleConfirmedEvent};
 use super::shared_use::SharedRefusal;
 use super::{
     load_conversation, AgentBrief, ConversationCaller, ConversationError, ConversationService,
-    Reach, SubmissionMode, SubmitFailure, SubmittedMessage, Writer,
+    FolderRefusal, Reach, SubmissionMode, SubmitFailure, SubmittedMessage, Writer,
 };
 use crate::application::access_policy::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -40,7 +39,7 @@ use crate::application::{
     HelperTurnKind, OwedHelperTurn, Reader, ReopenReturnedAsk, StoredHelperNote, StoredHelperQueue,
     StoredRuleSource, SurfaceCause, SurfaceScreeningUpdate,
 };
-use crate::domain::{ChannelId, Conversation, ConversationRole, Creation};
+use crate::domain::{ChannelId, ChannelPath, Conversation, ConversationRole, Creation};
 use crate::timer::clock;
 
 pub const DECISION_SCREEN_TOOL: &str = "decision_screen";
@@ -159,22 +158,6 @@ const fn settled_by_helper(outcome: &OwnerDecisionOutcome) -> bool {
 
 fn screen_action(ask_id: &str) -> String {
     format!("screen-{ask_id}")
-}
-
-async fn read_within(folder: &Path, name: &str, most: usize) -> std::io::Result<(String, bool)> {
-    use tokio::io::AsyncReadExt;
-    let folder = tokio::fs::canonicalize(folder).await?;
-    let path = tokio::fs::canonicalize(folder.join(name)).await?;
-    if !path.starts_with(&folder) || !tokio::fs::metadata(&path).await?.is_file() {
-        return Err(std::io::ErrorKind::PermissionDenied.into());
-    }
-    let mut bytes = Vec::with_capacity(most + 1);
-    tokio::fs::File::open(&path)
-        .await?
-        .take(most as u64 + 1)
-        .read_to_end(&mut bytes)
-        .await?;
-    Ok(text_within(&bytes, most))
 }
 
 fn text_within(bytes: &[u8], most: usize) -> (String, bool) {
@@ -1563,11 +1546,17 @@ impl ConversationService {
         let mut instructions = String::new();
         let mut resources: Vec<String> = Vec::new();
         let mut coordinator_id: Option<ConversationId> = None;
-        let folder_path: Option<std::path::PathBuf>;
+        let folder_path: Option<ChannelPath>;
 
         let store = self.channel_store();
         if binding.project_id == ChannelId::DEFAULT {
-            folder_path = self.inner.workspace.as_ref().map(std::path::PathBuf::from);
+            folder_path = self
+                .inner
+                .workspace
+                .as_ref()
+                .map(|workspace| ChannelPath::new(workspace.into()))
+                .transpose()
+                .map_err(|_| ConversationError::Unavailable)?;
             if let Some(store) = store {
                 match store
                     .default_coordinator(&binding.organization_id, &binding.owner_id)
@@ -1593,15 +1582,16 @@ impl ConversationService {
                 .map(|path| path.as_str().to_owned())
                 .collect();
             coordinator_id = Some(channel.coordinator_id());
-            folder_path = Some(channel.folder().path.as_path().to_path_buf());
+            folder_path = Some(channel.folder().path.clone());
         }
         let (thread_ids, more_threads) = self.helper_threads(&binding).await?;
 
         let mut memory_files: Vec<Value> = Vec::new();
         if let Some(folder) = folder_path.as_ref() {
             for candidate in ["MEMORY.md", "memory.md", ".nessa/memory.md"] {
-                match read_within(folder, candidate, MAX_MEMORY_FILE_BYTES).await {
-                    Ok((content, cut)) => {
+                match self.read_project_file(folder, candidate).await {
+                    Ok(bytes) => {
+                        let (content, cut) = text_within(&bytes, MAX_MEMORY_FILE_BYTES);
                         if cut {
                             truncated.push("memoryFiles");
                         }
@@ -1609,9 +1599,9 @@ impl ConversationService {
                             memory_files.push(json!({ "path": candidate, "content": content }));
                         }
                     }
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(FolderRefusal::NotFound) => {}
                     Err(error) => {
-                        tracing::warn!(helper = %source, file = candidate, %error, "a project memory file could not be read");
+                        tracing::warn!(helper = %source, file = candidate, ?error, "a project memory file could not be read");
                         unavailable.push("memoryFiles");
                     }
                 }
@@ -1703,6 +1693,20 @@ impl ConversationService {
             "truncated": truncated,
             "unavailable": unavailable,
         }))
+    }
+
+    async fn read_project_file(
+        &self,
+        folder: &ChannelPath,
+        name: &'static str,
+    ) -> Result<Vec<u8>, FolderRefusal> {
+        let folders = self.channel_folders().ok_or(FolderRefusal::Unavailable)?;
+        let folder = folder.clone();
+        tokio::task::spawn_blocking(move || {
+            folders.read_beneath(&folder, name, MAX_MEMORY_FILE_BYTES + 1)
+        })
+        .await
+        .map_err(|_| FolderRefusal::Unavailable)?
     }
 
     async fn helper_threads(

@@ -336,6 +336,40 @@ async fn spec_dhlp_001_helper_reads_only_its_own_project_and_admitted_chats() {
 }
 
 #[tokio::test]
+async fn spec_dhlp_001_a_project_memory_file_that_cannot_be_read_is_named() {
+    let h = harness(None);
+    let helper = helper_of(&h, "owner").await;
+    for (file, unavailable, truncated, files) in [
+        (Err(FolderRefusal::NotFound), false, false, 0),
+        (Err(FolderRefusal::Refused), true, false, 0),
+        (Err(FolderRefusal::Unavailable), true, false, 0),
+        (Ok(b"use canaries".to_vec()), false, false, 3),
+        (Ok(vec![b'a'; 64 * 1024]), false, true, 3),
+    ] {
+        *h.project_file.lock().unwrap() = Some(file.clone());
+        let context = h
+            .service
+            .helper_read_project_context(&helper, &caller("org", "owner", "read"), None)
+            .await
+            .unwrap();
+        let named = |list: &str| {
+            context[list]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|name| *name == "memoryFiles")
+        };
+        assert_eq!(named("unavailable"), unavailable, "{file:?}");
+        assert_eq!(named("truncated"), truncated, "{file:?}");
+        assert_eq!(
+            context["memoryFiles"].as_array().unwrap().len(),
+            files,
+            "{file:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn spec_dhlp_001_ask_text_cannot_leave_its_untrusted_block() {
     let h = harness(None);
     let asking = chat(&h, 1, "owner").await;
