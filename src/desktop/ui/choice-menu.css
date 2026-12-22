@@ -1,4 +1,3 @@
-/* A row's choice in a menu (`ChoiceMenu`): the choice, then a chevron. */
 .choice-menu {
   gap: 6px;
   min-width: 112px;
