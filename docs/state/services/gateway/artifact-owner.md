@@ -14,9 +14,9 @@ model:
   config: tla/services/gateway/ArtifactOwner.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T20:17:21.484Z
+  date: 2026-12-22T20:45:39.226Z
   config: tla/services/gateway/ArtifactOwner.cfg
-  modelDigest: c3bdff8b52ca7d8bc803645febd8a6142eda9758e498b0fca354d9a27ad95ea4
+  modelDigest: 00934af3d5db8458264428f77f121390fd2c86acb6c626c6248c41c302e18c8d
   states: 705
   held:
     - OneDocument
@@ -50,9 +50,9 @@ stateDiagram-v2
   made in the chat. A publish and the deletion do it in the transaction that
   does the rest.
 - A change that names the artifact and no chat (a deletion, a link) holds the
-  owners in the same way. It gives the chat's owner what was made there, also
-  when that chat's deletion is recorded, and only then asks whose the artifact
-  is.
+  owners in the same way. It asks about the owner the chat has now, also when
+  that chat's deletion is recorded, and gives them what was made there before it
+  changes anything. One that is refused changes no owner.
 - A chat with a deletion recorded does not change owner. Its artifacts are
   settled when the store is told of the deletion.
 

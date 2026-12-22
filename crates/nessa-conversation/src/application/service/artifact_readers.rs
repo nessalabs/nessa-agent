@@ -108,12 +108,26 @@ impl ConversationService {
     ) -> Result<Artifact, ConversationError> {
         caller.actor()?;
         let artifact = self.artifact_there(id).await?;
+        self.admit_to_artifact(action, caller, artifact).await
+    }
+
+    async fn admit_to_artifact(
+        &self,
+        action: AccessAction,
+        caller: &ConversationCaller,
+        artifact: Artifact,
+    ) -> Result<Artifact, ConversationError> {
         let mut unsure = match self.may_on_owned(action, caller, &artifact.owner) {
             Ok(true) => return Ok(artifact),
             Ok(false) => false,
             Err(_) => true,
         };
-        for link in self.artifacts()?.chats(id).await.map_err(store_error)? {
+        for link in self
+            .artifacts()?
+            .chats(artifact.id)
+            .await
+            .map_err(store_error)?
+        {
             let Some(record) =
                 load_conversation(self.inner.metadata.as_ref(), &link.conversation).await?
             else {
@@ -155,12 +169,11 @@ impl ConversationService {
         id: ArtifactId,
         steady: &OwnersSteady,
     ) -> Result<(), ConversationError> {
-        let artifact = self.settled_artifact(caller, id, steady).await?;
-        if self.may_on_owned(action, caller, &artifact.owner)? {
-            Ok(())
-        } else {
-            Err(ConversationError::ArtifactNotFound)
+        let (artifact, behind) = self.artifact_as_owned(id, steady).await?;
+        if !self.may_on_owned(action, caller, &artifact.owner)? {
+            return Err(ConversationError::ArtifactNotFound);
         }
+        self.settle(caller, behind, &artifact.owner).await
     }
 
     pub(super) async fn admit_comment(
@@ -170,30 +183,47 @@ impl ConversationService {
         id: ArtifactId,
         steady: &OwnersSteady,
     ) -> Result<Artifact, ConversationError> {
-        if *reach == ArtifactReach::Artifact {
-            caller.actor()?;
-            self.settled_artifact(caller, id, steady).await?;
+        if *reach != ArtifactReach::Artifact {
+            return self
+                .reached_artifact(AccessAction::ArtifactComment, reach, caller, id)
+                .await;
         }
-        self.reached_artifact(AccessAction::ArtifactComment, reach, caller, id)
-            .await
+        caller.actor()?;
+        let (artifact, behind) = self.artifact_as_owned(id, steady).await?;
+        let artifact = self
+            .admit_to_artifact(AccessAction::ArtifactComment, caller, artifact)
+            .await?;
+        self.settle(caller, behind, &artifact.owner).await?;
+        Ok(artifact)
     }
 
-    pub(super) async fn settled_artifact(
+    pub(super) async fn artifact_as_owned(
         &self,
-        caller: &ConversationCaller,
         id: ArtifactId,
         _steady: &OwnersSteady,
-    ) -> Result<Artifact, ConversationError> {
-        let artifact = self.artifact_there(id).await?;
-        let Some(chat) = &artifact.made_in else {
-            return Ok(artifact);
+    ) -> Result<(Artifact, Option<ConversationId>), ConversationError> {
+        let mut artifact = self.artifact_there(id).await?;
+        let Some(chat) = artifact.made_in.clone() else {
+            return Ok((artifact, None));
         };
-        match load_conversation(self.inner.metadata.as_ref(), chat).await? {
+        match load_conversation(self.inner.metadata.as_ref(), &chat).await? {
             Some(record) if record.owner() != &artifact.owner.owner => {
-                self.move_artifacts(caller, chat, record.owner()).await?;
-                self.artifact_there(id).await
+                artifact.owner.owner = record.owner().clone();
+                Ok((artifact, Some(chat)))
             }
-            _ => Ok(artifact),
+            _ => Ok((artifact, None)),
+        }
+    }
+
+    async fn settle(
+        &self,
+        caller: &ConversationCaller,
+        behind: Option<ConversationId>,
+        owner: &ArtifactOwner,
+    ) -> Result<(), ConversationError> {
+        match behind {
+            Some(chat) => self.move_artifacts(caller, &chat, &owner.owner).await,
+            None => Ok(()),
         }
     }
 

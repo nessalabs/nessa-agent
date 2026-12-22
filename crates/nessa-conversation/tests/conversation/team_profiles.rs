@@ -792,6 +792,53 @@ async fn spec_artstore_012_a_comment_after_a_half_done_transfer_finishes_it() {
 }
 
 #[tokio::test]
+async fn spec_artstore_012_a_refused_change_by_the_artifacts_id_moves_no_owner() {
+    use crate::application::{ArtifactReach, CommentAsk};
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    let before = half.owner().await;
+    let stranger = || {
+        let mut caller = owner();
+        caller.principal_id = PrincipalId::new("stranger").unwrap();
+        caller
+    };
+    let ask = CommentAsk::Thread {
+        version: 1,
+        anchor: None,
+        text: nessa_artifacts::domain::CommentText::new("clearer").unwrap(),
+    };
+    assert!(service
+        .write_artifact_comment(
+            ArtifactReach::Artifact,
+            stranger(),
+            stranger(),
+            half.artifact,
+            ask,
+        )
+        .await
+        .is_err());
+    assert!(service
+        .delete_artifact(stranger(), half.artifact)
+        .await
+        .is_err());
+    assert!(service
+        .unlink_artifact(stranger(), half.artifact, half.chat.clone())
+        .await
+        .is_err());
+    assert_eq!(half.owner().await, before);
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_013_erasing_an_owner_spares_what_a_half_done_transfer_gave_away() {
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    service.delete_principal(&owner()).await.unwrap();
+    assert!(half.owner().await.is_some());
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_conn_008_profile_stand_ins() {
     use crate::mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{

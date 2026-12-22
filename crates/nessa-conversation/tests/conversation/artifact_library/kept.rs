@@ -90,6 +90,15 @@ impl Library {
     }
 
     async fn ask_about(&self, who: &str, chat: &ConversationId, request: &str) {
+        self.try_ask_about(who, chat, request).await.unwrap();
+    }
+
+    async fn try_ask_about(
+        &self,
+        who: &str,
+        chat: &ConversationId,
+        request: &str,
+    ) -> Result<(), String> {
         self.service
             .submit(
                 chat.clone(),
@@ -108,7 +117,8 @@ impl Library {
                 SubmissionMode::Queue,
             )
             .await
-            .unwrap();
+            .map(drop)
+            .map_err(|error| format!("{error:?}"))
     }
 }
 
@@ -374,4 +384,17 @@ async fn spec_artstore_012_no_owner_moves_during_a_change_by_the_artifacts_id() 
     library
         .holds_owners(&faults, library.remove(OWNER, "delete"))
         .await;
+}
+
+#[tokio::test]
+async fn spec_artstore_026_a_message_waits_for_a_store_that_cannot_answer() {
+    let (library, faults) = faulty_library();
+    library.kept().await;
+    let fresh = library.chat(OWNER, "fresh").await;
+    faults.next(RecordsFault::Offline);
+    let refused = library.try_ask_about(OWNER, &fresh, "asked").await;
+    assert!(refused.unwrap_err().contains("Unavailable"));
+    library.ask_about(OWNER, &fresh, "asked").await;
+    let linked = library.store.in_chat(fresh).await.unwrap();
+    assert_eq!(linked.len(), 1);
 }

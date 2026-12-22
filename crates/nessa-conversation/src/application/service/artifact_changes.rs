@@ -1,7 +1,7 @@
 use super::artifacts::store_error;
 use super::{load_conversation, supervised, ConversationService};
 use crate::application::{AccessAction, ConversationCaller, ConversationError};
-use nessa_artifacts::application::ChatLink;
+use nessa_artifacts::application::{ChatLink, UnlinkBy};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
@@ -101,7 +101,9 @@ impl ConversationService {
             )
             .await
             .map_err(store_error)?;
-        self.artifacts_changed(artifact).await;
+        if linked.applied {
+            self.artifacts_changed(artifact).await;
+        }
         Ok(linked.applied)
     }
 
@@ -151,7 +153,7 @@ impl ConversationService {
             let _admission = service.admit().await?;
             let actor = caller.actor()?;
             let steady = service.inner.owner_moves.steady().await;
-            let owned = match service
+            let standing = match service
                 .admit_owned(AccessAction::ArtifactUnlink, &caller, artifact, &steady)
                 .await
             {
@@ -159,11 +161,11 @@ impl ConversationService {
                     service
                         .admit_chat_of_link(AccessAction::ArtifactUnlink, &caller, &chat)
                         .await?;
-                    false
+                    UnlinkBy::ChatOwner
                 }
                 admitted => {
                     admitted?;
-                    true
+                    UnlinkBy::ArtifactOwner
                 }
             };
             let unlinked = service
@@ -172,6 +174,7 @@ impl ConversationService {
                     artifact,
                     chat.clone(),
                     actor,
+                    standing,
                     service.inner.clock.unix_milliseconds(),
                 )
                 .await
@@ -179,8 +182,6 @@ impl ConversationService {
             if unlinked.applied {
                 service.inner.live_changes.publish(&chat);
                 service.artifacts_changed(artifact).await;
-            } else if !owned {
-                return Err(ConversationError::ArtifactNotFound);
             }
             Ok(unlinked.applied)
         })
@@ -254,9 +255,9 @@ impl ConversationService {
             };
             for each in page {
                 let steady = self.inner.owner_moves.steady().await;
-                let artifact = match self.settled_artifact(caller, each.id, &steady).await {
+                let artifact = match self.artifact_as_owned(each.id, &steady).await {
                     Err(ConversationError::ArtifactNotFound) => continue,
-                    artifact => artifact?,
+                    artifact => artifact?.0,
                 };
                 if &artifact.owner.owner != owner {
                     continue;

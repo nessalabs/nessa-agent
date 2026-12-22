@@ -136,9 +136,6 @@ export type AttachmentApi = {
    * even in part. A range the gateway answers `temporarily_unavailable` is
    * asked again after each of {@link HELD_FILE_BUSY_RETRY_DELAYS_MS} on this
    * client's timer; every other failure ends the fetch at once.
-   * @param holder - Canonical lowercase UUID of the conversation that holds it,
-   * or the artifact one of whose versions it is, for its owner to read without
-   * naming a conversation.
    * @param file - Exactly as the conversation's view names it: an
    * `ImageAttachment` of a message, or an artifact's `digest`, `mimeType`
    * and `size`. The same bytes held as another media type are another file.

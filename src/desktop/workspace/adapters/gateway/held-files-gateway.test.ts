@@ -8,10 +8,7 @@ const remoteChat = qualifyEntityId("gw-2", "c1")
 const file = { digest: "sha256:d", mimeType: "text/markdown", size: 4 }
 const signal = () => new AbortController().signal
 
-function reading(
-  refusal: NessaHeldFileError["code"],
-  alone?: NessaHeldFileError,
-) {
+function reading(refusal: NessaHeldFileError["code"], alone?: NessaHeldFileError) {
   const asked: unknown[] = []
   const read = heldFilesGateway(async (gatewayId) => {
     return {

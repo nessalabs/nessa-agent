@@ -2,8 +2,8 @@ use crate::{comments, support::*};
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
     application::{
-        ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, FencedChat, VersionAsk,
-        WriteRequest, WriteTarget,
+        ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, FencedChat, UnlinkBy,
+        VersionAsk, WriteRequest, WriteTarget,
     },
     domain::{
         BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
@@ -426,7 +426,11 @@ async fn spec_artstore_025_a_request_sent_again_never_links_or_unlinks_twice() {
     for world in worlds() {
         let made = world.publish(1, "plan.txt", "one").await;
         let link = |request, at| world.store.link(made.id, chat(2), by(request), at);
-        let unlink = |request, at| world.store.unlink(made.id, chat(2), by(request), at);
+        let unlink = |request, at| {
+            world
+                .store
+                .unlink(made.id, chat(2), by(request), UnlinkBy::ArtifactOwner, at)
+        };
         let shown = || async {
             let chats = world.store.chats(made.id).await.unwrap();
             chats.iter().any(|link| link.conversation == chat(2))
@@ -459,6 +463,38 @@ async fn spec_artstore_025_a_request_sent_again_never_links_or_unlinks_twice() {
             "{}",
             world.kind
         );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_025_a_refused_unlink_leaves_nothing_behind() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.txt", "one").await;
+        let unlink = |chat_of| {
+            let by = by("unlink");
+            let store = world.store.clone();
+            async move {
+                store
+                    .unlink(made.id, chat(chat_of), by, UnlinkBy::ChatOwner, 2)
+                    .await
+            }
+        };
+        for chat_of in [2, 3, 2] {
+            assert_eq!(
+                unlink(chat_of).await,
+                Err(refused(Refusal::NotFound)),
+                "{}",
+                world.kind
+            );
+        }
+        world
+            .store
+            .link(made.id, chat(2), by("link"), 3)
+            .await
+            .unwrap();
+        for _ in 0..2 {
+            assert!(unlink(2).await.unwrap().applied, "{}", world.kind);
+        }
     }
 }
 
@@ -511,7 +547,7 @@ async fn spec_artstore_006_a_write_from_a_chat_with_no_link_is_not_found() {
         );
         world
             .store
-            .unlink(made.id, chat(2), by("unlink"), 3)
+            .unlink(made.id, chat(2), by("unlink"), UnlinkBy::ArtifactOwner, 3)
             .await
             .unwrap();
         assert_eq!(
@@ -753,7 +789,10 @@ async fn spec_artstore_009_nothing_is_written_to_a_deleted_artifact() {
             Err(gone.clone())
         );
         assert_eq!(
-            world.store.unlink(made.id, chat(1), by("u"), 4).await,
+            world
+                .store
+                .unlink(made.id, chat(1), by("u"), UnlinkBy::ArtifactOwner, 4)
+                .await,
             Err(gone)
         );
         assert_eq!(
@@ -778,7 +817,7 @@ async fn spec_artstore_010_each_change_is_kept_with_its_cause() {
             .unwrap();
         world
             .store
-            .unlink(made.id, chat(2), by("unlink"), 4)
+            .unlink(made.id, chat(2), by("unlink"), UnlinkBy::ArtifactOwner, 4)
             .await
             .unwrap();
         world
@@ -1584,7 +1623,7 @@ async fn spec_artstore_011_an_artifact_belongs_to_the_app_it_was_made_through() 
         assert_eq!(read(theirs.id).await, Some(moved.clone()));
         world
             .store
-            .unlink(ours.id, chat(1), by("unlink"), 4)
+            .unlink(ours.id, chat(1), by("unlink"), UnlinkBy::ArtifactOwner, 4)
             .await
             .unwrap();
         world
@@ -1639,7 +1678,11 @@ async fn spec_artstore_010_an_unlink_asked_again_is_given_its_first_answer() {
             .unwrap();
         let unlink = |chat_of: u8, request: &str| {
             let (store, by) = (world.store.clone(), by(request));
-            async move { store.unlink(made.id, chat(chat_of), by, 3).await }
+            async move {
+                store
+                    .unlink(made.id, chat(chat_of), by, UnlinkBy::ArtifactOwner, 3)
+                    .await
+            }
         };
         let first = unlink(2, "unlink").await.unwrap();
         let kept = world.store.audit(made.id).await.unwrap().len();

@@ -163,9 +163,7 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
         )?.version,
   )
   const behindChat =
-    shown.version !== undefined &&
-    inChat !== undefined &&
-    inChat > shown.version.version
+    shown.version !== undefined && inChat !== undefined && inChat > shown.version.version
   useEffect(() => {
     if (behindChat) ask()
   }, [behindChat, inChat])

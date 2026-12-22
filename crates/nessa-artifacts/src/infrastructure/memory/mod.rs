@@ -5,8 +5,8 @@ use crate::application::{
     owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
     LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark,
-    Released, RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget,
-    WritingChat, Written,
+    Released, RemovedArtifact, RepliesRead, UnlinkBy, VersionAsk, VersionDraft, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -482,6 +482,7 @@ impl State {
         &mut self,
         id: ArtifactId,
         conversation: &ConversationId,
+        standing: UnlinkBy,
         event: &Event<'_>,
     ) -> Result<Linked, RecordsError> {
         if self.get(&id).is_none() {
@@ -491,6 +492,9 @@ impl State {
             return Ok(before);
         }
         let applied = self.link_of(conversation, &id).is_some();
+        if !applied && standing == UnlinkBy::ChatOwner {
+            return refused(Refusal::NotFound);
+        }
         let changed = if applied {
             self.take_link(id, conversation, event)?
         } else {
@@ -793,6 +797,7 @@ impl ArtifactRecords for MemoryRecords {
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
     ) -> Result<Linked, RecordsError> {
         let event = Event {
@@ -801,7 +806,7 @@ impl ArtifactRecords for MemoryRecords {
             by: &by,
             at_ms,
         };
-        self.state().unlink(id, &conversation, &event)
+        self.state().unlink(id, &conversation, standing, &event)
     }
 
     async fn delete(

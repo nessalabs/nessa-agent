@@ -9,8 +9,8 @@ use crate::application::{
     owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
     AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
     FacetsBound, FencedChat, LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact,
-    Marked, OpenedMark, Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget,
-    WritingChat, Written,
+    Marked, OpenedMark, Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -770,7 +770,12 @@ fn link(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Linked, R
     keep_link_answer(tx, AuditAction::Linked, conversation, event, linked)
 }
 
-fn unlink(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Linked, RecordsError> {
+fn unlink(
+    tx: &mut dyn Tx,
+    id: &ArtifactId,
+    standing: UnlinkBy,
+    event: &Event<'_>,
+) -> Result<Linked, RecordsError> {
     let Some(conversation) = event.conversation else {
         return Err(RecordsError::Refused(Refusal::NotFound));
     };
@@ -782,6 +787,9 @@ fn unlink(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Linked,
         return Ok(before);
     }
     let unlinked = match link_name(tx, conversation, id)? {
+        None if standing == UnlinkBy::ChatOwner => {
+            return Err(RecordsError::Refused(Refusal::NotFound));
+        }
         None => Linked {
             changed: head.changed(),
             applied: false,
@@ -1185,6 +1193,7 @@ impl ArtifactRecords for SqlArtifactRecords {
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
     ) -> Result<Linked, RecordsError> {
         self.write_with(move |tx| {
@@ -1194,7 +1203,7 @@ impl ArtifactRecords for SqlArtifactRecords {
                 by: &by,
                 at_ms,
             };
-            unlink(tx, &id, &event)
+            unlink(tx, &id, standing, &event)
         })
         .await
     }

@@ -173,6 +173,7 @@ async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
             artifact,
             id.clone(),
             ActionContext::new("person", "panel", "unlink").unwrap(),
+            nessa_artifacts::application::UnlinkBy::ArtifactOwner,
             2,
         )
         .await

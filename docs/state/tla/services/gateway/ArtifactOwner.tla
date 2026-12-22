@@ -80,7 +80,9 @@ Write ==
 \* store has not been told.
 AskDirect(p) ==
   /\ writes < 2 /\ d = "none" /\ ~WriterWaits /\ arts[named] \in Owners
-  /\ arts' = DirectSettles(chat) /\ d' = IF arts'[named] = p THEN p ELSE "none"
+  /\ LET now == DirectSettles(chat) IN
+       /\ arts' = IF now[named] = p THEN now ELSE arts
+       /\ d' = IF now[named] = p THEN p ELSE "none"
   /\ writes' = writes + 1
   /\ UNCHANGED <<chat, del, named, gone, moving, w, moves, wrong, stranger>>
 

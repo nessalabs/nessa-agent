@@ -2,7 +2,7 @@ use crate::application::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
     Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
-    RepliesRead, WriteRequest, Written,
+    RepliesRead, UnlinkBy, WriteRequest, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
@@ -171,9 +171,10 @@ impl ArtifactRecords for FaultyRecords {
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
     ) -> Result<Linked, RecordsError> {
-        self.through(self.inner.unlink(id, conversation, by, at_ms))
+        self.through(self.inner.unlink(id, conversation, by, standing, at_ms))
             .await
     }
 
