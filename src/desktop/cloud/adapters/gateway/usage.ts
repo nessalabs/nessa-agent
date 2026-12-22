@@ -8,12 +8,11 @@ import {
 import type { UsageSource } from "../../application/ports"
 import { CloudRefused, type CloudRefusal } from "../../model/refusal"
 import type { CloudUsage, Meter } from "../../model/usage"
+import type { Follow } from "./follow"
 
 export interface CloudUsageClient {
   readonly nessaCloud?: Pick<NessaCloudApi, "usage">
 }
-
-export type Follow = UsageSource["follow"]
 
 export function gatewayUsage({
   connected,
@@ -39,15 +38,6 @@ export function gatewayUsage({
       const stops = changes.map((follow) => follow(changed))
       return () => stops.forEach((stop) => stop())
     },
-  }
-}
-
-export function windowReturns(
-  host: Pick<Window, "addEventListener" | "removeEventListener">,
-): Follow {
-  return (changed) => {
-    host.addEventListener("focus", changed)
-    return () => host.removeEventListener("focus", changed)
   }
 }
 

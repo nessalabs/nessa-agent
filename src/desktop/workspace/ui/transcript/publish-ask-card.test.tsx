@@ -120,6 +120,22 @@ describe("an agent's question before it publishes", () => {
     expect(button("Update").disabled).toBe(false)
   })
 
+  it("[PAGEUI-009|test|ask-update] says that a page taken down goes back up, and what the agent changed", async () => {
+    await shown(
+      asked({
+        ...first,
+        pageId: "page-1",
+        version: 4,
+        takenDown: true,
+        note: "Added a packing list",
+      }),
+    )
+    expect(host.textContent).toContain(
+      "The page is down now. Version 4 puts it back up. Anyone with the link can",
+    )
+    expect(host.textContent).toContain("What changed: Added a packing list")
+  })
+
   it("[PAGEUI-009|test|ask-answers] allows this one request on Publish", async () => {
     const answers = await shown(asked(first))
     await press("Publish")

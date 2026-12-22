@@ -6,7 +6,8 @@ import {
   type NessaCloudUsage,
 } from "@nessa/client"
 import { refusalOf } from "../../model/refusal"
-import { gatewayUsage, windowReturns } from "./usage"
+import { windowReturns } from "./follow"
+import { gatewayUsage } from "./usage"
 
 const answered: NessaCloudUsage = {
   account: "user_sam",

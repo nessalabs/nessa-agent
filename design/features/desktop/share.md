@@ -70,7 +70,7 @@ stateDiagram-v2
 ## Requirements
 
 - **PAGEUI-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. A page taken down comes back at the version people last saw. An answer that has not come yet is not shown as "not published".
-  Required scenarios: down-brings-back, every-standing, toolbar-label, standing-screens, not-read-yet
+  Required scenarios: people-not-yet, down-brings-back, every-standing, toolbar-label, standing-screens, not-read-yet
 - **PAGEUI-002**: A first publish says where the page will be and who can open it before the press. An app starts open to anyone with the link, and a doc starts with only the people added.
   Required scenarios: first-access, first-app, first-doc, address-faults, address-taken
 - **PAGEUI-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept. When the page went private somewhere else, a left-out person who is still on it is removed too, and nobody is removed when the page cannot go private. An app with shared content cannot switch between public and private yet, and the control says so before anyone is removed.
@@ -86,7 +86,7 @@ stateDiagram-v2
 - **PAGEUI-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. Its lists are whole, and a list that repeats itself is refused. A page that is gone says so.
   Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place, settings-in-tabs
 - **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
-  Required scenarios: ask-in-agents, ask-card, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes
+  Required scenarios: ask-in-agents, ask-card, ask-from-gateway, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes, person-publishes-through-the-gateway-once
 
 ## Alternatives
 

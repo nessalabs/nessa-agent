@@ -896,6 +896,17 @@ export type { AccountKeyApi } from "./presentation/account-key-api.js"
 export { NessaAccountKeyError } from "./presentation/account-key-api.js"
 export type { CopiesApi } from "./presentation/copies-api.js"
 export { NessaCopiesError } from "./presentation/copies-api.js"
+export type { PagesApi, PagesFailure } from "./presentation/pages-api.js"
+export { NessaPagesError, pageBounds } from "./presentation/pages-api.js"
+export {
+  PageErrorCode,
+  type Page,
+  type PageLiveRelease,
+  type PagePerson,
+  type PageRelease,
+  type PageStandingResult,
+  type PageSummary,
+} from "./generated/product.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
 export {
   NessaCloudAccountError,

@@ -1,0 +1,369 @@
+import { PageErrorCode } from "@nessa/client"
+import { describe, expect, it, vi } from "vitest"
+import {
+  sampleCloud,
+  sampleCloudScene,
+} from "../../../cloud/adapters/in-memory/sample-cloud"
+import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
+import { artifactRefKey } from "../../../cloud/model/artifact-ref"
+import { refusalOf } from "../../../cloud/model/refusal"
+import { tripArtifacts } from "../../../workspace/sample"
+import { readSharing } from "../../application/sharing"
+import {
+  pageGateway,
+  usedLittle,
+  type PageGatewayAnswers,
+} from "../../testing/page-gateway"
+import { publishContract } from "../../testing/publish-contract"
+import { asPublishClient, gatewayPublish } from "./gateway-publish"
+
+const trip = { gatewayId: "local", artifactId: tripArtifacts.trip }
+
+function worldOf(name: string) {
+  const world = standInWorld()
+  const scene = sampleCloudScene(`?cloud=${name}`)
+  const cloud = scene && sampleCloud(scene, world.ports).publish
+  if (!cloud) throw new Error(`${name} has no publishing`)
+  const gateway = pageGateway(cloud, [trip], testNow)
+  const source = gatewayPublish({
+    clientOf: async () => gateway.client,
+    chats: gateway.chats,
+    now: () => testNow,
+    changes: [],
+  })
+  return { ...world, source, gateway, cloud }
+}
+
+const worlds = {
+  published: "app-unused",
+  unpublished: "publish-new",
+  shared: "publish-live",
+  clashing: "build-merge",
+}
+
+publishContract("publishing through the gateway", (artifact) => {
+  const world = worldOf(worlds[artifact])
+  return {
+    ...world,
+    artifact: trip,
+    pageId: world.gateway.wirePage("page-trip-planner"),
+    takenName: "lisbon-notes",
+    freeName: "lisbon-with-friends",
+    refused: { kind: "paused" },
+  }
+})
+
+function gatewayWorld(name = "publish-live", over: Partial<PageGatewayAnswers> = {}) {
+  const world = worldOf(name)
+  const pageId = world.gateway.wirePage("page-trip-planner")
+  world.gateway.set(over)
+  return { ...world, pageId }
+}
+
+const refusedBy = async (run: Promise<unknown>) =>
+  run.then(
+    () => undefined,
+    (cause: unknown) => refusalOf(cause),
+  )
+
+const methodsOf = ({ gateway }: ReturnType<typeof gatewayWorld>) =>
+  gateway.sent.map(({ method }) => method)
+
+describe("what only a gateway can answer", () => {
+  it("[CLOUDUI-012|test|refusals-told-apart] every refusal of the gateway has its own meaning, and none reads as a lost answer", async () => {
+    for (const code of Object.values(PageErrorCode)) {
+      const { source, pageId } = gatewayWorld("publish-live", {
+        refuse: { "page.read": code },
+      })
+      const refusal = await refusedBy(source.page(pageId))
+      expect(refusal, code).toBeDefined()
+      expect(refusal?.kind === "unanswered", code).toBe(
+        code === PageErrorCode.PublishUnconfirmed,
+      )
+    }
+  })
+
+  it("[CLOUDUI-012|test|stops] signed out, no username, paused and full are told before the press", async () => {
+    const stoppedWith = async (over: Partial<PageGatewayAnswers>) => {
+      const standing = await gatewayWorld("publish-new", over).source.standing(trip)
+      return standing.kind === "no_page" ? standing.stopped : undefined
+    }
+    expect(await stoppedWith({})).toBeUndefined()
+    expect(
+      await stoppedWith({
+        refuse: { "page.find": PageErrorCode.NessaCloudNotConnected },
+      }),
+    ).toEqual({ kind: "signed_out" })
+    expect(
+      await stoppedWith({ refuse: { "page.find": PageErrorCode.UsernameNeeded } }),
+    ).toEqual({ kind: "username_needed" })
+    expect(await stoppedWith({ usage: { ...usedLittle, publishing: "paused" } })).toEqual(
+      {
+        kind: "paused",
+      },
+    )
+    expect(
+      await stoppedWith({ usage: { ...usedLittle, pages: { used: 10, limit: 10 } } }),
+    ).toEqual({ kind: "limit_reached", limit: "published_pages", most: 10 })
+    expect(
+      await stoppedWith({
+        usage: { ...usedLittle, publishesToday: { used: 50, limit: 50 } },
+      }),
+    ).toEqual({ kind: "limit_reached", limit: "publishes_today", most: 50 })
+  })
+
+  it("[CLOUDUI-012|test|same-press] a retry sends the same call, also after the page moved on", async () => {
+    const world = gatewayWorld("build-merge", {
+      refuse: { "chat.send": "internal" },
+    })
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    const merge = {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    } as const
+    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("unanswered")
+    const asked = gateway.sent.filter(({ method }) => method === "chat.send")
+    expect(asked).toHaveLength(1)
+    const other = { kind: "take_down", pageId, over: 1 } as const
+    expect((await refusedBy(source.change("press-1", other)))?.kind).toBe("not_allowed")
+  })
+
+  it("[CLOUDUI-012|test|same-press] a retry goes through the connection the window has now", async () => {
+    const { gateway, pageId } = gatewayWorld()
+    const closed = {
+      ...gateway.client,
+      pages: {
+        ...gateway.client.pages,
+        takeDown: vi.fn(async () => {
+          throw new Error("closed")
+        }),
+      },
+    }
+    let client = closed as typeof gateway.client
+    const source = gatewayPublish({
+      clientOf: async () => client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const { change } = await source.page(pageId)
+    const stop = { kind: "take_down", pageId, over: change } as const
+    expect((await refusedBy(source.change("press-1", stop)))?.kind).toBe("unanswered")
+    client = gateway.client
+    await source.change("press-1", stop)
+    expect(closed.pages.takeDown).toHaveBeenCalledTimes(1)
+    expect((await source.page(pageId)).state).toBe("down")
+  })
+
+  it("[CLOUDUI-012|test|same-press] getting an app again after a lost answer brings the same artifact, also after the page went private", async () => {
+    const { gateway, pageId } = gatewayWorld()
+    const { pages } = gateway.client
+    const brought = {
+      requestId: "press-1",
+      release: "r1",
+      artifactId: "trip-here",
+      version: 1,
+    }
+    const checkOut = vi
+      .fn<typeof pages.checkOut>()
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValue(brought)
+    let access: "public" | "private" = "public"
+    const read: typeof pages.read = async (params) => {
+      const { page } = await pages.read(params)
+      return { page: { ...page, summary: { ...page.summary, access } } }
+    }
+    const source = gatewayPublish({
+      clientOf: async () => ({
+        ...gateway.client,
+        pages: { ...pages, read, checkOut },
+      }),
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const asked = { kind: "live", pageId, access } as const
+    expect((await refusedBy(source.bring("press-1", asked)))?.kind).toBe("unanswered")
+    access = "private"
+    expect(await source.bring("press-1", asked)).toEqual({
+      artifact: { gatewayId: "local", artifactId: "trip-here" },
+      version: 1,
+    })
+    expect((await refusedBy(source.bring("press-2", asked)))?.kind).toBe("changed_since")
+    expect(checkOut).toHaveBeenCalledTimes(2)
+  })
+
+  it("[CLOUDUI-013|test|merge-asks-the-chat] a merge lays the live version over yours and asks the app's chat once", async () => {
+    const world = gatewayWorld("build-merge")
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    await source.change("press-1", {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    })
+    const order = methodsOf(world).filter(
+      (each) => each === "page.checkOut" || each === "chat.send",
+    )
+    expect(order).toEqual(["page.checkOut", "chat.send"])
+    expect(gateway.said).toHaveLength(1)
+    expect(gateway.said[0]?.messageId).toBe("press-1")
+    expect(gateway.said[0]?.text).toContain("Don’t publish it")
+    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+  })
+
+  it("[CLOUDUI-013|test|merge-stopped] a chat that stopped without a merged version can be asked again, without taking the live version twice", async () => {
+    const world = gatewayWorld("build-merge", {
+      standing: { hasLive: true, newest: 6, merging: 4 },
+      chat: "idle",
+    })
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    expect(clash?.merge.kind).toBe("failed")
+    const merge = {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    } as const
+    await source.change("press-2", merge)
+    expect(methodsOf(world)).not.toContain("page.checkOut")
+    expect(gateway.said[0]?.text).toContain("Version 6 is what people see now")
+    expect(gateway.said[0]?.text).toContain("version 4 has my change")
+    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+    gateway.set({ chat: "needs-you" })
+    expect((await refusedBy(source.change("press-3", merge)))?.kind).toBe("changed_since")
+  })
+
+  it("[CLOUDUI-013|test|merge-no-chat] nothing is taken in when the app's chat is gone", async () => {
+    const world = gatewayWorld("build-merge", { chat: "gone" })
+    const { source, pageId } = world
+    const clash = await source.clash(pageId)
+    const merge = {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    } as const
+    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("chat_put_away")
+    expect(methodsOf(world)).not.toContain("page.checkOut")
+  })
+
+  it("[CLOUDUI-013|test|merge-superseded] someone publishing again during a merge needs the live version once more", async () => {
+    const world = gatewayWorld("build-merge", {
+      standing: { hasLive: false, newest: 6, merging: 4 },
+    })
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    expect(clash?.merge.kind).toBe("not_started")
+    await source.change("press-1", {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    })
+    expect(methodsOf(world)).toContain("page.checkOut")
+    expect(gateway.said[0]?.text).toContain("version 4 has my change")
+  })
+
+  it("[CLOUDUI-012|test|not-yet] a page still opens where the gateway cannot compare versions yet", async () => {
+    const { source, pageId } = gatewayWorld("publish-live", {
+      refuse: { "page.standing": PageErrorCode.NotAvailableYet },
+    })
+    expect(await source.clash(pageId)).toBeNull()
+    expect((await source.page(pageId)).name).toBeTruthy()
+  })
+
+  it("[CLOUDUI-012|test|people-not-yet] a page opens before the gateway can say who is on it", async () => {
+    const { source, pageId } = gatewayWorld("publish-live", {
+      refuse: {
+        "page.people": PageErrorCode.NotAvailableYet,
+        "page.standing": PageErrorCode.NotAvailableYet,
+        "page.saves": PageErrorCode.NotAvailableYet,
+      },
+    })
+    for (const subject of [{ pageId }, { artifact: trip }]) {
+      const read = await readSharing(source, subject)
+      expect(read.standing.kind).toBe("page")
+      expect(read.people).toBeNull()
+    }
+  })
+
+  it("[CLOUDUI-012|test|refusals-told-apart] a refusal before the page code ran did not happen", async () => {
+    const kindOf = async (code: string) => {
+      const { source, pageId } = gatewayWorld("publish-live", {
+        refuse: { "page.takeDown": code },
+      })
+      return (
+        await refusedBy(source.change("press-1", { kind: "take_down", pageId, over: 1 }))
+      )?.kind
+    }
+    expect(await kindOf("forbidden")).toBe("not_allowed")
+    expect(await kindOf("unknown_method")).toBe("not_available")
+    expect(await kindOf("temporarily_unavailable")).toBe("unavailable")
+    expect(await kindOf("internal")).toBe("unanswered")
+  })
+
+  it("[CLOUDUI-012|test|one-gateway-signed-out] a gateway without Nessa Cloud leaves the others' published pages known", async () => {
+    const { gateway } = gatewayWorld()
+    const away = gatewayWorld("publish-live", {
+      refuse: { "page.list": PageErrorCode.NessaCloudNotConnected },
+    })
+    const source = gatewayPublish({
+      clientOf: async (gatewayId) =>
+        gatewayId === "local" ? gateway.client : away.gateway.client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const here = { ...trip, artifactId: gateway.wireArtifact(trip.artifactId) }
+    const box = { gatewayId: "box", artifactId: trip.artifactId }
+    expect([...(await source.publishedAmong([here, box])).keys()]).toEqual([
+      artifactRefKey(here),
+    ])
+  })
+
+  it("[CLOUDUI-012|test|no-client] a gateway that cannot be reached or has no pages says which", async () => {
+    const { gateway } = gatewayWorld()
+    const sourceOver = (clientOf: () => Promise<never>) =>
+      gatewayPublish({ clientOf, chats: gateway.chats, now: () => testNow, changes: [] })
+    const lost = sourceOver(() => Promise.reject(new Error("closed")))
+    expect((await refusedBy(lost.standing(trip)))?.kind).toBe("offline")
+    const older = sourceOver(async () => asPublishClient({}) as never)
+    expect((await refusedBy(older.standing(trip)))?.kind).toBe("not_available")
+  })
+
+  it("[CLOUDUI-012|test|follows] a change here and every outside sign ask for a read, until it is let go", async () => {
+    const { gateway, pageId } = gatewayWorld()
+    let sign: () => void = () => undefined
+    let isFollowed = true
+    const source = gatewayPublish({
+      clientOf: async () => gateway.client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [
+        (changed) => {
+          sign = changed
+          return () => {
+            isFollowed = false
+          }
+        },
+      ],
+    })
+    let reads = 0
+    const stop = source.follow(() => {
+      reads += 1
+    })
+    sign()
+    expect(reads).toBe(1)
+    const { change: over } = await source.page(pageId)
+    await source.change("press-1", { kind: "take_down", pageId, over })
+    expect(reads).toBe(2)
+    stop()
+    expect(isFollowed).toBe(false)
+  })
+})

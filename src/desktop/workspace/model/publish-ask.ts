@@ -9,6 +9,8 @@ export interface PublishAsk {
   readonly together: boolean
   readonly pageId?: string
   readonly url?: string
+  readonly takenDown?: boolean
+  readonly note?: string
 }
 
 export interface PublishAskWords {
@@ -17,14 +19,16 @@ export interface PublishAskWords {
 }
 
 export function publishAskWords(ask: PublishAsk): PublishAskWords {
-  const { kind, access, together, pageId, version } = ask
+  const { kind, access, together, pageId, version, takenDown } = ask
   const verb = kind === "app" ? "open" : "read"
   const reach =
     access === "public"
       ? `Anyone with the link can ${verb} it`
       : `Only people you add can ${verb} it`
   const shared = kind === "app" && together ? " and use it together" : ""
-  return pageId === undefined
-    ? { act: "Publish", who: `${reach}${shared}.` }
-    : { act: "Update", who: `Version ${version} goes live. ${reach}${shared}.` }
+  if (pageId === undefined) return { act: "Publish", who: `${reach}${shared}.` }
+  const what = takenDown
+    ? `The page is down now. Version ${version} puts it back up.`
+    : `Version ${version} goes live.`
+  return { act: "Update", who: `${what} ${reach}${shared}.` }
 }
