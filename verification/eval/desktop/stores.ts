@@ -180,6 +180,18 @@ export function channelRows(path: string, requestId: string): number {
   }
 }
 
+export function channelOf(path: string, conversationId: string): string | undefined {
+  const database = new DatabaseSync(path, { readOnly: true })
+  try {
+    const row = database
+      .prepare("SELECT channel FROM channel_conversations WHERE conversation = ?")
+      .get(conversationId) as { channel: string } | undefined
+    return row?.channel
+  } finally {
+    database.close()
+  }
+}
+
 export function leftInFolder(directory: string, name: string): string {
   const path = join(metadataFile(directory), "..", name)
   writeFileSync(path, "older\n", { mode: 0o600 })

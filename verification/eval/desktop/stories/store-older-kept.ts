@@ -5,6 +5,7 @@ import { replyText, seedConversation, waitForTurn } from "../../turns/turns.ts"
 import {
   CURRENT_METADATA,
   FIRST_CARRIED_METADATA,
+  channelOf,
   channelRows,
   channelsFile,
   makeChannel,
@@ -26,13 +27,15 @@ export default story(
     }
     const before = await people.owner.client()
     const channel = randomUUID()
-    await makeChannel(before, channel)
+    const channelId = await makeChannel(before, channel)
     const { conversationId, firstTurn } = await seedConversation(
       before,
       queue,
       "codex",
       "before the update",
       abort,
+      undefined,
+      channelId,
     )
     await world.faults.kill("gateway", "SIGTERM")
     const path = rewriteAsFirstCarried(directory)
@@ -60,6 +63,11 @@ export default story(
       channelRows(channelsFile(directory), channel),
       1,
       "a channel made before the update is kept",
+    )
+    assert.equal(
+      channelOf(channelsFile(directory), conversationId),
+      channelId,
+      "the chat is still in its channel",
     )
     await queue({ steps: [{ do: "text", chunks: ["Carried on."] }, { do: "end" }] })
     await owner.conversation.submit(

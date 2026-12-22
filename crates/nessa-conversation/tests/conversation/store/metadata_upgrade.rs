@@ -5,7 +5,7 @@ const V24: &str = include_str!("../../fixtures/metadata_v24.sql");
 const V25: &str = include_str!("../../fixtures/metadata_v25.sql");
 const CHANNELS_V14: &str = include_str!("../../fixtures/channels_v14.sql");
 
-fn definitions(sql: &str) -> (String, Vec<String>) {
+fn definitions(sql: &str, ordered: bool) -> (String, Vec<String>) {
     let plain = sql
         .lines()
         .map(|line| line.split("--").next().unwrap_or_default())
@@ -30,7 +30,9 @@ fn definitions(sql: &str) -> (String, Vec<String>) {
     }
     parts.push(part);
     let mut parts: Vec<_> = parts.iter().map(|part| part.replace(' ', "")).collect();
-    parts.sort();
+    if !ordered {
+        parts.sort();
+    }
     (plain[close + 1..].trim().to_owned(), parts)
 }
 
@@ -38,6 +40,7 @@ fn definitions(sql: &str) -> (String, Vec<String>) {
 struct Shape {
     object: String,
     unique: bool,
+    table: String,
     columns: Vec<String>,
     tail: String,
     parts: Vec<String>,
@@ -46,7 +49,7 @@ struct Shape {
 fn shape(connection: &Connection) -> Vec<Shape> {
     let mut objects = connection
         .prepare(
-            "SELECT type || ' ' || name, name, sql FROM sqlite_schema
+            "SELECT type || ' ' || name, name, sql, tbl_name FROM sqlite_schema
              WHERE sql IS NOT NULL ORDER BY 1",
         )
         .unwrap();
@@ -56,6 +59,7 @@ fn shape(connection: &Connection) -> Vec<Shape> {
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
             ))
         })
         .unwrap()
@@ -63,7 +67,7 @@ fn shape(connection: &Connection) -> Vec<Shape> {
         .unwrap();
     objects
         .into_iter()
-        .map(|(object, name, sql)| {
+        .map(|(object, name, sql, table)| {
             let mut columns = connection
                 .prepare("SELECT name FROM pragma_table_info(?1) ORDER BY cid")
                 .unwrap();
@@ -72,10 +76,11 @@ fn shape(connection: &Connection) -> Vec<Shape> {
                 .unwrap()
                 .collect::<Result<Vec<String>, _>>()
                 .unwrap();
-            let (tail, parts) = definitions(&sql);
+            let (tail, parts) = definitions(&sql, object.starts_with("index "));
             Shape {
                 object,
                 unique: sql.starts_with("CREATE UNIQUE"),
+                table,
                 columns,
                 tail,
                 parts,

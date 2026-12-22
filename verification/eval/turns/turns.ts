@@ -106,10 +106,12 @@ export async function seedConversation(
   firstText: string,
   abort: AbortSignal,
   approvalMode?: "ask" | "auto" | "full",
+  channelId?: string,
 ): Promise<{ readonly conversationId: string; readonly firstTurn: TurnMessage }> {
   const created = await client.conversation.create({
     agent,
     ...(approvalMode === undefined ? {} : { approvalMode }),
+    ...(channelId === undefined ? {} : { channelId }),
   })
   const conversationId = created.conversationId
   await queue({ steps: [{ do: "text", chunks: ["Seed reply."] }, { do: "end" }] })
