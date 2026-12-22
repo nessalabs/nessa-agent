@@ -145,6 +145,7 @@
 }
 
 .artifact-toolbar {
+  container: artifact-toolbar / inline-size;
   display: flex;
   min-width: 0;
   flex: 1;
@@ -282,6 +283,14 @@
 .artifact-text-button[data-state="open"] {
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
   color: var(--foreground);
+}
+
+.artifact-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .artifact-pane-body {

@@ -2774,6 +2774,13 @@
       "destructive": false
     },
     {
+      "name": "page.standing",
+      "params": "PageStandingParams",
+      "grant": "page.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "copies.status",
       "params": null,
       "grant": "copies.read",

@@ -2558,6 +2558,12 @@
       "lane": "requests",
       "result": "PageArtifactResult"
     },
+    "page.standing": {
+      "params": "PageStandingParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageStandingResult"
+    },
     "copies.status": {
       "params": null,
       "grant": "copies.read",

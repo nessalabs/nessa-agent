@@ -9,6 +9,7 @@ import {
   clashStep,
   draftStep,
   hasInvited,
+  isBuilding,
   isMissingHere,
   mayBuild,
   mayInvite,
@@ -20,10 +21,12 @@ import type { PublishedPage } from "../../model/page"
 import type { PagePerson } from "../../model/people"
 import { draftName } from "./draft-bar"
 import { isBusy, PressNote } from "./press-note"
+import type { Sharing } from "../use-sharing"
 import { useBroughtOnce, useBuilding, useEveryone } from "./use-building"
 import "./builders.css"
 
 interface PageBuildersProps {
+  sharing: Sharing
   page: PublishedPage
   onMerge: () => void
   onOpenLink: (url: string) => void
@@ -34,10 +37,18 @@ export function PageBuilders(props: PageBuildersProps) {
   return <Builders key={props.page.pageId} {...props} />
 }
 
-function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersProps) {
+function Builders({
+  sharing,
+  page,
+  onMerge,
+  onOpenLink,
+  onOpenArtifact,
+}: PageBuildersProps) {
   const { pageId } = page
-  const { read, change, press, note } = useEveryone(pageId)
+  const { read, change, isWaiting, press, note } = useEveryone(sharing)
   const isOwner = mayInvite(page)
+  const held = sharing.change
+  const isDraftsNote = held.kind !== "none" && isBuilding(held.change)
   return (
     <div className="building-page">
       {read.kind === "failed" ? (
@@ -49,13 +60,14 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
           {isOwner ? (
             <Invite
               change={change}
+              isWaiting={isWaiting}
               people={read.kind === "read" ? read.value : []}
               onInvite={(email) =>
                 press({ kind: "invite", pageId, email, role: "build" })
               }
             />
           ) : null}
-          <PressNote note={note} />
+          <PressNote note={isDraftsNote ? undefined : note} />
           <ul
             className="building-rows"
             aria-label="Builders"
@@ -68,7 +80,7 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
                     builder={builder}
                     {...(isOwner && builder.role !== "owner"
                       ? {
-                          isBusy: isBusy(change),
+                          isBusy: isWaiting,
                           onRemove: () =>
                             press({
                               kind: "remove_person",
@@ -85,6 +97,7 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
         </>
       )}
       <Drafts
+        sharing={sharing}
         pageId={pageId}
         onMerge={onMerge}
         onOpenLink={onOpenLink}
@@ -98,10 +111,12 @@ type InviteChange = Extract<PageChange, { kind: "invite" }>
 
 function Invite({
   change,
+  isWaiting,
   people,
   onInvite,
 }: {
   change: HeldChange<PageChange>
+  isWaiting: boolean
   people: readonly PagePerson[]
   onInvite: (email: string) => boolean
 }) {
@@ -124,7 +139,6 @@ function Invite({
     if (isDone || hasInvited(people, invite))
       setEmail((typed) => (typed.trim() === invite.email ? "" : typed))
   }, [change, people])
-  const isWaiting = isBusy(change)
   const isEmail = /^\S+@\S+$/.test(email.trim())
   return (
     <form
@@ -193,24 +207,21 @@ function Builder({
 }
 
 function Drafts({
+  sharing,
   pageId,
   onMerge,
   onOpenLink,
   onOpenArtifact,
 }: {
+  sharing: Sharing
   pageId: string
   onMerge: () => void
   onOpenLink: (url: string) => void
   onOpenArtifact: (brought: Brought) => void
 }) {
-  const { read, change, press, note } = useBuilding(pageId)
+  const { read, isWaiting, press, note: said } = useBuilding(sharing)
+  const note = said?.about === "press" ? said : undefined
   const getting = useBroughtOnce(onOpenArtifact)
-  if (read.kind === "failed")
-    return (
-      <div className="building-unread">
-        <ReadFailure text="Drafts couldn’t be read." retry={read.retry} />
-      </div>
-    )
   if (read.kind !== "read" || !mayBuild(read.value.page)) return null
   const building = read.value
   const { page } = building
@@ -229,7 +240,6 @@ function Drafts({
   const step = draftStep(page)
   const mustMerge = needsMerge(building)
   const next = mustMerge ? undefined : nextDraft(page)
-  const isWaiting = isBusy(change)
   if (step.kind === "none" && !next && !mustMerge)
     return (
       <>
@@ -264,7 +274,7 @@ function Drafts({
             </button>
           )}
           {mustMerge ? (
-            <Button variant="tinted" size="28" onClick={onMerge}>
+            <Button variant="tinted" size="28" disabled={isWaiting} onClick={onMerge}>
               Merge…
             </Button>
           ) : next ? (

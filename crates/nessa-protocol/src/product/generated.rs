@@ -12572,6 +12572,7 @@ pub struct PageDraft {
     pub artifact_version: Option<ArtifactVersion>,
     pub by: String,
     pub at: u64,
+    pub has_live: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12621,6 +12622,8 @@ pub struct PageChangedDetails {
     pub change: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<CloudReleaseId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_id: Option<PagePersonId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12861,6 +12864,8 @@ pub struct PageCopyParams {
 pub struct PageCheckOutParams {
     pub request_id: String,
     pub page_id: CloudPageId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<ArtifactVersion>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12869,6 +12874,40 @@ pub struct PageArtifactResult {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
     pub release: CloudReleaseId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageStandingParams {
+    pub page_id: CloudPageId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageLiveRelease {
+    pub release: CloudReleaseId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_id: Option<PagePersonId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageStandingResult {
+    pub page_id: CloudPageId,
+    pub seen: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_id: Option<ArtifactId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest: Option<ArtifactVersion>,
+    pub has_live: bool,
+    pub published: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merging: Option<ArtifactVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<PageLiveRelease>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you: Option<PagePersonId>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14027,6 +14066,7 @@ pub mod product_method {
     pub const PAGE_PEOPLE: &str = "page.people";
     pub const PAGE_COPY: &str = "page.copy";
     pub const PAGE_CHECK_OUT: &str = "page.checkOut";
+    pub const PAGE_STANDING: &str = "page.standing";
     pub const COPIES_STATUS: &str = "copies.status";
     pub const COPIES_SET: &str = "copies.set";
     pub const COPIES_SET_ARTIFACT: &str = "copies.setArtifact";
@@ -14262,7 +14302,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 440
+                items.len() <= 441
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14708,6 +14748,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "page.people",
     "page.copy",
     "page.checkOut",
+    "page.standing",
     "copies.status",
     "copies.set",
     "copies.setArtifact",
@@ -15216,6 +15257,7 @@ pub enum ProductMethod {
     PagePeople,
     PageCopy,
     PageCheckOut,
+    PageStanding,
     CopiesStatus,
     CopiesSet,
     CopiesSetArtifact,
@@ -15662,6 +15704,7 @@ impl ProductMethod {
         ProductMethod::PagePeople,
         ProductMethod::PageCopy,
         ProductMethod::PageCheckOut,
+        ProductMethod::PageStanding,
         ProductMethod::CopiesStatus,
         ProductMethod::CopiesSet,
         ProductMethod::CopiesSetArtifact,
@@ -16117,6 +16160,7 @@ impl ProductMethod {
             "page.people" => Some(ProductMethod::PagePeople),
             "page.copy" => Some(ProductMethod::PageCopy),
             "page.checkOut" => Some(ProductMethod::PageCheckOut),
+            "page.standing" => Some(ProductMethod::PageStanding),
             "copies.status" => Some(ProductMethod::CopiesStatus),
             "copies.set" => Some(ProductMethod::CopiesSet),
             "copies.setArtifact" => Some(ProductMethod::CopiesSetArtifact),
@@ -16567,6 +16611,7 @@ impl ProductMethod {
             ProductMethod::PagePeople => "page.people",
             ProductMethod::PageCopy => "page.copy",
             ProductMethod::PageCheckOut => "page.checkOut",
+            ProductMethod::PageStanding => "page.standing",
             ProductMethod::CopiesStatus => "copies.status",
             ProductMethod::CopiesSet => "copies.set",
             ProductMethod::CopiesSetArtifact => "copies.setArtifact",
@@ -17015,6 +17060,7 @@ impl ProductMethod {
             ProductMethod::PagePeople => Some("page.read"),
             ProductMethod::PageCopy => Some("page.publish"),
             ProductMethod::PageCheckOut => Some("page.publish"),
+            ProductMethod::PageStanding => Some("page.read"),
             ProductMethod::CopiesStatus => Some("copies.read"),
             ProductMethod::CopiesSet => Some("copies.manage"),
             ProductMethod::CopiesSetArtifact => Some("copies.manage"),
@@ -17464,6 +17510,7 @@ impl ProductMethod {
             ProductMethod::PagePeople => false,
             ProductMethod::PageCopy => false,
             ProductMethod::PageCheckOut => false,
+            ProductMethod::PageStanding => false,
             ProductMethod::CopiesStatus => false,
             ProductMethod::CopiesSet => false,
             ProductMethod::CopiesSetArtifact => false,
@@ -17911,6 +17958,7 @@ impl ProductMethod {
             ProductMethod::PagePeople => ProductLane::Requests,
             ProductMethod::PageCopy => ProductLane::Requests,
             ProductMethod::PageCheckOut => ProductLane::Requests,
+            ProductMethod::PageStanding => ProductLane::Requests,
             ProductMethod::CopiesStatus => ProductLane::Requests,
             ProductMethod::CopiesSet => ProductLane::Requests,
             ProductMethod::CopiesSetArtifact => ProductLane::Requests,
@@ -18379,6 +18427,7 @@ impl ProductMethod {
             ProductMethod::PagePeople => Some(&["PagePeopleResult"]),
             ProductMethod::PageCopy => Some(&["PageArtifactResult"]),
             ProductMethod::PageCheckOut => Some(&["PageArtifactResult"]),
+            ProductMethod::PageStanding => Some(&["PageStandingResult"]),
             ProductMethod::CopiesStatus => Some(&["CopiesStatus"]),
             ProductMethod::CopiesSet => Some(&["CopiesChangeResult"]),
             ProductMethod::CopiesSetArtifact => Some(&["CopiesChangeResult"]),
@@ -19756,6 +19805,9 @@ impl ProductMethod {
             ProductMethod::PageCheckOut => ProductParams::PageCheckOut(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::PageStanding => ProductParams::PageStanding(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::CopiesStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::CopiesStatus,
                 _ => return Err(ParamsRefused),
@@ -20252,6 +20304,7 @@ pub enum ProductParams {
     PagePeople(PagePeopleParams),
     PageCopy(PageCopyParams),
     PageCheckOut(PageCheckOutParams),
+    PageStanding(PageStandingParams),
     CopiesStatus,
     CopiesSet(CopiesSetParams),
     CopiesSetArtifact(CopiesSetArtifactParams),
@@ -20733,6 +20786,7 @@ impl ProductParams {
             ProductParams::PagePeople(_) => ProductMethod::PagePeople,
             ProductParams::PageCopy(_) => ProductMethod::PageCopy,
             ProductParams::PageCheckOut(_) => ProductMethod::PageCheckOut,
+            ProductParams::PageStanding(_) => ProductMethod::PageStanding,
             ProductParams::CopiesStatus => ProductMethod::CopiesStatus,
             ProductParams::CopiesSet(_) => ProductMethod::CopiesSet,
             ProductParams::CopiesSetArtifact(_) => ProductMethod::CopiesSetArtifact,

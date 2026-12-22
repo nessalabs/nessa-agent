@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 440,
+          "maxItems": 441,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -28556,9 +28556,13 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "When it was published, in milliseconds since the Unix epoch."
+        },
+        "hasLive": {
+          "type": "boolean",
+          "description": "Whether it holds the release that is live now. One that does not is refused by page.restore (stale_change) until the live release is taken in."
         }
       },
-      "required": ["release", "url", "by", "at"]
+      "required": ["release", "url", "by", "at", "hasLive"]
     },
     "PageListParams": {
       "type": "object",
@@ -28668,6 +28672,10 @@
         "release": {
           "$ref": "#/$defs/CloudReleaseId",
           "description": "The release people see now. Absent when none is live."
+        },
+        "personId": {
+          "$ref": "#/$defs/PagePersonId",
+          "description": "That person on the page's list. Absent when they are not on it any more."
         },
         "by": {
           "type": "string",
@@ -29249,7 +29257,11 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
-        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." }
+        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
+        "over": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Lay the live release over this version, the newest one here, though it was never published. The newer versions stay as earlier versions. A newer version than this one is refused (stale_change). Absent, versions that were never published are refused (unpublished_versions)."
+        }
       },
       "required": ["requestId", "pageId"]
     },
@@ -29276,6 +29288,84 @@
         }
       },
       "required": ["requestId", "artifactId", "version", "release"]
+    },
+    "PageStandingParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read how the artifact here stands to what is live on its page: before publishing, and to show that someone else published in between.",
+      "properties": {
+        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." }
+      },
+      "required": ["pageId"]
+    },
+    "PageLiveRelease": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The release that is live on a page, or that was last live when the page is taken down, and who made it.",
+      "properties": {
+        "release": { "$ref": "#/$defs/CloudReleaseId", "description": "The release." },
+        "personId": {
+          "$ref": "#/$defs/PagePersonId",
+          "description": "That person on the page's list. Absent when they are not on it any more."
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Their name. Absent when it is not known."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it went live, in milliseconds since the Unix epoch. Absent when the page is taken down."
+        }
+      },
+      "required": ["release"]
+    },
+    "PageStandingResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the artifact here stands to its page.",
+      "properties": {
+        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
+        "seen": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact here this page is built from. Absent when this gateway holds none."
+        },
+        "newest": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Its newest version here. Present with artifactId."
+        },
+        "hasLive": {
+          "type": "boolean",
+          "description": "Whether the artifact here has the live release in it. Publishing is refused (stale_change) while it does not. True when nothing was ever live."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether the newest version here has been live on the page."
+        },
+        "merging": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "The version the live release was laid over, while the result is still the newest version: what that version changed is not in it yet. Absent once a newer version is saved."
+        },
+        "live": {
+          "$ref": "#/$defs/PageLiveRelease",
+          "description": "What is live and who made it. Absent when nothing was ever live."
+        },
+        "you": {
+          "$ref": "#/$defs/PagePersonId",
+          "description": "The connected account on the page's list. Absent when the list could not be read."
+        }
+      },
+      "required": ["pageId", "seen", "hasLive", "published"]
     },
     "PagePublishDraftParams": {
       "type": "object",

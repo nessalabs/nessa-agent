@@ -47,7 +47,11 @@ at the sidebar's foot flips between them. [Shared with you](shared-with-you.md)
 and the [Library](library-feed.md) are pages like a place's, shown beside the
 Tasks sidebar; opening an artifact from the Library brings its chat in front. In the Issues
 layout the Library is a [Space with tabs](project-tabs.md#the-librarys-tabs)
-instead, and the artifact opens there.
+instead, and the artifact opens there. The Library also
+holds one [published page's settings](../../../../../design/features/desktop/share.md):
+the same screen with a `page` named in the opening its state carries, so the Library row and its
+breadcrumb lead back to the whole list. The model has one Library state for both,
+because every rule here holds the same with or without a page named.
 
 ```mermaid
 stateDiagram-v2
@@ -60,6 +64,10 @@ stateDiagram-v2
     Shared --> Tasks: work brought in front
     Tasks --> Library: the Library row, or another part of the window (on a tab, with Where chosen)
     Library --> Tasks: work brought in front (an artifact opened)
+    Tasks --> PageSettings: All settings, from an artifact's Share box
+    Library --> PageSettings: a published page's settings
+    PageSettings --> Library: Library, or the page deleted
+    PageSettings --> Tasks: work brought in front
     Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
     Shared --> Shared: the same
 ```

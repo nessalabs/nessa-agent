@@ -1359,6 +1359,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "page.standing": {
+    "readOnly": true,
+    "destructive": false
+  },
   "page.visits": {
     "readOnly": true,
     "destructive": false

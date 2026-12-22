@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { CloudRefused, mayHaveHappened, type CloudRefusal } from "../model/refusal"
 import { heldSource } from "./held-source"
 
@@ -100,6 +100,21 @@ describe("a held source", () => {
     await turns()
     expect(source.view().change.kind).toBe("none")
     expect(shown()).toBe("second")
+  })
+
+  it("[CLOUDUI-003|test|opened-twice] is read and followed once until the last one closes it", () => {
+    const read = vi.fn(async () => 1)
+    const unfollow = vi.fn()
+    const follow = vi.fn(() => unfollow)
+    const held = heldSource({ read, follow, newId: () => "press" })
+    const closeFirst = held.open()
+    const closeSecond = held.open()
+    closeFirst()
+    expect(unfollow).not.toHaveBeenCalled()
+    closeSecond()
+    expect([read, follow, unfollow].map((each) => each.mock.calls.length)).toEqual([
+      1, 1, 1,
+    ])
   })
 
   it("[CLOUDUI-003|test|closed-and-opened] takes no answer from before it was closed", async () => {

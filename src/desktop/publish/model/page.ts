@@ -69,6 +69,14 @@ export interface PublishedPage extends PageSummary {
   readonly draft?: PageDraft
   readonly badge: boolean
   readonly serversCanRead: boolean
+  readonly address: AddressOffer
+  readonly accessFixed?: "shared_content"
+}
+
+export interface AddressOffer {
+  readonly suggested: string
+  readonly ending: string
+  readonly longest: number
 }
 
 export interface PageLink {
@@ -83,11 +91,7 @@ export interface PublishOffer {
   readonly name: string
   readonly kind: PageKind
   readonly version: number
-  readonly address: {
-    readonly suggested: string
-    readonly ending: string
-    readonly longest: number
-  }
+  readonly address: AddressOffer
   readonly rules: PublishRules
 }
 
