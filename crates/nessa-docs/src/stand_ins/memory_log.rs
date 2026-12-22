@@ -1,0 +1,258 @@
+use super::{Fault, Faults};
+use crate::application::{
+    ClaimedLog, DocLog, DocLogError, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
+};
+use crate::domain::{DocId, PersonId, RequestId, SessionNumber, WriterId};
+use async_trait::async_trait;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+#[derive(Clone, Default)]
+struct Log {
+    dropped: bool,
+    session: u64,
+    head: u64,
+    versioned: u64,
+    copied: u64,
+    version: u32,
+    writers: Vec<Option<PersonId>>,
+    changes: Vec<SavedChange>,
+    owed: Vec<OwedRecord>,
+    receipts: HashMap<(PersonId, RequestId), (u64, Option<u32>)>,
+}
+
+#[derive(Clone, Default)]
+pub struct MemoryDocLog {
+    pub faults: Faults,
+    docs: Arc<Mutex<BTreeMap<DocId, Log>>>,
+}
+
+impl MemoryDocLog {
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<DocId, Log>> {
+        self.docs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn call<T>(
+        &self,
+        step: impl FnOnce(&mut BTreeMap<DocId, Log>) -> Result<T, DocLogError>,
+    ) -> Result<T, DocLogError> {
+        match self.faults.take().await {
+            Some(Fault::Offline) => Err(DocLogError::Unavailable("offline".into())),
+            Some(Fault::Malformed) => Err(DocLogError::Corrupt("malformed".into())),
+            Some(Fault::AnswerLost) => {
+                let _landed = step(&mut self.lock());
+                Err(DocLogError::Unavailable("answer lost".into()))
+            }
+            _ => step(&mut self.lock()),
+        }
+    }
+}
+
+impl Log {
+    fn new_writer(&mut self, person: Option<PersonId>) -> Result<WriterId, DocLogError> {
+        self.writers.push(person);
+        u32::try_from(self.writers.len())
+            .map(WriterId::new)
+            .map_err(|_| DocLogError::Corrupt("writer numbers ran out".into()))
+    }
+}
+
+fn held<'a>(
+    docs: &'a mut BTreeMap<DocId, Log>,
+    doc: &DocId,
+    session: SessionNumber,
+) -> Result<&'a mut Log, DocLogError> {
+    match docs.get_mut(doc) {
+        Some(log) if log.dropped => Err(DocLogError::Gone),
+        Some(log) if log.session == session.get() => Ok(log),
+        _ => Err(DocLogError::Superseded),
+    }
+}
+
+#[async_trait]
+impl DocLog for MemoryDocLog {
+    async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
+        self.call(|docs| {
+            let log = docs.entry(doc.clone()).or_default();
+            if log.dropped {
+                return Err(DocLogError::Gone);
+            }
+            log.session += 1;
+            Ok(ClaimedLog {
+                session: SessionNumber::new(log.session),
+                writer: log.new_writer(None)?,
+                head: log.head,
+                versioned: log.versioned,
+                copied: log.copied,
+                version: log.version,
+                owed: log.owed.clone(),
+                changes: log.changes.clone(),
+            })
+        })
+        .await
+    }
+
+    async fn write(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        entry: LogEntry,
+    ) -> Result<(), DocLogError> {
+        self.call(|docs| {
+            let log = held(docs, doc, session)?;
+            if entry.head != log.head + u64::from(entry.change.is_some()) {
+                return Err(DocLogError::Corrupt("the log's head moved".into()));
+            }
+            log.head = entry.head;
+            if let (Some(author), Some(request)) = (&entry.author, entry.request) {
+                let key = (author.person.clone(), request);
+                log.receipts.insert(key, (entry.head, None));
+            }
+            if let Some(change) = entry.change {
+                log.changes.push(SavedChange {
+                    seq: entry.head,
+                    change,
+                    author: entry.author,
+                    at_ms: entry.at_ms,
+                });
+            }
+            for owed in entry.owes {
+                log.owed.push(OwedRecord {
+                    owed,
+                    after: log.versioned,
+                    at_ms: entry.at_ms,
+                });
+                log.versioned = owed.seq;
+            }
+            if let Some(version) = entry.version {
+                log.version = version;
+                log.versioned = entry.head;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn new_writer(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        person: &PersonId,
+    ) -> Result<WriterId, DocLogError> {
+        self.call(|docs| held(docs, doc, session)?.new_writer(Some(person.clone())))
+            .await
+    }
+
+    async fn holder(&self, doc: &DocId, writer: WriterId) -> Result<Option<PersonId>, DocLogError> {
+        self.call(|docs| {
+            let at = (writer.get() as usize).wrapping_sub(1);
+            let log = docs.get(doc);
+            Ok(log.and_then(|log| log.writers.get(at)).cloned().flatten())
+        })
+        .await
+    }
+
+    async fn receipt(
+        &self,
+        doc: &DocId,
+        person: &PersonId,
+        request: &RequestId,
+    ) -> Result<Option<Receipt>, DocLogError> {
+        self.call(|docs| {
+            let key = (person.clone(), request.clone());
+            let receipt = docs.get(doc).and_then(|log| log.receipts.get(&key));
+            Ok(receipt.map(|(seq, version)| Receipt {
+                seq: *seq,
+                version: *version,
+            }))
+        })
+        .await
+    }
+
+    async fn version_made(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        seq: u64,
+        version: u32,
+    ) -> Result<(), DocLogError> {
+        self.call(|docs| {
+            let log = held(docs, doc, session)?;
+            let before = log.owed.len();
+            log.owed.retain(|record| record.owed.seq != seq);
+            if log.owed.len() < before {
+                log.version = version;
+                let covered = log.receipts.values_mut().filter(|receipt| receipt.0 <= seq);
+                for receipt in covered {
+                    receipt.1.get_or_insert(version);
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn capped(&self, doc: &DocId, session: SessionNumber) -> Result<(), DocLogError> {
+        self.call(|docs| {
+            let log = held(docs, doc, session)?;
+            let first = log.owed.iter().map(|record| record.after).min();
+            log.versioned = first.unwrap_or(log.versioned);
+            log.owed.clear();
+            Ok(())
+        })
+        .await
+    }
+
+    async fn copy(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        through: u64,
+        kept: Vec<SavedChange>,
+    ) -> Result<(), DocLogError> {
+        self.call(|docs| {
+            let log = held(docs, doc, session)?;
+            if through != log.head || !log.owed.is_empty() {
+                return Err(DocLogError::Corrupt("the copy would drop changes".into()));
+            }
+            log.copied = through;
+            log.changes = kept;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn drop_doc(&self, doc: &DocId) -> Result<(), DocLogError> {
+        self.call(|docs| {
+            docs.insert(
+                doc.clone(),
+                Log {
+                    dropped: true,
+                    ..Log::default()
+                },
+            );
+            Ok(())
+        })
+        .await
+    }
+
+    async fn docs(
+        &self,
+        after: Option<&DocId>,
+        limit: usize,
+    ) -> Result<Vec<LoggedDoc>, DocLogError> {
+        self.call(|docs| {
+            let live = docs
+                .iter()
+                .filter(|(doc, log)| !log.dropped && after.is_none_or(|after| *doc > after));
+            Ok(live
+                .take(limit)
+                .map(|(doc, log)| LoggedDoc {
+                    doc: doc.clone(),
+                    unsettled: !log.owed.is_empty() || log.versioned < log.head,
+                })
+                .collect())
+        })
+        .await
+    }
+}

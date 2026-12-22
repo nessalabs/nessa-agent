@@ -17,7 +17,7 @@ export const accountsPage = {
           label: "Nessa Cloud",
           detail: "Webhooks and device relay.",
           keywords:
-            "nessa cloud account sign in google apple github email passkey webhooks relay",
+            "nessa cloud account sign in google apple github email passkey webhooks relay plan usage limits published live time storage sync my artifacts copies backup library",
         },
         {
           id: "github",

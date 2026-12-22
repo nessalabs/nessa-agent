@@ -151,6 +151,7 @@ import {
   type GatewaySnapshot,
   type PathPicker,
 } from "./workspace"
+import { CloudProvider } from "./cloud"
 
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -187,8 +188,8 @@ if (backend === "seeded")
     startWindow(seededWindow(window.location.search), undefined),
   )
 else if (backend === "sample")
-  void import("./sample-workspace").then(({ sampleWorkspace }) =>
-    startWindow(undefined, sampleWorkspace),
+  void import("./sample-workspace").then(({ sampleWorkspaceFor }) =>
+    startWindow(undefined, sampleWorkspaceFor(window.location.search)),
   )
 else startWindow(undefined, undefined)
 
@@ -744,20 +745,29 @@ function startWindow(
                                                                                                     windowZoom
                                                                                                   }
                                                                                                 >
-                                                                                                  <DesktopWindow
-                                                                                                    hostKind={
-                                                                                                      host.kind
+                                                                                                  <CloudProvider
+                                                                                                    sources={
+                                                                                                      dependencies.cloud
                                                                                                     }
-                                                                                                    browserSurface={
-                                                                                                      host.kind ===
-                                                                                                      "browser"
+                                                                                                    newId={
+                                                                                                      dependencies.newId
                                                                                                     }
-                                                                                                    inspectable={
-                                                                                                      import.meta
-                                                                                                        .env
-                                                                                                        .DEV
-                                                                                                    }
-                                                                                                  />
+                                                                                                  >
+                                                                                                    <DesktopWindow
+                                                                                                      hostKind={
+                                                                                                        host.kind
+                                                                                                      }
+                                                                                                      browserSurface={
+                                                                                                        host.kind ===
+                                                                                                        "browser"
+                                                                                                      }
+                                                                                                      inspectable={
+                                                                                                        import.meta
+                                                                                                          .env
+                                                                                                          .DEV
+                                                                                                      }
+                                                                                                    />
+                                                                                                  </CloudProvider>
                                                                                                 </WindowZoomProvider>
                                                                                               </CodeBlockProvider>
                                                                                             </TooltipProvider>
