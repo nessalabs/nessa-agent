@@ -28,6 +28,7 @@ toml_edit = { version = "=0.25.13", default-features = false, features = ["parse
 tempfile = "3"
 httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
+nessa-builders = { path = "../nessa-builders" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-https-archives = { path = "../nessa-https-archives" }
@@ -152,6 +153,7 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

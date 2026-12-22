@@ -423,7 +423,7 @@ impl StandInPages {
         hold(&self.calls).clone()
     }
 
-    pub fn account(&self) -> &str {
+    pub fn as_whom(&self) -> &str {
         &self.account
     }
 
@@ -833,6 +833,10 @@ fn changed<Out>(served: Served<Out>) -> Answer<Out> {
 
 #[async_trait]
 impl Pages for StandInPages {
+    async fn account(&self) -> Option<String> {
+        Some(self.account.clone())
+    }
+
     async fn page(&self, page: &str) -> Answer<Page> {
         read(self.page_served(page).await)
     }

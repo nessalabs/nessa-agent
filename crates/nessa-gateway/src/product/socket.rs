@@ -3787,13 +3787,16 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PagePublishDraft
         | ProductMethod::PageCloseDraft
         | ProductMethod::PageCopy
-        | ProductMethod::PageCheckOut => {
-            Box::pin(async move { super::page_builds::dispatch(frame) })
+        | ProductMethod::PageCheckOut
+        | ProductMethod::PageStanding => {
+            Box::pin(super::page_builds::dispatch(state, session, frame))
         }
         ProductMethod::PageInvite
         | ProductMethod::PageSetRole
         | ProductMethod::PageRemovePerson
-        | ProductMethod::PagePeople => Box::pin(async move { super::page_people::dispatch(frame) }),
+        | ProductMethod::PagePeople => {
+            Box::pin(super::page_people::dispatch(state, session, frame))
+        }
         ProductMethod::CopiesStatus
         | ProductMethod::CopiesSet
         | ProductMethod::CopiesSetArtifact
@@ -4908,6 +4911,9 @@ mod tests {
     }
     mod not_available_tests {
         include!("../../tests/product/socket/not_available.rs");
+    }
+    mod page_builders_tests {
+        include!("../../tests/product/socket/page_builders.rs");
     }
     mod installed_apps_tests {
         include!("../../tests/product/socket/installed_apps.rs");

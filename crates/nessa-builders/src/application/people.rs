@@ -63,6 +63,13 @@ fn shown(member: Member, handed: &Handed) -> PersonHere {
     }
 }
 
+pub(super) fn member_of<'a>(everyone: &'a [Member], account: Option<&str>) -> Option<&'a Member> {
+    let account = account?;
+    everyone
+        .iter()
+        .find(|member| member.account.as_deref() == Some(account))
+}
+
 impl PageBuilders {
     pub async fn people(
         &self,
@@ -103,15 +110,6 @@ impl PageBuilders {
             after = listed.next;
         }
         None
-    }
-
-    pub(super) async fn name_of(&self, page: &str, account: &str) -> Option<String> {
-        self.everyone(page)
-            .await?
-            .into_iter()
-            .find(|member| member.account.as_deref() == Some(account))
-            .map(|member| member.name)
-            .filter(|name| !name.is_empty())
     }
 
     async fn person(&self, page: &str, member: Member) -> Done<PersonHere> {

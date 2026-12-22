@@ -13,6 +13,7 @@ stand-in = []
 [dependencies]
 nessa-builders-core = { path = "../nessa-builders-core" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-sql = { path = "../nessa-sql" }
 async-trait = "0.1"
 ring = "=0.17.14"
@@ -24,7 +25,6 @@ url = "2"
 [dev-dependencies]
 nessa-builders = { path = ".", features = ["stand-in"] }
 nessa-deployment = { path = "../nessa-deployment" }
-nessa-local-storage = { path = "../nessa-local-storage" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 

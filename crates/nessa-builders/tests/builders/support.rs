@@ -226,7 +226,7 @@ impl Nessa {
         let switched =
             self.pages
                 .service()
-                .switch(&read.page, self.pages.account(), read.revision, release);
+                .switch(&read.page, self.pages.as_whom(), read.revision, release);
         match switched {
             Err(nessa_builders::domain::PagesProblem::Changed) => {
                 let now = self.read(&read.page).await;

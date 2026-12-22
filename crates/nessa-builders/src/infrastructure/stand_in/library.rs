@@ -295,7 +295,7 @@ impl ReleaseMaker for StandInMaker {
             .ok_or(BuildersProblem::ArtifactNotFound)?;
         let release = self.pages.service().start_release(
             page,
-            self.pages.account(),
+            self.pages.as_whom(),
             &request_id_for("start_release", page, request),
             StandInService::plain_content(PageKind::App, &bytes),
             vec![bytes],

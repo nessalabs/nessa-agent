@@ -61,6 +61,9 @@ The orders of steps are on two state pages:
   private docs part, through a port. If taking the key back fails, the person is
   still off the list, because Nessa pages checks the list first.
 - **A copy is its own app.** It has no page, no saved content and no link back.
+- **Copying and taking in need the right to write chats too.** They make an
+  artifact, so the gateway asks for `conversation.write` beside the page's own
+  grant.
 - **Its own crate.** `nessa-builders-core` decides, `nessa-builders` holds the
   steps, the ports and their adapters. The gateway only maps requests.
 
@@ -102,7 +105,7 @@ The orders of steps are on two state pages:
   Required scenarios: puts-a-copy-back, changed-meanwhile, a-copy-that-is-gone
 - **PAGEBUILD-018**: Every change is written to the audit log before it is asked for and after it ended, with who asked, the page and what happened, also when it was refused or not confirmed. If the first record can't be written, nothing is asked. An email address is not in it.
   Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, no-email-in-the-audit
-- **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter over HTTP pass the same tests, with answers that are slow, lost, refused and malformed.
+- **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
 ## Bounds
@@ -125,9 +128,10 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 
 - [x] `models` Both state pages, with twelve planted mistakes that the models catch.
 - [x] `core` `nessa-builders-core` with its proofs.
-- [ ] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
-- [ ] `adapter` The same port tests on the stand-in and over HTTP.
-- [ ] `gateway` The handlers in `product/page_people.rs` and `product/page_builds.rs`, `page.standing`, and the end-to-end story.
+- [x] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
+- [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.
+- [x] `gateway` The handlers in `product/page_people.rs` and `product/page_builds.rs`, and `page.standing`.
+- [ ] `join` The server builds `PageBuilders` when the artifact store, the HTTP client and the private docs part are in. Until then the methods answer `not_available_yet`. The evaluation check and the conversation stress scenario come with it.
 
 ## Verification
 
@@ -135,3 +139,4 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 - `node scripts/state-docs/probe-models.mjs --page=gateway-page-builders --page=gateway-page-draft`
 - `cargo kani` in `crates/nessa-builders-core`
 - `cargo test -p nessa-builders`
+- `cargo test -p nessa-gateway --lib page_builders`

@@ -18,6 +18,8 @@ pub struct Caller {
 
 #[async_trait]
 pub trait Pages: Send + Sync {
+    async fn account(&self) -> Option<String>;
+
     async fn page(&self, page: &str) -> Result<Page, PagesProblem>;
 
     async fn releases(

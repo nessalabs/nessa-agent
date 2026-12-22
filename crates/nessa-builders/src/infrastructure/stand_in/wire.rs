@@ -128,6 +128,10 @@ fn body<Asked: DeserializeOwned>(request: &WireRequest) -> Result<Asked, WirePro
 
 #[async_trait]
 impl PagesWire for StandInWire {
+    async fn account(&self) -> Option<String> {
+        Some(self.pages.as_whom().to_owned())
+    }
+
     async fn send(&self, request: WireRequest) -> Result<WireAnswer, WireProblem> {
         let pages = &self.pages;
         let at = |route: Route| {

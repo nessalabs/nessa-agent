@@ -88,6 +88,19 @@ async fn spec_pagebuild_007_publishes_after_taking_it_in() {
             .unwrap();
         assert_eq!(standing.merging, Some(2));
         assert!(standing.has_live && standing.published);
+        let live = standing.live.unwrap();
+        assert_eq!(live.by.as_deref(), Some("Maya"));
+        assert!(live.person.is_some() && live.person != standing.you);
+        let people = both.dana.builders.people(&both.page, None).await.unwrap();
+        let named = |id: &Option<String>| {
+            people
+                .people
+                .iter()
+                .find(|one| Some(&one.member.member) == id.as_ref())
+                .map(|one| one.member.name.clone())
+        };
+        assert_eq!(named(&live.person).as_deref(), Some("Maya"));
+        assert_eq!(named(&standing.you).as_deref(), Some("Dana"));
 
         let merged = both.dana.shelf.edit("app", b"first+maya+dana");
         let standing = both

@@ -39,6 +39,8 @@ pub enum WireProblem {
 
 #[async_trait]
 pub trait PagesWire: Send + Sync {
+    async fn account(&self) -> Option<String>;
+
     async fn send(&self, request: WireRequest) -> Result<WireAnswer, WireProblem>;
 }
 
@@ -162,6 +164,10 @@ impl WirePages {
 
 #[async_trait]
 impl Pages for WirePages {
+    async fn account(&self) -> Option<String> {
+        self.wire.account().await
+    }
+
     async fn page(&self, page: &str) -> Result<Page, PagesProblem> {
         self.get(contract::READ_PAGE, &[("page", page)], None).await
     }

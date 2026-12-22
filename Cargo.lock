@@ -4585,6 +4585,7 @@ dependencies = [
  "nessa-auth",
  "nessa-aws-setup",
  "nessa-backup",
+ "nessa-builders",
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",

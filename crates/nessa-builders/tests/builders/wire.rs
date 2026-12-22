@@ -13,6 +13,10 @@ struct Scripted(Mutex<Option<Result<WireAnswer, WireProblem>>>);
 
 #[async_trait]
 impl PagesWire for Scripted {
+    async fn account(&self) -> Option<String> {
+        None
+    }
+
     async fn send(&self, _: WireRequest) -> Result<WireAnswer, WireProblem> {
         self.0.lock().unwrap().take().unwrap()
     }

@@ -49,6 +49,7 @@ impl PagesProblem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Published {
     pub release: String,
+    pub person: Option<String>,
     pub by: Option<String>,
     pub at_ms: Option<u64>,
 }

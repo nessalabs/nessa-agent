@@ -1,6 +1,7 @@
 use nessa_builders_core::{decide_release, has_release, merging, Known, ReleaseDecision};
-use nessa_cloud_contract::{Page, PageStanding, ReleaseSummary};
+use nessa_cloud_contract::{Member, Page, PageStanding, ReleaseSummary};
 
+use super::people::member_of;
 use super::service::{PageBuilders, MOST_PAGES};
 use super::{Caller, ReleaseRecord, Source, VersionHere};
 use crate::domain::{BuildersProblem, PagesProblem, Published};
@@ -12,6 +13,8 @@ pub struct StandingHere {
     pub has_live: bool,
     pub published: bool,
     pub merging: Option<u32>,
+    pub live: Option<Published>,
+    pub you: Option<String>,
 }
 
 pub(super) fn of_page(problem: PagesProblem) -> BuildersProblem {
@@ -111,6 +114,13 @@ impl PageBuilders {
     ) -> Result<StandingHere, BuildersProblem> {
         let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
         let live = self.live_release(&page).await?;
+        let everyone = self.everyone(page_id).await.unwrap_or_default();
+        let account = self.parts.pages.account().await;
+        let you = member_of(&everyone, account.as_deref()).map(|member| member.member.clone());
+        let live_here = match &live {
+            Some(live) => Some(self.published_by(&page, live, &everyone).await),
+            None => None,
+        };
         let records = self.parts.records.of(page_id).await?;
         let Some(artifact) = self.parts.shelf.artifact_of(caller, page_id).await? else {
             return Ok(StandingHere {
@@ -119,6 +129,8 @@ impl PageBuilders {
                 has_live: false,
                 published: false,
                 merging: None,
+                live: live_here,
+                you,
             });
         };
         let versions = self.parts.shelf.versions(caller, &artifact).await?;
@@ -138,6 +150,8 @@ impl PageBuilders {
             published,
             merging: newest.and_then(|newest| merging(&newest.digest, taken_over)),
             artifact: Some(artifact),
+            live: live_here,
+            you,
         })
     }
 
@@ -222,17 +236,23 @@ impl PageBuilders {
     }
 
     async fn published(&self, page: &Page, live: String) -> Published {
+        let everyone = self.everyone(&page.page).await.unwrap_or_default();
+        self.published_by(page, &live, &everyone).await
+    }
+
+    async fn published_by(&self, page: &Page, live: &str, everyone: &[Member]) -> Published {
         let at_ms = match &page.standing {
-            PageStanding::Live { release, since_ms } if *release == live => Some(*since_ms),
+            PageStanding::Live { release, since_ms } if release == live => Some(*since_ms),
             _ => None,
         };
-        let by = match self.parts.pages.release(&page.page, &live).await {
-            Ok(release) => self.name_of(&page.page, &release.created_by).await,
-            Err(_) => None,
-        };
+        let made = self.parts.pages.release(&page.page, live).await.ok();
+        let person = member_of(everyone, made.as_ref().map(|made| made.created_by.as_str()));
         Published {
-            release: live,
-            by,
+            release: live.to_owned(),
+            person: person.map(|person| person.member.clone()),
+            by: person
+                .map(|person| person.name.clone())
+                .filter(|name| !name.is_empty()),
             at_ms,
         }
     }
