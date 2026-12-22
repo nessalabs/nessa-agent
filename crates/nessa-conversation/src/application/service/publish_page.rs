@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use super::{publish_file::newest, ConversationService};
+use super::ConversationService;
 use crate::application::{
     app_reviews::{new_review_id, ReviewAnswerer, ReviewEnd, APP_REVIEW_DEADLINE},
     drive_tools::DIRECTORY_TOOL_SERVER,
@@ -44,9 +44,9 @@ impl ConversationService {
         let version = match publish.version {
             Some(asked) => versions
                 .iter()
-                .any(|record| record.version == asked)
+                .any(|record| record.number == asked)
                 .then_some(asked),
-            None => newest(&versions).map(|record| record.version),
+            None => versions.iter().map(|record| record.number).max(),
         }
         .ok_or("artifact_not_found")?;
         let ready = pages.prepare(&source.caller, publish, version).await?;

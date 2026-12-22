@@ -6,6 +6,7 @@ use crate::application::{
 use crate::domain::{FoldedName, Refusal};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use std::collections::{HashMap, HashSet};
 
 impl State {
     fn listed(&self, id: &ArtifactId, person: &str) -> Option<ListedArtifact> {
@@ -34,31 +35,40 @@ impl State {
             source: newest.source.clone(),
             recorded_at_ms: newest.recorded_at_ms,
             opened_at_ms,
-            place: LibraryPlace {
-                at: opened_at_ms.map_or(kept.recent_at_ms, |at| at.max(kept.recent_at_ms)),
-                seq: kept.seq,
-            },
+            place: self.place(id, person)?,
+        })
+    }
+
+    fn place(&self, id: &ArtifactId, person: &str) -> Option<LibraryPlace> {
+        let kept = self.get(id)?;
+        let opened = self.opened.get(&(person.to_owned(), *id)).copied();
+        Some(LibraryPlace {
+            at: opened.map_or(kept.recent_at_ms, |at| at.max(kept.recent_at_ms)),
+            seq: kept.seq,
         })
     }
 
     pub(super) fn walk(&self, walk: &LibraryWalk) -> Vec<ListedArtifact> {
-        let mut rows: Vec<ListedArtifact> = self
+        let mut places: Vec<(LibraryPlace, ArtifactId)> = self
             .artifacts
             .values()
-            .filter_map(|(id, _)| self.listed(id, &walk.person))
-            .filter(|row| match walk.order {
-                LibraryOrder::Newest { below } => below.is_none_or(|seq| row.place.seq < seq),
-                LibraryOrder::Recent { below } => below.is_none_or(|place| row.place < place),
+            .filter_map(|(id, _)| Some((self.place(id, &walk.person)?, *id)))
+            .filter(|(place, _)| match walk.order {
+                LibraryOrder::Newest { below } => below.is_none_or(|seq| place.seq < seq),
+                LibraryOrder::Recent { below } => below.is_none_or(|below| *place < below),
             })
             .collect();
-        rows.sort_by_key(|row| {
+        places.sort_by_key(|(place, _)| {
             std::cmp::Reverse(match walk.order {
-                LibraryOrder::Newest { .. } => (0, row.place.seq),
-                LibraryOrder::Recent { .. } => (row.place.at, row.place.seq),
+                LibraryOrder::Newest { .. } => (0, place.seq),
+                LibraryOrder::Recent { .. } => (place.at, place.seq),
             })
         });
-        rows.truncate(walk.limit);
-        rows
+        places
+            .into_iter()
+            .take(walk.limit)
+            .filter_map(|(_, id)| self.listed(&id, &walk.person))
+            .collect()
     }
 
     pub(super) fn facets(
@@ -69,26 +79,27 @@ impl State {
         if self.artifacts.len() > bound.artifacts {
             return None;
         }
+        let mut links: HashMap<ArtifactId, Vec<Option<ConversationId>>> = HashMap::new();
+        for (artifact, link) in &self.links {
+            let chats = links.entry(*artifact).or_default();
+            chats.push(Some(link.conversation.clone()));
+        }
+        let mut met = HashSet::new();
         let mut facets: Vec<LibraryFacet> = Vec::new();
         for (id, kept) in self.artifacts.values() {
             if name_holds.is_some_and(|holds| !FoldedName::of(kept.name.as_str()).holds(holds)) {
                 continue;
             }
             let newest = kept.newest();
-            let chats: Vec<Option<ConversationId>> = self
-                .links
-                .iter()
-                .filter(|(artifact, _)| artifact == id)
-                .map(|(_, link)| Some(link.conversation.clone()))
-                .collect();
-            for conversation in if chats.is_empty() { vec![None] } else { chats } {
+            let chats = links.remove(id).unwrap_or_else(|| vec![None]);
+            for conversation in chats {
                 let facet = LibraryFacet {
                     owner: kept.owner.clone(),
                     conversation,
                     media_type: newest.file.media_type().as_str().to_owned(),
                     app: newest.source.app().cloned(),
                 };
-                if !facets.contains(&facet) {
+                if met.insert(facet.clone()) {
                     facets.push(facet);
                 }
             }

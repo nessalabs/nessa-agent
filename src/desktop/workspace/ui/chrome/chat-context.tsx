@@ -103,6 +103,12 @@ function Outputs({
   const dispatch = useWorkspaceDispatch()
   const published = transcript?.published ?? []
   const total = Math.max(transcript?.publishedTotal ?? 0, published.length)
+  if (transcript?.publishedUnread)
+    return (
+      <Section id="outputs" label="Outputs" shut={shut} onToggle={onToggle}>
+        <p className="chat-context-none">Files could not be read.</p>
+      </Section>
+    )
   if (total === 0) return null
   const open = (file?: string) => dispatch(openView({ kind: "outputs", sessionId, file }))
   return (

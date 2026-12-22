@@ -2,7 +2,7 @@
 \* What the versions of one artifact hold, and how the gateway decides a
 \* write to it. The gateway decides only from facts it owns: the newest
 \* version (its content and media type) and the request's own fields (its
-\* base, `replace`, its edits); for a retry, its receipt (ArtifactVersions.tla).
+\* base, `replace`, its edits); for a retry, its receipt (ArtifactStore.tla).
 \* It never asks which version the caller's bytes came from.
 \*
 \* Content is per block: two blocks, b1 and b2, each holding a value; a
@@ -26,7 +26,7 @@
 \*     it stands after the edits before it (edit_not_found, edit_ambiguous).
 \*     It carries no base.
 \* Retries and receipts (key chat, lease, tool call id, looked up first),
-\* ids, delete and the chat cap are ArtifactVersions.tla; the version cap and
+\* ids, delete and the chat cap are ArtifactStore.tla; the version cap and
 \* the person's draft are ArtifactDraft.tla. Each write is decided and
 \* recorded in one change under the session lock.
 EXTENDS Naturals, Sequences, FiniteSets, TLC
@@ -53,7 +53,7 @@ vars == <<log, rd, req, person>>
 \* rd: the version the agent last read (its folder copy).
 \* req[r]: idle or done: each write is accepted at most once (a refusal
 \*   changes nothing and the agent may send again; retries of an accepted
-\*   one answer its receipt, ArtifactVersions.tla).
+\*   one answer its receipt, ArtifactStore.tla).
 \* person: the person wrote their version.
 
 Init ==

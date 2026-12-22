@@ -385,6 +385,7 @@ impl Fixture {
             Some(absolute("/work/default")),
         )
         .unwrap();
+        crate::conversation_test_support::bind_memory_artifacts(&service);
         service.bind_commands(storage);
         let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
         service.bind_reply_styles(kept.clone());
@@ -2926,6 +2927,14 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
             .await
             .unwrap();
     }
+    let store = fixture.service.artifact_store().unwrap().clone();
+    for (index, chat) in [&by_app, &by_person, &elsewhere].into_iter().enumerate() {
+        let record = crate::application::load_conversation(fixture.metadata.as_ref(), chat)
+            .await
+            .unwrap()
+            .unwrap();
+        crate::conversation_test_support::publish_named(&store, &record, index as u8 + 1).await;
+    }
     assert!(matches!(
         fixture
             .service
@@ -2965,6 +2974,17 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
         .read(elsewhere.clone(), caller("person", "read"))
         .await
         .unwrap();
+    let mut left = Vec::new();
+    for index in 1..=3 {
+        let id =
+            nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([index; 16]);
+        left.push(store.artifact(id).await.unwrap().is_some());
+    }
+    assert_eq!(
+        left,
+        [false, false, true],
+        "the project's artifacts go with it and no others"
+    );
     assert!(fixture
         .service
         .channel_for_creation(&caller("person", "x"), Some(project.id()))
@@ -3503,6 +3523,10 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         .await
         .unwrap();
     assert_eq!(written.version, 1);
+    let again = nessa_artifacts::application::Written {
+        added: false,
+        ..written.clone()
+    };
     let list = fixture
         .service
         .list(caller("person", "list"), false)
@@ -3530,17 +3554,9 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         record.source,
         nessa_sdk::application::agent_execution::sessions::ArtifactSource::App { app: app_id() }
     );
-    assert_eq!(record.actor.principal_id(), "person");
+    assert_eq!(record.author.principal_id(), "person");
     assert_eq!(record.file.media_type().as_str(), "text/markdown");
     assert_eq!(record.file.size(), 8);
-    let heads = crate::application::ListedArtifact::heads(&listing.versions);
-    assert_eq!(
-        heads
-            .iter()
-            .map(|head| (head.actor, head.app.clone()))
-            .collect::<Vec<_>>(),
-        vec![(crate::application::ListedActor::Person, Some(app_id()))]
-    );
     assert_eq!(
         fixture
             .service
@@ -3551,7 +3567,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
             )
             .await
             .unwrap(),
-        written
+        again
     );
 
     crate::application::ConversationSummaries::erase(fixture.metadata.as_ref(), &chat)
@@ -3568,7 +3584,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
                 )
                 .await
                 .unwrap(),
-            written
+            again
         );
         let listed = fixture
             .service
@@ -3644,6 +3660,12 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     let mine = held
         .upload(&chat.to_string(), b"# Cells\n\nmine\n", "text/markdown")
         .await;
+    held.held.hold(
+        "org",
+        &chat.to_string(),
+        b"# Cells\n\nmine\n",
+        "text/markdown",
+    );
     held.ownership.give(&chat.to_string(), "org", "person");
     let revised = fixture
         .service
@@ -3660,10 +3682,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         )
         .await
         .unwrap();
-    assert_eq!(
-        (revised.recorded.id, revised.recorded.version),
-        (written.id, 2)
-    );
+    assert_eq!((revised.id, revised.version), (written.id, 2));
 }
 
 #[cfg(unix)]

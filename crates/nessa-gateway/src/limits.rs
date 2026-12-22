@@ -24,7 +24,7 @@ use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
 use nessa_app_package::MAX_PAGE_RECORDS;
 use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
-use nessa_attachments::application::{AttachmentLimits, HeldReads};
+use nessa_attachments::application::HeldReads;
 use nessa_attachments::domain::Attachment;
 use nessa_docs_core::admission::{
     CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
@@ -45,9 +45,7 @@ use nessa_protocol::product::generated::{
     SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
-use nessa_sdk::application::agent_execution::sessions::{
-    ArtifactReceipt, ArtifactRecord, NoteRecord, NoteText, MAX_HELD_BYTES,
-};
+use nessa_sdk::application::agent_execution::sessions::{NoteRecord, NoteText};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -290,19 +288,25 @@ fn catalogue() -> &'static [Limit] {
             id: "artifact.library_scan",
             tier: "fixed",
             owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/artifact_library.rs",
-            meaning: "the listing rows one artifact.library page reads, and the owed chats it admits to say whole; a page that reaches it may be short or empty with next set, and says whole false when more owed chats remain to admit",
+            meaning: "the artifacts one artifact.library page reads; a page that reaches it may be short or empty with next set",
+        },
+        Limit {
+            id: "artifact.library_facets",
+            tier: "fixed",
+            owner: "LIBRARY_FACETS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifact.library page reads and admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_chats",
             tier: "fixed",
             owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/artifact_library.rs",
-            meaning: "the chats holding a listed artifact that matches the name query, readable or not, whose media types a first artifact.library page reads and admits to name kinds; past it the page names no kinds",
+            meaning: "the chats holding an artifact that matches the name query, readable or not, that a first artifact.library page admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_artifacts",
             tier: "fixed",
             owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/artifact_library.rs",
-            meaning: "the listed artifacts of the whole gateway, whatever the name query matches, that a first artifact.library page may read to name kinds; a gateway listing more names no kinds, so a query that matches nothing reads at most this many",
+            meaning: "the artifacts of the whole gateway, whatever the name query matches, that a first artifact.library page may read to name kinds; a gateway holding more names no kinds, so a query that matches nothing reads at most this many",
         },
         Limit {
             id: "artifact.opened_mark_forward",
@@ -385,25 +389,25 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.conversation_records",
             tier: "fixed",
-            owner: "nessa-sdk ArtifactRecord::MAX_PER_CONVERSATION",
-            meaning: "a file published once a conversation records this many is refused unread",
+            owner: "nessa-artifacts-core MAX_CHAT_LINKS",
+            meaning: "a conversation linking to this many artifacts makes and links no other; the write is refused outputs_full",
         },
         Limit {
             id: "artifact.versions",
             tier: "fixed",
-            owner: "nessa-sdk ArtifactRecord::MAX_VERSIONS, the schema's ArtifactVersion maximum",
+            owner: "nessa-artifacts-core MAX_VERSIONS, the schema's ArtifactVersion maximum",
             meaning: "a publish that would record one more version of an artifact holding this many is refused version_cap and nothing is recorded",
         },
         Limit {
             id: "artifact.held_bytes",
             tier: "fixed",
-            owner: "nessa-sdk MAX_HELD_BYTES",
-            meaning: "a new file past the bytes a conversation's artifacts already hold together is refused quota and nothing is recorded",
+            owner: "nessa-artifacts-core MAX_CHAT_BYTES",
+            meaning: "a write past the bytes the artifacts made in a conversation may hold together is refused quota and nothing is recorded",
         },
         Limit {
             id: "artifact.write_receipts",
             tier: "fixed",
-            owner: "nessa-sdk ArtifactReceipt::MAX_PER_CONVERSATION",
+            owner: "nessa-artifacts MAX_RECEIPTS",
             meaning: "past this many a conversation's oldest write receipt is let go of; a retry of its request is decided again as a new write",
         },
         Limit {
@@ -481,8 +485,8 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.publish_deadline",
             tier: "fixed",
-            owner: "attachments AttachmentLimits::publish_deadline",
-            meaning: "a published file not read and checked by then is refused, and nothing held",
+            owner: "conversation publish_file::PUBLISH_READ",
+            meaning: "a published file not read and checked by then is refused, and nothing recorded",
         },
         Limit {
             id: "record.discovery_steps",
@@ -786,6 +790,10 @@ pub fn effective_json(
         count(crate::conversation::application::LIBRARY_SCAN_BUDGET),
     );
     put(
+        "artifact.library_facets",
+        count(crate::conversation::application::LIBRARY_FACETS),
+    );
+    put(
         "artifact.library_kinds_chats",
         count(crate::conversation::application::LIBRARY_KINDS_CHATS),
     );
@@ -833,13 +841,19 @@ pub fn effective_json(
     put("artifact.max_file_bytes", Attachment::MAX_BYTES);
     put(
         "artifact.conversation_records",
-        count(ArtifactRecord::MAX_PER_CONVERSATION),
+        nessa_artifacts::domain::MAX_CHAT_LINKS,
     );
-    put("artifact.versions", u64::from(ArtifactRecord::MAX_VERSIONS));
-    put("artifact.held_bytes", MAX_HELD_BYTES);
+    put(
+        "artifact.versions",
+        u64::from(nessa_artifacts::domain::MAX_VERSIONS),
+    );
+    put(
+        "artifact.held_bytes",
+        nessa_artifacts::domain::MAX_CHAT_BYTES,
+    );
     put(
         "artifact.write_receipts",
-        count(ArtifactReceipt::MAX_PER_CONVERSATION),
+        nessa_artifacts::domain::MAX_RECEIPTS,
     );
     put("artifact.edits", count(ArtifactEdits::MAX_EDITS));
     put("artifact.document_bytes", count(MAX_DOCUMENT_BYTES));
@@ -867,7 +881,7 @@ pub fn effective_json(
     );
     put(
         "artifact.publish_deadline",
-        millis(AttachmentLimits::default().publish_deadline),
+        millis(nessa_conversation::application::PUBLISH_READ),
     );
     put("peer.poll_interval", millis(POLL_INTERVAL));
     put("peer.poll_backoff_cap", millis(POLL_BACKOFF_CAP));

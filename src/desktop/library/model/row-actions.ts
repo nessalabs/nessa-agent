@@ -13,6 +13,7 @@ export type RowAction =
   | { readonly kind: "moveOut"; readonly folder: LibraryFolder }
 
 export interface RowFacts {
+  readonly inChat: boolean
   readonly page: PageLink | undefined
   readonly copy: CopyState | undefined
   readonly moves: FolderMoves
@@ -31,7 +32,7 @@ const syncActions: Readonly<Record<CopyState, RowAction | undefined>> = {
 
 export function rowActions(facts: RowFacts): readonly (readonly RowAction[])[] {
   return [
-    [{ kind: "open" } as const, { kind: "chat" } as const],
+    facts.inChat ? [{ kind: "open" } as const, { kind: "chat" } as const] : [],
     cloudActions(facts),
     folderActions(facts.moves),
   ].filter((group) => group.length > 0)

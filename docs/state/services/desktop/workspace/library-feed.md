@@ -24,7 +24,7 @@ sources:
   - src/desktop/library/model/library-row.ts
   - src/desktop/library/model/library-place.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
-sourceRevision: "382f6ee6ce9e6b8497610766d9bd603e52923f7a"
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
@@ -65,9 +65,10 @@ here". Folders, that word and the **Where** filter are in the
 they decide what is drawn from this feed's rows, never what the feed asks,
 except that an open folder is asked by its id.
 
-The gateway's side is [Index a catalogue's artifacts for the
-Library](../gateway/artifact-index.md): each gateway pages its own listing by
-`seq`, and says `whole: false` while one of its chats is still owed.
+The gateway's side is [LIBRARY-005 and
+LIBRARY-006](../../../../../design/features/gateway/artifact-library.md): each
+gateway pages its own artifact store, and says `whole: false` when it could not
+tell whether the person may read one of the chats it met.
 
 ## One question, one list
 

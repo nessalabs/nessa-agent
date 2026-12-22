@@ -1308,9 +1308,9 @@ export type ArtifactReach = (typeof ArtifactReach)[keyof typeof ArtifactReach]
 export const ArtifactLibrarySort = { Newest: "newest", Recent: "recent" } as const
 export type ArtifactLibrarySort =
   (typeof ArtifactLibrarySort)[keyof typeof ArtifactLibrarySort]
-/** Where the next page starts: the listing file the walk began in, the sequence of the last row given and, for sort recent, its place in that order. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request. */
+/** Where the next page starts: the artifact store the walk began in, the sequence of the last row given and, for sort recent, its place in that order. A restore from a backup makes the store another one; a cursor from another store is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request. */
 export interface ArtifactLibraryCursor {
-  /** The listing file's identity. */
+  /** The artifact store's identity. */
   incarnation: string
   /** The last row's sequence; the next page gives rows below it. */
   seq: number
@@ -1338,8 +1338,8 @@ export interface ArtifactLibraryParams {
 }
 /** One artifact as the Library lists it: its newest version. */
 export interface ArtifactLibraryRow {
-  /** The chat the artifact is in. */
-  conversationId: string
+  /** A chat of the caller's that shows the artifact: the one it was made in while it still does. Absent when no chat they can read shows it, as after its chat was deleted. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
   /** The file name its newest version was published under. */
@@ -1366,7 +1366,7 @@ export interface ArtifactLibraryRow {
   channelId?: string
   /** Its chat's title. Absent when none is on record. */
   chatTitle?: string
-  /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made. */
+  /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it. */
   openedAt?: number
   /** Sort recent only: the row's place in the order, in milliseconds since the Unix epoch, the key the page is ordered by. A client that merges recent pages from several gateways merges by it. Absent for sort newest. */
   recentAt?: number
@@ -1377,9 +1377,9 @@ export interface ArtifactLibraryResult {
   rows: ArtifactLibraryRow[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ArtifactLibraryCursor
-  /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
+  /** False when the gateway could not decide whether the caller may read a chat this page met, so its artifacts are left out; true otherwise. Rows already given stay right either way. */
   whole: boolean
-  /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
+  /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query and 65536 distinct owners, chats, media types and apps among them, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]
   /** The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts. */
   apps?: string[]
@@ -1469,7 +1469,7 @@ export interface ArtifactSaveResult {
   /** Its version: 1. */
   version: ArtifactVersion
 }
-/** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+/** Take one artifact out of the conversation. The conversation owner's own artifact is deleted with every version, its comments and its files, from every conversation that shows it; another's only leaves this conversation. Nothing of another artifact changes, even with the same bytes. An artifact the conversation does not show is refused artifact_not_found; the same request asked again is answered as the first. */
 export interface ArtifactUnpublishParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -2331,8 +2331,10 @@ export interface ConversationView {
   lease?: ConversationLease
   /** The newest version of each artifact the conversation records, whether its agent published it under a lease the conversation held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   artifacts: ConversationArtifact[]
-  /** How many names its agent published files under in all, of which artifacts lists the newest record of each newest name. */
+  /** How many artifacts the conversation shows in all, of which artifacts lists the newest. */
   artifactsTotal: number
+  /** True when the gateway could not read the conversation's artifacts for this answer: artifacts is empty and artifactsTotal 0, and nothing is known about which it has. Absent otherwise. */
+  artifactsUnread?: boolean
   /** Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   notes: ConversationNote[]
   /** Switches to another agent or model, and the fork the conversation began as, in the order they were recorded; empty before any. */
@@ -3556,12 +3558,14 @@ export interface ConversationDecisionsResult {
   /** False when the conversation keeps older decisions than this answer read. */
   complete: boolean
 }
-/** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
+/** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused idempotency_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
 export interface ConversationDeleteParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
+  /** Whether the artifacts of the conversation's owner that no other conversation shows are deleted with it. Absent is false: they stay in the Library. */
+  deleteArtifacts?: boolean
 }
 /** One capability a conversation grant may include. read: list, read and follow the conversation's records. comment: leave notes with conversation.message and ask where its own note stands with conversation.messageStatus. drive: start, steer and stop turns, answer or cancel their permission requests, answer their questions and look up those commands' receipts (conversation.send, steer, stop, answer, answerQuestion, cancel, receipt), with text only and under the grant's constraints. The only sets are read; read and comment; and read, comment and drive. Comment and drive are refused for a gateway principal. No capability deletes, archives, exports, re-shares or changes the model: those stay the owner's. */
 export const ConversationCapability = {

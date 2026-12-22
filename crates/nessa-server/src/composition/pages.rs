@@ -1,6 +1,5 @@
 use std::{path::Path, sync::Arc};
 
-use nessa_attachments::application::HeldReads;
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
     application::NessaCloudConnections,
@@ -24,7 +23,6 @@ pub(super) fn compose(
     account_key: Option<&AccountKeyRoutes>,
     pages_url: Url,
     conversations: Arc<ConversationService>,
-    files: HeldReads,
     approvers: Approvers,
 ) -> Option<Arc<Pages>> {
     let folder = directory.join("pages");
@@ -51,7 +49,7 @@ pub(super) fn compose(
     };
     let pages = Arc::new(Pages::new(World {
         accounts: Arc::new(accounts),
-        artifacts: Arc::new(ConversationArtifacts::new(conversations.clone(), files)),
+        artifacts: Arc::new(ConversationArtifacts::new(conversations.clone())),
         keys: Arc::new(AccountPageKeys::new(
             account_key.map(|routes| routes.keeper.clone()),
         )),

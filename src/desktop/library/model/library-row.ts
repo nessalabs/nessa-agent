@@ -13,14 +13,16 @@ export interface LibraryRow extends LibraryWireRow {
   readonly gatewayId: string
 }
 
-export function sessionOf(row: Pick<LibraryRow, "gatewayId" | "conversationId">): string {
-  return qualifyEntityId(row.gatewayId, row.conversationId)
+export function sessionOf(
+  row: Pick<LibraryRow, "gatewayId" | "conversationId">,
+): string | undefined {
+  return row.conversationId === undefined
+    ? undefined
+    : qualifyEntityId(row.gatewayId, row.conversationId)
 }
 
-export function rowKey(
-  row: Pick<LibraryRow, "gatewayId" | "conversationId" | "artifactId">,
-) {
-  return `${row.gatewayId}|${row.conversationId}|${row.artifactId}`
+export function rowKey(row: Pick<LibraryRow, "gatewayId" | "artifactId">) {
+  return `${row.gatewayId}|${row.artifactId}`
 }
 
 export function placeOf(

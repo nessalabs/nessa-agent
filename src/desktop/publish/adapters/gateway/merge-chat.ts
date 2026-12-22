@@ -16,6 +16,7 @@ export async function chatOf(
   gatewayId: string,
   { conversationId }: ArtifactHere,
 ): Promise<SessionSummary | undefined> {
+  if (conversationId === undefined) return undefined
   const sessionId = qualifyEntityId(gatewayId, conversationId)
   const { sessions } = await chats.index().catch(() => {
     throw new CloudRefused({ kind: "offline" })

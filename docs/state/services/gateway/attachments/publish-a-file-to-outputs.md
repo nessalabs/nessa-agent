@@ -12,11 +12,10 @@ sources:
   - crates/nessa-projection/src/projection.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
   - crates/nessa-conversation/src/infrastructure/folder_files.rs
-  - crates/nessa-conversation/src/attachments.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-artifacts/src/application/store.rs
   - crates/nessa-conversation/src/application/publish_file.rs
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
-sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/attachments/PublishFile.tla
@@ -24,9 +23,9 @@ model:
 modelCheck:
   sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
   checker: tlc-1.7.4
-  date: 2026-12-13T08:35:12.091Z
+  date: 2026-12-22T14:46:55.480Z
   config: tla/services/gateway/attachments/PublishFile.cfg
-  modelDigest: 9252a2194f91574d191a700b72299b805ad9e73604a7aae22b3079c6ebaee7a4
+  modelDigest: 759a9b2e7be2006b1d101215a9d36b02e89492367de7c6eb803e21141ee90941
   states: 796
   held:
     - RecordedUnderItsLease
@@ -53,10 +52,8 @@ stateDiagram-v2
     Reading --> Kept: inside the folder, a regular file, 1 byte to 64 MiB
     Reading --> Refused: outside_folder / not_a_file / too_large / empty / not_found / changed
     Kept --> Recorded: same lease still latest and live, room left
-    Kept --> TakenBack: lease ended or replaced / outputs_full
-    Recorded --> [*]: answer held or alreadyHeld
-    Recorded --> [*]: record kept but its save failed / answer not_saved
-    TakenBack --> [*]: answer lease_ended / outputs_full
+    Kept --> Refused: lease ended or replaced / outputs_full
+    Recorded --> [*]: answer version
     Refused --> [*]
 ```
 
@@ -67,9 +64,10 @@ taken back. The lease id is the version that drops a stale answer. A call
 whose turn ended while the same lease stays live is still recorded, for the
 person of the turn it was admitted in.
 
-A record the session keeps but could not save answers `not_saved`: the
-bytes stay held for it and Outputs shows it, but the agent is told it may
-not outlast a restart.
+The bytes and the version are the
+[artifact store's](../artifact-store.md): the bytes are written first, then one
+transaction records the version, so a refused publish leaves neither. The same
+call sent again is given its first answer before the file is read again.
 
 The file is opened through the chat's folder one name at a time, never
 following a link, so a folder swapped for a link after the check refuses the
@@ -89,9 +87,6 @@ publish of it must name the artifact, its newest version as the base, and
 `replace`, or it is refused `replace_required` (`stale_version` for an older
 base). Those rules are
 [Writes to a document or page](../artifact-edits.md).
-
-What happens to the bytes (shared holds, refusals, deletes, cancelled calls)
-is [What publishing a file keeps](publish-a-file-keeps-its-bytes.md).
 
 ## Rules the model checks
 
