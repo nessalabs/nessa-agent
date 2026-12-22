@@ -13,6 +13,8 @@ export const cleanRust = [
   "crates/nessa-issues/",
   "crates/nessa-copies-core/",
   "crates/nessa-copies/",
+  "crates/nessa-builders/",
+  "crates/nessa-builders-core/",
   "crates/nessa-docs/",
   "crates/nessa-docs-core/",
   "crates/nessa-github-provider/",
