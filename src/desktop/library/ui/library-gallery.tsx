@@ -5,6 +5,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { useNow } from "../../../clock"
+import { useCardLocked, useCopyMeta } from "../../pages-mock/window-parts"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import {
   DropdownMenu,
@@ -281,11 +282,18 @@ function ArtifactCard({
   actions: RowActions
 }) {
   const title = artifactTitleOf(row.name)
+  const copied = useCopyMeta(row.name)
+  const locked = useCardLocked(row.name)
   return (
-    <div className="library-card" data-library-card={row.name}>
+    <div
+      className="library-card"
+      data-locked={locked || undefined}
+      data-library-card={row.name}
+    >
       <button
         type="button"
         className="library-card-open"
+        disabled={locked}
         onClick={() => actions.open(row)}
         aria-label={`Open ${title}`}
       >
@@ -294,7 +302,7 @@ function ArtifactCard({
         </span>
         <span className="library-card-text">
           <span className="library-card-title">{title}</span>
-          <span className="library-card-meta">{meta}</span>
+          <span className="library-card-meta">{copied ?? meta}</span>
         </span>
       </button>
       <RowMenu row={row} actions={actions} className="library-card-more" />
@@ -409,7 +417,7 @@ function thumbOf(kind: LibraryKind): ThumbKind {
   return thumbs[kind]
 }
 
-function Thumb({ kind, title }: { kind: LibraryKind; title: string }): ReactNode {
+export function Thumb({ kind, title }: { kind: LibraryKind; title: string }): ReactNode {
   switch (thumbOf(kind)) {
     case "doc":
       return (

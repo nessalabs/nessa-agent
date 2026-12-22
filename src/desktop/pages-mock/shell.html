@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nessa pages: shared apps, docs and Library</title>
+<meta name="claude:search" content="Clickable mock in the Nessa desktop app: publish an app, invite people, share a doc, build together, limits, Library copies">
+<style>
+:root{color-scheme:dark;--bg:#0c0c0d;--ink:#ededee;--soft:#9a9a9f;font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink)}
+body{display:flex;flex-direction:column}
+nav{display:flex;flex:none;overflow-x:auto;scrollbar-width:none;padding-inline:14px;white-space:nowrap}
+nav::-webkit-scrollbar{display:none}
+nav a{display:flex;align-items:center;flex:none;color:var(--soft);text-decoration:none;border-radius:6px;transition:color 120ms ease}
+nav a[aria-current]{color:var(--ink)}
+nav a:focus-visible{outline:2px solid #8ea8e8;outline-offset:-2px}
+#tabs{height:44px;gap:4px;padding-top:4px}
+#tabs a{position:relative;padding:0 10px;font-weight:600}
+#tabs a[aria-current]::after{content:"";position:absolute;inset:auto 10px 2px;height:2px;border-radius:2px;background:var(--ink)}
+#states{height:40px;gap:4px}
+#states a{padding:0 10px}
+#states a[aria-current]{font-weight:550}
+@media (hover:hover) and (pointer:fine){nav a:hover{color:var(--ink)}}
+main{position:relative;flex:1;min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;background:var(--bg);transition:opacity 200ms ease-out}
+iframe[data-ready]{opacity:1}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
+</style>
+</head>
+<body>
+<nav id="tabs" aria-label="Parts of the feature"></nav>
+<nav id="states" aria-label="Screens"></nav>
+<main><p id="wait">Opening Nessa…</p><iframe id="app" title="Nessa" allow="clipboard-write"></iframe></main>
+<script>
+const parts = [
+  ["Publish", [["publish-chat","Ready"],["publish-new","Publish"],["publish-live","Live"],["publish-update","Update"],["publish-versions","Versions"],["publish-agent","Agent asks"],["publish-sign-in","Sign in"],["publish-down","Taken down"]]],
+  ["Open the link", [["open-join","Join"],["open-together","Together"],["open-view-only","View only"],["open-offline","Offline"],["open-full","Full"],["open-removed","Removed"],["open-gone","Taken down"]]],
+  ["People", [["people-list","Who’s in"],["people-history","Earlier copies"]]],
+  ["Shared doc", [["doc-live","Editing together"],["doc-share","Share"],["doc-guest-join","Guest joins"],["doc-guest","Guest edits"]]],
+  ["Build together", [["build-builders","Builders"],["build-draft","Test a draft"],["build-merge","Two changes"],["build-copy","Make a copy"]]],
+  ["Limits", [["limits-usage","Usage"],["limits-reached","Limit reached"],["limits-paused","Paused"]]],
+  ["Settings", [["settings-all","All environments"],["settings-one","One environment"],["settings-closed","Sidebar hidden"]]],
+  ["Read and write", [["tab-app","Full tab"],["tab-chat","With its chat"],["tab-new-chat","Chat deleted"],["tab-doc","Write"],["tab-web","Beside a web page"]]],
+  ["Library", [["library-published","Published"],["library-live","Live"],["library-copies","Copies"],["library-asleep","Computer asleep"],["library-copy","Read a copy"],["library-offer","Copies off"],["library-password","Set password"],["library-new-computer","New computer"],["library-web-unlock","Unlock on the web"],["library-web","On the web"]]],
+]
+const tabs = document.getElementById("tabs"), states = document.getElementById("states"), frame = document.getElementById("app")
+const partOf = (name) => parts.find(([, all]) => all.some(([id]) => id === name))
+let current = "", ready = false
+const link = (id, label, on) => {
+  const a = document.createElement("a")
+  a.href = "#" + id
+  a.textContent = label
+  if (on) a.setAttribute("aria-current", "page")
+  return a
+}
+const reveal = (row) => {
+  const on = row.querySelector("[aria-current]")
+  if (!on) return
+  const left = on.offsetLeft - row.offsetLeft
+  if (left < row.scrollLeft || left + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left - 40
+}
+function draw(name) {
+  const part = partOf(name)
+  tabs.replaceChildren(...parts.map((each) => link(each[1][0][0], each[0], each === part)))
+  states.replaceChildren(...part[1].map(([id, label]) => link(id, label, id === name)))
+  reveal(tabs)
+  reveal(states)
+}
+const tell = (name) => frame.contentWindow.postMessage({ nessaMock: "show", name }, "*")
+function pick(name) {
+  current = name
+  draw(name)
+  if (ready) tell(name)
+}
+const asked = () => (partOf(location.hash.slice(1)) ? location.hash.slice(1) : "publish-chat")
+addEventListener("hashchange", () => { if (asked() !== current) pick(asked()) })
+document.addEventListener("click", (event) => {
+  const a = event.target.closest("nav a")
+  if (a && a.getAttribute("href") === "#" + current) { event.preventDefault(); pick(current) }
+})
+addEventListener("message", (event) => {
+  if (event.source !== frame.contentWindow || !event.data) return
+  if (event.data.nessaMock === "ready" && !ready) {
+    ready = true
+    frame.dataset.ready = ""
+    document.getElementById("wait").hidden = true
+    tell(current)
+  } else if (event.data.nessaMock === "scene" && ready && event.data.name !== current && partOf(event.data.name)) {
+    current = event.data.name
+    draw(current)
+    location.replace("#" + current)
+  }
+})
+pick(asked())
+frame.src = "app.html"
+</script>
+</body>
+</html>

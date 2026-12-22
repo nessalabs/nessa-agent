@@ -1,3 +1,4 @@
+import { pagesMockOn } from "../pages-mock/flag"
 import { projectMockOn } from "./project-mock"
 
 /**
@@ -14,7 +15,7 @@ export const workspaceLayouts = [
 
 export type WorkspaceLayoutId = (typeof workspaceLayouts)[number]["id"]
 
-export const defaultWorkspaceLayout: WorkspaceLayoutId = projectMockOn
+export const defaultWorkspaceLayout: WorkspaceLayoutId = projectMockOn || pagesMockOn
   ? "issues"
   : "columns"
 

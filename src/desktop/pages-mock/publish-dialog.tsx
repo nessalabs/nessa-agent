@@ -1,0 +1,1018 @@
+import { useEffect, useState, type ReactNode } from "react"
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  Copy,
+  Sparkle,
+} from "lucide-react"
+import { Button } from "@nessa-ui/react/button"
+import { Dialog } from "@nessa-ui/react/dialog"
+import { RandomAvatar } from "@nessa-ui/react/random-avatar"
+import { Switch } from "@nessa-ui/react/switch"
+import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+} from "../ui/menu"
+import { showScene } from "./driver"
+import {
+  addressOf,
+  isLive,
+  mockState,
+  newest,
+  publishLimit,
+  reachNames,
+  roleNames,
+  setMock,
+  useMock,
+  you,
+  type DialogTab,
+  type Member,
+  type Reach,
+  type Role,
+  type Version,
+} from "./model"
+import "./publish.css"
+
+const close = () => setMock({ dialog: null, takingDown: false })
+
+export function PublishDialog() {
+  const dialog = useMock((state) => state.dialog)
+  const browsing = useMock((state) => state.browser !== null)
+  if (dialog === null || browsing) return null
+  if (dialog === "password") return <LibraryPassword />
+  return dialog === "doc" ? <DocShare /> : <AppPublish />
+}
+
+function AppPublish() {
+  const step = useMock((state) => state.step)
+  const live = useMock(isLive)
+  if (step === "signin") return <SignIn />
+  if (step === "full") return <ShelfFull />
+  if (step === "paused") return <Paused />
+  if (step === "behind" || step === "merging" || step === "merged") return <Behind />
+  if (step === "down") return <Down />
+  return live ? <Live /> : <First />
+}
+
+function Frame({
+  title,
+  footer,
+  children,
+}: {
+  title: string
+  footer?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <Dialog
+      open
+      size="md"
+      title={title}
+      className="pm-dialog"
+      footer={footer}
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      {children}
+    </Dialog>
+  )
+}
+
+function Cancel({ label = "Cancel" }: { label?: string }) {
+  return (
+    <Button variant="tinted" size="30" onClick={close}>
+      {label}
+    </Button>
+  )
+}
+
+function First() {
+  const step = useMock((state) => state.step)
+  const address = useMock((state) => state.address)
+  const taken = address === "trip"
+  const busy = step === "publishing"
+  useEffect(() => {
+    if (!busy) return
+    const timer = window.setTimeout(() => {
+      const { address: name, published } = mockState()
+      setMock({
+        step: "live",
+        live: 1,
+        versions: [{ n: 1, what: "First version", by: you, when: "Just now" }],
+        people: [{ id: "saurav", name: you, role: "owner", here: true }],
+        published: [
+          {
+            id: "trip-planner",
+            name: "Trip planner",
+            kind: "app",
+            address: addressOf(name),
+            when: "Just now",
+          },
+          ...published,
+        ],
+      })
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [busy])
+  return (
+    <Frame
+      title="Publish Trip planner"
+      footer={
+        <>
+          <Cancel />
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={busy || taken || address === ""}
+            onClick={() => setMock({ step: "publishing" })}
+          >
+            {busy ? "Publishing…" : "Publish"}
+          </Button>
+        </>
+      }
+    >
+      <label className="pm-address-field">
+        <input
+          aria-label="Address"
+          value={address}
+          disabled={busy}
+          spellCheck={false}
+          size={Math.max(4, address.length)}
+          onChange={(event) =>
+            setMock({
+              address: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
+            })
+          }
+        />
+        <span>-saurav.nessa.page</span>
+        <small data-bad={taken || undefined}>{taken ? "Taken" : <Check />}</small>
+      </label>
+      <Access />
+      <p className="pm-note">People who open the app can also read its code.</p>
+    </Frame>
+  )
+}
+
+function Access({ remix = false }: { remix?: boolean }) {
+  const reach = useMock((state) => state.reach)
+  const together = useMock((state) => state.together)
+  const copies = useMock((state) => state.remix)
+  return (
+    <div className="pm-rows">
+      <div className="pm-row">
+        <span className="pm-row-name">Who can open it</span>
+        <Pick<Reach>
+          value={reach}
+          names={reachNames}
+          label="Who can open it"
+          onPick={(next) => setMock({ reach: next })}
+        />
+      </div>
+      <div className="pm-row">
+        <span className="pm-row-name">Use it together, live</span>
+        <Switch
+          aria-label="Use it together, live"
+          checked={together}
+          onCheckedChange={(next) => setMock({ together: next })}
+        />
+      </div>
+      {remix ? (
+        <div className="pm-row">
+          <span className="pm-row-name">Let others make their own copy</span>
+          <Switch
+            aria-label="Let others make their own copy"
+            checked={copies}
+            onCheckedChange={(next) => setMock({ remix: next })}
+          />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function Pick<T extends string>({
+  value,
+  names,
+  label,
+  onPick,
+  extra,
+}: {
+  value: T
+  names: Readonly<Record<T, string>>
+  label: string
+  onPick: (value: T) => void
+  extra?: ReactNode
+}) {
+  const choices = Object.keys(names) as T[]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="pm-pick"
+          aria-label={`${label}: ${names[value]}`}
+        >
+          <span>{names[value]}</span>
+          <ChevronDown />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <MenuRadioGroup
+          value={value}
+          onValueChange={(next) => {
+            const found = choices.find((choice) => choice === next)
+            if (found) onPick(found)
+          }}
+        >
+          {choices.map((choice) => (
+            <MenuRadioItem key={choice} value={choice}>
+              {names[choice]}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+        {extra}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const tabNames: Readonly<Record<DialogTab, string>> = {
+  link: "Link",
+  people: "People",
+  builders: "Builders",
+  versions: "Versions",
+}
+
+const tabScenes: Readonly<Record<DialogTab, string>> = {
+  link: "publish-live",
+  people: "people-list",
+  builders: "build-builders",
+  versions: "publish-versions",
+}
+
+function Live() {
+  const tab = useMock((state) => state.tab)
+  return (
+    <Frame title="Trip planner">
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          const found = (Object.keys(tabNames) as DialogTab[]).find(
+            (each) => each === next,
+          )
+          if (found) setMock({ tab: found, history: false, takingDown: false })
+        }}
+      >
+        <TabsList aria-label="Trip planner" className="pm-tabs-list">
+          {(Object.keys(tabNames) as DialogTab[]).map((each) => (
+            <TabsTrigger key={each} value={each} data-scene={tabScenes[each]}>
+              {tabNames[each]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <div className="pm-panel">
+        {tab === "link" ? <LinkTab /> : null}
+        {tab === "people" ? <PeopleTab /> : null}
+        {tab === "builders" ? <BuildersTab /> : null}
+        {tab === "versions" ? <VersionsTab /> : null}
+      </div>
+    </Frame>
+  )
+}
+
+function useCopied(): readonly [boolean, () => void] {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 1600)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  return [copied, () => setCopied(true)]
+}
+
+function LinkRow({
+  address,
+  onOpen,
+  what = "Copy link",
+}: {
+  address: string
+  onOpen?: () => void
+  what?: string
+}) {
+  const [copied, copy] = useCopied()
+  return (
+    <div className="pm-link">
+      <span className="pm-link-address">{address}</span>
+      {onOpen ? (
+        <Button variant="ghost" size="icon-sm" label="Open in browser" onClick={onOpen}>
+          <ArrowUpRight />
+        </Button>
+      ) : null}
+      <Button variant="inverse" size="28" className="pm-copy" onClick={copy}>
+        {copied ? <Check /> : <Copy />}
+        {copied ? "Copied" : what}
+      </Button>
+    </div>
+  )
+}
+
+function LinkTab() {
+  const address = useMock((state) => state.address)
+  const live = useMock((state) => state.live)
+  const latest = useMock(newest)
+  const what = useMock((state) => state.versions[0]?.what ?? "")
+  const takingDown = useMock((state) => state.takingDown)
+  const [updating, setUpdating] = useState(false)
+  useEffect(() => {
+    if (!updating) return
+    const timer = window.setTimeout(() => {
+      setMock({ live: newest(mockState()) })
+      setUpdating(false)
+    }, 1100)
+    return () => window.clearTimeout(timer)
+  }, [updating])
+  return (
+    <>
+      <LinkRow
+        address={addressOf(address)}
+        onOpen={() => showScene("open-together", { guest: you })}
+      />
+      {latest > live ? (
+        <div className="pm-callout">
+          <span>
+            <strong>Version {latest} is ready</strong>
+            <small>{what}</small>
+            <small>People still see version {live}.</small>
+          </span>
+          <Button
+            variant="tinted"
+            size="28"
+            disabled={updating}
+            onClick={() => setUpdating(true)}
+          >
+            {updating ? "Updating…" : "Update"}
+          </Button>
+        </div>
+      ) : null}
+      <Access remix />
+      <div className="pm-foot">
+        {takingDown ? (
+          <>
+            <span>The link stops working for everyone. Everything in it is kept.</span>
+            <Button
+              variant="tinted"
+              size="28"
+              onClick={() => setMock({ takingDown: false })}
+            >
+              Keep it
+            </Button>
+            <Button variant="danger" size="28" onClick={() => showScene("publish-down")}>
+              Take down
+            </Button>
+          </>
+        ) : (
+          <>
+            <span>Version {live} is live.</span>
+            <button
+              type="button"
+              className="pm-text"
+              onClick={() => setMock({ takingDown: true })}
+            >
+              Take down…
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Avatar({ member }: { member: Member }) {
+  return member.kind === "agent" ? (
+    <span className="pm-agent">
+      <Sparkle />
+    </span>
+  ) : (
+    <RandomAvatar className="pm-avatar" seed={member.id} name={member.name} />
+  )
+}
+
+function MemberRow({
+  member,
+  here,
+  onRole,
+  onRemove,
+}: {
+  member: Member
+  here: string
+  onRole: (role: Role) => void
+  onRemove: () => void
+}) {
+  return (
+    <li className="pm-row">
+      <Avatar member={member} />
+      <span className="pm-row-text">
+        <span className="pm-row-name">{member.name}</span>
+        <small>{here}</small>
+      </span>
+      {member.role === "owner" ? (
+        <span className="pm-owner">Owner</span>
+      ) : (
+        <Pick<Role>
+          value={member.role}
+          names={roleNames}
+          label={`What ${member.name} can do`}
+          onPick={onRole}
+          extra={
+            <>
+              <MenuSeparator />
+              <MenuItem onSelect={onRemove}>Remove</MenuItem>
+            </>
+          }
+        />
+      )}
+    </li>
+  )
+}
+
+function whereabouts(member: Member): string {
+  if (member.kind === "agent") return member.here ? "Helping now" : "Away"
+  const kind = member.kind === "guest" ? "Guest" : "Nessa account"
+  return member.here ? `Here now · ${kind}` : `Away · ${kind}`
+}
+
+function PeopleTab() {
+  const people = useMock((state) => state.people)
+  const history = useMock((state) => state.history)
+  const change = (next: readonly Member[]) => setMock({ people: next })
+  if (history)
+    return (
+      <>
+        <div className="pm-crumb">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            label="Back to people"
+            onClick={() => setMock({ history: false })}
+          >
+            <ChevronLeft />
+          </Button>
+          <span>Earlier copies</span>
+        </div>
+        <Copies />
+      </>
+    )
+  return (
+    <>
+      <Invite />
+      <ul className="pm-rows">
+        {people.map((member) => (
+          <MemberRow
+            key={member.id}
+            member={member}
+            here={whereabouts(member)}
+            onRole={(role) =>
+              change(
+                people.map((each) => (each.id === member.id ? { ...each, role } : each)),
+              )
+            }
+            onRemove={() => change(people.filter((each) => each.id !== member.id))}
+          />
+        ))}
+      </ul>
+      {people.some((member) => member.kind === "agent") ? null : (
+        <button
+          type="button"
+          className="pm-text pm-add-agent"
+          onClick={() =>
+            change([
+              ...people,
+              {
+                id: "agent",
+                name: "Your agent",
+                role: "edit",
+                here: true,
+                kind: "agent",
+              },
+            ])
+          }
+        >
+          Add your agent
+        </button>
+      )}
+      <div className="pm-foot">
+        <span />
+        <button
+          type="button"
+          className="pm-text"
+          onClick={() => setMock({ history: true })}
+        >
+          Earlier copies
+        </button>
+      </div>
+    </>
+  )
+}
+
+function Invite() {
+  const [role, setRole] = useState<Role>("edit")
+  const [copied, copy] = useCopied()
+  return (
+    <div className="pm-link">
+      <span className="pm-link-address">Anyone with the invite link</span>
+      <Pick<Role>
+        value={role}
+        names={roleNames}
+        label="What the link allows"
+        onPick={setRole}
+      />
+      <Button variant="inverse" size="28" className="pm-copy" onClick={copy}>
+        {copied ? <Check /> : <Copy />}
+        {copied ? "Copied" : "Copy link"}
+      </Button>
+    </div>
+  )
+}
+
+const savedCopies = [
+  { id: "now", when: "Now", what: "7 ideas, 3 bookings" },
+  { id: "noon", when: "Today, 12:10", what: "6 ideas, 2 bookings" },
+  { id: "eve", when: "Yesterday, 21:42", what: "4 ideas, 1 booking" },
+  { id: "sun", when: "Sunday, 18:05", what: "Just started" },
+] as const
+
+function Copies() {
+  const [current, setCurrent] = useState<string>("now")
+  return (
+    <ul className="pm-rows">
+      {savedCopies.map((copy) => (
+        <li key={copy.id} className="pm-row">
+          <span className="pm-row-text">
+            <span className="pm-row-name">{copy.when}</span>
+            <small>{copy.what}</small>
+          </span>
+          {copy.id === current ? (
+            <span className="pm-owner">Shown to everyone</span>
+          ) : (
+            <Button variant="tinted" size="28" onClick={() => setCurrent(copy.id)}>
+              Go back to this
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function BuildersTab() {
+  const builders = useMock((state) => state.builders)
+  const [email, setEmail] = useState("")
+  const invite = () => {
+    const name = email.split("@")[0]?.trim()
+    if (!name) return
+    setMock({
+      builders: [
+        ...builders,
+        {
+          id: name,
+          name: name.slice(0, 1).toUpperCase() + name.slice(1),
+          role: "edit",
+          here: false,
+        },
+      ],
+    })
+    setEmail("")
+  }
+  return (
+    <>
+      <p className="pm-lead">
+        Builders change the app from their own Nessa, with their own agent.
+      </p>
+      <div className="pm-link">
+        <input
+          aria-label="Invite a builder by email"
+          placeholder="Invite by email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") invite()
+          }}
+        />
+        <Button
+          variant="inverse"
+          size="28"
+          disabled={!email.includes("@")}
+          onClick={invite}
+        >
+          Invite
+        </Button>
+      </div>
+      <ul className="pm-rows">
+        {builders.map((builder) => (
+          <li key={builder.id} className="pm-row">
+            <Avatar member={builder} />
+            <span className="pm-row-text">
+              <span className="pm-row-name">{builder.name}</span>
+              <small>
+                {builder.role === "owner"
+                  ? "Owner"
+                  : builder.here
+                    ? "Trying a draft now"
+                    : "Invited"}
+              </small>
+            </span>
+            {builder.role === "owner" ? null : (
+              <button
+                type="button"
+                className="pm-text"
+                onClick={() =>
+                  setMock({ builders: builders.filter((each) => each.id !== builder.id) })
+                }
+              >
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="pm-foot">
+        <span>Draft 5 is open for testing.</span>
+        <Button variant="tinted" size="28" onClick={() => showScene("build-draft")}>
+          Open draft
+        </Button>
+      </div>
+    </>
+  )
+}
+
+function VersionsTab() {
+  const versions = useMock((state) => state.versions)
+  const live = useMock((state) => state.live)
+  return (
+    <ul className="pm-rows">
+      {versions.map((version) => (
+        <VersionRow key={version.n} version={version} live={version.n === live} />
+      ))}
+    </ul>
+  )
+}
+
+function VersionRow({ version, live }: { version: Version; live: boolean }) {
+  const current = useMock((state) => state.live)
+  return (
+    <li className="pm-row">
+      <span className="pm-row-text">
+        <span className="pm-row-name">{version.what}</span>
+        <small>
+          Version {version.n} · {version.by} · {version.when}
+        </small>
+      </span>
+      {live ? (
+        <span className="pm-live">Live</span>
+      ) : (
+        <Button variant="tinted" size="28" onClick={() => setMock({ live: version.n })}>
+          {version.n > current ? "Make live" : "Go back to this"}
+        </Button>
+      )}
+    </li>
+  )
+}
+
+function Down() {
+  return (
+    <Frame
+      title="Trip planner is offline"
+      footer={
+        <>
+          <Cancel label="Close" />
+          <Button variant="inverse" size="30" onClick={() => showScene("publish-live")}>
+            Publish again
+          </Button>
+        </>
+      }
+    >
+      <p className="pm-lead">
+        Its address is still yours. Everything in it comes back when you publish again.
+      </p>
+    </Frame>
+  )
+}
+
+function SignIn() {
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setTimeout(() => showScene("publish-new"), 1500)
+    return () => window.clearTimeout(timer)
+  }, [waiting])
+  return (
+    <Frame
+      title="Sign in to publish"
+      footer={
+        <>
+          <Cancel />
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={waiting}
+            onClick={() => setWaiting(true)}
+          >
+            {waiting ? "Waiting for your browser…" : "Sign in with Nessa"}
+          </Button>
+        </>
+      }
+    >
+      <p className="pm-lead">
+        Publishing uses your free Nessa Cloud account. Your chats and files stay on this
+        computer.
+      </p>
+    </Frame>
+  )
+}
+
+function ShelfFull() {
+  const published = useMock((state) => state.published)
+  const room = publishLimit - published.length
+  return (
+    <Frame
+      title={room > 0 ? "Ready to publish" : "You’ve published 10 of 10"}
+      footer={
+        <>
+          <Cancel />
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={room <= 0}
+            onClick={() => showScene("publish-new", { published })}
+          >
+            Continue
+          </Button>
+        </>
+      }
+    >
+      <p className="pm-lead">
+        {room > 0
+          ? "There’s room for Trip planner now."
+          : "Take one down to make room for Trip planner. You can publish it again later."}
+      </p>
+      <ul className="pm-rows">
+        {[...published].reverse().map((each) => (
+          <li key={each.id} className="pm-row">
+            <span className="pm-row-text">
+              <span className="pm-row-name">{each.name}</span>
+              <small>
+                {each.kind === "app" ? "App" : "Doc"} · Published{" "}
+                {each.when.toLowerCase()}
+              </small>
+            </span>
+            <Button
+              variant="tinted"
+              size="28"
+              disabled={room > 0}
+              onClick={() =>
+                setMock({ published: published.filter((one) => one.id !== each.id) })
+              }
+            >
+              Take down
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Frame>
+  )
+}
+
+function Paused() {
+  return (
+    <Frame title="Publishing is paused" footer={<Cancel label="Close" />}>
+      <p className="pm-lead">
+        Nessa has paused publishing for your account. What you already published stays
+        online.
+      </p>
+      <a className="pm-text" href="mailto:support@nessalabs.com">
+        Contact support
+      </a>
+    </Frame>
+  )
+}
+
+function Behind() {
+  const step = useMock((state) => state.step)
+  useEffect(() => {
+    if (step !== "merging") return
+    const timer = window.setTimeout(() => setMock({ step: "merged" }), 1900)
+    return () => window.clearTimeout(timer)
+  }, [step])
+  const merged = step === "merged"
+  return (
+    <Frame
+      title={merged ? "Both changes are in" : "Maya published first"}
+      footer={
+        <>
+          <Cancel label={merged ? "Look at it first" : "Cancel"} />
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={step === "merging"}
+            onClick={() =>
+              merged
+                ? showScene("publish-live", {
+                    live: 5,
+                    versions: [
+                      { n: 5, what: "Total cost per person", by: you, when: "Just now" },
+                      {
+                        n: 4,
+                        what: "Colour for each day",
+                        by: "Maya",
+                        when: "6 min ago",
+                      },
+                      ...mockState().versions,
+                    ],
+                  })
+                : setMock({ step: "merging" })
+            }
+          >
+            {step === "merging"
+              ? "Agent is merging…"
+              : merged
+                ? "Publish version 5"
+                : "Merge with agent"}
+          </Button>
+        </>
+      }
+    >
+      <p className="pm-lead">
+        {merged
+          ? "Your agent kept Maya’s change and added yours."
+          : "Version 4 went live while you were working. Your change isn’t in it yet."}
+      </p>
+      <div className="pm-rows">
+        <div className="pm-row">
+          <Avatar member={{ id: "maya", name: "Maya", role: "edit", here: true }} />
+          <span className="pm-row-text">
+            <span className="pm-row-name">Colour for each day</span>
+            <small>Maya · 6 min ago</small>
+          </span>
+          <span className="pm-live">Live</span>
+        </div>
+        <div className="pm-row">
+          <Avatar member={{ id: "saurav", name: you, role: "owner", here: true }} />
+          <span className="pm-row-text">
+            <span className="pm-row-name">Total cost per person</span>
+            <small>You · Just now</small>
+          </span>
+          <span className="pm-owner">{merged ? "Merged" : "Not published"}</span>
+        </div>
+      </div>
+    </Frame>
+  )
+}
+
+function DocShare() {
+  const people = useMock((state) => state.docPeople)
+  return (
+    <Frame title="Share Lisbon notes">
+      <Invite />
+      <ul className="pm-rows">
+        {people.map((member) => (
+          <MemberRow
+            key={member.id}
+            member={member}
+            here={whereabouts(member)}
+            onRole={(role) =>
+              setMock({
+                docPeople: people.map((each) =>
+                  each.id === member.id ? { ...each, role } : each,
+                ),
+              })
+            }
+            onRemove={() =>
+              setMock({ docPeople: people.filter((each) => each.id !== member.id) })
+            }
+          />
+        ))}
+      </ul>
+      <p className="pm-note">Guests open it in a browser and don’t need an account.</p>
+    </Frame>
+  )
+}
+
+export function PublishAsk() {
+  const address = useMock((state) => state.address)
+  const [answer, setAnswer] = useState<"yes" | "no" | "asked">("asked")
+  if (answer === "no") return <p className="pm-lead">Not published.</p>
+  if (answer === "yes")
+    return (
+      <div className="pm-ask">
+        <strong>Trip planner is live</strong>
+        <LinkRow address={addressOf(address)} onOpen={() => showScene("open-join")} />
+      </div>
+    )
+  return (
+    <div className="pm-ask" role="group" aria-label="Publish Trip planner?">
+      <strong>Publish Trip planner?</strong>
+      <span>{addressOf(address)}</span>
+      <span>Anyone with the link can open it and use it together.</span>
+      <div>
+        <Button variant="ghost" size="30" onClick={() => showScene("publish-new")}>
+          Change…
+        </Button>
+        <span />
+        <Button variant="tinted" size="30" onClick={() => setAnswer("no")}>
+          Not now
+        </Button>
+        <Button variant="inverse" size="30" onClick={() => setAnswer("yes")}>
+          Publish
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function LibraryPassword() {
+  const [password, setPassword] = useState("")
+  const [again, setAgain] = useState("")
+  const [code, setCode] = useState(false)
+  const words = password.trim().split(/\s+/).length
+  const strong = password.length >= 14 || (words >= 3 && password.length >= 11)
+  const done = () => showScene("library-copies")
+  if (code)
+    return (
+      <Frame
+        title="Keep your recovery code"
+        footer={
+          <Button variant="inverse" size="30" onClick={done}>
+            I’ve saved it
+          </Button>
+        }
+      >
+        <p className="pm-lead">
+          It opens your Library if you forget the password. We can’t show it again.
+        </p>
+        <LinkRow address="7KQM-4TXD-91RA-VH3E" what="Copy" />
+      </Frame>
+    )
+  return (
+    <Frame
+      title="Choose a Library password"
+      footer={
+        <>
+          <Cancel />
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={!strong || again !== password}
+            onClick={() => setCode(true)}
+          >
+            Continue
+          </Button>
+        </>
+      }
+    >
+      <p className="pm-lead">
+        It opens your copies on other computers. Nessa never sees it and can’t reset it.
+      </p>
+      <div className="pm-fields">
+        <div className="pm-link">
+          <input
+            type="password"
+            aria-label="Library password"
+            placeholder="Password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </div>
+        <div className="pm-link">
+          <input
+            type="password"
+            aria-label="Password again"
+            placeholder="Again"
+            autoComplete="new-password"
+            value={again}
+            onChange={(event) => setAgain(event.target.value)}
+          />
+        </div>
+      </div>
+      <p className="pm-note" role="status">
+        {password === "" || !strong
+          ? password === ""
+            ? "Three or four random words work well."
+            : "Too easy to guess. Make it longer."
+          : again !== "" && again !== password
+            ? "These don’t match."
+            : "Strong enough."}
+      </p>
+    </Frame>
+  )
+}

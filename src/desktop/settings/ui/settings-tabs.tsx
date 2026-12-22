@@ -3,6 +3,8 @@ import { Agent37Row } from "./agent37-row"
 import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
 import { NessaCloudRow } from "./nessa-cloud-row"
+import { pagesMockOn } from "../../pages-mock/flag"
+import { MockCloudAccount } from "../../pages-mock/window-parts"
 import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
 import { EnterpriseTab } from "../enterprise"
@@ -441,9 +443,13 @@ function AccountsPage() {
   const changed = useCallback(() => setClouds((n) => n + 1), [])
   return (
     <>
-      <Group title="Nessa">
-        <NessaCloudRow />
-      </Group>
+      {pagesMockOn ? (
+        <MockCloudAccount Group={Group} />
+      ) : (
+        <Group title="Nessa">
+          <NessaCloudRow />
+        </Group>
+      )}
       <Group title="Code">
         <GithubRow />
       </Group>

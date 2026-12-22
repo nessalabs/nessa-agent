@@ -1,0 +1,227 @@
+.pm-space {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--foreground);
+}
+.pm-space-tabs {
+  flex: none;
+  padding-inline: 10px;
+}
+.pm-space-tabs .project-tab {
+  --project-tab-width: 190px;
+}
+.pm-space-tabs .project-tab[data-beside] {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+.pm-space-tabs .project-tab-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.pm-space-tabs .project-tabs-space {
+  flex: 1;
+}
+.pm-tab-add {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--desktop-radius-sm);
+  color: var(--desktop-muted);
+}
+.pm-tab-add:hover {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+.pm-chat-toggle {
+  flex: none;
+}
+.pm-tab-panes {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.pm-tab-pane {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.pm-tab-pane + .pm-tab-pane,
+.pm-tab-chat {
+  border-left: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+.pm-tab-artifact,
+.pm-web-pane {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.pm-tab-bar {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 16px 12px;
+}
+.pm-tab-body {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+.pm-web-pane .pm-tab-bar {
+  gap: 2px;
+  padding-inline: 8px;
+}
+.pm-web-pane button:disabled {
+  opacity: 0.35;
+}
+.pm-web-pane input {
+  height: 28px;
+  min-width: 0;
+  flex: 1;
+  margin-left: 6px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: var(--desktop-radius-sm);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.pm-web-pane input:focus-visible {
+  outline: 1px solid color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+.pm-web-empty {
+  flex: 1;
+}
+.pm-web-page {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 44px max(28px, calc(50% - 300px));
+  background: #fbfaf7;
+  color: #26231e;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.pm-web-page h1 {
+  margin-bottom: 14px;
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.pm-web-page h2 {
+  margin-top: 26px;
+  font-size: 18px;
+  font-weight: 650;
+}
+.pm-tab-chat {
+  display: flex;
+  width: min(380px, 40%);
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+}
+.pm-tab-chat header {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 16px 8px;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+.pm-tab-chat header strong {
+  color: var(--foreground);
+  font-weight: 550;
+}
+.pm-tab-chat-about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  font-size: 13px;
+}
+.pm-tab-chat-about > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--desktop-muted);
+}
+.pm-tab-chat-about small {
+  display: block;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .pm-tab-pane + .pm-tab-pane {
+    border-top: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+    border-left: 0;
+  }
+  .pm-tab-panes:not(:has(.pm-tab-chat)) {
+    flex-direction: column;
+  }
+  .pm-tab-panes:has(.pm-tab-chat) .pm-tab-pane {
+    display: none;
+  }
+  .pm-tab-chat {
+    width: 100%;
+    border-left: 0;
+  }
+  .pm-space-tabs .project-tab {
+    --project-tab-width: 104px;
+  }
+}
+[data-slot="focus-view-side-chat-toggle"][data-slot] {
+  width: auto;
+  gap: 6px;
+  padding-inline: 9px;
+}
+[data-slot="focus-view-side-chat-toggle"] svg {
+  display: none;
+}
+[data-slot="focus-view-side-chat-toggle"]::before {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+[data-slot="focus-view-side-chat-toggle"]::after {
+  font-size: 13px;
+  content: "Chat";
+}
+@media (max-width: 760px) {
+  .pm-chat-toggle {
+    width: 30px;
+    padding: 0;
+    font-size: 0;
+  }
+  .pm-space-tabs .project-tab-close.project-tab-close {
+    display: none;
+  }
+}
+
+.pm-tab-chat-about + .chat-views-side-chat .workspace-heading {
+  display: none;
+}
+.pm-space-tabs .project-tab[aria-selected="true"] {
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
+}
+.pm-tab-pane {
+  min-height: 0;
+}
+.workspace:not([data-panes-alone]) .project-tabs.pm-space-tabs {
+  padding-left: 10px;
+}

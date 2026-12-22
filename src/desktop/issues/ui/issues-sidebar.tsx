@@ -40,6 +40,7 @@ import { projectGroups, shows, type Computer } from "../model/computers"
 import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
+import { setMock, useMock } from "../../pages-mock/model"
 import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
 import { ProjectContextMenu } from "./project-menu"
 import { usePinnedProjects } from "./pinned-projects"
@@ -93,6 +94,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
     filter,
   )
   const sidebar = useSidebarView()
+  const reading = useMock((state) => state.front !== null)
   const { mountedApps } = useContext(InstalledAppsContext)
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
   const general = useGeneralShown() && current !== null
@@ -167,9 +169,12 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             <PlaceRow
               glyph="library"
               label={pageNames.library}
-              current={sidebar.state.view === "library"}
+              current={sidebar.state.view === "library" && !reading}
               count=""
-              onClick={() => sidebar.dispatch({ type: "showLibrary" })}
+              onClick={() => {
+                setMock({ front: null })
+                sidebar.dispatch({ type: "showLibrary" })
+              }}
             />
           ) : null}
           {sidebar

@@ -3,6 +3,11 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { storedPreference } from "../../adapters/stored-preference"
+import { CloudLibrary } from "../../pages-mock/cloud-library"
+import { pagesMockOn } from "../../pages-mock/flag"
+import { ArtifactTabs, openTab } from "../../pages-mock/artifact-tabs"
+import { mockState, setMock, useMock } from "../../pages-mock/model"
+import { MockLibraryNotice } from "../../pages-mock/window-parts"
 import { DesktopIcon } from "../../ui/icons"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import {
@@ -14,6 +19,7 @@ import {
   selectChannels,
   selectReadableGateways,
 } from "../../workspace/adapters/store/selectors"
+import { artifactTitleOf } from "../../workspace/model/artifacts"
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
 import {
@@ -32,16 +38,23 @@ export const layoutPreference = storedPreference<LibraryLayout>({
   serialize: (layout) => layout,
 })
 
-type LibraryTab = "recents" | "artifacts" | "projects"
+type LibraryTab = "recents" | "artifacts" | "projects" | "cloud"
 
 const libraryTabs: Readonly<Record<LibraryTab, string>> = {
   recents: "Recents",
   artifacts: "Artifacts",
   projects: "Projects",
+  cloud: "Nessa Cloud",
 }
 
+const tabsShown = (Object.keys(libraryTabs) as LibraryTab[]).filter(
+  (each) => pagesMockOn || each !== "cloud",
+)
+
 function tabOf(value: unknown): LibraryTab {
-  return value === "artifacts" || value === "projects" ? value : "recents"
+  return value === "artifacts" || value === "projects" || value === "cloud"
+    ? value
+    : "recents"
 }
 
 export function useTypedQuery(
@@ -62,6 +75,18 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
   return useMemo(
     () => ({
       open: (row: LibraryRow) => {
+        if (pagesMockOn && mockState().browser === null) {
+          openTab({
+            id: row.artifactId,
+            kind:
+              row.kind === "document" || row.kind === "page" || row.kind === "dashboard"
+                ? row.kind
+                : "file",
+            title: artifactTitleOf(row.name),
+            sessionId: sessionOf(row),
+          })
+          return
+        }
         dispatch(openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }))
         leave()
       },
@@ -79,7 +104,13 @@ export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const [tab, setTab] = useState<LibraryTab>("recents")
+  const [chosen, setChosen] = useState<LibraryTab>("recents")
+  const inCloud = useMock((state) => state.cloud !== null)
+  const tab = inCloud ? "cloud" : chosen
+  const setTab = (next: LibraryTab) => {
+    if (next !== "cloud") setChosen(next)
+    setMock({ cloud: next === "cloud" ? "published" : null })
+  }
   const [folder, setFolder] = useState<string | null>(null)
   const [question, setQuestion] = useState<LibraryQuestion>(everything)
   const [layout, setLayout] = layoutPreference.usePreference()
@@ -92,7 +123,10 @@ export function LibraryPage() {
     [question, folder, tab],
   )
   const browsing = tab === "projects" && folder === null
-  const { feed, wantMore, refresh } = useLibraryFeed(scoped, browsing ? [] : gateways)
+  const { feed, wantMore, refresh } = useLibraryFeed(
+    scoped,
+    browsing || inCloud ? [] : gateways,
+  )
   const leave = useCallback(
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
@@ -128,7 +162,7 @@ export function LibraryPage() {
       {folder === null ? (
         <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
           <TabsList aria-label="Library" className="library-tabs">
-            {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
+            {tabsShown.map((each) => (
               <TabsTrigger key={each} value={each} className="library-tab">
                 {libraryTabs[each]}
               </TabsTrigger>
@@ -136,7 +170,10 @@ export function LibraryPage() {
           </TabsList>
         </Tabs>
       ) : null}
-      {browsing ? (
+      {inCloud ? null : <MockLibraryNotice />}
+      {inCloud ? (
+        <CloudLibrary query={typed} />
+      ) : browsing ? (
         <ProjectFolders
           projects={channels}
           query={question.query}
@@ -209,4 +246,7 @@ function ProjectFolders({
   )
 }
 
-export default LibraryPage
+export default function LibraryPlace() {
+  const reading = useMock((state) => state.front !== null)
+  return reading ? <ArtifactTabs /> : <LibraryPage />
+}

@@ -1,3 +1,5 @@
+import { pagesMockOn } from "../../../pages-mock/flag"
+import { pagesSeeds } from "./sample-pages"
 import type { FilePart } from "../../model/transcript"
 import { models, read, text, type SampleSession } from "./sample-content"
 import {
@@ -300,6 +302,7 @@ const sampleLibrarySeeds: readonly SeededArtifact[] = [
 ]
 
 export const sampleArtifactSeeds: readonly SeededArtifact[] = [
+  ...(pagesMockOn ? pagesSeeds : []),
   ...sampleLibrarySeeds,
   {
     sessionId: "issues-dashboard",

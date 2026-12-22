@@ -33,6 +33,8 @@ import { LinkPreviewHost } from "../link-preview/link-preview"
 import { useLinkClicks } from "../link-preview/use-link-clicks"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
 import { onPageView } from "../../model/sidebar-view"
+import { pagesMockOn } from "../../../pages-mock/flag"
+import { PagesMockWindow } from "../../../pages-mock/window-parts"
 import { PlaceView, SidebarViewProvider } from "../chrome/sidebar-view"
 import { DeleteSessionHost } from "../session-row-actions"
 import { OverviewQuietProvider } from "../source-list/overview-quiet"
@@ -141,6 +143,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
           <ListedChannelProvider value={listedChannel}>
             <SidebarPeekProvider value={peek}>
               <SidebarViewProvider value={sidebarView}>
+                {pagesMockOn ? <PagesMockWindow /> : null}
                 <FlipScope shape={shape} columns={openColumns} root={root}>
                   <div
                     className="workspace-window"

@@ -13,12 +13,14 @@ import type {
 import type { Activity, Message, Transcript } from "../../model/transcript"
 import type { ChatProfile } from "../../model/team-chat-profile"
 import { labsSamples } from "./sample-labs"
+import { pagesMockOn } from "../../../pages-mock/flag"
+import { pagesSamples } from "./sample-pages"
 import { starredSamples } from "./sample-starred"
 import { sampleAsks, sampleQuestions } from "./sample-asks"
 import { artifactsSample, dashboardSample } from "./sample-artifacts"
 
 const minute = 60_000
-const samples = [artifactsSample, dashboardSample, ...starredSamples, ...labsSamples]
+const samples = [...(pagesMockOn ? pagesSamples : []), artifactsSample, dashboardSample, ...starredSamples, ...labsSamples]
 
 const sections: Section[] = [
   { id: "starred", name: "Starred" },
@@ -34,6 +36,7 @@ const channel = (
 ): Channel => ({ id, name: id, sectionId, topic, private: isPrivate })
 
 const channels: Channel[] = [
+  ...(pagesMockOn ? [channel("trips", "starred", "Trips with friends")] : []),
   channel("desktop-app", "starred", "The Tauri desktop window: shell, home, composer"),
   channel("release", "starred", "Cutting, signing and shipping builds", true),
   channel("gateway", "labs", "nessa-gateway and the ACP harness"),

@@ -47,6 +47,8 @@ import {
 } from "./settings-controls"
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
+import { pagesMockOn } from "../../pages-mock/flag"
+import { EnvironmentPicker } from "../../pages-mock/environments"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
 import "./settings.css"
 import { tooltip } from "../../ui/tooltip"
@@ -125,8 +127,8 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   } = model
   const Page = settingsCategoryPages[category]
   const kind = settingsCategoryKind(category)
-  const pageTitle = settingsPageTitle(category, workspaceName)
-  const pageEyebrow = settingsKindLabel(kind, workspaceName)
+  const pageTitle = settingsPageTitle(category, pagesMockOn ? undefined : workspaceName)
+  const pageEyebrow = pagesMockOn ? "" : settingsKindLabel(kind, workspaceName)
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
   const scopeListRef = useRef<HTMLDivElement>(null)
   // Where the UI kit's layers opened from a page land — a modal, a menu, a
@@ -208,17 +210,19 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           >
             <DesktopIcon name="sidebar" />
           </button>
-          <button
-            type="button"
-            className="settings-titlebar-button settings-titlebar-back"
-            aria-label="Back to nessa Studio"
-            {...tooltip("Back to nessa Studio")}
-            tabIndex={sidebarOpen ? -1 : 0}
-            aria-hidden={sidebarOpen || undefined}
-            onClick={onClose}
-          >
-            <DesktopIcon name="chevronLeft" />
-          </button>
+          {pagesMockOn ? null : (
+            <button
+              type="button"
+              className="settings-titlebar-button settings-titlebar-back"
+              aria-label="Back to nessa Studio"
+              {...tooltip("Back to nessa Studio")}
+              tabIndex={sidebarOpen ? -1 : 0}
+              aria-hidden={sidebarOpen || undefined}
+              onClick={onClose}
+            >
+              <DesktopIcon name="chevronLeft" />
+            </button>
+          )}
         </div>
 
         {sidebarOpen ? null : <EdgePeekStrip peek={peek} onDragOut={revealSidebar} />}
@@ -232,25 +236,27 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
         >
           <nav className="settings-glass" aria-label="Settings categories">
             <div className="settings-sidebar-top">
-              <div
-                className="settings-workspace-badge"
-                data-settings-workspace={activeWorkspaceId}
-                data-local={isLocalWorkspace || undefined}
-              >
-                <DesktopIcon
-                  name={isLocalWorkspace ? "workspace" : "cloudDevice"}
-                  className="settings-workspace-icon"
-                />
-                <span className="settings-workspace-name">{workspaceName}</span>
-                {workspaceStatus ? (
-                  <span
-                    className="settings-workspace-status"
-                    data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
-                  >
-                    {workspaceStatus}
-                  </span>
-                ) : null}
-              </div>
+              {pagesMockOn ? null : (
+                <div
+                  className="settings-workspace-badge"
+                  data-settings-workspace={activeWorkspaceId}
+                  data-local={isLocalWorkspace || undefined}
+                >
+                  <DesktopIcon
+                    name={isLocalWorkspace ? "workspace" : "cloudDevice"}
+                    className="settings-workspace-icon"
+                  />
+                  <span className="settings-workspace-name">{workspaceName}</span>
+                  {workspaceStatus ? (
+                    <span
+                      className="settings-workspace-status"
+                      data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
+                    >
+                      {workspaceStatus}
+                    </span>
+                  ) : null}
+                </div>
+              )}
 
               <div
                 ref={scopeListRef}
@@ -379,7 +385,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                           data-settings-kind={itemKind}
                           role="presentation"
                         >
-                          {sectionLabel}
+                          {pagesMockOn ? null : sectionLabel}
                         </li>
                       ) : null}
                       <li>
@@ -425,12 +431,21 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             <span className="settings-bar-title" aria-hidden="true">
               {ownHeader ? null : pageTitle}
             </span>
-            <span
-              className="settings-bar-workspace"
-              data-settings-bar-workspace={activeWorkspaceId}
-            >
-              {workspaceName}
-            </span>
+            {pagesMockOn ? (
+              <EnvironmentPicker
+                chooseCategory={chooseCategory}
+                sidebarOpen={sidebarOpen}
+                toggleSidebar={toggleSidebar}
+                onClose={onClose}
+              />
+            ) : (
+              <span
+                className="settings-bar-workspace"
+                data-settings-bar-workspace={activeWorkspaceId}
+              >
+                {workspaceName}
+              </span>
+            )}
           </div>
           <div ref={scrollRef} className="settings-scroll">
             <SettingsGroupSurface.Provider value="card">

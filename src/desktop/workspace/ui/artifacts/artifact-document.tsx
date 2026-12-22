@@ -68,6 +68,19 @@ import {
   type PendingComment,
 } from "../../model/artifact-comment-pending"
 import { ArtifactGlyph } from "./artifact-glyph"
+import { pagesMockOn } from "../../../pages-mock/flag"
+import { DocCursors, useDocTyping } from "../../../pages-mock/doc-live"
+import {
+  MockArtifactNote,
+  MockShareAction,
+  MockTripPage,
+  useCopyOpen,
+  useDocTogether,
+} from "../../../pages-mock/window-parts"
+import {
+  notesArtifactId,
+  tripArtifactId,
+} from "../../adapters/in-memory/sample-pages"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
@@ -172,6 +185,14 @@ export function ArtifactDocument({
   )
   const { text, heldVersion, failed } = useArtifactText(key, version)
   const { draft, loaded } = useArtifactDraft(key)
+  const mocked = !pagesMockOn
+    ? undefined
+    : artifactId === tripArtifactId
+      ? "app"
+      : artifactId === notesArtifactId
+        ? "doc"
+        : undefined
+  const copyOpen = useCopyOpen() && mocked === "doc"
   const kind = version
     ? artifactKindOf(version)
     : file
@@ -426,7 +447,7 @@ export function ArtifactDocument({
           ) : null}
         </IconAction>
       ) : null}
-      {kind === "document" && !gone ? (
+      {kind === "document" && !gone && !copyOpen ? (
         <IconAction
           action="edit"
           label={editing ? "Done editing" : "Edit"}
@@ -436,7 +457,8 @@ export function ArtifactDocument({
           <PenLine />
         </IconAction>
       ) : null}
-      {file && text !== undefined ? (
+      {mocked ? <MockShareAction kind={mocked} /> : null}
+      {file && text !== undefined && !mocked ? (
         <ShareMenu
           sessionId={sessionId}
           file={file}
@@ -464,6 +486,8 @@ export function ArtifactDocument({
     <span className="artifact-toolbar-note" data-artifact-writer="app">
       {writer}
     </span>
+  ) : mocked ? (
+    <MockArtifactNote kind={mocked} />
   ) : null
 
   const unchanged = !draft || !draftChanged(draft)
@@ -553,6 +577,7 @@ export function ArtifactDocument({
           onCurrent={setCurrent}
           goTo={goTo}
           threadHit={threadHit}
+          mocked={mocked === "doc"}
         />
       ) : kind === "dashboard" ? (
         <DashboardArtifact
@@ -563,6 +588,8 @@ export function ArtifactDocument({
           mayOpenTrace={railShown ? releaseRail : undefined}
           editedBy={chatTitle}
         />
+      ) : mocked === "app" ? (
+        <MockTripPage />
       ) : kind === "page" ? (
         <HtmlPage
           key={heldVersion?.digest}
@@ -682,7 +709,9 @@ function MarkdownArtifact({
   onCurrent,
   goTo,
   threadHit,
+  mocked,
 }: {
+  mocked: boolean
   text: string
   editing: boolean
   editor: RefObject<DocumentEditorHandle | null>
@@ -710,6 +739,8 @@ function MarkdownArtifact({
   const scroller = useRef<HTMLDivElement>(null)
   const openThread = useCallback((thread: string) => onComment({ thread }), [onComment])
   useScrolledEdge(scroller)
+  const others = useDocTogether(mocked)
+  useDocTyping(editor, scroller, others.length > 0)
   useCommentHighlights(
     scroller,
     threadHit,
@@ -808,6 +839,7 @@ function MarkdownArtifact({
         {commentsOffered ? (
           <SelectionActions surface={scroller} onComment={onComment} />
         ) : null}
+        {others.length > 0 ? <DocCursors surface={scroller} names={others} /> : null}
       </div>
     </div>
   )

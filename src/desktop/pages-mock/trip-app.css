@@ -1,0 +1,304 @@
+.trip {
+  --trip-ink: #14235a;
+  --trip-soft: #5b6795;
+  --trip-blue: #1f4fd1;
+  --trip-tile: #eef3ff;
+  --trip-line: #d5dff8;
+  position: relative;
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  color: var(--trip-ink);
+  font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color-scheme: light;
+}
+
+.trip-page {
+  height: 100%;
+  overflow: auto;
+}
+
+.trip :is(h1, h2, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trip-head {
+  padding: 40px clamp(20px, 5cqw, 56px) 34px;
+  background-color: var(--trip-blue);
+  background-image:
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 9px,
+      rgb(255 255 255 / 14%) 9.5px 11px,
+      transparent 11.5px
+    ),
+    radial-gradient(circle at 0 0, rgb(255 255 255 / 12%) 7px, transparent 7.5px),
+    radial-gradient(circle at 100% 0, rgb(255 255 255 / 12%) 7px, transparent 7.5px),
+    radial-gradient(circle at 0 100%, rgb(255 255 255 / 12%) 7px, transparent 7.5px),
+    radial-gradient(circle at 100% 100%, rgb(255 255 255 / 12%) 7px, transparent 7.5px);
+  background-size: 44px 44px;
+  color: #fff;
+}
+
+.trip-head h1 {
+  font-size: clamp(30px, 5cqw, 46px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.trip-head p {
+  max-width: 46ch;
+  margin-top: 10px;
+  font-size: 15px;
+}
+
+.trip-days {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  padding: 26px clamp(20px, 5cqw, 56px) 0;
+}
+
+.trip-day h2,
+.trip-jobs h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.trip-day h2 span {
+  color: var(--trip-soft);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.trip-day ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.trip-day li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 8px 11px 11px;
+  border-radius: 12px;
+  background: var(--trip-tile);
+  transition:
+    opacity 220ms ease,
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.trip-idea {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trip-typing i {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.18em;
+}
+
+.trip-face {
+  display: inline-grid;
+  width: var(--size);
+  height: var(--size);
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: calc(var(--size) * 0.48);
+  font-weight: 650;
+  line-height: 1;
+}
+
+.trip button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.trip button:disabled {
+  cursor: default;
+}
+
+.trip-vote {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  border-radius: 7px;
+  color: var(--trip-soft) !important;
+  font-size: 13px !important;
+  font-variant-numeric: tabular-nums;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.trip-vote svg {
+  width: 14px;
+  height: 14px;
+}
+
+.trip-vote[aria-pressed="true"] {
+  color: #c2255c !important;
+}
+
+.trip-vote[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.trip button:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.trip-add {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 11px;
+  border-radius: 12px;
+  color: var(--trip-soft);
+  box-shadow: inset 0 0 0 1px var(--trip-line);
+}
+
+.trip-add:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--trip-blue);
+}
+
+.trip-add svg {
+  width: 22px;
+  height: 16px;
+  flex: none;
+}
+
+.trip-add input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--trip-ink);
+  font: inherit;
+}
+
+.trip-add input::placeholder {
+  color: var(--trip-soft);
+}
+
+.trip-jobs {
+  padding: 30px clamp(20px, 5cqw, 56px) 96px;
+}
+
+.trip-jobs ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  margin-top: 8px;
+}
+
+.trip-jobs li {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--trip-line);
+}
+
+.trip-jobs li button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #1f4fd1;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.trip[data-read-only] .trip-jobs li button {
+  background: var(--trip-tile);
+  color: var(--trip-soft);
+}
+
+.trip-total {
+  margin: 18px 0 0;
+  font-weight: 600;
+}
+
+.trip-total span {
+  color: var(--trip-soft);
+  font-weight: 400;
+}
+
+.trip-open {
+  color: var(--trip-soft);
+}
+
+.trip-taken {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.trip-cursors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.trip-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  transition: transform 1400ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+
+.trip-cursor span {
+  margin: 13px 0 0 -3px;
+  padding: 2px 7px;
+  border-radius: 3px 8px 8px 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+@container (max-width: 640px) {
+  .trip-days,
+  .trip-jobs ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trip-head {
+    padding-block: 28px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trip-cursor {
+    transition: none;
+  }
+}

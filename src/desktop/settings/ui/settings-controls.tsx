@@ -32,6 +32,7 @@ import { tooltip } from "../../ui/tooltip"
 import { IconButton, IconLink } from "../../ui/icon-button"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import type { DesktopIconRole } from "../../ui/icons"
+import { SettingHere, useHere, useHereNote } from "../../pages-mock/environments"
 import "./item-row.css"
 
 /**
@@ -168,15 +169,18 @@ export function Row({ id, children }: { id: SettingId; children?: ReactNode }) {
     entry.layouts !== undefined && !entry.layouts.includes(layout)
       ? appliesIn(entry.layouts)
       : undefined
+  const here = useHereNote(id)
   return (
-    <ItemRow
-      label={entry.label}
-      detail={elsewhere ?? entry.detail}
-      setting={id}
-      found={found}
-      unavailable={elsewhere !== undefined}
-      control={children}
-    />
+    <SettingHere.Provider value={id}>
+      <ItemRow
+        label={entry.label}
+        detail={here ?? elsewhere ?? entry.detail}
+        setting={id}
+        found={found}
+        unavailable={elsewhere !== undefined}
+        control={children}
+      />
+    </SettingHere.Provider>
   )
 }
 
@@ -430,11 +434,12 @@ export function Toggle({
 }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)
+  const here = useHere(checked, onChange)
   return (
     <Switch
       className="settings-switch"
-      checked={checked}
-      onCheckedChange={onChange}
+      checked={here.checked}
+      onCheckedChange={here.onChange}
       disabled={!available || disabled === true}
       aria-label={label}
       aria-labelledby={label ? undefined : labelledBy}

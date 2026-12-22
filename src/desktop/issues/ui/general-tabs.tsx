@@ -43,6 +43,7 @@ import {
   type ProjectTabs,
 } from "../model/project-tabs"
 import { useStripShown, useTabLabel } from "./project-page"
+import { OpenTabsRow } from "../../pages-mock/artifact-tabs"
 import { dragRow, type RowDrop } from "./recents-drag"
 
 type WithIssues = { issues: IssuesState }
@@ -99,6 +100,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
         hidden={!open}
         data-recents-zone=""
       >
+        <OpenTabsRow />
         {spaces.map((space) => (
           <GeneralRow
             key={space}
