@@ -297,6 +297,8 @@ export function offBeforeUpdate(
   ]
 }
 
+export const unfinishedSetup = "Setup didn’t finish"
+
 export type SetupStepName = "row" | "project" | "live"
 
 export function setupIsLive(

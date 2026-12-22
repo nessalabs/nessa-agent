@@ -36,6 +36,11 @@ import {
 } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { AppSessions } from "../adapters/app-sessions"
+import {
+  unownedAppChanges,
+  useAppChangesOwner,
+  type AppChangesOwner,
+} from "./use-app-changes-owner"
 
 export const setupSheetSurface = lazySurface("App setup", () => import("./setup-sheet"))
 
@@ -68,7 +73,11 @@ export interface InstalledAppsContextValue {
   ) => Promise<boolean>
   readonly update: (from: InstalledAppsGateway, pkg: AppPackage) => Promise<boolean>
   readonly showSheetIn: (layer: HTMLElement | null) => void
+  readonly changes: AppChangesOwner
 }
+
+const readingApps: InstalledAppsListing = { kind: "reading" }
+const noApps: InstalledAppsListing = { kind: "ready", apps: [] }
 
 export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   gateway: undefined,
@@ -77,7 +86,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   appSessions: undefined,
   installable: false,
   requestId: () => crypto.randomUUID(),
-  listing: { kind: "ready", apps: [] },
+  listing: noApps,
   mountedApps: [],
   refresh: () => {},
   markChanged: () => {},
@@ -85,6 +94,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   setUp: async () => false,
   update: async () => false,
   showSheetIn: () => {},
+  changes: unownedAppChanges,
 })
 
 async function placeHere(
@@ -117,9 +127,12 @@ export function InstalledAppsProvider({
   children: ReactNode
 }) {
   const canInstall = installable ?? canInstallApps()
-  const [listing, setListing] = useState<InstalledAppsListing>(
-    gateway ? { kind: "reading" } : { kind: "ready", apps: [] },
-  )
+  const [read, setRead] = useState<{
+    readonly from: InstalledAppsGateway | undefined
+    readonly listing: InstalledAppsListing
+  }>({ from: undefined, listing: noApps })
+  const listing =
+    gateway === undefined ? noApps : read.from === gateway ? read.listing : readingApps
   const [nonce, setNonce] = useState(0)
   const revision = useRef(0)
   const changes = useRef(0)
@@ -147,7 +160,6 @@ export function InstalledAppsProvider({
   useEffect(() => {
     if (!gateway) {
       revision.current += 1
-      setListing({ kind: "ready", apps: [] })
       return
     }
     const current = ++revision.current
@@ -160,14 +172,18 @@ export function InstalledAppsProvider({
           setNonce((n) => n + 1)
           return
         }
-        setListing({ kind: "ready", apps })
+        setRead({ from: gateway, listing: { kind: "ready", apps } })
         if (canInstall) {
           void keepOnlyInstalledApps(apps.map((app) => app.appId)).catch(() => undefined)
         }
       })
       .catch(() => {
         if (current !== revision.current) return
-        setListing((prev) => (prev.kind === "ready" ? prev : { kind: "unread" }))
+        setRead((prev) =>
+          prev.from === gateway && prev.listing.kind === "ready"
+            ? prev
+            : { from: gateway, listing: { kind: "unread" } },
+        )
       })
     return () => {
       revision.current += 1
@@ -191,15 +207,18 @@ export function InstalledAppsProvider({
       }
       changes.current += 1
       revision.current += 1
-      setListing((prev) =>
-        prev.kind === "ready"
+      setRead((prev) =>
+        prev.from === targetGateway && prev.listing.kind === "ready"
           ? {
-              kind: "ready",
-              apps: prev.apps.map((entry) =>
-                entry.appId === appId
-                  ? { ...entry, mountedSidebar: updated.mountedSidebar }
-                  : entry,
-              ),
+              from: prev.from,
+              listing: {
+                kind: "ready",
+                apps: prev.listing.apps.map((entry) =>
+                  entry.appId === appId
+                    ? { ...entry, mountedSidebar: updated.mountedSidebar }
+                    : entry,
+                ),
+              },
             }
           : prev,
       )
@@ -299,7 +318,7 @@ export function InstalledAppsProvider({
           turnedOff: answer.turnedOff,
           mountedSidebar: answer.pin,
         })
-        if (!setupIsLive(installed.setup)) return false
+        if (gatewayRef.current !== from || !setupIsLive(installed.setup)) return false
         await placeHere(review, pkg, async () => answer.computer)
       } finally {
         refresh()
@@ -354,6 +373,7 @@ export function InstalledAppsProvider({
     [updateNow],
   )
 
+  const appChanges = useAppChangesOwner(gateway, markChanged)
   const mountedApps = useMemo(
     () =>
       listing.kind === "ready"
@@ -378,6 +398,7 @@ export function InstalledAppsProvider({
       setUp,
       update,
       showSheetIn,
+      changes: appChanges,
     }),
     [
       gateway,
@@ -394,6 +415,7 @@ export function InstalledAppsProvider({
       setUp,
       update,
       showSheetIn,
+      appChanges,
     ],
   )
 

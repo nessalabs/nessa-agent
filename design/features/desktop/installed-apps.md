@@ -2,8 +2,8 @@
 
 ## User intent
 
-A person makes an app in Settings › Workspace › Apps and decides on its setup
-sheet whether it goes on this computer. Set up keeps exactly the package the
+A person adds an app from Settings › Plugins and decides on its setup sheet
+whether it goes on this computer. Set up keeps exactly the package the
 sheet was opened for; Cancel keeps nothing. The sheet replaced the system's
 own Install dialog (PLUGIN-004). An installed app
 is an app of its own: it gets a launcher, opens in its own window, stops, and
@@ -18,6 +18,8 @@ Sources, each quoted where a rule below rests on it:
   **Approve** installs the exact reviewed bytes and **Cancel** writes
   nothing"; "Stop and uninstall; verify the second app and normal Nessa still
   work"; "bind approval to the exact verified package and consume it once".
+  Where it says Workspace → Apps and Create, PLUGIN-019 now rules: the app's
+  page is in Plugins, and no form creates one.
 
 - [`keepOnlyInstalledApps`, the window's host seam](../../../src/host/window.ts):
   "Stops and removes every launcher whose app is not in `appIds`, the
@@ -39,9 +41,9 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **INSTAPP-001**: Create opens the setup sheet for the package's digest and draws no app in Settings; Cancel installs nothing and records nothing; Set up keeps exactly the package the sheet named, records the install, and places its launcher with that digest.
+- **INSTAPP-001**: Add opens the setup sheet for the package's digest and draws no app in Settings; Cancel installs nothing and records no install; Set up keeps exactly the package the sheet named, records the install, and places its launcher with that digest.
   Required scenarios: cancel-keeps-nothing, install-keeps-reviewed-package
-- **INSTAPP-002**: Open hands the host the package the gateway kept and the row says it is running; Stop ends it; Uninstall removes that app and its launcher only, and an app uninstalled from another client loses its launcher the next time Settings reads the list.
+- **INSTAPP-002**: Open hands the host the package the gateway kept and the app's page says it is running; Stop ends it; Uninstall removes that app and its launcher only, and an app uninstalled from another client loses its launcher the next time Settings reads the list.
   Required scenarios: open-stop-uninstall-one
 
 ## Verification
