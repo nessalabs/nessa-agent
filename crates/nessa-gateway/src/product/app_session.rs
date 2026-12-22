@@ -45,7 +45,7 @@ use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
 use super::session_journal::SocketJournal;
-use super::socket::{bounded_success, close_reason, close_session, failure, send};
+use super::socket::{bounded_success, close_reason, close_session, failure, refused_with, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
@@ -154,7 +154,7 @@ fn authority(
 
 /// Policy's answer to the app calling `method`, asking for `asks`, now:
 /// `Ok(false)` refuses this one call, `Err` ends the session.
-pub(super) async fn admit(
+async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
@@ -174,6 +174,20 @@ async fn app_admitted(
 ) -> Result<(), AccessError> {
     let (apps, _) = authority(state).ok_or(AccessError::CredentialRevoked)?;
     still_admitted(apps, session.binding().app()).await
+}
+
+pub(super) async fn still_reaches(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    method: &str,
+    asks: &[AppCallAsk],
+) -> Result<bool, AccessError> {
+    timeout(
+        state.settings.handshake_timeout(),
+        call_admitted(state, session, method, asks),
+    )
+    .await
+    .map_err(|_| AccessError::Unavailable)?
 }
 
 async fn call_admitted(
@@ -201,16 +215,15 @@ async fn offered(
     state: &ProductRouteState,
     session: &ScopedAppSession,
 ) -> Result<Vec<String>, AccessError> {
-    let limit = state.settings.handshake_timeout();
-    timeout(limit, app_admitted(state, session))
-        .await
-        .map_err(|_| AccessError::Unavailable)??;
+    timeout(
+        state.settings.handshake_timeout(),
+        app_admitted(state, session),
+    )
+    .await
+    .map_err(|_| AccessError::Unavailable)??;
     let mut methods = Vec::new();
     for method in APP_METHODS {
-        let admitted = timeout(limit, call_admitted(state, session, method, &[]))
-            .await
-            .map_err(|_| AccessError::Unavailable)??;
-        if admitted {
+        if still_reaches(state, session, method, &[]).await? {
             methods.push(method.to_owned());
         }
     }
@@ -311,7 +324,10 @@ pub(super) async fn serve<S>(
             match asks(&mut frame, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
-                    Ok(true) => answer(&state, &session, frame, &client, project.as_deref()).await,
+                    Ok(true) => {
+                        let project = project.as_deref();
+                        answer(&state, &session, &journal, frame, &client, project).await
+                    }
                     Ok(false) => {
                         journal.denied(session.app_identity(), &frame.method);
                         failure(&frame.id, "forbidden")
@@ -345,9 +361,26 @@ async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> O
 }
 
 /// One admitted request's answer, as the app's own principal.
-async fn answer(
+pub(super) async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
+    journal: &SocketJournal,
+    frame: RequestFrame,
+    client: &str,
+    own_project: Option<&str>,
+) -> OutgoingMessage {
+    let method = frame.method.clone();
+    let response = dispatch(state, session, journal, frame, client, own_project).await;
+    if refused_with(&response, "forbidden") {
+        journal.denied(session.app_identity(), &method);
+    }
+    response
+}
+
+async fn dispatch(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    journal: &SocketJournal,
     frame: RequestFrame,
     client: &str,
     own_project: Option<&str>,
@@ -359,7 +392,7 @@ async fn answer(
         let Some(project) = own_project else {
             return failure(&frame.id, "forbidden");
         };
-        return super::issues::dispatch_for_app(state, session, project, frame).await;
+        return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
     }
     super::conversation::dispatch_from(
         state,

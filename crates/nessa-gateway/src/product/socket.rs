@@ -2679,7 +2679,7 @@ fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse 
     WireResponse::ordinary(failure(request_id, code.as_str()))
 }
 
-fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
+pub(super) fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
     matches!(
         response,
         OutgoingMessage::Response(ResponseFrame {

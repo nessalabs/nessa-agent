@@ -1961,7 +1961,7 @@ mod admission {
     use nessa_apps_core::source::AppSource;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
-        AppCapabilities, AppCapability, AppCredentials, IssueAppCredential,
+        AppCapabilities, AppCapability, AppCredentialSnapshot, AppCredentials, IssueAppCredential,
     };
     use nessa_auth::application::credential_admin::IssueCredentialOutcome;
     use nessa_auth::application::dto::{
@@ -1979,7 +1979,29 @@ mod admission {
         }
     }
 
-    struct Registry(Arc<LocalCredentialStore>);
+    type Unreadable = Arc<std::sync::atomic::AtomicBool>;
+
+    struct Registry(Arc<LocalCredentialStore>, Unreadable);
+
+    impl AppCredentials for Registry {
+        fn verify_app<'a>(
+            &'a self,
+            evidence: &'a CredentialEvidence,
+            audience: &'a AudienceId,
+        ) -> PortFuture<'a, AppCredentialSnapshot> {
+            self.0.verify_app(evidence, audience)
+        }
+
+        fn read_app<'a>(
+            &'a self,
+            credential: &'a CredentialId,
+        ) -> PortFuture<'a, AppCredentialSnapshot> {
+            if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+                return Box::pin(async { Err(AccessError::Unavailable) });
+            }
+            self.0.read_app(credential)
+        }
+    }
 
     impl AppCredentialAuthority for Registry {
         fn issue<'a>(
@@ -2001,7 +2023,7 @@ mod admission {
             Box::pin(async { Err(CredentialRefusal::Unavailable) })
         }
         fn sessions(&self) -> &dyn AppCredentials {
-            self.0.as_ref()
+            self
         }
         fn principal(
             &self,
@@ -2027,6 +2049,7 @@ mod admission {
     struct Gateway {
         folder: tempfile::TempDir,
         registry: Arc<LocalCredentialStore>,
+        unreadable: Unreadable,
         secret: String,
         journal: Arc<Journal>,
         asked: Arc<Asked>,
@@ -2045,7 +2068,10 @@ mod admission {
                 crate::product::listing_fits,
                 crate::product::catalogue_fits,
             )
-            .with_credentials(Arc::new(Registry(self.registry.clone())));
+            .with_credentials(Arc::new(Registry(
+                self.registry.clone(),
+                self.unreadable.clone(),
+            )));
             let (state, _) = fixture(MembershipRole::Admin);
             connected(
                 state
@@ -2125,6 +2151,10 @@ mod admission {
     }
 
     async fn with_an_app() -> Gateway {
+        with_an_app_that(AppCapability::List).await
+    }
+
+    async fn with_an_app_that(may: AppCapability) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -2185,7 +2215,7 @@ mod admission {
                     request_id: "c1".into(),
                     credential_id: CredentialId::new("app-notes").unwrap(),
                     app,
-                    capabilities: AppCapabilities::new(AppCapability::List, &[]),
+                    capabilities: AppCapabilities::new(may, &[]),
                     expires_at: 1_000_000,
                 },
                 &Now,
@@ -2199,6 +2229,7 @@ mod admission {
         let gateway = Gateway {
             folder,
             registry,
+            unreadable: Unreadable::default(),
             secret: String::from_utf8(evidence.expose_bytes().to_vec()).unwrap(),
             journal: Arc::default(),
             asked: Arc::new(Asked {
@@ -2216,7 +2247,7 @@ mod admission {
         let mut manifest: Value =
             serde_json::from_slice(&engine.decode(&made.package.manifest_base64).unwrap()).unwrap();
         manifest["source"] = json!("apps.example.com");
-        manifest["requestedCapabilities"] = json!(["list"]);
+        manifest["requestedCapabilities"] = json!([may.as_str()]);
         let package = InlinePackage {
             manifest_base64: engine.encode(serde_json::to_vec(&manifest).unwrap()),
             assets: made.package.assets,
@@ -2395,5 +2426,224 @@ mod admission {
             .unwrap();
         assert_eq!(text(peer.message().await)["id"], "one");
         assert_eq!(asked(), [VersionAction::Install]);
+
+        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let asked = || std::mem::take(&mut *gateway.asked.actions.lock().unwrap());
+        asked();
+        for (method, params) in [
+            ("issue.list", json!({ "projectId": board.own })),
+            ("issue.read", json!({ "issue": board.in_own })),
+        ] {
+            let answered = asked_of(&mut peer, method, method, params).await;
+            assert_eq!(answered["ok"], true, "{answered}");
+            assert_eq!(asked(), [VersionAction::Install], "{method}");
+        }
+    }
+
+    struct Board {
+        state: ProductRouteState,
+        own: String,
+        in_another: String,
+        in_own: String,
+        _folder: tempfile::TempDir,
+    }
+
+    async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
+        use crate::conversation::application::{ConversationCaller, ConversationLimits};
+        use crate::conversation::domain::{
+            ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+        };
+        use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+        use nessa_apps_core::setup::SetupStep;
+        use nessa_auth::application::owner_moves::OwnerMoves;
+        use nessa_issues::application::{CreateIssue, IssuesService};
+        use nessa_issues::domain::{Actor, Description, Labels, Priority, ProjectId, Title};
+        use nessa_issues::infrastructure::{
+            cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
+        };
+        use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("gateway");
+        nessa_local_storage::create_directory(&root).unwrap();
+        let (conversations, _, _, _) =
+            crate::conversation_test_support::fixture(ConversationLimits::default());
+        conversations.bind_channels(
+            Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
+            Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
+        );
+        let person = ConversationCaller {
+            organization_id: OrganizationId::new("organization").unwrap(),
+            principal_id: PrincipalId::new("owner").unwrap(),
+            surface_id: "desktop".into(),
+            action_id: "make".into(),
+            person: None,
+        };
+        let issues = Arc::new(IssuesService::new(
+            Arc::new(LocalIssueStore::open(&root.join("issues.sqlite3")).unwrap()),
+            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+            Arc::new(SystemWallClock),
+        ));
+        let mut made = Vec::new();
+        for name in ["own", "another"] {
+            let project = conversations
+                .create_channel(
+                    person.clone(),
+                    person.owner(),
+                    name.into(),
+                    ChannelRequest {
+                        name: ChannelName::new(name).unwrap(),
+                        folder: None,
+                        defaults: ChannelDefaults {
+                            agent: nessa_protocol::agents::AgentId::CLAUDE,
+                            model: ConversationModelId::new("test").unwrap(),
+                            mode: ConversationApprovalMode::Auto,
+                        },
+                        notes: ChannelNotes::new("").unwrap(),
+                        resources: ChannelResources::new(vec![]).unwrap(),
+                        coordinator_on: false,
+                        twin_of: None,
+                        made_for: None,
+                    },
+                )
+                .await
+                .unwrap()
+                .id()
+                .to_string();
+            let issue = issues
+                .create(
+                    person.owner(),
+                    Actor::Person(person.principal_id.clone()),
+                    CreateIssue {
+                        project: ProjectId::new(&project).unwrap(),
+                        title: Title::new(name).unwrap(),
+                        description: Description::default(),
+                        priority: Priority::None,
+                        labels: Labels::default(),
+                        parent: None,
+                        external: Vec::new(),
+                        lead: None,
+                    },
+                    &OwnerMoves::default().steady().await,
+                )
+                .await
+                .unwrap();
+            made.push((project, issue.id.to_string()));
+        }
+        let app = ExtensionAppId::new("notes").unwrap();
+        let mut store = SqliteAppStore::open(&gateway.database()).unwrap();
+        let install = store.setup(&app).unwrap().unwrap().install_id;
+        store
+            .record_step(&app, &install, SetupStep::Project, Some(made[0].0.clone()))
+            .unwrap();
+        Board {
+            state: state
+                .with_conversations(Arc::new(conversations))
+                .with_issues(issues),
+            own: made[0].0.clone(),
+            in_own: made[0].1.clone(),
+            in_another: made[1].1.clone(),
+            _folder: folder,
+        }
+    }
+
+    async fn asked_of(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> Value {
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": id, "method": method, "params": params })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        let answered = text(peer.message().await);
+        assert_eq!(answered["id"], id);
+        answered
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_another_projects_issue_refused_to_an_app_is_journaled() {
+        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let own = asked_of(&mut peer, "own", "issue.read", json!({ "issue": board.in_own })).await;
+        assert_eq!(own["ok"], true, "{own}");
+        let other = json!({ "issue": board.in_another });
+        let refused = asked_of(&mut peer, "other", "issue.read", other).await;
+        assert_eq!(refused["error"]["code"], "issue_not_permitted", "{refused}");
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["issue.read"]);
+        assert_eq!(records.last().unwrap().kind, SessionKind::App);
+    }
+
+    async fn answered(
+        gateway: &Gateway,
+        state: &ProductRouteState,
+        between: impl FnOnce(),
+        method: &str,
+        params: Value,
+        own_project: Option<&str>,
+    ) -> String {
+        use crate::product::session_journal::SocketJournal;
+        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+        let Some(Ok(app)) = crate::product::app_session::authenticate(state, &evidence).await
+        else {
+            panic!("the app signs in");
+        };
+        let journal = SocketJournal::enter(state, SessionKind::App, app.app_identity().clone())
+            .await
+            .unwrap();
+        between();
+        code_of(
+            crate::product::app_session::answer(
+                state,
+                &app,
+                &journal,
+                with("one", method, params),
+                "test",
+                own_project,
+            )
+            .await,
+        )
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled() {
+        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let state = gateway.started_unchecked();
+        assert_eq!(
+            answered(&gateway, &state, || (), "issue.list", json!({}), None).await,
+            "forbidden"
+        );
+        let records = gateway.journal.settled(3).await;
+        assert_eq!(denials(&records), ["issue.list"]);
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal() {
+        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let unreadable = || {
+            gateway
+                .unreadable
+                .store(true, std::sync::atomic::Ordering::SeqCst)
+        };
+        assert_eq!(
+            answered(
+                &gateway,
+                &board.state,
+                unreadable,
+                "issue.read",
+                json!({ "issue": board.in_own }),
+                Some(&board.own),
+            )
+            .await,
+            "issues_unavailable"
+        );
+        let records = gateway.journal.settled(2).await;
+        assert!(denials(&records).is_empty(), "{records:?}");
     }
 }
