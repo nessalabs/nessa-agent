@@ -7,7 +7,7 @@ parent: gateway
 summary: One session per open document takes every change in turn and saves it
   before anyone else sees it, so everyone ends with the same text and nothing a
   person was told is saved is lost.
-sourceRevision: "bfb30266b279ce499827758682717bf76c3d5fc0"
+sourceRevision: "a5415f25a092a714f42d8fec654ff86c45e1a964"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
