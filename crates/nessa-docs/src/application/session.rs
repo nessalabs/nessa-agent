@@ -353,7 +353,21 @@ impl Session {
         for writer in &inspected.writers {
             self.may_add_as(&author.person, *writer).await?;
         }
-        self.take(id, author, change, inspected.added_bytes).await
+        self.admit(id, change, inspected.added_bytes).await?;
+        self.take(id, author, change).await
+    }
+
+    async fn admit(
+        &mut self,
+        id: WriterId,
+        change: &[u8],
+        added_bytes: usize,
+    ) -> Result<(), DocRefusal> {
+        self.follow_newest().await?;
+        if !self.has(id) {
+            return Err(DocRefusal::Ended);
+        }
+        self.make_room(change, added_bytes)
     }
 
     async fn take(
@@ -361,13 +375,7 @@ impl Session {
         id: WriterId,
         author: Author,
         change: &[u8],
-        added_bytes: usize,
     ) -> Result<u64, DocRefusal> {
-        self.follow_newest().await?;
-        if !self.has(id) {
-            return Err(DocRefusal::Ended);
-        }
-        self.make_room(change, added_bytes)?;
         let delta = self.merged.merge(change);
         let Some(delta) = delta.map_err(|refusal| self.refuse(refusal))? else {
             return Ok(self.log.head());
@@ -401,6 +409,7 @@ impl Session {
                 (Outside::Person(_), Some(_)) => return Err(DocRefusal::InvalidChange),
             }
         }
+        self.admit(id, change, inspected.added_bytes).await?;
         if let Outside::Person(person) = outside {
             self.hold_outside(person, &unknown).await?;
         }
@@ -409,7 +418,7 @@ impl Session {
             person: outside.person().clone(),
             surface: OUTSIDE_SURFACE.into(),
         };
-        self.take(id, author, change, inspected.added_bytes).await
+        self.take(id, author, change).await
     }
 
     async fn hold_outside(

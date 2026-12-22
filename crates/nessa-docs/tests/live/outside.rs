@@ -79,6 +79,24 @@ async fn spec_shareddoc_006_another_persons_number() {
 }
 
 #[tokio::test]
+async fn spec_shareddoc_006_a_refused_change_ties_no_number_to_anyone() {
+    for merge in merges() {
+        let mut world = World::new(merge, "text");
+        world.ports.document_bytes = 32;
+        world.restart().await;
+        let long = typed(&world, FIRST_OUTSIDE, &"x".repeat(64)).await;
+        let short = typed(&world, FIRST_OUTSIDE, " zoe").await;
+        let carrier = world.join("ana").await;
+        let zoe = Outside::Person(PersonId::new("zoe"));
+        let live = &world.live;
+        let refused = live.carry(carrier.live(), &mia(), &long).await;
+        assert_eq!(refused, Err(DocRefusal::TooLarge));
+        live.carry(carrier.live(), &zoe, &short).await.unwrap();
+        assert_eq!(world.text().await, "text zoe");
+    }
+}
+
+#[tokio::test]
 async fn spec_shareddoc_006_a_packed_copy_ties_no_number_to_anyone() {
     for merge in merges() {
         let world = World::new(merge, "text");

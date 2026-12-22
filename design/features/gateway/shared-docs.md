@@ -64,8 +64,8 @@ Sources:
 - **SHAREDOC-004** [provable]: From every valid state, each event keeps the carrier's state valid: it takes changes one number at a time, has at most one change waiting for an answer, sends only when caught up, never saves a copy past what it holds or while the room has something the document can't take, and a new generation starts it over.
 - **SHAREDOC-005**: People typing here and outside at once, with lost connections, repeated messages and stopped gateways, end with the same text on both sides.
   Required scenarios: both-sides-type, connection-lost-before-the-answer, gateway-stops, random-edits, content-replaced-elsewhere, cursors-leave-with-the-connection
-- **SHAREDOC-006**: A change from outside is saved under the person Nessa Cloud names, after the owner's right to edit was asked again. A change under somebody else's writer number is not taken.
-  Required scenarios: outside-person-is-the-author, another-persons-number, owner-may-no-longer-edit
+- **SHAREDOC-006**: A change from outside is saved under the person Nessa Cloud names, after the owner's right to edit was asked again. A change under somebody else's writer number is not taken, and a change that is refused ties its number to nobody.
+  Required scenarios: outside-person-is-the-author, another-persons-number, a-refused-change-ties-no-number-to-anyone, owner-may-no-longer-edit
 - **SHAREDOC-007**: What the document can't take is skipped, the rest is kept, and the room's content is replaced with the document. Each such replacement within an hour waits longer than the one before: none, 30 seconds, 5 minutes, then 30 minutes. A change made here that is too large to send as one also replaces the content, at once and uncounted, since only people with the right to edit here can cause it.
   Required scenarios: broken-changes, replaced-while-someone-types, waits-longer-each-time, saved-copy-with-other-text, a-failed-replacement-is-not-counted
 - **SHAREDOC-008**: The carrier does what the contract asks for each way a connection ends or a message is refused: it joins again, waits longer each time, gets a new key, reads the page again, or stops.
