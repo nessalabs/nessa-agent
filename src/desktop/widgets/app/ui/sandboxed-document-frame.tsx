@@ -242,7 +242,7 @@ export function SandboxedDocumentFrame({
   injectHostTokens = false,
   onOpenLink,
   onOpen,
-  mayOpen,
+  openPass,
   onSaveFile,
   onPressed,
   onKeepsTakingKeys,
@@ -261,7 +261,7 @@ export function SandboxedDocumentFrame({
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
   onOpen?: (reference: unknown, opens: ViewOpens | undefined) => string | undefined
-  mayOpen?: () => boolean
+  openPass?: () => object | undefined
   onSaveFile?: (file: ExportableFile) => void
   onPressed?: () => void
   onKeepsTakingKeys?: () => void
@@ -283,7 +283,7 @@ export function SandboxedDocumentFrame({
   const callbacks = useRef({
     onOpenLink,
     onOpen,
-    mayOpen,
+    openPass,
     onSaveFile,
     onPressed,
     onKeepsTakingKeys,
@@ -296,7 +296,7 @@ export function SandboxedDocumentFrame({
   callbacks.current = {
     onOpenLink,
     onOpen,
-    mayOpen,
+    openPass,
     onSaveFile,
     onPressed,
     onKeepsTakingKeys,
@@ -359,11 +359,8 @@ export function SandboxedDocumentFrame({
       const active = view.document.activeElement
       return active instanceof HTMLIFrameElement && active !== element
     }
-    const mayAskToOpen = () =>
-      hasKeyboard() ||
-      (!underCover(element) &&
-        !inAnotherFrame() &&
-        callbacks.current.mayOpen?.() === true)
+    const passToOpen = () =>
+      underCover(element) || inAnotherFrame() ? undefined : callbacks.current.openPass?.()
 
     const listener = (event: MessageEvent) => {
       if (event.source !== element.contentWindow || event.origin !== sandbox.origin)
@@ -415,17 +412,18 @@ export function SandboxedDocumentFrame({
         const { id } = event.data as { id?: unknown }
         const { onOpen, bridge: link } = callbacks.current
         const asked = openAsk(message.params)
+        const pass = passToOpen()
         const refused =
           !onOpen || !link
             ? "unavailable"
-            : !mayAskToOpen()
+            : !hasKeyboard() && pass === undefined
               ? "not_focused"
               : asked === undefined
                 ? "invalid_request"
                 : undefined
         if (refused === undefined && asked)
           link?.open(id, asked.reference, () =>
-            mayAskToOpen()
+            hasKeyboard() || (pass !== undefined && passToOpen() === pass)
               ? callbacks.current.onOpen?.(asked.reference, asked.opens)
               : "not_focused",
           )

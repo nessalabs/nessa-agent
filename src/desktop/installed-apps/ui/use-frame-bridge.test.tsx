@@ -109,7 +109,7 @@ it("[PLUGCMD-003|unit|removed-command-is-not-told] tells nothing of a command an
   commands.pick(page, picked)
   await show(["pane"], notes([]))
   expect(heard("pane")).toEqual(["nessa/app-context"])
-  expect(commands.mayOpen(page)).toBe(false)
+  expect(commands.openPass(page)).toBeUndefined()
 })
 
 it("[PLUGCMD-003|unit|closed-page-drops-its-pick] drops a pick whose pane closed before the page was loaded", async () => {
@@ -170,7 +170,7 @@ it("[APPREF-004|test|acting-elsewhere-ends-it] ends what a pick lets a page open
     picks?.pick(page, picked)
     picks?.take(page)
     window.dispatchEvent(event)
-    return picks?.mayOpen(page)
+    return picks?.openPass(page) !== undefined
   }
   expect(mayOpenAfter(new KeyboardEvent("keydown", { repeat: true }))).toBe(true)
   expect(mayOpenAfter(new KeyboardEvent("keydown"))).toBe(false)

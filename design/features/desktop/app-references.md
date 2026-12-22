@@ -79,8 +79,8 @@ Sources:
   keyboard until it has opened one thing, the person presses or types a key in
   the window or goes into another embedded page, picks another command, or its pane closes. The menu it was picked from may give
   the keyboard back to the chat; the chat still opens where the page is. After that it is `not_focused` as any page is. The gateway's answer and
-  every other refusal stay as APPREF-001 says, and a refusal does not use it up.
-  Required scenarios: pick-lets-its-page-open, one-pick-opens-once, acting-elsewhere-ends-it, takes-the-pages-pane
+  every other refusal stay as APPREF-001 says, and a refusal does not use it up. An ask made under one pick is never answered under a later one.
+  Required scenarios: pick-lets-its-page-open, newer-pick-stops-an-older-ask, one-pick-opens-once, acting-elsewhere-ends-it, takes-the-pages-pane
 
 ## Verification
 

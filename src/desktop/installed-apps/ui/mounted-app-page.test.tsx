@@ -568,7 +568,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     })
     expect(items()).toEqual([`s:${first}`, `s:${second}`])
     expect(store.getState().workspace.panes?.focused).toBe(pagePane.key)
-    expect(commands.mayOpen(page)).toBe(false)
+    expect(commands.openPass(page)).toBeUndefined()
   })
 
   it("reloads a mounted app when an update installs a new digest, and not otherwise", async () => {

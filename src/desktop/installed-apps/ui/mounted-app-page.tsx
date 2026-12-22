@@ -204,7 +204,7 @@ export function MountedAppPage({
             injectHostTokens
             onOpenLink={(url) => void openExternalLink(url)}
             onOpen={openReference.open}
-            mayOpen={openReference.mayOpen}
+            openPass={openReference.pass}
             onSaveFile={({ filename, mime, content }) =>
               void saveFile(new Blob([content], { type: mime }), filename).catch(
                 () => undefined,

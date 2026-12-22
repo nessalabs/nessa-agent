@@ -298,10 +298,11 @@ describe("a press in the page (APPPANE-003)", () => {
     expect(asked).toHaveLength(1)
   })
 
-  it("[APPREF-004|test|pick-lets-its-page-open] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {
+  it("[APPREF-004|test|pick-lets-its-page-open, newer-pick-stops-an-older-ask] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {
     const asked: (() => string | undefined)[] = []
     const opened: unknown[][] = []
-    let allowed = true
+    const first = {}
+    let pass: object | undefined = first
     act(() =>
       root.render(
         <SandboxedDocumentFrame
@@ -312,7 +313,7 @@ describe("a press in the page (APPPANE-003)", () => {
             opened.push(asks)
             return undefined
           }}
-          mayOpen={() => allowed}
+          openPass={() => pass}
           bridge={{
             ...recorder().link,
             open: (_id, _reference, show) => asked.push(show),
@@ -331,11 +332,11 @@ describe("a press in the page (APPPANE-003)", () => {
       })
     ask(1)
     expect(asked).toHaveLength(1)
-    allowed = false
+    pass = undefined
     expect(asked[0]?.()).toBe("not_focused")
     ask(2)
     expect(asked).toHaveLength(1)
-    allowed = true
+    pass = first
     container.setAttribute("inert", "")
     expect(asked[0]?.()).toBe("not_focused")
     container.removeAttribute("inert")
@@ -344,6 +345,9 @@ describe("a press in the page (APPPANE-003)", () => {
     elsewhere.focus()
     expect(asked[0]?.()).toBe("not_focused")
     elsewhere.remove()
+    pass = {}
+    expect(asked[0]?.()).toBe("not_focused")
+    pass = first
     expect(asked[0]?.()).toBeUndefined()
     expect(opened).toEqual([[reference, "here"]])
   })

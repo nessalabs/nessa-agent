@@ -21,7 +21,7 @@ import { InstalledAppsContext } from "./installed-apps-context"
 
 export interface OpenReference {
   readonly open: (reference: unknown, opens?: ViewOpens) => ShowRefusal | undefined
-  readonly mayOpen: () => boolean
+  readonly pass: () => object | undefined
 }
 
 export function useOpenReference(
@@ -35,14 +35,10 @@ export function useOpenReference(
   return useMemo(() => {
     const page = { appId, view }
     return {
-      mayOpen: () => {
-        const state = store.getState()
-        return (
-          place === "pane" &&
-          pickedCommands.mayOpen(page) &&
-          selectContentKind(state) === "panes"
-        )
-      },
+      pass: () =>
+        place === "pane" && selectContentKind(store.getState()) === "panes"
+          ? pickedCommands.openPass(page)
+          : undefined,
       open: (reference, opens = place === "pane" ? "beside" : "here") => {
         const shown = shownFor(reference, (id) => {
           const state = store.getState()
