@@ -760,3 +760,46 @@ async fn spec_appchats_003_a_turn_an_app_steers_no_longer_acts_as_its_owner_alon
     ));
     finish.send(()).unwrap();
 }
+
+#[tokio::test]
+async fn spec_appchats_003_work_in_a_persons_own_chat_is_not_counted_as_the_apps() {
+    let chats = Chats::with(AppCapability::AllChats);
+    let service = &chats.fixture.service;
+    service.bind_principal_admission(Arc::new(AppKeeps(10)));
+    let persons = chats.persons(ConversationApprovalMode::Auto).await;
+    let own = chats
+        .started(APP, None, ConversationApprovalMode::Auto)
+        .await
+        .unwrap();
+    let mut held = Vec::new();
+    for (id, turn, busy) in [(&persons, "theirs", 0), (&own, "own", 1)] {
+        let (finish, gate) = tokio::sync::oneshot::channel();
+        *chats.fixture.source.factory.execution_gate.lock().unwrap() = Some(gate);
+        held.push(finish);
+        chats.sends(id, turn).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while chats
+                .fixture
+                .source
+                .factory
+                .executions
+                .lock()
+                .unwrap()
+                .len()
+                < held.len()
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the turn runs");
+        let activity = service
+            .principal_activity(&caller(APP, "activity"))
+            .await
+            .unwrap();
+        assert_eq!((activity.kept, activity.busy), (1, busy));
+    }
+    for finish in held {
+        finish.send(()).unwrap();
+    }
+}

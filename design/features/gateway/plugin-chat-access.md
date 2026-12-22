@@ -101,7 +101,8 @@ Sources:
     `an_apps_message_never_settles_a_question_asked_of_the_person`,
     `a_question_asked_in_an_apps_turn_is_the_persons_to_answer`,
     `a_turn_an_app_steers_no_longer_acts_as_its_owner_alone`,
-    `chats_an_app_starts_for_its_person_count_toward_its_limit`.
+    `chats_an_app_starts_for_its_person_count_toward_its_limit`,
+    `work_in_a_persons_own_chat_is_not_counted_as_the_apps`.
   - 002: `a_chat_kept_for_a_peer_is_not_there_for_an_app`: a plugin's session
     has a namespace of its own, so a copy of another person's shared chat is
     not there for it.
