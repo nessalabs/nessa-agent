@@ -735,3 +735,42 @@ async fn spec_acctkey_018_no_key_is_given_after_signing_out_or_locking_while_the
         assert!(friend.audit.at_end.lock().unwrap().is_none());
     }
 }
+
+#[tokio::test]
+async fn spec_acctkey_017_a_list_opened_only_by_its_version_is_noted_too() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let friend = cloud.first_device(2, 4, 2).await;
+    let another = cloud.first_device(3, 5, 3).await;
+    let id = laptop.new_key().await.key.key;
+    let keys = laptop.keys();
+    let shares = async |with: &Device| {
+        keys.share_artifact_key(by_person(), &id, &with.account)
+            .await
+            .unwrap();
+        cloud.service.versions(&id).pop().unwrap()
+    };
+    let older = shares(&friend).await;
+    shares(&another).await;
+    let opens = async || {
+        friend
+            .keys()
+            .open_artifact_key(&laptop.account, &id, KeyUse::Copy, Some(1))
+            .await
+    };
+    opens().await.unwrap();
+    friend
+        .directory
+        .tell(Lie::ArtifactKey(Box::new(older.clone())));
+    let expected = Some(KeyServiceProblem::Unavailable.into());
+    assert_eq!(opens().await.err(), expected);
+    friend.directory.tell(Lie::None);
+    laptop.vault.has_seen_no_lists();
+    let mine = async || {
+        keys.open_artifact_key(&laptop.account, &id, KeyUse::Copy, Some(1))
+            .await
+    };
+    mine().await.unwrap();
+    laptop.directory.tell(Lie::ArtifactKey(Box::new(older)));
+    assert_eq!(mine().await.err(), expected);
+}
