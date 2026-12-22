@@ -98,13 +98,6 @@ export type AddressTaken = {
   readonly address: PageAddress
 }
 
-export type AllowTaskRequest = {
-  readonly proof: Digest
-  readonly copies: readonly (OwnCopyName)[]
-  readonly expiresAtMs: TimeMs
-  readonly signature: Signature
-}
-
 export type Allowed = number
 
 export type AlreadyInvited = {
@@ -186,7 +179,6 @@ export type ArtifactId = string
 
 export type ArtifactKey = {
   readonly owner: AccountId
-  readonly use: KeyUse
   readonly key: KeyRef
   readonly revision: Revision
   readonly holders: readonly (LockedKey)[]
@@ -209,11 +201,6 @@ export type Base64Url = string
 export type ByteCount = number
 
 export type Bytes32 = string
-
-export type CannotOpen = {
-  readonly code: "cannot_open"
-  readonly message: string
-}
 
 export type ChangeArtifactKeyRequest = {
   readonly requestId: RequestId
@@ -322,8 +309,7 @@ export type Copy = {
 export type CopyAttempt = number
 
 export type CopyDetails = {
-  readonly change: number
-  readonly conversationId?: string
+  readonly conversationId: string
   readonly chatTitle?: string
   readonly files: readonly (CopyFile)[]
 }
@@ -571,8 +557,6 @@ export type KeyReplaced = {
   readonly newest: KeyVersion
 }
 
-export type KeyUse = "copy" | "page"
-
 export type KeyVersion = number
 
 export type LimitChange = SharedLimitChange | PersonalLimitChange
@@ -672,7 +656,6 @@ export type LiveSettingsRequest = {
 
 export type LockForServersRequest = {
   readonly key: KeyRef
-  readonly signing: Bytes32
   readonly secret: Bytes32
 }
 
@@ -692,7 +675,6 @@ export type LockedSecret = string
 export type MakeArtifactKeyRequest = {
   readonly requestId: RequestId
   readonly key: KeyRef
-  readonly use: KeyUse
   readonly previousRevision?: Revision
   readonly holders: readonly (LockedKey)[]
   readonly signature: Signature
@@ -741,23 +723,10 @@ export type OpenContent = {
   readonly data: Base64Url
 }
 
-export type OpenForTaskRequest = {
-  readonly task: TaskId
-  readonly secret: Bytes32
-}
-
 export type OpenPageRequest = {
   readonly origin: PageOrigin
   readonly valueDigest: Digest
   readonly sealing?: Bytes32
-}
-
-export type OpenedCopy = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-  readonly revision: Revision
-  readonly details: CopyDetails
-  readonly parts: readonly (CopyPart)[]
 }
 
 export type OpenedPage = {
@@ -779,14 +748,8 @@ export type OverallCaps = {
   readonly liveSecondsPerMonth: Allowed
 }
 
-export type OwnCopyName = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-}
-
 export type OwnedKey = {
   readonly key: KeyRef
-  readonly use: KeyUse
   readonly revision: Revision
   readonly serverAccess: ServerAccess
   readonly accountKeyVersion: AccountKeyVersion
@@ -848,20 +811,6 @@ export type PageStopped = {
 export type PageToCopy = {
   readonly kind: PageKind
   readonly release: Release
-}
-
-export type PageVisitDay = {
-  readonly startMs: TimeMs
-  readonly opens: number
-  readonly from: VisitSources
-}
-
-export type PageVisits = {
-  readonly page: PageId
-  readonly days: readonly (PageVisitDay)[]
-  readonly peopleThisWeek: number
-  readonly peopleThisMonth: number
-  readonly readAtMs: TimeMs
 }
 
 export type PartsMissing = {
@@ -1167,11 +1116,6 @@ export type ServerLock = {
   readonly locked: LockedSecret
 }
 
-export type ServersNotAllowed = {
-  readonly code: "servers_not_allowed"
-  readonly message: string
-}
-
 export type ServiceName = string
 
 export type ServiceTokenClaims = {
@@ -1302,20 +1246,6 @@ export type TakenDown = {
   readonly sinceMs: TimeMs
 }
 
-export type TaskAccess = {
-  readonly task: TaskId
-  readonly copies: readonly (OwnCopyName)[]
-  readonly expiresAtMs: TimeMs
-  readonly endedAtMs?: TimeMs
-}
-
-export type TaskEnded = {
-  readonly code: "task_ended"
-  readonly message: string
-}
-
-export type TaskId = `task_${string}`
-
 export type TemporarilyUnavailable = {
   readonly code: "temporarily_unavailable"
   readonly message: string
@@ -1335,28 +1265,6 @@ export type TooManyOpen = {
   readonly code: "too_many_open"
   readonly message: string
 }
-
-export type Unlock = {
-  readonly unlock: UnlockId
-  readonly atMs: TimeMs
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-  readonly revision: Revision
-  readonly thing: UnlockedThing
-  readonly task: TaskId
-  readonly outcome: UnlockOutcome
-}
-
-export type UnlockId = `unlock_${string}`
-
-export type UnlockOutcome = "started" | "opened" | "not_in_task" | "servers_not_allowed" | "cannot_open" | "key_service_failed"
-
-export type UnlockPage = {
-  readonly items: readonly (Unlock)[]
-  readonly next: Cursor | null
-}
-
-export type UnlockedThing = "details" | "part"
 
 export type Unpublished = {
   readonly state: "unpublished"
@@ -1396,14 +1304,6 @@ export type Username = string
 export type UsernameNeeded = {
   readonly code: "username_needed"
   readonly message: string
-}
-
-export type VisitSources = {
-  readonly direct: number
-  readonly whatsapp: number
-  readonly email: number
-  readonly search: number
-  readonly other: number
 }
 
 export type VisitorSignedIn = {
@@ -1727,38 +1627,6 @@ export type SwitchPagePath = {
 
 export type TakeDownPagePath = {
   readonly page: PageId
-}
-
-export type ReadPageVisitsPath = {
-  readonly page: PageId
-}
-
-export type ListUnlocksQuery = {
-  readonly after?: Cursor
-  readonly limit?: number
-}
-
-export type ForgetUnlocksPath = {
-  readonly account: AccountId
-}
-
-export type OpenCopyPath = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-}
-
-export type OpenCopyPartPath = {
-  readonly gateway: DeviceId
-  readonly artifact: ArtifactId
-  readonly digest: Digest
-}
-
-export type AllowTaskPath = {
-  readonly task: TaskId
-}
-
-export type EndTaskPath = {
-  readonly task: TaskId
 }
 
 export type DownloadOpenedFilePath = {
@@ -2261,55 +2129,6 @@ export type Operations = {
     readonly answer: Page
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | NotLive | SlowDown | TemporarilyUnavailable
   }
-  readPageVisits: {
-    readonly path: ReadPageVisitsPath
-    readonly query: null
-    readonly body: null
-    readonly answer: PageVisits
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
-  listUnlocks: {
-    readonly path: null
-    readonly query: ListUnlocksQuery
-    readonly body: null
-    readonly answer: UnlockPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
-  }
-  forgetUnlocks: {
-    readonly path: ForgetUnlocksPath
-    readonly query: null
-    readonly body: null
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
-  }
-  openCopy: {
-    readonly path: OpenCopyPath
-    readonly query: null
-    readonly body: OpenForTaskRequest
-    readonly answer: OpenedCopy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | TaskEnded | ServersNotAllowed | NotFound | CannotOpen | SlowDown | TemporarilyUnavailable
-  }
-  openCopyPart: {
-    readonly path: OpenCopyPartPath
-    readonly query: null
-    readonly body: OpenForTaskRequest
-    readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | TaskEnded | ServersNotAllowed | NotFound | CannotOpen | SlowDown | TemporarilyUnavailable
-  }
-  allowTask: {
-    readonly path: AllowTaskPath
-    readonly query: null
-    readonly body: AllowTaskRequest
-    readonly answer: TaskAccess
-    readonly refusal: InvalidRequest | SignInRequired | RequestReused | SlowDown | TemporarilyUnavailable
-  }
-  endTask: {
-    readonly path: EndTaskPath
-    readonly query: null
-    readonly body: null
-    readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
-  }
   enterPage: {
     readonly path: null
     readonly query: null
@@ -2691,41 +2510,6 @@ export const routes = {
     "path": "/_api/v1/pages/{page}/take-down",
     "status": 200
   },
-  "readPageVisits": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}/visits",
-    "status": 200
-  },
-  "listUnlocks": {
-    "method": "GET",
-    "path": "/_api/v1/unlocks",
-    "status": 200
-  },
-  "forgetUnlocks": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/accounts/{account}/forget",
-    "status": 204
-  },
-  "openCopy": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/copies/{gateway}/{artifact}/open",
-    "status": 200
-  },
-  "openCopyPart": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/copies/{gateway}/{artifact}/parts/{digest}/open",
-    "status": 200
-  },
-  "allowTask": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/tasks/{task}",
-    "status": 200
-  },
-  "endTask": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/tasks/{task}/end",
-    "status": 204
-  },
   "enterPage": {
     "method": "POST",
     "path": "/_nessa/enter",
@@ -2779,9 +2563,6 @@ export const refusalStatus = {
   "draft_changed": 409,
   "release_incomplete": 409,
   "wrong_mode": 409,
-  "not_live": 409,
-  "task_ended": 403,
-  "servers_not_allowed": 403,
-  "cannot_open": 422
+  "not_live": 409
 } as const
 

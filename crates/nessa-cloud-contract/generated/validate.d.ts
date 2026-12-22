@@ -21,7 +21,6 @@ export declare const isAccountSettings: Validator<Contract.AccountSettings>
 export declare const isAccountTokenClaims: Validator<Contract.AccountTokenClaims>
 export declare const isAccountUsage: Validator<Contract.AccountUsage>
 export declare const isAddressTaken: Validator<Contract.AddressTaken>
-export declare const isAllowTaskRequest: Validator<Contract.AllowTaskRequest>
 export declare const isAllowed: Validator<Contract.Allowed>
 export declare const isAlreadyInvited: Validator<Contract.AlreadyInvited>
 export declare const isAlreadySaved: Validator<Contract.AlreadySaved>
@@ -43,7 +42,6 @@ export declare const isAttemptReplaced: Validator<Contract.AttemptReplaced>
 export declare const isBase64Url: Validator<Contract.Base64Url>
 export declare const isByteCount: Validator<Contract.ByteCount>
 export declare const isBytes32: Validator<Contract.Bytes32>
-export declare const isCannotOpen: Validator<Contract.CannotOpen>
 export declare const isChangeArtifactKeyRequest: Validator<Contract.ChangeArtifactKeyRequest>
 export declare const isChangeMessage: Validator<Contract.ChangeMessage>
 export declare const isChangeMessageRequest: Validator<Contract.ChangeMessageRequest>
@@ -113,7 +111,6 @@ export declare const isKeyId: Validator<Contract.KeyId>
 export declare const isKeyInUse: Validator<Contract.KeyInUse>
 export declare const isKeyRef: Validator<Contract.KeyRef>
 export declare const isKeyReplaced: Validator<Contract.KeyReplaced>
-export declare const isKeyUse: Validator<Contract.KeyUse>
 export declare const isKeyVersion: Validator<Contract.KeyVersion>
 export declare const isLimitChange: Validator<Contract.LimitChange>
 export declare const isLimitChangePage: Validator<Contract.LimitChangePage>
@@ -146,13 +143,10 @@ export declare const isMode: Validator<Contract.Mode>
 export declare const isNotFound: Validator<Contract.NotFound>
 export declare const isNotLive: Validator<Contract.NotLive>
 export declare const isOpenContent: Validator<Contract.OpenContent>
-export declare const isOpenForTaskRequest: Validator<Contract.OpenForTaskRequest>
 export declare const isOpenPageRequest: Validator<Contract.OpenPageRequest>
-export declare const isOpenedCopy: Validator<Contract.OpenedCopy>
 export declare const isOpenedPage: Validator<Contract.OpenedPage>
 export declare const isOrder: Validator<Contract.Order>
 export declare const isOverallCaps: Validator<Contract.OverallCaps>
-export declare const isOwnCopyName: Validator<Contract.OwnCopyName>
 export declare const isOwnedKey: Validator<Contract.OwnedKey>
 export declare const isOwnedKeyPage: Validator<Contract.OwnedKeyPage>
 export declare const isPage: Validator<Contract.Page>
@@ -169,8 +163,6 @@ export declare const isPageRole: Validator<Contract.PageRole>
 export declare const isPageStanding: Validator<Contract.PageStanding>
 export declare const isPageStopped: Validator<Contract.PageStopped>
 export declare const isPageToCopy: Validator<Contract.PageToCopy>
-export declare const isPageVisitDay: Validator<Contract.PageVisitDay>
-export declare const isPageVisits: Validator<Contract.PageVisits>
 export declare const isPartsMissing: Validator<Contract.PartsMissing>
 export declare const isPasswordHolder: Validator<Contract.PasswordHolder>
 export declare const isPaused: Validator<Contract.Paused>
@@ -226,7 +218,6 @@ export declare const isSealed: Validator<Contract.Sealed>
 export declare const isServerAccess: Validator<Contract.ServerAccess>
 export declare const isServerHolder: Validator<Contract.ServerHolder>
 export declare const isServerLock: Validator<Contract.ServerLock>
-export declare const isServersNotAllowed: Validator<Contract.ServersNotAllowed>
 export declare const isServiceName: Validator<Contract.ServiceName>
 export declare const isServiceTokenClaims: Validator<Contract.ServiceTokenClaims>
 export declare const isSetDraftRequest: Validator<Contract.SetDraftRequest>
@@ -252,19 +243,11 @@ export declare const isSwitchPageRequest: Validator<Contract.SwitchPageRequest>
 export declare const isTabValue: Validator<Contract.TabValue>
 export declare const isTakeDownPageRequest: Validator<Contract.TakeDownPageRequest>
 export declare const isTakenDown: Validator<Contract.TakenDown>
-export declare const isTaskAccess: Validator<Contract.TaskAccess>
-export declare const isTaskEnded: Validator<Contract.TaskEnded>
-export declare const isTaskId: Validator<Contract.TaskId>
 export declare const isTemporarilyUnavailable: Validator<Contract.TemporarilyUnavailable>
 export declare const isTimeMs: Validator<Contract.TimeMs>
 export declare const isTokenClaims: Validator<Contract.TokenClaims>
 export declare const isTooLarge: Validator<Contract.TooLarge>
 export declare const isTooManyOpen: Validator<Contract.TooManyOpen>
-export declare const isUnlock: Validator<Contract.Unlock>
-export declare const isUnlockId: Validator<Contract.UnlockId>
-export declare const isUnlockOutcome: Validator<Contract.UnlockOutcome>
-export declare const isUnlockPage: Validator<Contract.UnlockPage>
-export declare const isUnlockedThing: Validator<Contract.UnlockedThing>
 export declare const isUnpublished: Validator<Contract.Unpublished>
 export declare const isUploadedContent: Validator<Contract.UploadedContent>
 export declare const isUsageReportRequest: Validator<Contract.UsageReportRequest>
@@ -273,7 +256,6 @@ export declare const isUsedAmount: Validator<Contract.UsedAmount>
 export declare const isUsedAmounts: Validator<Contract.UsedAmounts>
 export declare const isUsername: Validator<Contract.Username>
 export declare const isUsernameNeeded: Validator<Contract.UsernameNeeded>
-export declare const isVisitSources: Validator<Contract.VisitSources>
 export declare const isVisitorSignedIn: Validator<Contract.VisitorSignedIn>
 export declare const isVisitorTokenClaims: Validator<Contract.VisitorTokenClaims>
 export declare const isWrongDigest: Validator<Contract.WrongDigest>
@@ -342,12 +324,5 @@ export declare const isUploadFilePath: Validator<Contract.UploadFilePath>
 export declare const isDownloadFilePath: Validator<Contract.DownloadFilePath>
 export declare const isSwitchPagePath: Validator<Contract.SwitchPagePath>
 export declare const isTakeDownPagePath: Validator<Contract.TakeDownPagePath>
-export declare const isReadPageVisitsPath: Validator<Contract.ReadPageVisitsPath>
-export declare const isListUnlocksQuery: Validator<Contract.ListUnlocksQuery>
-export declare const isForgetUnlocksPath: Validator<Contract.ForgetUnlocksPath>
-export declare const isOpenCopyPath: Validator<Contract.OpenCopyPath>
-export declare const isOpenCopyPartPath: Validator<Contract.OpenCopyPartPath>
-export declare const isAllowTaskPath: Validator<Contract.AllowTaskPath>
-export declare const isEndTaskPath: Validator<Contract.EndTaskPath>
 export declare const isDownloadOpenedFilePath: Validator<Contract.DownloadOpenedFilePath>
 export declare const isDownloadOpenedFileQuery: Validator<Contract.DownloadOpenedFileQuery>
