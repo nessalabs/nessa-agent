@@ -177,11 +177,7 @@ export function PluginsTab() {
     if (shown === undefined || shown.id === said?.card) dismiss()
     dispatch(event)
   }
-  const cardLeft =
-    view.opened === undefined &&
-    view.focus?.kind === "card" &&
-    shownPlugin(listing, view.focus.id) === undefined
-  const gone = cardLeft || (view.opened !== undefined && shown === undefined)
+  const gone = view.opened !== undefined && shown === undefined
   const added = addedPlugin(listing, view.opened ?? view.adding)?.id
   useEffect(() => {
     if (added !== undefined) dispatch({ kind: "added", id: added })
@@ -203,12 +199,16 @@ export function PluginsTab() {
         ...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? []),
       ].find((each) => each.getAttribute("data-plugin") === focus.id)
       if (card) card.querySelector<HTMLElement>('[data-slot="plugin-tile"]')?.focus()
-      else if (focusIsLost())
-        list.current
-          ?.querySelector<HTMLElement>('input[aria-label="Search plugins"]')
-          ?.focus()
+      else if (list.current && focusIsLost()) focusSearch(list.current)
     }
   }, [view])
+  const focusedCard = useRef<string>(undefined)
+  useEffect(() => {
+    const id = focusedCard.current
+    if (id === undefined || added !== undefined || shownPlugin(listing, id)) return
+    focusedCard.current = undefined
+    if (list.current && focusIsLost()) focusSearch(list.current)
+  }, [added, listing])
   useOwnHeader(shown !== undefined)
   const onAdd =
     add &&
@@ -250,6 +250,13 @@ export function PluginsTab() {
       ref={list}
       className="settings-plugins"
       data-plugins=""
+      onFocus={({ target }) => {
+        focusedCard.current =
+          target.closest("[data-plugin]")?.getAttribute("data-plugin") ?? undefined
+      }}
+      onBlur={() => {
+        focusedCard.current = undefined
+      }}
       data-installed-app-changing={running?.change}
     >
       <div className="settings-plugins-bar">
@@ -346,6 +353,10 @@ export function PluginsTab() {
       ) : null}
     </div>
   )
+}
+
+function focusSearch(list: HTMLElement) {
+  list.querySelector<HTMLElement>('input[aria-label="Search plugins"]')?.focus()
 }
 
 function focusIsLost(): boolean {

@@ -43,6 +43,7 @@ export async function handAppCredential(
   gateway.ensureLive?.()
   if (running.includes(appId)) {
     await stopInstalledApp(appId)
+    gateway.ensureLive?.()
     await openInstalledApp(appId, pkg, digest)
   }
 }

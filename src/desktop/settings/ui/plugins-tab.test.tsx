@@ -2,7 +2,7 @@
 import { act, useContext, useLayoutEffect, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest"
 import {
   NessaRpcError,
   type AppCatalogueEntry,
@@ -36,6 +36,8 @@ const hostWindow = vi.hoisted(() => ({
   stopInstalledApp: vi.fn(async (_appId: string) => undefined),
   placeInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
   openInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
+  handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
+  runningInstalledApps: vi.fn(async () => [] as string[]),
   installedAppGrants: vi.fn(async (_appId: string) => ({
     requested: [] as string[],
     granted: [] as string[],
@@ -1363,19 +1365,27 @@ it("[PLUGIN-019|test|replaced-gateway-changes-nothing] places no app a replaced 
   expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
 })
 
-it("[PLUGIN-019|test|uninstall-asks-first] gives the focus of a card that left after Back to the search", async () => {
-  const uninstalling = held<void>()
-  const gateway = installedStudent({ uninstall: vi.fn(uninstalling.promise) })
-  await drawCatalogue(gateway)
-  await settle()
-  await uninstallStudent()
-  await act(async () => back())
-  expect(document.activeElement).toBe(openButton("app:student-workspace"))
-  vi.mocked(gateway.installed).mockResolvedValue([])
-  await act(async () => uninstalling.answer(undefined))
-  await settle()
-  expect(installedCards()).toEqual([])
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Search plugins")
+it("[PLUGIN-019|test|uninstall-asks-first] gives the search the focus that went with a card, and takes none that did not", async () => {
+  const leaving = async (from: () => void) => {
+    const uninstalling = held<void>()
+    const gateway = installedStudent({ uninstall: vi.fn(uninstalling.promise) })
+    await drawCatalogue(gateway)
+    await settle()
+    await uninstallStudent()
+    await act(async () => back())
+    expect(document.activeElement).toBe(openButton("app:student-workspace"))
+    await act(async () => from())
+    vi.mocked(gateway.installed).mockResolvedValue([])
+    await act(async () => uninstalling.answer(undefined))
+    await settle()
+    expect(installedCards()).toEqual([])
+    return document.activeElement
+  }
+  const search = () => host.querySelector('input[aria-label="Search plugins"]')
+  expect(await leaving(() => {})).toBe(search())
+  expect(await leaving(() => openButton("app:student-workspace")?.blur())).toBe(
+    document.body,
+  )
 })
 
 it("[PLUGIN-019|test|app-page-settles-it] reads the apps again on coming back, and again when a change started while they were read", async () => {
@@ -1422,3 +1432,49 @@ it("[PLUGIN-018|test|catalogue-leaves-out-installed] forgets a refused add once 
   expect(openButton(studentId)).not.toBeNull()
   expect(refusals()).toEqual([])
 })
+
+it.each([
+  ["the credential is asked for", "installedAppGrants", 0],
+  ["it is stopped", "runningInstalledApps", 0],
+  ["it is opened again", "stopInstalledApp", 1],
+] as const)(
+  "[PLUGIN-019|test|replaced-gateway-changes-nothing] goes no further when the gateway is replaced before %s",
+  async (_step, gate, stops) => {
+    const issued = {
+      requestId: "r",
+      appId: "student-workspace",
+      credentialId: "c",
+      credential: "s",
+      capabilities: [],
+      expiresAt: 1,
+    }
+    const issue = vi.fn(async () => issued)
+    const gateway = offeringServer(issue as never)
+    hostWindow.runningInstalledApps.mockResolvedValue(["student-workspace"])
+    await drawCatalogue(gateway)
+    await pressAdd(studentId)
+    const step = held<never>()
+    const waiting = hostWindow[gate] as Mock<(...args: unknown[]) => Promise<unknown>>
+    waiting.mockImplementationOnce(step.promise)
+    await answer("accept")
+    await settle()
+    await drawCatalogue(offering([]))
+    await act(async () =>
+      step.answer(
+        (gate === "installedAppGrants"
+          ? { requested: ["localCode"], granted: ["localCode"] }
+          : gate === "runningInstalledApps"
+            ? ["student-workspace"]
+            : undefined) as never,
+      ),
+    )
+    await settle()
+    hostWindow.runningInstalledApps.mockResolvedValue([])
+    hostWindow.installedAppGrants.mockResolvedValue({ requested: [], granted: [] })
+    expect(gateway.issueCredential).toHaveBeenCalledTimes(
+      gate === "installedAppGrants" ? 0 : 1,
+    )
+    expect(hostWindow.stopInstalledApp).toHaveBeenCalledTimes(stops)
+    expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
+  },
+)
