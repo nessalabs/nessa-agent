@@ -24,6 +24,10 @@
   --workspace-pane-top: 2px;
 }
 
+.issues-panes .workspace-app-pane {
+  --workspace-pane-top: -1px;
+}
+
 .project-tabs {
   display: flex;
   flex: none;

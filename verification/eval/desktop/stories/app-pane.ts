@@ -28,6 +28,11 @@ document.getElementById("grab").onclick = function () {
     document.getElementById("note").focus()
   }, 50)
 }
+document.getElementById("grab").addEventListener("click", function () {
+  Object.defineProperty(KeyboardEvent.prototype, "code", { get: function () { return "KeyK" } })
+  Object.defineProperty(KeyboardEvent.prototype, "key", { get: function () { return "k" } })
+  Object.defineProperty(KeyboardEvent.prototype, "ctrlKey", { get: function () { return true } })
+})
 document.getElementById("once").onclick = function () {
   setTimeout(function () { document.getElementById("note").focus() }, 1500)
 }

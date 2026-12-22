@@ -7,6 +7,7 @@ const refusalsBeforeStop = 3
 export interface FrameFocusGuard {
   pressed(): void
   focused(at: number): void
+  holds(): boolean
   end(): void
 }
 
@@ -45,7 +46,7 @@ export function guardFrameFocus(
   const document = frame.ownerDocument
   const window = document.defaultView
   const keyboard = keyboardOf(document)
-  let tabbed = Number.NEGATIVE_INFINITY
+  let tab: KeyboardEvent | undefined
   let typed = Number.NEGATIVE_INFINITY
   let refusals = 0
   let deciding: number | undefined
@@ -78,7 +79,13 @@ export function guardFrameFocus(
   }
   const settle = (at: number) => {
     if (keyboard.holder === frame) return
-    if (at - tabbed < tabMs) return accept()
+    if (
+      tab &&
+      !tab.defaultPrevented &&
+      at - tab.timeStamp < tabMs &&
+      document.activeElement === frame
+    )
+      return accept()
     deciding ??= window?.setTimeout(
       refuse,
       at - typed < typedMs ? typingLagMs : messageLagMs,
@@ -88,17 +95,17 @@ export function guardFrameFocus(
     const active = document.activeElement
     if (active && keyboard.returned.has(active)) return
     keyboard.holder = active
-    tabbed = Number.NEGATIVE_INFINITY
+    tab = undefined
   }
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Tab") tabbed = event.timeStamp
+    if (event.key === "Tab") tab = event
     else {
       forgetTab()
       typed = event.timeStamp
     }
   }
   const forgetTab = () => {
-    tabbed = Number.NEGATIVE_INFINITY
+    tab = undefined
   }
   const onBlur = (event: FocusEvent) => {
     if (document.activeElement === frame) settle(event.timeStamp)
@@ -114,6 +121,7 @@ export function guardFrameFocus(
   return {
     pressed: accept,
     focused: settle,
+    holds: () => keyboard.holder === frame,
     end: () => {
       window?.clearTimeout(deciding)
       window?.clearTimeout(landing)

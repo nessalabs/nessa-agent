@@ -145,9 +145,9 @@ host.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
 function keyScript(key: ChordEvent, proof: string): string {
   return `<script>(function(){
 document.currentScript.remove();
-var host=parent,key=${JSON.stringify(key)},parts=Object.keys(key),proof=${JSON.stringify(proof)};
+var host=parent,key=${JSON.stringify(key)},read=Reflect.apply,parts=Object.keys(key).map(function(name){return{is:key[name],get:Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,name).get}}),proof=${JSON.stringify(proof)};
 window.addEventListener("keydown",function(event){
-for(var at=0;at<parts.length;at+=1)if(event[parts[at]]!==key[parts[at]])return;
+for(var at=0;at<parts.length;at+=1)if(read(parts[at].get,event,[])!==parts[at].is)return;
 event.preventDefault();
 event.stopImmediatePropagation();
 if(event.isTrusted&&!event.repeat)host.postMessage({jsonrpc:"2.0",method:"${pageKey}",params:{proof:proof}},"*")
@@ -395,8 +395,10 @@ export function SandboxedDocumentFrame({
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
       } else if (message.method === pageKey) {
-        if (view.document.activeElement === element && proven(message.params))
-          callbacks.current.onHostKey?.()
+        const held = guard.current
+          ? guard.current.holds()
+          : view.document.activeElement === element
+        if (held && proven(message.params)) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
         listening.current = true
         callbacks.current.bridge?.listening()

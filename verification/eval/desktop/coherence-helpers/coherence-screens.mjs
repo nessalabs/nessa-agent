@@ -223,6 +223,18 @@ export const screens = [
     sources: appPaneSources,
   },
   {
+    name: "issues-app-alone",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await openAppPane(page, "Student workspace")
+      await page.locator(".workspace-app-pane .workspace-pane-header").hover()
+    },
+    sources: [...appPaneSources, "src/desktop/issues/ui/project-page.css"],
+  },
+  {
     name: "project-app-pane",
     page: "/desktop.html",
     ready: css.workspace,

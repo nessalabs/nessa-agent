@@ -173,6 +173,34 @@ it("lets Tab into the page", () => {
   expect(taken).toBe(1)
 })
 
+it("[APPPANE-003|unit|typing-stays-in-the-chat] gives nothing for a Tab the window used itself, or for a word that the page has it", () => {
+  const swallowed = new KeyboardEvent("keydown", {
+    key: "Tab",
+    bubbles: true,
+    cancelable: true,
+  })
+  Object.defineProperty(swallowed, "timeStamp", { value: 6_000 })
+  field.addEventListener("keydown", (event) => event.preventDefault(), { once: true })
+  field.dispatchEvent(swallowed)
+  expect(takeFocus(6_100)).toBe(false)
+
+  key("Tab", 7_000)
+  guard.focused(7_100)
+  vi.advanceTimersByTime(150)
+  expect(document.activeElement).toBe(field)
+  expect(taken).toBe(0)
+})
+
+it("[APPPANE-003|unit|the-windows-key-leaves-the-page] holds the keyboard only once the page was let in", () => {
+  frame.focus()
+  guard.focused(5_000)
+  expect(guard.holds()).toBe(false)
+  guard.pressed()
+  expect(guard.holds()).toBe(true)
+  field.focus()
+  expect(guard.holds()).toBe(false)
+})
+
 it("leaves nothing deciding once the page is gone", () => {
   frame.focus()
   guard.focused(5_000)

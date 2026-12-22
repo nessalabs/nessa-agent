@@ -28,6 +28,7 @@ import {
   type SheetEvent,
 } from "../model/setup-sheet"
 import { asksForSidebar } from "../model/app-views"
+import { giveKeyboardBack } from "../../widgets/app/adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import {
   AppNotPlacedError,
@@ -279,7 +280,7 @@ export function InstalledAppsProvider({
   const returnFocus = useCallback(() => {
     const target = opener.current
     if (sheetRef.current.kind === "open") return
-    if (target instanceof HTMLElement && target.isConnected) target.focus()
+    if (target instanceof HTMLElement && target.isConnected) giveKeyboardBack(target)
   }, [])
   const [sheetLayer, showSheetIn] = useState<HTMLElement | null>(null)
 

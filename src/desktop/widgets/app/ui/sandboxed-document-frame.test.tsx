@@ -8,6 +8,7 @@ import {
   pageCall,
   pageListening,
   pagePressed,
+  pageFocused,
   pageKey,
   type FrameBridgeLink,
 } from "./sandboxed-document-frame"
@@ -208,6 +209,29 @@ describe("a press in the page (APPPANE-003)", () => {
     say(key, window)
     expect(keys).toBe(0)
     say(key)
+    expect(keys).toBe(1)
+  })
+
+  it("[APPPANE-003|test|the-windows-key-leaves-the-page] ignores the key of a page that has just taken the keyboard", () => {
+    let keys = 0
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onPressed={() => {}}
+          onHostKey={() => (keys += 1)}
+        />,
+      ),
+    )
+    const params = { proof: proofGiven() }
+    container.querySelector("iframe")?.focus()
+    say({ jsonrpc: "2.0", method: pageFocused })
+    say({ jsonrpc: "2.0", method: pageKey, params })
+    expect(keys).toBe(0)
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    say({ jsonrpc: "2.0", method: pageKey, params })
     expect(keys).toBe(1)
   })
 })
