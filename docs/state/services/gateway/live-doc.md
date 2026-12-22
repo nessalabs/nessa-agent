@@ -13,6 +13,7 @@ sources:
   - crates/nessa-docs-core/src/saved_log.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
+  - crates/nessa-gateway/src/live_docs/desk.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDoc.tla
@@ -72,11 +73,17 @@ stateDiagram-v2
 | Saved | Everyone connected is sent the change, and then its sender is answered. |
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
+| Someone joins or leaves | The others are told who, and the person joining is told of each person there. Where someone's cursor is is passed on and never saved. |
 | Access ends | The person's connection closes in the same step. A later change from it is refused. |
 | Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
 
 A caller that goes away while a write is out leaves the session in `Saving`;
 the next event finds that and ends the session with `reload`.
+
+A window reaches a session through its socket's desk
+(`crates/nessa-gateway/src/live_docs`). The desk gives each join its own live
+id, good only on that socket, and leaves every document when the socket
+closes. Who is there is not in the model.
 
 ## Rules the model checks
 

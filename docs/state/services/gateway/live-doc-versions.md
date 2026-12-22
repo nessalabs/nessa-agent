@@ -13,6 +13,7 @@ sources:
   - crates/nessa-docs-core/src/saved_log.rs
   - crates/nessa-docs-core/src/edits.rs
   - crates/nessa-docs/src/application/session.rs
+  - crates/nessa-docs/src/infrastructure/artifact_versions.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDocVersions.tla
@@ -70,7 +71,8 @@ stateDiagram-v2
 
 - **One place, one version.** The artifact store settles a place in the log
   once. A call for that place again, or for an earlier one, changes nothing.
-  Text equal to the newest version makes no version.
+  Text equal to the newest version makes no version. An emptied document is
+  kept as one empty line, because the store takes no empty file.
 - **People's typing gets its own version first.** If people typed since the
   last version, the edit's write owes two versions: theirs, then the agent's.
   So the agent's version shows exactly what the agent changed.

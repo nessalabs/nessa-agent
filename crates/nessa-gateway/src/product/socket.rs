@@ -940,8 +940,6 @@ enum WireResponse {
     WindowCommand {
         payload: Box<WorkspaceCommand>,
     },
-    /// An event for this connection alone (`terminal.output`,
-    /// `browser.agent`, `doc.changed`), numbered the same way.
     Pushed {
         name: &'static str,
         payload: Box<serde_json::Value>,
