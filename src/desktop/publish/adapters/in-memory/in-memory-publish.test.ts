@@ -20,7 +20,11 @@ function worldOf(name: string) {
 }
 
 publishContract("the publishing stand-in", (artifact) => ({
-  ...worldOf(artifact === "published" ? "publish-live" : "publish-new"),
+  ...worldOf(
+    { published: "publish-live", unpublished: "publish-new", clashing: "build-merge" }[
+      artifact
+    ],
+  ),
   artifact: trip,
   pageId,
   takenName: "lisbon-notes",

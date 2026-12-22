@@ -109,14 +109,20 @@ export function buildingAwaits(building: Building, change: PageChange): boolean 
   }
 }
 
-export function hasInvited(people: readonly PagePerson[], address: string): boolean {
-  return people.some(({ email }) => email?.toLowerCase() === address.toLowerCase())
+export function hasInvited(
+  people: readonly PagePerson[],
+  invite: Extract<PageChange, { kind: "invite" }>,
+): boolean {
+  return people.some(
+    ({ email, role }) =>
+      role === invite.role && email?.toLowerCase() === invite.email.toLowerCase(),
+  )
 }
 
 export function peopleAwait(people: readonly PagePerson[], change: PageChange): boolean {
   switch (change.kind) {
     case "invite":
-      return !hasInvited(people, change.email)
+      return !hasInvited(people, change)
     case "remove_person":
       return people.some(
         ({ personId, change: at }) =>

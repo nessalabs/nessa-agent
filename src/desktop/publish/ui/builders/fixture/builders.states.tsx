@@ -108,6 +108,18 @@ export const BuildersInviteLost = {
   },
 } satisfies State
 export const Draft = state("build-draft", strip)
+export const DraftPublishLost = {
+  ...state("build-draft", strip, () => ({
+    change: async () => {
+      throw new CloudRefused({ kind: "unanswered" })
+    },
+  })),
+  name: "Draft, publish lost",
+  play: async ({ press, find }) => {
+    await press("Publish draft")
+    await find({ text: "Try again" })
+  },
+} satisfies State
 export const DraftOld = { ...state("build-draft-old", strip), name: "Draft, old" }
 
 const dialogs = {

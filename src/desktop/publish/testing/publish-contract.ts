@@ -24,7 +24,7 @@ type Pressed<C> = C extends unknown ? Omit<C, "pageId" | "over"> : never
 
 export function publishContract(
   name: string,
-  make: (artifact: "published" | "unpublished") => PublishWorld,
+  make: (artifact: "published" | "unpublished" | "clashing") => PublishWorld,
 ) {
   const pageOf = async ({ source, artifact }: PublishWorld): Promise<PublishedPage> => {
     const standing = await source.standing(artifact)
@@ -343,6 +343,45 @@ export function publishContract(
       const { source, artifact, pageId } = world
       const live = await source.bring(nextId(), { kind: "live", pageId })
       expect(live).toEqual({ artifact, version: (await pageOf(world)).liveVersion })
+    })
+
+    it("[BUILDUI-001|test|draft-has-live] a draft has the live version until another one goes live, and then cannot be published", async () => {
+      const world = make("published")
+      const { source, artifact, pageId } = world
+      const { liveVersion: version = 0 } = await pageOf(world)
+      await source.change(nextId(), { kind: "publish_draft", pageId, artifact, version })
+      const { draft } = await pageOf(world)
+      if (!draft) throw new Error("No draft")
+      expect(draft.hasLive).toBe(true)
+      const { releases } = await source.releases(pageId)
+      const other = releases.find((each) => !each.live)
+      if (!other) throw new Error("The world has one release")
+      await change(world, { kind: "make_live", releaseId: other.releaseId })
+      expect((await pageOf(world)).draft?.hasLive).toBe(false)
+      const late = change(world, { kind: "make_live", releaseId: draft.releaseId })
+      expect((await refusalFrom(late)).kind).toBe("changed_since")
+    })
+
+    it("[BUILDUI-001|test|merge-over-clash] a merge is for the clash that was seen, and its number moves", async () => {
+      const { source, pageId } = make("clashing")
+      const clash = await source.clash(pageId)
+      if (!clash) throw new Error("The world has no clash")
+      const { ready, change: over } = await source.page(pageId)
+      const update = {
+        kind: "update",
+        pageId,
+        version: ready?.version ?? 0,
+        over,
+      } as const
+      expect((await refusalFrom(source.change(nextId(), update))).kind).toBe(
+        "changed_since",
+      )
+      const merge = { kind: "merge", pageId, overClash: clash.change } as const
+      await source.change(nextId(), merge)
+      expect((await source.clash(pageId))?.change).not.toBe(clash.change)
+      expect((await refusalFrom(source.change(nextId(), merge))).kind).toBe(
+        "changed_since",
+      )
     })
   })
 }

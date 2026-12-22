@@ -726,6 +726,41 @@ describe("what a press says when it does not go through", () => {
     expect(shown()).not.toContain("Draft 4")
   })
 
+  it("[BUILDUI-006|test|lost-answer] a lost invite to someone who is here to do less is still open", async () => {
+    const { publish, show } = losing("build-builders", "is lost")
+    await show(tab(await publish.page(pageId)))
+    type("Invite a builder by email", "priya@example.com")
+    await press("Invite")
+    expect(shown()).toContain(refusalWords({ kind: "unanswered" }))
+    expect(document.querySelector("input")?.value).toBe("priya@example.com")
+    await press("Try again")
+    expect(shown()).toContain(refusalWords({ kind: "already_invited" }))
+  })
+
+  it("[BUILDUI-006|test|not-read-again] a press that worked says so when the page cannot be read after it", async () => {
+    const { publish } = worldOf("build-builders")
+    let isOffline = false
+    const { show } = worldOf("build-builders", {
+      ...publish,
+      follow: () => () => {},
+      people: async (id, after) => {
+        if (isOffline) throw new CloudRefused({ kind: "offline" })
+        return publish.people(id, after)
+      },
+      change: async (id, change) => {
+        await publish.change(id, change)
+        isOffline = true
+      },
+    })
+    await show(tab(await publish.page(pageId)))
+    await press("Remove Maya")
+    expect(shown()).toContain("This couldn’t be read again")
+    isOffline = false
+    await press("Try again")
+    expect(names()).toEqual(["Sam"])
+    expect(shown()).not.toContain("This couldn’t be read again")
+  })
+
   it("[BUILDUI-006|test|not-read] drafts that cannot be read say so", async () => {
     const { source, show } = worldOf("build-draft", {
       clash: async () => {

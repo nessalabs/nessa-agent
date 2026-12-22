@@ -20,6 +20,7 @@ import {
   type Building,
 } from "../../model/building"
 import type { PageChange } from "../../model/page-change"
+import { refusalWords } from "../refusal-words"
 import type { PagePerson } from "../../model/people"
 import type { HeldChange, HeldView } from "../../../cloud/model/held"
 
@@ -34,10 +35,34 @@ function changing(source: PublishSource | undefined) {
   }
 }
 
+export interface PressedNote {
+  readonly about: "press" | "read"
+  readonly words: string
+  readonly again?: () => void
+}
+
 export interface Pressed<T, C> {
   readonly read: HeldView<T, C>["read"]
   readonly change: HeldChange<C>
   readonly press: (change: C) => boolean
+  readonly note?: PressedNote
+}
+
+function noteOf(
+  change: HeldChange<unknown>,
+  read: HeldView<unknown, unknown>["read"],
+  retry: () => void,
+): PressedNote | undefined {
+  if (change.kind === "unsure")
+    return { about: "press", words: refusalWords(change.refusal), again: retry }
+  if (change.kind === "refused")
+    return { about: "press", words: refusalWords(change.refusal) }
+  if (change.kind === "sending" || read.kind !== "read" || !read.stale) return undefined
+  return {
+    about: "read",
+    words: "This couldn’t be read again, so it may be out of date.",
+    again: read.stale.retry,
+  }
 }
 
 function usePressed<T, C>(
@@ -49,9 +74,12 @@ function usePressed<T, C>(
   useEffect(() => {
     if (isAnswered) dismiss()
   }, [isAnswered, dismiss])
+  const open: HeldChange<C> = isAnswered ? { kind: "none" } : change
+  const note = noteOf(open, read, retry)
   return {
     read,
-    change: isAnswered ? { kind: "none" } : change,
+    change: open,
+    ...(note ? { note } : {}),
     press: (next) => {
       if (change.kind === "unsure") {
         if (!isAnswered && isSamePress(change.change, next)) return retry()

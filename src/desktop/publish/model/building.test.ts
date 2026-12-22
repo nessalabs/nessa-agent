@@ -414,6 +414,7 @@ describe("whether the page still waits for a lost press", () => {
     const remove = { kind: "remove_person", pageId: "page", personId: "ana" } as const
     expect(peopleAwait([], invite)).toBe(true)
     expect(peopleAwait([ana], invite)).toBe(false)
+    expect(peopleAwait([{ ...ana, role: "comment" }], invite)).toBe(true)
     expect(peopleAwait([ana], { ...remove, overPerson: 2 })).toBe(true)
     expect(peopleAwait([ana], { ...remove, overPerson: 1 })).toBe(false)
     expect(peopleAwait([], { ...remove, overPerson: 2 })).toBe(false)

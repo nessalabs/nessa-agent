@@ -15,7 +15,7 @@ export function CopyPage({
   onClose: () => void
   onOpen: (brought: Brought) => void
 }) {
-  const { change, press } = useBroughtOnce(onOpen)
+  const { change, press, note } = useBroughtOnce(onOpen)
   const [typed, setTyped] = useState("")
   const form = useId()
   const from = copyFrom(url ?? typed)
@@ -68,7 +68,7 @@ export function CopyPage({
           </div>
         ) : null}
       </form>
-      <PressNote change={change} />
+      <PressNote note={note} isRetriedBelow />
     </ShareFrame>
   )
 }

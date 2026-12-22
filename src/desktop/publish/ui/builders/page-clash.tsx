@@ -30,7 +30,7 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
-  const { read, change, press } = useBuilding(page.pageId)
+  const { read, change, press, note } = useBuilding(page.pageId)
   const step = read.kind === "read" ? clashStep(read.value) : undefined
   const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
@@ -77,7 +77,7 @@ export function PageClash({
     >
       <p className="building-lead">{leads[step.kind]}</p>
       <Changes clash={step.clash} isMerged={isMerged} />
-      <PressNote change={change} />
+      <PressNote note={note} isRetriedBelow />
     </ShareFrame>
   )
 }

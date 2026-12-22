@@ -36,7 +36,7 @@ export function PageBuilders(props: PageBuildersProps) {
 
 function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersProps) {
   const { pageId } = page
-  const { read, change, press } = useEveryone(pageId)
+  const { read, change, press, note } = useEveryone(pageId)
   const isOwner = mayInvite(page)
   if (read.kind === "failed")
     return (
@@ -53,7 +53,7 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
           onInvite={(email) => press({ kind: "invite", pageId, email, role: "build" })}
         />
       ) : null}
-      <PressNote change={change} press={press} />
+      <PressNote note={note} />
       <ul
         className="building-rows"
         aria-label="Builders"
@@ -90,6 +90,8 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
   )
 }
 
+type InviteChange = Extract<PageChange, { kind: "invite" }>
+
 function Invite({
   change,
   people,
@@ -100,20 +102,23 @@ function Invite({
   onInvite: (email: string) => boolean
 }) {
   const [email, setEmail] = useState("")
-  const asked = useRef<{ readonly email: string; readonly isDone: boolean } | null>(null)
+  const asked = useRef<{
+    readonly invite: InviteChange
+    readonly isDone: boolean
+  } | null>(null)
   useEffect(() => {
     if (change.kind !== "none") {
       asked.current =
         change.kind !== "refused" && change.change.kind === "invite"
-          ? { email: change.change.email, isDone: change.kind === "confirming" }
+          ? { invite: change.change, isDone: change.kind === "confirming" }
           : null
       return
     }
     if (!asked.current) return
-    const { email: sent, isDone } = asked.current
+    const { invite, isDone } = asked.current
     asked.current = null
-    if (isDone || hasInvited(people, sent))
-      setEmail((typed) => (typed.trim() === sent ? "" : typed))
+    if (isDone || hasInvited(people, invite))
+      setEmail((typed) => (typed.trim() === invite.email ? "" : typed))
   }, [change, people])
   const isWaiting = isBusy(change)
   const isEmail = /^\S+@\S+$/.test(email.trim())
@@ -194,7 +199,7 @@ function Drafts({
   onOpenLink: (url: string) => void
   onOpenArtifact: (brought: Brought) => void
 }) {
-  const { read, change, press } = useBuilding(pageId)
+  const { read, change, press, note } = useBuilding(pageId)
   const getting = useBroughtOnce(onOpenArtifact)
   if (read.kind === "failed")
     return (
@@ -269,7 +274,7 @@ function Drafts({
           ) : null}
         </div>
       </div>
-      <PressNote change={change} press={press} />
+      <PressNote note={note} />
     </>
   )
 }
@@ -282,7 +287,7 @@ function needsMerge(building: Building): boolean {
 function GetApp({
   page: { pageId, artifact },
   isMissing,
-  getting: { change, press },
+  getting: { change, press, note },
 }: {
   page: PublishedPage
   isMissing: boolean
@@ -311,7 +316,7 @@ function GetApp({
               : "Get the app"}
         </Button>
       </div>
-      <PressNote change={change} />
+      <PressNote note={note} isRetriedBelow />
     </>
   )
 }

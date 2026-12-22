@@ -41,7 +41,7 @@ stateDiagram-v2
     behind --> merging: Merge with agent
     merging --> merged: the agent saves a version with both
     merging --> failed: the agent could not
-    failed --> merging: Try again
+    failed --> merging: Merge again
     merged --> behind: someone else publishes again
     merged --> settled: Publish
     behind --> behind: someone else publishes again
@@ -72,7 +72,7 @@ stateDiagram-v2
 ## Requirements
 
 - **BUILDUI-001** [property]: Publishing from these screens never takes out a change that people already saw, in any order of publishes, reads and merges by two people.
-  Required scenarios: two-builders, page-read-first, clash-read-first-is-caught, unmerged-is-caught, old-draft-is-caught, both-changes-go-live
+  Required scenarios: two-builders, page-read-first, clash-read-first-is-caught, unmerged-is-caught, old-draft-is-caught, both-changes-go-live, draft-has-live, merge-over-clash
 - **BUILDUI-002**: The two-changes box says who published first, then that the agent is merging, that both changes are in, or that merging failed. It publishes only the merged version, and closing the box does not stop the merge.
   Required scenarios: behind, no-note, merging, merged, merge-failed, reopened, merged-again, later-version
 - **BUILDUI-003**: Builders are the owner and the people with the build role. The owner invites by email and removes; a builder sees the same list without either. The list is whole, and each person says whether they joined.
@@ -81,8 +81,8 @@ stateDiagram-v2
   Required scenarios: strip, publish-draft, old-draft, start-draft, update-draft, close-draft, other-builders-draft
 - **BUILDUI-005**: Making a copy, or getting an app one was invited to build, brings one artifact, however often the answer is lost, and opens it once. A copy says that nothing people wrote comes along, and is asked for by the page's address alone: what follows `#` in a private link stays here.
   Required scenarios: copy-opens, copy-lost-answer, copies-off, link-only, get-app, get-app-lost-answer, unpublished-versions, left-early
-- **BUILDUI-006**: Every refusal is said in words where the press was. A lost press is offered again, as the same press, only while the page still waits for it. Once the page shows that it went through or that someone was faster, the screen goes on from there. It never says that nothing changed, and a lost press never holds up another one.
-  Required scenarios: every-refusal, lost-answer, awaits, answer-seen, moved-on, not-read
+- **BUILDUI-006**: Every refusal is said in words where the press was. A lost press is offered again, as the same press, only while the page still waits for it. Once the page shows that it went through or that someone was faster, the screen goes on from there. It never says that nothing changed, and a lost press never holds up another one. When a page cannot be read again, the screen says so and offers to read it.
+  Required scenarios: every-refusal, lost-answer, awaits, answer-seen, moved-on, not-read, not-read-again
 
 ## Alternatives
 
