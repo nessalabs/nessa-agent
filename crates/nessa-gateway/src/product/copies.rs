@@ -7,8 +7,8 @@ use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_conversation::application::artifact_kind;
 use nessa_copies::application::{
-    ArtifactCopyState as CopyState, ChangeProblem, CopiesState as State, CopiesStatus as Status,
-    ReadProblem, StatusProblem,
+    ArtifactCopyState as CopyState, ChangeProblem, Copies, CopiesState as State,
+    CopiesStatus as Status, ReadProblem, StatusProblem,
 };
 use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
 use nessa_protocol::product::generated::{
