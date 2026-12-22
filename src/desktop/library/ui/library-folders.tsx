@@ -23,11 +23,13 @@ import type { LibraryShelf } from "./use-library-shelf"
 export interface LibraryMaking {
   readonly artifact?: () => void
   readonly folder?: () => void
+  readonly busy?: boolean
 }
 
 export function folderMaking(shelf: LibraryShelf, clear: () => void): LibraryMaking {
   if (!shelf.folders.offered || shelf.place.folder !== null) return {}
   return {
+    busy: shelf.folders.busy,
     folder: () => {
       clear()
       shelf.go({ type: "newFolder" })
@@ -53,7 +55,11 @@ function MakingItems({
         </MenuItem>
       ) : null}
       {making.folder ? (
-        <MenuItem data-library-new="folder" onSelect={choose(making.folder)}>
+        <MenuItem
+          data-library-new="folder"
+          disabled={making.busy ?? false}
+          onSelect={choose(making.folder)}
+        >
           <DesktopIcon name="folderAdd" size={16} aria-hidden="true" />
           New folder
         </MenuItem>
@@ -76,8 +82,12 @@ export function LibraryArea({
         asChild
         disabled={makesNothing(making)}
         onContextMenuCapture={(event) => {
-          if (event.target instanceof Element && event.target.closest("input, textarea"))
-            event.stopPropagation()
+          const { target, currentTarget } = event
+          if (!(target instanceof Element)) return
+          const typing = target.closest("input, textarea") !== null
+          const floating = !currentTarget.contains(target)
+          if (floating && !typing) event.preventDefault()
+          if (floating || typing) event.stopPropagation()
         }}
       >
         {children}
@@ -116,51 +126,54 @@ export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
       [tiles, drafting],
     ),
   )
-  if (folders.failed && place.folder === null && !shelf.narrowed)
-    return (
-      <p className="library-note library-folders-failed">
-        Couldn’t read your folders.{" "}
-        <button type="button" className="library-again" onClick={folders.retry}>
-          Try again
-        </button>
-      </p>
-    )
-  if (tiles.length === 0 && !drafting) return null
+  const unread = folders.failed && (folders.busy || !shelf.narrowed)
+  const note = unread ? (
+    <p className="library-note library-folders-failed">
+      Couldn’t read your folders.{" "}
+      <button type="button" className="library-again" onClick={folders.retry}>
+        Try again
+      </button>
+    </p>
+  ) : null
+  if (tiles.length === 0 && !drafting) return note
   return (
-    <ul
-      role="list"
-      aria-label="Folders"
-      className="library-own-folders"
-      data-library-own-folders
-      {...focus}
-    >
-      {tiles.map((folder) => (
-        <li key={folderKey(folder)}>
-          <Folder
-            folder={folder}
-            shelf={shelf}
-            over={over === folderKey(folder)}
-            onOver={setOver}
-          />
-        </li>
-      ))}
-      {naming ? (
-        <li>
-          <FolderTile
-            name={newFolderName}
-            renaming
-            onRenameEnd={(name) => {
-              go({ type: "named" })
-              folders.create(name)
-            }}
-          />
-        </li>
-      ) : making ? (
-        <li>
-          <FolderTile name={making.name} aria-disabled aria-busy />
-        </li>
-      ) : null}
-    </ul>
+    <>
+      {note}
+      <ul
+        role="list"
+        aria-label="Folders"
+        className="library-own-folders"
+        data-library-own-folders
+        {...focus}
+      >
+        {tiles.map((folder) => (
+          <li key={folderKey(folder)}>
+            <Folder
+              folder={folder}
+              shelf={shelf}
+              over={over === folderKey(folder)}
+              onOver={setOver}
+            />
+          </li>
+        ))}
+        {naming ? (
+          <li>
+            <FolderTile
+              name={newFolderName}
+              renaming
+              onRenameEnd={(name) => {
+                go({ type: "named" })
+                folders.create(name)
+              }}
+            />
+          </li>
+        ) : making ? (
+          <li>
+            <FolderTile name={making.name} aria-disabled aria-busy />
+          </li>
+        ) : null}
+      </ul>
+    </>
   )
 }
 

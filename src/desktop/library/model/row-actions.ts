@@ -17,6 +17,7 @@ export interface RowFacts {
   readonly copy: CopyState | undefined
   readonly moves: FolderMoves
   readonly pageSettings: boolean
+  readonly canCopy: boolean
 }
 
 const syncActions: Readonly<Record<CopyState, RowAction | undefined>> = {
@@ -36,10 +37,15 @@ export function rowActions(facts: RowFacts): readonly (readonly RowAction[])[] {
   ].filter((group) => group.length > 0)
 }
 
-function cloudActions({ page, copy, pageSettings }: RowFacts): readonly RowAction[] {
+function cloudActions({
+  page,
+  copy,
+  pageSettings,
+  canCopy,
+}: RowFacts): readonly RowAction[] {
   if (page)
     return [
-      { kind: "copyLink", url: page.url },
+      ...(canCopy ? [{ kind: "copyLink", url: page.url } as const] : []),
       ...(pageSettings ? [{ kind: "pageSettings", page } as const] : []),
     ]
   const sync = copy === undefined ? undefined : syncActions[copy]

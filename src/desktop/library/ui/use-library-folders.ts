@@ -41,6 +41,7 @@ export interface LibraryFolders {
   readonly carried: LibraryRow | null
   readonly carry: (row: LibraryRow | null) => void
   readonly mayDrop: (folder: LibraryFolder) => boolean
+  readonly mayPlace: (row: LibraryRow, folder: LibraryFolder) => boolean
   readonly movesOf: (row: LibraryRow) => FolderMoves
   readonly move: (row: LibraryRow, to: FolderRef | null) => void
   readonly create: (typed: string | null) => void
@@ -105,7 +106,7 @@ export function useLibraryFolders(
     if (source && read) dispatch({ type: "folders", folders: read })
   }, [source, read, dispatch])
 
-  const all = read ?? noFolders
+  const all = readFailure(held.read) === "absent" ? noFolders : (read ?? noFolders)
   const home = useMemo(
     () => folderHome(place.project, gateways, channels),
     [place.project, gateways, channels],
@@ -115,7 +116,8 @@ export function useLibraryFolders(
   const failure = readFailure(held.read)
   const failed = failure === "failed"
   const busy = !maySend(change)
-  const offered = source !== undefined && home !== null && failure !== "absent"
+  const offered =
+    source !== undefined && home !== null && failure !== "absent" && read !== undefined
   return useMemo(
     () => ({
       offered,
@@ -130,6 +132,7 @@ export function useLibraryFolders(
       carried,
       carry,
       mayDrop: (folder) => !busy && carried !== null && mayHold(folder, carried, moved),
+      mayPlace: (row, folder) => mayHold(folder, row, moved),
       movesOf: (row) => movesOf(row, all, moved),
       move: ({ gatewayId, artifactId }, to) =>
         void send({ kind: "move", artifact: { gatewayId, artifactId }, to }),

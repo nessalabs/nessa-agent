@@ -73,5 +73,25 @@ export default story(
     await tile(page, "Games").waitFor({ state: "detached" })
     await card(page, "word-duel.html").waitFor()
     await waitForFocus(page, "Lisbon 2027", abort, "focus moves to the next folder")
+    await page.keyboard.press("Delete")
+    await tile(page, "Lisbon 2027").waitFor({ state: "detached" })
+    await waitForFocus(
+      page,
+      "Open Trip planner",
+      abort,
+      "with no folder left, focus moves to the first artifact",
+    )
+
+    await card(page, "trip-planner.html").locator(".library-card-open").click()
+    await page.locator("[data-artifact-view]").waitFor()
+    await page.keyboard.press("Escape")
+    await page.locator("[data-artifact-view]").waitFor({ state: "detached" })
+    await page.locator(".library-entry").first().click()
+    await page.locator('[role="tab"][aria-selected="true"]').waitFor()
+    assert.equal(
+      await page.locator('[role="tab"][aria-selected="true"]').innerText(),
+      "Recents",
+      "coming back opens Recents",
+    )
   },
 )

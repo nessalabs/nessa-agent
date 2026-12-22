@@ -38,6 +38,35 @@ describe("reading where artifacts are", () => {
     expect(from.asked[2]).toHaveLength(1)
   })
 
+  it("[LIBACT-006|test|only-new-rows] asks once for a row whose answer is still on its way", async () => {
+    const from = source()
+    let wanted = refs(1)
+    const reads = placeReads(from.statesOf, () => wanted)
+    const first = reads.read()
+    wanted = refs(2)
+    const second = reads.read()
+    expect(from.asked).toEqual([[refs(2)[0]], [refs(2)[1]]])
+    from.answers.forEach((answer) => answer("copied"))
+    expect((await first).size).toBeGreaterThan(0)
+    expect((await second).size).toBe(2)
+  })
+
+  it("[LIBACT-006|test|only-new-rows] asks again for a row whose read failed", async () => {
+    let asked = 0
+    const reads = placeReads<CopyState>(
+      () => {
+        asked += 1
+        return asked === 1
+          ? Promise.reject(new Error("offline"))
+          : Promise.resolve(new Map())
+      },
+      () => refs(1),
+    )
+    await expect(reads.read()).rejects.toThrow("offline")
+    await reads.read()
+    expect(asked).toBe(2)
+  })
+
   it("[LIBACT-006|test|late-answer-after-a-change] never keeps an answer asked before a change", async () => {
     const from = source()
     const reads = placeReads(from.statesOf, () => refs(1))

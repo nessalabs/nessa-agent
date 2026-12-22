@@ -27,8 +27,9 @@ export function refusalWords(refusal: CloudRefusal): string {
 }
 
 export function readFailure(read: Shown<unknown>): "absent" | "failed" | undefined {
-  if (read.kind !== "failed") return undefined
-  return refusalOf(read.error).kind === "not_available" ? "absent" : "failed"
+  const failed = read.kind === "read" ? read.stale : read
+  if (failed === undefined || !("error" in failed)) return undefined
+  return refusalOf(failed.error).kind === "not_available" ? "absent" : "failed"
 }
 
 export function useChangeFailure<C>(

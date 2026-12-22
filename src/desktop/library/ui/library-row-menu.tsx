@@ -15,11 +15,11 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "../../ui/menu"
+import { useRaiseFailure, useResolveFailure } from "../../toasts"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
 import type { PageLink } from "../../publish/model/page"
 import { folderKey } from "../model/library-folders"
-import { sameFolder } from "../model/library-place"
 import { fileOf, sessionOf, type LibraryRow } from "../model/library-row"
 import { copyOfRow, pageOfRow } from "../model/library-where"
 import { rowActions, type RowAction } from "../model/row-actions"
@@ -32,6 +32,7 @@ export interface RowActions {
   readonly pageSettings?: (page: PageLink) => void
 }
 
+const copyFailure = "library:copy-link"
 const movesInline = 3
 const artifactDrag = "application/x-nessa-artifact"
 
@@ -76,7 +77,10 @@ export function RowShell({
           <div
             {...props}
             data-pending={moving}
-            draggable={(!folders.busy && tiles.some(canHold(row, shelf))) || undefined}
+            draggable={
+              (!folders.busy && tiles.some((folder) => folders.mayPlace(row, folder))) ||
+              undefined
+            }
             onDragStart={(event) => {
               event.dataTransfer.setData(artifactDrag, row.artifactId)
               event.dataTransfer.effectAllowed = "move"
@@ -95,14 +99,7 @@ export function RowShell({
                   <DesktopIcon name="moreHorizontal" size={15} />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="library-row-menu"
-                onContextMenu={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                }}
-              >
+              <DropdownMenuContent align="end" className="library-row-menu">
                 {items}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -115,12 +112,6 @@ export function RowShell({
   )
 }
 
-function canHold(row: LibraryRow, { folders }: LibraryShelf) {
-  const { to } = folders.movesOf(row)
-  return (folder: LibraryShelf["tiles"][number]) =>
-    to.some((each) => sameFolder(each, folder))
-}
-
 function RowItems({
   row,
   actions,
@@ -131,11 +122,26 @@ function RowItems({
   shelf: LibraryShelf
 }) {
   const write = useClipboardWrite()
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  const copy = async (url: string) => {
+    try {
+      await write?.(url)
+      resolve(copyFailure)
+    } catch {
+      raise({
+        key: copyFailure,
+        title: "Couldn’t copy the link",
+        body: "Try again in a moment.",
+      })
+    }
+  }
   const groups = rowActions({
     page: pageOfRow(row, places.known),
     copy: copyOfRow(row, places.known),
     moves: folders.movesOf(row),
     pageSettings: actions.pageSettings !== undefined,
+    canCopy: write !== null,
   })
   const drawn = (action: RowAction): ReactNode => {
     switch (action.kind) {
@@ -144,7 +150,7 @@ function RowItems({
       case "chat":
         return item("chat", "newSession", "Go to chat", () => actions.goToChat(row))
       case "copyLink":
-        return item("link", "copy", "Copy link", () => void write?.(action.url))
+        return item("link", "copy", "Copy link", () => void copy(action.url))
       case "pageSettings":
         return item("page", "preferences", "Page settings", () =>
           actions.pageSettings?.(action.page),

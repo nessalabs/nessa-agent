@@ -37,12 +37,17 @@
 
 .library-crumb {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: -8px;
   align-items: center;
   gap: 4px;
   color: var(--desktop-muted);
 }
 
 .library-crumb-back {
+  overflow: hidden;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -51,6 +56,8 @@
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: color var(--desktop-fast) var(--desktop-ease);
 }
@@ -575,6 +582,7 @@
 }
 
 .library-page {
+  container: library / inline-size;
   min-height: 100%;
 }
 
@@ -618,15 +626,29 @@
   display: none;
 }
 
-@media (max-width: 640px) {
-  .library-page .library-search {
-    width: 150px;
+.library-page :is(button, a):focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1.5px;
+}
+
+@container library (max-width: 620px) {
+  .library-head {
+    flex-wrap: wrap;
+  }
+
+  .library-head .library-title {
+    min-width: 88px;
+  }
+
+  .library-head .library-search {
+    order: 1;
+    width: 100%;
   }
 
   .library-filters {
     flex-wrap: wrap;
     justify-content: flex-start;
-    margin-left: -8px;
+    margin-left: -10px;
   }
 
   .library-layout {

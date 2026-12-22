@@ -12,25 +12,37 @@ export function placeReads<V>(
   ask: (artifacts: readonly ArtifactRef[]) => Promise<ReadonlyMap<string, V>>,
   wanted: () => readonly ArtifactRef[],
 ): PlaceReads<V> {
-  let known = new Map<string, V | null>()
+  const nothing = () => ({
+    known: new Map<string, V | null>(),
+    asking: new Map<string, Promise<void>>(),
+  })
+  let epoch = nothing()
   return {
     forget: () => {
-      known = new Map()
+      epoch = nothing()
     },
     read: async () => {
-      const into = known
-      const missing = wanted().filter((each) => !into.has(artifactRefKey(each)))
-      const batches: (readonly ArtifactRef[])[] = []
-      for (let from = 0; from < missing.length; from += placesAtOnce)
-        batches.push(missing.slice(from, from + placesAtOnce))
-      const answers = await Promise.all(batches.map(ask))
-      batches.forEach((batch, at) => {
-        for (const each of batch) {
-          const key = artifactRefKey(each)
-          into.set(key, answers[at]?.get(key) ?? null)
+      const { known, asking } = epoch
+      const askFor = async (batch: readonly ArtifactRef[]) => {
+        try {
+          const answer = await ask(batch)
+          for (const each of batch) {
+            const key = artifactRefKey(each)
+            known.set(key, answer.get(key) ?? null)
+          }
+        } finally {
+          for (const each of batch) asking.delete(artifactRefKey(each))
         }
-      })
-      return new Map(into)
+      }
+      const unread = wanted().filter((each) => !known.has(artifactRefKey(each)))
+      const missing = unread.filter((each) => !asking.has(artifactRefKey(each)))
+      for (let from = 0; from < missing.length; from += placesAtOnce) {
+        const batch = missing.slice(from, from + placesAtOnce)
+        const asked = askFor(batch)
+        for (const each of batch) asking.set(artifactRefKey(each), asked)
+      }
+      await Promise.all(new Set(unread.map((each) => asking.get(artifactRefKey(each)))))
+      return new Map(known)
     },
   }
 }

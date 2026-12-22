@@ -17,8 +17,11 @@ export interface InMemoryFolders extends FolderSource {
 export function inMemoryFolders(seed: FoldersSeed, ports: StandInPorts): InMemoryFolders {
   let folders = seed.folders
   let made = 0
-  const holds = new Map(
-    seed.holds.map(({ artifact, folderId }) => [artifactRefKey(artifact), folderId]),
+  const holds = new Map<string, FolderRef>(
+    seed.holds.map(({ artifact, folderId }) => [
+      artifactRefKey(artifact),
+      { gatewayId: artifact.gatewayId, folderId },
+    ]),
   )
   const found = (folder: FolderRef) => {
     const held = folders.find((each) => sameFolder(each, folder))
@@ -43,8 +46,7 @@ export function inMemoryFolders(seed: FoldersSeed, ports: StandInPorts): InMemor
       case "delete": {
         const held = found(change.folder)
         folders = folders.filter((each) => each !== held)
-        for (const [key, folderId] of holds)
-          if (folderId === held.folderId) holds.delete(key)
+        for (const [key, inside] of holds) if (sameFolder(inside, held)) holds.delete(key)
         return
       }
       case "move": {
@@ -55,13 +57,13 @@ export function inMemoryFolders(seed: FoldersSeed, ports: StandInPorts): InMemor
         }
         if (change.to.gatewayId !== change.artifact.gatewayId)
           throw new CloudRefused({ kind: "not_allowed" })
-        holds.set(key, found(change.to).folderId)
+        holds.set(key, found(change.to))
       }
     }
   })
   return {
     folders: () => part.answer(() => folders),
-    folderOf: (artifact) => holds.get(artifactRefKey(artifact)),
+    folderOf: (artifact) => holds.get(artifactRefKey(artifact))?.folderId,
     change: part.change,
     follow: part.follow,
   }

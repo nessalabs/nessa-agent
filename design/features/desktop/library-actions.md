@@ -57,7 +57,9 @@ sequenceDiagram
 | What a finished move did until the next listing | `MovedRows` in `model/library-folders.ts` |
 | Published, synced or only here | `cloud/model/copies.ts` over the two reads |
 | Whether a change may be sent, and its id | `cloud/model/held.ts` |
+| Whether syncing is on | the copies source (`standing`) |
 | Turning syncing on or off, with its password | Settings › Accounts |
+| Where the Library should open, until its page takes it | `ui/library-provider.tsx` |
 | Which artifact is open | not here; the workspace |
 
 A menu's items are written once and drawn as a dropdown or a right-click menu
@@ -77,11 +79,11 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, folders-by-pointer-and-keyboard
 - **LIBACT-005**: The line under a title says "Published" when the artifact is online, or "Only here" when syncing is on and this one is not synced. It says nothing when it is synced, when the Where filter already says so, when the state is not known, or when another person shared it. No icon says it.
   Required scenarios: one-word, shared-rows
-- **LIBACT-006**: Where lists published, synced or only-here artifacts. A place that was not read is never shown as an empty list. Places are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
-  Required scenarios: unknown-is-not-nothing, syncing-known, only-new-rows, late-answer-after-a-change, asked-and-not-there, where-filter-and-one-menu
+- **LIBACT-006**: Where lists published, synced or only-here artifacts. Only the choices whose part is there are offered. A place that was not read is never shown as an empty list, a read that failed says so with a way to try again, and no further page is listed until the rows on screen have a place. Places are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
+  Required scenarios: unknown-is-not-nothing, syncing-known, one-part-only, failed-again, only-new-rows, late-answer-after-a-change, asked-and-not-there, where-filter-and-one-menu
 - **LIBACT-007**: Right-click on a card and its ⋯ button offer the same actions, and only those its state allows.
   Required scenarios: menu-by-state, same-menu-by-right-click
-- **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen.
+- **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen and nothing else narrowing it. Opened any other way, it starts on Recents each time.
   Required scenarios: open-filtered
 
 ## Cost
@@ -89,6 +91,22 @@ wrapped in `DropdownMenuItems`.
 With r rows drawn and f folders: a render is O(r + f) and a card's menu is O(f). Each of the
 two place reads costs O(new rows / 100) calls a page. Filtering by Where happens in
 the window, so a rare place can read the whole listing, a page at a time.
+
+## What changes without any folder or cloud part
+
+- Right-click works on a card, and the page's right-click menu has nothing to show.
+- Recents says "Updated 2h ago". An empty Library says "No artifacts yet."
+- One press on another filter closes the open menu and opens that one.
+- On a narrow page the search field has its own row, the filters wrap, and list
+  titles are shown. List rows start 6 px further in, in line with folder tiles.
+- The Library's buttons show a ring when the keyboard reaches them.
+
+## Limits
+
+- With several computers connected, New folder makes it on the first one the
+  window can read, which is this computer when it is one of them. An artifact on
+  another computer cannot go in it. Choosing the computer is left until a person
+  asks for it.
 
 ## Alternatives
 

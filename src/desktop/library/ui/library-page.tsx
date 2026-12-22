@@ -16,7 +16,7 @@ import {
 } from "../../workspace/adapters/store/selectors"
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
-import { browsingProjects, showsFolders, type LibraryTab } from "../model/library-place"
+import { browsingProjects, type LibraryTab } from "../model/library-place"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
 import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
 import { LibraryResults } from "./library-gallery"
@@ -80,10 +80,15 @@ export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const control = useLibraryPlace()
+  const [question, setQuestion] = useState<LibraryQuestion>(everything)
+  const [typed, setTyped] = useTypedQuery(question, setQuestion)
+  const clear = useCallback(() => {
+    setTyped("")
+    setQuestion(everything)
+  }, [setTyped])
+  const control = useLibraryPlace(clear)
   const [place, go] = control
   const { tab, project, folder } = place
-  const [question, setQuestion] = useState<LibraryQuestion>(everything)
   const [layout, setLayout] = layoutPreference.usePreference()
   const scoped: LibraryQuestion = useMemo(
     () => ({
@@ -103,13 +108,9 @@ export function LibraryPage() {
     [sidebar],
   )
   const actions = useRowActions(refresh, leave)
-  const [typed, setTyped] = useTypedQuery(question, setQuestion)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
-  const making = folderMaking(shelf, () => {
-    setTyped("")
-    setQuestion(everything)
-  })
+  const making = folderMaking(shelf, clear)
   return (
     <LibraryArea making={making}>
       <div className="library-page" data-library-page>
@@ -179,7 +180,7 @@ export function LibraryPage() {
               onLayout={setLayout}
               shelf={shelf}
             />
-            {showsFolders(place) ? <FolderGrid shelf={shelf} /> : null}
+            <FolderGrid shelf={shelf} />
             <LibraryResults
               question={scoped}
               feed={feed}

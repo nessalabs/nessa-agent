@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useState,
   type Dispatch,
   type ReactNode,
 } from "react"
@@ -14,12 +15,17 @@ import {
   type LibraryPlace,
   type LibraryPlaceEvent,
 } from "../model/library-place"
-import { libraryToOpen, openLibraryEventName } from "../open-library"
+import { libraryToOpen, openLibraryEventName, type LibraryOpening } from "../open-library"
 
 export type PlaceControl = readonly [LibraryPlace, Dispatch<LibraryPlaceEvent>]
 
+interface OpeningHeld {
+  readonly opening: LibraryOpening | null
+  readonly taken: () => void
+}
+
 const FoldersContext = createContext<FolderSource | undefined>(undefined)
-const PlaceContext = createContext<PlaceControl | null>(null)
+const OpeningContext = createContext<OpeningHeld>({ opening: null, taken: () => {} })
 
 export function LibraryProvider({
   folders,
@@ -28,19 +34,16 @@ export function LibraryProvider({
   folders: FolderSource | undefined
   children: ReactNode
 }) {
-  const [place, dispatch] = useReducer(stepLibraryPlace, libraryStart)
+  const [opening, setOpening] = useState<LibraryOpening | null>(null)
   useEffect(() => {
-    const open = (event: Event) => {
-      const at = libraryToOpen(event)
-      if (at) dispatch({ type: "openAt", ...at })
-    }
+    const open = (event: Event) => setOpening(libraryToOpen(event))
     window.addEventListener(openLibraryEventName, open)
     return () => window.removeEventListener(openLibraryEventName, open)
   }, [])
-  const control = useMemo(() => [place, dispatch] as const, [place])
+  const held = useMemo(() => ({ opening, taken: () => setOpening(null) }), [opening])
   return (
     <FoldersContext.Provider value={folders}>
-      <PlaceContext.Provider value={control}>{children}</PlaceContext.Provider>
+      <OpeningContext.Provider value={held}>{children}</OpeningContext.Provider>
     </FoldersContext.Provider>
   )
 }
@@ -49,7 +52,19 @@ export function useFolderSource(): FolderSource | undefined {
   return useContext(FoldersContext)
 }
 
-export function useLibraryPlace(): PlaceControl {
-  const own = useReducer(stepLibraryPlace, libraryStart)
-  return useContext(PlaceContext) ?? own
+export function useLibraryPlace(opened: () => void): PlaceControl {
+  const { opening, taken } = useContext(OpeningContext)
+  const control = useReducer(stepLibraryPlace, opening, (at) =>
+    at === null
+      ? libraryStart
+      : stepLibraryPlace(libraryStart, { type: "openAt", ...at }),
+  )
+  const [, dispatch] = control
+  useEffect(() => {
+    if (opening === null) return
+    dispatch({ type: "openAt", ...opening })
+    opened()
+    taken()
+  }, [opening, taken, opened, dispatch])
+  return control
 }

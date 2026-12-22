@@ -34,6 +34,26 @@ describe("the folders stand-in", () => {
     expect(await part.folders()).toEqual([])
   })
 
+  it("[LIBACT-004|test|deleted-folder-keeps-its-artifacts] keeps another computer's folder with the same id", async () => {
+    const away = { gatewayId: "b", artifactId: "x" }
+    const part = inMemoryFolders(
+      {
+        folders: [
+          { ...f, name: "F" },
+          { ...f, gatewayId: "b", name: "F" },
+        ],
+        holds: [
+          { artifact: x, folderId: "f" },
+          { artifact: away, folderId: "f" },
+        ],
+      },
+      standInWorld().ports,
+    )
+    await part.change("press-1", { kind: "delete", folder: f })
+    expect(part.folderOf(x)).toBeUndefined()
+    expect(part.folderOf(away)).toBe("f")
+  })
+
   it("[LIBACT-004|test|gone-or-away] refuses a folder that is gone or on another computer", async () => {
     const part = folders()
     const refused = (change: FolderChange) =>

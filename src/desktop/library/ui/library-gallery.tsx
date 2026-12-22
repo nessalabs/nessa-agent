@@ -58,7 +58,7 @@ export function LibraryResults({
   }
   const focus = useFocusKept(useMemo(() => rows.map(rowKey), [rows]))
   const loading = reading(feed)
-  const unread = shelf.whereUnknown && places.failed
+  const unread = places.unread && (shelf.whereUnknown || places.busy)
   return (
     <>
       {rows.length === 0 &&
@@ -105,7 +105,7 @@ export function LibraryResults({
           ))}
         </ul>
       )}
-      <FeedFoot feed={feed} onMore={onMore} />
+      <FeedFoot feed={feed} waiting={shelf.whereUnknown} onMore={onMore} />
     </>
   )
 }
@@ -115,13 +115,21 @@ function emptyWords({ narrowed, place }: LibraryShelf): string {
   return place.folder === null ? "No artifacts yet." : "This folder is empty."
 }
 
-function FeedFoot({ feed, onMore }: { feed: LibraryFeed; onMore: () => void }) {
+function FeedFoot({
+  feed,
+  waiting,
+  onMore,
+}: {
+  feed: LibraryFeed
+  waiting: boolean
+  onMore: () => void
+}) {
   const sentinel = useRef<HTMLDivElement>(null)
   const more = hasMore(feed)
   const gateways = useWorkspaceSelector(selectGateways)
   useEffect(() => {
     const node = sentinel.current
-    if (!node || !more) return
+    if (!node || !more || waiting) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) onMore()
@@ -130,7 +138,7 @@ function FeedFoot({ feed, onMore }: { feed: LibraryFeed; onMore: () => void }) {
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [more, onMore, feed.shown.length])
+  }, [more, waiting, onMore, feed.shown.length])
   const refused = refusedGateways(feed)
   const label = (gatewayId: string) =>
     gateways.find((gateway) => gateway.gatewayId === gatewayId)?.label ?? gatewayId

@@ -1,27 +1,45 @@
 import { useLayoutEffect, useRef, type FocusEvent } from "react"
 
+interface Held {
+  readonly key: string
+  readonly at: number
+  readonly page: Element | null
+}
+
+const beside = [
+  "[data-library-results] button",
+  ".library-crumb-back",
+  "[data-library-add]",
+  ".library-search input",
+]
+
 const outOfList = (active: Element | null) =>
   active === null || active.tagName === "BODY" || active.closest('[role="menu"]') !== null
 
 export function useFocusKept(keys: readonly string[]) {
   const list = useRef<HTMLUListElement>(null)
-  const last = useRef<{ readonly key: string; readonly at: number } | null>(null)
+  const last = useRef<Held | null>(null)
   useLayoutEffect(() => {
     const held = last.current
     if (held === null || keys.includes(held.key)) return
     last.current = null
-    const items = list.current?.children
-    if (!items || !outOfList(document.activeElement)) return
-    items[Math.min(held.at, items.length - 1)]
-      ?.querySelector<HTMLElement>("button")
-      ?.focus()
+    if (!outOfList(document.activeElement)) return
+    const items = list.current?.children ?? []
+    const next = items[Math.min(held.at, items.length - 1)]
+    const button =
+      next?.querySelector<HTMLElement>("button") ??
+      beside
+        .map((each) => held.page?.querySelector<HTMLElement>(each))
+        .find((each) => each)
+    button?.focus()
   }, [keys])
   return {
     ref: list,
     onFocus: ({ target, currentTarget }: FocusEvent<HTMLUListElement>) => {
       const at = [...currentTarget.children].findIndex((each) => each.contains(target))
       const key = keys[at]
-      if (key !== undefined) last.current = { key, at }
+      if (key !== undefined)
+        last.current = { key, at, page: currentTarget.closest(".library-page") }
     },
     onBlur: ({ target }: FocusEvent<HTMLUListElement>) =>
       queueMicrotask(() => {

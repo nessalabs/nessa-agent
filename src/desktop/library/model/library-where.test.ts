@@ -6,7 +6,8 @@ import type { LibraryWhere } from "./library-place"
 import {
   placeOfRow,
   rowsWhere,
-  syncingOf,
+  syncingOn,
+  whereChoices,
   whereNote,
   type PlacesKnown,
 } from "./library-where"
@@ -49,7 +50,7 @@ describe("the grey word and the Where filter", () => {
 
   it("[LIBACT-005|test|shared-rows] says nothing about what someone else shared", () => {
     const shared = { ...row, reach: "share" } as const
-    expect(placeOfRow(shared, known("published", "copied"))).toBeUndefined()
+    expect(placeOfRow(shared, known("published", "copied"))).toBeNull()
     expect(rowsWhere([shared], known("published", "copied"), "published")).toEqual({
       rows: [],
       unknown: false,
@@ -68,10 +69,25 @@ describe("the grey word and the Where filter", () => {
     expect(rowsWhere([row], known("not", "copied"), "synced").rows).toEqual([row])
   })
 
-  it("[LIBACT-006|test|syncing-known] knows whether syncing is on only once a state is read", () => {
-    expect(syncingOf(known(undefined, undefined))).toBeUndefined()
-    expect(syncingOf(known("not", "off"))).toBe(false)
-    expect(syncingOf(known("not", "only_here"))).toBe(true)
+  it("[LIBACT-006|test|syncing-known] offers to turn off only what is on", () => {
+    expect(syncingOn("off")).toBe(false)
+    expect(syncingOn("stopping")).toBe(false)
+    expect(syncingOn("up_to_date")).toBe(true)
+  })
+
+  it("[LIBACT-006|test|one-part-only] answers from the part that is there", () => {
+    const all = { rows: [row], unknown: false }
+    const none = { rows: [], unknown: false }
+    const pagesOnly: PlacesKnown = { ...known("not", undefined), copies: "absent" }
+    expect(whereChoices(pagesOnly, "any")).toEqual(["any", "published"])
+    expect(whereChoices(pagesOnly, "synced")).toEqual(["any", "published", "synced"])
+    expect(rowsWhere([row], pagesOnly, "published")).toEqual(none)
+    expect(rowsWhere([row], pagesOnly, "synced")).toEqual(none)
+    const copiesOnly: PlacesKnown = { ...known("not", "copied"), pages: "absent" }
+    expect(whereChoices(copiesOnly, "any")).toEqual(["any", "synced", "only_here"])
+    expect(rowsWhere([row], copiesOnly, "synced")).toEqual(all)
+    expect(rowsWhere([row], known("not", undefined), "published")).toEqual(none)
+    expect(rowsWhere([row], known("published", undefined), "synced")).toEqual(none)
   })
 })
 
@@ -81,6 +97,7 @@ describe("what a card's menu offers", () => {
     copy: undefined,
     moves: { to: [], outOf: null },
     pageSettings: false,
+    canCopy: true,
   }
   const kinds = (more: Partial<RowFacts>) =>
     rowActions({ ...facts, ...more }).map((group) => group.map((each) => each.kind))
@@ -95,6 +112,7 @@ describe("what a card's menu offers", () => {
       "copyLink",
       "pageSettings",
     ])
+    expect(kinds({ page, canCopy: false })).toEqual([["open", "chat"]])
     const sync = (copy: CopyState) => rowActions({ ...facts, copy })[1]?.[0]
     expect(sync("copied")).toEqual({ kind: "sync", on: false })
     expect(sync("waiting")).toEqual({ kind: "sync", on: false })

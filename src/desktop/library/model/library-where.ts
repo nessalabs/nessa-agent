@@ -2,6 +2,7 @@ import { artifactRefKey } from "../../cloud/model/artifact-ref"
 import {
   placeOfArtifact,
   type ArtifactPlace,
+  type CopyingState,
   type CopyState,
 } from "../../cloud/model/copies"
 import type { PageLink } from "../../publish/model/page"
@@ -10,9 +11,11 @@ import type { LibraryRow } from "./library-row"
 
 export type Answered<V> = ReadonlyMap<string, V | null>
 
+export type Part<V> = Answered<V> | "absent" | undefined
+
 export interface PlacesKnown {
-  readonly pages: Answered<PageLink> | undefined
-  readonly copies: Answered<CopyState> | undefined
+  readonly pages: Part<PageLink>
+  readonly copies: Part<CopyState>
 }
 
 type Owned = Pick<LibraryRow, "gatewayId" | "artifactId" | "reach">
@@ -24,33 +27,54 @@ export const whereNames: Readonly<Record<LibraryWhere, string>> = {
   only_here: "Only on this computer",
 }
 
-export const whereChoices = Object.keys(whereNames) as readonly LibraryWhere[]
+export function whereChoices(
+  known: PlacesKnown,
+  now: LibraryWhere,
+): readonly LibraryWhere[] {
+  const offered: readonly LibraryWhere[] = [
+    "any",
+    ...(known.pages === "absent" ? [] : (["published"] as const)),
+    ...(known.copies === "absent" ? [] : (["synced", "only_here"] as const)),
+  ]
+  return offered.includes(now) ? offered : [...offered, now]
+}
+
+function answerFor<V>(row: Owned, part: Part<V>): V | null | undefined {
+  if (row.reach === "share" || part === "absent") return null
+  return part?.get(artifactRefKey(row))
+}
 
 export function pageOfRow(row: Owned, known: PlacesKnown): PageLink | undefined {
-  return row.reach === "share"
-    ? undefined
-    : (known.pages?.get(artifactRefKey(row)) ?? undefined)
+  return answerFor(row, known.pages) ?? undefined
 }
 
 export function copyOfRow(row: Owned, known: PlacesKnown): CopyState | undefined {
-  return row.reach === "share"
-    ? undefined
-    : (known.copies?.get(artifactRefKey(row)) ?? undefined)
+  return answerFor(row, known.copies) ?? undefined
 }
 
-export function placeOfRow(row: Owned, known: PlacesKnown): ArtifactPlace | undefined {
-  if (row.reach === "share") return undefined
-  const key = artifactRefKey(row)
-  const page = known.pages?.get(key)
+export function placeOfRow(
+  row: Owned,
+  known: PlacesKnown,
+): ArtifactPlace | null | undefined {
+  const page = answerFor(row, known.pages)
   if (page) return "published"
-  const copy = known.copies?.get(key)
-  if (page === undefined || !copy) return undefined
-  return placeOfArtifact(row, new Map(), new Map([[key, copy]]))
+  const copy = answerFor(row, known.copies)
+  if (copy === null) return null
+  if (page === undefined || copy === undefined) return undefined
+  return placeOfArtifact(row, new Map(), new Map([[artifactRefKey(row), copy]]))
 }
 
-export function syncingOf(known: PlacesKnown): boolean | undefined {
-  const states = [...(known.copies?.values() ?? [])].filter((state) => state !== null)
-  return states.length === 0 ? undefined : states.some((state) => state !== "off")
+function isAt(row: Owned, known: PlacesKnown, where: ArtifactPlace): boolean | undefined {
+  if (where === "published") {
+    const page = answerFor(row, known.pages)
+    return page === undefined ? undefined : page !== null
+  }
+  const place = placeOfRow(row, known)
+  return place === undefined ? undefined : place === where
+}
+
+export function syncingOn(state: CopyingState): boolean {
+  return state !== "off" && state !== "stopping"
 }
 
 export function whereNote(
@@ -59,7 +83,7 @@ export function whereNote(
   where: LibraryWhere,
 ): string | undefined {
   const place = placeOfRow(row, known)
-  if (place === undefined || place === where) return undefined
+  if (!place || place === where) return undefined
   if (place === "published") return "Published"
   return place === "only_here" && copyOfRow(row, known) !== "off"
     ? "Only here"
@@ -77,10 +101,9 @@ export function rowsWhere<R extends Owned>(
   where: LibraryWhere,
 ): WhereRows<R> {
   if (where === "any") return { rows, unknown: false }
+  const at = rows.map((row) => isAt(row, known, where))
   return {
-    rows: rows.filter((row) => placeOfRow(row, known) === where),
-    unknown: rows.some(
-      (row) => row.reach !== "share" && placeOfRow(row, known) === undefined,
-    ),
+    rows: rows.filter((_, index) => at[index]),
+    unknown: at.includes(undefined),
   }
 }

@@ -29,7 +29,7 @@ import {
 } from "../model/library-ask"
 import { rowsDrawn, type LibraryFeed } from "../model/library-feed"
 import type { LibraryWhere } from "../model/library-place"
-import { syncingOf, whereChoices, whereNames } from "../model/library-where"
+import { whereChoices, whereNames } from "../model/library-where"
 import { typeIcons } from "./kind-icons"
 import type { LibraryShelf } from "./use-library-shelf"
 
@@ -82,7 +82,9 @@ export function LibraryFilters({
         nameOf={(from) => fromNames[from]}
         onChoose={(from: LibraryFrom) => onQuestion({ ...question, from })}
       />
-      {shelf.places.offered ? <WhereMenu shelf={shelf} /> : null}
+      {shelf.places.offered || shelf.place.where !== "any" ? (
+        <WhereMenu shelf={shelf} />
+      ) : null}
       <SegmentedControl
         mode="radio"
         aria-label="Show artifacts as"
@@ -102,13 +104,13 @@ export function LibraryFilters({
 }
 
 function WhereMenu({ shelf: { place, go, places } }: { shelf: LibraryShelf }) {
-  const syncing = syncingOf(places.known)
+  const { syncing } = places
   return (
     <FilterMenu
       label={whereNames[place.where]}
       name="Where"
       value={place.where}
-      choices={whereChoices}
+      choices={whereChoices(places.known, place.where)}
       nameOf={(where) => whereNames[where]}
       onChoose={(where: LibraryWhere) => go({ type: "where", where })}
     >

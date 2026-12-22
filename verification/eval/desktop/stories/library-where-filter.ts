@@ -38,6 +38,12 @@ export default story(
       1,
       "one press on another filter closes the first and opens the second",
     )
+    await page.getByRole("menuitemradio", { name: "Synced" }).click({ button: "right" })
+    assert.equal(
+      await menuItem(page, "New folder").count(),
+      0,
+      "a right-click on an open menu is not a right-click on the page",
+    )
     await page.keyboard.press("Escape")
 
     await chooseFilter(page, "where", "Published")
@@ -61,6 +67,14 @@ export default story(
       else await page.locator("[data-library-add]").waitFor({ state: "detached" })
       assert.equal(await note.count(), folders)
       await card(page, "standup-notes.md").waitFor()
+      const where = page.locator('[data-library-filter="where"]')
+      if (folders === 0) await where.waitFor({ state: "detached" })
+      else {
+        await chooseFilter(page, "where", "Synced")
+        await page.getByText("Couldn’t read where your artifacts are.").waitFor()
+        await chooseFilter(page, "where", "Anywhere")
+        await card(page, "standup-notes.md").waitFor()
+      }
       assert.doesNotMatch(
         await line("trip-planner.html").innerText(),
         /Published|Only here/,

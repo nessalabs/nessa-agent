@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { useCloudSources, useHeld } from "../../cloud"
 import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
-import type { CopiesChange, CopyState } from "../../cloud/model/copies"
+import type { CopiesChange, CopiesStanding, CopyState } from "../../cloud/model/copies"
 import { maySend } from "../../cloud/model/held"
 import type { PageLink } from "../../publish/model/page"
+import type { Shown } from "../../teams/model/team-reads"
 import { placeReads } from "../application/place-reads"
-import type { Answered, PlacesKnown } from "../model/library-where"
+import {
+  syncingOn,
+  type Answered,
+  type Part,
+  type PlacesKnown,
+} from "../model/library-where"
 import type { LibraryRow } from "../model/library-row"
 import { readFailure, useChangeFailure } from "./change-failure"
 
 export interface ArtifactPlaces {
   readonly offered: boolean
+  readonly syncing: boolean | undefined
   readonly known: PlacesKnown
-  readonly failed: boolean
+  readonly unread: boolean
   readonly busy: boolean
   readonly retry: () => void
   readonly sync: (artifact: ArtifactRef, on: boolean) => void
@@ -76,6 +83,10 @@ export function useArtifactPlaces(rows: readonly LibraryRow[]): ArtifactPlaces {
         }
       : {}),
   })
+  const standing = useHeld<CopiesStanding | null>("library-syncing", {
+    read: () => (copies ? copies.standing() : Promise.resolve(null)),
+    ...(copies ? { follow: (changed) => copies.follow(changed) } : {}),
+  })
   const { reread, send, dismiss } = states
   const rereadPages = pages.reread
   const refsKey = refs.map(artifactRefKey).join("\n")
@@ -92,20 +103,25 @@ export function useArtifactPlaces(rows: readonly LibraryRow[]): ArtifactPlaces {
     (artifact: ArtifactRef, on: boolean) => void send({ kind: "keep_one", artifact, on }),
     [send],
   )
-  const live = pages.read.kind === "read" ? pages.read.value : undefined
-  const held = copies && states.read.kind === "read" ? states.read.value : undefined
-  const known = useMemo(() => ({ pages: live, copies: held }), [live, held])
-  const pagesFailure = readFailure(pages.read)
-  const statesFailure = readFailure(states.read)
-  const offered =
-    (publish !== undefined && pagesFailure !== "absent") ||
-    (copies !== undefined && statesFailure !== "absent")
+  const pagesPart = partOf(publish !== undefined, pages.read)
+  const copiesPart = partOf(copies !== undefined, states.read)
+  const known = useMemo(
+    () => ({ pages: pagesPart, copies: copiesPart }),
+    [pagesPart, copiesPart],
+  )
+  const account = standing.read.kind === "read" ? standing.read.value : null
   return {
-    offered,
+    offered: pagesPart !== "absent" || copiesPart !== "absent",
+    syncing: account === null ? undefined : syncingOn(account.state),
     known,
-    failed: pagesFailure === "failed" || statesFailure === "failed",
+    unread: readFailure(pages.read) === "failed" || readFailure(states.read) === "failed",
     busy: !maySend(states.change),
     retry,
     sync,
   }
+}
+
+function partOf<V>(there: boolean, read: Shown<Answered<V>>): Part<V> {
+  if (!there || readFailure(read) === "absent") return "absent"
+  return read.kind === "read" ? read.value : undefined
 }
