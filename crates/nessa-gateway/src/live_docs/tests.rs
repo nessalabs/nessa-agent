@@ -197,10 +197,14 @@ async fn spec_shareddoc_005_who_is_shown_from_outside() {
     let world = world("text");
     let mut ben = world.window("ben").await;
     let doc = DocId::new(DOC);
-    let ana = Author {
-        kind: AuthorKind::Person,
-        person: PersonId::new("ana"),
-        surface: "nessa_cloud".into(),
+    let ana = Caller {
+        author: Author {
+            kind: AuthorKind::Person,
+            person: PersonId::new("ana"),
+            surface: "nessa_cloud".into(),
+        },
+        organization: OrganizationId::new("org").unwrap(),
+        app: AppNamespace::DEFAULT,
     };
     let carrier = world.docs.join_unseen(&doc, ana, None).await.unwrap();
     for (person, kind) in [("nessa-account:zoe", "invited"), ("nessa-guest:1", "guest")] {
