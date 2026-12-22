@@ -1953,7 +1953,11 @@ mod admission {
         AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
         SetupChoice,
     };
-    use nessa_app_package::{AppsRequester, InlinePackage};
+    use super::super::session_journal_tests::Journal;
+    use nessa_app_package::{
+        AppEnding, AppVersionPolicyEvaluator, AppsRequester, InlinePackage, VersionAction,
+        VersionDecision, VersionFacts,
+    };
     use nessa_apps_core::source::AppSource;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::app_credential::{
@@ -1965,6 +1969,7 @@ mod admission {
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
     };
     use nessa_auth::application::ports::PortFuture;
+    use nessa_auth::application::session::{SessionEvent, SessionRecord};
     use nessa_types::app_identity::ExtensionAppId;
 
     struct Now;
@@ -2007,10 +2012,24 @@ mod admission {
         }
     }
 
+    struct Asked {
+        cedar: CedarAppVersionPolicy,
+        actions: Mutex<Vec<VersionAction>>,
+    }
+
+    impl AppVersionPolicyEvaluator for Asked {
+        fn decide(&self, facts: &VersionFacts<'_>, action: VersionAction) -> VersionDecision {
+            self.actions.lock().unwrap().push(action);
+            self.cedar.decide(facts, action)
+        }
+    }
+
     struct Gateway {
         folder: tempfile::TempDir,
         registry: Arc<LocalCredentialStore>,
         secret: String,
+        journal: Arc<Journal>,
+        asked: Arc<Asked>,
     }
 
     impl Gateway {
@@ -2022,13 +2041,28 @@ mod admission {
             let apps = InstalledApps::new(
                 Box::new(SqliteAppStore::open(&self.database()).unwrap()),
                 Arc::new(Kept::default()),
-                Arc::new(CedarAppVersionPolicy::new().unwrap()),
+                self.asked.clone(),
                 crate::product::listing_fits,
                 crate::product::catalogue_fits,
             )
             .with_credentials(Arc::new(Registry(self.registry.clone())));
             let (state, _) = fixture(MembershipRole::Admin);
-            connected(state.with_apps(Arc::new(apps)))
+            connected(
+                state
+                    .with_apps(Arc::new(apps))
+                    .with_session_journal(self.journal.clone()),
+            )
+        }
+
+        fn started_unchecked(&self) -> ProductRouteState {
+            self.started().with_settings(
+                SessionSettings::new(
+                    Duration::from_secs(20),
+                    Duration::from_secs(5),
+                    Duration::from_secs(600),
+                )
+                .unwrap(),
+            )
         }
 
         fn rule(&self, request_id: &str, blocked: bool) {
@@ -2049,8 +2083,12 @@ mod admission {
         }
 
         async fn sign_in(&self) -> (TestPeer, Value) {
+            self.sign_in_to(self.started()).await
+        }
+
+        async fn sign_in_to(&self, state: ProductRouteState) -> (TestPeer, Value) {
             let (socket, mut peer) = test_socket(None);
-            tokio::spawn(crate::product::socket::handle_socket(socket, self.started()));
+            tokio::spawn(crate::product::socket::handle_socket(socket, state));
             let challenge = text(peer.message().await);
             peer.input
                 .send(Ok(Message::Text(
@@ -2162,6 +2200,11 @@ mod admission {
             folder,
             registry,
             secret: String::from_utf8(evidence.expose_bytes().to_vec()).unwrap(),
+            journal: Arc::default(),
+            asked: Arc::new(Asked {
+                cedar: CedarAppVersionPolicy::new().unwrap(),
+                actions: Mutex::default(),
+            }),
         };
         let state = gateway.started();
         let apps = state.accounts.apps.clone().unwrap();
@@ -2208,7 +2251,7 @@ mod admission {
                 )))
                 .unwrap()
         };
-        let (mut asking, ready) = gateway.sign_in().await;
+        let (mut asking, ready) = gateway.sign_in_to(gateway.started_unchecked()).await;
         assert_eq!(ready["ok"], true, "{ready}");
         ask(&asking, "before");
         assert_eq!(text(asking.message().await)["id"], "before");
@@ -2244,8 +2287,113 @@ mod admission {
             "no sweep ran: the credential is live, and the rules alone refuse it"
         );
 
+        let records = gateway.journal.settled(7).await;
+        assert!(records.iter().all(|record| {
+            record.kind == SessionKind::App
+                && record.credential == Some(CredentialId::new("app-notes").unwrap())
+                && record.principal.is_some()
+        }));
+        assert_eq!(denials(&records), ["conversation.list", "session.recheck"]);
+        assert_eq!(refusals(&records), ["app_blocked"]);
+
         gateway.rule("b2", false);
         let (_, ready) = gateway.sign_in().await;
         assert_eq!(ready["ok"], true, "{ready}");
+    }
+
+    fn denials(records: &[SessionRecord]) -> Vec<&str> {
+        let mut denied: Vec<&str> = records
+            .iter()
+            .filter(|record| record.event == SessionEvent::Denied)
+            .map(|record| record.method.as_deref().unwrap())
+            .collect();
+        denied.sort_unstable();
+        denied
+    }
+
+    fn refusals(records: &[SessionRecord]) -> Vec<&str> {
+        records
+            .iter()
+            .filter(|record| record.event.as_str() == "refused")
+            .map(|record| record.event.code().unwrap())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_a_half_removed_apps_sign_in_is_refused_for_that_reason() {
+        let gateway = with_an_app().await;
+        SqliteAppStore::open(&gateway.database())
+            .unwrap()
+            .begin_ending(&AppEnding {
+                app: ExtensionAppId::new("notes").unwrap(),
+                operation_id: "op".into(),
+                by: AppsRequester {
+                    organization_id: "organization".into(),
+                    principal_id: "owner".into(),
+                    credential_id: "desktop".into(),
+                    audience_id: "gateway".into(),
+                    request_id: "u1".into(),
+                },
+                blocked_source: None,
+                removed: false,
+            })
+            .unwrap();
+        let (_, refused) = gateway.sign_in().await;
+        assert_eq!(refused["error"]["code"], "unauthorized");
+        let records = gateway.journal.settled(1).await;
+        assert_eq!(refusals(&records), ["app_not_installed"]);
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_an_app_blocked_between_its_sign_in_and_its_session_is_journaled() {
+        use crate::product::session_journal::SocketJournal;
+        let gateway = with_an_app().await;
+        let state = gateway.started_unchecked();
+        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+        let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
+        else {
+            panic!("the app signs in");
+        };
+        let journal =
+            SocketJournal::enter(&state, SessionKind::App, app.app_identity().clone())
+                .await
+                .unwrap();
+        gateway.rule("b1", true);
+        let (socket, mut peer) = test_socket(None);
+        crate::product::app_session::serve(
+            socket,
+            state,
+            app,
+            "auth".into(),
+            "test".into(),
+            Arc::new(journal),
+        )
+        .await;
+        assert_eq!(closed_for(peer.message().await), "authorization_lost");
+        let records = gateway.journal.settled(3).await;
+        assert_eq!(denials(&records), ["session.authenticate"]);
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_admission_asks_cedar_one_decision_a_request() {
+        let gateway = with_an_app().await;
+        let asked = || std::mem::take(&mut *gateway.asked.actions.lock().unwrap());
+        asked();
+        let (mut peer, ready) = gateway.sign_in_to(gateway.started_unchecked()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        assert_eq!(
+            asked(),
+            [VersionAction::Install, VersionAction::Install],
+            "the sign-in, and the session it opens"
+        );
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": "one", "method": "conversation.list", "params": {} })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        assert_eq!(text(peer.message().await)["id"], "one");
+        assert_eq!(asked(), [VersionAction::Install]);
     }
 }

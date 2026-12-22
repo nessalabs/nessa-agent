@@ -3,8 +3,8 @@ use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
-    AuthenticatedSession, RefusedSignIn, SessionEnd, SessionEvent, SessionJournal, SessionKind,
-    SessionRecord,
+    AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd, SessionEvent,
+    SessionJournal, SessionKind, SessionRecord,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
 use std::sync::{Arc, OnceLock};
@@ -174,6 +174,21 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
             visitor: None,
             bridge: None,
         },
+    );
+}
+
+pub(super) fn refused_app(state: &ProductRouteState, app: &ScopedAppSession, code: &'static str) {
+    let Some(journal) = state.accounts.sessions.clone() else {
+        return;
+    };
+    spawn_record(
+        journal,
+        SessionRecord::of(
+            SessionEvent::Refused(code),
+            SessionKind::App,
+            &uuid::Uuid::new_v4().to_string(),
+            app.app_identity(),
+        ),
     );
 }
 

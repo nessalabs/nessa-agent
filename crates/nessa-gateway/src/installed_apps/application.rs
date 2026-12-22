@@ -817,7 +817,7 @@ impl InstalledApps {
             .map_err(store_error)?;
         let manifest = manifest.ok_or(AppsError::NotInstalled)?;
         admitted(
-            self.trust_of(&manifest, &team) == VersionTrust::Blocked,
+            !self.allows(&manifest, &team, VersionAction::Install),
             ending.is_some(),
         )
         .map_err(setup_refused)
@@ -1397,6 +1397,14 @@ impl InstalledApps {
     }
 
     fn trust_of(&self, manifest: &PackageManifest, team: &TeamRules) -> VersionTrust {
+        trust_of(
+            self.allows(manifest, team, VersionAction::Install),
+            self.allows(manifest, team, VersionAction::MadeByNessa),
+            self.allows(manifest, team, VersionAction::InstallOnCheck),
+        )
+    }
+
+    fn allows(&self, manifest: &PackageManifest, team: &TeamRules, action: VersionAction) -> bool {
         let digest = manifest.digest();
         let facts = VersionFacts {
             app: manifest.app_id(),
@@ -1404,12 +1412,7 @@ impl InstalledApps {
             source: manifest.source(),
             team,
         };
-        let allowed = |action| self.versions.decide(&facts, action) == VersionDecision::Allow;
-        trust_of(
-            allowed(VersionAction::Install),
-            allowed(VersionAction::MadeByNessa),
-            allowed(VersionAction::InstallOnCheck),
-        )
+        self.versions.decide(&facts, action) == VersionDecision::Allow
     }
 
     async fn team_rules(&self) -> Result<TeamRules, AppsError> {
@@ -1426,7 +1429,7 @@ impl InstalledApps {
             .map_err(store_error)?
             .ok_or(AppsError::NotInstalled)?;
         let team = self.team_rules().await?;
-        Ok(self.trust(&package, &team) != VersionTrust::Blocked)
+        Ok(self.allows(package.manifest(), &team, VersionAction::Install))
     }
 
     async fn with_store<T: Send + 'static>(
