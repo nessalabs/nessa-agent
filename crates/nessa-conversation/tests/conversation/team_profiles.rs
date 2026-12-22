@@ -656,8 +656,37 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
     team.stored.service.shutdown().await.unwrap();
 }
 
-#[tokio::test]
-async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repeated() {
+struct HalfMoved {
+    team: Team,
+    store: nessa_artifacts::application::ArtifactStore,
+    faults: nessa_artifacts::infrastructure::Faults<nessa_artifacts::infrastructure::RecordsFault>,
+    chat: ConversationId,
+    artifact: nessa_sdk::application::agent_execution::sessions::ArtifactId,
+    to: nessa_auth::domain::Owner,
+}
+
+impl HalfMoved {
+    async fn owner(&self) -> Option<nessa_auth::domain::Owner> {
+        self.store
+            .artifact(self.artifact)
+            .await
+            .unwrap()
+            .map(|artifact| artifact.owner.owner)
+    }
+
+    async fn transfer(&self) -> Result<(), String> {
+        let work = crate::application::TransferredWork::Conversation(self.chat.clone());
+        self.team
+            .stored
+            .service
+            .transfer_owner(&owner(), &work, self.to.clone(), None)
+            .await
+            .map(drop)
+            .map_err(|error| format!("{error:?}"))
+    }
+}
+
+async fn half_moved() -> HalfMoved {
     use crate::conversation_test_support::publish_named;
     use nessa_artifacts::{
         application::ArtifactStore,
@@ -666,7 +695,6 @@ async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repea
     use nessa_auth::domain::{Owner, OwnerRef};
     use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
-    let service = &team.stored.service;
     let faults = Faults::default();
     let store = ArtifactStore::new(
         Arc::new(FaultyRecords::new(
@@ -675,46 +703,99 @@ async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repea
         )),
         Arc::new(MemoryBytes::default()),
     );
-    service.bind_artifacts(store.clone(), "a".repeat(32));
+    team.stored
+        .service
+        .bind_artifacts(store.clone(), "a".repeat(32));
     let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
         n + 1
     })
     .pop()
     .unwrap();
-    let record = || async {
+    let load = || async {
         ConversationRepository::load(team.stored.store.as_ref(), &chat)
             .await
             .unwrap()
             .unwrap()
     };
-    publish_named(&store, &record().await, 1).await;
+    publish_named(&store, &load().await, 1).await;
     let to = Owner::new(
         OrganizationId::new("org").unwrap(),
         OwnerRef::Group(GroupId::new("team").unwrap()),
     );
-    let work = crate::application::TransferredWork::Conversation(chat.clone());
     faults.next(RecordsFault::Offline);
-    assert!(service
+    let work = crate::application::TransferredWork::Conversation(chat.clone());
+    assert!(team
+        .stored
+        .service
         .transfer_owner(&owner(), &work, to.clone(), None)
         .await
         .is_err());
-    assert_eq!(record().await.owner(), &to);
-    let owned = || async {
-        store
-            .artifact(ArtifactId::from_bytes([1; 16]))
+    assert_eq!(load().await.owner(), &to);
+    let moved = HalfMoved {
+        team,
+        store,
+        faults,
+        chat,
+        artifact: ArtifactId::from_bytes([1; 16]),
+        to,
+    };
+    assert_ne!(moved.owner().await, Some(moved.to.clone()));
+    moved
+}
+
+#[tokio::test]
+async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repeated() {
+    let half = half_moved().await;
+    half.transfer().await.unwrap();
+    assert_eq!(half.owner().await, Some(half.to.clone()));
+    half.team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_012_an_unpublish_after_a_half_done_transfer_deletes_the_artifact() {
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    for _ in 0..2 {
+        service
+            .unpublish(half.chat.clone(), owner(), half.artifact)
+            .await
+            .unwrap();
+        assert_eq!(half.owner().await, None);
+    }
+    let kept = half.store.audit(half.artifact).await.unwrap();
+    assert!(kept
+        .iter()
+        .any(|entry| entry.action == nessa_artifacts::application::AuditAction::OwnerMoved));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
+    let half = half_moved().await;
+    let read = || async {
+        half.team
+            .stored
+            .service
+            .read_at(
+                half.chat.clone(),
+                owner(),
+                crate::application::ReadOpening::LiveOnly,
+            )
             .await
             .unwrap()
-            .unwrap()
-            .owner
-            .owner
+            .0
     };
-    assert_ne!(owned().await, to);
-    service
-        .transfer_owner(&owner(), &work, to.clone(), None)
-        .await
-        .unwrap();
-    assert_eq!(owned().await, to);
-    service.shutdown().await.unwrap();
+    let known = read().await;
+    assert_eq!((known.artifacts_total, known.artifacts_unread), (1, false));
+    half.faults
+        .next(nessa_artifacts::infrastructure::RecordsFault::Offline);
+    let unread = read().await;
+    assert!(unread.artifacts.is_empty() && unread.artifacts_unread);
+    assert_ne!(unread.revision, known.revision);
+    let again = read().await;
+    assert_eq!(again.revision, known.revision);
+    assert_eq!((again.artifacts.len(), again.artifacts_unread), (1, false));
+    half.team.stored.service.shutdown().await.unwrap();
 }
 
 #[tokio::test]

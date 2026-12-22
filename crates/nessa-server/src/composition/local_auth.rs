@@ -320,6 +320,7 @@ pub(super) async fn product_state(
             namespace,
             &live,
             config.hosted_identity().is_some(),
+            super::artifacts::records(leader).as_ref(),
         )?;
     }
     let vault = super::vault::compose(namespace);
@@ -3386,24 +3387,34 @@ fn bind_restored_catalogue_owner(
     namespace: &Path,
     live: &Path,
     hosted_identity_configured: bool,
+    artifacts: Option<&nessa_artifacts::infrastructure::SqlArtifactRecords>,
 ) -> Result<(), RunError> {
     if !super::serving_restore::restore_install_matches(namespace, live) {
         return Ok(());
     }
     match store.catalogue_owner() {
-        Ok((organization_id, principal_id)) => {
-            super::serving_restore::bind_installed_owner(namespace, &organization_id, &principal_id)
-                .map_err(|error| {
-                    RunError::Restore(format!(
-                        "restored conversations were not bound to this owner: {error}"
-                    ))
-                })
-        }
+        Ok((organization_id, principal_id)) => super::serving_restore::bind_installed_owner(
+            namespace,
+            &organization_id,
+            &principal_id,
+            artifacts,
+        )
+        .map_err(|error| {
+            RunError::Restore(format!(
+                "restored conversations were not bound to this owner: {error}"
+            ))
+        }),
         Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
             tracing::info!(
                 "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
             );
-            Ok(())
+            artifacts
+                .map_or(Ok(()), |artifacts| {
+                    super::serving_restore::settle_restored_artifacts(namespace, artifacts, None)
+                })
+                .map_err(|error| {
+                    RunError::Restore(format!("restored artifacts were not settled: {error}"))
+                })
         }
         Err(error) => Err(RunError::Authentication(format!(
             "the local owner could not be read: {error}"

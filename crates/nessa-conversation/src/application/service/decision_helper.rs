@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, utf8_floor_boundary};
 use nessa_conversation_core::decision_helper::{
@@ -455,7 +456,10 @@ impl ConversationService {
                 action_id: format!("helper-orphan-{id}"),
                 person: None,
             };
-            if let Err(error) = self.delete(id.clone(), caller).await {
+            if let Err(error) = self
+                .delete_with(id.clone(), caller, ChatArtifacts::Delete)
+                .await
+            {
                 tracing::warn!(helper = %id, ?error, "an unregistered decision helper was not deleted");
             }
         }

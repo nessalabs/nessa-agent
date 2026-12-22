@@ -1379,7 +1379,7 @@ export interface ArtifactLibraryResult {
   next?: ArtifactLibraryCursor
   /** False when the gateway could not decide whether the caller may read a chat this page met, so its artifacts are left out; true otherwise. Rows already given stay right either way. */
   whole: boolean
-  /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
+  /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query and 65536 distinct owners, chats, media types and apps among them, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]
   /** The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts. */
   apps?: string[]
@@ -2306,6 +2306,8 @@ export interface ConversationView {
   artifacts: ConversationArtifact[]
   /** How many names its agent published files under in all, of which artifacts lists the newest record of each newest name. */
   artifactsTotal: number
+  /** True when the gateway could not read the conversation's artifacts for this answer: artifacts is empty and artifactsTotal 0, and nothing is known about which it has. Absent otherwise. */
+  artifactsUnread?: boolean
   /** Notes left in the conversation (conversation.message), the newest 64 in the order they were left; empty before any was. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   notes: ConversationNote[]
   /** Switches to another agent or model, and the fork the conversation began as, in the order they were recorded; empty before any. */
@@ -3529,7 +3531,7 @@ export interface ConversationDecisionsResult {
   /** False when the conversation keeps older decisions than this answer read. */
   complete: boolean
 }
-/** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused request_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
+/** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused idempotency_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
 export interface ConversationDeleteParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string

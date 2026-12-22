@@ -161,4 +161,10 @@ export const probes = [
     ["AskedToGoGoes"],
     ["DeletionSettles(o) == Follow(arts, o)", "DeletionSettles(o) == arts"],
   ),
+  probe(
+    owner,
+    "Unpublish an artifact a half-done transfer left with the old owner",
+    ["OwnerFollowsChat"],
+    ["UnpublishSettles(o) == Follow(arts, o)", "UnpublishSettles(o) == arts"],
+  ),
 ]

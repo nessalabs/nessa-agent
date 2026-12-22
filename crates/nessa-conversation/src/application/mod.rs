@@ -418,8 +418,8 @@ pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
     LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_FACETS,
-    LIBRARY_KINDS_ARTIFACTS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
-    SHARE_READ,
+    LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};

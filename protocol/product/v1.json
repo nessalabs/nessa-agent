@@ -3431,7 +3431,7 @@
           "uniqueItems": true,
           "x-whole": "crates/nessa-conversation/src/application/publish_file.rs#ArtifactKind",
           "items": { "$ref": "#/$defs/ArtifactKind" },
-          "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
+          "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query and 65536 distinct owners, chats, media types and apps among them, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
         },
         "apps": {
           "type": "array",
@@ -6056,6 +6056,10 @@
           "minimum": 0,
           "maximum": 4294967295,
           "description": "How many names its agent published files under in all, of which artifacts lists the newest record of each newest name."
+        },
+        "artifactsUnread": {
+          "type": "boolean",
+          "description": "True when the gateway could not read the conversation's artifacts for this answer: artifacts is empty and artifactsTotal 0, and nothing is known about which it has. Absent otherwise."
         },
         "notes": {
           "type": "array",
@@ -9555,7 +9559,7 @@
     "ConversationDeleteParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused request_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again.",
+      "description": "Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused idempotency_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again.",
       "properties": {
         "conversationId": {
           "type": "string",

@@ -107,7 +107,7 @@ The nudge owns no fact of its own. When a chain settled comes from the
 settled-turn observer; who started the chain, how it ended and whether a
 question waits come from the chain's saved records; what the chain published
 comes from its own `publish_file` calls; what the chat already shows comes
-from `published_files`, the newest version of each artifact. The nudge only
+from the artifact store: the newest version of each artifact the chat links to. The nudge only
 reads them. Who sent a turn, and so whether "a person spoke", is the turn
 origins' reading (`turn_origins.rs`), never the sender alone. Its one fact of
 its own is its decision for a chain, written once to the named-file audit

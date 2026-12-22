@@ -1139,7 +1139,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
     assert_eq!(again.disposition, ConversationCreationDisposition::Existing);
     assert!(again.conversation.deletion().is_some());
 
-    bind_installed_owner(&namespace, "org-new", "person-new").unwrap();
+    bind_installed_owner(&namespace, "org-new", "person-new", None).unwrap();
     let store = LocalConversationStore::open(&catalogue).unwrap();
     let bound = store.load(&deleted_id).await.unwrap().unwrap();
     assert_eq!(bound.owner().subject().id(), "person-new");
@@ -1168,7 +1168,7 @@ async fn a_deleted_conversation_stays_deleted_and_a_later_owner_is_not_rebound()
         created.disposition,
         ConversationCreationDisposition::Created
     );
-    bind_installed_owner(&namespace, "org-new", "person-new").unwrap();
+    bind_installed_owner(&namespace, "org-new", "person-new", None).unwrap();
     let kept = store
         .load(&ConversationId::new("00000000-0000-4000-8000-0000000000ee").unwrap())
         .await
@@ -1529,46 +1529,7 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-#[tokio::test]
-async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_artifacts() {
-    let namespace = tempfile::tempdir().unwrap();
-    let root = namespace.path();
-    let conversations = root.join("conversations");
-    nessa_local_storage::create_directory(&conversations).unwrap();
-    nessa_local_storage::create_directory(&root.join("auth")).unwrap();
-    let stores = [
-        ("conversations", "issues.sqlite3", "issue-kept"),
-        ("conversations", "channels.sqlite3", "channel-kept"),
-        ("auth", "artifacts.sqlite3", "artifact-kept"),
-    ];
-    for (directory, name, row) in stores {
-        let path = root.join(directory).join(name);
-        if name == "issues.sqlite3" {
-            drop(nessa_issues::infrastructure::LocalIssueStore::open(&path).unwrap());
-        } else {
-            drop(
-                nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap(),
-            );
-        }
-        let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
-        connection
-            .execute_batch(&format!(
-                "CREATE TABLE kept (id TEXT NOT NULL); INSERT INTO kept VALUES ('{row}');"
-            ))
-            .unwrap();
-    }
-    let incarnation = |path: &std::path::Path| -> String {
-        nessa_local_database::rusqlite::Connection::open(path)
-            .unwrap()
-            .query_row(
-                "SELECT value FROM store_meta WHERE key = 'incarnation'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap()
-    };
-    let backed_up = incarnation(&conversations.join("issues.sqlite3"));
-
+async fn restored(root: &std::path::Path) -> tempfile::TempDir {
     let inventory = FileDeletionLog::open(root.join("backup")).unwrap();
     let published = tempfile::tempdir().unwrap();
     capture_namespace(
@@ -1613,6 +1574,51 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
     ]);
     assert_eq!(code, 0, "{text}");
     startup_authority(&gateway).unwrap().unwrap();
+    gateway_root
+}
+
+#[tokio::test]
+async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_artifacts() {
+    let namespace = tempfile::tempdir().unwrap();
+    let root = namespace.path();
+    let conversations = root.join("conversations");
+    nessa_local_storage::create_directory(&conversations).unwrap();
+    nessa_local_storage::create_directory(&root.join("auth")).unwrap();
+    let stores = [
+        ("conversations", "issues.sqlite3", "issue-kept"),
+        ("conversations", "channels.sqlite3", "channel-kept"),
+        ("auth", "artifacts.sqlite3", "artifact-kept"),
+    ];
+    for (directory, name, row) in stores {
+        let path = root.join(directory).join(name);
+        if name == "issues.sqlite3" {
+            drop(nessa_issues::infrastructure::LocalIssueStore::open(&path).unwrap());
+        } else {
+            drop(
+                nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap(),
+            );
+        }
+        let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(&format!(
+                "CREATE TABLE kept (id TEXT NOT NULL); INSERT INTO kept VALUES ('{row}');"
+            ))
+            .unwrap();
+    }
+    let incarnation = |path: &std::path::Path| -> String {
+        nessa_local_database::rusqlite::Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT value FROM store_meta WHERE key = 'incarnation'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let backed_up = incarnation(&conversations.join("issues.sqlite3"));
+
+    let gateway_root = restored(root).await;
+    let gateway = gateway_root.path().join("gateway");
 
     for (directory, name, row) in stores {
         let served =
@@ -1628,4 +1634,144 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
         served, backed_up,
         "a restored issue store kept the old incarnation"
     );
+}
+
+#[tokio::test]
+async fn spec_artstore_014_a_restore_finishes_deletions_and_gives_the_rest_to_its_owner() {
+    use crate::conversation::domain::ConversationDeletion;
+    use nessa_artifacts::{
+        application::{
+            ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
+        },
+        infrastructure::{ArtifactFiles, SqlArtifactRecords, SCHEMA},
+    };
+    use nessa_auth::domain::{AppNamespace, Owner};
+    use nessa_sdk::{
+        application::agent_execution::{
+            permissions::ActionContext,
+            sessions::{ArtifactId, ArtifactName, ArtifactSource},
+        },
+        domain::common::value_objects::MediaType,
+    };
+    let namespace = tempfile::tempdir().unwrap();
+    let root = namespace.path();
+    let conversations = root.join("conversations");
+    nessa_local_storage::create_directory(&conversations).unwrap();
+    nessa_local_storage::create_directory(&root.join("auth")).unwrap();
+    let records = |root: &std::path::Path| {
+        SqlArtifactRecords::new(
+            nessa_sql::SqlStore::sqlite(
+                &root.join("auth").join("artifacts.sqlite3"),
+                SCHEMA,
+                nessa_sql::Epoch::new(1).unwrap(),
+            )
+            .unwrap(),
+        )
+    };
+    let opened = |root: &std::path::Path| {
+        ArtifactStore::new(
+            Arc::new(records(root)),
+            Arc::new(ArtifactFiles::open(root.join("artifacts")).unwrap()),
+        )
+    };
+    let owner = Owner::person(
+        OrganizationId::new("org-old").unwrap(),
+        PrincipalId::new("person-old").unwrap(),
+    );
+    let chats = LocalConversationStore::open(&conversations.join("metadata.sqlite3")).unwrap();
+    let artifacts = opened(root);
+    let chat =
+        |n: u8| ConversationId::new(&format!("00000000-0000-4000-8000-0000000000{n:02x}")).unwrap();
+    for n in 1..=3 {
+        chats
+            .create(Conversation::new(
+                chat(n),
+                Creation::new(
+                    owner.clone(),
+                    PrincipalId::new("person-old").unwrap(),
+                    "panel".into(),
+                    "conversation.create".into(),
+                    1,
+                )
+                .unwrap(),
+                AgentId::parse("claude").unwrap(),
+                ConversationModelId::new("opus").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
+            .await
+            .unwrap();
+        artifacts
+            .write(
+                vec![n],
+                ArtifactWrite {
+                    target: WriteTarget::Named {
+                        conversation: chat(n),
+                        owner: ArtifactOwner {
+                            owner: owner.clone(),
+                            app: AppNamespace::Nessa,
+                        },
+                        name: ArtifactName::new("notes.txt").unwrap(),
+                        fresh: ArtifactId::from_bytes([n; 16]),
+                    },
+                    ask: VersionAsk::Publish,
+                    request: None,
+                    version: VersionDraft {
+                        media_type: MediaType::parse("text/plain").unwrap(),
+                        source: ArtifactSource::Person,
+                        author: ActionContext::new("person-old", "panel", "publish").unwrap(),
+                        contributors: Vec::new(),
+                        recorded_at_ms: 1,
+                    },
+                },
+            )
+            .await
+            .unwrap();
+    }
+    for (n, with_artifacts) in [(2, true), (3, false)] {
+        chats
+            .record_deletion(
+                &chat(n),
+                ConversationDeletion::new(
+                    OrganizationId::new("org-old").unwrap(),
+                    PrincipalId::new("person-old").unwrap(),
+                    "panel".into(),
+                    "delete".into(),
+                    2,
+                )
+                .unwrap()
+                .with_artifacts(with_artifacts),
+            )
+            .await
+            .unwrap();
+    }
+    drop((chats, artifacts));
+
+    let gateway_root = restored(root).await;
+    let gateway = gateway_root.path().join("gateway");
+    let served = records(&gateway);
+    let artifacts = opened(&gateway);
+    let owner_of = |n: u8| {
+        let artifacts = artifacts.clone();
+        async move {
+            artifacts
+                .artifact(ArtifactId::from_bytes([n; 16]))
+                .await
+                .unwrap()
+                .map(|artifact| artifact.owner.owner.subject().id().to_owned())
+        }
+    };
+    assert_eq!(owner_of(2).await.as_deref(), Some("person-old"));
+    bind_installed_owner(&gateway, "org-new", "person-new", Some(&served)).unwrap();
+    for (n, now) in [(1, Some("person-new")), (2, None), (3, Some("person-new"))] {
+        assert_eq!(owner_of(n).await.as_deref(), now, "{n}");
+    }
+    assert_eq!(artifacts.in_chat(chat(1)).await.unwrap().len(), 1);
+    assert!(artifacts.in_chat(chat(3)).await.unwrap().is_empty());
+    let bound = LocalConversationStore::open(&gateway.join("conversations/metadata.sqlite3"))
+        .unwrap()
+        .load(&chat(2))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(bound.deletion().unwrap().takes_artifacts());
 }

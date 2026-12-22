@@ -2,9 +2,9 @@
 \* Whose an artifact is while the chat it was made in changes owner. The
 \* chat's record and the artifact store are two databases, so a transfer is
 \* two steps: the chat's owner, then the artifacts made in it. Either step
-\* can fail and the gateway can stop between them. A write by name and the
-\* chat's deletion each tell the store who owns the chat, and the store first
-\* gives that owner what was made in the chat. One chat, one name.
+\* can fail and the gateway can stop between them. A change made from the chat
+\* and the chat's deletion each tell the store who owns the chat, and the store
+\* first gives that owner what was made in the chat. One chat, one name.
 EXTENDS Naturals, TLC
 
 Owners == {"ann", "team"}
@@ -17,8 +17,8 @@ vars == <<chat, del, arts, named, gone, moving, w, moves, writes, wrong>>
 \* arts[i]: the owner of the i-th artifact made in it, none before, removed
 \* after. named: the artifact the chat's name leads to. gone: the store was
 \* told of the deletion. moving: a transfer holds the owners still between its
-\* two steps, and to whom. w: a write that read the chat's owner. wrong: a
-\* write or a deletion ended with an artifact that is not the chat owner's.
+\* two steps, and to whom. w: a change that read the chat's owner. wrong: a
+\* change or a deletion ended with an artifact that is not the chat owner's.
 Init ==
   /\ chat = "ann" /\ del = "none" /\ arts = <<"ann", "none">> /\ named = 1
   /\ gone = FALSE /\ moving = "no" /\ w = "none" /\ moves = 0 /\ writes = 0
@@ -29,6 +29,7 @@ WriterWaits == moving # "no"
 MoverWaits == w # "none"
 Follow(a, o) == [i \in DOMAIN a |-> IF a[i] \in Owners THEN o ELSE a[i]]
 WriteSettles(o) == Follow(arts, o)
+UnpublishSettles(o) == Follow(arts, o)
 DeletionSettles(o) == Follow(arts, o)
 AfterDeletion(a) == IF gone THEN a ELSE Follow(a, moving)
 
@@ -70,6 +71,15 @@ Write ==
                   /\ wrong' = (wrong \/ Amiss(arts'))
   /\ UNCHANGED <<chat, del, gone, moving, moves, writes>>
 
+\* A person takes the artifact out of the chat. It is deleted when it is the
+\* chat owner's, and otherwise only leaves the chat.
+Unpublish ==
+  /\ w # "none" /\ ~gone /\ arts[named] \in Owners /\ w' = "none"
+  /\ LET a == UnpublishSettles(w)
+     IN /\ arts' = IF a[named] = w THEN [a EXCEPT ![named] = "removed"] ELSE a
+        /\ wrong' = (wrong \/ Amiss(arts'))
+  /\ UNCHANGED <<chat, del, named, gone, moving, moves, writes>>
+
 AskDelete(how) ==
   /\ del = "none" /\ del' = how
   /\ UNCHANGED <<chat, arts, named, gone, moving, w, moves, writes, wrong>>
@@ -83,18 +93,19 @@ Release ==
   /\ UNCHANGED <<chat, del, named, moving, w, moves, writes>>
 
 Next ==
-  \/ MoveChat \/ MoveAgain \/ MoveArtifacts \/ Stop \/ ReadOwner \/ Write \/ Release
+  \/ MoveChat \/ MoveAgain \/ MoveArtifacts \/ Stop \/ ReadOwner \/ Write \/ Unpublish
+  \/ Release
   \/ \E how \in {"keep", "drop"} : AskDelete(how)
 
 Spec == Init /\ [][Next]_vars
 
-\* A new version by name never becomes a second artifact.
-OneDocument == arts[2] = "none"
+\* A new version by name never becomes a second artifact beside the first.
+OneDocument == arts[2] # "none" => arts[1] = "removed"
 
 \* Artifacts that were to go with the chat are gone once the store was told.
 AskedToGoGoes ==
   gone /\ del = "drop" => \A i \in DOMAIN arts : arts[i] \notin Owners
 
-\* After a write or a deletion the chat's owner has what was made in it.
+\* After a change or a deletion the chat's owner has what was made in it.
 OwnerFollowsChat == ~wrong
 ====

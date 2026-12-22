@@ -1,5 +1,5 @@
 use super::artifacts::store_error;
-use super::{load_conversation, ConversationService};
+use super::ConversationService;
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, ConversationCaller, ConversationError,
 };
@@ -15,15 +15,10 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
         let _admission = self.admit().await?;
-        let record = load_conversation(self.inner.metadata.as_ref(), &id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        self.access().admit_to(
-            AccessAction::ArtifactUnpublish,
-            &record,
-            &caller.organization_id,
-            &caller.principal_id,
-        )?;
+        let admitted = self
+            .admit_change(AccessAction::ArtifactUnpublish, &id, &caller)
+            .await?;
+        let record = &admitted.record;
         let store = self.artifacts()?;
         let at_ms = self.inner.clock.unix_milliseconds();
         if store
@@ -38,7 +33,16 @@ impl ConversationService {
                 .map(drop)
                 .map_err(store_error);
         }
-        let listed = self.linked_artifact(&id, artifact).await?;
+        let listed = match self.linked_artifact(&id, artifact).await {
+            Err(ConversationError::ArtifactNotFound) => {
+                return store
+                    .unlink(artifact, id, actor, at_ms)
+                    .await
+                    .map(drop)
+                    .map_err(store_error);
+            }
+            listed => listed?,
+        };
         let ask = AccessAsk {
             resource: AccessResource::Artifact {
                 owner: &listed.owner.owner,
@@ -46,7 +50,7 @@ impl ConversationService {
             },
             ..AccessAsk::person_in(
                 AccessAction::ArtifactEdit,
-                &record,
+                record,
                 &caller.organization_id,
                 &caller.principal_id,
                 record.app_namespace(),

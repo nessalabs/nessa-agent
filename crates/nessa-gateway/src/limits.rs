@@ -297,6 +297,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifact.library page reads and admits to name kinds and apps; past it the page names neither",
         },
         Limit {
+            id: "artifact.library_kinds_chats",
+            tier: "fixed",
+            owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            meaning: "the chats holding an artifact that matches the name query, readable or not, that a first artifact.library page admits to name kinds and apps; past it the page names neither",
+        },
+        Limit {
             id: "artifact.library_kinds_artifacts",
             tier: "fixed",
             owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/artifact_library.rs",
@@ -786,6 +792,10 @@ pub fn effective_json(
     put(
         "artifact.library_facets",
         count(crate::conversation::application::LIBRARY_FACETS),
+    );
+    put(
+        "artifact.library_kinds_chats",
+        count(crate::conversation::application::LIBRARY_KINDS_CHATS),
     );
     put(
         "artifact.library_kinds_artifacts",

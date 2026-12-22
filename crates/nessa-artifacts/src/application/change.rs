@@ -146,6 +146,12 @@ pub enum ChatArtifacts {
     Delete,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FencedChat {
+    pub conversation: ConversationId,
+    pub artifacts: ChatArtifacts,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Released {
     pub unlinked: Vec<Changed>,

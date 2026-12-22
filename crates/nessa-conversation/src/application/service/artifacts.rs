@@ -180,6 +180,12 @@ pub(in crate::application) struct BoundArtifacts {
     incarnation: String,
 }
 
+#[must_use = "a change is admitted only while this is held"]
+pub(super) struct ChangeAdmission {
+    pub(super) record: Conversation,
+    _steady: OwnersSteady,
+}
+
 struct LinkedToChat {
     store: ArtifactStore,
     conversation: ConversationId,
@@ -291,6 +297,30 @@ impl ConversationService {
         }
     }
 
+    pub(super) async fn admit_change(
+        &self,
+        action: AccessAction,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<ChangeAdmission, ConversationError> {
+        let steady = self.inner.owner_moves.steady().await;
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .filter(|record| record.deletion().is_none())
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit_to(
+            action,
+            &record,
+            &caller.organization_id,
+            &caller.principal_id,
+        )?;
+        self.move_artifacts(caller, id, record.owner()).await?;
+        Ok(ChangeAdmission {
+            record,
+            _steady: steady,
+        })
+    }
+
     pub(super) async fn owner_now(
         &self,
         id: &ConversationId,
@@ -313,18 +343,23 @@ impl ConversationService {
         }
     }
 
-    pub(super) async fn show_artifacts(
-        &self,
-        id: &ConversationId,
-        view: &mut ConversationView,
-    ) -> Result<(), ConversationError> {
-        let mut linked = self.linked(id).await?;
+    pub(super) async fn show_artifacts(&self, id: &ConversationId, view: &mut ConversationView) {
+        let linked = match self.linked(id).await {
+            Ok(linked) => linked,
+            Err(error) => {
+                tracing::warn!(conversation = %id, ?error, "a chat is shown without its artifacts");
+                view.artifacts = Vec::new();
+                view.artifacts_total = 0;
+                view.artifacts_unread = true;
+                view.revision = format!("{}:art:unread", view.revision);
+                return;
+            }
+        };
         view.artifacts_total = u32::try_from(linked.len()).unwrap_or(u32::MAX);
         if linked.is_empty() {
             view.artifacts = Vec::new();
-            return Ok(());
+            return;
         }
-        linked.sort_by_key(|each| each.artifact.newest.recorded_at_ms);
         let shown = &linked[linked.len().saturating_sub(MAX_VIEW_ARTIFACTS)..];
         let mut digest = sha2::Sha256::new();
         digest.update(view.artifacts_total.to_be_bytes());
@@ -337,7 +372,6 @@ impl ConversationService {
             .iter()
             .map(|each| artifact_view(&each.artifact, &each.artifact.newest))
             .collect();
-        Ok(())
     }
 
     pub(super) async fn release_artifacts(
@@ -567,23 +601,24 @@ impl ConversationService {
             } else {
                 None
             };
-            store
-                .write(
-                    content,
-                    ArtifactWrite {
-                        target: WriteTarget::Artifact {
-                            id: ask.artifact,
-                            conversation: Some(id.clone()),
-                        },
-                        ask: VersionAsk::Whole {
-                            base: ask.base_version,
-                            by: WholeWriter::Person,
-                            replaced,
-                        },
-                        request: Some(request),
-                        version: draft(file.media_type().clone(), ArtifactSource::Person, actor),
+            let placed = store.place(content).await.map_err(store_error)?;
+            let _admitted = self
+                .admit_change(AccessAction::ArtifactRevise, &id, &caller)
+                .await?;
+            placed
+                .record(ArtifactWrite {
+                    target: WriteTarget::Artifact {
+                        id: ask.artifact,
+                        conversation: Some(id.clone()),
                     },
-                )
+                    ask: VersionAsk::Whole {
+                        base: ask.base_version,
+                        by: WholeWriter::Person,
+                        replaced,
+                    },
+                    request: Some(request),
+                    version: draft(file.media_type().clone(), ArtifactSource::Person, actor),
+                })
                 .await
                 .map_err(store_error)
         }
@@ -663,15 +698,18 @@ impl ConversationService {
             &caller.organization_id,
             &caller.principal_id,
         )?;
-        let person = ConversationCaller::owner_of(
-            &record,
-            caller.surface_id.clone(),
-            caller.action_id.clone(),
-        )?;
-        if person.principal_id != save.person {
-            return Err(ConversationError::NotFound);
-        }
-        let actor = person.actor()?;
+        let of_person = |record: &Conversation| {
+            ConversationCaller::owner_of(
+                record,
+                caller.surface_id.clone(),
+                caller.action_id.clone(),
+            )
+            .and_then(|person| match person.principal_id == save.person {
+                true => person.actor().map_err(ConversationError::from),
+                false => Err(ConversationError::NotFound),
+            })
+        };
+        of_person(&record)?;
         let (name, media_type) = save.checked()?;
         let digest = Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into());
         let request = write_request(
@@ -685,27 +723,28 @@ impl ConversationService {
             ]),
         )?;
         let live = self.resolve(&id, &caller).await?;
-        let steady = self.inner.owner_moves.steady().await;
-        let owner = self.owner_now(&id, &steady).await?;
-        let written = self
+        let placed = self
             .artifacts()?
-            .write(
-                save.content,
-                ArtifactWrite {
-                    target: WriteTarget::Named {
-                        conversation: id.clone(),
-                        owner,
-                        name: name.clone(),
-                        fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
-                    },
-                    ask: VersionAsk::Publish,
-                    request: Some(request),
-                    version: draft(media_type, ArtifactSource::App { app: save.app }, actor),
-                },
-            )
+            .place(save.content)
             .await
             .map_err(store_error)?;
-        drop(steady);
+        let admitted = self.admit_change(AccessAction::Act, &id, &caller).await?;
+        let actor = of_person(&admitted.record)?;
+        let written = placed
+            .record(ArtifactWrite {
+                target: WriteTarget::Named {
+                    conversation: id.clone(),
+                    owner: owned_as(&admitted.record),
+                    name: name.clone(),
+                    fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                },
+                ask: VersionAsk::Publish,
+                request: Some(request),
+                version: draft(media_type, ArtifactSource::App { app: save.app }, actor),
+            })
+            .await
+            .map_err(store_error)?;
+        drop(admitted);
         live.agent
             .session_manager()
             .save_retained_lease_records()

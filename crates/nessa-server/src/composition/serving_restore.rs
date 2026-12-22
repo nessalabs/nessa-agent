@@ -10,9 +10,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use nessa_auth::domain::AppNamespace;
+use nessa_artifacts::{
+    application::{ChatArtifacts, FencedChat},
+    infrastructure::SqlArtifactRecords,
+};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 
 use nessa_backup::domain::{
     decode_deferred, decode_identity, deferred_session_name, Fingerprint, StoreKind, JOURNAL_HEADER,
@@ -172,6 +178,56 @@ pub(crate) fn bind_restored_owner(
     transaction.commit().map_err(|error| error.to_string())
 }
 
+pub(crate) fn settle_restored_artifacts(
+    namespace: &Path,
+    artifacts: &SqlArtifactRecords,
+    owner: Option<&Owner>,
+) -> Result<(), String> {
+    let fenced = fenced_chats(&namespace.join("conversations").join("metadata.sqlite3"))?;
+    let by = ActionContext::new(
+        owner.map_or("restored", |owner| owner.subject().id()),
+        "restore",
+        "backup.restore.accept",
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    let at_ms = nessa_timer::clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        });
+    artifacts
+        .restored(&fenced, owner, &by, at_ms)
+        .map_err(|error| error.to_string())
+}
+
+fn fenced_chats(catalogue: &Path) -> Result<Vec<FencedChat>, String> {
+    if !catalogue.is_file() {
+        return Ok(Vec::new());
+    }
+    let connection = Connection::open(catalogue).map_err(|error| error.to_string())?;
+    let mut statement = connection
+        .prepare(
+            "SELECT conversation_id, with_artifacts FROM deletions
+             WHERE surface = 'restore' ORDER BY conversation_id",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))
+        .map_err(|error| error.to_string())?;
+    rows.map(|row| {
+        let (id, with_artifacts) = row.map_err(|error| error.to_string())?;
+        Ok(FencedChat {
+            conversation: ConversationId::new(&id).map_err(|error| format!("{error:?}"))?,
+            artifacts: if with_artifacts {
+                ChatArtifacts::Delete
+            } else {
+                ChatArtifacts::Keep
+            },
+        })
+    })
+    .collect()
+}
+
 const OWNER_HEADER: &str = "nessa-restore-owner/1";
 
 /// Bind restored rows once. A later startup leaves conversations created
@@ -180,6 +236,7 @@ pub(crate) fn bind_installed_owner(
     namespace: &Path,
     organization: &str,
     owner: &str,
+    artifacts: Option<&SqlArtifactRecords>,
 ) -> Result<(), String> {
     let conversations = namespace.join("conversations");
     let marker = conversations.join("restore-owner.txt");
@@ -188,6 +245,13 @@ pub(crate) fn bind_installed_owner(
         .is_some_and(|text| text.lines().next() == Some(OWNER_HEADER))
     {
         return Ok(());
+    }
+    if let Some(artifacts) = artifacts {
+        let owner = Owner::person(
+            OrganizationId::new(organization).map_err(|error| error.to_string())?,
+            PrincipalId::new(owner).map_err(|error| error.to_string())?,
+        );
+        settle_restored_artifacts(namespace, artifacts, Some(&owner))?;
     }
     bind_restored_owner(&conversations.join("metadata.sqlite3"), organization, owner)?;
     fs::write(&marker, format!("{OWNER_HEADER}\n")).map_err(|error| error.to_string())?;
@@ -517,7 +581,7 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
     let restored = metadata_rows(live)?;
     let mut rows = restored.rows;
     for fence in &restored.fences {
-        if nessa_protocol::conversation::domain::ConversationId::new(&fence.id).is_err() {
+        if ConversationId::new(&fence.id).is_err() {
             continue;
         }
         if rows.iter().any(|row| row.id == fence.id) {
@@ -548,7 +612,7 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
         // Command-control streams (`nessa:commands:…`) share an oversized
         // session file and must not become catalogue rows: pagination rejects
         // an id that is not a conversation UUID.
-        if nessa_protocol::conversation::domain::ConversationId::new(&id).is_err() {
+        if ConversationId::new(&id).is_err() {
             continue;
         }
         if !rows.iter().any(|row| row.id == id) {
@@ -594,13 +658,11 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
             )
             .map_err(|error| error.to_string())?;
     }
-    let fences: BTreeMap<String, bool> = restored
+    let fences: BTreeMap<String, (bool, bool)> = restored
         .fences
         .iter()
-        .filter(|fence| {
-            nessa_protocol::conversation::domain::ConversationId::new(&fence.id).is_ok()
-        })
-        .map(|fence| (fence.id.clone(), fence.erased))
+        .filter(|fence| ConversationId::new(&fence.id).is_ok())
+        .map(|fence| (fence.id.clone(), (fence.erased, fence.with_artifacts)))
         .collect();
     for row in &rows {
         transaction
@@ -641,7 +703,7 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                 )
                 .map_err(|error| error.to_string())?;
         }
-        if let Some(erased) = fences.get(&row.id) {
+        if let Some((erased, with_artifacts)) = fences.get(&row.id) {
             let (provider_session, provider_erasure, erased) = if *erased {
                 ("absent", Some("no_provider_session"), 1)
             } else {
@@ -653,14 +715,15 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                         conversation_id, organization, initiator, surface, request,
                         requested_at_ms, provider_session, provider_session_id,
                         provider_erasure, erased, with_artifacts
-                     ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', 0, ?4, NULL, ?5, ?6, 0)",
+                     ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', 0, ?4, NULL, ?5, ?6, ?7)",
                     params![
                         row.id,
                         row.organization,
                         row.owner_id,
                         provider_session,
                         provider_erasure,
-                        erased
+                        erased,
+                        with_artifacts
                     ],
                 )
                 .map_err(|error| error.to_string())?;
@@ -696,6 +759,7 @@ struct RestoredMetadata {
 struct DeletionFenceRow {
     id: String,
     erased: bool,
+    with_artifacts: bool,
 }
 
 struct ConversationFields {
@@ -767,8 +831,10 @@ fn metadata_rows(live: &Path) -> Result<RestoredMetadata, String> {
                 summaries.entry(id).or_insert(summary_fields(&value));
             }
             Classified::Tombstone(id) => {
-                let erased = value.get("erased").and_then(|item| item.as_bool()) == Some(true);
-                fences.entry(id).or_insert(erased);
+                let said = |field| value.get(field).and_then(|item| item.as_bool()) == Some(true);
+                fences
+                    .entry(id)
+                    .or_insert((said("erased"), said("withArtifacts")));
             }
             Classified::Ignore => {}
         }
@@ -806,7 +872,11 @@ fn metadata_rows(live: &Path) -> Result<RestoredMetadata, String> {
         rows,
         fences: fences
             .into_iter()
-            .map(|(id, erased)| DeletionFenceRow { id, erased })
+            .map(|(id, (erased, with_artifacts))| DeletionFenceRow {
+                id,
+                erased,
+                with_artifacts,
+            })
             .collect(),
     })
 }

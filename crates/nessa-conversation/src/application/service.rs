@@ -69,7 +69,8 @@ mod artifact_library;
 mod artifact_opened;
 pub use artifact_library::{
     LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
-    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
+    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use artifact_opened::OPENED_MARK_FORWARD_MS;
 mod records;
@@ -4036,7 +4037,7 @@ impl ConversationService {
         drop(projection);
         view.title = self.title(&id).await;
         view.sandbox = self.sandbox_view(&id);
-        self.show_artifacts(&id, &mut view).await?;
+        self.show_artifacts(&id, &mut view).await;
         // Every review waiting is listed from its live owner, never from
         // history: an answer by a person or a remembered choice leaves no
         // event there, so only the owner knows it is settled.
@@ -4204,7 +4205,7 @@ impl ConversationService {
             );
         }
         let mut view = projection.read();
-        self.show_artifacts(id, &mut view).await?;
+        self.show_artifacts(id, &mut view).await;
         Ok((view, projection.committed_cursor()))
     }
     /// What came before `before` in `id`'s committed history — after
@@ -7242,6 +7243,7 @@ impl ConversationService {
     /// `finish_deletion`, which a repeat — or the gateway, when it
     /// starts ([`Self::finish_deletions`]) — carries on from wherever the
     /// tombstone says it got to, and which a finished deletion skips.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn delete(
         &self,
         id: ConversationId,
@@ -7400,7 +7402,7 @@ impl ConversationService {
                 .ok_or(FenceFailure::NotFound)?;
             if let Some(decided) = current.deletion() {
                 if decided.chose_otherwise(&proposed) {
-                    return Err(FenceFailure::RequestConflict);
+                    return Err(FenceFailure::ChoseOtherwise);
                 }
                 let applied = decided.is_same_decision(&proposed);
                 return Ok(if decided.erased() {
@@ -7420,7 +7422,7 @@ impl ConversationService {
         };
         let decided = record.deletion().ok_or(RepositoryFailure::Metadata)?;
         if decided.chose_otherwise(&proposed) {
-            return Err(FenceFailure::RequestConflict);
+            return Err(FenceFailure::ChoseOtherwise);
         }
         let applied = decided.is_same_decision(&proposed);
         Ok(Fence::Written {
@@ -9240,7 +9242,7 @@ enum FenceFailure {
     InvalidInput,
     /// No conversation of the caller's by that identity.
     NotFound,
-    RequestConflict,
+    ChoseOtherwise,
     /// The repository failed.
     Repository(RepositoryFailure),
 }
@@ -9254,7 +9256,7 @@ impl From<FenceFailure> for ConversationError {
         match failure {
             FenceFailure::InvalidInput => Self::InvalidInput,
             FenceFailure::NotFound => Self::NotFound,
-            FenceFailure::RequestConflict => Self::RequestConflict,
+            FenceFailure::ChoseOtherwise => Self::IdempotencyConflict,
             FenceFailure::Repository(failure) => failure.into(),
         }
     }

@@ -26,6 +26,8 @@ pub const LIBRARY_SCAN_BUDGET: usize = 4096;
 
 pub const LIBRARY_FACETS: usize = 65_536;
 
+pub const LIBRARY_KINDS_CHATS: usize = 4096;
+
 pub const LIBRARY_KINDS_ARTIFACTS: usize = 65_536;
 
 pub const LIBRARY_APPS: usize = 64;
@@ -334,6 +336,13 @@ impl ConversationService {
         else {
             return Ok(None);
         };
+        let chats: HashSet<_> = facets
+            .iter()
+            .filter_map(|facet| facet.conversation.as_ref())
+            .collect();
+        if chats.len() > LIBRARY_KINDS_CHATS {
+            return Ok(None);
+        }
         let mut met = [false; ArtifactKind::ALL.len()];
         let mut apps: BTreeSet<ExtensionAppId> = BTreeSet::new();
         for chunk in facets.chunks(WALK_BATCH) {

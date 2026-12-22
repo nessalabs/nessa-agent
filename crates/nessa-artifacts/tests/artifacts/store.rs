@@ -2,8 +2,8 @@ use crate::{comments, support::*};
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
     application::{
-        ArtifactOwner, ArtifactWrite, AuditAction, ChatArtifacts, VersionAsk, WriteRequest,
-        WriteTarget,
+        ArtifactOwner, ArtifactWrite, AuditAction, ChatArtifacts, FencedChat, VersionAsk,
+        WriteRequest, WriteTarget,
     },
     domain::{
         BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
@@ -12,10 +12,13 @@ use nessa_artifacts::{
 };
 use nessa_auth::{
     application::group_admin::GroupResources,
-    domain::{AppNamespace, GroupRefusal},
+    domain::{AppNamespace, GroupRefusal, OrganizationId, Owner, PrincipalId},
 };
 use nessa_sdk::{
-    application::agent_execution::sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
+    application::agent_execution::{
+        permissions::ActionContext,
+        sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
+    },
     domain::common::value_objects::Sha256Digest,
 };
 use nessa_sql::Epoch;
@@ -1539,5 +1542,119 @@ async fn spec_artstore_023_a_group_that_owns_an_artifact_without_a_chat_is_kept(
         );
         world.store.delete(made.id, by("delete"), 4).await.unwrap();
         assert_eq!(owned.keeps(&team().owner), Ok(None), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_010_an_unlink_asked_again_is_given_its_first_answer() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.txt", "one").await;
+        world
+            .store
+            .link(made.id, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        let unlink = |chat_of: u8, request: &str| {
+            let (store, by) = (world.store.clone(), by(request));
+            async move { store.unlink(made.id, chat(chat_of), by, 3).await }
+        };
+        let first = unlink(2, "unlink").await.unwrap();
+        let kept = world.store.audit(made.id).await.unwrap().len();
+        assert_eq!(unlink(2, "unlink").await, Ok(first), "{}", world.kind);
+        for (chat_of, request) in [(2, "another"), (3, "unlink")] {
+            assert_eq!(
+                unlink(chat_of, request).await,
+                Err(refused(Refusal::NotFound)),
+                "{}",
+                world.kind
+            );
+        }
+        assert_eq!(world.store.audit(made.id).await.unwrap().len(), kept);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_012_a_refused_write_moves_no_owner() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.txt", "one").await;
+        let mut write = publish_as(1, "plan.txt", team());
+        write.ask = VersionAsk::Whole {
+            base: 9,
+            by: WholeWriter::Agent,
+            replaced: None,
+        };
+        assert!(world.store.write(b"two".to_vec(), write).await.is_err());
+        let kept = world.store.artifact(made.id).await.unwrap().unwrap();
+        assert_eq!(kept.owner, ann(), "{}", world.kind);
+        assert_eq!(kept.newest.number, 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_014_a_restore_finishes_deletions_and_gives_the_rest_to_its_owner() {
+    for world in worlds() {
+        let Some(sql) = world.sql.clone() else {
+            continue;
+        };
+        let records = SqlArtifactRecords::new(sql);
+        let kept = world.publish(1, "kept.txt", "kept").await;
+        let gone = world.publish(2, "gone.txt", "gone").await;
+        let shared = world.publish(2, "shared.txt", "shared").await;
+        world
+            .store
+            .link(shared.id, chat(1), by("link"), 2)
+            .await
+            .unwrap();
+        let theirs = world
+            .store
+            .write(b"theirs".to_vec(), publish_as(3, "theirs.txt", team()))
+            .await
+            .unwrap();
+        world
+            .store
+            .link(theirs.id, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        let left = world.publish(4, "left.txt", "left").await;
+        let fenced = [
+            (2, ChatArtifacts::Delete),
+            (3, ChatArtifacts::Keep),
+            (4, ChatArtifacts::Keep),
+            (5, ChatArtifacts::Delete),
+        ]
+        .map(|(n, artifacts)| FencedChat {
+            conversation: chat(n),
+            artifacts,
+        });
+        let to = Owner::person(
+            OrganizationId::new("new-org").unwrap(),
+            PrincipalId::new("new").unwrap(),
+        );
+        let accept = ActionContext::new("new", "restore", "backup.restore.accept").unwrap();
+        let mut settled = Vec::new();
+        for _ in 0..2 {
+            records.restored(&fenced, Some(&to), &accept, 9).unwrap();
+            assert_eq!(world.store.artifact(gone.id).await.unwrap(), None);
+            for id in [kept.id, shared.id, theirs.id, left.id] {
+                let artifact = world.store.artifact(id).await.unwrap().unwrap();
+                assert_eq!(artifact.owner.owner, to, "{}", world.kind);
+                settled.push(artifact.change);
+            }
+            for n in 2..=5 {
+                assert!(world.store.in_chat(chat(n)).await.unwrap().is_empty());
+            }
+            assert_eq!(world.store.in_chat(chat(1)).await.unwrap().len(), 2);
+        }
+        assert_eq!(settled[..4], settled[4..]);
+        let moved = world.store.audit(left.id).await.unwrap().pop().unwrap();
+        assert_eq!(moved.action, AuditAction::OwnerMoved);
+        assert_eq!(moved.by, accept);
+        assert_eq!(
+            world
+                .store
+                .write(b"back".to_vec(), publish(2, "gone.txt"))
+                .await,
+            Err(refused(Refusal::ChatGone))
+        );
     }
 }

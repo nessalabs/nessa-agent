@@ -1095,6 +1095,7 @@ impl Projection {
                 setup: Vec::new(),
                 artifacts: Vec::new(),
                 artifacts_total: 0,
+                artifacts_unread: false,
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
                     let shown = nessa_projection_core::window::tail_window_start(
                         snapshot.notes.len(),

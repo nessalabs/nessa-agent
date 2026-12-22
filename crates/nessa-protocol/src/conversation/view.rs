@@ -86,6 +86,8 @@ pub struct ConversationView {
     /// How many names the conversation published files under, of which
     /// [`Self::artifacts`] lists the newest record of each newest name.
     pub artifacts_total: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub artifacts_unread: bool,
     /// Notes left in the conversation, the newest
     /// `nessa_projection::MAX_VIEW_NOTES` in the order
     /// they were left. Empty before any was left.

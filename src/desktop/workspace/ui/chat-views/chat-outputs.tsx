@@ -78,7 +78,13 @@ export function ChatOutputs({
   )
   const open = (id: string) => set(openFileTab(shown, id))
   const list = (
-    <OutputsList files={keyed} total={total} active={shown.active} onOpen={open} />
+    <OutputsList
+      files={keyed}
+      total={total}
+      unread={transcript?.publishedUnread === true}
+      active={shown.active}
+      onOpen={open}
+    />
   )
   return (
     <>
@@ -180,15 +186,22 @@ export function ChatOutputs({
 function OutputsList({
   files,
   total,
+  unread,
   active,
   onOpen,
 }: {
   files: readonly { file: FilePart; key: string }[]
   total: number
+  unread: boolean
   active: string | null
   onOpen: (id: string) => void
 }) {
-  if (files.length === 0) return <p className="chat-outputs-empty">No files yet.</p>
+  if (files.length === 0)
+    return (
+      <p className="chat-outputs-empty">
+        {unread ? "Files could not be read." : "No files yet."}
+      </p>
+    )
   return (
     <div className="chat-outputs-files">
       <ul className="chat-outputs-list" aria-label="Outputs">

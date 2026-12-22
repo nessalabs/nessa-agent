@@ -60,6 +60,7 @@ pub enum PublishFileError {
     Quota,
     Unavailable,
     CommentTargetGone,
+    RequestConflict,
 }
 
 impl PublishFileError {
@@ -82,6 +83,7 @@ impl PublishFileError {
             Self::NotADocument => "not_a_document",
             Self::Quota => "quota",
             Self::CommentTargetGone => "comment_target_gone",
+            Self::RequestConflict => "request_conflict",
         }
     }
 
@@ -105,6 +107,7 @@ impl PublishFileError {
             ConversationError::VersionCap => Self::VersionCap,
             ConversationError::Quota => Self::Quota,
             ConversationError::OutputsFull => Self::Full,
+            ConversationError::IdempotencyConflict => Self::RequestConflict,
             ConversationError::Unavailable | ConversationError::MethodUnavailable => {
                 Self::Unavailable
             }

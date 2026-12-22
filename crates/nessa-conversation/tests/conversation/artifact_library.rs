@@ -885,9 +885,9 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
         );
         if pages == 0 {
             assert_eq!(
-                page.kinds,
-                Some(vec![crate::application::ArtifactKind::Document]),
-                "a first page the scan budget cut still names every kind"
+                (page.kinds, page.apps),
+                (None, None),
+                "more chats than it admits to name kinds, so it names none"
             );
         }
         pages += 1;
@@ -1282,7 +1282,7 @@ async fn spec_artstore_013_a_chats_deletion_keeps_or_takes_its_artifacts_and_nev
 
     assert!(matches!(
         delete(&kept, "one", ChatArtifacts::Delete).await,
-        Err(ConversationError::RequestConflict)
+        Err(ConversationError::IdempotencyConflict)
     ));
     delete(&taken, "two", ChatArtifacts::Delete).await.unwrap();
     assert_eq!(

@@ -33,12 +33,14 @@ enum Scope {
     Artifact(ArtifactId),
 }
 
+#[derive(Clone)]
 struct Answer {
     principal: String,
     request: WriteRequest,
     written: Written,
 }
 
+#[derive(Clone)]
 struct Kept {
     owner: ArtifactOwner,
     name: ArtifactName,
@@ -64,7 +66,7 @@ impl Kept {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct State {
     artifacts: BTreeMap<String, (ArtifactId, Kept)>,
     links: Vec<(ArtifactId, ChatLink)>,
@@ -650,7 +652,13 @@ impl MemoryRecords {
 #[async_trait]
 impl ArtifactRecords for MemoryRecords {
     async fn write(&self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
-        self.state().write(write, file)
+        let mut state = self.state();
+        let before = state.clone();
+        let written = state.write(write, file);
+        if written.is_err() {
+            *state = before;
+        }
+        written
     }
 
     async fn answered(
@@ -709,11 +717,24 @@ impl ArtifactRecords for MemoryRecords {
             at_ms,
         };
         let mut state = self.state();
-        let Some(change) = state.get(&id).map(|kept| kept.change) else {
-            return refused(Refusal::NotFound);
-        };
         if state.link_of(&conversation, &id).is_none() {
-            return Ok(Changed { id, change });
+            return state
+                .audit
+                .iter()
+                .rev()
+                .find(|entry| {
+                    entry.artifact == id
+                        && entry.action == AuditAction::Unlinked
+                        && entry.conversation.as_ref() == Some(&conversation)
+                        && entry.by.principal_id() == by.principal_id()
+                        && entry.by.request_id() == by.request_id()
+                })
+                .filter(|_| state.get(&id).is_some())
+                .map(|entry| Changed {
+                    id,
+                    change: entry.change,
+                })
+                .ok_or(RecordsError::Refused(Refusal::NotFound));
         }
         state.take_link(id, &conversation, &event)
     }
@@ -837,7 +858,7 @@ impl ArtifactRecords for MemoryRecords {
                 })
             })
             .collect();
-        linked.sort_by_key(|linked| (linked.link.linked_at_ms, linked.artifact.id.to_string()));
+        linked.sort_by_key(|linked| state.get(&linked.artifact.id).map(|kept| kept.seq));
         Ok(linked)
     }
 

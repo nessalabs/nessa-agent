@@ -1307,12 +1307,11 @@ sequenceDiagram
   concurrent publish lands only while this one is being read still answers
   `alreadyHeld`, once its bytes are read. Whatever stops a
   read, no hold is visible: one is written only after the bytes match.
-- **Records.** A kept file is a `SessionChange::Artifact` in the
-  conversation's stream naming its lease, the turn running when it was
-  kept, its name and the lease's issuer (for a file the agent asked for
-  with `artifacts_publish`, the turn it asked in and that turn's person;
-  see slice D3a); the conversation view lists the newest. The same file
-  in another turn, or for another person, is recorded again. A file is recorded only once its hold is usable, so the
+- **Records.** A published file is a version of an artifact in the artifact
+  store ([its rules](../../design/features/gateway/artifact-store.md)),
+  naming its lease, the turn it was published in and that turn's person; the
+  conversation view lists the newest of what the chat links to. The same
+  bytes add no version. A file is recorded only once its hold is usable, so the
   conversation never names a file it does not hold; a lease that began
   ending, or a conversation with no room left, refuses the record, and the
   hold is taken back at once. The host is answered before the lease's End
@@ -1522,8 +1521,8 @@ sequenceDiagram
 | Ordering | Holds because | Enforced by |
 | --- | --- | --- |
 | Who asked is held before the environment is asked, so an offer never arrives for a request the conversation has not seen | `PublishRequests::ask` returns before `LeaseHold::publish` is called | `a_publish_asked_by_the_turns_person_is_held_with_the_call_as_initiator_and_the_lease_as_cause` |
-| A requested file is recorded for the turn's person in the turn they asked in, the lease as its cause; any other actor is refused | `ArtifactRecord::admit` accepts the lease's issuer, or the person of the turn the record names; read back by the same rule. A turn does not record its lease, so that the turn is the one running under this Live lease is the gateway's check (`publish_artifact`), not the record's | the same test; `a_record_its_turns_person_asked_for_under_the_live_lease_is_admitted_and_nobody_elses` |
-| The same file asked for in another turn, or by another person, is its own record; asked again by the same person in the same turn, under any call, it adds nothing and the first call's record stands | `ArtifactRecord::is_same_record` (lease, file, turn, and the actor's principal and surface) is the one duplicate key, for recording and for room; the collector checks room for the very record it commits, an issuer's turn decided once by `issuer_turn` | `a_file_asked_again_in_a_later_turn_is_recorded_for_that_turn`; `a_file_asked_twice_in_one_turn_is_recorded_once`; `the_same_file_asked_in_another_turn_or_by_another_person_is_recorded_again` |
+| A requested file is recorded for the turn's person in the turn they asked in, the lease as its cause; any other actor is refused | the lease write that records a version names the turn's person (`LeaseWrite`). A turn does not record its lease, so that the turn is the one running under this Live lease is the gateway's check (`publish_artifact`), not the record's | the same test; `a_record_its_turns_person_asked_for_under_the_live_lease_is_admitted_and_nobody_elses` |
+| The same bytes published again add no version; asked again under the same call, the first answer stands | the store decides both in the transaction that records a version (ARTSTORE-003, ARTSTORE-004) | `spec_artstore_004_the_same_bytes_add_no_version`; `spec_artstore_003_the_same_request_is_answered_once` |
 | The host is answered before the call: its `Collected` is queued, so it no longer counts the file in flight, before `artifacts_publish` answers | `ArtifactAnswer::answer` waits until the answer is queued (`HostLink::collected`), and the collector tells the waiter only after | `a_publish_is_answered_only_after_the_hosts_answer_is_queued` |
 | One publish per tool call at a time | a second ask for the same lease and call is refused `duplicate_request` while the first is held: asked, or its file being kept, until that outcome settles; then it may be asked again. A second offer naming a request whose first offer is being kept is refused `invalid` | `a_publish_for_a_call_already_publishing_is_refused_and_a_cancelled_one_keeps_its_asker`; `a_publish_asked_again_while_its_file_is_kept_is_a_duplicate_until_it_settles` |
 | A cancelled or timed-out call drops only its waiter; a file that arrives after is still kept for who asked | `abandon` keeps the asker; only the environment's answer lets it go | the same test; `a_publish_not_kept_within_its_wait_answers_timed_out_and_a_late_file_keeps_its_asker` |
