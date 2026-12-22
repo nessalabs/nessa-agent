@@ -28,6 +28,7 @@ toml_edit = { version = "=0.25.13", default-features = false, features = ["parse
 tempfile = "3"
 httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
+nessa-builders = { path = "../nessa-builders" }
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
@@ -159,6 +160,7 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-policy-table = { path = "../nessa-policy-table" }

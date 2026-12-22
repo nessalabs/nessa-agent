@@ -5,69 +5,67 @@ import {
   useHeld,
   type HeldControls,
 } from "../../../cloud/ui/cloud-sources"
-import {
-  bringing,
-  readBuilding,
-  readEveryone,
-  type Bringing,
-} from "../../application/building"
-import type { PublishSource } from "../../application/ports"
+import { bringing, type Bringing } from "../../application/building"
 import type { BringFrom, Brought } from "../../model/bring"
 import {
-  buildingAwaits,
+  isAboutPeople,
+  isBuilding,
   isSamePress,
-  peopleAwait,
   type Building,
 } from "../../model/building"
 import type { PageChange } from "../../model/page-change"
-import { refusalWords } from "../refusal-words"
+import { lostWords, refusalWords } from "../refusal-words"
+import type { PublishedPage } from "../../model/page"
 import type { PagePerson } from "../../model/people"
-import type { HeldChange, HeldView } from "../../../cloud/model/held"
+import type { ShareRead } from "../../model/share"
+import type { Sharing } from "../use-sharing"
+import { maySend, type HeldChange, type HeldView } from "../../../cloud/model/held"
+import type { Shown } from "../../../teams/model/team-reads"
+import { isBusy } from "./press-note"
 
 const absent = () => Promise.reject(new CloudRefused({ kind: "not_available" }))
 
-function changing(source: PublishSource | undefined) {
-  return {
-    change: source
-      ? (requestId: string, change: PageChange) => source.change(requestId, change)
-      : absent,
-    ...(source ? { follow: (changed: () => void) => source.follow(changed) } : {}),
-  }
-}
-
 export interface PressedNote {
-  readonly about: "press" | "read"
+  readonly about: "press" | "read" | "elsewhere"
   readonly words: string
   readonly again?: () => void
+  readonly aside?: () => void
 }
 
 export interface Pressed<T, C> {
   readonly read: HeldView<T, C>["read"]
   readonly change: HeldChange<C>
+  readonly isWaiting: boolean
   readonly press: (change: C) => boolean
   readonly note?: PressedNote
 }
 
 const outOfDate = "This couldn’t be read again, so it may be out of date."
 
-function noteOf(
-  change: HeldChange<unknown>,
-  read: HeldView<unknown, unknown>["read"],
-  retry: () => void,
+type Holding<T, C> = Pick<
+  HeldControls<T, C>,
+  "read" | "change" | "send" | "retry" | "dismiss"
+>
+
+function noteOf<C>(
+  { read, change, retry, dismiss }: Holding<unknown, C>,
+  heldBy: string | undefined,
 ): PressedNote | undefined {
-  const stale = read.kind === "read" ? read.stale : undefined
-  if (change.kind === "unsure") {
-    const { refusal } = change
+  if (change.kind === "unsure")
     return {
-      about: "press",
-      words: refusalWords(refusal),
-      ...(refusal.kind === "already_invited" ? {} : { again: retry }),
+      about: heldBy === undefined ? "press" : "elsewhere",
+      words: heldBy ?? refusalWords(change.refusal),
+      ...(change.refusal.kind === "already_invited" ? {} : { again: retry }),
+      aside: dismiss,
     }
-  }
-  const refused = change.kind === "refused" ? refusalWords(change.refusal) : undefined
+  const refused =
+    change.kind === "refused" && heldBy === undefined
+      ? refusalWords(change.refusal)
+      : undefined
+  const stale = read.kind === "read" ? read.stale : undefined
   if (stale && change.kind !== "sending")
     return {
-      about: "read",
+      about: refused ? "press" : "read",
       words: refused ? `${refused} ${outOfDate}` : outOfDate,
       again: stale.retry,
     }
@@ -75,23 +73,21 @@ function noteOf(
 }
 
 function usePressed<T, C>(
-  { read, change, send, retry, dismiss }: HeldControls<T, C>,
-  awaits: (value: T, change: C) => boolean,
+  held: Holding<T, C>,
+  heldBy: (change: C) => string | undefined,
 ): Pressed<T, C> {
-  const isAnswered =
-    change.kind === "unsure" && read.kind === "read" && !awaits(read.value, change.change)
-  useEffect(() => {
-    if (isAnswered) dismiss()
-  }, [isAnswered, dismiss])
-  const open: HeldChange<C> = isAnswered ? { kind: "none" } : change
-  const note = noteOf(open, read, retry)
+  const { read, change, send, retry, dismiss } = held
+  const other = change.kind === "none" ? undefined : heldBy(change.change)
+  const note = noteOf(held, other)
   return {
     read,
-    change: open,
+    change: other === undefined ? change : { kind: "none" },
+    isWaiting: other === undefined ? isBusy(change) : !maySend(change),
     ...(note ? { note } : {}),
     press: (next) => {
       if (change.kind === "unsure") {
-        if (!isAnswered && isSamePress(change.change, next)) return retry()
+        if (other !== undefined) return false
+        if (isSamePress(change.change, next)) return retry()
         dismiss()
       }
       return send(next)
@@ -99,22 +95,33 @@ function usePressed<T, C>(
   }
 }
 
-export function useBuilding(pageId: string): Pressed<Building, PageChange> {
-  const { publish } = useCloudSources()
-  const held = useHeld<Building, PageChange>(`building ${pageId}`, {
-    read: () => (publish ? readBuilding(publish, pageId) : absent()),
-    ...changing(publish),
-  })
-  return usePressed(held, buildingAwaits)
+const reading = { kind: "reading" } as const
+
+function pageRead<T>(
+  { read }: Sharing,
+  part: (value: ShareRead, page: PublishedPage) => T,
+): Shown<T> {
+  if (read.kind !== "read") return read
+  const { standing } = read.value
+  return standing.kind === "page"
+    ? { ...read, value: part(read.value, standing.page) }
+    : reading
 }
 
-export function useEveryone(pageId: string): Pressed<readonly PagePerson[], PageChange> {
-  const { publish } = useCloudSources()
-  const held = useHeld<readonly PagePerson[], PageChange>(`everyone ${pageId}`, {
-    read: () => (publish ? readEveryone(publish, pageId) : absent()),
-    ...changing(publish),
-  })
-  return usePressed(held, peopleAwait)
+export function useBuilding(sharing: Sharing): Pressed<Building, PageChange> {
+  const read = pageRead(sharing, ({ clash }, page) => ({ page, clash }))
+  return usePressed({ ...sharing, read }, (change) =>
+    isBuilding(change) ? undefined : lostWords(change),
+  )
+}
+
+export function useEveryone(
+  sharing: Sharing,
+): Pressed<readonly PagePerson[], PageChange> {
+  const read = pageRead(sharing, ({ people }) => people)
+  return usePressed({ ...sharing, read }, (change) =>
+    isAboutPeople(change) ? undefined : lostWords(change),
+  )
 }
 
 function useBringing(): HeldControls<Brought | null, BringFrom> {
@@ -126,7 +133,7 @@ function useBringing(): HeldControls<Brought | null, BringFrom> {
   return useHeld<Brought | null, BringFrom>("bringing", ports)
 }
 
-const alwaysAwaits = () => true
+const never = () => undefined
 
 export function useBroughtOnce(
   onOpen: (brought: Brought) => void,
@@ -139,5 +146,5 @@ export function useBroughtOnce(
     opened.current = brought
     onOpen(brought)
   }, [brought, onOpen])
-  return usePressed(held, alwaysAwaits)
+  return usePressed(held, never)
 }
