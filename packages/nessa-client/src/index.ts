@@ -731,6 +731,7 @@ export {
   VaultPassphraseChangeState,
   type VaultStatus,
   type VaultPassphraseChangeStatus,
+  type VaultRecoveryCode,
 } from "./generated/product.js"
 
 export type { DevicesApi } from "./presentation/devices-api.js"

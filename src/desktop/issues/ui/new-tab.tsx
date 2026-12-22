@@ -29,11 +29,10 @@ import { useOpenTerminal } from "../../workspace/ui/terminals/use-open-terminal"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
-import { leadOf } from "../adapters/store/project-tabs-root"
+import { channelOfPlace, leadOf } from "../adapters/store/project-tabs-root"
 import { modelsWhere } from "../../workspace/application/workspace-state"
 import {
   askInNewChat,
-  channelOfPlace,
   chooseInNewTab,
   newChatInNewTab,
 } from "../adapters/store/project-tabs-commands"
