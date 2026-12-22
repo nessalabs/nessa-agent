@@ -26,8 +26,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "Ready(g) == buf[g] # <<>> \\/ (~more[g] /\\ ~loading[g])",
-        "Ready(g) == buf[g] # <<>> \\/ (~holding /\\ ~loading[g])",
+        "Emit ==\n  /\\ \\A h \\in Gateways : Ready(h)",
+        "Emit ==\n  /\\ ((\\A h \\in Gateways : Ready(h)) \\/ (shown = <<>> /\\ ~holding))",
       ),
   },
   {
