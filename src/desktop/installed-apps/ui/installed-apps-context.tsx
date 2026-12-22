@@ -354,6 +354,17 @@ export function InstalledAppsProvider({
   )
 
   const picks = useMemo(() => ({ gateway, made: pickedCommands() }), [gateway]).made
+  useEffect(() => {
+    const acted = (event: Event) => {
+      if (!(event instanceof KeyboardEvent && event.repeat)) picks.personActed()
+    }
+    window.addEventListener("pointerdown", acted, true)
+    window.addEventListener("keydown", acted, true)
+    return () => {
+      window.removeEventListener("pointerdown", acted, true)
+      window.removeEventListener("keydown", acted, true)
+    }
+  }, [picks])
 
   const mountedApps = useMemo(
     () =>

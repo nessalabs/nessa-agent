@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+const html = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), "index.html"),
+  "utf8",
+)
+
+interface Asked {
+  readonly id: number
+  readonly method: string
+  readonly params: {
+    readonly method?: string
+    readonly params?: Readonly<Record<string, string>>
+    readonly conversationId?: string
+    readonly opens?: string
+  }
+}
+
+function openPage() {
+  const asked: Asked[] = []
+  const said: string[] = []
+  let made = 0
+  const frame = document.createElement("iframe")
+  document.body.append(frame)
+  const view = frame.contentWindow as (Window & typeof globalThis) | null
+  if (!view) throw new Error("the frame has no window")
+  vi.spyOn(view.parent, "postMessage").mockImplementation((message: Asked) => {
+    if (message.id === undefined) said.push(message.method)
+    else asked.push(message)
+  })
+  Object.defineProperty(view.crypto, "randomUUID", { value: () => `id-${(made += 1)}` })
+  Object.defineProperty(view, "setTimeout", {
+    value: (run: () => void, ms: number) => setTimeout(run, ms),
+  })
+  view.document.write(html)
+  view.document.close()
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+  const tell = (data: unknown) => {
+    view.dispatchEvent(new view.MessageEvent("message", { data, source: view.parent }))
+    return settle()
+  }
+  const last = () => {
+    const ask = asked.at(-1)
+    if (!ask) throw new Error("the page asked for nothing")
+    return ask
+  }
+  const button = view.document.querySelector("button")
+  return {
+    asked,
+    said,
+    last,
+    tell,
+    pick: (conversationId: string) =>
+      tell({
+        jsonrpc: "2.0",
+        method: "nessa/command",
+        params: { id: "start", reference: { kind: "chat", conversationId } },
+      }),
+    answer: (ask: Asked = last()) => tell({ jsonrpc: "2.0", id: ask.id, result: {} }),
+    refuse: (code: string, ask: Asked = last()) =>
+      tell({ jsonrpc: "2.0", id: ask.id, error: { code: -32000, message: code } }),
+    press: () => {
+      button?.click()
+      return settle()
+    },
+    offers: () => (button?.hidden ? undefined : button?.textContent),
+    says: () => view.document.querySelector("p")?.textContent,
+  }
+}
+
+const forks = (asked: readonly Asked[]) =>
+  asked.filter((ask) => ask.params.method === "conversation.fork")
+const opens = (asked: readonly Asked[]) =>
+  asked.filter((ask) => ask.method === "nessa/open")
+
+describe("the side chat page", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    document.body.replaceChildren()
+  })
+
+  it("[SIDECHAT-001|test|command-starts-a-side-chat] forks the chat it is told of and opens the fork in its own place", async () => {
+    const page = openPage()
+    expect(page.said).toEqual(["nessa/ready"])
+    await page.tell({
+      jsonrpc: "2.0",
+      method: "nessa/app-context",
+      params: { view: "aside", place: "pane" },
+    })
+    expect(page.says()).toContain("Choose Start side chat")
+    await page.pick("c1")
+    expect(page.says()).toBe("Starting a side chat…")
+    expect(page.last().params).toEqual({
+      method: "conversation.fork",
+      params: { conversationId: "id-1", requestId: "id-2", sourceConversationId: "c1" },
+    })
+    await page.answer()
+    expect(page.last()).toMatchObject({
+      method: "nessa/open",
+      params: { kind: "chat", conversationId: "id-1", opens: "here" },
+    })
+    await page.answer()
+    expect(page.asked).toHaveLength(2)
+    expect(page.offers()).toBeUndefined()
+  })
+
+  it("[SIDECHAT-002|test|waits-for-the-list] asks again while the window has not listed the fork, and then says so", async () => {
+    const page = openPage()
+    await page.pick("c1")
+    await page.answer()
+    for (let left = 50; left > 0; left -= 1) {
+      await page.refuse("not_found")
+      await vi.advanceTimersByTimeAsync(200)
+    }
+    expect(opens(page.asked)).toHaveLength(51)
+    await page.refuse("not_found")
+    expect(page.says()).toContain("couldn’t be opened here")
+    expect(page.offers()).toBe("Try again")
+    expect(forks(page.asked)).toHaveLength(1)
+  })
+
+  it("[SIDECHAT-002|test|person-went-elsewhere] offers to open the fork when it may not move the window", async () => {
+    const page = openPage()
+    await page.pick("c1")
+    await page.answer()
+    await page.refuse("not_focused")
+    expect(page.says()).toBe("Your side chat is ready.")
+    expect(page.offers()).toBe("Open side chat")
+    await page.press()
+    expect(opens(page.asked)).toHaveLength(2)
+    expect(forks(page.asked)).toHaveLength(1)
+  })
+
+  it("[SIDECHAT-002|test|says-what-to-turn-on] names the permission that is off", async () => {
+    const copying = openPage()
+    await copying.pick("c1")
+    await copying.refuse("forbidden")
+    expect(copying.says()).toContain("“Use all your chats”")
+    const opening = openPage()
+    await opening.pick("c1")
+    await opening.answer()
+    await opening.refuse("forbidden")
+    expect(opening.says()).toContain("“Open tabs in its project”")
+    expect(opening.offers()).toBeUndefined()
+  })
+
+  it("[SIDECHAT-002|test|retry-makes-one-fork] asks for the same fork after no answer, and for a new one after a refusal", async () => {
+    const page = openPage()
+    await page.pick("c1")
+    await page.refuse("app_session_closed")
+    expect(page.says()).toContain("Your chat is unchanged")
+    await page.press()
+    await page.refuse("conversation_not_found")
+    await page.press()
+    expect(forks(page.asked).map((ask) => ask.params.params?.conversationId)).toEqual([
+      "id-1",
+      "id-1",
+      "id-3",
+    ])
+  })
+
+  it("[SIDECHAT-002|test|newest-pick-opens] opens only the chat picked last", async () => {
+    const page = openPage()
+    await page.pick("c1")
+    const first = page.last()
+    await page.pick("c2")
+    const second = page.last()
+    await page.answer(first)
+    expect(opens(page.asked)).toHaveLength(0)
+    await page.answer(second)
+    expect(opens(page.asked).map((ask) => ask.params.conversationId)).toEqual(["id-3"])
+  })
+})

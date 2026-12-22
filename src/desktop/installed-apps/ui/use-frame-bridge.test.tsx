@@ -150,3 +150,28 @@ it("forgets what was picked when the window goes to another gateway", async () =
   await shown(gateway())
   expect(held.at(-1)?.take(page)).toBeUndefined()
 })
+
+it("[APPREF-004|test|acting-elsewhere-ends-it] ends what a pick lets a page open when the person presses or types, not while its key is held", async () => {
+  const held: ReturnType<typeof pickedCommands>[] = []
+  function Read() {
+    held.push(useContext(InstalledAppsContext).pickedCommands)
+    return null
+  }
+  await act(async () =>
+    root.render(
+      <InstalledAppsProvider gateway={undefined} installable={false}>
+        <Read />
+      </InstalledAppsProvider>,
+    ),
+  )
+  const picks = held.at(-1)
+  const mayOpenAfter = (event: Event) => {
+    picks?.pick(page, picked)
+    picks?.take(page)
+    window.dispatchEvent(event)
+    return picks?.mayOpen(page)
+  }
+  expect(mayOpenAfter(new KeyboardEvent("keydown", { repeat: true }))).toBe(true)
+  expect(mayOpenAfter(new KeyboardEvent("keydown"))).toBe(false)
+  expect(mayOpenAfter(new Event("pointerdown"))).toBe(false)
+})

@@ -66,7 +66,7 @@ export function MountedAppPage({
           ? undefined
           : { kind: "view_removed" }
   const bridge = useFrameBridge(appId, view, place)
-  const openReference = useOpenReference(place)
+  const openReference = useOpenReference({ appId, view }, place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
@@ -203,7 +203,8 @@ export function MountedAppPage({
             className="mounted-app-frame"
             injectHostTokens
             onOpenLink={(url) => void openExternalLink(url)}
-            onOpen={openReference}
+            onOpen={openReference.open}
+            mayOpen={openReference.mayOpen}
             onSaveFile={({ filename, mime, content }) =>
               void saveFile(new Blob([content], { type: mime }), filename).catch(
                 () => undefined,

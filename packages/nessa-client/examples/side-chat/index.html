@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Side chat</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        background: transparent;
+        color: var(--foreground, CanvasText);
+        font: 13px/1.5 var(--nessa-font-sans, var(--font-sans, system-ui));
+      }
+      main {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        max-width: 34ch;
+        padding: 24px;
+        text-align: center;
+      }
+      p {
+        margin: 0;
+        color: var(--muted-foreground, inherit);
+        text-wrap: balance;
+      }
+      button {
+        padding: 5px 12px;
+        border: 1px solid var(--border, currentColor);
+        border-radius: var(--desktop-radius-sm, 7px);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 500;
+      }
+      button:hover {
+        background: var(--desktop-hover, transparent);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--desktop-ink-2, Highlight);
+        outline-offset: 2px;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p id="says" role="status"></p>
+      <button id="next" type="button" hidden></button>
+    </main>
+    <script>
+      ;(function () {
+        const says = document.getElementById("says")
+        const next = document.getElementById("next")
+        const waiting = new Map()
+        const listingWaitMs = 200
+        const listingTries = 50
+        const words = {
+          idle: "Choose Start side chat in a chat’s menu to open a copy of that chat beside it.",
+          starting: "Starting a side chat…",
+          ready: "Your side chat is ready.",
+          failed: "Couldn’t start the side chat. Your chat is unchanged.",
+          mayNotCopy:
+            "To copy your chats, Side chat needs “Use all your chats”. Turn it on in Settings › Plugins.",
+          mayNotOpen:
+            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” for Side chat in Settings › Plugins.",
+          notShown: "Your side chat was made, but couldn’t be opened here.",
+        }
+        let asks = 0
+        let picked
+
+        function ask(method, params) {
+          return new Promise(function (resolve, reject) {
+            asks += 1
+            waiting.set(asks, { resolve, reject })
+            parent.postMessage({ jsonrpc: "2.0", id: asks, method, params }, "*")
+          })
+        }
+
+        function show(text, label, act) {
+          says.textContent = text
+          next.hidden = label === undefined
+          next.textContent = label ?? ""
+          next.onclick = act ?? null
+        }
+
+        function pause() {
+          return new Promise(function (resolve) {
+            setTimeout(resolve, listingWaitMs)
+          })
+        }
+
+        async function open(pick) {
+          for (let left = listingTries; pick === picked; left -= 1) {
+            try {
+              await ask("nessa/open", {
+                kind: "chat",
+                conversationId: pick.conversationId,
+                opens: "here",
+              })
+              return
+            } catch (error) {
+              if (pick !== picked) return
+              if (error.message === "not_found" && left > 0) await pause()
+              else if (error.message === "not_focused")
+                return show(words.ready, "Open side chat", () => open(pick))
+              else if (error.message === "forbidden") return show(words.mayNotOpen)
+              else return show(words.notShown, "Try again", () => open(pick))
+            }
+          }
+        }
+
+        async function start(source, again) {
+          const pick = again ?? {
+            conversationId: crypto.randomUUID(),
+            requestId: crypto.randomUUID(),
+          }
+          picked = pick
+          show(words.starting)
+          try {
+            await ask("nessa/call", {
+              method: "conversation.fork",
+              params: { ...pick, sourceConversationId: source },
+            })
+          } catch (error) {
+            if (pick !== picked) return
+            const unanswered = ["app_session_closed", "unavailable"].includes(
+              error.message,
+            )
+            return error.message === "forbidden"
+              ? show(words.mayNotCopy, "Try again", () => start(source))
+              : show(words.failed, "Try again", () =>
+                  start(source, unanswered ? pick : undefined),
+                )
+          }
+          await open(pick)
+        }
+
+        function wear({ theme, tokens }) {
+          const root = document.documentElement
+          root.style.colorScheme = theme
+          for (const [name, value] of Object.entries(tokens))
+            root.style.setProperty(name, value)
+        }
+
+        addEventListener("message", function (event) {
+          const message = event.data
+          if (event.source !== parent || message?.jsonrpc !== "2.0") return
+          if (message.method === "nessa/host-context") return wear(message.params)
+          if (message.method === "nessa/app-context") {
+            if (picked === undefined) show(words.idle)
+            return
+          }
+          if (message.method === "nessa/command") {
+            void start(message.params.reference.conversationId)
+            return
+          }
+          const asked = waiting.get(message.id)
+          if (asked === undefined) return
+          waiting.delete(message.id)
+          if (message.error) asked.reject(new Error(message.error.message))
+          else asked.resolve(message.result)
+        })
+        parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
+      })()
+    </script>
+  </body>
+</html>

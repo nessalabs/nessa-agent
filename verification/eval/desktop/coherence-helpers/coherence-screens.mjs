@@ -220,6 +220,14 @@ export const screens = [
     ],
   },
   {
+    name: "side-chat-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) => openAppPane(page, "Side chat"),
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+  },
+  {
     name: "app-pane-narrow",
     page: "/desktop.html",
     ready: css.workspace,
