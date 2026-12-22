@@ -10,7 +10,8 @@ use zeroize::Zeroizing;
 
 use crate::nessa_cloud::application::{CloudAccess, CloudConnectionStore, StoreError};
 use crate::nessa_cloud::domain::{
-    AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, VerifiedCloudConnection,
+    AccountToken, AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey,
+    VerifiedCloudConnection,
 };
 
 pub struct NessaCloudVaultAccess(pub Arc<Vault>);
@@ -36,6 +37,8 @@ struct StoredConnection {
     gateway_key: String,
     hooks_url: String,
     admission_token: String,
+    #[serde(default)]
+    account_token: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -51,6 +54,8 @@ struct BorrowedConnection<'a> {
     gateway_key: &'a str,
     hooks_url: &'a str,
     admission_token: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account_token: Option<&'a str>,
 }
 
 fn entry_name() -> EntryName {
@@ -91,9 +96,15 @@ impl CloudConnectionStore for VaultCloudConnectionStore {
                 .map_err(|_| StoreError::Unavailable)?;
             let token =
                 AdmissionToken::new(stored.admission_token).map_err(|_| StoreError::Unavailable)?;
+            let account_token = stored
+                .account_token
+                .map(AccountToken::new)
+                .transpose()
+                .map_err(|_| StoreError::Unavailable)?;
             let connection =
                 VerifiedCloudConnection::new(account, gateway_key, stored.hooks_url, token)
-                    .map_err(|_| StoreError::Unavailable)?;
+                    .map_err(|_| StoreError::Unavailable)?
+                    .with_account_token(account_token);
             Ok(Some(connection))
         })
         .await
@@ -120,6 +131,7 @@ impl CloudConnectionStore for VaultCloudConnectionStore {
                     gateway_key: &gateway_hex,
                     hooks_url: connection.hooks_url(),
                     admission_token: connection.admission_token().as_str(),
+                    account_token: connection.account_token().map(AccountToken::as_str),
                 })
                 .map_err(|_| StoreError::Unavailable)?,
             );
