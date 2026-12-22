@@ -75,6 +75,9 @@ export default story(
     await waitForFocus(page, "Lisbon 2027", abort, "focus moves to the next folder")
     await page.keyboard.press("Delete")
     await tile(page, "Lisbon 2027").waitFor({ state: "detached" })
+    await waitForFocus(page, "Team", abort, "focus moves to the folder that is left")
+    await page.keyboard.press("Delete")
+    await tile(page, "Team").waitFor({ state: "detached" })
     await waitForFocus(
       page,
       "Open Trip planner",
