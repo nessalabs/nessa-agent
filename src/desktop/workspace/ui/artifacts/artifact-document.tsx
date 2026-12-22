@@ -30,6 +30,8 @@ import {
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
 import { useSaveHeldFile } from "../../../../conversation"
+import { previewLink } from "../../adapters/store/link-commands"
+import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
 import { sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -129,6 +131,14 @@ export function ArtifactDocument({
   )
   const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
+  const openLink = useCallback(
+    (url: string) => {
+      if (pagesOpenHere() && /^https?:/i.test(url))
+        dispatch(previewLink({ url, sessionId }))
+      else open(url)
+    },
+    [dispatch, sessionId],
+  )
   const {
     shown: artifactShown,
     version,
@@ -528,6 +538,7 @@ export function ArtifactDocument({
           editing={editing}
           editor={editor}
           onChange={edit}
+          onOpenLink={openLink}
           onLoaded={rememberLoaded}
           onComment={openComments}
           commentsOffered={commentsOffered && unchanged}
@@ -558,7 +569,7 @@ export function ArtifactDocument({
           text={shownText}
           title={title}
           sandbox={sandbox}
-          onOpenLink={open}
+          onOpenLink={openLink}
         />
       ) : null}
       {railShown ? (
@@ -656,6 +667,7 @@ function MarkdownArtifact({
   editing,
   editor,
   onChange,
+  onOpenLink,
   onLoaded,
   onComment,
   commentsOffered,
@@ -674,6 +686,7 @@ function MarkdownArtifact({
   text: string
   editing: boolean
   editor: RefObject<DocumentEditorHandle | null>
+  onOpenLink: (url: string) => void
   onChange: (text: string) => void
   onLoaded: (text: string) => void
   onComment: (draft: CommentDraft) => void
@@ -773,7 +786,8 @@ function MarkdownArtifact({
           onOpenLink={(href) => {
             try {
               const url = new URL(href)
-              if (["https:", "http:", "mailto:"].includes(url.protocol)) open(url.href)
+              if (["https:", "http:", "mailto:"].includes(url.protocol))
+                onOpenLink(url.href)
             } catch {
               return
             }

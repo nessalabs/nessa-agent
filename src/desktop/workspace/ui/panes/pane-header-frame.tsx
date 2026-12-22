@@ -64,7 +64,13 @@ export function PaneHeaderFrame({
  * key at once and the box stays, so the × that was showing stays with that
  * box. A press while the key is already gone does nothing.
  */
-export function ClosePaneButton({ pane }: { pane: PaneKey }) {
+export function ClosePaneButton({
+  pane,
+  className,
+}: {
+  pane: PaneKey
+  className?: string
+}) {
   const dispatch = useWorkspaceDispatch()
   const frame = useWorkspaceFrame()
   const closable = useWorkspaceSelector((state) => selectPaneClosable(state, pane))
@@ -77,6 +83,7 @@ export function ClosePaneButton({ pane }: { pane: PaneKey }) {
       icon="close"
       label="Close Pane"
       shortcut={frame.shortcut("closePane")}
+      className={className}
       draggable={false}
       data-reserved={!offered || undefined}
       tabIndex={closable ? 0 : -1}

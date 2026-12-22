@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
 import { BrowserResidency } from "./browser-residency"
@@ -23,7 +24,11 @@ export type BrowserLocation = {
   title?: string | null
   audible?: boolean
   parked?: boolean
+  cloud?: string
 }
+export type BrowserBar = Readonly<
+  Record<`data-${string}`, string | number | boolean | undefined>
+>
 export type { BrowserControls, BrowserPicture }
 
 export type BrowserProps = HTMLAttributes<HTMLElement> & {
@@ -35,8 +40,15 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPageGone?: () => void
   controlRef?: Ref<BrowserControls>
   tabId?: string
+  takes?: string
+  peek?: string
+  trailing?: ReactNode
+  bar?: BrowserBar
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
+  onOpenPreview?: (url: string, priv: boolean) => void
+  onPagePress?: () => void
+  onPageKey?: (press: ChordEvent) => boolean
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
@@ -51,8 +63,15 @@ export function BrowserView({
   onPageGone,
   controlRef,
   tabId,
+  takes,
+  peek,
+  trailing,
+  bar,
   privateTab,
   onOpenTab,
+  onOpenPreview,
+  onPagePress,
+  onPageKey,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -65,7 +84,13 @@ export function BrowserView({
     setOwner({ source: forwardSource, generation: owner.generation + 1 })
   }
   return (
-    <BrowserBoundary key={owner.generation} {...region} hidden={!active}>
+    <BrowserBoundary
+      key={owner.generation}
+      {...region}
+      hidden={!active}
+      bar={bar}
+      trailing={trailing}
+    >
       {() => (
         <OwnedBrowser
           {...region}
@@ -76,8 +101,15 @@ export function BrowserView({
           onPageGone={onPageGone}
           controlRef={controlRef}
           tabId={tabId}
+          takes={takes}
+          peek={peek}
+          trailing={trailing}
+          bar={bar}
           privateTab={privateTab}
           onOpenTab={onOpenTab}
+          onOpenPreview={onOpenPreview}
+          onPagePress={onPagePress}
+          onPageKey={onPageKey}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           onAsk={onAsk}
@@ -98,8 +130,15 @@ function OwnedBrowser({
   forwardSource,
   controlRef,
   tabId,
+  takes,
+  peek,
+  trailing,
+  bar,
   privateTab,
   onOpenTab,
+  onOpenPreview,
+  onPagePress,
+  onPageKey,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -170,7 +209,8 @@ function OwnedBrowser({
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
       address.current = location.url
-      listener.current?.(location)
+      const cloud = forwards.current?.cloudAddress(location.url) ?? null
+      listener.current?.(cloud === null ? location : { ...location, cloud })
     },
     [disconnect],
   )
@@ -181,7 +221,13 @@ function OwnedBrowser({
   }, [active, park])
   if (parked) return null
   return (
-    <BrowserBoundary {...region} hidden={!active} key={disconnect}>
+    <BrowserBoundary
+      {...region}
+      hidden={!active}
+      key={disconnect}
+      bar={bar}
+      trailing={trailing}
+    >
       {(fail) => (
         <BrowserSurface
           {...region}
@@ -198,8 +244,15 @@ function OwnedBrowser({
           onPageGone={onPageGone}
           controlRef={controlRef}
           tabId={tabId}
+          takes={takes}
+          peek={peek}
+          trailing={trailing}
+          bar={bar}
           privateTab={privateTab}
           onOpenTab={onOpenTab}
+          onOpenPreview={onOpenPreview}
+          onPagePress={onPagePress}
+          onPageKey={onPageKey}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           {...(onAsk ? { onAsk } : {})}

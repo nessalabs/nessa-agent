@@ -5,6 +5,7 @@
   min-height: 0;
   min-width: 0;
   flex-direction: column;
+  container: browser / inline-size;
 
   background: var(--background);
   color: var(--foreground);
@@ -22,6 +23,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-ink]
   )
@@ -29,6 +31,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-ink]
   )
@@ -45,6 +48,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-ink="light"]
   )
@@ -52,6 +56,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-ink="light"]
   )
@@ -63,6 +68,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-ink="dark"]
   )
@@ -70,6 +76,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-ink="dark"]
   )
@@ -81,6 +88,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-quiet="full"]
   )
@@ -88,6 +96,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-quiet="full"]
   )
@@ -105,6 +114,9 @@
 }
 .workspace-browser-toolbar .desktop-icon-button:disabled {
   opacity: 0.35;
+}
+.workspace-browser-failed-bar {
+  justify-content: flex-end;
 }
 .workspace-browser-actions {
   display: flex;
@@ -378,4 +390,49 @@
 
 .workspace-browser .workspace-browser-sample .workspace-browser-sample-host {
   font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.browser-page-slot,
+.browser-page-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-browser-toolbar[data-drag-pane] {
+  cursor: grab;
+}
+
+.workspace-browser-toolbar[data-drag-pane]:active {
+  cursor: grabbing;
+}
+
+.workspace-browser-pane-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+@container browser (max-width: 560px) {
+  .workspace-browser-actions
+    > .desktop-icon-button:not([aria-pressed="true"], .workspace-browser-kept),
+  .workspace-browser-toolbar button .browser-address-rest:not(:only-child) {
+    display: none;
+  }
+  .workspace-browser-toolbar button .browser-address-host {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .workspace-browser-toolbar .browser-address-box {
+    min-width: 0;
+  }
+}
+
+@container browser (max-width: 400px) {
+  .workspace-browser-toolbar > .workspace-browser-travel:not(:first-child) {
+    display: none;
+  }
 }

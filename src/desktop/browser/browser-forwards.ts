@@ -60,6 +60,17 @@ export class BrowserForwards {
     return url.href
   }
 
+  cloudAddress(address: string): string | null {
+    if (!URL.canParse(address)) return null
+    const url = new URL(address)
+    if (url.hostname !== "127.0.0.1") return null
+    const binding = this.remotePorts.get(Number(url.port || 80))
+    if (!binding) return null
+    url.hostname = "localhost"
+    url.port = String(binding.port)
+    return url.href
+  }
+
   isDisconnected(address: string) {
     const url = new URL(address)
     const port = Number(url.port || 80)

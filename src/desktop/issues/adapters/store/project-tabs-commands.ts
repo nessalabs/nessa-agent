@@ -6,7 +6,8 @@ import {
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions, type PlacesState } from "./places-slice"
-import { leadOf } from "./project-tabs-root"
+import { leadOf, selectHeldPages } from "./project-tabs-root"
+import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf, isGeneral } from "../../model/general-tabs"
 import {
   defaultChannelOf,
@@ -37,7 +38,10 @@ export function parkSpace(space: string, into: string): WorkspaceCommand {
   return (dispatch, getState) => {
     const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
       .places
-    const tabs = places.projects[space]?.tabs ?? []
+    const tabs = stripTabs(
+      places.projects[space]?.tabs ?? [],
+      selectHeldPages(getState() as unknown as Parameters<typeof selectHeldPages>[0]),
+    )
     dispatch(placesActions.spaceMerged({ from: space, into }))
     for (const tab of tabs)
       dispatch(placesActions.tabParked({ project: into, tab: tab.id }))

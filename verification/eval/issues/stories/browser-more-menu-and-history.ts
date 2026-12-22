@@ -162,8 +162,11 @@ export default story(
     assert.deepEqual(
       items.map((each) => each.trim()),
       [
+        "Reload",
+        "Forward",
         "Print…",
         "Downloads",
+        "Private browsing",
         "History",
         "Clear browsing data…",
         "Open in default browser",
