@@ -17,3 +17,21 @@ pub fn from_text_32(text: &str) -> Result<[u8; 32], SealingProblem> {
         .try_into()
         .map_err(|_| SealingProblem::Malformed)
 }
+
+pub(crate) fn digest_bytes(digest: &str) -> Result<[u8; 32], SealingProblem> {
+    let hex = digest
+        .strip_prefix("sha256:")
+        .filter(|hex| {
+            hex.len() == 64
+                && hex
+                    .bytes()
+                    .all(|one| matches!(one, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .ok_or(SealingProblem::Malformed)?;
+    let mut out = [0u8; 32];
+    for (byte, pair) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+        let pair = std::str::from_utf8(pair).map_err(|_| SealingProblem::Malformed)?;
+        *byte = u8::from_str_radix(pair, 16).map_err(|_| SealingProblem::Malformed)?;
+    }
+    Ok(out)
+}

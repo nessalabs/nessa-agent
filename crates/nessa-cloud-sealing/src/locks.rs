@@ -1,6 +1,12 @@
+use std::convert::Infallible;
+
 use hpke::{
-    aead::AesGcm256, kdf::HkdfSha256, kem::X25519HkdfSha256, single_shot_open, Deserializable,
-    HpkeError, Kem, OpModeR, OpModeS, Serializable,
+    aead::AesGcm256,
+    kdf::HkdfSha256,
+    kem::X25519HkdfSha256,
+    rand_core::{TryCryptoRng, TryRng},
+    single_shot_open, single_shot_seal_with_rng, Deserializable, Kem, OpModeR, OpModeS,
+    Serializable,
 };
 use nessa_cloud_contract::KeyRef;
 use zeroize::Zeroizing;
@@ -13,22 +19,49 @@ use crate::{
 const KEY_LOCK: &[u8] = b"nessa-key-lock/v1";
 const SENT_BYTES: usize = 32;
 
-fn randomness_is_available() -> Result<(), SealingProblem> {
-    fill(&mut [0u8; 32])
+struct System {
+    failed: bool,
 }
 
+impl TryRng for System {
+    type Error = Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+        let mut bytes = [0u8; 4];
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+        let mut bytes = [0u8; 8];
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
+    }
+
+    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Infallible> {
+        self.failed |= fill(bytes).is_err();
+        Ok(())
+    }
+}
+
+impl TryCryptoRng for System {}
+
 fn lock(plain: &[u8; 32], sealing: &[u8; 32], additional: &[u8]) -> Result<String, SealingProblem> {
-    randomness_is_available()?;
     let to = <X25519HkdfSha256 as Kem>::PublicKey::from_bytes(sealing)
         .map_err(|_| SealingProblem::UnusableKey)?;
-    let (sent, locked) = hpke::single_shot_seal::<AesGcm256, HkdfSha256, X25519HkdfSha256>(
+    let mut system = System { failed: false };
+    let (sent, locked) = single_shot_seal_with_rng::<AesGcm256, HkdfSha256, X25519HkdfSha256>(
         &OpModeS::Base,
         &to,
         KEY_LOCK,
         plain,
         additional,
+        &mut system,
     )
     .map_err(|_| SealingProblem::UnusableKey)?;
+    if system.failed {
+        return Err(SealingProblem::NoRandomness);
+    }
     let mut out = sent.to_bytes().to_vec();
     out.extend_from_slice(&locked);
     Ok(to_text(&out))
@@ -56,10 +89,7 @@ fn unlock(
         additional,
     )
     .map(Zeroizing::new)
-    .map_err(|problem: HpkeError| match problem {
-        HpkeError::IncorrectInputLength(..) => SealingProblem::Malformed,
-        _ => SealingProblem::CannotOpen,
-    })
+    .map_err(|_| SealingProblem::CannotOpen)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

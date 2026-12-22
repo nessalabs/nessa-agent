@@ -1,19 +1,19 @@
 use ring::digest::{digest, SHA256};
 
-use crate::{bound, Field, Halves};
+use crate::{bound, ApprovalNonce, Field, Halves};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Asking<'a> {
     pub account: &'a str,
     pub device: &'a str,
     pub sealing: &'a [u8; 32],
-    pub nonce: &'a [u8; 32],
+    pub nonce: &'a ApprovalNonce,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Answering<'a> {
     pub by: &'a str,
-    pub nonce: &'a [u8; 32],
+    pub nonce: &'a ApprovalNonce,
     pub version: u32,
     pub halves: &'a Halves,
 }
@@ -26,7 +26,7 @@ pub fn approval_promise(asking: Asking<'_>) -> String {
             Field::Text(asking.account),
             Field::Text(asking.device),
             Field::Bytes(asking.sealing),
-            Field::Bytes(asking.nonce),
+            Field::Bytes(asking.nonce.expose()),
         ]),
     );
     hash.as_ref()
@@ -45,9 +45,9 @@ pub fn approval_number(asking: Asking<'_>, answering: Answering<'_>) -> String {
             Field::Text(asking.account),
             Field::Text(asking.device),
             Field::Bytes(asking.sealing),
-            Field::Bytes(asking.nonce),
+            Field::Bytes(asking.nonce.expose()),
             Field::Text(answering.by),
-            Field::Bytes(answering.nonce),
+            Field::Bytes(answering.nonce.expose()),
             Field::Number(answering.version.into()),
             Field::Bytes(&answering.halves.sealing),
             Field::Bytes(&answering.halves.signing),

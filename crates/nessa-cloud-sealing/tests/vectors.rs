@@ -4,15 +4,53 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_number, approval_promise, artifact_key_statement, bound,
-    from_text, from_text_32, lock_account_secret, lock_artifact_key, next_account_key_statement,
-    open_account_secret, open_artifact_key, open_content, public_half, seal_content, signed_by,
-    to_text, AccountKeys, AccountSecret, AccountSecretFor, AccountSecretLock, Answering,
-    ArtifactKeyLock, ArtifactSecret, Asking, Field, Halves, SealingProblem, SealingSecret,
-    CONTENT_OVERHEAD,
+    copy_statement, from_text, from_text_32, lock_account_secret, lock_artifact_key,
+    next_account_key_statement, open_account_secret, open_artifact_key, open_content, public_half,
+    seal_content, signed_by, to_text, AccountKeys, AccountSecret, AccountSecretFor,
+    AccountSecretLock, Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking,
+    CopyStatement, Field, Halves, SealingProblem, SealingSecret, CONTENT_OVERHEAD,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use zeroize::Zeroizing;
+
+const CHECKED: [(&str, &str); 17] = [
+    ("makes", "bound"),
+    ("makes", "account_from_secret"),
+    ("makes", "lock_account_secret"),
+    ("makes", "lock_artifact_key"),
+    ("makes", "seal"),
+    ("makes", "sign_account_key"),
+    ("makes", "sign_next_account_key"),
+    ("makes", "sign_artifact_key"),
+    ("makes", "sign_copy"),
+    ("makes", "approval_promise"),
+    ("makes", "approval_number"),
+    ("opens", "open_artifact_key"),
+    ("opens", "open_account_secret"),
+    ("opens", "open"),
+    ("opens", "check_account_key"),
+    ("opens", "check_artifact_key"),
+    ("opens", "check_copy"),
+];
+
+const LEFT_OUT: [(&str, &str); 2] = [
+    ("makes", "lock_with_password"),
+    ("opens", "open_with_password"),
+];
+
+#[test]
+fn every_kind_in_the_contract_is_checked_or_left_out_on_purpose() {
+    for list in ["makes", "opens"] {
+        for one in vectors()[list].as_array().unwrap() {
+            let kind = (list, text(&one["kind"]));
+            assert!(
+                CHECKED.contains(&kind) || LEFT_OUT.contains(&kind),
+                "{kind:?}"
+            );
+        }
+    }
+}
 
 fn vectors() -> Value {
     serde_json::from_str::<Value>(VECTORS).unwrap()["keys"].clone()
@@ -33,6 +71,10 @@ fn cases(list: &str, kind: &str) -> Vec<(String, Value, Value)> {
         })
         .collect();
     assert!(!found.is_empty(), "no {kind} in {list}");
+    assert!(
+        CHECKED.contains(&(list, kind)),
+        "{kind} in {list} isn't listed"
+    );
     found
 }
 
@@ -62,6 +104,10 @@ fn sealing_secret(value: &Value) -> SealingSecret {
 
 fn artifact_secret(value: &Value) -> ArtifactSecret {
     ArtifactSecret::from_bytes(Zeroizing::new(bytes(value)))
+}
+
+fn nonce(value: &Value) -> ApprovalNonce {
+    ApprovalNonce::from_bytes(Zeroizing::new(bytes(value)))
 }
 
 fn fields(value: &Value) -> Vec<Field<'_>> {
@@ -264,6 +310,20 @@ fn artifact_statement(input: &Value) -> Vec<u8> {
     .unwrap()
 }
 
+fn copy_bytes(input: &Value) -> Vec<u8> {
+    copy_statement(CopyStatement {
+        owner: text(&input["owner"]),
+        gateway: text(&input["gateway"]),
+        artifact: text(&input["artifact"]),
+        revision: input["revision"].as_u64().unwrap(),
+        key: &read(&input["key"]),
+        account_key_version: number(&input["accountKeyVersion"]),
+        details: text(&input["details"]),
+        contents: &read(&input["contents"]),
+    })
+    .unwrap()
+}
+
 #[test]
 fn signatures_are_the_contracts() {
     let sign = |secret: &Value, statement: &[u8]| {
@@ -287,6 +347,13 @@ fn signatures_are_the_contracts() {
     for (name, input, output) in cases("makes", "sign_artifact_key") {
         assert_eq!(
             sign(&input["secret"], &artifact_statement(&input)),
+            output,
+            "{name}"
+        );
+    }
+    for (name, input, output) in cases("makes", "sign_copy") {
+        assert_eq!(
+            sign(&input["secret"], &copy_bytes(&input)),
             output,
             "{name}"
         );
@@ -316,11 +383,18 @@ fn a_changed_record_is_no_longer_signed() {
             "{name}"
         );
     }
+    for (name, input, output) in cases("opens", "check_copy") {
+        assert_eq!(
+            signed(&input, &copy_bytes(&input)),
+            !output.is_null(),
+            "{name}"
+        );
+    }
 }
 
 #[test]
 fn both_devices_get_the_promise_and_the_number() {
-    fn asking<'a>(input: &'a Value, sealing: &'a [u8; 32], nonce: &'a [u8; 32]) -> Asking<'a> {
+    fn asking<'a>(input: &'a Value, sealing: &'a [u8; 32], nonce: &'a ApprovalNonce) -> Asking<'a> {
         Asking {
             account: text(&input["account"]),
             device: text(&input["device"]),
@@ -329,25 +403,25 @@ fn both_devices_get_the_promise_and_the_number() {
         }
     }
     for (name, input, output) in cases("makes", "approval_promise") {
-        let (sealing, nonce) = (bytes(&input["sealing"]), bytes(&input["nonce"]));
+        let (sealing, held) = (bytes(&input["sealing"]), nonce(&input["nonce"]));
         assert_eq!(
-            approval_promise(asking(&input, &sealing, &nonce)),
+            approval_promise(asking(&input, &sealing, &held)),
             output,
             "{name}"
         );
     }
     for (name, input, output) in cases("makes", "approval_number") {
         let (asker, approver) = (&input["asker"], &input["approver"]);
-        let (sealing, nonce) = (bytes(&asker["sealing"]), bytes(&asker["nonce"]));
+        let (sealing, held) = (bytes(&asker["sealing"]), nonce(&asker["nonce"]));
         let halves = Halves {
             sealing: bytes(&approver["publicKey"]["sealing"]),
             signing: bytes(&approver["publicKey"]["signing"]),
         };
         let number = approval_number(
-            asking(asker, &sealing, &nonce),
+            asking(asker, &sealing, &held),
             Answering {
                 by: text(&approver["by"]),
-                nonce: &bytes(&approver["nonce"]),
+                nonce: &nonce(&approver["nonce"]),
                 version: number(&approver["publicKey"]["version"]),
                 halves: &halves,
             },
@@ -374,4 +448,90 @@ fn a_second_spelling_and_a_secret_in_a_log_are_refused() {
     assert_eq!(from_text_32("QUJD"), Err(SealingProblem::Malformed));
     let secret = AccountSecret::random().unwrap();
     assert_eq!(format!("{secret:?}"), "AccountSecret(..)");
+}
+
+#[test]
+fn every_secret_and_every_seal_is_new() {
+    macro_rules! differs {
+        ($($secret:ident),+) => {$({
+            let (one, other) = ($secret::random().unwrap(), $secret::random().unwrap());
+            assert_ne!(one.expose(), other.expose());
+            assert_ne!(one.expose(), &[0; 32]);
+        })+};
+    }
+    differs!(AccountSecret, ArtifactSecret, SealingSecret, ApprovalNonce);
+    let secret = ArtifactSecret::random().unwrap();
+    let key = KeyRef {
+        key: "key_1".to_owned(),
+        version: 1,
+    };
+    let seal = || seal_content(&secret, &key, &[], b"same").unwrap();
+    let (one, other) = (seal(), seal());
+    assert_ne!(one[..12], other[..12]);
+    assert_ne!(one[12..], other[12..]);
+}
+
+#[test]
+fn a_cut_or_swapped_answer_is_refused_and_never_crashes() {
+    let mine = SealingSecret::random().unwrap();
+    let lock = AccountSecretLock {
+        account: "user_ana",
+        version: 1,
+        holder: AccountSecretFor::Recovery,
+    };
+    let half = public_half(&mine).unwrap();
+    let whole =
+        from_text(&lock_account_secret(&AccountSecret::random().unwrap(), lock, &half).unwrap())
+            .unwrap();
+    for length in 0..whole.len() {
+        let problem = open_account_secret(&mine, lock, &to_text(&whole[..length])).unwrap_err();
+        let expected = if length < 32 {
+            SealingProblem::Malformed
+        } else {
+            SealingProblem::CannotOpen
+        };
+        assert_eq!(problem, expected, "{length}");
+    }
+    let secret = ArtifactSecret::random().unwrap();
+    let key = KeyRef {
+        key: "key_1".to_owned(),
+        version: 1,
+    };
+    let sealed = seal_content(&secret, &key, &[], b"").unwrap();
+    for length in 0..sealed.len() {
+        assert!(open_content(&secret, &key, &[], &sealed[..length]).is_err());
+    }
+    for length in [0, 31, 33] {
+        assert_eq!(
+            AccountSecret::read(&vec![1; length]).unwrap_err(),
+            SealingProblem::Malformed
+        );
+    }
+}
+
+#[test]
+fn a_key_that_signs_everything_signs_nothing() {
+    let mut key = [0u8; 32];
+    key[0] = 1;
+    let mut signature = [0u8; 64];
+    signature[0] = 1;
+    assert!(!signed_by(&key, b"anything", &signature));
+    let keys = AccountKeys::of(&AccountSecret::random().unwrap()).unwrap();
+    assert!(!signed_by(
+        &keys.halves().signing,
+        b"x",
+        &keys.sign(b"x")[..63]
+    ));
+}
+
+#[test]
+fn an_unshown_nonce_stays_out_of_logs() {
+    let nonce = ApprovalNonce::from_bytes(Zeroizing::new([7; 32]));
+    let asking = Asking {
+        account: "user_ana",
+        device: "device_1",
+        sealing: &[1; 32],
+        nonce: &nonce,
+    };
+    assert!(!format!("{asking:?}").contains("7, 7"));
 }

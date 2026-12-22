@@ -1,9 +1,9 @@
 use nessa_cloud_contract::{
-    AccountKeyHolder, AccountKeyLock, AccountPublicKey, EarlierSecret, KeyHolder, KeyRef,
-    LockedKey, ServerAccess,
+    AccountKeyHolder, AccountKeyLock, AccountPublicKey, ContentsDigest, EarlierSecret, KeyHolder,
+    KeyRef, LockedKey, ServerAccess,
 };
 
-use crate::{bound, from_text, Field, SealingProblem};
+use crate::{bound, from_text, text::digest_bytes, Field, SealingProblem};
 
 fn lock_fields(lock: &AccountKeyLock) -> Result<Vec<u8>, SealingProblem> {
     let locked = from_text(&lock.locked)?;
@@ -127,4 +127,31 @@ pub fn artifact_key_statement(
     ];
     fields.extend(held.iter().map(|one| Field::Bytes(one)));
     Ok(bound(&fields))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CopyStatement<'a> {
+    pub owner: &'a str,
+    pub gateway: &'a str,
+    pub artifact: &'a str,
+    pub revision: u64,
+    pub key: &'a KeyRef,
+    pub account_key_version: u32,
+    pub details: &'a str,
+    pub contents: &'a ContentsDigest,
+}
+
+pub fn copy_statement(copy: CopyStatement<'_>) -> Result<Vec<u8>, SealingProblem> {
+    Ok(bound(&[
+        Field::Text("nessa-copy/v1"),
+        Field::Text(copy.owner),
+        Field::Text(copy.gateway),
+        Field::Text(copy.artifact),
+        Field::Number(copy.revision),
+        Field::Text(&copy.key.key),
+        Field::Number(copy.key.version.into()),
+        Field::Number(copy.account_key_version.into()),
+        Field::Bytes(&from_text(copy.details)?),
+        Field::Bytes(&digest_bytes(copy.contents)?),
+    ]))
 }

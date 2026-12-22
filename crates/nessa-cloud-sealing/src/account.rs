@@ -1,8 +1,6 @@
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use hpke::{kem::X25519HkdfSha256, Deserializable, Kem, Serializable};
-use ring::{
-    hkdf::{self, HKDF_SHA256},
-    signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519},
-};
+use ring::hkdf::{self, HKDF_SHA256};
 use zeroize::Zeroizing;
 
 use crate::{AccountSecret, SealingProblem, SealingSecret};
@@ -15,7 +13,7 @@ pub struct Halves {
 
 pub struct AccountKeys {
     sealing_secret: SealingSecret,
-    signer: Ed25519KeyPair,
+    signer: SigningKey,
     halves: Halves,
 }
 
@@ -50,13 +48,10 @@ impl AccountKeys {
         let sealing_secret =
             SealingSecret::from_bytes(derive(secret.expose(), "nessa-account-sealing/v1")?);
         let seed = derive(secret.expose(), "nessa-account-signing/v1")?;
-        let signer = Ed25519KeyPair::from_seed_unchecked(seed.as_ref())
-            .map_err(|_| SealingProblem::Malformed)?;
-        let mut signing = [0u8; 32];
-        signing.copy_from_slice(signer.public_key().as_ref());
+        let signer = SigningKey::from_bytes(&seed);
         let halves = Halves {
             sealing: public_half(&sealing_secret)?,
-            signing,
+            signing: signer.verifying_key().to_bytes(),
         };
         Ok(Self {
             sealing_secret,
@@ -74,14 +69,14 @@ impl AccountKeys {
     }
 
     pub fn sign(&self, statement: &[u8]) -> [u8; 64] {
-        let mut out = [0u8; 64];
-        out.copy_from_slice(self.signer.sign(statement).as_ref());
-        out
+        self.signer.sign(statement).to_bytes()
     }
 }
 
 pub fn signed_by(signing: &[u8; 32], statement: &[u8], signature: &[u8]) -> bool {
-    UnparsedPublicKey::new(&ED25519, signing)
-        .verify(statement, signature)
-        .is_ok()
+    let Ok(signature) = Signature::from_slice(signature) else {
+        return false;
+    };
+    VerifyingKey::from_bytes(signing)
+        .is_ok_and(|key| key.verify_strict(statement, &signature).is_ok())
 }

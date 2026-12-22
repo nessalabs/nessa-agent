@@ -9,8 +9,9 @@ description = "The exact formats of Nessa Cloud's keys: locks, sealed content, s
 [dependencies]
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 base64 = "0.22"
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std", "zeroize"] }
 getrandom = "0.3"
-hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "aes", "getrandom", "x25519"] }
+hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "aes", "x25519"] }
 ring = "=0.17.14"
 zeroize = "=1.9.0"
 

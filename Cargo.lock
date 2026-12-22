@@ -2766,7 +2766,6 @@ dependencies = [
  "aead 0.6.1",
  "aes-gcm",
  "curve25519-dalek 5.1.0",
- "getrandom 0.4.3",
  "hkdf 0.13.0",
  "hybrid-array",
  "rand_core 0.10.1",
@@ -4251,6 +4250,7 @@ name = "nessa-cloud-sealing"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "ed25519-dalek",
  "getrandom 0.3.4",
  "hpke",
  "nessa-cloud-contract",
