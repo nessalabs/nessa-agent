@@ -95,28 +95,36 @@ pub(super) fn serve() -> Result<(), RunError> {
             Some("unlock") => "vault.unlock",
             Some("lock") => "vault.lock",
             Some("changePassphrase") => "vault.changePassphrase",
+            Some("makeRecoveryCode") => "vault.makeRecoveryCode",
+            Some("confirmRecoveryCode") => "vault.confirmRecoveryCode",
+            Some("unlockWithRecoveryCode") => "vault.unlockWithRecoveryCode",
             _ => return Err(problem()),
         };
-        let params = match object.remove("passphrase") {
-            Some(Value::String(passphrase)) => json!({"passphrase":passphrase}),
-            Some(_) => return Err(problem()),
-            None => json!({}),
-        };
+        let mut params = json!({});
+        for secret in ["passphrase", "code"] {
+            match object.remove(secret) {
+                Some(Value::String(typed)) => params[secret] = Value::String(typed),
+                Some(_) => return Err(problem()),
+                None => {}
+            }
+        }
         if !object.is_empty() {
             return Err(problem());
         }
         let result: Result<Value, _> = client.request(method, params);
         match result {
+            Ok(made) if method == "vault.makeRecoveryCode" => {
+                output(&json!({"ok":true,"made":made}))?
+            }
             Ok(status) => output(&json!({"ok":true,"status":status}))?,
             Err(LocalProductError::Vault(code)) => {
                 output(&json!({"ok":false,"code":code.as_str()}))?;
-                if method == "vault.changePassphrase"
-                    && matches!(
-                        code.as_str(),
-                        "vault_change_not_confirmed"
-                            | "vault_change_not_confirmed_audit_unavailable"
-                    )
-                {
+                if matches!(
+                    code.as_str(),
+                    "vault_change_not_confirmed"
+                        | "vault_change_not_confirmed_audit_unavailable"
+                        | "vault_recovery_code_not_confirmed"
+                ) {
                     return Err(problem());
                 }
             }
@@ -128,12 +136,7 @@ pub(super) fn serve() -> Result<(), RunError> {
                 return Err(problem());
             }
             Err(_) => {
-                let code = if method == "vault.changePassphrase" {
-                    "vault_change_not_confirmed"
-                } else {
-                    "vault_unavailable"
-                };
-                output(&json!({"ok":false,"code":code}))?;
+                output(&json!({"ok":false,"code":"vault_unavailable"}))?;
                 return Err(problem());
             }
         }

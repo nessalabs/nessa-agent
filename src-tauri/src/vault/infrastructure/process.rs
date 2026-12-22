@@ -134,10 +134,10 @@ impl VaultConnection for NativeVault {
         self.next_request.fetch_add(1, Ordering::SeqCst)
     }
     fn command(&self, request: Command, request_id: u64) -> Result<serde_json::Value, Failure> {
-        if request
-            .passphrase
-            .as_ref()
-            .is_some_and(|value| value.len() > 16384)
+        if [&request.passphrase, &request.code]
+            .into_iter()
+            .flatten()
+            .any(|typed| typed.len() > 16384)
         {
             return Err(Failure::VaultUnavailable);
         }
@@ -165,11 +165,14 @@ impl VaultConnection for NativeVault {
         }
         let operation = request.operation();
         let unconfirmed = request.unconfirmed_failure();
-        let passphrase = request.passphrase;
+        let Command {
+            passphrase, code, ..
+        } = request;
         let bytes = Zeroizing::new(
             serde_json::to_vec(&WireCommand {
                 operation,
                 passphrase: passphrase.as_deref().map(|value| value.as_str()),
+                code: code.as_deref().map(|value| value.as_str()),
             })
             .map_err(|_| Failure::VaultUnavailable)?,
         );
@@ -252,6 +255,7 @@ fn connection_unusable(result: &Result<serde_json::Value, Failure>) -> bool {
                         "vault_unavailable"
                             | "vault_change_not_confirmed"
                             | "vault_change_not_confirmed_audit_unavailable"
+                            | "vault_recovery_code_not_confirmed"
                     )
                 )
         }
@@ -277,6 +281,8 @@ fn reply(pipe: &mut BufReader<ChildStdout>, operation: &str) -> Result<serde_jso
     let reply: Reply =
         serde_json::from_slice(&read_line(pipe)?).map_err(|_| Failure::VaultUnavailable)?;
     let valid = match &reply {
+        Reply::Made(made) => made.ok && operation == "makeRecoveryCode",
+        Reply::Success(_) if operation == "makeRecoveryCode" => false,
         Reply::Success(success) => {
             let status = &success.status;
             success.ok
@@ -308,8 +314,20 @@ struct Ready {
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(untagged)]
 enum Reply {
+    Made(Made),
     Success(Success),
     Refusal(Refusal),
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Made {
+    ok: bool,
+    made: MadeCode,
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct MadeCode {
+    code: String,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -345,6 +363,8 @@ struct WireCommand<'a> {
     operation: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     passphrase: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'a str>,
 }
 
 #[cfg(all(test, unix))]

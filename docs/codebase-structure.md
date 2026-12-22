@@ -2991,8 +2991,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   No UI or RPC exposes stored secrets. The `vault-*.ts` stories
-  in `verification/eval/desktop/stories/` drive the dialog in a browser with a
-  stand-in vault; they do not cover the native lease.
+  in `verification/eval/desktop/stories/` drive the dialog in a browser, with a
+  stand-in vault or a built gateway; they do not cover the native lease.
 
 ## Channel workspaces
 

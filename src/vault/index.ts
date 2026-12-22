@@ -7,6 +7,7 @@ export {
   useVaultUnlock,
 } from "./ui/provider"
 export { VaultPassphraseControl } from "./ui/change-control"
+export { VaultRecoveryCodeControl } from "./ui/code-control"
 export { nativeVault } from "./adapters/native"
 export { gatewayVault } from "./adapters/gateway"
 export type { VaultSource } from "./application/ports"
