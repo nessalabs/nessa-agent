@@ -10,7 +10,6 @@ use nessa_sync::shared_log::application::{
 };
 use nessa_sync::shared_log::domain::{Id, SessionNumber, WriterId};
 use nessa_sync::shared_log::infrastructure::YrsMerge;
-use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 pub struct MarkdownHost;
@@ -74,11 +73,7 @@ pub(super) fn id(text: &str) -> Result<Id, DocRefusal> {
     Id::new(text).map_err(|_| DocRefusal::InvalidChange)
 }
 
-pub(super) fn asked(ask: &str) -> String {
-    hex(&Sha256::digest(ask).into())
-}
-
-fn hex(digest: &[u8; 32]) -> String {
+pub(super) fn hex(digest: &[u8; 32]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

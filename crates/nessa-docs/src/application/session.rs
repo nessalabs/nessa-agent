@@ -1,4 +1,4 @@
-use super::host::{asked, engine_ports, id, Fact, MarkdownHost, Typed, Versions};
+use super::host::{engine_ports, hex, id, Fact, MarkdownHost, Typed, Versions};
 use super::markdown::{edits, Markdown};
 use super::ports::{
     DocLogError, DocPorts, NewVersion, NewestVersion, Receipt, VersionRefusal, VersionsLeft,
@@ -110,8 +110,10 @@ pub(super) async fn receipt(
         tracing::warn!(%doc, ?error, "a save's receipt could not be read");
         DocRefusal::Unavailable
     })?;
+    let named = id(request.id.as_str())?;
+    let digest = asked_by(person, request, &named).digest();
     match receipt {
-        Some(receipt) if receipt.ask != asked(&request.ask) => Err(DocRefusal::RequestConflict),
+        Some(receipt) if receipt.ask != hex(&digest) => Err(DocRefusal::RequestConflict),
         receipt => Ok(receipt),
     }
 }

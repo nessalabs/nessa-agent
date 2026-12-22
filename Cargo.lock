@@ -4595,7 +4595,6 @@ dependencies = [
  "nessa-sql",
  "nessa-sync",
  "nessa-timer",
- "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tracing",
@@ -5429,7 +5428,7 @@ dependencies = [
 [[package]]
 name = "nessa-sync"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/sync-engine?rev=6309a612087303cd5bc8c0d6defc27dc8ef8afd3#6309a612087303cd5bc8c0d6defc27dc8ef8afd3"
+source = "git+https://github.com/nessalabs/sync-engine?rev=1530478e5fff3f2fb6e19e81f1062ddbb800c2cd#1530478e5fff3f2fb6e19e81f1062ddbb800c2cd"
 dependencies = [
  "sha2 0.10.9",
  "tokio",
