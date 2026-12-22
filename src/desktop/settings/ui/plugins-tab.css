@@ -56,6 +56,16 @@
   padding-inline: 16px;
 }
 
+.settings-installed-app [data-settings-surface="card"] {
+  gap: 10px;
+}
+
+.settings-installed-app [data-slot="settings-group-title"] {
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .settings-plugin-words {
   display: flex;
   flex: 1;
