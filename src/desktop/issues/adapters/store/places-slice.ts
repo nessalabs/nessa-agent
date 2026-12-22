@@ -579,6 +579,7 @@ const keepsParkedFront = new Set<string>([
   placesActions.pageAdded.type,
   placesActions.pageDropped.type,
   placesActions.appOpeningsAnswered.type,
+  placesActions.appClosed.type,
 ])
 
 export const placesReducer: typeof placesSlice.reducer = (state, action) =>

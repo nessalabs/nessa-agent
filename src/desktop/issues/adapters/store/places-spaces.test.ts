@@ -323,6 +323,9 @@ describe("[SPACE-003|property] refused moves", () => {
       placesActions.appOpeningsAnswered({ appId: "notes", opens: ["chat"] }),
     )
     expect(shownTab(answered)?.parked?.tab.id).toBe("web:1")
+    const closed = reduce(answered, placesActions.appClosed({ appId: "notes" }))
+    expect(closed.apps).toEqual({})
+    expect(shownTab(closed)?.parked?.tab.id).toBe("web:1")
   })
 
   it("keeps a parked page on screen when no tab may move in", () => {
