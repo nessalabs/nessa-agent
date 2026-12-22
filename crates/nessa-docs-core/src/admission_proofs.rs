@@ -1,5 +1,6 @@
 use crate::admission::{
-    adds_only_as, fits, state_fits, state_growth, STATE_PER_CHANGE, STATE_PER_DOCUMENT,
+    adds_only_as, fits, is_outside, number_from, state_fits, state_growth, STATE_PER_CHANGE,
+    STATE_PER_DOCUMENT,
 };
 
 #[kani::proof]
@@ -43,4 +44,13 @@ fn proof_livedoc_010_a_history_never_passes_its_limit() {
     if state_fits(after, document) {
         assert!(state as u128 + change as u128 * STATE_PER_CHANGE as u128 <= limit);
     }
+}
+
+#[kani::proof]
+fn proof_livedoc_020_the_gateways_number_is_below_every_persons() {
+    let gateway = number_from(kani::any(), false);
+    let person = number_from(kani::any(), true);
+    kani::cover!(gateway == 1);
+    kani::cover!(person == u32::MAX / 2);
+    assert!(0 < gateway && gateway < person && !is_outside(person));
 }

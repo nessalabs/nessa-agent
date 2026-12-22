@@ -60,8 +60,14 @@ pub fn sqlite_log() -> (tempfile::TempDir, SqlDocLog) {
     let dir = tempfile::tempdir().unwrap();
     let private = dir.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let store = SqlStore::sqlite(&private.join("docs.db"), SCHEMA, Epoch::new(1).unwrap());
-    (dir, SqlDocLog::new(store.unwrap()))
+    let log = sqlite_log_in(&dir);
+    (dir, log)
+}
+
+pub fn sqlite_log_in(dir: &tempfile::TempDir) -> SqlDocLog {
+    let file = dir.path().join("private/docs.db");
+    let store = SqlStore::sqlite(&file, SCHEMA, Epoch::new(1).unwrap());
+    SqlDocLog::new(store.unwrap())
 }
 
 #[derive(Clone)]

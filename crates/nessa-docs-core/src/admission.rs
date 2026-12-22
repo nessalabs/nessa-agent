@@ -51,6 +51,15 @@ pub fn adds_only_as<W: Copy, P: PartialEq>(
         .all(|writer| holder(*writer).is_some_and(|held_by| held_by == *person))
 }
 
+pub fn number_from(drawn: u32, is_person: bool) -> u32 {
+    let half = FIRST_OUTSIDE_WRITER / 2;
+    if is_person {
+        half + drawn % half
+    } else {
+        (drawn % half).max(1)
+    }
+}
+
 pub fn is_outside(writer: u32) -> bool {
     writer >= FIRST_OUTSIDE_WRITER
 }

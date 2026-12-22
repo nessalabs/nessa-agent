@@ -231,7 +231,7 @@ fn every_connection_enforces_keys_and_overwrites_what_it_deletes() {
     let synchronous: i64 = connection
         .pragma_query_value(None, "synchronous", |row| row.get(0))
         .unwrap();
-    assert_eq!(synchronous, 2);
+    assert_eq!(synchronous, 3);
     let fullfsync: i64 = connection
         .pragma_query_value(None, "fullfsync", |row| row.get(0))
         .unwrap();
