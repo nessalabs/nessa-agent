@@ -27092,7 +27092,7 @@
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,
-          "description": "While waiting: the Nessa Cloud enrollment URL to open in the external browser."
+          "description": "While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser."
         },
         "provider": {
           "$ref": "#/$defs/NessaCloudProvider",
