@@ -108,7 +108,13 @@ one, is [left out too](../gateway/account-key.md). The question says so before a
 is sent.
 
 A yes whose answer was lost may still let that computer in, so the gateway refuses
-"Not me" after it. The approval then says to remove the computer from this list.
+"Not me" after it. The approval then says to remove the computer from this list, and
+the gateway lists it from the moment the yes was sent.
+
+Two computers with the same name also show the end of their ids. The list is read when
+it opens, after each change, and when the key's own state changes. A computer that was
+removed elsewhere meanwhile can stay on it until then, and removing it again only says
+that it is gone.
 
 ## Making the key
 
@@ -207,7 +213,7 @@ happened the first time.
 - **ACCOUNTKEY-004**: A new computer opens things only after the person said that both numbers match and the other device approved. A different number stops asking.
   Required scenarios: ask-and-compare, different-number, nobody-answered, names-unknown
 - **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody.
-  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway, own-gateway, workspace-switched
+  Required scenarios: approve, turn-away, over-another-dialog, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway, own-gateway, workspace-switched
 - **ACCOUNTKEY-006**: The recovery code opens things on a new computer. A wrong one can be corrected, and closing forgets it.
   Required scenarios: code-opens, wrong-code, wrong-code-after-lost-answer
 - **ACCOUNTKEY-007**: The screens show in the app's window from the built-in sample account.
@@ -229,7 +235,7 @@ happened the first time.
 - **ACCOUNTKEY-015** [property]: Until a new recovery code is in place, the screen says that the old one still counts. Switching without the old code is sent only from the screen that says that the other devices will ask.
   Required scenarios: every-order, is-caught, with-the-old-one, lost-the-old-one, after-a-new-code, locked-half-way, through-the-gateway
 - **ACCOUNTKEY-016** [property]: Removing goes to the computer named on the screen, only with the recovery code, and counts as done only when a later read no longer names it.
-  Required scenarios: every-order, is-caught, every-computer, with-the-code, lost-removal, removed-elsewhere, failed-yes, removed-in-the-window, through-the-gateway
+  Required scenarios: every-order, is-caught, every-computer, same-name, with-the-code, another-computer, lost-removal, failed-read, removed-elsewhere, failed-yes, removed-in-the-window, through-the-gateway
 
 ## Alternatives
 

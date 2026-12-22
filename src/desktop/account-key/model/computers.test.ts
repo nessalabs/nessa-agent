@@ -7,7 +7,7 @@ import {
   type HeldEvent,
 } from "../../cloud/model/held"
 import { CloudRefused, mayHaveHappened, refusalOf } from "../../cloud/model/refusal"
-import { computersView, type ComputersView } from "./computers"
+import { computersView, type Computer, type ComputersView } from "./computers"
 
 type View = typeof computersView
 type HeldComputers = Held<readonly KeyDevice[], AccountKeyChange>
@@ -26,9 +26,10 @@ interface World {
 }
 
 const lost: CloudRefusal = { kind: "unanswered" }
-const device = (deviceId: Id): KeyDevice => ({
+const device = (deviceId: Id): Computer => ({
   deviceId,
   name: deviceId,
+  label: deviceId,
   kind: "computer",
   here: deviceId === "here",
 })
@@ -214,6 +215,40 @@ function explore(view: View, until?: string) {
 }
 
 describe("the person's computers", () => {
+  it("ACCOUNTKEY-016 same-name: tells two computers with one name apart", () => {
+    const twins = ["user-a1b2", "user-c3d4"].map((deviceId) => ({
+      ...device("mini"),
+      deviceId,
+      name: "Mac mini",
+    }))
+    const shown = computersView(
+      { value: [device("here"), ...twins], refusal: undefined },
+      { kind: "none" },
+      undefined,
+    )
+    expect(shown.kind === "list" && shown.computers.map(({ label }) => label)).toEqual([
+      "here",
+      "Mac mini (a1b2)",
+      "Mac mini (c3d4)",
+    ])
+  })
+
+  it("ACCOUNTKEY-016 another-computer: an answer about one says nothing about another", () => {
+    const change = {
+      kind: "remove_device",
+      deviceId: "old",
+      code: "code",
+    } as const
+    const about = (id: Id) =>
+      computersView(
+        { value: [device("mini"), device("old")], refusal: undefined },
+        { kind: "unsure", id: "1", change, refusal: lost },
+        device(id),
+      )
+    expect(about("old")).toMatchObject({ again: "change" })
+    expect(about("mini")).toMatchObject({ alert: undefined, again: undefined })
+  })
+
   it("ACCOUNTKEY-016 every-order: removes only the computer on the screen, and says so only when it is gone", () => {
     const { found, shown, states } = explore(computersView)
     expect(found).toEqual([])
@@ -226,7 +261,7 @@ describe("the person's computers", () => {
       "asks about another computer",
       (heard, change, removing) => {
         const shown = computersView(heard, change, removing)
-        const first = heard.value?.[0]
+        const first = heard.value?.[0] && device("mini")
         return shown.kind === "remove" && first ? { ...shown, computer: first } : shown
       },
     ],

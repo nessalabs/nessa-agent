@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { KeyDevice } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
-import { computersView, type ComputersView } from "../model/computers"
+import { computersView, type Computer, type ComputersView } from "../model/computers"
 import { useKeyDevices } from "./account-key"
 import { CodeForm, formId } from "./code-form"
 import "./account-key.css"
@@ -18,7 +17,7 @@ export function ComputersDialog({
   const { heard, change, opening, send, retry, readAgain, dismiss } =
     useKeyDevices(account)
   const id = useId()
-  const [removing, setRemoving] = useState<KeyDevice>()
+  const [removing, setRemoving] = useState<Computer>()
   const [typed, setTyped] = useState("")
   const view = computersView(heard, change, removing)
   const closed = view.kind === "closed"
@@ -35,7 +34,7 @@ export function ComputersDialog({
   if (view.kind === "closed") return null
 
   const busy = opening || (view.kind === "remove" && view.busy)
-  const show = (next: KeyDevice | undefined) => {
+  const show = (next: Computer | undefined) => {
     dismiss()
     setTyped("")
     setRemoving(next)
@@ -84,7 +83,7 @@ export function ComputersDialog({
     <Dialog
       open
       size="sm"
-      title={view.kind === "remove" ? `Remove ${view.computer.name}?` : "Your computers"}
+      title={view.kind === "remove" ? `Remove ${view.computer.label}?` : "Your computers"}
       description={aboutComputers(view)}
       data-account-key-computers={view.kind}
       onOpenChange={(open) => {
@@ -98,14 +97,18 @@ export function ComputersDialog({
             {view.computers.map((computer) => (
               <li key={computer.deviceId} data-account-key-computer={computer.deviceId}>
                 <span className="account-key-computer-name">
-                  {computer.name}
-                  <span className="account-key-hint">{whatItIs(computer)}</span>
+                  {computer.label}
+                  {computer.here || computer.kind === "server" ? (
+                    <span className="account-key-hint">
+                      {computer.here ? "This computer" : "Server"}
+                    </span>
+                  ) : null}
                 </span>
                 {computer.here ? null : (
                   <Button
                     variant="outline"
                     size="28"
-                    aria-label={`Remove ${computer.name}`}
+                    aria-label={`Remove ${computer.label}`}
                     onClick={() => show(computer)}
                   >
                     Remove…
@@ -136,11 +139,6 @@ export function ComputersDialog({
       ) : null}
     </Dialog>
   )
-}
-
-function whatItIs({ here, kind }: KeyDevice): string {
-  if (here) return "This computer"
-  return kind === "server" ? "Server" : "Computer"
 }
 
 function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): string {

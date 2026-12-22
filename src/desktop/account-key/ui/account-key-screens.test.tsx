@@ -327,6 +327,30 @@ describe("approving another computer", () => {
     expect(button("Approve")?.disabled).toBe(false)
   })
 
+  it("ACCOUNTKEY-005 over-another-dialog: a screen reader finds the approval that opens over a dialog", async () => {
+    let now: AccountKeyStanding = onlyMe
+    let tell = () => {}
+    await shows(onlyMe, (inner) => ({
+      ...inner,
+      standing: async () => now,
+      follow: (changed) => {
+        const before = tell
+        tell = () => {
+          before()
+          changed()
+        }
+        return () => {}
+      },
+    }))
+    await press("See all…")
+    now = { ...onlyMe, requests: [air] }
+    await act(async () => tell())
+    await rest()
+    const approval = document.querySelector("[data-account-key-approve]")
+    expect(approval).not.toBeNull()
+    expect(approval?.closest('[aria-hidden="true"]')).toBeNull()
+  })
+
   it("ACCOUNTKEY-005 turn-away: Not me lets nobody in", async () => {
     const { sent } = await shows({ ...onlyMe, requests: [air] })
     await press("Not me")
@@ -785,18 +809,21 @@ describe("the person's computers", () => {
     expect(dialog()?.querySelector("input")?.value).toBe("")
   })
 
-  it("ACCOUNTKEY-016 lost-removal: a lost answer is sent again only for the same computer", async () => {
+  it("ACCOUNTKEY-016 lost-removal: a lost answer is sent again under the same id, for the same computer", async () => {
     let lost = true
+    const answers: string[] = []
     const { sent } = await shows(
       onlyMe,
       (source) => ({
         ...source,
+        devices: async () => {
+          if (lost) return [other("mini", "Mac mini"), other("old", "Old laptop")]
+          return source.devices()
+        },
         change: async (id, change) => {
-          if (lost) {
-            await source.change(id, { kind: "stop_servers" })
-            throw new CloudRefused({ kind: "unanswered" })
-          }
-          await source.change(`${id}-again`, change)
+          await source.change(id, change)
+          if (lost) throw new CloudRefused({ kind: "unanswered" })
+          answers.push(id)
         },
       }),
       others,
@@ -806,13 +833,40 @@ describe("the person's computers", () => {
     await type(sampleRecoveryCode)
     await press("Remove")
     expect(button("Remove")).toBeUndefined()
+    expect(dialog()?.querySelector("input")?.disabled).toBe(true)
     lost = false
     await press("Try again")
     expect(names()).toEqual(["here", "mini"])
-    expect(sent.map(({ change }) => change.kind)).toEqual([
-      "stop_servers",
-      "remove_device",
-    ])
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual(sent[0])
+    expect(answers).toEqual([sent[0]?.id])
+  })
+
+  it("ACCOUNTKEY-016 failed-read: says so, reads again, and closes once this computer lost the key", async () => {
+    let refusal: "offline" | "changed_since" | undefined = "offline"
+    const { inner } = await shows(
+      onlyMe,
+      (source) => ({
+        ...source,
+        devices: async () => {
+          if (refusal) throw new CloudRefused({ kind: refusal })
+          return source.devices()
+        },
+      }),
+      others,
+    )
+    await press("See all…")
+    expect(dialog()?.textContent).toContain("You’re offline.")
+    refusal = undefined
+    await press("Try again")
+    expect(names()).toEqual(["here", "mini", "old"])
+    refusal = "offline"
+    await act(async () => inner.change("one", { kind: "stop_servers" }))
+    expect(names()).toEqual(["here", "mini", "old"])
+    expect(dialog()?.textContent).toContain("You’re offline.")
+    refusal = "changed_since"
+    await press("Try again")
+    expect(dialog()).toBeNull()
   })
 
   it("ACCOUNTKEY-016 removed-elsewhere: a computer that left the list can't be removed here any more", async () => {
@@ -840,6 +894,7 @@ describe("the person's computers", () => {
     expect(said()).toContain("MacBook Air may already be in.")
     expect(button("Approve")).toBeUndefined()
     await press("Close")
+    expect(dialog()).toBeNull()
   })
 })
 

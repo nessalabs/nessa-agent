@@ -1,5 +1,5 @@
 import type { AccountKeyChange, CloudRefusal, HeldChange, KeyRequest } from "../../cloud"
-import { outcomeOf, refusalText } from "./refusals"
+import { outcomeOf, refusalText, saysNo } from "./refusals"
 
 export interface Approving {
   readonly shown: KeyRequest | undefined
@@ -43,10 +43,7 @@ export function holdsRequest(
 ): boolean {
   if (readRefusal?.kind === "signed_out") return false
   if (change.kind === "none") return false
-  return (
-    change.kind !== "refused" ||
-    ["gone", "wrong_code", "recovery_code_needed"].includes(change.refusal.kind)
-  )
+  return change.kind !== "refused" || saysNo(change.refusal)
 }
 
 export interface AnswerView {

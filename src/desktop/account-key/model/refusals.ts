@@ -69,6 +69,10 @@ export type Outcome =
   | { readonly kind: "unsure"; readonly refusal: CloudRefusal }
   | { readonly kind: "refused"; readonly refusal: CloudRefusal }
 
+export function saysNo({ kind }: CloudRefusal): boolean {
+  return ["wrong_code", "gone", "recovery_code_needed"].includes(kind)
+}
+
 export function outcomeOf(
   change: HeldChange<AccountKeyChange>,
   readRefusal: CloudRefusal | undefined,
@@ -84,9 +88,7 @@ export function outcomeOf(
       return { kind: "refused", refusal: change.refusal }
     case "unsure":
       return {
-        kind: ["wrong_code", "gone", "recovery_code_needed"].includes(change.refusal.kind)
-          ? "refused"
-          : "unsure",
+        kind: saysNo(change.refusal) ? "refused" : "unsure",
         refusal: change.refusal,
       }
   }

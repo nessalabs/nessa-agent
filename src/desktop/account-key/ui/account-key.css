@@ -45,9 +45,14 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
+  box-sizing: border-box;
+  padding-block: 6px;
 }
 .account-key-computers li + li {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--desktop-rim);
+}
+:is([data-account-key-computers], [data-account-key-approve]) [data-slot="dialog-title"] {
+  overflow-wrap: anywhere;
 }
 .account-key-computer-name {
   display: grid;

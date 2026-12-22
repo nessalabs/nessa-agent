@@ -54,7 +54,7 @@ export function AccountKeyApprovals({
   return (
     <ReplacedAsked.Provider value={asks}>
       {children}
-      <div ref={setLayer} className="account-key-layer" />
+      <div ref={setLayer} className="account-key-layer" aria-live="off" />
       {layer ? (
         <PortalContainerProvider container={layer}>
           <CloudSourcesOf sources={sources ?? noSources}>
