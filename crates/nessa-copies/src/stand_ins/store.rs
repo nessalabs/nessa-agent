@@ -110,16 +110,6 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
         self.call(self.store.seen(place)).await
     }
 
-    async fn made(
-        &self,
-        place: &Place,
-        revision: u64,
-        instead_of: Option<u64>,
-    ) -> Result<(), StoreProblem> {
-        self.call(self.store.made(place, revision, instead_of))
-            .await
-    }
-
     async fn newest_seen(
         &self,
         owner: &str,

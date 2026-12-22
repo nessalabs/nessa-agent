@@ -33,7 +33,7 @@ CREATE TABLE items(
     key_id TEXT,
     there TEXT NOT NULL CHECK(there IN ('no', 'maybe', 'leaving')),
     says INTEGER,
-    trouble TEXT CHECK(trouble IN ('failed', 'full')),
+    trouble TEXT CHECK(trouble IN ('failed', 'full', 'not_removed')),
     tried INTEGER,
     again INTEGER NOT NULL CHECK(again IN (0, 1)),
     left_out INTEGER NOT NULL CHECK(left_out IN (0, 1)),
@@ -80,7 +80,7 @@ CREATE TABLE items(
     key_id text,
     there text NOT NULL CHECK(there IN ('no', 'maybe', 'leaving')),
     says bigint,
-    trouble text CHECK(trouble IN ('failed', 'full')),
+    trouble text CHECK(trouble IN ('failed', 'full', 'not_removed')),
     tried bigint,
     again bigint NOT NULL CHECK(again IN (0, 1)),
     left_out bigint NOT NULL CHECK(left_out IN (0, 1)),
@@ -190,6 +190,7 @@ fn read_item(row: &Row) -> Result<Item, Failure> {
     };
     let trouble = match (row.get::<Option<String>>(4)?, row.get::<Option<u64>>(5)?) {
         (None, None) => None,
+        (Some(kind), None) if kind == "not_removed" => Some(Trouble::NotRemoved),
         (Some(kind), Some(change)) => Some(match kind.as_str() {
             "failed" => Trouble::Failed { change },
             "full" => Trouble::Full { change },
@@ -214,6 +215,7 @@ fn fact_text(fact: &CopyFact) -> &'static str {
     match (fact.trouble, fact.there, fact.says) {
         (Some(Trouble::Failed { .. }), ..) => "failed",
         (Some(Trouble::Full { .. }), ..) => "full",
+        (Some(Trouble::NotRemoved), ..) => "not_removed",
         (None, There::No, _) => "only_here",
         (None, There::Leaving, _) => "leaving",
         (None, There::Maybe, Some(_)) => "copied",
@@ -391,6 +393,7 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
         None => (None, None),
         Some(Trouble::Failed { change }) => (Some("failed"), Some(change)),
         Some(Trouble::Full { change }) => (Some("full"), Some(change)),
+        Some(Trouble::NotRemoved) => (Some("not_removed"), None),
     };
     tx.execute(
         "INSERT INTO items(account, artifact, key_id, there, says, trouble, tried,
@@ -609,35 +612,6 @@ impl CopiesStore for SqlCopies {
                     params![place.owner, place.gateway, place.artifact],
                 )?;
                 Ok(row.map(|row| row.get(0)).transpose()?)
-            })
-        })
-        .await
-    }
-
-    async fn made(
-        &self,
-        place: &Place,
-        revision: u64,
-        instead_of: Option<u64>,
-    ) -> Result<(), StoreProblem> {
-        let instead_of = instead_of.unwrap_or_default();
-        let place = place.clone();
-        self.run(move |store| {
-            store.write(|tx| {
-                tx.execute(
-                    "INSERT INTO seen(owner, gateway, artifact, revision) VALUES (?, ?, ?, ?)
-                     ON CONFLICT(owner, gateway, artifact) DO UPDATE
-                         SET revision = excluded.revision
-                         WHERE seen.revision <= excluded.revision OR seen.revision = ?",
-                    params![
-                        place.owner,
-                        place.gateway,
-                        place.artifact,
-                        revision,
-                        instead_of
-                    ],
-                )?;
-                Ok(())
             })
         })
         .await

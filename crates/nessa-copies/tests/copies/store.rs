@@ -129,14 +129,11 @@ async fn what_was_seen_only_goes_up_until_it_is_made_here(store: &SqlCopies) {
     for (revision, answer) in [(2, true), (2, true), (1, false), (3, true), (2, false)] {
         assert_eq!(store.saw(&place, revision).await, Ok(answer));
     }
-    store.made(&place, 1, Some(2)).await.unwrap();
     assert_eq!(store.seen(&place).await, Ok(Some(3)));
-    store.made(&place, 1, Some(3)).await.unwrap();
-    assert_eq!(store.seen(&place).await, Ok(Some(1)));
     let seen = store.newest_seen(ME, "g").await.unwrap();
-    assert_eq!(seen, [("a".to_owned(), 1)].into());
+    assert_eq!(seen, [("a".to_owned(), 3)].into());
     assert_eq!(store.newest_seen(ME, "h").await.unwrap().len(), 0);
-    assert_eq!(store.saw(&place, 1).await, Ok(true));
+    assert_eq!(store.saw(&place, 1).await, Ok(false));
 }
 
 async fn a_failed_stop_is_recorded(store: &SqlCopies) {

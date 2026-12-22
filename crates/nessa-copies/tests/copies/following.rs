@@ -1,4 +1,4 @@
-use crate::world::{by, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
+use crate::world::{by, content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
 use nessa_copies::application::{
     ArtifactCopyState, CopiesState, CopiesStore, CopySource, OwnedArtifact, SourceArtifact, Turn,
 };
@@ -469,20 +469,48 @@ async fn restored_after(missed: usize) {
         settle(&copies).await;
     }
     assert_eq!(world.says(DESK, "a"), Some(1 + missed as u64));
+    let laptop = World::beside(world.cloud.clone(), world.keys.clone(), LAPTOP);
+    let newest = 1 + missed as u32;
+    let read = content(&laptop.reader(), DESK, "a", newest).await;
+    assert_eq!(read, b"next");
+    let revision = world.cloud.copy_at(DESK, "a").unwrap().revision;
     world.cloud.restore(backup);
     world.clock.advance(7 * 60 * 60 * 1000);
     settle(&copies).await;
-    assert_eq!(world.says(DESK, "a"), Some(2));
+    let read = content(&laptop.reader(), DESK, "a", newest).await;
+    assert_eq!(read, b"next");
+    let copy = world.cloud.copy_at(DESK, "a").unwrap();
     assert_eq!(
-        world.cloud.copy_at(DESK, "a").unwrap().parts.len(),
-        1 + missed
+        (copy.revision, copy.parts.len()),
+        (revision + 1, 1 + missed)
     );
     let calls = world.cloud.parts_sent();
     world.clock.advance(7 * 60 * 60 * 1000);
     settle(&copies).await;
+    assert_eq!(world.cloud.parts_sent(), calls);
+}
+
+#[tokio::test]
+async fn a_removal_that_fails_is_recorded_once() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    let before = world.causes().await.len();
+    world.source.delete("a");
+    world.cloud.faults.always(Fault::Refuse);
+    for _ in 0..3 {
+        copies.work().await;
+        copies.artifacts_changed();
+    }
+    world.cloud.faults.heal();
+    settle(&copies).await;
+    assert_eq!(world.cloud.copies_held(), 0);
     assert_eq!(
-        (world.cloud.parts_sent(), world.says(DESK, "a")),
-        (calls, Some(2))
+        world.causes().await[before..],
+        [
+            "a: leaving -> not_removed (cloud_unavailable)",
+            "a: not_removed -> only_here (artifact_gone)",
+        ]
     );
 }
 

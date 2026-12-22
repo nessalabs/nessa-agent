@@ -37,7 +37,7 @@ pub(super) struct Memory {
     waits: Waits,
     compared: Option<(String, u64, u64)>,
     start_after: Option<String>,
-    pub(super) stop_failed: Option<(String, u64)>,
+    pub(super) step_failed: Option<(String, u64)>,
     pub(super) signed_out: Vec<(String, CopyNote)>,
 }
 
@@ -332,7 +332,23 @@ impl Copies {
         let trouble = match (done, wanted) {
             (Err(Halt::Artifact(cause)), Some(change)) => (Trouble::Failed { change }, cause),
             (Err(Halt::Full), Some(change)) => (Trouble::Full { change }, "limit_reached"),
-            (Err(Halt::Artifact(_) | Halt::Full), None) => return Err(Halt::Again),
+            (Err(halt @ (Halt::Artifact(_) | Halt::Full | Halt::Wait { .. })), None) => {
+                let trouble = (Trouble::NotRemoved, halt.cause());
+                let recorded = self
+                    .troubled(&standing.account, run, artifact, trouble)
+                    .await;
+                if let Err(unwritten) = recorded {
+                    tracing::warn!(
+                        ?unwritten,
+                        ?halt,
+                        "cloud copies: a failure was not recorded"
+                    );
+                }
+                return Err(match halt {
+                    Halt::Wait { .. } => halt,
+                    _ => Halt::Again,
+                });
+            }
             (done, _) => return done,
         };
         self.troubled(&standing.account, run, artifact, trouble)

@@ -55,26 +55,28 @@ impl Copies {
         if self.standing_of(&from.account).await?.revision != from.revision {
             return Err(Halt::Moved);
         }
-        let service = &self.ports.service;
-        let whole = |problem: CloudProblem| Halt::from(problem).whole_computer();
-        let to = match step {
+        let next = match step {
             StandingStep::Rest | StandingStep::BecomeOwed | StandingStep::Follow { .. } => {
                 return Ok(())
             }
-            StandingStep::Start => {
-                let shelf = service
-                    .start_copies(signed_in, &from.start_request)
-                    .await
-                    .map_err(whole)?;
-                from.standing.started(shelf.run)
-            }
-            StandingStep::LearnFromShelf => from.standing.learned(self.open_run(signed_in).await?),
-            StandingStep::Stop => {
-                if let Err(halt) = self.stop_shelf(signed_in).await {
-                    self.stop_failed(from, halt.cause()).await?;
-                    return Err(halt);
-                }
-                from.standing.stopped()
+            StandingStep::Start => self
+                .open_shelf(signed_in, &from.start_request)
+                .await
+                .map(|run| from.standing.started(run)),
+            StandingStep::LearnFromShelf => self
+                .open_run(signed_in)
+                .await
+                .map(|run| from.standing.learned(run)),
+            StandingStep::Stop => self
+                .stop_shelf(signed_in)
+                .await
+                .map(|()| from.standing.stopped()),
+        };
+        let to = match next {
+            Ok(to) => to,
+            Err(halt) => {
+                self.step_failed(from, halt.cause()).await?;
+                return Err(halt);
             }
         };
         let facts = match to.phase {
@@ -92,6 +94,13 @@ impl Copies {
         Ok(())
     }
 
+    async fn open_shelf(&self, signed_in: &SignedIn, request: &str) -> Result<u64, Halt> {
+        let shelf = self.ports.service.start_copies(signed_in, request).await;
+        Ok(shelf
+            .map_err(|problem| Halt::from(problem).whole_computer())?
+            .run)
+    }
+
     async fn stop_shelf(&self, signed_in: &SignedIn) -> Result<(), Halt> {
         let Some(run) = self.open_run(signed_in).await? else {
             return Ok(());
@@ -104,13 +113,13 @@ impl Copies {
         }
     }
 
-    pub(super) async fn stop_failed(
+    pub(super) async fn step_failed(
         &self,
         standing: &AccountStanding,
         cause: &'static str,
     ) -> Result<(), Halt> {
         let failed = (standing.account.clone(), standing.revision);
-        if self.memory().stop_failed.as_ref() == Some(&failed) {
+        if self.memory().step_failed.as_ref() == Some(&failed) {
             return Ok(());
         }
         let note = self.note(By::Gateway, Cause::Refused(cause));
@@ -121,7 +130,7 @@ impl Copies {
             note,
         };
         self.ports.store.refused(refused).await?;
-        self.memory().stop_failed = Some(failed);
+        self.memory().step_failed = Some(failed);
         Ok(())
     }
 

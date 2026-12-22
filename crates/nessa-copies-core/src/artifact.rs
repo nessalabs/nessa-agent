@@ -10,6 +10,7 @@ pub enum There {
 pub enum Trouble {
     Failed { change: u64 },
     Full { change: u64 },
+    NotRemoved,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -47,7 +48,7 @@ impl CopyFact {
             Some(Trouble::Failed { change: tried } | Trouble::Full { change: tried }) => {
                 tried == change
             }
-            None => false,
+            Some(Trouble::NotRemoved) | None => false,
         }
     }
 
@@ -65,7 +66,7 @@ impl CopyFact {
         Self {
             there: There::Leaving,
             says: None,
-            trouble: None,
+            trouble: self.trouble.filter(|one| *one == Trouble::NotRemoved),
             again: false,
         }
     }

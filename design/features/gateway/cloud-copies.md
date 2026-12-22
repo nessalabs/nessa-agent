@@ -69,9 +69,11 @@ the copies of a computer that is off.
 - **The cloud's list is compared, not trusted.** At the start and every 6 hours
   the gateway lists its copies. A missing one is sent again and one that shouldn't
   be there is removed. A copy older than the one this computer made last counts as
-  missing, so a cloud restored from a backup is brought up to date. Other devices
-  that saw a newer copy than the backup's can't read it until the computer has
-  caught up past what they saw. While copies are off the gateway doesn't ask the
+  missing, so a cloud restored from a backup is brought up to date. The computer
+  saves it again until its revision is past the last one it knows of, because
+  devices that saw a newer one refuse anything older. For `g` revisions behind, that
+  is O(g) small requests, and the parts are sent once. A device that saw a revision
+  made elsewhere, by locking the copy again, waits until the copy passes that one too. While copies are off the gateway doesn't ask the
   cloud anything, so copies that a restored backup brings back after turning off stay
   until they are turned on and off again. Nessa Cloud must not restore stopped shelves.
 
@@ -109,8 +111,8 @@ the copies of a computer that is off.
   Required scenarios: replaced-while-reading, removed-while-reading
 - **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
-- **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
-  Required scenarios: each-change-is-recorded, refused-change, no-record-no-change, failed-stop-recorded-once, unwritten-sign-out
+- **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, starting, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
+  Required scenarios: each-change-is-recorded, refused-change, no-record-no-change, failed-stop-recorded-once, failed-start, failed-removal, unwritten-sign-out
 - **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
   Required scenarios: the-same-request, reused-request
 
@@ -180,3 +182,8 @@ Reading a piece costs at most two parts, and the last one is kept.
   it, that one failed store call ended a sign-out before its first try, and that a part
   had to be sent within 30 seconds. A pass can't be had while the door is shut now,
   leaving an artifact out goes through the door too, and each try covers the write.
+- The outside review found failures that were answered or tried again but not
+  recorded. Each kind now has one place that records it: a person's request in
+  `control.rs`, a start or stop in `standing.rs` and an artifact in `follower.rs`.
+  It also found that a pass held across a switch of accounts, and that a stop from
+  another device went unseen while there was nothing to send.

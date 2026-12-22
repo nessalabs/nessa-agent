@@ -331,17 +331,28 @@ impl Copies {
         let sent = || newest_first.iter().rev().flatten();
         let details = details_of(now, sent().map(|one| one.file.clone()).collect());
         let parts: Vec<CopyPart> = sent().flat_map(|one| one.parts.clone()).collect();
-        let save = self
-            .signed_save(
-                &attempt.place,
-                (attempt.run, attempt.number, attempt.revision),
-                &attempt.key,
-                &details,
-                parts,
-            )
-            .await?;
-        self.save_twice(attempt.signed_in, &attempt.place, &save, attempt.seen)
-            .await
+        let (signed_in, place) = (attempt.signed_in, &attempt.place);
+        let (mut number, mut revision) = (attempt.number, attempt.revision);
+        loop {
+            let at = (attempt.run, number, revision);
+            let save = self
+                .signed_save(place, at, &attempt.key, &details, parts.clone())
+                .await?;
+            let saved = self.save_twice(signed_in, place, &save).await?;
+            if attempt.seen.is_none_or(|seen| saved > seen) {
+                self.ports.store.saw(place, saved).await?;
+                return Ok(());
+            }
+            let next = self
+                .ports
+                .service
+                .start_copy(signed_in, place, attempt.run, &self.request_id()?)
+                .await?;
+            if next.revision != Some(saved) {
+                return Err(Halt::Again);
+            }
+            (number, revision) = (next.attempt, next.revision);
+        }
     }
 
     pub(super) async fn signed_save(
@@ -391,8 +402,7 @@ impl Copies {
         signed_in: &SignedIn,
         place: &Place,
         save: &SaveCopyRequest,
-        seen: Option<u64>,
-    ) -> Result<(), Halt> {
+    ) -> Result<u64, Halt> {
         let service = &self.ports.service;
         let mut answer = service.save_copy(signed_in, place, save).await;
         if matches!(answer, Err(CloudProblem::Unavailable)) {
@@ -406,8 +416,7 @@ impl Copies {
         if !is_ours {
             return Err(CloudProblem::Malformed.into());
         }
-        self.ports.store.made(place, revision, seen).await?;
-        Ok(())
+        Ok(revision)
     }
 }
 

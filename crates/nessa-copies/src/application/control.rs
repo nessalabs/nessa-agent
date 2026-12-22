@@ -313,7 +313,7 @@ impl Copies {
             }
         }
         let standing = self.standing_of(&signed_in.account).await?;
-        self.stop_failed(&standing, halt.cause()).await?;
+        self.step_failed(&standing, halt.cause()).await?;
         Err(halt)
     }
 

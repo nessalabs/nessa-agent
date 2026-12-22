@@ -260,6 +260,28 @@ async fn a_question_asked_before_another_account_signs_in_changes_nothing() {
     assert_eq!(world.store.item(ME, "a").await.unwrap(), Item::new("a"));
 }
 
+#[tokio::test]
+async fn a_start_that_fails_is_recorded_once() {
+    let world = World::new();
+    let copies = world.copies();
+    copies.set(by(), "on", true).await.unwrap();
+    world.cloud.faults.always(Fault::Refuse);
+    for _ in 0..3 {
+        copies.work().await;
+        copies.artifacts_changed();
+    }
+    world.cloud.faults.heal();
+    settle(&copies).await;
+    assert_eq!(
+        world.causes().await,
+        [
+            "copies: off -> starting (asked)",
+            "copies: starting -> starting (cloud_unavailable)",
+            "copies: starting -> on (cloud_answered)",
+        ]
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn one_failed_store_call_does_not_end_a_sign_out() {
     for fault in [Fault::Refuse, Fault::LoseAnswer, Fault::HangBefore] {

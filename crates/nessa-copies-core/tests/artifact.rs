@@ -41,6 +41,18 @@ fn trouble_waits_for_another_change_or_the_next_comparison() {
 }
 
 #[test]
+fn a_removal_that_failed_is_tried_again_and_says_so_until_it_is_done() {
+    let failed = CopyFact::default()
+        .saved(1)
+        .before_removing()
+        .troubled(Trouble::NotRemoved);
+    assert_eq!(failed.next(None), CopyStep::Remove);
+    assert_eq!(failed.before_removing(), failed);
+    assert_eq!(failed.next(Some(1)), CopyStep::Save { trust_cloud: false });
+    assert_eq!(failed.removed(), CopyFact::default());
+}
+
+#[test]
 fn comparing_finds_missing_copies_and_ones_that_should_not_be_there() {
     let saved = CopyFact::default().saved(1);
     assert_eq!(saved.compared(true), saved);
