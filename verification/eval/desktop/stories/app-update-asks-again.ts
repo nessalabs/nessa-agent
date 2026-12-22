@@ -11,7 +11,6 @@ import { auditRecords } from "../records/audit.ts"
 
 const APP = "update-notes"
 const NAME = "Update notes"
-const ASKING = "asking-notes"
 const FILE = `outputs/${APP}.html`
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 
@@ -112,42 +111,6 @@ async function closeOutputs(page: Page, abort: AbortSignal) {
     (count) => count === 0,
     abort,
     "Escape to close Outputs",
-  )
-}
-
-async function askingPackage(owner: PersonClient, version: string) {
-  const { package: made } = await owner.apps.starter(ASKING, version)
-  const manifest = JSON.parse(Buffer.from(made.manifest, "base64").toString()) as Record<
-    string,
-    unknown
-  >
-  return {
-    ...made,
-    manifest: base64(
-      JSON.stringify({ ...manifest, requestedCapabilities: ["list", "create"] }),
-    ),
-  }
-}
-
-async function leftOffStaysOff(owner: PersonClient) {
-  const installed = await askingPackage(owner, "1.0.0")
-  const review = await owner.apps.review(installed)
-  await owner.apps.install(installed, review.digest, randomUUID(), {
-    turnedOff: ["create"],
-  })
-  const next = await askingPackage(owner, "1.1.0")
-  const asked = await owner.apps.update(next, randomUUID())
-  assert.ok(asked.kind === "asked", "a local app's update asks the person")
-  assert.deepEqual(asked.turnedOff, ["create"], "what the person left off opens off")
-  await owner.apps.update(next, randomUUID(), {
-    reviewedDigest: asked.review.digest,
-    turnedOff: asked.turnedOff,
-  })
-  const issued = await owner.apps.issueCredential(ASKING, randomUUID())
-  assert.deepEqual(
-    issued.capabilities,
-    ["list"],
-    "what the person left off stays off after the update",
   )
 }
 
@@ -266,7 +229,5 @@ export default story(
     )
     await closeOutputs(page, abort)
     assert.deepEqual(window.errors(), [])
-
-    await leftOffStaysOff(owner)
   },
 )

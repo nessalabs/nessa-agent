@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
+import { motionSettled } from "../pages/motion.ts"
 
 const SETTINGS = ".settings"
 const SETTINGS_CATEGORY = ".settings-nav-item:not(.settings-result)"
@@ -54,19 +55,14 @@ async function showCategory(
     abort,
     `Settings heading to become ${category}`,
   )
-  let last = Number.NaN
-  await waitFor(
-    async () => {
-      const box = await page.locator(SETTINGS_HEADING).boundingBox()
-      const still = box !== null && box.x === last
-      last = box?.x ?? Number.NaN
-      await page.waitForTimeout(100)
-      return still
-    },
-    (still) => still,
-    abort,
-    `Settings heading ${category} to stop moving`,
-  )
+  if (folded)
+    await waitFor(
+      () => page.locator(SETTINGS).getAttribute("data-sidebar"),
+      (sidebar) => sidebar === "closed",
+      abort,
+      "Settings sidebar to fold again",
+    )
+  await motionSettled(page, abort, `Settings page ${category} to stop moving`)
 }
 
 async function openSidebar(page: Page, abort: AbortSignal): Promise<void> {

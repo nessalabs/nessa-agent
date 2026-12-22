@@ -819,8 +819,8 @@ Checks that have landed:
   `apps-api.test.ts`; and the eval story
   `verification/eval/desktop/stories/app-update-asks-again.ts` (a page's
   update asks on the sheet and installs on the person's yes, with or without
-  the team's approval; through the gateway, an update asks with what is off,
-  and what was off stays off once it installs).
+  the team's approval; a page asks for nothing that could be left off, so what
+  was off is checked by the gateway and window tests above).
   It runs in CI only, like every eval story here.
 
 - PLUGIN-017: `plugins.test.ts` (`check-reachable` over every mix of the

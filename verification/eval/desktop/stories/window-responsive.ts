@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
-import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
+import { motionSettled } from "../pages/motion.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const WORKSPACE = "[data-workspace]"
@@ -13,25 +13,6 @@ const OVERVIEW = ".workspace-overview-layer"
 const OVERVIEW_HEADER = ".agents-overview-header"
 const OVERVIEW_SCROLL = ".agents-overview-scroll"
 const OVERVIEW_COUNT = ".agents-overview-counts button"
-
-async function waitAnimationsSettled(page: Page, abort: AbortSignal): Promise<void> {
-  await waitFor(
-    () =>
-      page.evaluate(
-        () =>
-          document
-            .getAnimations()
-            .filter(
-              (animation) =>
-                animation.playState === "running" &&
-                Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
-            ).length,
-      ),
-    (running) => running === 0,
-    abort,
-    "responsive layout animations to settle",
-  )
-}
 
 export default story(
   {
@@ -81,7 +62,7 @@ export default story(
       { width: 1280, height: 860 },
     ]) {
       await page.setViewportSize(viewport)
-      await waitAnimationsSettled(page, abort)
+      await motionSettled(page, abort, "responsive layout animations to settle")
       const kept = await page.evaluate((sel) => {
         const field = document.querySelector(sel) as HTMLTextAreaElement | null
         return field?.value ?? ""
@@ -103,7 +84,7 @@ export default story(
     )
     for (const width of [1280, 960, 760]) {
       await page.setViewportSize({ width, height: 820 })
-      await waitAnimationsSettled(page, abort)
+      await motionSettled(page, abort, "responsive layout animations to settle")
       const checked = await page.evaluate((paneSel) => {
         const issues: string[] = []
         const counts: number[] = []
