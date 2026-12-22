@@ -18,7 +18,10 @@ use nessa_artifacts_core::{
     decide_link, decide_release, decide_write, room_left, Held, LinkDecision, LinkFacts, Receipt,
     Release, ReleaseFacts, Room, RoomLeft, Standing, Target, WriteDecision,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth::{
+    application::{group_admin::GroupResources, ports::AccessError},
+    domain::{GroupRefusal, Owner},
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
@@ -89,6 +92,31 @@ impl SqlArtifactRecords {
         work: impl FnOnce(&mut dyn Tx) -> Result<T, RecordsError> + Send + 'static,
     ) -> Result<T, RecordsError> {
         self.run(move |store| store.read(work)).await
+    }
+}
+
+impl GroupResources for SqlArtifactRecords {
+    fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
+        let owns: Result<bool, SqlError> = self.store.read(|tx| {
+            Ok(tx
+                .query_opt(
+                    "SELECT id FROM artifacts
+                     WHERE organization = ? AND owner_kind = ? AND owner = ? LIMIT 1",
+                    params![
+                        owner.organization().as_str(),
+                        owner.subject().kind(),
+                        owner.subject().id()
+                    ],
+                )?
+                .is_some())
+        });
+        match owns {
+            Ok(owns) => Ok(owns.then_some(GroupRefusal::OwnsResources)),
+            Err(error) => {
+                tracing::warn!(%error, "the artifact store did not answer");
+                Err(AccessError::Unavailable)
+            }
+        }
     }
 }
 

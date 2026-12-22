@@ -8,9 +8,12 @@ use nessa_artifacts::{
     domain::{
         BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
     },
-    infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault},
+    infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault, SqlArtifactRecords},
 };
-use nessa_auth::domain::AppNamespace;
+use nessa_auth::{
+    application::group_admin::GroupResources,
+    domain::{AppNamespace, GroupRefusal},
+};
 use nessa_sdk::{
     application::agent_execution::sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
     domain::common::value_objects::Sha256Digest,
@@ -1465,5 +1468,36 @@ async fn spec_artstore_011_an_artifact_belongs_to_the_app_it_was_made_through() 
             .unwrap();
         assert_eq!(read(theirs.id).await, None);
         assert_eq!(read(ours.id).await, Some(ann()), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_023_a_group_that_owns_an_artifact_without_a_chat_is_kept() {
+    for world in worlds() {
+        let Some(sql) = world.sql.clone() else {
+            continue;
+        };
+        let owned = SqlArtifactRecords::new(sql);
+        let made = world.publish(1, "plan.txt", "one").await;
+        assert_eq!(owned.keeps(&team().owner), Ok(None), "{}", world.kind);
+        world
+            .store
+            .move_owner(chat(1), ann().owner, team().owner, by("move"), 2)
+            .await
+            .unwrap();
+        world
+            .store
+            .release_chat(chat(1), team(), ChatArtifacts::Keep, by("bye"), 3)
+            .await
+            .unwrap();
+        assert!(world.store.chats(made.id).await.unwrap().is_empty());
+        assert_eq!(
+            owned.keeps(&team().owner),
+            Ok(Some(GroupRefusal::OwnsResources)),
+            "{}",
+            world.kind
+        );
+        world.store.delete(made.id, by("delete"), 4).await.unwrap();
+        assert_eq!(owned.keeps(&team().owner), Ok(None), "{}", world.kind);
     }
 }

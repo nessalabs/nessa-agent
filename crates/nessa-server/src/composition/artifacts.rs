@@ -4,6 +4,7 @@ use nessa_artifacts::{
     application::ArtifactStore,
     infrastructure::{ArtifactFiles, SqlArtifactRecords},
 };
+use nessa_auth::application::group_admin::WorkStore;
 use std::{path::Path, sync::Arc};
 
 pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactStore>, RunError> {
@@ -31,6 +32,13 @@ pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactS
         }
     });
     Ok(Some(store))
+}
+
+pub(super) fn owned_work(leader: &Leader) -> WorkStore {
+    match leader.sql(&ARTIFACTS) {
+        Some(records) => WorkStore::Open(Arc::new(SqlArtifactRecords::new(records.store))),
+        None => WorkStore::NotOpened,
+    }
 }
 
 #[cfg(test)]

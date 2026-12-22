@@ -103,7 +103,7 @@ describe("what a card's menu offers", () => {
   const kinds = (more: Partial<RowFacts>) =>
     rowActions({ ...facts, ...more }).map((group) => group.map((each) => each.kind))
 
-  it("[LIBRARY-012|test|no-chat-to-open] opens nothing for an artifact no chat shows", () => {
+  it("[LIBRARY-027|test|no-chat-to-open] opens nothing for an artifact no chat shows", () => {
     expect(kinds({ inChat: false, copy: "copied" })).toEqual([["sync"]])
   })
 

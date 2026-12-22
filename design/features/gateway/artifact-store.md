@@ -134,6 +134,8 @@ chat links to them.
   Required scenarios: an-open-moves-a-row-to-the-front-of-its-persons-recents-only, a-mark-moves-only-forward-and-only-on-an-artifact-that-is-there, recents-page-through-ties-without-a-repeat-or-a-gap
 - **ARTSTORE-022**: The Library's kinds are the owner, chat, media type and app of the newest versions that exist, narrowed to names that hold the text typed, letter case aside. Past the bounds the caller gives there is no answer rather than a part of one.
   Required scenarios: facets-name-each-kind-and-app-that-exists
+- **ARTSTORE-023**: A group that owns an artifact is not deleted, whether or not a chat links to it. A store that cannot answer keeps the group.
+  Required scenarios: a-group-that-owns-an-artifact-without-a-chat-is-kept
 
 ## Bounds
 

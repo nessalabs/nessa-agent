@@ -853,6 +853,7 @@ pub(super) async fn product_state(
         channels: channel_work,
         issues: issue_work,
         profiles: profiles.work.clone(),
+        artifacts: super::artifacts::owned_work(leader),
     };
     // Offline recovery and surface rotation commit without a running gateway.
     // Reconcile after receiver adoption and metadata migrations, before routes
