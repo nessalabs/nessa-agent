@@ -487,6 +487,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   in `adapters/in-memory/`. `LibraryProvider` gives a window its folder source,
   chosen in `src/desktop/dependencies.ts`, and `openLibrary` opens the Library
   from another part of the window.
+- A window's end of a live document
+  ([contract](../design/features/desktop/live-doc-session.md)) is
+  `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
+  when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
+  live editor reads. `adapters/gateway/` carries it over `client.docs`, and
+  `testing/docs-room.ts` is a gateway in memory. No screen uses it yet.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns

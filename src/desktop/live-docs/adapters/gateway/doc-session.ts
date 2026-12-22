@@ -1,0 +1,260 @@
+import {
+  DocEndReason,
+  DocErrorCode,
+  DocPersonKind,
+  NessaDocError,
+  type DocPerson as WirePerson,
+  type DocsApi,
+} from "@nessa/client"
+import type { DocSession, DocSessionListener } from "../../application/ports"
+import {
+  deliveryStep,
+  newDelivery,
+  type DeliveryEffect,
+  type DeliveryEvent,
+  type JoinFailure,
+  type Said,
+  type SaveFailure,
+} from "../../model/delivery"
+import type { DocPerson, NotSaved } from "../../model/doc"
+import type { DocLink } from "./doc-link"
+
+export interface GatewayDocOptions {
+  readonly artifactId: string
+  readonly link: DocLink
+  readonly after: (ms: number, run: () => void) => () => void
+  /** Joins several Yjs updates into one, as `mergeUpdates` of Yjs does. */
+  readonly merge: (updates: Uint8Array[]) => Uint8Array
+  /**
+   * Something typed was not saved. While the document is open, it starts over
+   * without it. Also told after `leave`.
+   */
+  readonly notSaved: (reason: NotSaved) => void
+}
+
+export function gatewayDocSession(options: GatewayDocOptions): DocSession {
+  return { open: (listener) => connect(options, listener) }
+}
+
+function connect(options: GatewayDocOptions, listener: DocSessionListener) {
+  const { artifactId, link, after, merge } = options
+  let state = newDelivery
+  let docs: DocsApi | undefined
+  let unfollow: (() => void) | undefined
+  let quiet = false
+  let caret: { at: Uint8Array | null } | undefined
+  let showing = false
+  const timers = new Map<string, () => void>()
+  const events: DeliveryEvent[] = []
+  let stepping = false
+
+  const dispatch = (event: DeliveryEvent) => {
+    events.push(event)
+    if (stepping) return
+    stepping = true
+    try {
+      for (let next = events.shift(); next; next = events.shift()) {
+        const [after, effects] = deliveryStep(state, next)
+        state = after
+        for (const effect of effects) perform(effect)
+        if (state.phase.at === "ended") close()
+      }
+    } finally {
+      stepping = false
+    }
+  }
+
+  const perform = (effect: DeliveryEffect) => {
+    switch (effect.do) {
+      case "join":
+        void join(effect.round, effect.whole)
+        break
+      case "save":
+        void save(effect.round, effect.liveId, effect.updates)
+        break
+      case "leave":
+        docs?.leave(effect.liveId).catch(ignore)
+        break
+      case "wait": {
+        const { timer, round, ms } = effect
+        timers.get(timer)?.()
+        timers.set(
+          timer,
+          after(ms, () => {
+            timers.delete(timer)
+            dispatch({ type: "timer", timer, round })
+          }),
+        )
+        break
+      }
+      case "tell":
+        if (!quiet || effect.said.say === "not_saved") tell(effect.said)
+    }
+  }
+
+  const tell = (said: Said) => {
+    switch (said.say) {
+      case "joined":
+        return listener.joined(said.joined)
+      case "changed":
+        return listener.changed(said.update)
+      case "people":
+        return listener.people(said.people)
+      case "access":
+        return listener.access(said.canWrite)
+      case "status":
+        return listener.status(said.status)
+      case "not_saved":
+        return options.notSaved(said.reason)
+      case "ended":
+        quiet = true
+        return listener.ended(said.reason)
+    }
+  }
+
+  const join = async (round: number, whole: boolean) => {
+    const from = docs
+    if (from === undefined) return
+    try {
+      const have = whole || quiet ? undefined : listener.have()
+      const joined = await from.join(artifactId, have)
+      dispatch({ type: "opened", round, liveId: joined.liveId })
+      if (state.round !== round) return
+      const { writer, canWrite, head } = joined
+      const opened = { writer, canWrite, head, state: await from.state(joined) }
+      dispatch({ type: "joined", round, opened })
+    } catch (cause) {
+      dispatch({ type: "join_failed", round, why: joinFailure(cause) })
+    }
+  }
+
+  const save = async (round: number, liveId: string, updates: readonly Uint8Array[]) => {
+    const to = docs
+    if (to === undefined) return
+    try {
+      const update =
+        updates.length > 1 ? merge([...updates]) : (updates[0] ?? new Uint8Array())
+      const seq = await to.change(liveId, update)
+      dispatch({ type: "saved", round, seq })
+    } catch (cause) {
+      dispatch({ type: "save_failed", round, why: saveFailure(cause) })
+    }
+  }
+
+  const show = async () => {
+    if (showing) return
+    showing = true
+    while (caret !== undefined && state.phase.at === "together" && docs !== undefined) {
+      const { at } = caret
+      caret = undefined
+      await docs.presence(state.phase.liveId, at).catch(ignore)
+    }
+    showing = false
+  }
+
+  const stop = link.follow((next) => {
+    if (next !== undefined && next !== docs) {
+      unfollow?.()
+      unfollow = next.follow({
+        changed: ({ liveId, seq, data, more }) =>
+          dispatch({ type: "changed", liveId, seq, data, more }),
+        presence: ({ liveId, writer, by, here, at }) =>
+          dispatch({ type: "presence", liveId, person: person(writer, by, at), here }),
+        ended: (liveId, reason) =>
+          dispatch({ type: "over", liveId, reason: overReasons[reason] }),
+        unreadable: () => dispatch({ type: "linked" }),
+      })
+    }
+    docs = next ?? docs
+    dispatch({ type: next === undefined ? "unlinked" : "linked" })
+  })
+
+  const close = () => {
+    stop()
+    unfollow?.()
+    timers.forEach((cancel) => cancel())
+    timers.clear()
+  }
+
+  return {
+    change: (data: Uint8Array) => {
+      if (!quiet) dispatch({ type: "typed", data })
+    },
+    presence: (at: Uint8Array | null) => {
+      if (quiet || state.phase.at !== "together") return
+      caret = { at }
+      void show()
+    },
+    leave: () => {
+      if (quiet) return
+      quiet = true
+      dispatch({ type: "left" })
+    },
+  }
+}
+
+function ignore() {}
+
+function person(writer: number, by: WirePerson, at?: Uint8Array): DocPerson {
+  const key = String(writer)
+  const agent = by.kind === DocPersonKind.Agent
+  return {
+    key,
+    id: by.person === undefined ? key : `${agent ? "agent" : "person"}:${by.person}`,
+    name: by.name,
+    kind: agent ? "agent" : "person",
+    ...(at === undefined ? {} : { at }),
+  }
+}
+
+const overReasons = {
+  [DocEndReason.AccessEnded]: "no_access",
+  [DocEndReason.Removed]: "deleted",
+  [DocEndReason.Behind]: "again",
+  [DocEndReason.Reload]: "again",
+} as const satisfies Record<DocEndReason, string>
+
+const joinFailures: Readonly<Record<DocErrorCode, JoinFailure>> = {
+  [DocErrorCode.ArtifactNotFound]: "no_access",
+  [DocErrorCode.NotAvailableYet]: "failed",
+  [DocErrorCode.InvalidRequest]: "failed",
+  [DocErrorCode.NotADocument]: "failed",
+  [DocErrorCode.ReadOnly]: "failed",
+  [DocErrorCode.InvalidChange]: "failed",
+  [DocErrorCode.TooLarge]: "failed",
+  [DocErrorCode.VersionCap]: "failed",
+  [DocErrorCode.MissingChanges]: "later",
+  [DocErrorCode.LiveFull]: "later",
+  [DocErrorCode.LiveEnded]: "later",
+  [DocErrorCode.TemporarilyUnavailable]: "later",
+  [DocErrorCode.AuditUnavailable]: "later",
+}
+
+const saveFailures: Readonly<Record<DocErrorCode, SaveFailure>> = {
+  [DocErrorCode.ReadOnly]: "read_only",
+  [DocErrorCode.TooLarge]: "too_large",
+  [DocErrorCode.InvalidChange]: "rejected",
+  [DocErrorCode.InvalidRequest]: "rejected",
+  [DocErrorCode.MissingChanges]: "missing",
+  [DocErrorCode.ArtifactNotFound]: "again",
+  [DocErrorCode.NotAvailableYet]: "again",
+  [DocErrorCode.NotADocument]: "again",
+  [DocErrorCode.LiveFull]: "again",
+  [DocErrorCode.LiveEnded]: "again",
+  [DocErrorCode.VersionCap]: "again",
+  [DocErrorCode.TemporarilyUnavailable]: "again",
+  [DocErrorCode.AuditUnavailable]: "again",
+}
+
+const refusedForGood = new Set(["forbidden", "unknown_method"])
+
+function joinFailure(cause: unknown): JoinFailure {
+  if (!(cause instanceof NessaDocError)) return "later"
+  if (cause.refusal !== undefined) return joinFailures[cause.refusal]
+  return cause.code !== undefined && refusedForGood.has(cause.code) ? "failed" : "later"
+}
+
+function saveFailure(cause: unknown): SaveFailure {
+  if (!(cause instanceof NessaDocError) || cause.refusal === undefined) return "again"
+  return saveFailures[cause.refusal]
+}
