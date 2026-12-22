@@ -14,7 +14,7 @@ Sources:
 
 ## Requirements
 
-- **PERFBUDGET-001**: Budgeted desktop interactions execute their functional effects under calibrated 4× Chromium CDP CPU throttling with zero page errors and valid frame telemetry.
+- **PERFBUDGET-001**: Budgeted desktop interactions execute their functional effects under calibrated 4× Chromium CDP CPU throttling with zero page errors, valid frame telemetry and a longest main-thread task `<= 250 ms` for each. The longest frame is reported, not capped: a machine that draws without a GPU takes longer than any useful cap while the window is idle.
   Required scenarios: desktop-interactions-under-throttled-budget
 - **PERFBUDGET-002**: Typing a follow-up in the composer while a multi-chunk transcript streams in a split-pane workspace delivers every character without drops, keeps W3C Event Timing `inputP95 <= 2 × FRAME_BUDGET_MS` (100 ms) and longest main-thread task `<= 250 ms` with valid frame telemetry, and settles with zero page errors.
   Required scenarios: composer-typing-stays-responsive-while-transcript-streams

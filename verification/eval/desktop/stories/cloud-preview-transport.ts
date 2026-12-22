@@ -31,6 +31,26 @@ export default story(
     const window = await people.owner.window("chromium", { host: "desktop" })
     const client = await people.owner.app()
     const { page } = window
+    await page.evaluate(() => {
+      const host = window as unknown as Record<string, unknown>
+      let url = ""
+      host.__fakeBrowser = (_key: string, action: { kind: string; url?: string }) => {
+        if (action.kind === "close" || action.kind === "place")
+          return Promise.resolve(null)
+        url = action.url ?? url
+        return Promise.resolve({
+          url,
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          color: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        })
+      }
+    })
     const chatId = randomUUID()
 
     try {

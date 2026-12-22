@@ -3501,6 +3501,17 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         .await
         .unwrap();
     assert_eq!(written.version, 1);
+    let list = fixture
+        .service
+        .list(caller("person", "list"), false)
+        .await
+        .unwrap();
+    assert_eq!(list.conversations.len(), 1);
+    assert_eq!(list.conversations[0].conversation_id, chat.to_string());
+    assert_eq!(
+        list.conversations[0].title.as_deref(),
+        Some("Cells study sheet.md")
+    );
     let listing = fixture
         .service
         .artifact_versions(
