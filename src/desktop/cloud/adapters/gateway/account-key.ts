@@ -122,6 +122,15 @@ export function gatewayAccountKey({
     }
   }
 
+  const follow = (changed: () => void) => {
+    const tell = () => changed()
+    followers.add(tell)
+    if (followers.size === 1) watch()
+    return () => {
+      if (followers.delete(tell) && followers.size === 0) stop()
+    }
+  }
+
   return {
     standing,
     devices: () => ask(devicesOf, { kind: "malformed" }),
@@ -132,12 +141,20 @@ export function gatewayAccountKey({
           : "not_allowed",
       })
     },
-    follow: (changed) => {
-      const tell = () => changed()
-      followers.add(tell)
-      if (followers.size === 1) watch()
+    follow,
+    followDevices: (changed) => {
+      let stopTimer = () => {}
+      const wait = () => {
+        stopTimer = after(quietPollMs, () => {
+          wait()
+          if (visible()) changed()
+        })
+      }
+      const stops = [follow(changed), ...returns.map((returned) => returned(changed))]
+      wait()
       return () => {
-        if (followers.delete(tell) && followers.size === 0) stop()
+        stopTimer()
+        stops.forEach((stopOne) => stopOne())
       }
     },
   }

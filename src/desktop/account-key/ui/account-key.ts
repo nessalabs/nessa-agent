@@ -27,20 +27,31 @@ interface Options {
   readonly onStillLocked?: () => void
 }
 
-const readsStanding = (accountKey: AccountKeySource) => accountKey.standing()
-const readsDevices = (accountKey: AccountKeySource) => accountKey.devices()
+interface KeyPart<T> {
+  readonly read: (accountKey: AccountKeySource) => Promise<T>
+  readonly follow: (accountKey: AccountKeySource, changed: () => void) => () => void
+}
+
+const standingPart: KeyPart<AccountKeyStanding> = {
+  read: (accountKey) => accountKey.standing(),
+  follow: (accountKey, changed) => accountKey.follow(changed),
+}
+const devicesPart: KeyPart<readonly KeyDevice[]> = {
+  read: (accountKey) => accountKey.devices(),
+  follow: (accountKey, changed) => accountKey.followDevices(changed),
+}
 
 export function useAccountKey(key: string, options?: Options): AccountKeyControls {
-  return useKeyPart(key, readsStanding, options)
+  return useKeyPart(key, standingPart, options)
 }
 
 export function useKeyDevices(key: string): AccountKeyControls<readonly KeyDevice[]> {
-  return useKeyPart(key, readsDevices)
+  return useKeyPart(key, devicesPart)
 }
 
 function useKeyPart<T>(
   key: string,
-  reads: (accountKey: AccountKeySource) => Promise<T>,
+  part: KeyPart<T>,
   { newsClearsRefusal = false, onStillLocked }: Options = {},
 ): AccountKeyControls<T> {
   const { accountKey } = useCloudSources()
@@ -54,12 +65,12 @@ function useKeyPart<T>(
     T | null,
     AccountKeyChange
   >(key, {
-    read: async () => (accountKey ? reads(accountKey) : null),
+    read: async () => (accountKey ? part.read(accountKey) : null),
     ...(accountKey
       ? {
           change: (id, next) => accountKey.change(id, next),
           follow: (changed) =>
-            accountKey.follow(() => {
+            part.follow(accountKey, () => {
               if (!clearsRefusal.current()) changed()
             }),
         }

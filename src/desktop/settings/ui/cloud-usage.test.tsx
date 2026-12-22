@@ -94,6 +94,7 @@ function cloud() {
   const sources: CloudSources = {
     accountKey: {
       devices: async () => [],
+      followDevices: () => () => {},
       standing: async () => ({ kind: "open", servers: "only_me", requests: [] }),
       follow: () => () => {},
       change: async () => {},
@@ -624,6 +625,7 @@ describe("turning syncing on without a key", () => {
     const made: string[] = []
     const accountKey: AccountKeySource = {
       devices: async () => [],
+      followDevices: () => () => {},
       standing: async () =>
         made.length > 0 && !refusal
           ? { kind: "open", servers: "only_me", requests: [] }
@@ -685,6 +687,7 @@ describe("who can unlock things in Accounts", () => {
     const sent: string[] = []
     const accountKey: AccountKeySource = {
       devices: async () => [],
+      followDevices: () => () => {},
       standing: async () => ({ kind: "open", servers: "servers", requests: [] }),
       follow: () => () => {},
       change: async (id) => {

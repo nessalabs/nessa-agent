@@ -213,15 +213,17 @@ export function inMemoryAccountKey(
     if (change.kind === "ask_devices") endInTime()
     if (change.kind === "ask_devices" || change.kind === "confirm") hearOtherDevice()
   })
+  const follow = (changed: () => void) => {
+    const stops = [part.follow(changed), endInTime()]
+    return () => stops.forEach((stop) => stop())
+  }
   return {
     isOpen: () => current().kind === "open",
     standing: () => part.answer(current),
     devices: () =>
       part.answer(() => (current().kind === "open" ? devices : refuse("changed_since"))),
     change: part.change,
-    follow: (changed) => {
-      const stops = [part.follow(changed), endInTime()]
-      return () => stops.forEach((stop) => stop())
-    },
+    follow,
+    followDevices: follow,
   }
 }

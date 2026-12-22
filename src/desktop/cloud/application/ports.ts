@@ -29,6 +29,7 @@ export interface CopiesSource extends CloudPart<CopiesChange> {
 export interface AccountKeySource extends CloudPart<AccountKeyChange> {
   standing(): Promise<AccountKeyStanding>
   devices(): Promise<readonly KeyDevice[]>
+  followDevices(changed: () => void): () => void
 }
 
 export interface UsageSource {

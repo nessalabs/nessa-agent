@@ -111,10 +111,9 @@ A yes whose answer was lost may still let that computer in, so the gateway refus
 "Not me" after it. The approval then says to remove the computer from this list, and
 the gateway lists it from the moment the yes was sent.
 
-Two computers with the same name also show the end of their ids. The list is read when
-it opens, after each change, and when the key's own state changes. A computer that was
-removed elsewhere meanwhile can stay on it until then, and removing it again only says
-that it is gone.
+Two computers with the same name also show the end of their ids. The key's state says
+nothing about which computers have it, so an open list is read again by itself every
+30 seconds, when the window comes back, and after each change.
 
 ## Making the key
 

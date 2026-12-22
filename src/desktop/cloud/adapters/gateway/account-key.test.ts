@@ -83,13 +83,13 @@ function gateway(first: AccountKeyStatus) {
       setServerAccess: takes("setServerAccess"),
     },
   }
-  let comesBack = () => {}
+  const comesBack = new Set<() => void>()
   const source = gatewayAccountKey({
     connected: async () => client,
     returns: [
       (changed) => {
-        comesBack = changed
-        return () => (comesBack = () => {})
+        comesBack.add(changed)
+        return () => comesBack.delete(changed)
       },
     ],
     visible: () => world.visible,
@@ -105,7 +105,7 @@ function gateway(first: AccountKeyStatus) {
     source,
     pass,
     returns: async () => {
-      comesBack()
+      for (const tell of [...comesBack]) tell()
       await pass(0)
     },
   }
@@ -365,6 +365,30 @@ describe("the account key through the gateway", () => {
     world.status = async () => ready
     await pass(quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it("[ACCOUNTKEY-016|test|removed-elsewhere] an open list looks again though the key's state stays the same", async () => {
+    const { world, source, pass, returns } = gateway(ready)
+    const told = vi.fn()
+    const quiet = vi.fn()
+    const stopStanding = source.follow(quiet)
+    const stop = source.followDevices(told)
+    await source.standing()
+    await pass(quietPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    world.visible = false
+    await pass(2 * quietPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    world.visible = true
+    await returns()
+    expect(told).toHaveBeenCalledTimes(2)
+    expect(quiet).not.toHaveBeenCalled()
+    stop()
+    stopStanding()
+    const reads = world.reads
+    await pass(3 * quietPollMs)
+    expect(told).toHaveBeenCalledTimes(2)
+    expect(world.reads).toBe(reads)
   })
 
   it("[ACCOUNTKEY-009|test|failing-reads] keeps looking for the number after one failure, and less often while failing", async () => {

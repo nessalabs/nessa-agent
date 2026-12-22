@@ -57,6 +57,7 @@ async function shows(
   const accountKey = wrap({
     standing: inner.standing,
     devices: inner.devices,
+    followDevices: inner.followDevices,
     follow: inner.follow,
     change: (id, change) => {
       sent.push({ id, change })
@@ -608,6 +609,7 @@ describe("a key somebody replaced", () => {
     let tell = () => {}
     const { sent } = await shows(replaced, (inner) => ({
       devices: inner.devices,
+      followDevices: inner.followDevices,
       standing: async () => now,
       follow: (changed) => {
         const stop = inner.follow(changed)
