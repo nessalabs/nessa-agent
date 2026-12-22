@@ -56,7 +56,7 @@ describe("the Share box", () => {
   })
 
   it("[PAGEUI-001|test|people-not-yet] manages a page whose people the gateway cannot list yet", async () => {
-    window_ = shareWindow("publish-live")
+    window_ = shareWindow("app-unused")
     window_.replace({
       people: () => Promise.reject(new CloudRefused({ kind: "not_available" })),
     })

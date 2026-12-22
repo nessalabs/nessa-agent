@@ -38,6 +38,7 @@ export default story(
         .locator("[data-artifact-view]")
         .getByRole("button", { name: "Publish", exact: true })
         .click()
+      page.setDefaultTimeout(20_000)
       const address = shareBox(page).getByRole("textbox", { name: "Address" })
       await address.waitFor()
       assert.equal(await address.inputValue(), "trip")
@@ -61,12 +62,7 @@ export default story(
         pages.map(({ url, state, access }) => ({ url, state, access })),
         [{ url: made.url, state: "live", access: "public" }],
       )
-      await shareBox(page)
-        .getByText("Version 1 is live.", { exact: true })
-        .waitFor()
-        .catch(async (problem: unknown) => {
-          throw new Error(await shareBox(page).innerText(), { cause: problem })
-        })
+      await shareBox(page).getByText("Version 1 is live.", { exact: true }).waitFor()
       assert.equal(cloud.switches.length, 1, "a lost answer does not publish twice")
       assert.deepEqual(errors(), [])
     } finally {

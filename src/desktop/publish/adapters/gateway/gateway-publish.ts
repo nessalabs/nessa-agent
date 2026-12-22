@@ -343,7 +343,7 @@ async function standingHere(pages: PagesApi, pageId: string) {
   try {
     return await pages.standing({ pageId })
   } catch (cause) {
-    if (isRefusedAs(cause, PageErrorCode.NotAvailableYet)) return undefined
+    if (refusalFrom(cause).kind === "not_available") return undefined
     throw cause
   }
 }

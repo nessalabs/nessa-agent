@@ -18,7 +18,7 @@ export async function signInToPages(
   )
 }
 
-export const shareBox = (page: Page) => page.getByRole("dialog")
+export const shareBox = (page: Page) => page.locator(".publish-dialog")
 
 export const pressInBox = (page: Page, name: string) =>
   shareBox(page).getByRole("button", { name, exact: true }).click()
