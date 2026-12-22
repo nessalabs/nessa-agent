@@ -284,6 +284,7 @@ pub enum Dataset {
     ArtifactComments,
     ArtifactListing,
     CloudCopies,
+    LiveDocs,
 }
 
 impl fmt::Display for Dataset {
@@ -305,6 +306,7 @@ impl fmt::Display for Dataset {
             Self::ArtifactComments => "artifact comments",
             Self::ArtifactListing => "artifact listing",
             Self::CloudCopies => "cloud copies",
+            Self::LiveDocs => "live documents",
         })
     }
 }

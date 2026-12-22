@@ -1,9 +1,10 @@
 use async_trait::async_trait;
+use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_cloud_contract::Mode;
 use nessa_docs::application::{
     AccessAsk, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, MergedDoc, Piece,
 };
-use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId};
+use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
@@ -21,11 +22,15 @@ pub const OWNER: &str = "account_owner";
 const TICK: Duration = Duration::from_millis(50);
 const TICKS: usize = 200_000;
 
-pub fn ana() -> Author {
-    Author {
-        kind: AuthorKind::Person,
-        person: PersonId::new("ana"),
-        surface: "desktop".into(),
+pub fn ana() -> Caller {
+    Caller {
+        author: Author {
+            kind: AuthorKind::Person,
+            person: PersonId::new("ana"),
+            surface: "desktop".into(),
+        },
+        organization: OrganizationId::new("org").unwrap(),
+        app: AppNamespace::DEFAULT,
     }
 }
 

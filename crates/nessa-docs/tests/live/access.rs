@@ -1,4 +1,4 @@
-use crate::world::{agent, edit, merges, person, whole, World};
+use crate::world::{agent, calls, edit, merges, person, whole, World};
 use nessa_docs::application::{AccessAsk, LiveEvent};
 use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal, PersonId};
 use nessa_docs::stand_ins::Fault;
@@ -150,10 +150,10 @@ async fn spec_livedoc_007_a_stranger_opens_nothing() {
             Some(DocRefusal::NotFound)
         );
         let mut edit = edit("r1", &[("text", "x")]);
-        edit.author = agent("zed");
+        edit.caller.author = agent("zed");
         let refused = world.live.edit(&world.doc, &edit).await;
         assert_eq!(refused, Err(DocRefusal::NotFound));
-        edit.author = agent("rae");
+        edit.caller.author = agent("rae");
         let refused = world.live.edit(&world.doc, &edit).await;
         assert_eq!(refused, Err(DocRefusal::ReadOnly));
         assert_eq!(world.ports.log.docs(None, 10).await, Ok(Vec::new()));
@@ -169,7 +169,11 @@ async fn spec_livedoc_007_a_stuck_document_holds_up_no_other() {
         let ben = PersonId::new("ben");
         world.access.allow(&other, &ben, Some(AccessAsk::Read));
         let mut ana = world.join("ana").await;
-        let mut open = world.live.join(&other, person("ben"), None).await.unwrap();
+        let mut open = world
+            .live
+            .join(&other, calls(person("ben")), None)
+            .await
+            .unwrap();
         world
             .log
             .faults

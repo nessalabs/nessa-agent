@@ -14,7 +14,7 @@ use nessa_cloud_contract::{
     LivePage, LivePerson, LiveRefusal, Mode, PageRole, Person, Refusal, SavedContent,
 };
 use nessa_docs::application::{LiveEvents, LiveId, Outside, OutsidePresence};
-use nessa_docs::domain::{Author, DocId, PersonId, WriterId};
+use nessa_docs::domain::{Caller, DocId, PersonId, WriterId};
 use nessa_shared_docs_core::carry::{Next, Welcome};
 use nessa_shared_docs_core::waits::join_wait_ms;
 use nessa_timer::clock;
@@ -32,7 +32,7 @@ const MOST_STARTS_OVER: u32 = 5;
 pub struct SharedDoc {
     pub page: String,
     pub doc: DocId,
-    pub owner: Author,
+    pub owner: Caller,
     pub mode: Mode,
     pub was_public: bool,
 }

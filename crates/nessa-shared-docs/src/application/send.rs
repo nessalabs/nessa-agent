@@ -167,7 +167,7 @@ impl Carrier {
         tracing::warn!(
             page = %self.shared.page,
             room = %stay.room,
-            owner = %self.shared.owner.person,
+            owner = %self.shared.owner.author.person,
             through,
             "the room's content was replaced with the document"
         );
