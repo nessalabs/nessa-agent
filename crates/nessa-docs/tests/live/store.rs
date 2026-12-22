@@ -1,14 +1,14 @@
 use crate::world::{agent, all_agree, merges, person, World, CAP};
 use nessa_artifacts::application::{
-    ArtifactBytes, ArtifactRecords, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft,
-    WriteTarget,
+    ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactWrite, VersionAsk,
+    VersionDraft, WriteTarget,
 };
 use nessa_artifacts::domain::MAX_VERSIONS;
 use nessa_artifacts::infrastructure::{
     ArtifactFiles, Faults, FaultyBytes, FaultyRecords, Gate, MemoryBytes, MemoryRecords,
     RecordsFault, SqlArtifactRecords, SCHEMA,
 };
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_docs::application::{DocVersions, LiveDocs, NewVersion, VersionRefusal};
 use nessa_docs::domain::{Author, DocId, DocRefusal};
 use nessa_docs::infrastructure::ArtifactVersions;
@@ -69,7 +69,10 @@ impl Shelf {
         let person = PrincipalId::new("ana").unwrap();
         let write = ArtifactWrite {
             target: WriteTarget::Unlinked {
-                owner: Owner::person(OrganizationId::new("org").unwrap(), person),
+                owner: ArtifactOwner {
+                    owner: Owner::person(OrganizationId::new("org").unwrap(), person),
+                    app: AppNamespace::DEFAULT,
+                },
                 name: ArtifactName::new("plan.md").unwrap(),
                 fresh: id,
             },
