@@ -368,7 +368,7 @@ it("hands a new app with a server its credential, and only that app", async () =
     turnedOff: [],
     mountedSidebar: false,
   })
-  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
+  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req", DIGEST)
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",
     "secret-for-notes",
@@ -432,9 +432,10 @@ it("starts again an app opened while its credential was replaced", async () => {
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   host.stopInstalledApp.mockClear()
-  // Not running when asked; opened from the Dock while the new one was
-  // issued, so it started with the one issuing ended.
-  host.runningInstalledApps.mockResolvedValueOnce([]).mockResolvedValueOnce(["notes"])
+  host.runningInstalledApps
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(["notes"])
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")

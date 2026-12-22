@@ -80,7 +80,11 @@ export interface InstalledAppsGateway {
     on: boolean,
     requestId: string,
   ): Promise<readonly AppCapability[]>
-  issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  issueCredential(
+    appId: string,
+    requestId: string,
+    digest?: string,
+  ): Promise<AppsIssueCredentialResult>
   /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
@@ -112,8 +116,8 @@ export function installedAppsGateway(
     permissions: async (appId) => (await connected()).apps.permissions(appId),
     setPermission: async (appId, permission, on, requestId) =>
       (await connected()).apps.setPermission(appId, permission, on, requestId),
-    issueCredential: async (appId, requestId) =>
-      (await connected()).apps.issueCredential(appId, requestId),
+    issueCredential: async (appId, requestId, digest) =>
+      (await connected()).apps.issueCredential(appId, requestId, digest),
     revokeCredentials: async (appId, requestId) =>
       (await connected()).apps.revokeCredentials(appId, requestId),
     stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
@@ -158,6 +162,15 @@ export function refusalWords(cause: unknown): string {
     default:
       return "That didn’t work. Try again."
   }
+}
+
+export function permissionUntouched(cause: unknown): boolean {
+  return (
+    cause instanceof NessaRpcError &&
+    ["app_permission_not_requested", "app_not_installed", "forbidden"].includes(
+      cause.code,
+    )
+  )
 }
 
 export function permissionRefusalWords(cause: unknown): string {

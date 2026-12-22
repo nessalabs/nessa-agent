@@ -1105,6 +1105,7 @@ impl InstalledApps {
         conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
+        digest: Option<&str>,
     ) -> Result<IssuedAppCredential, AppsError> {
         let credentials = self
             .credentials
@@ -1128,6 +1129,9 @@ impl InstalledApps {
         .map_err(store_error)?;
         if !admits_use(setup.as_ref(), conversations.is_some()) {
             return Err(AppsError::NotInstalled);
+        }
+        if digest.is_some_and(|digest| digest != package.digest()) {
+            return Err(AppsError::ReviewStale);
         }
         let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();

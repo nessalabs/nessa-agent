@@ -993,6 +993,26 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
+        let fixture = fixture().await;
+        let review = fixture.install("notes", &["list"]).await;
+        let issue = |request: &str, digest: Value| {
+            fixture.call(
+                "apps.issueCredential",
+                json!({ "requestId": request, "appId": "notes", "digest": digest }),
+            )
+        };
+        assert_eq!(
+            code_of(issue("c1", json!("0".repeat(64))).await),
+            "app_review_stale"
+        );
+        assert!(fixture.store.issued.lock().unwrap().is_empty());
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
+        let issued = payload(issue("c2", review["digest"].clone()).await);
+        assert_eq!(issued["capabilities"], json!(["list"]));
+    }
+
+    #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_on_the_sheet_is_never_issued() {
         let fixture = fixture().await;
         fixture

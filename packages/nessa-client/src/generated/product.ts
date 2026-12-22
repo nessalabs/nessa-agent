@@ -4526,12 +4526,14 @@ export interface AppsUninstallResult {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
 }
-/** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. */
+/** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. With a digest it is issued only for that version, so a program is never handed the sign-in of the version after it. */
 export interface AppsIssueCredentialParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
+  /** The version the sign-in is for. Another version installed is refused app_review_stale, and nothing is issued or revoked. Absent means the installed version. */
+  digest?: string
 }
 /** The credential apps.issueCredential issued. The secret is answered only here, once: a retry of the same request is refused app_credential_conflict. */
 export interface AppsIssueCredentialResult {

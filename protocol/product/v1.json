@@ -12203,7 +12203,7 @@
     "AppsIssueCredentialParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step.",
+      "description": "Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. With a digest it is issued only for that version, so a program is never handed the sign-in of the version after it.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -12219,6 +12219,13 @@
           "x-utf8MaxBytes": 64,
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The version the sign-in is for. Another version installed is refused app_review_stale, and nothing is issued or revoked. Absent means the installed version."
         }
       },
       "required": ["requestId", "appId"]

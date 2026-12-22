@@ -4730,6 +4730,8 @@ pub struct AppsUninstallResult {
 pub struct AppsIssueCredentialParams {
     pub request_id: String,
     pub app_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

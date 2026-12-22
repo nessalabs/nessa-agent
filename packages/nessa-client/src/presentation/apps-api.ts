@@ -151,7 +151,11 @@ export type AppsApi = {
    * installed package requests (`AppReview.requestedCapabilities`), and any
    * credential the app held before is revoked. The secret is answered once.
    */
-  issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  issueCredential(
+    appId: string,
+    requestId: string,
+    digest?: string,
+  ): Promise<AppsIssueCredentialResult>
   /**
    * Revoke every credential issued to `appId`, then stop what it left
    * running; how many credentials were live.
@@ -352,11 +356,12 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         undefined,
         "Invalid app permission response",
       ).turnedOff,
-    issueCredential: async (appId, requestId) =>
+    issueCredential: async (appId, requestId, digest) =>
       echoed(
         (await session.request(ProductMethod.AppsIssueCredential, {
           requestId,
           appId,
+          ...(digest === undefined ? {} : { digest }),
         })) as AppsIssueCredentialResult,
         requestId,
         appId,

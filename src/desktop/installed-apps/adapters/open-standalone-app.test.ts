@@ -2,6 +2,8 @@ import { expect, it, vi } from "vitest"
 
 const host = vi.hoisted(() => ({
   kept: [] as string[],
+  placed: [] as string[],
+  keptBy: [] as (string | undefined)[],
   running: [] as string[],
   did: [] as string[],
   granted: ["localCode"],
@@ -23,9 +25,12 @@ vi.mock("../../../host", () => ({
     host.did.push("open")
     host.running = ["notes"]
   },
-  placeInstalledApp: async () => undefined,
+  placeInstalledApp: async (_appId: string, _pkg: unknown, digest: string) => {
+    host.placed.push(digest)
+  },
   handInstalledAppCredential: async (_appId: string, credential: string) => {
     host.kept.push(credential)
+    host.keptBy.push(host.running.length ? "running" : host.placed.at(-1))
   },
 }))
 
@@ -181,4 +186,38 @@ it("[PLUGIN-019|test|on-again-gives-it-back] opens a plugin only after a stop as
   host.opening = undefined
   expect(host.running).toEqual(["notes"])
   expect(host.did.at(-1)).toBe("open")
+})
+
+it("[PLUGIN-019|test|on-again-gives-it-back] asks for a sign-in for the version it read, and hands it over only once that version is in place and the old one has stopped", async () => {
+  const { gateway, replace } = runningPlugin()
+  host.placed.length = 0
+  host.keptBy.length = 0
+  expect(await replace()).toBe(true)
+  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "r", "d")
+  expect(host.keptBy).toEqual(["d"])
+})
+
+it("[PLUGIN-019|test|on-again-gives-it-back] leaves a plugin stopped when a change begins while the person's stop is still ending it", async () => {
+  const { replace } = runningPlugin()
+  let release = () => {}
+  host.stopping = new Promise((resolve) => (release = resolve))
+  const stopped = stopStandaloneApp("notes")
+  host.running = ["notes"]
+  const change = replace()
+  await new Promise((resolve) => setTimeout(resolve))
+  host.running = []
+  release()
+  await Promise.all([stopped, change])
+  host.stopping = undefined
+  expect(host.running).toEqual([])
+})
+
+it("[PLUGIN-019|test|on-again-gives-it-back] lets a stop that failed be tried again, and does not hold up what comes after it", async () => {
+  const { replace } = runningPlugin()
+  host.stopping = Promise.reject(new Error("no host"))
+  await expect(stopStandaloneApp("notes")).rejects.toThrow("no host")
+  host.stopping = undefined
+  host.running = ["notes"]
+  expect(await replace()).toBe(true)
+  expect(host.running).toEqual(["notes"])
 })

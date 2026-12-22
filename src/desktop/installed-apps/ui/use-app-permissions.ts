@@ -9,6 +9,7 @@ import {
 } from "react"
 import {
   permissionRefusalWords,
+  permissionUntouched,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
 import { replaceAppCredential } from "../adapters/open-standalone-app"
@@ -83,12 +84,18 @@ export function useAppPermissions({
       if (!gateway) return
       const ask = ++asks.current
       if (!step({ type: "change", source, ask, name })) return
-      await gateway.setPermission(appId, name, on, requestId()).then(
-        (off) => step({ type: "changed", ask, off }),
-        (cause: unknown) =>
-          step({ type: "refused", ask, words: permissionRefusalWords(cause) }),
+      const untouched = await gateway.setPermission(appId, name, on, requestId()).then(
+        (off) => {
+          step({ type: "changed", ask, off })
+          return false
+        },
+        (cause: unknown) => {
+          step({ type: "refused", ask, words: permissionRefusalWords(cause) })
+          return permissionUntouched(cause)
+        },
       )
       readNow.current()
+      if (untouched) return
       await signInNow.current()
     },
     [gateway, source, appId, requestId, step],

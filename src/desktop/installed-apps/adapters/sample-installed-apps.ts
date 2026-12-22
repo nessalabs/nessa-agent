@@ -171,12 +171,13 @@ export function sampleInstalledApps({
     starter: async () => studentPackage(),
     pageStarter: async () => studentPackage(),
     review: async () => (await studentPackage()).review,
-    install: async (_pkg, reviewedDigest) => {
+    install: async (_pkg, reviewedDigest, _requestId, setup) => {
       const app = [...(await packages()).values()].find(
         ({ review }) => review.digest === reviewedDigest,
       )
       if (!app) throw new NessaRpcError("app_review_stale", "App changed after review")
       installed.add(app.review.appId)
+      turnedOff.set(app.review.appId, setup.turnedOff ?? [])
       return listed(app.review.appId)
     },
     update: async (pkg) => {
@@ -209,6 +210,7 @@ export function sampleInstalledApps({
       await installedPackage(appId)
       installed.delete(appId)
       mounted.delete(appId)
+      turnedOff.delete(appId)
     },
     setMounted: async (appId, sidebar) => {
       await installedPackage(appId)

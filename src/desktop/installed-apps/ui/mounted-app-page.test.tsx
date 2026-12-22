@@ -631,7 +631,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       dynamicPkg.package,
       dynamicPkg.review.digest,
     )
-    expect(issueCredential).toHaveBeenCalledWith("dynamic-app", "req-1")
+    expect(issueCredential).toHaveBeenCalledWith(
+      "dynamic-app",
+      "req-1",
+      dynamicPkg.review.digest,
+    )
     expect(hostMocks.handInstalledAppCredential).toHaveBeenCalledWith(
       "dynamic-app",
       "cred-secret",

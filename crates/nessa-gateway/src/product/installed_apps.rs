@@ -531,6 +531,7 @@ pub(super) async fn dispatch(
                     conversations,
                     params.request_id.clone(),
                     app,
+                    params.digest.as_deref(),
                 )
                 .await
             {

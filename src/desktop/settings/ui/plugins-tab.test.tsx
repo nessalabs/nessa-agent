@@ -37,6 +37,7 @@ const hostWindow = vi.hoisted(() => ({
     granted: [] as string[],
   })),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
+  placeInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
 }))
 vi.mock("../../../host", async (original) => ({
   ...(await original<typeof import("../../../host")>()),
@@ -1167,6 +1168,20 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
     1,
   )
   hostWindow.installedAppGrants.mockResolvedValue({ requested: [], granted: [] })
+})
+
+it("[PLUGIN-019|test|off-ends-its-reach] leaves a plugin's own program alone when the gateway refused the change untouched", async () => {
+  const gateway = permitting(
+    async () => ({ requested: ["send"], turnedOff: [] }),
+    async () => {
+      throw new NessaRpcError("app_permission_not_requested", "not asked for")
+    },
+  )
+  await openStudent(gateway)
+  hostWindow.installedAppGrants.mockClear()
+  await press("send")
+  expect(permission("send")?.querySelector('[role="alert"]')).not.toBeNull()
+  expect(hostWindow.installedAppGrants).not.toHaveBeenCalled()
 })
 
 it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads again when asked", async () => {

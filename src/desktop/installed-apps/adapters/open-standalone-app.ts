@@ -41,13 +41,13 @@ async function runsNow(appId: string): Promise<boolean> {
 export async function stopStandaloneApp(appId: string): Promise<void> {
   const underway = turns.has(appId)
   owedRunning.delete(appId)
-  const again = underway
-    ? inTurn(appId, async () => {
-        owedRunning.delete(appId)
-        await stopInstalledApp(appId)
-      })
-    : undefined
-  await Promise.all([stopInstalledApp(appId), again])
+  const now = stopInstalledApp(appId)
+  const settled = inTurn(appId, async () => {
+    await now.catch(() => undefined)
+    owedRunning.delete(appId)
+    if (underway) await stopInstalledApp(appId)
+  })
+  await Promise.all([now, settled])
 }
 
 export function handAppCredential(
@@ -68,16 +68,19 @@ async function issueAndHand(
   requestId: () => string,
 ): Promise<void> {
   const issued = await gateway
-    .issueCredential(appId, requestId())
+    .issueCredential(appId, requestId(), digest)
     .catch((cause: unknown) => {
       if (cause instanceof NessaRpcError && cause.code === "app_requests_nothing")
         return undefined
       throw cause
     })
-  if (issued) await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
   const running = await runsNow(appId)
-  if (!owedRunning.has(appId)) return
-  if (issued && running) await stopInstalledApp(appId)
+  if (issued) {
+    if (running) await stopInstalledApp(appId)
+    await placeInstalledApp(appId, pkg, digest)
+    await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
+    if (await runsNow(appId)) await stopInstalledApp(appId)
+  }
   if (owedRunning.has(appId) && (issued || !running))
     await openInstalledApp(appId, pkg, digest)
   owedRunning.delete(appId)
