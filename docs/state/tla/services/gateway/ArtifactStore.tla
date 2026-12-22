@@ -7,7 +7,8 @@
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 Reqs == {"r1", "r2"}
-\* One request is sent again once; the other writes beside it.
+\* r1 publishes by name, reads no version first and is sent again once. r2
+\* builds on the version it read, beside it.
 Tries(r) == IF r = "r1" THEN 1 ELSE 0
 
 VARIABLES files, rows, removed, receipt, w, dead, left
@@ -17,7 +18,8 @@ vars == <<files, rows, removed, receipt, w, dead, left>>
 \* receipt[r]: the version r made (0: none). w[r]: st (idle, put, spare,
 \* done), t the try, base the version it was built on, ans the answer (0:
 \* none, refused or unknown). spare: decided, its own file still to be removed.
-\* dead: files of the deleted artifact still to be removed. left: files a
+\* dead: files of the deleted artifact still to be removed, named in
+\* the database since the transaction that deleted it. left: files a
 \* stop or an unknown outcome left with nobody to remove them.
 
 Init ==
@@ -32,9 +34,10 @@ Named == {rows[i] : i \in 1..Len(rows)}
 Blob(r) == <<r, w[r].t>>
 Answered(r) == receipt[r] # 0
 Gone == removed
-OnNewest(r) == w[r].base = Len(rows)
+Based(r) == r = "r2"
+OnNewest(r) == ~Based(r) \/ w[r].base = Len(rows)
 
-\* The file is written, flushed and renamed before anything names it. The
+\* The file is written and flushed before anything names it. The
 \* base is read once, at the first try.
 Put(r) ==
   /\ w[r].st = "idle"
@@ -79,7 +82,8 @@ Retry(r) ==
   /\ w' = [w EXCEPT ![r].st = "idle", ![r].t = @ + 1]
   /\ UNCHANGED <<files, rows, removed, receipt, dead, left>>
 
-\* The rows go in one transaction; the files they named go after it.
+\* The rows go in one transaction, which keeps the names of their files. The
+\* files go after it, now or at any later deletion or start.
 Delete ==
   /\ ~removed /\ rows # <<>>
   /\ removed' = TRUE /\ rows' = <<>> /\ dead' = dead \cup Named
@@ -92,11 +96,10 @@ Unlink ==
 Held(r) == w[r].st \in {"put", "spare"}
 
 Stop ==
-  /\ dead # {} \/ \E r \in Reqs : Held(r)
-  /\ left' = left \cup dead \cup {Blob(r) : r \in {q \in Reqs : Held(q)}}
-  /\ dead' = {}
+  /\ \E r \in Reqs : Held(r)
+  /\ left' = left \cup {Blob(r) : r \in {q \in Reqs : Held(q)}}
   /\ w' = [r \in Reqs |-> IF Held(r) THEN [w[r] EXCEPT !.st = "done", !.ans = 0] ELSE w[r]]
-  /\ UNCHANGED <<files, rows, removed, receipt>>
+  /\ UNCHANGED <<files, rows, removed, receipt, dead>>
 
 Next ==
   \/ \E r \in Reqs : Put(r) \/ Commit(r) \/ Unsure(r) \/ Discard(r) \/ Retry(r)
@@ -115,7 +118,7 @@ OneVersionPerRequest ==
 
 \* No version is written over one its writer did not read.
 NoneOverwritten ==
-  \A r \in Reqs : receipt[r] # 0 => receipt[r] = w[r].base + 1
+  \A r \in Reqs : Based(r) /\ receipt[r] # 0 => receipt[r] = w[r].base + 1
 
 DeletedStaysDeleted == removed => rows = <<>>
 

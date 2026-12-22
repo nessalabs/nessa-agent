@@ -15,10 +15,10 @@ model:
   config: tla/services/gateway/ArtifactStore.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T08:23:34.550Z
+  date: 2026-12-22T08:58:46.060Z
   config: tla/services/gateway/ArtifactStore.cfg
-  modelDigest: abd33499aeee821ea35d02502d6a4bc6f67995e849ef9e98b63f95e84b42259b
-  states: 884
+  modelDigest: 5bcad907fa166e7983f0bb09448e4dfcb84f45ac6bd3c645f09b99f13ea668f4
+  states: 799
   held:
     - VersionHasBytes
     - OneVersionPerRequest
@@ -38,15 +38,14 @@ the order of the steps does.
 ```mermaid
 stateDiagram-v2
     [*] --> Pinned: write asked
-    Pinned --> OnDisk: bytes flushed and renamed to a new name
+    Pinned --> OnDisk: bytes flushed under a new name
     OnDisk --> Recorded: transaction adds the version and its receipt
     OnDisk --> Spare: receipt found / deleted / newer version / refused
     Spare --> [*]: its file removed
-    Recorded --> Dropped: artifact deleted, rows first
-    Dropped --> [*]: files removed
+    Recorded --> Dropped: artifact deleted, its files kept as owed
+    Dropped --> [*]: files removed, now or by a later deletion or start
     OnDisk --> Stray: gateway stops / outcome unknown
     Spare --> Stray: gateway stops
-    Dropped --> Stray: gateway stops
     Stray --> [*]: sweep at the next start
 ```
 
@@ -57,7 +56,10 @@ stateDiagram-v2
   the first answer.
 - When the database does not say whether a transaction was made, the file
   stays. Only the names read at the next start can tell.
-- What a stop leaves on disk is removed by
+- A deletion keeps the names of its files as owed in the same transaction and
+  removes them after it. A stop, or an answer that was lost, leaves them owed.
+  The next deletion, or the next start, removes them.
+- What a stop leaves of a write on disk is removed by
   [the sweep](artifact-sweep.md).
 
 ## Rules the model checks
@@ -66,7 +68,7 @@ stateDiagram-v2
 |---|---|
 | `VersionHasBytes` | Every version's bytes are on disk. |
 | `OneVersionPerRequest` | A request makes one version however often it is sent, and its answers name that version. |
-| `NoneOverwritten` | A version is built on the one just before it. |
+| `NoneOverwritten` | A version whose writer named a base is built on the one just before it. |
 | `DeletedStaysDeleted` | No write adds a version to a deleted artifact. |
 | `NoStrayBytes` | A file no version names is being written or removed, or was left for the sweep. |
 

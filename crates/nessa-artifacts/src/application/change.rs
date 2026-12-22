@@ -1,11 +1,49 @@
 use super::VersionDraft;
-use crate::domain::{BlobName, WriteAsk};
+use crate::domain::WriteAsk;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName},
 };
+use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use sha2::{Digest, Sha256};
+
+pub(crate) fn owner_text(owner: &Owner) -> String {
+    format!(
+        "{}/{}",
+        owner.organization().as_str(),
+        owner.subject().cedar_id()
+    )
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WriteRequest {
+    id: String,
+    ask: Sha256Digest,
+}
+
+impl WriteRequest {
+    pub const MAX_ID_BYTES: usize = 256;
+
+    pub fn new(id: impl Into<String>, ask: &[u8]) -> Option<Self> {
+        let id = id.into();
+        let fits =
+            !id.is_empty() && id.len() <= Self::MAX_ID_BYTES && !id.chars().any(char::is_control);
+        fits.then(|| Self {
+            id,
+            ask: Sha256Digest::from_bytes(Sha256::digest(ask).into()),
+        })
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn ask(&self) -> &Sha256Digest {
+        &self.ask
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteTarget {
@@ -30,7 +68,7 @@ pub enum WriteTarget {
 pub struct ArtifactWrite {
     pub target: WriteTarget,
     pub ask: WriteAsk,
-    pub request: Option<String>,
+    pub request: Option<WriteRequest>,
     pub version: VersionDraft,
 }
 
@@ -52,7 +90,7 @@ pub struct Changed {
 pub struct RemovedArtifact {
     pub id: ArtifactId,
     pub change: u64,
-    pub blobs: Vec<BlobName>,
+    pub chats: Vec<ConversationId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +141,7 @@ impl AuditAction {
 pub struct AuditEntry {
     pub action: AuditAction,
     pub artifact: ArtifactId,
+    pub change: u64,
     pub conversation: Option<ConversationId>,
     pub chat_deleted: bool,
     pub by: ActionContext,

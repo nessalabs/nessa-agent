@@ -13,10 +13,21 @@ fn proof_artstore_005() {
     if standing.chat_gone {
         assert_eq!(decision, WriteDecision::Refused(Refusal::ChatGone));
     } else if let Some(kept) = standing.kept {
-        assert_eq!(decision, WriteDecision::Answered(kept));
+        assert_eq!(
+            decision,
+            if kept.same_ask {
+                WriteDecision::Answered(kept.answer)
+            } else {
+                WriteDecision::Refused(Refusal::RequestConflict)
+            }
+        );
     }
     match decision {
-        WriteDecision::Answered(kept) => assert_eq!(standing.kept, Some(kept)),
+        WriteDecision::Answered(answer) => {
+            assert!(standing
+                .kept
+                .is_some_and(|kept| kept.answer == answer && kept.same_ask))
+        }
         WriteDecision::Unchanged { newest } => match standing.target {
             Target::Listed {
                 newest: listed,
@@ -68,6 +79,7 @@ fn proof_artstore_005() {
     kani::cover!(matches!(decision, WriteDecision::Create));
     kani::cover!(matches!(decision, WriteDecision::Add { .. }));
     kani::cover!(decision == WriteDecision::Refused(Refusal::ChatGone));
+    kani::cover!(decision == WriteDecision::Refused(Refusal::RequestConflict));
     kani::cover!(decision == WriteDecision::Refused(Refusal::NotFound));
     kani::cover!(decision == WriteDecision::Refused(Refusal::Stale));
     kani::cover!(decision == WriteDecision::Refused(Refusal::Moved));

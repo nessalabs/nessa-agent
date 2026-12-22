@@ -103,6 +103,10 @@ pub trait ArtifactRecords: Send + Sync {
     async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, RecordsError>;
 
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError>;
+
+    async fn removed_blobs(&self) -> Result<Vec<BlobName>, RecordsError>;
+
+    async fn forget_blobs(&self, blobs: Vec<BlobName>) -> Result<(), RecordsError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

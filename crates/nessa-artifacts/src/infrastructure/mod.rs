@@ -6,7 +6,7 @@ mod memory;
 mod sql;
 
 #[cfg(feature = "test-support")]
-pub use faults::{BytesFault, Faults, FaultyBytes, FaultyRecords, RecordsFault};
+pub use faults::{BytesFault, Faults, FaultyBytes, FaultyRecords, Gate, RecordsFault};
 pub use files::ArtifactFiles;
 #[cfg(feature = "test-support")]
 pub use memory::{MemoryBytes, MemoryRecords};

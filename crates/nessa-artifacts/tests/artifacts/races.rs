@@ -1,7 +1,13 @@
 use crate::support::*;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_artifacts::domain::Refusal;
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
 
 const ROUNDS: u8 = 40;
 
@@ -135,5 +141,70 @@ async fn a_publish_racing_its_chats_deletion_is_kept_or_refused() {
             assert!(world.store.in_chat(chat(round)).await.unwrap().is_empty());
         }
         assert_eq!(world.files().await, 0, "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reads_beside_writes_and_deletions_are_whole() {
+    for world in worlds() {
+        let done = Arc::new(AtomicBool::new(false));
+        let seen = world.publish(1, "seen.txt", "0").await;
+        let readers: Vec<_> = (0..3)
+            .map(|_| {
+                let (store, done) = (world.store.clone(), done.clone());
+                tokio::spawn(async move {
+                    while !done.load(Ordering::Relaxed) {
+                        store.versions(seen.id).await.unwrap();
+                        store.artifact(seen.id).await.unwrap();
+                        store.in_chat(chat(1)).await.unwrap();
+                    }
+                })
+            })
+            .collect();
+        for round in 1..=ROUNDS {
+            world
+                .publish(1, "seen.txt", &format!("version {round}"))
+                .await;
+            let short = world.publish(1, "short.txt", "one").await;
+            world.store.delete(short.id, by("d"), 2).await.unwrap();
+        }
+        done.store(true, Ordering::Relaxed);
+        for reader in readers {
+            assert!(reader.await.is_ok(), "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_release_beside_a_move_over_the_same_artifacts_does_not_lock_up() {
+    for world in worlds() {
+        for round in 0..ROUNDS {
+            let (made_in, linked_to) = (round, 100 + round);
+            for number in 0..6 {
+                let made = world
+                    .publish(made_in, &format!("{number}.txt"), "one")
+                    .await;
+                world
+                    .store
+                    .link(made.id, chat(linked_to), by("link"), 2)
+                    .await
+                    .unwrap();
+            }
+            let release = {
+                let store = world.store.clone();
+                tokio::spawn(async move {
+                    store
+                        .release_chat(chat(linked_to), ann(), ChatArtifacts::Keep, by("d"), 3)
+                        .await
+                })
+            };
+            let moved = world
+                .store
+                .move_owner(chat(made_in), ann(), team(), by("move"), 3)
+                .await;
+            assert_eq!(moved.unwrap().len(), 6, "{}", world.kind);
+            let released = release.await.unwrap().unwrap();
+            assert_eq!(released.outcome.unlinked.len(), 6);
+        }
     }
 }

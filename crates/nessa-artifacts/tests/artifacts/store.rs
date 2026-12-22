@@ -1,9 +1,9 @@
 use crate::support::*;
 use nessa_artifacts::{
-    application::{ArtifactStoreError, BytesError, RecordsError, StoredFile},
-    application::{ArtifactWrite, AuditAction, ChatArtifacts, WriteTarget},
+    application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
+    application::{ArtifactWrite, AuditAction, ChatArtifacts, WriteRequest, WriteTarget},
     domain::{BlobName, Refusal, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS},
-    infrastructure::{BytesFault, RecordsFault},
+    infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault},
 };
 use nessa_sdk::{
     application::agent_execution::sessions::{ArtifactId, PublishedFile},
@@ -11,8 +11,7 @@ use nessa_sdk::{
 };
 use nessa_sql::Epoch;
 use nessa_timer::clock;
-use std::{sync::Arc, time::Duration};
-use tokio::sync::Semaphore;
+use std::time::Duration;
 
 fn sized(size: u64) -> StoredFile {
     let blob = BlobName::fresh();
@@ -121,7 +120,7 @@ async fn spec_artstore_002_a_sweep_removes_what_a_stop_left() {
         let gone = world.publish(1, "gone.txt", "gone").await;
         world.bytes_faults.next(BytesFault::Offline);
         let removal = world.store.delete(gone.id, by("d"), 2).await.unwrap();
-        assert_eq!(removal.files_left, 1);
+        assert!(!removal.files_cleared);
         assert_eq!(world.files().await, 2);
         assert_eq!(world.restarted().sweep().await.unwrap(), 0);
         assert_eq!(world.files().await, 1, "{}", world.kind);
@@ -177,14 +176,14 @@ async fn a_dropped_write_removes_its_file() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_that_leaves_does_not_stop_its_write() {
     for world in worlds() {
-        let gate = Arc::new(Semaphore::new(0));
+        let gate = Gate::default();
         world.records_faults.next(RecordsFault::Slow(gate.clone()));
         let store = world.store.clone();
         let placed = store.place(b"one".to_vec()).await.unwrap();
         let mut caller = Box::pin(store.record(placed, asked(publish(1, "plan.txt"), "r1")));
         assert!(futures_poll(&mut caller).await.is_none());
         drop(caller);
-        gate.add_permits(1);
+        gate.open();
         let again = world
             .store
             .write(b"one".to_vec(), asked(publish(1, "plan.txt"), "r1"))
@@ -193,6 +192,12 @@ async fn a_caller_that_leaves_does_not_stop_its_write() {
         assert_eq!(world.text(again.id, 1).await, "one", "{}", world.kind);
         assert_eq!(world.store.in_chat(chat(1)).await.unwrap().len(), 1);
     }
+}
+
+async fn reached(gate: &Gate) {
+    clock::timeout(Duration::from_secs(10), gate.reached())
+        .await
+        .unwrap();
 }
 
 async fn futures_poll<F: std::future::Future + Unpin>(future: &mut F) -> Option<F::Output> {
@@ -424,7 +429,7 @@ async fn spec_artstore_006_a_write_from_a_chat_with_no_link_is_not_found() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_006_links_full() {
-    for world in [memory(), sqlite()] {
+    for world in worlds() {
         for number in 0..MAX_CHAT_LINKS {
             world
                 .records
@@ -545,7 +550,11 @@ async fn spec_artstore_007_chat_deletion_told_twice() {
         };
         assert!(release(ChatArtifacts::Keep).await.is_err());
         let again = release(ChatArtifacts::Keep).await.unwrap();
-        assert_eq!(again.outcome, Default::default());
+        assert_eq!(again.outcome.unlinked[0].change, made.change + 1);
+        assert_eq!(
+            release(ChatArtifacts::Delete).await.unwrap().outcome,
+            again.outcome
+        );
         assert_eq!(world.text(made.id, 1).await, "one", "{}", world.kind);
         let unlinked = world
             .store
@@ -598,7 +607,7 @@ async fn spec_artstore_009_nothing_is_written_to_a_deleted_artifact() {
     for world in worlds() {
         let made = world.publish(1, "plan.txt", "one").await;
         let removal = world.store.delete(made.id, by("d"), 2).await.unwrap();
-        assert_eq!((removal.outcome.change, removal.files_left), (2, 0));
+        assert_eq!((removal.outcome.change, removal.files_cleared), (2, true));
         let gone = refused(Refusal::NotFound);
         assert_eq!(
             world.store.write(b"two".to_vec(), revise(made.id, 1)).await,
@@ -609,7 +618,7 @@ async fn spec_artstore_009_nothing_is_written_to_a_deleted_artifact() {
             Err(gone.clone())
         );
         assert_eq!(
-            world.store.delete(made.id, by("d"), 4).await,
+            world.store.delete(made.id, by("another"), 4).await,
             Err(gone.clone())
         );
         assert_eq!(
@@ -726,8 +735,17 @@ async fn spec_artstore_010_each_change_is_kept_with_its_cause() {
                     false,
                     "move".into(),
                     5,
-                    text("person:ann"),
-                    text("group:team")
+                    text("org/person:ann"),
+                    text("org/group:team")
+                ),
+                (
+                    AuditAction::Unlinked,
+                    one(),
+                    true,
+                    "bye".into(),
+                    6,
+                    text("plan.txt"),
+                    None
                 ),
                 (
                     AuditAction::Deleted,
@@ -810,7 +828,7 @@ async fn spec_artstore_015_chat_bytes_full() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_015_owner_bytes_full() {
-    for world in [memory(), sqlite()] {
+    for world in worlds() {
         let unlinked = |owner| ArtifactWrite {
             target: WriteTarget::Unlinked {
                 owner,
@@ -912,4 +930,297 @@ async fn a_stored_row_that_makes_no_sense_reads_as_corrupt() {
         world.store.place(Vec::new()).await.err(),
         Some(ArtifactStoreError::Size)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_keeps_only_the_newest_requests() {
+    for world in worlds() {
+        let Some(sql) = &world.sql else { continue };
+        let first = world.publish(1, "plan.txt", "one").await;
+        for number in 1..=3 {
+            let write = asked(revise(first.id, 1), &format!("live-{number}"));
+            world.store.write(b"one".to_vec(), write).await.unwrap();
+        }
+        sql.write(|tx| {
+            tx.execute(
+                "UPDATE receipts SET position = ? WHERE request = 'live-3'",
+                nessa_sql::params![MAX_RECEIPTS + 1],
+            )
+        })
+        .unwrap();
+        let write = asked(revise(first.id, 1), "live-4");
+        world.store.write(b"one".to_vec(), write).await.unwrap();
+        world.publish(1, "plan.txt", "two").await;
+        for (request, answered) in [
+            ("live-1", false),
+            ("live-2", false),
+            ("live-3", true),
+            ("live-4", true),
+        ] {
+            let write = asked(revise(first.id, 1), request);
+            let answer = world.store.write(b"one".to_vec(), write).await;
+            assert_eq!(answer.is_ok(), answered, "{}: {request}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_003_another_ask_under_a_kept_request_is_refused() {
+    for world in worlds() {
+        let first = asked_for(publish(1, "a.txt"), "r1", "a");
+        world.store.write(b"A".to_vec(), first).await.unwrap();
+        let other = asked_for(publish(1, "b.txt"), "r1", "b");
+        assert_eq!(
+            world.store.write(b"B".to_vec(), other).await,
+            Err(refused(Refusal::RequestConflict)),
+            "{}",
+            world.kind
+        );
+        assert_eq!(world.files().await, 1);
+    }
+}
+
+#[test]
+fn a_request_id_is_bounded_text() {
+    assert!(WriteRequest::new("r".repeat(WriteRequest::MAX_ID_BYTES), b"").is_some());
+    for id in [
+        String::new(),
+        "r".repeat(WriteRequest::MAX_ID_BYTES + 1),
+        "a\0b".into(),
+    ] {
+        assert_eq!(WriteRequest::new(id, b""), None);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_002_a_sweep_spares_what_is_recorded_while_it_lists() {
+    for world in worlds() {
+        let gate = Gate::default();
+        world.bytes_faults.next(BytesFault::Slow(gate.clone()));
+        let sweeping = {
+            let store = world.store.clone();
+            tokio::spawn(async move { store.sweep().await })
+        };
+        reached(&gate).await;
+        let made = world.publish(1, "plan.txt", "one").await;
+        gate.open();
+        assert_eq!(sweeping.await.unwrap().unwrap(), 0);
+        assert_eq!(world.text(made.id, 1).await, "one", "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_002_a_sweep_spares_what_is_recorded_while_it_reads_the_names() {
+    for world in worlds() {
+        let placed = world.store.place(b"one".to_vec()).await.unwrap();
+        let (listed, names) = (Gate::default(), Gate::default());
+        world.bytes_faults.next(BytesFault::Slow(listed.clone()));
+        let sweeping = {
+            let store = world.store.clone();
+            tokio::spawn(async move { store.sweep().await })
+        };
+        reached(&listed).await;
+        world
+            .records_faults
+            .next(RecordsFault::SlowAnswer(names.clone()));
+        listed.open();
+        reached(&names).await;
+        let made = {
+            let store = world.store.clone();
+            store.record(placed, publish(1, "plan.txt")).await.unwrap()
+        };
+        names.open();
+        assert_eq!(sweeping.await.unwrap().unwrap(), 0);
+        assert_eq!(world.text(made.id, 1).await, "one", "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_009_a_deletion_whose_answer_was_lost_is_finished_by_its_retry() {
+    for world in worlds() {
+        let one = world.publish(1, "one.txt", "one").await;
+        let two = world.publish(2, "two.txt", "two").await;
+        world
+            .store
+            .link(two.id, chat(3), by("link"), 2)
+            .await
+            .unwrap();
+
+        world.records_faults.next(RecordsFault::OutcomeLost);
+        let release = || {
+            world
+                .store
+                .release_chat(chat(1), ann(), ChatArtifacts::Delete, by("bye"), 3)
+        };
+        assert!(release().await.is_err());
+        assert_eq!(world.files().await, 2);
+        let again = release().await.unwrap();
+        assert!(again.files_cleared);
+        assert_eq!(again.outcome.removed[0].id, one.id);
+        assert_eq!(again.outcome.removed[0].chats, [chat(1)]);
+        assert!(again.outcome.unlinked.is_empty());
+        assert_eq!(world.files().await, 1, "{}", world.kind);
+
+        world.records_faults.next(RecordsFault::OutcomeLost);
+        assert!(world.store.delete(two.id, by("d"), 4).await.is_err());
+        let again = world.store.delete(two.id, by("d"), 4).await.unwrap();
+        assert!(again.files_cleared);
+        assert_eq!(again.outcome.change, 3);
+        assert_eq!(again.outcome.chats, [chat(3), chat(2)]);
+        assert_eq!(world.files().await, 0, "{}", world.kind);
+        assert!(world.records.removed_blobs().await.unwrap().is_empty());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_010_a_deletion_names_every_chat_it_unlinked() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.txt", "one").await;
+        world
+            .store
+            .link(made.id, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        world.store.delete(made.id, by("d"), 3).await.unwrap();
+        let unlinked: Vec<_> = world
+            .store
+            .audit(made.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == AuditAction::Unlinked)
+            .map(|entry| (entry.conversation, entry.change))
+            .collect();
+        assert_eq!(
+            unlinked,
+            [(Some(chat(2)), 3), (Some(chat(1)), 3)],
+            "{}",
+            world.kind
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_006_a_name_of_another_owners_artifact_makes_a_new_one() {
+    for world in worlds() {
+        let anns = world.publish(1, "plan.txt", "ann").await;
+        world
+            .store
+            .link(anns.id, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        let teams = world
+            .store
+            .write(b"team".to_vec(), publish_as(2, "plan.txt", team()))
+            .await
+            .unwrap();
+        assert_ne!(teams.id, anns.id);
+        assert_eq!(world.store.versions(anns.id).await.unwrap().len(), 1);
+        let next = world
+            .store
+            .write(b"team 2".to_vec(), publish_as(2, "plan.txt", team()))
+            .await
+            .unwrap();
+        assert_eq!((next.id, next.version), (teams.id, 2), "{}", world.kind);
+        assert_eq!(world.store.in_chat(chat(2)).await.unwrap().len(), 2);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_015_linked_artifacts_do_not_fill_a_chat() {
+    for world in worlds() {
+        for number in 0..8 {
+            let write = publish(1, &format!("{number}.txt"));
+            let made = world
+                .records
+                .write(write, sized(PublishedFile::MAX_BYTES))
+                .await
+                .unwrap();
+            world
+                .store
+                .link(made.id, chat(2), by("link"), 2)
+                .await
+                .unwrap();
+        }
+        world.publish(2, "note.txt", "one").await;
+        assert_eq!(
+            world.records.write(publish(1, "more.txt"), sized(1)).await,
+            Err(RecordsError::Refused(Refusal::Quota)),
+            "{}",
+            world.kind
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_artifact_id_is_used_once() {
+    for world in worlds() {
+        let write = publish(1, "a.txt");
+        let WriteTarget::Named { fresh, .. } = &write.target else {
+            unreachable!()
+        };
+        let mut again = publish(1, "b.txt");
+        if let WriteTarget::Named { fresh: other, .. } = &mut again.target {
+            *other = *fresh;
+        }
+        world.store.write(b"a".to_vec(), write).await.unwrap();
+        assert!(matches!(
+            world.store.write(b"b".to_vec(), again).await,
+            Err(ArtifactStoreError::Records(RecordsError::Corrupt(_)))
+        ));
+        assert_eq!(world.files().await, 1, "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_past_the_end_reads_nothing() {
+    for world in worlds() {
+        let made = world.publish(1, "a.txt", "one").await;
+        for offset in [3, 4, u64::MAX] {
+            let (_, bytes) = world.store.read(made.id, 1, offset, 10).await.unwrap();
+            assert!(bytes.is_empty(), "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_beside_a_deletion_is_not_found() {
+    for world in worlds() {
+        let made = world.publish(1, "a.txt", "one").await;
+        let gate = Gate::default();
+        world.bytes_faults.next(BytesFault::Slow(gate.clone()));
+        let reading = {
+            let store = world.store.clone();
+            tokio::spawn(async move { store.read(made.id, 1, 0, 10).await })
+        };
+        reached(&gate).await;
+        world.store.delete(made.id, by("d"), 2).await.unwrap();
+        gate.open();
+        assert_eq!(
+            reading.await.unwrap(),
+            Err(ArtifactStoreError::NotFound),
+            "{}",
+            world.kind
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn opening_the_files_again_leaves_a_write_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("files");
+    let files = ArtifactFiles::open(root.clone()).unwrap();
+    let writing: Vec<_> = (0..20)
+        .map(|_| {
+            let files = files.clone();
+            tokio::spawn(async move { files.put(BlobName::fresh(), vec![7; 1 << 20]).await })
+        })
+        .collect();
+    for _ in 0..200 {
+        ArtifactFiles::open(root.clone()).unwrap();
+    }
+    for written in writing {
+        written.await.unwrap().unwrap();
+    }
+    assert_eq!(files.list().await.unwrap().len(), 20);
 }

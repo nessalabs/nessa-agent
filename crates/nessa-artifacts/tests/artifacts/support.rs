@@ -2,7 +2,7 @@ use nessa_artifacts::{
     application::{
         ArtifactBytes, ArtifactRecords, ArtifactStore, ArtifactStoreError, RecordsError,
     },
-    application::{ArtifactWrite, VersionDraft, WriteTarget, Written},
+    application::{ArtifactWrite, VersionDraft, WriteRequest, WriteTarget, Written},
     domain::{Refusal, WholeWriter, WriteAsk},
     infrastructure::{
         ArtifactFiles, BytesFault, Faults, FaultyBytes, FaultyRecords, MemoryBytes, MemoryRecords,
@@ -30,7 +30,27 @@ pub struct World {
     pub records_faults: Faults<RecordsFault>,
     pub bytes_faults: Faults<BytesFault>,
     pub sql: Option<SqlStore>,
+    schema: Option<PostgresTarget>,
     _directory: Option<tempfile::TempDir>,
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        let Some(target) = self.schema.take() else {
+            return;
+        };
+        let (database, schema) = (target.database.clone(), target.schema);
+        let dropped = target.database.run(async move {
+            let client = database.pool().get().await.unwrap();
+            client
+                .batch_execute(&format!("DROP SCHEMA \"{schema}\" CASCADE"))
+                .await
+                .unwrap();
+        });
+        if !std::thread::panicking() {
+            dropped.unwrap();
+        }
+    }
 }
 
 impl World {
@@ -50,6 +70,7 @@ impl World {
             records_faults,
             bytes_faults,
             sql,
+            schema: None,
             _directory: directory,
         };
         world.store = world.restarted();
@@ -133,13 +154,15 @@ pub fn postgres() -> Option<World> {
     };
     let (directory, root) = private("artifacts");
     let sql = SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap();
-    Some(World::over(
+    let mut world = World::over(
         "postgres",
         Arc::new(SqlArtifactRecords::new(sql.clone())),
         Arc::new(ArtifactFiles::open(root.join("files")).unwrap()),
         Some(sql),
         Some(directory),
-    ))
+    );
+    world.schema = Some(target);
+    Some(world)
 }
 
 pub fn worlds() -> Vec<World> {
@@ -233,8 +256,12 @@ pub fn revise(id: ArtifactId, base: u32) -> ArtifactWrite {
 }
 
 pub fn asked(write: ArtifactWrite, request: &str) -> ArtifactWrite {
+    asked_for(write, request, request)
+}
+
+pub fn asked_for(write: ArtifactWrite, request: &str, ask: &str) -> ArtifactWrite {
     ArtifactWrite {
-        request: Some(request.into()),
+        request: Some(WriteRequest::new(request, ask.as_bytes()).unwrap()),
         ..write
     }
 }

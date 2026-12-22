@@ -1,13 +1,14 @@
 use crate::application::{
-    Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts,
-    ChatLink, LinkedArtifact, Released, RemovedArtifact, VersionDraft, WriteTarget, Written,
+    owner_text, Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, Changed,
+    ChatArtifacts, ChatLink, LinkedArtifact, Released, RemovedArtifact, VersionDraft, WriteRequest,
+    WriteTarget, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, Refusal, MAX_RECEIPTS};
 use async_trait::async_trait;
 use nessa_artifacts_core::{
-    decide_link, decide_release, decide_write, LinkDecision, LinkFacts, Release, ReleaseFacts,
-    Room, Standing, Target, WriteDecision,
+    decide_link, decide_release, decide_write, LinkDecision, LinkFacts, Receipt, Release,
+    ReleaseFacts, Room, Standing, Target, WriteDecision,
 };
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -27,9 +28,9 @@ enum Scope {
     Artifact(ArtifactId),
 }
 
-struct Receipt {
+struct Answer {
     principal: String,
-    request: String,
+    request: WriteRequest,
     written: Written,
 }
 
@@ -59,8 +60,9 @@ impl Kept {
 struct State {
     artifacts: BTreeMap<String, (ArtifactId, Kept)>,
     links: Vec<(ArtifactId, ChatLink)>,
-    gone: HashSet<ConversationId>,
-    receipts: HashMap<Scope, VecDeque<Receipt>>,
+    gone: HashMap<ConversationId, Released>,
+    removed: HashSet<BlobName>,
+    receipts: HashMap<Scope, VecDeque<Answer>>,
     audit: Vec<AuditEntry>,
 }
 
@@ -105,13 +107,19 @@ impl State {
             .map(|(artifact, _)| *artifact)
     }
 
-    fn chat_room(&self, conversation: &ConversationId) -> (u64, u64) {
+    fn chat_links(&self, conversation: &ConversationId) -> u64 {
         self.links
             .iter()
             .filter(|(_, link)| &link.conversation == conversation)
-            .fold((0, 0), |(links, held), (id, _)| {
-                (links + 1, held + self.get(id).map_or(0, Kept::held))
-            })
+            .count() as u64
+    }
+
+    fn made_held(&self, conversation: &ConversationId) -> u64 {
+        self.artifacts
+            .values()
+            .filter(|(_, kept)| kept.made_in.as_ref() == Some(conversation))
+            .map(|(_, kept)| kept.held())
+            .sum()
     }
 
     fn owner_held(&self, owner: &Owner) -> u64 {
@@ -126,13 +134,14 @@ impl State {
         &mut self,
         event: &Event<'_>,
         action: AuditAction,
-        artifact: ArtifactId,
+        changed: Changed,
         before: Option<String>,
         after: Option<String>,
     ) {
         self.audit.push(AuditEntry {
             action,
-            artifact,
+            artifact: changed.id,
+            change: changed.change,
             conversation: event.conversation.cloned(),
             chat_deleted: event.chat_deleted,
             by: event.by.clone(),
@@ -156,11 +165,15 @@ impl State {
     fn write(&mut self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
         let (scope, conversation, found) = match &write.target {
             WriteTarget::Named {
-                conversation, name, ..
+                conversation,
+                owner,
+                name,
+                ..
             } => (
                 Scope::Chat(conversation.clone()),
                 Some(conversation.clone()),
-                self.linked_as(conversation, name),
+                self.linked_as(conversation, name)
+                    .filter(|id| self.get(id).is_some_and(|kept| &kept.owner == owner)),
             ),
             WriteTarget::Unlinked { owner, .. } => (Scope::Owner(owner.clone()), None, None),
             WriteTarget::Artifact {
@@ -198,30 +211,36 @@ impl State {
             }
             (None, WriteTarget::Artifact { .. }) => None,
         };
-        let (chat_links, chat_held) = conversation
-            .as_ref()
-            .map_or((0, 0), |conversation| self.chat_room(conversation));
+        let made_here = conversation.as_ref().filter(|conversation| {
+            standing_artifact.is_none_or(|kept| kept.made_in.as_ref() == Some(*conversation))
+        });
         let principal = write.version.author.principal_id().to_owned();
         let kept_answer = write.request.as_ref().and_then(|request| {
             self.receipts
                 .get(&scope)?
                 .iter()
-                .find(|receipt| receipt.principal == principal && &receipt.request == request)
+                .find(|answer| answer.principal == principal && answer.request.id() == request.id())
+                .map(|answer| Receipt {
+                    answer: answer.written.clone(),
+                    same_ask: answer.request.ask() == request.ask(),
+                })
         });
         let decision = decide_write(
             write.ask,
             Standing {
                 chat_gone: conversation
                     .as_ref()
-                    .is_some_and(|conversation| self.gone.contains(conversation)),
-                kept: kept_answer.map(|receipt| receipt.written.clone()),
+                    .is_some_and(|conversation| self.gone.contains_key(conversation)),
+                kept: kept_answer,
                 target,
                 room: Room {
                     size: file.size,
                     artifact_held: standing_artifact.map_or(0, Kept::held),
-                    chat_held,
+                    chat_held: made_here.map_or(0, |conversation| self.made_held(conversation)),
                     owner_held: owner.map_or(0, |owner| self.owner_held(owner)),
-                    chat_links,
+                    chat_links: conversation
+                        .as_ref()
+                        .map_or(0, |conversation| self.chat_links(conversation)),
                 },
             },
         );
@@ -257,7 +276,7 @@ impl State {
                 self.keep(
                     &event,
                     AuditAction::Versioned,
-                    id,
+                    changed,
                     Some((version - 1).to_string()),
                     Some(version.to_string()),
                 );
@@ -275,7 +294,7 @@ impl State {
         };
         if let Some(request) = request {
             let receipts = self.receipts.entry(scope).or_default();
-            receipts.push_back(Receipt {
+            receipts.push_back(Answer {
                 principal,
                 request,
                 written: written.clone(),
@@ -300,7 +319,14 @@ impl State {
         else {
             return refused(Refusal::NotFound);
         };
+        if self.get(&fresh).is_some() {
+            return Err(RecordsError::Corrupt("an artifact id used twice".into()));
+        }
         let at_ms = write.version.recorded_at_ms;
+        let changed = Changed {
+            id: fresh,
+            change: 1,
+        };
         self.artifacts.insert(
             fresh.to_string(),
             (
@@ -316,8 +342,13 @@ impl State {
             ),
         );
         let shown = Some(name.as_str().to_owned());
-        self.keep(event, AuditAction::Created, fresh, None, shown.clone());
+        self.keep(event, AuditAction::Created, changed, None, shown.clone());
         if let Some(conversation) = event.conversation {
+            for (_, link) in &mut self.links {
+                if &link.conversation == conversation && link.name.as_ref() == Some(&name) {
+                    link.name = None;
+                }
+            }
             self.links.push((
                 fresh,
                 ChatLink {
@@ -326,7 +357,7 @@ impl State {
                     linked_at_ms: at_ms,
                 },
             ));
-            self.keep(event, AuditAction::Linked, fresh, None, shown);
+            self.keep(event, AuditAction::Linked, changed, None, shown);
         }
         Ok(Written {
             id: fresh,
@@ -344,10 +375,10 @@ impl State {
     ) -> Result<Changed, RecordsError> {
         let name = self.get(&id).map(|kept| kept.name.clone());
         let decision = decide_link(LinkFacts {
-            chat_gone: self.gone.contains(&conversation),
+            chat_gone: self.gone.contains_key(&conversation),
             artifact_there: name.is_some(),
             linked: self.link_of(&conversation, &id).is_some(),
-            chat_links: self.chat_room(&conversation).0,
+            chat_links: self.chat_links(&conversation),
             name_taken: name
                 .as_ref()
                 .is_some_and(|name| self.linked_as(&conversation, name).is_some()),
@@ -369,8 +400,9 @@ impl State {
                         linked_at_ms: event.at_ms,
                     },
                 ));
-                self.keep(event, AuditAction::Linked, id, None, shown);
-                self.bump(&id)
+                let changed = self.bump(&id)?;
+                self.keep(event, AuditAction::Linked, changed, None, shown);
+                Ok(changed)
             }
         }
     }
@@ -387,8 +419,9 @@ impl State {
             .map(|name| name.as_str().to_owned());
         self.links
             .retain(|(artifact, link)| artifact != &id || &link.conversation != conversation);
-        self.keep(event, AuditAction::Unlinked, id, name, None);
-        self.bump(&id)
+        let changed = self.bump(&id)?;
+        self.keep(event, AuditAction::Unlinked, changed, name, None);
+        Ok(changed)
     }
 
     fn remove(
@@ -399,19 +432,40 @@ impl State {
         let Some((_, kept)) = self.artifacts.remove(&id.to_string()) else {
             return refused(Refusal::NotFound);
         };
-        self.links.retain(|(artifact, _)| artifact != &id);
+        let changed = Changed {
+            id,
+            change: kept.change + 1,
+        };
+        let mut chats: Vec<ChatLink> = Vec::new();
+        self.links.retain(|(artifact, link)| {
+            if artifact == &id {
+                chats.push(link.clone());
+            }
+            artifact != &id
+        });
+        chats.sort_by_key(|link| (link.linked_at_ms, link.conversation.to_string()));
+        for link in &chats {
+            let name = link.name.as_ref().map(|name| name.as_str().to_owned());
+            let event = Event {
+                conversation: Some(&link.conversation),
+                ..*event
+            };
+            self.keep(&event, AuditAction::Unlinked, changed, name, None);
+        }
+        self.removed
+            .extend(kept.versions.iter().map(|(_, blob)| *blob));
         self.receipts.remove(&Scope::Artifact(id));
         self.keep(
             event,
             AuditAction::Deleted,
-            id,
+            changed,
             Some(kept.name.as_str().to_owned()),
             None,
         );
         Ok(RemovedArtifact {
             id,
-            change: kept.change + 1,
-            blobs: kept.versions.iter().map(|(_, blob)| *blob).collect(),
+            change: changed.change,
+            chats: chats.into_iter().map(|link| link.conversation).collect(),
         })
     }
 
@@ -422,10 +476,10 @@ impl State {
         artifacts: ChatArtifacts,
         event: &Event<'_>,
     ) -> Result<Released, RecordsError> {
-        let mut released = Released::default();
-        if !self.gone.insert(conversation.clone()) {
-            return Ok(released);
+        if let Some(released) = self.gone.get(conversation) {
+            return Ok(released.clone());
         }
+        let mut released = Released::default();
         self.receipts.remove(&Scope::Chat(conversation.clone()));
         let mut linked: Vec<ArtifactId> = self
             .links
@@ -455,6 +509,7 @@ impl State {
                 }
             }
         }
+        self.gone.insert(conversation.clone(), released.clone());
         Ok(released)
     }
 
@@ -474,14 +529,15 @@ impl State {
         }
         made.into_iter()
             .map(|id| {
+                let changed = self.bump(&id)?;
                 self.keep(
                     event,
                     AuditAction::OwnerMoved,
-                    id,
-                    Some(from.subject().cedar_id()),
-                    Some(to.subject().cedar_id()),
+                    changed,
+                    Some(owner_text(from)),
+                    Some(owner_text(to)),
                 );
-                self.bump(&id)
+                Ok(changed)
             })
             .collect()
     }
@@ -581,7 +637,35 @@ impl ArtifactRecords for MemoryRecords {
             by: &by,
             at_ms,
         };
-        self.state().remove(id, &event)
+        let mut state = self.state();
+        if state.get(&id).is_some() {
+            return state.remove(id, &event);
+        }
+        let told = |entry: &&AuditEntry| entry.artifact == id;
+        let Some(change) = state
+            .audit
+            .iter()
+            .filter(told)
+            .find(|entry| {
+                entry.action == AuditAction::Deleted
+                    && entry.by.principal_id() == by.principal_id()
+                    && entry.by.request_id() == by.request_id()
+            })
+            .map(|entry| entry.change)
+        else {
+            return refused(Refusal::NotFound);
+        };
+        Ok(RemovedArtifact {
+            id,
+            change,
+            chats: state
+                .audit
+                .iter()
+                .filter(told)
+                .filter(|entry| entry.action == AuditAction::Unlinked && entry.change == change)
+                .filter_map(|entry| entry.conversation.clone())
+                .collect(),
+        })
     }
 
     async fn release_chat(
@@ -694,6 +778,18 @@ impl ArtifactRecords for MemoryRecords {
             .values()
             .flat_map(|(_, kept)| kept.versions.iter().map(|(_, blob)| *blob))
             .collect())
+    }
+
+    async fn removed_blobs(&self) -> Result<Vec<BlobName>, RecordsError> {
+        Ok(self.state().removed.iter().copied().collect())
+    }
+
+    async fn forget_blobs(&self, blobs: Vec<BlobName>) -> Result<(), RecordsError> {
+        let mut state = self.state();
+        for blob in blobs {
+            state.removed.remove(&blob);
+        }
+        Ok(())
     }
 }
 

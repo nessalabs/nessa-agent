@@ -12,7 +12,10 @@ use std::{
     error::Error,
     sync::{mpsc, Arc},
 };
-use tokio_postgres::types::{self, IsNull, Type};
+use tokio_postgres::{
+    types::{self, IsNull, Type},
+    IsolationLevel,
+};
 
 const FENCE_TABLE: &str = "nessa_store_fence";
 
@@ -201,7 +204,11 @@ impl Engine for PostgresEngine {
                     return;
                 }
             };
-            let transaction = match client.transaction().await {
+            let mut transaction = client.build_transaction();
+            if fenced.is_none() {
+                transaction = transaction.isolation_level(IsolationLevel::RepeatableRead);
+            }
+            let transaction = match transaction.start().await {
                 Ok(transaction) => transaction,
                 Err(error) => {
                     let _ = started.send(Err(error.into()));

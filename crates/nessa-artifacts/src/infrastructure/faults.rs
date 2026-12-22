@@ -16,19 +16,44 @@ use std::{
 use tokio::sync::Semaphore;
 
 #[derive(Clone, Debug)]
+pub struct Gate(Arc<(Semaphore, Semaphore)>);
+
+impl Default for Gate {
+    fn default() -> Self {
+        Self(Arc::new((Semaphore::new(0), Semaphore::new(0))))
+    }
+}
+
+impl Gate {
+    pub fn open(&self) {
+        self.0 .1.add_permits(1);
+    }
+
+    pub async fn reached(&self) {
+        taken(&self.0 .0).await;
+    }
+
+    async fn pass(&self) {
+        self.0 .0.add_permits(1);
+        taken(&self.0 .1).await;
+    }
+}
+
+#[derive(Clone, Debug)]
 pub enum RecordsFault {
     Offline,
     Deposed,
     Malformed,
     OutcomeLost,
-    Slow(Arc<Semaphore>),
+    Slow(Gate),
+    SlowAnswer(Gate),
 }
 
 #[derive(Clone, Debug)]
 pub enum BytesFault {
     Offline,
     Absent,
-    Slow(Arc<Semaphore>),
+    Slow(Gate),
 }
 
 #[derive(Debug)]
@@ -62,7 +87,7 @@ impl<F> Faults<F> {
     }
 }
 
-async fn opened(gate: &Semaphore) {
+async fn taken(gate: &Semaphore) {
     if let Ok(permit) = gate.acquire().await {
         permit.forget();
     }
@@ -91,8 +116,13 @@ impl FaultyRecords {
                 let _ = call.await;
                 Err(RecordsError::Unavailable("the outcome was lost".into()))
             }
+            Some(RecordsFault::SlowAnswer(gate)) => {
+                let answer = call.await;
+                gate.pass().await;
+                answer
+            }
             Some(RecordsFault::Slow(gate)) => {
-                opened(&gate).await;
+                gate.pass().await;
                 call.await
             }
         }
@@ -197,6 +227,14 @@ impl ArtifactRecords for FaultyRecords {
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError> {
         self.through(self.inner.named_blobs()).await
     }
+
+    async fn removed_blobs(&self) -> Result<Vec<BlobName>, RecordsError> {
+        self.through(self.inner.removed_blobs()).await
+    }
+
+    async fn forget_blobs(&self, blobs: Vec<BlobName>) -> Result<(), RecordsError> {
+        self.through(self.inner.forget_blobs(blobs)).await
+    }
 }
 
 pub struct FaultyBytes {
@@ -218,7 +256,7 @@ impl FaultyBytes {
             Some(BytesFault::Offline) => Err(BytesError::Unavailable("offline".into())),
             Some(BytesFault::Absent) => Err(BytesError::Missing),
             Some(BytesFault::Slow(gate)) => {
-                opened(&gate).await;
+                gate.pass().await;
                 call.await
             }
         }

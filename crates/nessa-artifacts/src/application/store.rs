@@ -144,7 +144,7 @@ impl Placed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Removal<T> {
     pub outcome: T,
-    pub files_left: usize,
+    pub files_cleared: bool,
 }
 
 #[derive(Clone)]
@@ -210,7 +210,11 @@ impl ArtifactStore {
                     unrecorded.discard().await;
                     Ok(written)
                 }
-                Err(error @ (RecordsError::Refused(_) | RecordsError::Deposed)) => {
+                Err(
+                    error @ (RecordsError::Refused(_)
+                    | RecordsError::Deposed
+                    | RecordsError::Corrupt(_)),
+                ) => {
                     unrecorded.discard().await;
                     Err(error.into())
                 }
@@ -257,17 +261,14 @@ impl ArtifactStore {
         id: ArtifactId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Removal<Changed>, ArtifactStoreError> {
+    ) -> Result<Removal<RemovedArtifact>, ArtifactStoreError> {
         let store = self.clone();
         finish(async move {
-            let removed = store.records.delete(id, by, at_ms).await?;
-            let files_left = store.remove_files(std::slice::from_ref(&removed)).await;
+            let outcome = store.records.delete(id, by, at_ms).await?;
+            let files_cleared = store.cleared().await;
             Ok(Removal {
-                outcome: Changed {
-                    id: removed.id,
-                    change: removed.change,
-                },
-                files_left,
+                outcome,
+                files_cleared,
             })
         })
         .await
@@ -287,10 +288,10 @@ impl ArtifactStore {
                 .records
                 .release_chat(conversation, owner, artifacts, by, at_ms)
                 .await?;
-            let files_left = store.remove_files(&outcome.removed).await;
+            let files_cleared = store.cleared().await;
             Ok(Removal {
                 outcome,
-                files_left,
+                files_cleared,
             })
         })
         .await
@@ -348,11 +349,19 @@ impl ArtifactStore {
             .version(id, version)
             .await?
             .ok_or(ArtifactStoreError::NotFound)?;
-        let content = self.bytes.read(blob, offset, max_bytes).await?;
-        Ok((version, content))
+        match self.bytes.read(blob, offset, max_bytes).await {
+            Ok(content) => Ok((version, content)),
+            Err(BytesError::Missing)
+                if self.records.version(id, version.number).await?.is_none() =>
+            {
+                Err(ArtifactStoreError::NotFound)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn sweep(&self) -> Result<usize, ArtifactStoreError> {
+        self.clear_removed().await?;
         let listed = self.bytes.list().await?;
         let pinned = self.pins.all();
         let named = self.records.named_blobs().await?;
@@ -365,12 +374,30 @@ impl ArtifactStore {
         Ok(left)
     }
 
-    async fn remove_files(&self, removed: &[RemovedArtifact]) -> usize {
-        let mut left = 0;
-        for blob in removed.iter().flat_map(|artifact| &artifact.blobs) {
-            left += usize::from(!remove(&*self.bytes, *blob).await);
+    async fn cleared(&self) -> bool {
+        match self.clear_removed().await {
+            Ok(cleared) => cleared,
+            Err(error) => {
+                tracing::warn!(%error, "removed artifact files stay for the next deletion or sweep");
+                false
+            }
         }
-        left
+    }
+
+    async fn clear_removed(&self) -> Result<bool, ArtifactStoreError> {
+        let owed = self.records.removed_blobs().await?;
+        let asked = owed.len();
+        let mut gone = Vec::with_capacity(asked);
+        for blob in owed {
+            if remove(&*self.bytes, blob).await {
+                gone.push(blob);
+            }
+        }
+        let cleared = gone.len() == asked;
+        if !gone.is_empty() {
+            self.records.forget_blobs(gone).await?;
+        }
+        Ok(cleared)
     }
 }
 

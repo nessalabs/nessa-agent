@@ -35,7 +35,6 @@ export const probes = [
     "Add a version without looking for the request's receipt",
     ["OneVersionPerRequest"],
     ["Answered(r) == receipt[r] # 0", "Answered(r) == FALSE"],
-    ["w[r].base = Len(rows)", "TRUE"],
   ),
   probe(
     store,
@@ -60,6 +59,15 @@ export const probes = [
     "Delete the rows and forget the files they named",
     ["NoStrayBytes"],
     ["dead' = dead \\cup Named", "dead' = dead"],
+  ),
+  probe(
+    store,
+    "Forget the files of a deleted artifact when the gateway stops",
+    ["NoStrayBytes"],
+    [
+      "UNCHANGED <<files, rows, removed, receipt, dead>>",
+      "dead' = {} /\\ UNCHANGED <<files, rows, removed, receipt>>",
+    ],
   ),
   probe(
     store,

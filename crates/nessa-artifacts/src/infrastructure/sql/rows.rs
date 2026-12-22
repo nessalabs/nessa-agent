@@ -49,7 +49,7 @@ pub(super) fn blob(text: &str) -> Result<BlobName, RecordsError> {
     BlobName::parse(text).ok_or_else(|| corrupt("a file name"))
 }
 
-fn conversation(text: &str) -> Result<ConversationId, RecordsError> {
+pub(super) fn conversation(text: &str) -> Result<ConversationId, RecordsError> {
     ConversationId::new(text).map_err(|_| corrupt("a conversation id"))
 }
 
@@ -342,7 +342,7 @@ pub(super) fn chats(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Vec<ChatLink>, R
 pub(super) fn audit(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Vec<AuditEntry>, RecordsError> {
     tx.query(
         "SELECT action, conversation, chat_deleted, principal, surface, request, at, before_text,
-                after_text
+                after_text, change
          FROM audit WHERE artifact = ? ORDER BY position",
         params![id.to_string()],
     )?
@@ -355,6 +355,7 @@ pub(super) fn audit(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Vec<AuditEntry>,
                 .find(|known| known.as_str() == action)
                 .ok_or_else(|| corrupt("an audit action"))?,
             artifact: *id,
+            change: row.get(9)?,
             conversation: row
                 .get::<Option<String>>(1)?
                 .map(|text| conversation(&text))

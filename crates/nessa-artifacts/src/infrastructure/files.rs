@@ -2,7 +2,7 @@ use crate::application::{ArtifactBytes, BytesError};
 use crate::domain::BlobName;
 use async_trait::async_trait;
 use nessa_local_storage::{
-    create_directory, open_beneath, remove_file_beneath, sync_directory, OpenMode, PrivateTempFile,
+    create_directory, open_beneath, remove_file_beneath, sync_directory, OpenMode,
 };
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
@@ -12,7 +12,6 @@ use std::{
 use tokio::sync::Semaphore;
 
 const BLOBS: &str = "blobs";
-const INCOMING: &str = "incoming";
 const CONCURRENT: usize = 4;
 
 #[derive(Clone)]
@@ -23,10 +22,9 @@ pub struct ArtifactFiles {
 
 impl ArtifactFiles {
     pub fn open(root: PathBuf) -> io::Result<Self> {
-        for directory in [root.clone(), root.join(BLOBS), root.join(INCOMING)] {
+        for directory in [root.clone(), root.join(BLOBS)] {
             create_directory(&directory)?;
         }
-        PrivateTempFile::clear_stale(&root.join(INCOMING))?;
         Ok(Self {
             root,
             blocking: Arc::new(Semaphore::new(CONCURRENT)),
@@ -65,10 +63,9 @@ fn relative(blob: BlobName) -> PathBuf {
 impl ArtifactBytes for ArtifactFiles {
     async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError> {
         self.run(move |root| {
-            let mut file = PrivateTempFile::new_in(&root.join(INCOMING))?;
-            file.as_file_mut().write_all(&bytes)?;
-            file.as_file().sync_all()?;
-            file.publish(&root.join(relative(blob)))?;
+            let mut file = open_beneath(root, &relative(blob), OpenMode::CreateNew)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
             sync_directory(&root.join(BLOBS))
         })
         .await
@@ -82,6 +79,9 @@ impl ArtifactBytes for ArtifactFiles {
     ) -> Result<Vec<u8>, BytesError> {
         self.run(move |root| {
             let mut file = open_beneath(root, &relative(blob), OpenMode::Read)?;
+            if i64::try_from(offset).is_err() {
+                return Ok(Vec::new());
+            }
             file.seek(SeekFrom::Start(offset))?;
             let mut bytes = Vec::new();
             file.take(max_bytes as u64).read_to_end(&mut bytes)?;

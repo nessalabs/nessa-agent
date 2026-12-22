@@ -45,9 +45,16 @@ pub struct Room {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Receipt<K> {
+    pub answer: K,
+    pub same_ask: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Standing<K> {
     pub chat_gone: bool,
-    pub kept: Option<K>,
+    pub kept: Option<Receipt<K>>,
     pub target: Target,
     pub room: Room,
 }
@@ -56,6 +63,7 @@ pub struct Standing<K> {
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Refusal {
     ChatGone,
+    RequestConflict,
     NotFound,
     Stale,
     Moved,
@@ -82,7 +90,11 @@ pub fn decide_write<K>(ask: WriteAsk, standing: Standing<K>) -> WriteDecision<K>
         return WriteDecision::Refused(Refusal::ChatGone);
     }
     if let Some(kept) = standing.kept {
-        return WriteDecision::Answered(kept);
+        return if kept.same_ask {
+            WriteDecision::Answered(kept.answer)
+        } else {
+            WriteDecision::Refused(Refusal::RequestConflict)
+        };
     }
     let room = standing.room;
     match standing.target {

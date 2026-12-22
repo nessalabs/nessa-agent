@@ -7,3 +7,6 @@ pub use nessa_artifacts_core::{
 };
 
 pub const MAX_RECEIPTS: u64 = 4096;
+
+const _: () =
+    assert!(MAX_VERSIONS == nessa_sdk::domain::agent_execution::prompts::ArtifactId::MAX_VERSIONS);

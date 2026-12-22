@@ -54,15 +54,18 @@ CREATE TABLE receipts(
     scope TEXT NOT NULL,
     principal TEXT NOT NULL,
     request TEXT NOT NULL,
+    ask TEXT NOT NULL,
     position INTEGER NOT NULL,
     artifact TEXT NOT NULL,
     version INTEGER NOT NULL,
     change INTEGER NOT NULL,
     PRIMARY KEY(scope, principal, request),
     UNIQUE(scope, position));
+CREATE TABLE removed_blobs(blob TEXT PRIMARY KEY);
 CREATE TABLE audit(
     position INTEGER PRIMARY KEY,
     artifact TEXT NOT NULL,
+    change INTEGER NOT NULL,
     action TEXT NOT NULL,
     conversation TEXT,
     chat_deleted INTEGER NOT NULL CHECK(chat_deleted IN (0, 1)),
@@ -72,7 +75,8 @@ CREATE TABLE audit(
     at INTEGER NOT NULL,
     before_text TEXT,
     after_text TEXT);
-CREATE INDEX audit_by_artifact ON audit(artifact, position);",
+CREATE INDEX audit_by_artifact ON audit(artifact, position);
+CREATE INDEX audit_by_chat ON audit(conversation, position);",
     postgres: "CREATE TABLE scopes(
     scope text PRIMARY KEY,
     gone_at bigint);
@@ -124,15 +128,18 @@ CREATE TABLE receipts(
     scope text NOT NULL,
     principal text NOT NULL,
     request text NOT NULL,
+    ask text NOT NULL,
     position bigint NOT NULL,
     artifact text NOT NULL,
     version bigint NOT NULL,
     change bigint NOT NULL,
     PRIMARY KEY(scope, principal, request),
     UNIQUE(scope, position));
+CREATE TABLE removed_blobs(blob text PRIMARY KEY);
 CREATE TABLE audit(
     position bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     artifact text NOT NULL,
+    change bigint NOT NULL,
     action text NOT NULL,
     conversation text,
     chat_deleted bigint NOT NULL CHECK(chat_deleted IN (0, 1)),
@@ -142,5 +149,6 @@ CREATE TABLE audit(
     at bigint NOT NULL,
     before_text text,
     after_text text);
-CREATE INDEX audit_by_artifact ON audit(artifact, position);",
+CREATE INDEX audit_by_artifact ON audit(artifact, position);
+CREATE INDEX audit_by_chat ON audit(conversation, position);",
 };
