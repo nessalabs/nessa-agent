@@ -13,6 +13,7 @@ permit (
 )
 when
 {
+  !resource.sourceDomains.isEmpty() &&
   principal.approved.contains({ app: resource.app, digest: resource.digest })
 };
 

@@ -239,7 +239,7 @@ export function InstalledAppsProvider({
   const ask = useCallback(
     (from: InstalledAppsGateway, review: AppReview, off?: readonly string[]) =>
       new Promise<SetupAnswer | undefined>((resolve) => {
-        if (gatewayRef.current !== from) {
+        if (!mountedRef.current || gatewayRef.current !== from) {
           resolve(undefined)
           return
         }

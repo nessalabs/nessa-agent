@@ -25,6 +25,7 @@
 //! conversations it created: never the owner's, never another app's. The
 //! ordinary dispatcher is never reached, so nothing else on the socket
 //! (terminals, windows, settings, credentials, notices) is served.
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::Message;
@@ -35,16 +36,19 @@ use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
     AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
 };
-use nessa_protocol::product::generated::{ApprovalMode, ConversationCreateParams};
+use nessa_protocol::product::generated::{ApprovalMode, AppsErrorCode, ConversationCreateParams};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
+use nessa_types::app_identity::ExtensionAppId;
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
-use super::socket::{bounded_success, close_reason, close_session, failure, send};
+use super::session_journal::SocketJournal;
+use super::socket::{bounded_success, close_reason, close_session, failure, refused_with, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
+use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 
 /// Every method the app dispatcher routes. Which of them a given app may
@@ -72,17 +76,52 @@ pub(super) const APP_METHODS: [&str; 14] = [
 pub(super) async fn authenticate(
     state: &ProductRouteState,
     evidence: &CredentialEvidence,
-) -> Option<Result<ScopedAppSession, AccessError>> {
-    let credentials = state.accounts.apps.as_ref()?.credentials()?.clone();
-    Some(
-        AuthenticateAppSession {
-            credentials: credentials.sessions(),
-            clock: state.clock.as_ref(),
-            policy: state.policy.as_ref(),
-        }
-        .execute(evidence, &state.audience)
-        .await,
-    )
+) -> Option<Result<ScopedAppSession, SignInRefused>> {
+    let (apps, credentials) = authority(state)?;
+    let signed_in = AuthenticateAppSession {
+        credentials: credentials.sessions(),
+        clock: state.clock.as_ref(),
+        policy: state.policy.as_ref(),
+    }
+    .execute(evidence, &state.audience)
+    .await;
+    Some(match signed_in {
+        Ok(session) => match standing(apps, session.binding().app()).await {
+            Ok(()) => Ok(session),
+            Err(NotAdmitted::Unavailable) => {
+                Err(SignInRefused::Credential(AccessError::Unavailable))
+            }
+            Err(NotAdmitted::Refused(code)) => {
+                Err(SignInRefused::App(Box::new(session), code.as_str()))
+            }
+        },
+        Err(error) => Err(SignInRefused::Credential(error)),
+    })
+}
+
+pub(super) enum SignInRefused {
+    Credential(AccessError),
+    App(Box<ScopedAppSession>, &'static str),
+}
+
+enum NotAdmitted {
+    Refused(AppsErrorCode),
+    Unavailable,
+}
+
+async fn standing(apps: &InstalledApps, app: &ExtensionAppId) -> Result<(), NotAdmitted> {
+    apps.admits(app).await.map_err(|error| match error {
+        AppsError::Blocked => NotAdmitted::Refused(AppsErrorCode::AppBlocked),
+        AppsError::NotInstalled => NotAdmitted::Refused(AppsErrorCode::AppNotInstalled),
+        _ => NotAdmitted::Unavailable,
+    })
+}
+
+async fn still_admitted(apps: &InstalledApps, app: &ExtensionAppId) -> Result<(), AccessError> {
+    standing(apps, app).await.map_err(|refused| match refused {
+        NotAdmitted::Refused(_) => AccessError::Denied,
+        NotAdmitted::Unavailable => AccessError::Unavailable,
+    })
 }
 
 /// The app's binding as it stands now, or why its session must end.
@@ -90,60 +129,105 @@ async fn current(
     state: &ProductRouteState,
     session: &ScopedAppSession,
 ) -> Result<AppCredentialBinding, AccessError> {
-    let Some(credentials) = state
-        .accounts
-        .apps
-        .as_ref()
-        .and_then(|apps| apps.credentials())
-        .cloned()
-    else {
+    let Some((apps, credentials)) = authority(state) else {
         return Err(AccessError::CredentialRevoked);
     };
-    timeout(
-        state.settings.handshake_timeout(),
+    timeout(state.settings.handshake_timeout(), async {
+        still_admitted(apps, session.binding().app()).await?;
         ReadCurrentAppSession {
             credentials: credentials.sessions(),
             clock: state.clock.as_ref(),
         }
-        .execute(session),
-    )
+        .execute(session)
+        .await
+    })
     .await
     .map_err(|_| AccessError::Unavailable)?
 }
 
+fn authority(
+    state: &ProductRouteState,
+) -> Option<(&InstalledApps, &Arc<dyn AppCredentialAuthority>)> {
+    let apps = state.accounts.apps.as_deref()?;
+    Some((apps, apps.credentials()?))
+}
+
 /// Policy's answer to the app calling `method`, asking for `asks`, now:
 /// `Ok(false)` refuses this one call, `Err` ends the session.
-pub(super) async fn admit(
+async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
     asks: &[AppCallAsk],
 ) -> Result<bool, AccessError> {
-    let Some(credentials) = state
-        .accounts
-        .apps
-        .as_ref()
-        .and_then(|apps| apps.credentials())
-        .cloned()
-    else {
-        return Err(AccessError::CredentialRevoked);
-    };
-    match timeout(
+    timeout(state.settings.handshake_timeout(), async {
+        app_admitted(state, session).await?;
+        call_admitted(state, session, method, asks).await
+    })
+    .await
+    .map_err(|_| AccessError::Unavailable)?
+}
+
+async fn app_admitted(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+) -> Result<(), AccessError> {
+    let (apps, _) = authority(state).ok_or(AccessError::CredentialRevoked)?;
+    still_admitted(apps, session.binding().app()).await
+}
+
+pub(super) async fn still_reaches(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    method: &str,
+    asks: &[AppCallAsk],
+) -> Result<bool, AccessError> {
+    timeout(
         state.settings.handshake_timeout(),
-        AdmitAppCall {
-            credentials: credentials.sessions(),
-            clock: state.clock.as_ref(),
-            policy: state.policy.as_ref(),
-        }
-        .execute(session, method, asks),
+        call_admitted(state, session, method, asks),
     )
     .await
     .map_err(|_| AccessError::Unavailable)?
+}
+
+async fn call_admitted(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    method: &str,
+    asks: &[AppCallAsk],
+) -> Result<bool, AccessError> {
+    let (_, credentials) = authority(state).ok_or(AccessError::CredentialRevoked)?;
+    match (AdmitAppCall {
+        credentials: credentials.sessions(),
+        clock: state.clock.as_ref(),
+        policy: state.policy.as_ref(),
+    })
+    .execute(session, method, asks)
+    .await
     {
         Ok(_) => Ok(true),
         Err(AccessError::Denied) => Ok(false),
         Err(error) => Err(error),
     }
+}
+
+async fn offered(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+) -> Result<Vec<String>, AccessError> {
+    timeout(
+        state.settings.handshake_timeout(),
+        app_admitted(state, session),
+    )
+    .await
+    .map_err(|_| AccessError::Unavailable)??;
+    let mut methods = Vec::new();
+    for method in APP_METHODS {
+        if still_reaches(state, session, method, &[]).await? {
+            methods.push(method.to_owned());
+        }
+    }
+    Ok(methods)
 }
 
 /// Serve one app session, one request at a time, until the app goes, its
@@ -154,23 +238,20 @@ pub(super) async fn serve<S>(
     session: ScopedAppSession,
     request_id: String,
     client: String,
-    journal: std::sync::Arc<super::session_journal::SocketJournal>,
+    journal: Arc<SocketJournal>,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
     let write_timeout = state.settings.write_timeout();
     // The methods it is offered are the ones policy admits now.
-    let mut methods = Vec::new();
-    for method in APP_METHODS {
-        match admit(&state, &session, method, &[]).await {
-            Ok(true) => methods.push(method.to_owned()),
-            Ok(false) => {}
-            Err(error) => {
-                close_session(write_timeout, &mut socket, close_reason(error)).await;
-                return;
-            }
+    let methods = match offered(&state, &session).await {
+        Ok(methods) => methods,
+        Err(error) => {
+            refused(&journal, &session, "session.authenticate", error);
+            close_session(write_timeout, &mut socket, close_reason(error)).await;
+            return;
         }
-    }
+    };
     let ready = ready_frame(
         state.gateway_id().as_str(),
         session.app_identity(),
@@ -209,6 +290,7 @@ pub(super) async fn serve<S>(
             _ = &mut expiry => break Some(SessionCloseReason::CredentialExpired),
             _ = recheck.tick() => {
                 if let Err(error) = current(&state, &session).await {
+                    refused(&journal, &session, "session.recheck", error);
                     break Some(close_reason(error));
                 }
                 continue;
@@ -242,12 +324,18 @@ pub(super) async fn serve<S>(
             match asks(&mut frame, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
-                    Ok(true) => answer(&state, &session, frame, &client, project.as_deref()).await,
+                    Ok(true) => {
+                        let project = project.as_deref();
+                        answer(&state, &session, &journal, frame, &client, project).await
+                    }
                     Ok(false) => {
                         journal.denied(session.app_identity(), &frame.method);
                         failure(&frame.id, "forbidden")
                     }
-                    Err(error) => break Some(close_reason(error)),
+                    Err(error) => {
+                        refused(&journal, &session, &frame.method, error);
+                        break Some(close_reason(error));
+                    }
                 },
             }
         };
@@ -260,6 +348,12 @@ pub(super) async fn serve<S>(
     }
 }
 
+fn refused(journal: &SocketJournal, session: &ScopedAppSession, asked: &str, error: AccessError) {
+    if error == AccessError::Denied {
+        journal.denied(session.app_identity(), asked);
+    }
+}
+
 async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> Option<String> {
     let apps = state.accounts.apps.as_ref()?;
     let app = session.binding().app().clone();
@@ -267,9 +361,26 @@ async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> O
 }
 
 /// One admitted request's answer, as the app's own principal.
-async fn answer(
+pub(super) async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
+    journal: &SocketJournal,
+    frame: RequestFrame,
+    client: &str,
+    own_project: Option<&str>,
+) -> OutgoingMessage {
+    let method = frame.method.clone();
+    let response = dispatch(state, session, journal, frame, client, own_project).await;
+    if refused_with(&response, "forbidden") {
+        journal.denied(session.app_identity(), &method);
+    }
+    response
+}
+
+async fn dispatch(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    journal: &SocketJournal,
     frame: RequestFrame,
     client: &str,
     own_project: Option<&str>,
@@ -281,7 +392,7 @@ async fn answer(
         let Some(project) = own_project else {
             return failure(&frame.id, "forbidden");
         };
-        return super::issues::dispatch_for_app(state, session, project, frame).await;
+        return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
     }
     super::conversation::dispatch_from(
         state,

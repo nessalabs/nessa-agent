@@ -8,12 +8,12 @@ const CLEAN = /^\*\*Verdict:\*\*[ \t]*clean[ \t]*(\(round \d+\))?[ \t]*$/im
 const UNSEEN = /^\*\*Verdict:\*\*[ \t]*no visible change[ \t]*[:,—-][ \t]*\S.*$/im
 const REVIEWED = /^\*\*Reviewed head:\*\*[ \t]*`?([0-9a-f]{7,40})`?[ \t]*$/gim
 
-export function section(body) {
+export function section(body, title = SECTION) {
   const text = (body ?? "")
     .replace(/\r\n/g, "\n")
     .replace(/<!--[\s\S]*?(-->|$)/g, "")
     .replace(/^(```|~~~)[\s\S]*?(^\1|(?![\s\S]))/gm, "")
-  const heading = /^## Looks like the app\b.*$/m.exec(text)
+  const heading = new RegExp(`^${title}\\b.*$`, "m").exec(text)
   if (!heading) return null
   const rest = text.slice(heading.index + heading[0].length)
   const next = rest.search(/\n## /)

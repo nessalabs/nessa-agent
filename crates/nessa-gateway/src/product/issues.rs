@@ -1,4 +1,5 @@
 use super::{
+    session_journal::SocketJournal,
     socket::{admit_now, failure, success},
     state::ProductRouteState,
 };
@@ -6,6 +7,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
+use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AppCallAsk, AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
@@ -35,6 +37,7 @@ enum Refused {
     Code(wire::IssueErrorCode),
     ThreadNotFound,
     ThreadNotStarted,
+    Denied,
     Project,
     Issue(IssueError),
     Unavailable,
@@ -74,7 +77,6 @@ pub(super) async fn dispatch(
             | "issue.slot"
             | "issue.slotClose"
     );
-    use nessa_auth::application::ports::AccessError;
     let held: Result<Option<Box<dyn Send>>, wire::IssueErrorCode> = if reads {
         Ok(None)
     } else if shared_action(frame.method.as_str()).is_some() {
@@ -154,6 +156,7 @@ pub(super) async fn dispatch(
 pub(super) async fn dispatch_for_app(
     state: &ProductRouteState,
     app_session: &ScopedAppSession,
+    journal: &SocketJournal,
     project: &str,
     frame: RequestFrame,
 ) -> OutgoingMessage {
@@ -196,6 +199,9 @@ pub(super) async fn dispatch_for_app(
         "issue.read" => unfenced(conversations, &gate, call.read()).await,
         _ => Err(Refused::Invalid),
     };
+    if matches!(answer, Err(Refused::Denied)) {
+        journal.denied(app, &frame.method);
+    }
     match answer {
         Ok(value) => success(&frame.id, &value),
         Err(refused) => failure(&frame.id, code(&refused).as_str()),
@@ -412,9 +418,13 @@ impl Call<'_> {
         } else {
             AppCallAsk::OtherProject
         };
-        match super::app_session::admit(self.state, app.session, &self.frame.method, &[ask]).await {
+        match super::app_session::still_reaches(self.state, app.session, &self.frame.method, &[ask])
+            .await
+        {
             Ok(true) => Ok(()),
-            Ok(false) | Err(_) => Err(Refused::Project),
+            Ok(false) => Err(Refused::Denied),
+            Err(AccessError::Unavailable) => Err(Refused::Unavailable),
+            Err(_) => Err(Refused::Project),
         }
     }
 
@@ -674,7 +684,7 @@ impl Call<'_> {
                 None => {
                     let shown = match self.project_allowed(&issue.project).await {
                         Ok(()) => true,
-                        Err(Refused::Project) => false,
+                        Err(Refused::Denied | Refused::Project) => false,
                         Err(other) => return Err(other),
                     };
                     asked.push((issue.project.clone(), shown));
@@ -938,7 +948,7 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
         Refused::Code(code) => *code,
         Refused::ThreadNotFound => Code::IssueThreadNotFound,
         Refused::ThreadNotStarted => Code::IssueThreadNotStarted,
-        Refused::Project => Code::IssueNotPermitted,
+        Refused::Denied | Refused::Project => Code::IssueNotPermitted,
         Refused::Unavailable => Code::IssuesUnavailable,
         Refused::Issue(error) => error_code(error),
     }

@@ -6,6 +6,7 @@ use nessa_app_package::{
     verify_package, AssetIntegrityError, InstalledAppStore, PackageError, StoreError,
     VerifiedPackage,
 };
+use nessa_apps_core::source::AppSource;
 use nessa_local_database::rusqlite::{params, Connection};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::json;
@@ -35,6 +36,20 @@ fn package_with_version(id: &str, version: &str, contents: Vec<u8>) -> VerifiedP
         "entrypoint":"index.html", "assets":declarations, "requestedCapabilities":["read"]
     });
     verify_package(serde_json::to_vec(&manifest).unwrap(), bytes).unwrap()
+}
+
+fn with_source(package: &VerifiedPackage) -> VerifiedPackage {
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(package.manifest().json()).unwrap();
+    manifest["source"] = json!("apps.example.com");
+    verify_package(
+        serde_json::to_vec(&manifest).unwrap(),
+        package
+            .assets()
+            .map(|(path, bytes)| (path.into(), bytes.to_vec()))
+            .collect(),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -411,31 +426,46 @@ fn inventory_and_load_refuse_oversized_stored_manifests() {
 }
 
 #[test]
-fn refuses_a_same_version_unrelated_database_before_changing_journal_mode() {
-    let (_fixture, path) = private_database();
-    let _private =
-        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
-    let connection = Connection::open(&path).unwrap();
-    connection
-        .execute_batch(
-            "CREATE TABLE unrelated (value TEXT); PRAGMA user_version=1; PRAGMA journal_mode=WAL;",
-        )
-        .unwrap();
-    drop(connection);
-
-    assert!(matches!(
-        InstalledAppStore::open(&path),
-        Err(StoreError::Open(nessa_local_database::OpenError::Damaged(
-            _
-        )))
-    ));
-    let connection = Connection::open(&path).unwrap();
-    assert_eq!(
+fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
+    use nessa_local_database::OpenError;
+    for version in [1, 6] {
+        let (_fixture, path) = private_database();
+        let _private =
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+        let connection = Connection::open(&path).unwrap();
         connection
-            .pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
-            .unwrap(),
-        "wal"
-    );
+            .execute_batch(&format!(
+                "CREATE TABLE unrelated (value TEXT); PRAGMA user_version={version}; PRAGMA journal_mode=WAL;",
+            ))
+            .unwrap();
+        drop(connection);
+
+        let Err(StoreError::Open(refused)) = InstalledAppStore::open(&path) else {
+            panic!("an unrelated database opened");
+        };
+        assert!(
+            match version {
+                6 => matches!(refused, OpenError::Damaged(_)),
+                _ => matches!(refused, OpenError::Upgrade { from: 5, .. }),
+            },
+            "{refused:?}"
+        );
+        let connection = Connection::open(&path).unwrap();
+        let read = |pragma: &str| -> String {
+            connection
+                .query_row(&format!("SELECT * FROM pragma_{pragma}"), [], |row| {
+                    Ok(match row.get_ref(0)? {
+                        nessa_local_database::rusqlite::types::ValueRef::Integer(held) => {
+                            held.to_string()
+                        }
+                        held => held.as_str().unwrap().to_owned(),
+                    })
+                })
+                .unwrap()
+        };
+        assert_eq!(read("journal_mode"), "wal");
+        assert_eq!(read("user_version"), version.to_string());
+    }
 }
 
 #[test]
@@ -495,7 +525,7 @@ PRAGMA user_version = 1;",
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
 }
 
 #[test]
@@ -875,9 +905,14 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
     let notes = ExtensionAppId::new("notes").unwrap();
     assert_eq!(
         store.dropped_approvals().unwrap(),
-        vec![(notes.clone(), "a".repeat(64))]
+        vec![nessa_app_package::DroppedApproval {
+            app: notes,
+            digest: "a".repeat(64),
+            store_version: 5,
+        }]
     );
-    store.forget_dropped(&notes, &"a".repeat(64)).unwrap();
+    let dropped = store.dropped_approvals().unwrap().remove(0);
+    store.forget_dropped(&dropped).unwrap();
     assert!(store.dropped_approvals().unwrap().is_empty());
     drop(store);
     let shape = |path: &std::path::Path| -> Vec<(String, String)> {
@@ -902,5 +937,314 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
+}
+
+fn asked(request_id: &str) -> nessa_app_package::AppsRequester {
+    nessa_app_package::AppsRequester {
+        organization_id: "org".into(),
+        principal_id: "owner".into(),
+        credential_id: "desktop".into(),
+        audience_id: "gateway".into(),
+        request_id: request_id.into(),
+    }
+}
+
+fn ending(
+    app: &ExtensionAppId,
+    operation_id: &str,
+    request_id: &str,
+) -> nessa_app_package::AppEnding {
+    nessa_app_package::AppEnding {
+        app: app.clone(),
+        operation_id: operation_id.into(),
+        by: asked(request_id),
+        blocked_source: Some(AppSource::new("example.com").unwrap()),
+        removed: false,
+    }
+}
+
+#[test]
+fn spec_plugin_006_an_ending_is_kept_until_its_removal_is_recorded() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let notes = package("notes", b"<h1>v1</h1>".to_vec());
+    let app = notes.manifest().app_id().clone();
+    let first = ending(&app, "op-1", "b1");
+    assert!(matches!(
+        store.begin_ending(&first),
+        Err(StoreError::NotInstalled)
+    ));
+    store.install(&notes).unwrap();
+    assert_eq!(store.ending(&app).unwrap(), None);
+    store.begin_ending(&first).unwrap();
+    let again = ending(&app, "op-2", "b1");
+    store.begin_ending(&again).unwrap();
+    drop(store);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    assert_eq!(store.ending(&app).unwrap(), Some(again.clone()));
+    assert!(store.removals_unrecorded().unwrap().is_empty());
+    store.forget_ending(&app, "op-2").unwrap();
+    assert_eq!(
+        store.ending(&app).unwrap(),
+        Some(again.clone()),
+        "an app still installed stays marked"
+    );
+    store.remove(&app).unwrap();
+    let removed = nessa_app_package::AppEnding {
+        removed: true,
+        ..again
+    };
+    assert_eq!(store.removals_unrecorded().unwrap(), vec![removed.clone()]);
+    assert_eq!(store.block_ended(&asked("b1")).unwrap(), ["notes"]);
+    assert!(store.block_ended(&asked("b2")).unwrap().is_empty());
+    store.install(&notes).unwrap();
+    assert!(matches!(
+        store.begin_ending(&ending(&app, "op-3", "u1")),
+        Err(StoreError::NotInstalled)
+    ));
+    assert_eq!(
+        store.removals_unrecorded().unwrap(),
+        vec![removed],
+        "a removal not yet recorded is never replaced"
+    );
+    store.forget_ending(&app, "op-1").unwrap();
+    assert_eq!(store.removals_unrecorded().unwrap().len(), 1);
+    store.forget_ending(&app, "op-2").unwrap();
+    assert_eq!(store.ending(&app).unwrap(), None);
+}
+
+#[test]
+fn spec_plugin_006_a_source_request_is_kept_with_the_rule_it_set() {
+    use nessa_apps_core::source_request::{HeldRequest, RequestState, SourceAsk};
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let source = AppSource::new("example.com").unwrap();
+    assert_eq!(store.source_request(&asked("b1")).unwrap(), None);
+    assert!(!store.set_blocked(&source, true, &asked("b1")).unwrap());
+    let held = |blocked, state| {
+        Some(HeldRequest {
+            ask: SourceAsk {
+                source: source.clone(),
+                blocked,
+            },
+            state,
+        })
+    };
+    assert_eq!(
+        store.source_request(&asked("b1")).unwrap(),
+        held(true, RequestState::Unfinished)
+    );
+    store.finish_source_request(&asked("b1")).unwrap();
+    assert!(store.set_blocked(&source, false, &asked("b2")).unwrap());
+    drop(store);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    assert_eq!(
+        store.source_request(&asked("b1")).unwrap(),
+        held(true, RequestState::Finished)
+    );
+    assert_eq!(
+        store.source_request(&asked("b2")).unwrap(),
+        held(false, RequestState::Unfinished)
+    );
+    let other = nessa_app_package::AppsRequester {
+        principal_id: "another".into(),
+        ..asked("b1")
+    };
+    assert_eq!(store.source_request(&other).unwrap(), None);
+
+    let elsewhere = AppSource::new("example.org").unwrap();
+    store.set_blocked(&elsewhere, false, &asked("e1")).unwrap();
+    store.set_blocked(&source, false, &asked("b3")).unwrap();
+    assert_eq!(
+        store.source_request(&asked("b2")).unwrap(),
+        held(false, RequestState::Unfinished),
+        "the same rule again replaces nothing"
+    );
+    store.set_blocked(&source, true, &asked("b4")).unwrap();
+    store.set_blocked(&source, false, &asked("b5")).unwrap();
+    for (request, state) in [
+        ("b2", RequestState::Replaced),
+        ("b3", RequestState::Replaced),
+        ("b5", RequestState::Unfinished),
+    ] {
+        assert_eq!(
+            store.source_request(&asked(request)).unwrap(),
+            held(false, state),
+            "{request}"
+        );
+    }
+    assert_eq!(
+        store.source_request(&asked("b1")).unwrap(),
+        held(true, RequestState::Finished)
+    );
+    assert_eq!(
+        store.source_request(&asked("e1")).unwrap().unwrap().state,
+        RequestState::Unfinished,
+        "another source's request is untouched"
+    );
+}
+
+#[test]
+fn spec_plugin_006_a_refused_block_keeps_no_request() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    for index in 0..nessa_app_package::MAX_BLOCKED_SOURCES {
+        store
+            .set_blocked(
+                &AppSource::new(format!("a{index}.com")).unwrap(),
+                true,
+                &asked(&format!("b{index}")),
+            )
+            .unwrap();
+    }
+    assert!(matches!(
+        store.set_blocked(&AppSource::new("past.com").unwrap(), true, &asked("past")),
+        Err(StoreError::TeamRulesFull)
+    ));
+    assert_eq!(store.source_request(&asked("past")).unwrap(), None);
+}
+
+#[test]
+fn spec_plugin_006_a_version_5_stores_approvals_without_a_source_are_dropped() {
+    let (_fixture, path) = private_database();
+    let _private =
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+    let local = package("notes", b"<h1>local</h1>".to_vec());
+    let sourced = with_source(&package("calendar", b"<h1>team</h1>".to_vec()));
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!("fixtures/installed_store_v5.sql"))
+        .unwrap();
+    for each in [&local, &sourced] {
+        let app = each.manifest().app_id().as_str();
+        connection
+            .execute(
+                "INSERT INTO team_approved_packages (app_id, digest, manifest) VALUES (?1, ?2, ?3)",
+                params![app, each.digest(), each.manifest().json()],
+            )
+            .unwrap();
+        for (name, bytes) in each.assets() {
+            connection
+                .execute(
+                    "INSERT INTO team_approved_package_assets (app_id, digest, path, bytes)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![app, each.digest(), name, bytes],
+                )
+                .unwrap();
+        }
+    }
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    assert_eq!(
+        store.dropped_approvals().unwrap(),
+        vec![nessa_app_package::DroppedApproval {
+            app: local.manifest().app_id().clone(),
+            digest: local.digest(),
+            store_version: 6,
+        }]
+    );
+    let rules = store.team_rules().unwrap();
+    assert_eq!(
+        rules.approved().collect::<Vec<_>>(),
+        vec![(sourced.manifest().app_id(), sourced.digest().as_str())]
+    );
+    assert_eq!(approved_assets(&path), 2);
+    assert!(store
+        .load_approved(sourced.manifest().app_id(), &sourced.digest())
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_local() {
+    use nessa_apps_core::update::VersionTrust;
+    let (_fixture, path) = private_database();
+    let _private =
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!("fixtures/installed_store_v5.sql"))
+        .unwrap();
+    let unsourced = |app: &str| {
+        let package = package(app, b"<h1>app</h1>".to_vec());
+        serde_json::from_slice::<serde_json::Value>(package.manifest().json()).unwrap()
+    };
+    let named_null = {
+        let mut manifest = unsourced("null");
+        manifest["source"] = serde_json::Value::Null;
+        manifest
+    };
+    let sourced = {
+        let mut manifest = unsourced("sourced");
+        manifest["source"] = json!("apps.example.com");
+        manifest
+    };
+    for (app, trust, manifest) in [
+        ("missing", "team", unsourced("missing").to_string()),
+        ("null", "team", named_null.to_string()),
+        ("sourced", "team", sourced.to_string()),
+        ("shipped", "nessa", unsourced("shipped").to_string()),
+        ("own", "local", unsourced("own").to_string()),
+        ("damaged", "team", "{".to_owned()),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO installed_apps (app_id, manifest) VALUES (?1, ?2)",
+                params![app, manifest.as_bytes()],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO installed_app_setup (app_id, install_id, step, generation, trust)
+                 VALUES (?1, ?1, 3, 0, ?2)",
+                params![app, trust],
+            )
+            .unwrap();
+    }
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    for (app, trust) in [
+        ("missing", VersionTrust::Local),
+        ("null", VersionTrust::Local),
+        ("sourced", VersionTrust::ApprovedByTeam),
+        ("shipped", VersionTrust::MadeByNessa),
+        ("own", VersionTrust::Local),
+        ("damaged", VersionTrust::Local),
+    ] {
+        let app = ExtensionAppId::new(app).unwrap();
+        assert_eq!(store.setup(&app).unwrap().unwrap().trust, trust, "{app:?}");
+    }
+    let owed = |app: &str, package_version: Option<&str>| nessa_app_package::LoweredTrust {
+        app: ExtensionAppId::new(app).unwrap(),
+        install_id: app.into(),
+        package_version: package_version.map(str::to_owned),
+        before: VersionTrust::ApprovedByTeam,
+        store_version: 6,
+    };
+    let all = [
+        owed("damaged", None),
+        owed("missing", Some("1.0.0")),
+        owed("null", Some("1.0.0")),
+    ];
+    assert_eq!(store.lowered_trust().unwrap(), all);
+    store
+        .remove(&ExtensionAppId::new("missing").unwrap())
+        .unwrap();
+    drop(store);
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    assert_eq!(
+        store.lowered_trust().unwrap(),
+        all,
+        "a removal and a later start keep what is owed"
+    );
+    store.forget_lowered(&all[1]).unwrap();
+    assert_eq!(
+        store.lowered_trust().unwrap(),
+        [all[0].clone(), all[2].clone()]
+    );
 }

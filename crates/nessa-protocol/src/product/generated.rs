@@ -4663,6 +4663,10 @@ pub enum AppsErrorCode {
     AppBlocked,
     #[serde(rename = "app_team_rules_full")]
     AppTeamRulesFull,
+    #[serde(rename = "app_source_missing")]
+    AppSourceMissing,
+    #[serde(rename = "app_request_conflict")]
+    AppRequestConflict,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4685,6 +4689,8 @@ impl AppsErrorCode {
             Self::AppTransferCapacity => "app_transfer_capacity",
             Self::AppBlocked => "app_blocked",
             Self::AppTeamRulesFull => "app_team_rules_full",
+            Self::AppSourceMissing => "app_source_missing",
+            Self::AppRequestConflict => "app_request_conflict",
         }
     }
 }
