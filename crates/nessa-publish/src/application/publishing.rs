@@ -406,11 +406,10 @@ impl Pages {
             .await?
         {
             return Err(PageProblem::Stale(Box::new(Elsewhere {
-                seen: self.seen(session).await?,
-                change: mine.page.revision,
                 release: behind.release,
                 by: behind.by,
                 at_ms: behind.at_ms,
+                ..*self.elsewhere(session, &mine.page.page).await?
             })));
         }
         if let Some(url) = publish.shown.as_ref().and_then(|shown| shown.url.as_ref()) {

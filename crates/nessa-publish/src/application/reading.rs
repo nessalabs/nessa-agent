@@ -1,6 +1,9 @@
 use nessa_cloud_contract::PageStanding;
 
-use super::{Caller, PageList, PageView, Pages, ReleaseList, ReleaseView, Session, VisitDay};
+use super::{
+    sightings::Sight, Caller, PageList, PageView, Pages, ReleaseList, ReleaseView, Session,
+    VisitDay,
+};
 use crate::domain::{PageProblem, PageSlot};
 
 impl Pages {
@@ -10,8 +13,21 @@ impl Pages {
         after: Option<&str>,
     ) -> Result<PageList, PageProblem> {
         let session = self.session().await?;
-        let seen = self.seen(&session).await?;
-        let listed = self.read(|| session.pages.list_pages(after)).await?;
+        let (seen, listed) = self
+            .sighted(
+                &session,
+                || self.read(|| session.pages.list_pages(after)),
+                |listed| {
+                    let pages = listed.items.iter();
+                    pages
+                        .map(|page| Sight {
+                            page: page.clone(),
+                            live: None,
+                        })
+                        .collect()
+                },
+            )
+            .await?;
         let mut pages = Vec::with_capacity(listed.items.len());
         for page in listed.items {
             pages.push(self.view(caller, &session, page, None, seen).await?);

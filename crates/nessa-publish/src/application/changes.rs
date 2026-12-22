@@ -88,18 +88,17 @@ impl Pages {
         holds: impl Fn(&Page) -> bool,
     ) -> Result<Page, PageProblem> {
         let unconfirmed = |_| PageProblem::Unconfirmed;
-        let seen = self.seen(session).await.map_err(unconfirmed)?;
-        let now = self.read_page(session, page).await.map_err(unconfirmed)?;
-        if now.revision == revision + 1 && holds(&now) {
-            return Ok(now);
-        }
-        if maybe_done && now.revision > revision + 1 {
-            return Err(PageProblem::Unconfirmed);
+        if maybe_done {
+            let now = self.read_page(session, page).await.map_err(unconfirmed)?;
+            if now.revision == revision + 1 && holds(&now) {
+                return Ok(now);
+            }
+            if now.revision > revision + 1 {
+                return Err(PageProblem::Unconfirmed);
+            }
         }
         Err(PageProblem::Stale(
-            self.elsewhere_at(session, &now, seen)
-                .await
-                .map_err(unconfirmed)?,
+            self.elsewhere(session, page).await.map_err(unconfirmed)?,
         ))
     }
 
@@ -345,18 +344,20 @@ impl Pages {
             return Err(refused.problem());
         }
         let unconfirmed = |_| PageProblem::Unconfirmed;
-        let live = self
-            .read(|| session.pages.live_page(&ask.page))
-            .await
-            .map_err(unconfirmed)?;
-        if live.revision == ask.change + 1
-            && live.together == settings.together
-            && live.anyone == settings.anyone
-        {
-            return Ok(live);
-        }
-        if refused.maybe_done && live.revision > ask.change + 1 {
-            return Err(PageProblem::Unconfirmed);
+        if refused.maybe_done {
+            let live = self
+                .read(|| session.pages.live_page(&ask.page))
+                .await
+                .map_err(unconfirmed)?;
+            if live.revision == ask.change + 1
+                && live.together == settings.together
+                && live.anyone == settings.anyone
+            {
+                return Ok(live);
+            }
+            if live.revision > ask.change + 1 {
+                return Err(PageProblem::Unconfirmed);
+            }
         }
         Err(PageProblem::Stale(
             self.elsewhere(session, &ask.page)
