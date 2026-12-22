@@ -2242,6 +2242,8 @@ pub struct ConversationMessage {
     pub app: Option<ConversationMessageApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     pub status: ConversationMessageStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2278,6 +2280,8 @@ pub struct ConversationPending {
     pub app: Option<ConversationMessageApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     pub mode: ConversationPendingMode,
 }
 #[derive(Deserialize, Serialize)]
@@ -4250,6 +4254,8 @@ pub enum AppCapability {
     Tabs,
     #[serde(rename = "readOthers")]
     ReadOthers,
+    #[serde(rename = "allChats")]
+    AllChats,
     #[serde(rename = "github")]
     Github,
 }
@@ -4267,6 +4273,7 @@ impl AppCapability {
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
+            Self::AllChats => "allChats",
             Self::Github => "github",
         }
     }
@@ -4395,6 +4402,8 @@ pub struct AppsUpdateResult {
     pub app: Option<InstalledApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_off: Option<Vec<AppCapability>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<Vec<AppCapability>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6960,6 +6969,8 @@ pub struct ConversationHandoffAgent {
 pub struct ConversationCarriedTurn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

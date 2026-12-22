@@ -851,7 +851,7 @@ impl ConversationRepository for MemoryRepository {
         owned.sort_by_key(ToString::to_string);
         Box::pin(async move { Ok(owned) })
     }
-    fn made_for(
+    fn of_app(
         &self,
         organization: &nessa_auth::domain::OrganizationId,
         app: &nessa_auth::domain::PrincipalId,

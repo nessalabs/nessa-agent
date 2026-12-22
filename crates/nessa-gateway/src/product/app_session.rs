@@ -21,8 +21,9 @@
 //! effect, and answers `app_limit_reached` itself (`principals`).
 //!
 //! The app's principal is its own (`app:<hash of owner, organization,
-//! audience, app>`), so the conversation access policy admits it only to
-//! conversations it created: never the owner's, never another app's. The
+//! audience, app>`), so the conversation access policy admits it to the
+//! conversations it created and those in the project made for it, and to its
+//! owner's own only while the owner allows `readOthers` or `allChats`. The
 //! ordinary dispatcher is never reached, so nothing else on the socket
 //! (terminals, windows, settings, credentials, notices) is served.
 use std::sync::Arc;
@@ -54,13 +55,14 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 14] = [
+pub(super) const APP_METHODS: [&str; 15] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
     "conversation.receipt",
     "conversation.messageStatus",
     "conversation.create",
+    "conversation.fork",
     "conversation.observe",
     "conversation.stop",
     "conversation.send",
@@ -371,10 +373,24 @@ pub(super) async fn answer(
 ) -> OutgoingMessage {
     let method = frame.method.clone();
     let response = dispatch(state, session, journal, frame, client, own_project).await;
-    if refused_with(&response, "forbidden") {
+    if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
         journal.denied(session.app_identity(), &method);
     }
     response
+}
+
+fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
+    [
+        "conversation.create",
+        "conversation.fork",
+        "conversation.stop",
+        "conversation.send",
+        "conversation.steer",
+    ]
+    .contains(&method)
+        && ["conversation_not_found", "channel_not_found"]
+            .iter()
+            .any(|code| refused_with(response, code))
 }
 
 async fn dispatch(

@@ -304,6 +304,9 @@ pub struct ConversationMessage {
     /// The source turn whose agent wrote this input; absent for a person or app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
+    /// The installed plugin that wrote this input, by its app id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steering_target: Option<String>,
     pub status: ConversationMessageStatus,
@@ -468,6 +471,9 @@ pub struct ConversationPending {
     /// The source turn whose agent wrote this waiting input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
+    /// The installed plugin that wrote this input, by its app id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     pub mode: ConversationPendingMode,
 }
 /// The MCP App that wrote a turn on the person's behalf: the tool call whose
@@ -2238,6 +2244,9 @@ pub struct ConversationCarriedTurn {
     /// Verified author of the copied input, when an agent wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<ConversationAgentSource>,
+    /// The installed plugin that wrote the copied input, when one did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

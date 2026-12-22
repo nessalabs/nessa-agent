@@ -31,6 +31,7 @@ use crate::domain::common::value_objects::MediaType;
 use crate::infrastructure::session_storage::save_group::{
     GroupCheckpoint as CheckpointMetadata, MetadataValueKind, SaveIdentity as IdentityMetadata,
 };
+use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 use std::mem::size_of;
 use Shape::*;
 
@@ -283,6 +284,7 @@ impl Shape {
             (Carried, "turns") => CarriedTurns,
             (CarriedTurn, "said" | "reply") => Text(CarriedTurn::MAX_PART_BYTES),
             (CarriedTurn, "agent") => Agent,
+            (CarriedTurn, "plugin") => Text(MAX_EXTENSION_APP_ID_BYTES),
             (Invocation, "metadata") => Metadata,
             (Invocation, "scheduling") => Scheduling,
             (Invocation, "events") => Events,
@@ -355,6 +357,7 @@ impl Shape {
             (UploadedFile, "media_type") => Text(127),
             (Metadata, "user_app") | (AppModelContext, "app") => App,
             (Metadata, "user_app_model_context") => AppModelContexts,
+            (Metadata, "user_plugin") => Text(MAX_EXTENSION_APP_ID_BYTES),
             (Metadata, "user_project_rules") => ProjectRules,
             (ProjectRule, "id") => Text(DomainProjectRuleContext::MAX_ID_BYTES),
             (ProjectRule, "rev") => Number,
@@ -507,7 +510,7 @@ impl Shape {
             Carried => matches!(key, "turns" | "omitted"),
             HandoffSwitch => matches!(key, "before" | "after"),
             HandoffRestart => key == "identity",
-            CarriedTurn => matches!(key, "said" | "reply" | "agent"),
+            CarriedTurn => matches!(key, "said" | "reply" | "agent" | "plugin"),
             ProviderError => matches!(key, "code" | "diagnostic"),
             AuthenticationError => key == "diagnostic",
             FailedAcknowledgement => matches!(key, "audit" | "storage"),

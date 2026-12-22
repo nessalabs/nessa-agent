@@ -332,6 +332,24 @@
             "appNamespace": {
               "type": "String",
               "required": true
+            },
+            "app": {
+              "type": "Record",
+              "attributes": {
+                "actsFor": {
+                  "type": "Entity",
+                  "name": "Owner",
+                  "required": true
+                },
+                "capabilities": {
+                  "type": "Set",
+                  "element": {
+                    "type": "String"
+                  },
+                  "required": true
+                }
+              },
+              "required": false
             }
           },
           "additionalAttributes": false

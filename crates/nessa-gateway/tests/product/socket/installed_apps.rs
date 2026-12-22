@@ -2201,6 +2201,17 @@ mod admission {
                 .unwrap();
         }
 
+        fn turn_off(&self) {
+            self.registry
+                .revoke_sync(nessa_auth::application::credential_admin::RevokeCredentialRequest {
+                    request_id: "turn-off".into(),
+                    issuer_principal_id: "owner".into(),
+                    credential_id: "app-notes".into(),
+                    revoked_at: 101,
+                })
+                .unwrap();
+        }
+
         async fn sign_in(&self) -> (TestPeer, Value) {
             self.sign_in_to(self.started()).await
         }
@@ -2568,6 +2579,10 @@ mod admission {
             Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
             Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
         );
+        conversations.bind_commands(Arc::new(
+            nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
+                .unwrap(),
+        ));
         let person = ConversationCaller {
             organization_id: OrganizationId::new("organization").unwrap(),
             principal_id: PrincipalId::new("owner").unwrap(),
@@ -2701,6 +2716,83 @@ mod admission {
             )
             .await,
         )
+    }
+
+    const PERSONS_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c11";
+
+    async fn code_asked(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> String {
+        asked_of(peer, id, method, params).await["error"]["code"]
+            .as_str()
+            .unwrap_or("answered")
+            .to_owned()
+    }
+
+    #[tokio::test]
+    async fn spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not() {
+        let gateway = with_an_app_that(AppCapability::AllChats).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let chat = json!({ "conversationId": PERSONS_CHAT });
+        assert_eq!(
+            code_asked(&mut peer, "read", "conversation.read", chat).await,
+            "conversation_not_found"
+        );
+        let send = json!({
+            "conversationId": PERSONS_CHAT, "requestId": "s1", "executionId": "s1", "text": "hello",
+            "attachments": [], "files": []
+        });
+        assert_eq!(
+            code_asked(&mut peer, "send", "conversation.send", send).await,
+            "conversation_not_found"
+        );
+        let stop = json!({
+            "conversationId": PERSONS_CHAT, "requestId": "x1", "executionId": "s1"
+        });
+        assert_eq!(
+            code_asked(&mut peer, "stop", "conversation.stop", stop).await,
+            "conversation_not_found"
+        );
+        let fork = json!({
+            "conversationId": "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c12",
+            "sourceConversationId": PERSONS_CHAT, "requestId": "f1"
+        });
+        assert_eq!(
+            code_asked(&mut peer, "fork", "conversation.fork", fork).await,
+            "conversation_not_found"
+        );
+        let records = gateway.journal.settled(4).await;
+        assert_eq!(
+            denials(&records),
+            [
+                "conversation.fork",
+                "conversation.send",
+                "conversation.stop"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
+        let gateway = with_an_app_that(AppCapability::AllChats).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        for (id, method) in [("l1", "conversation.list"), ("o1", "conversation.observe")] {
+            assert_eq!(
+                code_asked(&mut peer, id, method, json!({})).await,
+                "answered"
+            );
+        }
+        gateway.turn_off();
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": "o2", "method": "conversation.observe", "params": {} })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        assert_eq!(closed_for(peer.message().await), "credential_revoked");
     }
 
     #[tokio::test]

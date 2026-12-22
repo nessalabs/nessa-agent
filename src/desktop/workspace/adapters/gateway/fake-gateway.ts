@@ -1450,7 +1450,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
       const app = unpack(pkg)
       if (!installed.has(app.review.appId)) throw new Error("app_not_installed")
       if (approval === undefined)
-        return { kind: "asked", review: app.review, turnedOff: [] }
+        return { kind: "asked", review: app.review, turnedOff: [], added: [] }
       if (app.review.digest !== approval.reviewedDigest)
         throw new Error("app_review_stale")
       installed.set(app.review.appId, app)

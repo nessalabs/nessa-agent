@@ -943,9 +943,9 @@ impl<'a> OwnerAccess<'a> {
         }
     }
 
-    /// Whether `caller` may act on `conversation` (`conversation.act`),
+    /// Whether `caller` may read `conversation` (`conversation.read`),
     /// without asking which refusal it would be told: for a list, which
-    /// leaves out what it may not act on.
+    /// leaves out what it may not read.
     ///
     /// # Errors
     /// `Unavailable` when the policy could not decide.
@@ -957,7 +957,7 @@ impl<'a> OwnerAccess<'a> {
         match answer(
             self.policy,
             &AccessAsk::person(
-                AccessAction::Act,
+                AccessAction::Read,
                 conversation,
                 &caller.organization_id,
                 &caller.principal_id,

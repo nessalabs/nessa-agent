@@ -393,6 +393,9 @@ const TurnRow = React.memo(function TurnRow({
                 </bdi>
               </p>
             ) : null}
+            {turn.plugin !== undefined ? (
+              <p data-message-plugin={turn.plugin}>Sent by the plugin {turn.plugin}</p>
+            ) : null}
             <MessageContentView
               content={turn.content}
               conversationId={conversationId}

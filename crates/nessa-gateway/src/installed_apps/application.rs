@@ -249,6 +249,7 @@ fn requested_of(manifest: &PackageManifest) -> Vec<AppCapability> {
             RequestedCapability::Artifacts => AppCapability::Artifacts,
             RequestedCapability::Tabs => AppCapability::Tabs,
             RequestedCapability::ReadOthers => AppCapability::ReadOthers,
+            RequestedCapability::AllChats => AppCapability::AllChats,
             RequestedCapability::Github => AppCapability::Github,
         })
         .collect()
@@ -668,6 +669,7 @@ pub enum UpdateOutcome {
     Asked {
         review: Review,
         turned_off: Vec<AppCapability>,
+        added: Vec<AppCapability>,
     },
 }
 
@@ -1915,7 +1917,14 @@ impl InstalledApps {
                             widened,
                         },
                     )?;
+                    let held = requested(&existing);
                     return Ok(UpdateOutcome::Asked {
+                        added: review
+                            .requested_capabilities
+                            .iter()
+                            .copied()
+                            .filter(|capability| !held.contains(capability))
+                            .collect(),
                         review,
                         turned_off: still_off,
                     });

@@ -104,6 +104,67 @@ when {
     !resource.deleted
 };
 
+// Full chat access, held by an installed app its person allowed it to:
+// `principal.app` is read from the app's live credential at each decision.
+// `readOthers` reads that person's own chats, `allChats` also uses them.
+@id("app.all_chats_locate")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.locate",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.capabilities.contains("allChats") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.all_chats_act")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.act",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.capabilities.contains("allChats") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.person_chats_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.person_chats_list")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.list",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal has app &&
+    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
 // A question an agent asked (`ask_owner`, a turn's questions) is seen and
 // answered by the person it is for: the person whose turn asked it. On a
 // person's own conversation a question that names no one is its owner's; on
@@ -453,6 +514,19 @@ permit (
 when {
     resource has madeFor &&
     resource.madeFor == principal.id &&
+    principal.organization == resource.organization
+};
+
+@id("app.all_chats_channel_use")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.use",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.capabilities.contains("allChats") &&
+    resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };
 

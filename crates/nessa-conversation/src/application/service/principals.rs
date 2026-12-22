@@ -196,7 +196,7 @@ impl ConversationService {
         gate.busy.extend(
             self.inner
                 .metadata
-                .made_for(&caller.organization_id, &caller.principal_id)
+                .of_app(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
         let mut busy = HashSet::new();
@@ -286,7 +286,7 @@ impl ConversationService {
         counted.extend(
             self.inner
                 .metadata
-                .made_for(&caller.organization_id, &caller.principal_id)
+                .of_app(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
         Ok(counted)
@@ -354,8 +354,9 @@ impl ConversationService {
             .fenced = false;
     }
 
-    /// Stop every conversation of `caller`'s principal that has work, as
-    /// `caller`: its agent is closed under the submission lock, so a message
+    /// Stop every conversation of `caller`'s principal that has work, those it
+    /// owns, started, or has in the project made for it, as `caller`. A chat
+    /// the person started and the app only sent to is left running: its agent is closed under the submission lock, so a message
     /// on its way finishes landing first and settles on the stopped agent,
     /// and what was queued goes with it; then each detached command of its
     /// is stopped, its result withdrawn, and an ask auto-pick would answer
@@ -375,7 +376,11 @@ impl ConversationService {
                 .principal_gate(&caller.organization_id, &caller.principal_id)
                 .lock_owned()
                 .await;
-            self.settle_busy(&mut gate, caller).await?
+            let busy = self.settle_busy(&mut gate, caller).await?;
+            let own = self.counted(caller).await?;
+            busy.into_iter()
+                .filter(|id| own.contains(id))
+                .collect::<Vec<_>>()
         };
         let mut stopped = 0;
         let mut failed = None;
@@ -394,6 +399,22 @@ impl ConversationService {
         Ok(stopped)
     }
 
+    async fn open_to_stop(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let opener = if self.access().admits(&record, caller)? {
+            caller.clone()
+        } else {
+            ConversationCaller::owner_of(&record, &caller.surface_id, &caller.action_id)?
+        };
+        self.resolve(id, &opener).await.map(|_| ())
+    }
+
     /// End every kind of work `id` has, each step tried whether or not an
     /// earlier one failed; the first failure is answered.
     async fn stop_conversation_work(
@@ -406,7 +427,7 @@ impl ConversationService {
         // opened first, so its close declines what it owed rather than
         // leaving it to resume after this answers.
         let opened = if self.live(id).await.is_none() && self.marked(id).is_some() {
-            self.resolve(id, caller).await.map(|_| ())
+            self.open_to_stop(caller, id).await
         } else {
             Ok(())
         };

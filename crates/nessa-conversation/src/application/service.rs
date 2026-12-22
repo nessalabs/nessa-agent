@@ -226,6 +226,7 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_types::app_identity::ExtensionAppId;
 pub use plans::PlanWriteError;
 pub use publish_file::{PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
@@ -988,6 +989,7 @@ pub(super) enum Writer {
     /// the share grant that admitted it. The flag is whether this membership
     /// may use a remember choice. A grant turn is not offered one.
     Person(Initiation, bool),
+    Plugin(ExtensionAppId),
     /// A message from another turn's agent, with gateway-verified origin.
     Agent(AgentSource),
     /// Retain report admission through its supervised queue write.
@@ -1028,7 +1030,7 @@ impl Writer {
             Self::Agent(source) | Self::ThreadReport { source, .. } => {
                 Initiation::agent(source.clone())
             }
-            Self::App { .. } | Self::Internal => Initiation::owner(),
+            Self::App { .. } | Self::Internal | Self::Plugin(_) => Initiation::owner(),
             Self::Nudge(initiation) => initiation.clone(),
         }
     }
@@ -1038,7 +1040,7 @@ impl Writer {
     fn offers_remember(&self) -> bool {
         match self {
             Self::Person(_, offered) => *offered,
-            Self::Agent(_) => false,
+            Self::Agent(_) | Self::Plugin(_) => false,
             Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
             Self::ThreadReport { .. } => false,
@@ -1051,6 +1053,7 @@ impl Writer {
                 MessageSender::Agent(source.clone())
             }
             Self::Internal | Self::Nudge(_) => MessageSender::Internal,
+            Self::Plugin(plugin) => MessageSender::Plugin(plugin.clone()),
             Self::App { sender, .. } => MessageSender::App(sender.clone()),
         }
     }
@@ -1071,7 +1074,7 @@ impl Writer {
     /// admitted in ended or its mount was released. Never the person's.
     fn opening_ended(&self) -> bool {
         match self {
-            Self::Agent(_) => false,
+            Self::Agent(_) | Self::Plugin(_) => false,
             Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal | Self::Nudge(_) => {
                 false
             }
@@ -1346,6 +1349,7 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    app_reaches: OnceLock<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
     team_profiles: OnceLock<crate::application::agent_profiles::TeamProfiles>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
@@ -2052,6 +2056,7 @@ impl ConversationService {
                 credential_devices: OnceLock::new(),
                 browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),
+                app_reaches: OnceLock::new(),
                 team_profiles: OnceLock::new(),
                 resource_shares: OnceLock::new(),
                 org_links: OnceLock::new(),
@@ -2332,7 +2337,7 @@ impl ConversationService {
         let steady = service.inner.owner_moves.steady().await;
         let owner = match channel.as_ref() {
             Some(channel) => service.channel_owner_now(channel, &steady).await?,
-            None => caller.owner(),
+            None => service.unplaced_owner(&caller, &proposed_under)?,
         };
         let proposed = proposed_under(owner)?
             .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
@@ -6352,7 +6357,7 @@ impl ConversationService {
             known
         }
     }
-    /// The listed conversations `caller` may act on, in order: a listing is
+    /// The listed conversations `caller` may read, in order: a listing is
     /// an index, and each row it found is admitted again here, rows that
     /// differ only in what the policy never sees sharing one decision
     /// ([`OwnerAccess::admits_each`]). A policy that cannot decide fails the

@@ -625,10 +625,12 @@ function publishedPart(artifact: ConversationView["artifacts"][number]): FilePar
 function writtenBy(
   app: ConversationMessageApp | undefined,
   agent: ConversationAgentSource | undefined,
-): { app?: MessageApp; agent?: AgentSource } {
+  plugin: string | undefined,
+): { app?: MessageApp; agent?: AgentSource; plugin?: string } {
   return {
     ...(app ? { app: { server: app.server, tool: app.tool } } : {}),
     ...(agent ? { agent } : {}),
+    ...(plugin === undefined ? {} : { plugin }),
   }
 }
 
@@ -772,6 +774,7 @@ export function transcriptFrom(
           at: seen(id),
           parts: [{ kind: "text", text: turn.said }],
           agent: turn.agent,
+          plugin: turn.plugin,
         })
       }
       if (turn.reply !== undefined) {
@@ -844,6 +847,7 @@ export function transcriptFrom(
       nudge.nudge === undefined &&
       first.app === undefined &&
       first.agent === undefined &&
+      first.plugin === undefined &&
       first.userText.trim() !== "" &&
       first.attachments.length === 0 &&
       first.files.length === 0 &&
@@ -865,7 +869,7 @@ export function transcriptFrom(
       at: seen(input),
       turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
-      ...writtenBy(first.app, first.agent),
+      ...writtenBy(first.app, first.agent, first.plugin),
       ...nudge,
       ...(retry ? { retry } : {}),
       ...(first.artifact ? { artifact: first.artifact } : {}),
@@ -1018,7 +1022,7 @@ export function transcriptFrom(
         at: seen(input),
         parts,
         // Waiting, it is labelled as it will be once it is a turn (D-H).
-        ...writtenBy(waiting.app, waiting.agent),
+        ...writtenBy(waiting.app, waiting.agent, waiting.plugin),
         ...nudgeOf(waiting.executionId, waiting.text),
         waiting: true,
       })

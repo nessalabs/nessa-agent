@@ -60,6 +60,7 @@ pub enum RequestedCapability {
     Artifacts,
     Tabs,
     ReadOthers,
+    AllChats,
     Github,
 }
 
@@ -78,6 +79,7 @@ impl RequestedCapability {
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
+            Self::AllChats => "allChats",
             Self::Github => "github",
         }
     }
@@ -95,6 +97,7 @@ impl RequestedCapability {
             "artifacts" => Some(Self::Artifacts),
             "tabs" => Some(Self::Tabs),
             "readOthers" => Some(Self::ReadOthers),
+            "allChats" => Some(Self::AllChats),
             "github" => Some(Self::Github),
             _ => None,
         }

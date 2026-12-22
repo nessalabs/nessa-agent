@@ -73,6 +73,7 @@ pub fn turn_submitted(
             TurnOrigin::App { server, tool } => event
                 .attr("nessa.origin.app.server", server.clone())
                 .attr("nessa.origin.app.tool", tool.clone()),
+            TurnOrigin::Plugin { app } => event.attr("nessa.origin.plugin", app.clone()),
             TurnOrigin::AutoPick | TurnOrigin::Internal => event,
         };
     }
