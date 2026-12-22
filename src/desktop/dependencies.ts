@@ -1,4 +1,9 @@
 import type { CloudSources } from "./cloud"
+import {
+  gatewayAccountKey,
+  pageShown,
+  type CloudAccountKeyClient,
+} from "./cloud/adapters/gateway/account-key"
 import { gatewayUsage, windowReturns } from "./cloud/adapters/gateway/usage"
 import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
@@ -719,7 +724,15 @@ export function createDesktopDependencies(
       decisionSettings: decisionSettingsGateway({ connected }),
       boat: boatGateway(connected, open),
       nessaCloud: nessaCloudGateway(connected, open),
-      cloud: { usage: gatewayUsage({ connected, changes: [windowReturns(window)] }) },
+      cloud: {
+        usage: gatewayUsage({ connected, changes: [windowReturns(window)] }),
+        accountKey: gatewayAccountKey({
+          connected,
+          returns: [windowReturns(window), pageShown(document)],
+          visible: () => document.visibilityState === "visible",
+          after,
+        }),
+      },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
       replyStyle: replyStyleGateway(connected),
       teams: teamsGateway({ connected, newId }),
@@ -1020,6 +1033,7 @@ type WindowGatewayClient = {
     readonly apps: AppsApi
   } & McpServersClient &
   NessaCloudClient &
+  CloudAccountKeyClient &
   NessaCloudWebhooksClient &
   LinkedDevicesClient &
   NativeHooksClient &

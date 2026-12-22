@@ -52,8 +52,24 @@ stateDiagram-v2
 Settings can show another gateway's account. The row reads, changes and approves
 through that gateway; only a request to this window's own gateway appears by itself.
 
-Assumed of `AccountKeySource`: it tells its followers when another account signs in
-or this one signs out. A refused answer to a change that is sent again is taken as
+The gateway pushes nothing about the key, so
+`src/desktop/cloud/adapters/gateway/account-key.ts` looks while the window can be
+seen, and at once when it comes back:
+
+| What it heard last | Looks again after |
+| --- | --- |
+| A computer asks, or this one waits | 3 seconds |
+| Keys are being replaced | 3 seconds, doubled up to 30 |
+| Anything else | 30 seconds |
+| The read failed | the time above, doubled with each failure up to 5 minutes |
+
+It tells its followers only when the answer is another one than before, so a
+refused change keeps its message until then.
+
+A computer without the key can't read the names of the ones that have it. The
+dialog then says "one of your other devices".
+
+A refused answer to a change that is sent again is taken as
 final only for a wrong code and an ended request; anything else may still have
 happened the first time.
 
@@ -66,13 +82,19 @@ happened the first time.
 - **ACCOUNTKEY-003**: A change whose answer was lost says so and is sent again under the same id.
   Required scenarios: lost-answer, sign-in-renewed
 - **ACCOUNTKEY-004**: A new computer opens things only after the person said that both numbers match and the other device approved. A different number stops asking.
-  Required scenarios: ask-and-compare, different-number, nobody-answered
+  Required scenarios: ask-and-compare, different-number, nobody-answered, names-unknown
 - **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody.
   Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway
 - **ACCOUNTKEY-006**: The recovery code opens things on a new computer. A wrong one can be corrected, and closing forgets it.
   Required scenarios: code-opens, wrong-code, wrong-code-after-lost-answer
 - **ACCOUNTKEY-007**: The screens show in the app's window from the built-in sample account.
   Required scenarios: approve-in-the-window
+- **ACCOUNTKEY-008**: Every state, change and refusal of the gateway's `accountKey.*` has one meaning here. While keys are being replaced the servers count as able to unlock things. A failure that may have happened is never shown as refused, and a recovery code the gateway can't read is a wrong code.
+  Required scenarios: every-state, every-page, every-change, every-refusal
+- **ACCOUNTKEY-009**: The screens hear of a computer that asks, an approval and a sign-out without anyone pressing anything, and hear nothing when nothing changed. A window that is hidden or shows none of this asks nothing. An older answer never counts over a newer one.
+  Required scenarios: a-computer-asks, asking-looks-often, signed-out, hidden-window, page-shown, late-read, keys-changed, failing-reads
+- **ACCOUNTKEY-010**: In the app's window with a real gateway, the recovery code opens things here, and Nessa's servers can be let in and locked out.
+  Required scenarios: through-the-gateway
 
 ## Alternatives
 

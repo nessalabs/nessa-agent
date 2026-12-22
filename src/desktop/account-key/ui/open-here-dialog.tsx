@@ -88,11 +88,9 @@ export function OpenHereDialog({
       case "code":
         return (
           <>
-            {view.devices.length > 0 ? (
-              <Button variant="ghost" disabled={busy} onClick={() => showCode(false)}>
-                Back
-              </Button>
-            ) : null}
+            <Button variant="ghost" disabled={busy} onClick={() => showCode(false)}>
+              Back
+            </Button>
             <Button
               type="submit"
               form={`${id}-form`}
@@ -188,8 +186,12 @@ function aboutOpening(view: Exclude<OpeningView, { kind: "done" }>): string {
     case "asking":
       return `Open Nessa on ${anyOf(view.devices)}. It will show a number to compare.`
     case "compare":
-      return `Compare this with the number on ${anyOf(view.devices)}.`
+      return `Compare this with the number on ${thatDevice(view.devices)}.`
     case "approving":
-      return `Now approve it on ${anyOf(view.devices)}.`
+      return `Now approve it on ${thatDevice(view.devices)}.`
   }
+}
+
+function thatDevice(devices: readonly string[]): string {
+  return devices.length > 0 ? anyOf(devices) : "your other device"
 }

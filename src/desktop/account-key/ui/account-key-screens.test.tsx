@@ -156,7 +156,7 @@ describe("letting Nessa's servers in", () => {
   it("ACCOUNTKEY-002 still-locking-out: going back says they can still unlock things", async () => {
     await shows({ ...onlyMe, servers: "servers" })
     await choose("Only me")
-    expect(said()).toContain("They can still unlock your things")
+    expect(said()).toContain("may still be able to unlock your things")
     expect(said()).not.toContain("Nessa can’t read them")
   })
 
@@ -253,6 +253,14 @@ describe("when Nessa Cloud can't be reached", () => {
     await press("Open")
     expect(dialog()).toBeNull()
     expect(said()).toContain("Nessa can’t read them")
+  })
+
+  it("ACCOUNTKEY-004 names-unknown: asks the other devices also when their names are not known here", async () => {
+    await shows({ kind: "locked", devices: [] })
+    await press("Open them…")
+    expect(said()).toContain("Approve this computer on one of your other devices")
+    await press("Ask my devices")
+    expect(said()).toContain("It will show a number to compare.")
   })
 
   it("ACCOUNTKEY-004 nobody-answered: says so when the ask ends by itself", async () => {
