@@ -62,13 +62,13 @@ Sources:
 - **LIVEDOC-008**: A version is made on Done, when the last person who can write leaves, five minutes after the first change not yet in a version, and for each agent edit, whose version comes after one for what people typed before it. Text equal to the newest version makes none. At the version cap an agent's edit is refused before it changes anything, and people's typing goes on. When someone else takes the last version after the edit was saved, its answer says it was saved without a version. A version someone else published is kept: a session with nothing unversioned takes its text before the next change, and otherwise the live text becomes the version after it.
   Required scenarios: done, last-writer-leaves, five-minutes, people-first-then-agent, unchanged-makes-none, version-cap, another-writers-version-is-kept, contributors-after-a-restart, the-cap-reached-by-someone-else, an-edit-saved-without-a-version, an-unchanged-text-at-the-cap, the-cap-and-a-restart
 - **LIVEDOC-009**: When a save fails, its answer is lost, or the gateway restarts, everyone is told to join again, and what they typed is saved once after they do. A version owed before is made when the gateway starts again.
-  Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart, a-copy-keeps-the-text, a-copy-keeps-who-typed, an-old-live-id-names-nobody
+  Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart, a-copy-keeps-the-text, a-copy-keeps-who-typed, an-old-live-id-names-nobody, any-lost-answer-from-the-artifact-store
 - **LIVEDOC-010**: A change that is malformed, too large, touches anything but the shared text, or is missing changes before it is refused with its own reason, and neither the text nor anyone else is affected. A window that falls too far behind is told to join again. A document takes at most 64 connections.
   Required scenarios: malformed, too-large, a-replacement-fits, a-resend-is-not-counted-twice, other-content, missing-changes, in-pieces, behind, full
 - **LIVEDOC-011**: Deleting the artifact ends the session for everyone, and neither a late write nor a restart brings its text back.
   Required scenarios: deleted-while-open, deleted-while-closed
-- **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs. Yrs ends with the text that real Yjs windows end with.
-  Required scenarios: log-contract, merge-contract, edits-from-real-yjs, deleted-words-are-not-in-a-saved-copy
+- **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs, and the in-memory versions and the artifact store. Only Markdown opens. A document with no text is kept as one line break, because the artifact store keeps no empty file. Yrs ends with the text that real Yjs windows end with.
+  Required scenarios: log-contract, versions-contract, only-markdown-opens, an-emptied-document, merge-contract, edits-from-real-yjs, deleted-words-are-not-in-a-saved-copy
 
 ## Cost
 
