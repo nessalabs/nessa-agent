@@ -33,8 +33,9 @@ Sources:
   them. Edits are found in UTF-8 and converted by the adapter.
 - **The gateway hands out writer numbers.** A Yjs change names the writer who
   made it, and two writers with one number would make copies differ for good.
-  Each join gets a new number from the document's own counter. A change may
-  only add under numbers that were given to the same person.
+  Each join gets a new number from the document's own counter, below 2^31. A
+  change may only add under numbers that were given to the same person. People
+  outside pick theirs from 2^31 up ([Shared documents](shared-docs.md)).
 - **The document's bytes are at most 8 MiB** (`artifact.document_bytes`), as
   today.
 - HTML pages are not live documents.
