@@ -17,6 +17,8 @@ use nessa_shared_docs_core::carry::{Next, Welcome};
 use nessa_shared_docs_core::waits::join_wait_ms;
 use nessa_timer::clock;
 use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
@@ -49,6 +51,11 @@ pub(super) struct Desk {
     pub(super) has_news: bool,
 }
 
+pub(super) struct Saving {
+    pub(super) as_host: u64,
+    pub(super) save: Pin<Box<dyn Future<Output = Kept<LiveMessageRequest>> + Send>>,
+}
+
 pub(super) struct Stay {
     pub(super) room: String,
     pub(super) mode: Option<Mode>,
@@ -66,6 +73,7 @@ pub(super) struct Stay {
     pub(super) must_replace: bool,
     pub(super) go_on_at: Option<Instant>,
     pub(super) resent: u32,
+    pub(super) saving: Option<Saving>,
 }
 
 pub(super) struct Carrier {
@@ -121,10 +129,11 @@ impl Stay {
             must_replace: false,
             go_on_at: None,
             resent: 0,
+            saving: None,
         }
     }
 
-    pub(super) async fn tell(&self, message: LiveMessageRequest) -> Kept<()> {
+    pub(super) async fn tell(&mut self, message: LiveMessageRequest) -> Kept<()> {
         self.line.send.send(message).await.map_err(|_| Then::AGAIN)
     }
 
@@ -218,7 +227,7 @@ impl Carrier {
             generation: place.generation,
             order: place.order,
         });
-        let stay = Stay::new(id, mode, key, desk, line);
+        let mut stay = Stay::new(id, mode, key, desk, line);
         stay.tell(LiveMessageRequest::Join {
             held,
             release: None,
@@ -251,6 +260,10 @@ impl Carrier {
             tokio::select! {
                 message = stay.line.receive.recv() => self.hear(&mut stay, message).await?,
                 event = stay.desk.events.next() => self.local(&mut stay, event).await?,
+                save = uploaded(&mut stay.saving) => {
+                    stay.saving = None;
+                    stay.tell(save?).await?;
+                }
                 () = until(stay.go_on_at) => stay.go_on_at = None,
                 () = until(stay.cursors_at) => self.show_cursors(&mut stay),
             }
@@ -356,7 +369,7 @@ impl Carrier {
                 stay.key = self.side.room_key(&stay.room, Some(&key)).await?;
                 Ok(())
             }
-            LiveMessage::SaveWanted => self.save(stay).await,
+            LiveMessage::SaveWanted => self.save(stay),
             LiveMessage::Saved { .. } => Ok(()),
             LiveMessage::Ended { reason } => Err(after_end(reason)),
         }
@@ -521,6 +534,13 @@ impl Carrier {
             let _left = self.ports.docs.show_outside(&stay.desk.live, gone).await;
         }
         Ok(())
+    }
+}
+
+async fn uploaded(saving: &mut Option<Saving>) -> Kept<LiveMessageRequest> {
+    match saving {
+        Some(saving) => saving.save.as_mut().await,
+        None => std::future::pending().await,
     }
 }
 

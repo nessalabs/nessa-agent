@@ -127,20 +127,34 @@ function drawn(
     : { gateways: current, shown: [...shown, ...added] }
 }
 
+function caughtUp(
+  gateways: readonly GatewayFeed[],
+  drawnRows: number,
+  held: readonly LibraryRow[],
+): boolean {
+  if (
+    gateways.some(
+      ({ next, refused }) =>
+        refused === "stale-cursor" || (next === "first" && refused === null),
+    )
+  )
+    return false
+  return (
+    drawnRows >= held.length ||
+    gateways.every((gateway) => done(gateway) && gateway.waiting.length === 0)
+  )
+}
+
 function settled(state: LibraryFeed): LibraryFeed {
   const kinds = kindsOf(state.gateways)
   const apps = appsOf(state.gateways)
   const next = drawn(state.gateways, state.shown, state.question.sort)
-  const caughtUp =
-    state.held !== null &&
-    next.gateways.every((gateway) => gateway.next !== "first" || done(gateway)) &&
-    (next.shown.length >= state.held.length ||
-      next.gateways.every((gateway) => done(gateway) && gateway.waiting.length === 0))
+  const { held } = state
   return {
     ...state,
     gateways: next.gateways,
     shown: next.shown,
-    held: caughtUp ? null : state.held,
+    held: held !== null && caughtUp(next.gateways, next.shown.length, held) ? null : held,
     kinds: kinds === undefined ? state.kinds : kinds,
     apps: apps === undefined ? state.apps : apps,
   }
@@ -189,7 +203,8 @@ function lastHeard(
   gatewayId: string,
   refusal: LibraryRefusal,
 ): readonly LibraryRow[] {
-  if (state.held === null || refusal === "forbidden") return []
+  if (state.held === null || refusal === "forbidden" || refusal === "stale-cursor")
+    return []
   return unseen(
     state,
     state.held.filter((row) => row.gatewayId === gatewayId),
@@ -270,7 +285,7 @@ export function stepLibraryFeed(
       })
     }
     case "wantMore": {
-      const wanted = Math.max(state.wanted, state.shown.length + event.rows)
+      const wanted = Math.max(state.wanted, rowsDrawn(state).length + event.rows)
       return wanted === state.wanted ? state : { ...state, wanted }
     }
   }

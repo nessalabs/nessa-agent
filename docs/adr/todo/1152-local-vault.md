@@ -195,7 +195,7 @@ Revalidate generation after waiting and keep atomic generation checks in storage
 | Restore captures token, then disconnect arrives | Disconnect runs after restore publication and deletes both cache and persistence |
 | Restore fails while connect arrives | Connect runs after restore refusal and retains its own attributed attempt |
 | Old provider blocks while a new session restores | Different generation gates allow new restore; old publication remains fenced |
-| Retained audit has illegal values or sequence | Refuse before replacement or retention; preserve original evidence bytes |
+| Retained audit has illegal values or sequence | Set the damaged journal aside with its original bytes and start a new one, so the owner is not locked out (VAULTSHORT-016) |
 | Valid retained suffix starts above one or wall clock reverses | Accept; durable sequence orders observations, not wall-clock monotonicity |
 
 Audit restoration validates the same bounded row contract as append. It checks

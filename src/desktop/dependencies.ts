@@ -956,7 +956,13 @@ export function createDesktopDependencies(
       : samples?.decisions,
     decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    cloud: publish ? { ...activeGateways.cloud, publish } : samples?.cloud,
+    cloud: publish
+      ? {
+          ...activeGateways.cloud,
+          publish,
+          on: (gatewayId) => settingsGatewaysOf(gatewayId).cloud,
+        }
+      : samples?.cloud,
     libraryFolders:
       source && artifacts
         ? foldersWhenUsed(async () => {

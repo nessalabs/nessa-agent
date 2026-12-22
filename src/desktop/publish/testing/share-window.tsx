@@ -2,7 +2,8 @@ import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { vi } from "vitest"
 import { ClockProvider } from "../../../clock"
-import { CloudProvider } from "../../cloud"
+import { createToasts, ToastsProvider, type Failure } from "../../toasts"
+import { CloudProvider, type CloudSources } from "../../cloud"
 import {
   sampleCloud,
   sampleCloudScene,
@@ -15,13 +16,17 @@ export interface ShareWindow {
   readonly source: PublishSource
   readonly replace: (part: Partial<PublishSource>) => void
   readonly sent: { readonly id: string; readonly change: PageChange }[]
+  readonly told: () => readonly Failure[]
   readonly setWeather: ReturnType<typeof standInWorld>["setWeather"]
   readonly passTime: () => Promise<void>
   readonly show: (tree: ReactNode) => Promise<void>
   readonly close: () => Promise<void>
 }
 
-export function shareWindow(sceneName: string): ShareWindow {
+export function shareWindow(
+  sceneName: string,
+  over: Partial<CloudSources> = {},
+): ShareWindow {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const world = standInWorld()
   const scene = sampleCloudScene(`?cloud=${sceneName}`)
@@ -39,13 +44,15 @@ export function shareWindow(sceneName: string): ShareWindow {
   const host = document.createElement("div")
   document.body.append(host)
   const root: Root = createRoot(host)
-  const held = { ...sources, publish: source }
+  const held = { ...sources, ...over, publish: source }
+  const toasts = createToasts({ now: () => testNow, after: () => () => {} })
   let made = 0
   const newId = () => `press-${(made += 1)}`
   return {
     source,
     replace: (part) => void Object.assign(source, part),
     sent,
+    told: () => toasts.state().toasts,
     setWeather: world.setWeather,
     passTime: () => act(async () => world.passTime()),
     show: (tree) =>
@@ -53,7 +60,7 @@ export function shareWindow(sceneName: string): ShareWindow {
         root.render(
           <CloudProvider sources={held} newId={newId}>
             <ClockProvider now={() => testNow} elapsed={() => 0}>
-              {tree}
+              <ToastsProvider toasts={toasts}>{tree}</ToastsProvider>
             </ClockProvider>
           </CloudProvider>,
         ),

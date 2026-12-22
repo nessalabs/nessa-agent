@@ -1,4 +1,5 @@
 use super::live_socket::{run, Socket, MOST_MESSAGE_BYTES};
+use super::slow_line::time_to_carry;
 use crate::application::{
     Answer, JoinedPeople, LiveService, NewContent, NotKnown, PagePeople, RoomLine, ServiceProblem,
 };
@@ -21,7 +22,6 @@ use tokio_tungstenite::tungstenite::{
 use url::Url;
 
 const ANSWER_WAIT: Duration = Duration::from_secs(15);
-const CONTENT_WAIT: Duration = Duration::from_secs(60);
 const MOST_ANSWER_BYTES: usize = 256 * 1024;
 pub(super) const MOST_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 const WAITING_TO_SEND: usize = 64;
@@ -199,7 +199,7 @@ impl LiveService for HttpLive {
     async fn upload(&self, room: &str, digest: &str, bytes: Vec<u8>) -> Answer<UploadedContent> {
         let request = self
             .request(Method::PUT, &["rooms", room, "content", digest])?
-            .timeout(CONTENT_WAIT)
+            .timeout(time_to_carry(bytes.len()))
             .header("content-type", BYTES)
             .body(bytes);
         self.asks(request).await
@@ -212,7 +212,7 @@ impl LiveService for HttpLive {
         }
         let request = self
             .request(Method::GET, &["rooms", room, "content", &content.digest])?
-            .timeout(CONTENT_WAIT);
+            .timeout(time_to_carry(most));
         self.send(request, most.max(1)).await
     }
 

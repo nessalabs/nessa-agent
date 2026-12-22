@@ -21,9 +21,9 @@ describe("the connection to publishing", () => {
     const publish = publishWhenUsed(load)
     const stop = publish.follow(() => {})
     expect(load).not.toHaveBeenCalled()
-    await Promise.all([publish.pages(), publish.pages("next")])
+    await Promise.all([publish.pages("local"), publish.pages("local", "next")])
     expect(load).toHaveBeenCalledTimes(1)
-    expect(source.pages).toHaveBeenLastCalledWith("next")
+    expect(source.pages).toHaveBeenLastCalledWith("local", "next")
     stop()
   })
 
@@ -33,7 +33,7 @@ describe("the connection to publishing", () => {
     const kept = vi.fn()
     const stopKept = publish.follow(kept)
     publish.follow(vi.fn())()
-    await publish.pages()
+    await publish.pages("local")
     const later = vi.fn()
     const stopLater = publish.follow(later)
     expect([...listeners]).toEqual([kept, later])
@@ -51,8 +51,10 @@ describe("the connection to publishing", () => {
     const publish = publishWhenUsed(load)
     const changed = vi.fn()
     publish.follow(changed)
-    await expect(publish.pages()).rejects.toMatchObject({ refusal: { kind: "offline" } })
-    await expect(publish.pages()).resolves.toEqual({ pages: [] })
+    await expect(publish.pages("local")).rejects.toMatchObject({
+      refusal: { kind: "offline" },
+    })
+    await expect(publish.pages("local")).resolves.toEqual({ pages: [] })
     expect([...listeners]).toEqual([changed])
   })
 })

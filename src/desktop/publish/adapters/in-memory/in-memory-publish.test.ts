@@ -50,7 +50,7 @@ describe("the publishing stand-in", () => {
       rules: offer.rules,
     } as const
     expect(await refusalFrom(source.change("press-1", publish))).toEqual(stopped)
-    const [first] = (await source.pages()).pages
+    const [first] = (await source.pages("local")).pages
     if (!first) throw new Error("No pages")
     await source.change("press-2", {
       kind: "take_down",
@@ -168,7 +168,7 @@ describe("the publishing stand-in", () => {
 
   it("[CLOUDUI-007|test|paused-mode] a page cannot change its mode while publishing is paused", async () => {
     const { source } = worldOf("limits-paused")
-    const [page] = (await source.pages()).pages
+    const [page] = (await source.pages("local")).pages
     if (!page) throw new Error("No pages")
     const { pageId, change: over } = page
     const moved = source.change("press-1", { kind: "make_private", pageId, over })

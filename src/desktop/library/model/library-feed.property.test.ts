@@ -3,10 +3,12 @@ import { everything, type LibraryQuestion } from "./library-ask"
 import {
   noFeed,
   rowsDrawn,
+  staleCursor,
   stepLibraryFeed,
   toFetch,
   type LibraryFeed,
   type LibraryFeedEvent,
+  type LibraryRefusal,
 } from "./library-feed"
 import type { LibraryWireRow } from "./library-row"
 import { libraryKinds, type LibraryKind } from "../../workspace/model/artifact-library"
@@ -123,10 +125,10 @@ function cursorAt(from: number) {
   return { incarnation: "i", seq: from }
 }
 
-function moves(world: World, failing: boolean): readonly World[] {
+function moves(world: World, refusals: readonly LibraryRefusal[]): readonly World[] {
   const out: World[] = []
   if (world.asks < 3)
-    for (const question of failing ? [everything] : questions)
+    for (const question of refusals.length > 0 ? [everything] : questions)
       for (const keep of [false, true])
         out.push({
           ...world,
@@ -182,7 +184,7 @@ function moves(world: World, failing: boolean): readonly World[] {
       flights: world.flights.filter((_, i) => i !== index),
       feed: stepLibraryFeed(world.feed, answer),
     })
-    if (failing)
+    for (const refusal of refusals)
       out.push({
         ...world,
         flights: world.flights.filter((_, i) => i !== index),
@@ -190,7 +192,7 @@ function moves(world: World, failing: boolean): readonly World[] {
           type: "refused",
           asked: flight.asked,
           gatewayId: flight.gatewayId,
-          refusal: "failed",
+          refusal,
         }),
       })
   })
@@ -202,7 +204,10 @@ function ids(feed: LibraryFeed) {
   return feed.shown.map((each) => each.artifactId)
 }
 
-function explore(check: (world: World, before?: World) => void, failing = false): number {
+function explore(
+  check: (world: World, before?: World) => void,
+  refusals: readonly LibraryRefusal[] = [],
+): number {
   const start: World = {
     feed: stepLibraryFeed(noFeed, {
       type: "asked",
@@ -221,7 +226,7 @@ function explore(check: (world: World, before?: World) => void, failing = false)
     if (seen.has(key)) continue
     seen.add(key)
     check(world)
-    for (const next of moves(world, failing)) {
+    for (const next of moves(world, refusals)) {
       check(next, world)
       queue.push(next)
     }
@@ -260,13 +265,21 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
     })
   })
 
-  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] never draws fewer rows of a question than it did, through refreshes and failed answers", () => {
-    const states = explore(({ feed }, before) => {
-      if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
-      if (before === undefined || before.feed.question !== feed.question) return
-      if (before.feed.asked !== feed.asked && feed.held === null) return
-      expect(rowsDrawn(feed).length).toBeGreaterThanOrEqual(rowsDrawn(before.feed).length)
-    }, true)
+  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] never draws fewer rows of a question than it did, and still reads while it keeps old ones", () => {
+    const states = explore(
+      ({ feed }, before) => {
+        if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
+        const refreshed = before?.feed.asked === feed.asked || feed.held !== null
+        if (before?.feed.question === feed.question && refreshed)
+          expect(rowsDrawn(feed).length).toBeGreaterThanOrEqual(
+            rowsDrawn(before.feed).length,
+          )
+        if (feed.held === null || staleCursor(feed)) return
+        const onItsWay = feed.gateways.some((gateway) => gateway.loading)
+        if (!onItsWay) expect(toFetch(feed).length).toBeGreaterThan(0)
+      },
+      ["failed", "stale-cursor"],
+    )
     expect(states).toBeGreaterThan(1000)
   })
 

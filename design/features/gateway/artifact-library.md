@@ -98,7 +98,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
 - **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until the new list is as long or has ended, and a computer that did not answer keeps the rows last read from it. One that says the person may not read it keeps none.
   Model rules: desktop-workspace-library-feed#Fresh
-  Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered, a-new-question-asks-page-one-only
+  Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered, a-refresh-keeps-its-length, a-new-question-asks-page-one-only
 - **LIBRARY-023**: The Library and the Artifacts tab ask for page one again when they open and when the window gains focus, so a chat whose share ended leaves the list.
   Required scenarios: library-drops-expired-share
 - **LIBRARY-024**: A computer that refuses (forbidden, method_unavailable, temporarily_unavailable) is named under the list while the others' rows still show. A stale cursor starts that question again from page one. While a computer's answer is not `whole`, the list says "Some chats could not be checked." A page with fewer rows than asked is paged on `next`.
