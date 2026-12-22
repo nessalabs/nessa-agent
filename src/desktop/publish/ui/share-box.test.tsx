@@ -1,0 +1,500 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { CloudRefused } from "../../cloud/model/refusal"
+import type { PageChange } from "../model/page-change"
+import { tripArtifacts } from "../../workspace/sample"
+import {
+  initialSidebarView,
+  type SidebarViewEvent,
+} from "../../workspace/model/sidebar-view"
+import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
+import { ArtifactDraft } from "./artifact-draft"
+import { ArtifactSharing } from "./artifact-sharing"
+import { ShareAction } from "./share-action"
+import { openShareBox, ShareBoxHost } from "./share-host"
+import {
+  isOff,
+  maybe,
+  named,
+  pick,
+  press,
+  said,
+  shareWindow,
+  type,
+  type ShareWindow,
+} from "../testing/share-window"
+
+const here = (artifactId: string) => ({ gatewayId: "local", artifactId })
+const trip = here(tripArtifacts.trip)
+const notes = here(tripArtifacts.notes)
+const tripPage = "page-trip-planner"
+
+let window_: ShareWindow
+afterEach(() => window_.close())
+
+async function opened(scene: string, artifact = trip, name = "Trip planner") {
+  window_ = shareWindow(scene)
+  await window_.show(<ShareBoxHost />)
+  await act(async () => openShareBox({ artifact, name }))
+  return window_
+}
+
+const changes = () => window_.sent.map(({ change }) => change)
+
+describe("the Share box", () => {
+  it.each([
+    ["publish-new", "Publish Trip planner"],
+    ["publish-live", "Version 3 is live."],
+    ["publish-down", "Trip planner isn’t published"],
+    ["publish-sign-in", "Sign in to publish"],
+    ["limits-paused", "Publishing is paused"],
+    ["limits-reached", "You’ve published 10 of 10"],
+  ])("[PAGEUI-001|test|standing-screens] %s shows its screen", async (scene, words) => {
+    await opened(scene)
+    expect(said()).toContain(words)
+  })
+
+  it("[PAGEUI-001|test|not-read-yet] never calls an unread or failed answer not published", async () => {
+    window_ = shareWindow("publish-new")
+    window_.setWeather({ kind: "slow" })
+    await window_.show(
+      <>
+        <ShareBoxHost />
+        <ArtifactSharing artifact={trip}>
+          <ShareAction name="Trip planner" onLeave={() => {}} />
+        </ArtifactSharing>
+      </>,
+    )
+    expect(maybe("button", "Publish")).toBeUndefined()
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    expect(said()).toContain("Loading…")
+    expect(maybe("button", "Publish")).toBeUndefined()
+    window_.setWeather({ kind: "offline" })
+    await window_.passTime()
+    await window_.passTime()
+    await window_.close()
+    window_ = shareWindow("publish-new")
+    window_.setWeather({ kind: "malformed" })
+    await window_.show(<ShareBoxHost />)
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    expect(said()).toContain("Nessa Cloud didn’t answer.")
+    expect(said()).not.toContain("may have gone through")
+    expect(maybe("button", "Publish")).toBeUndefined()
+    window_.setWeather({ kind: "fine" })
+    await press("button", "Try again")
+    expect(maybe("button", "Publish")).toBeDefined()
+  })
+
+  it("[PAGEUI-002|test|first-app] publishes an app to anyone at the address it showed", async () => {
+    await opened("publish-new")
+    expect(named("textbox", "Address").getAttribute("value")).toBe("trip-planner")
+    expect(said()).toContain("Anyone with the link")
+    expect(changes()).toEqual([])
+    await press("button", "Publish")
+    expect(changes()).toEqual([
+      expect.objectContaining({
+        kind: "publish",
+        artifact: trip,
+        version: 3,
+        to: { access: "public", name: "trip-planner" },
+      }),
+    ])
+    expect(said()).toContain("Version 3 is live.")
+    expect(said()).toContain("trip-planner-sam.nessa.page")
+  })
+
+  it("[PAGEUI-002|test|first-doc] offers an address only when anyone may open it", async () => {
+    await opened("publish-new")
+    await pick("Who can open it", "Only people you add")
+    expect(maybe("textbox", "Address")).toBeUndefined()
+    await press("button", "Publish")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "publish", to: { access: "private" } }),
+    ])
+    expect(said()).toContain("nessa.page/p/")
+  })
+
+  it("[PAGEUI-002|test|address-faults] says what is wrong with an address and holds Publish", async () => {
+    await opened("publish-new")
+    for (const [typed, fault] of [
+      ["", "Needs a name"],
+      ["a".repeat(31), "At most 30 letters"],
+      ["trip-", "Can’t end with a dash"],
+    ] as const) {
+      await type("Address", typed)
+      expect(said()).toContain(fault)
+      expect(isOff("button", "Publish")).toBe(true)
+    }
+    await type("Address", "Our Trip")
+    expect(isOff("button", "Publish")).toBe(false)
+  })
+
+  it("[PAGEUI-002|test|address-taken] says an address is taken until another is typed", async () => {
+    await opened("publish-new")
+    await type("Address", "lisbon-notes")
+    await press("button", "Publish")
+    expect(said()).toContain("Taken")
+    expect(isOff("button", "Publish")).toBe(true)
+    await type("Address", "lisbon-trip")
+    expect(said()).not.toContain("Taken")
+    await press("button", "Publish")
+    expect(said()).toContain("lisbon-trip-sam.nessa.page")
+  })
+
+  it("[PAGEUI-004|test|asked-first] changes nothing until going public or private is agreed", async () => {
+    await opened("doc-share", notes, "Lisbon notes")
+    await pick("Who can read it", "Anyone with the link")
+    expect(said()).toContain("Make Lisbon notes public?")
+    await press("button", "Cancel")
+    expect(changes()).toEqual([])
+    expect(said()).toContain("End-to-end encrypted.")
+  })
+
+  it("[PAGEUI-004|test|make-public] goes public at the address shown and then shows its link", async () => {
+    await opened("doc-share", notes, "Lisbon notes")
+    await pick("Who can read it", "Anyone with the link")
+    expect(said()).toContain("Anyone with the link will be able to read it")
+    await press("button", "Make public")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "make_public", name: "lisbon-notes" }),
+    ])
+    expect(said()).toContain("lisbon-notes-sam.nessa.page")
+    expect(said()).toContain("People sign in to edit.")
+  })
+
+  it("[PAGEUI-003|test|make-private] removes who is left out, then goes private", async () => {
+    await opened("doc-live", notes, "Lisbon notes")
+    await pick("Who can read it", "Only people you add")
+    await press("checkbox", "Tom")
+    await press("checkbox", "Rita")
+    await press("button", "Make private")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "remove_person", personId: "tom" }),
+      expect.objectContaining({ kind: "remove_person", personId: "rita" }),
+      expect.objectContaining({ kind: "make_private" }),
+    ])
+    expect(said()).toContain("End-to-end encrypted.")
+    expect(said()).toContain("Maya")
+    expect(said()).not.toContain("Tom")
+  })
+
+  it("[PAGEUI-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
+    const why = "Changing this isn’t available yet for apps with shared content."
+    await opened("publish-live")
+    expect(isOff("button", "Who can open it: Anyone with the link")).toBe(true)
+    expect(said()).toContain(why)
+    await window_.close()
+    await opened("app-unused")
+    expect(said()).not.toContain(why)
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Make private")
+    expect(changes()).toEqual([expect.objectContaining({ kind: "make_private" })])
+    expect(said()).toContain("nessa.page/p/")
+  })
+
+  it("[PAGEUI-005|test|shows-what-was-pressed] shows the press and takes no other while it is open", async () => {
+    const copies = "Let others make their own copy"
+    await opened("publish-live")
+    window_.setWeather({ kind: "slow" })
+    await press("switch", copies)
+    expect(named("switch", copies).getAttribute("aria-checked")).toBe("true")
+    expect(isOff("switch", copies)).toBe(true)
+    expect(isOff("switch", "Use it together, live")).toBe(true)
+    window_.setWeather({ kind: "fine" })
+    await window_.passTime()
+    expect(isOff("switch", copies)).toBe(false)
+    expect(named("switch", copies).getAttribute("aria-checked")).toBe("true")
+    expect(changes()).toHaveLength(1)
+  })
+
+  it("[PAGEUI-005|test|anyone-role-pressed] shows the role picked for anyone with the link while it is open", async () => {
+    await opened("publish-live")
+    await press("tab", "People")
+    const shown = () =>
+      document
+        .querySelector("[aria-label^='What anyone with the link can do: ']")
+        ?.getAttribute("aria-label")
+    const before = shown()
+    window_.setWeather({ kind: "lost" })
+    await pick("What anyone with the link can do", "Can view")
+    expect(before).not.toContain("Can view")
+    expect(shown()).toContain("Can view")
+  })
+
+  it("[PAGEUI-005|test|refused-goes-back] goes back to what is true and says why", async () => {
+    const together = "Use it together, live"
+    await opened("build-member")
+    expect(named("switch", together).getAttribute("aria-checked")).toBe("true")
+    await press("switch", together)
+    expect(named("switch", together).getAttribute("aria-checked")).toBe("true")
+    expect(said()).toContain("You can’t do this here.")
+  })
+
+  it("[PAGEUI-005|test|lost-offers-again] offers the same press again when an answer is lost", async () => {
+    const copies = "Let others make their own copy"
+    await opened("publish-live")
+    window_.setWeather({ kind: "lost" })
+    await press("switch", copies)
+    expect(said()).toContain("so this may have gone through")
+    expect(isOff("switch", "Use it together, live")).toBe(true)
+    window_.setWeather({ kind: "fine" })
+    await press("button", "Try again")
+    expect(said()).not.toContain("so this may have gone through")
+    expect(new Set(window_.sent.map(({ id }) => id)).size).toBe(1)
+    expect(window_.sent).toHaveLength(2)
+  })
+
+  it("[PAGEUI-006|test|ready-version] keeps people on the old version until Update", async () => {
+    await opened("publish-update")
+    expect(said()).toContain("Version 4 is ready")
+    expect(said()).toContain("People still see version 3.")
+    expect(changes()).toEqual([])
+  })
+
+  it("[PAGEUI-006|test|updated] makes the newer version live on Update", async () => {
+    await opened("publish-update")
+    await press("button", "Update")
+    expect(changes()).toEqual([expect.objectContaining({ kind: "update", version: 4 })])
+    expect(said()).toContain("Version 4 is live.")
+    expect(said()).not.toContain("is ready")
+  })
+
+  it("[PAGEUI-007|test|delete-other-artifact] makes room by deleting another page, then offers to publish", async () => {
+    await opened("limits-reached")
+    await press("button", "Delete Bill split…")
+    expect(said()).toContain("Delete Bill split?")
+    expect(changes()).toEqual([])
+    await press("button", "Delete")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "delete", pageId: "page-bill-split" }),
+    ])
+    expect(said()).toContain("Publish Trip planner")
+  })
+
+  it("[PAGEUI-008|test|settings-place] leads from an open artifact to its page's settings", async () => {
+    window_ = shareWindow("publish-live")
+    const went: (SidebarViewEvent | "left")[] = []
+    const dispatch = vi.fn((event: SidebarViewEvent) => void went.push(event))
+    await window_.show(
+      <SidebarViewProvider value={{ state: initialSidebarView, dispatch }}>
+        <ArtifactSharing artifact={trip}>
+          <ShareAction name="Trip planner" onLeave={() => void went.push("left")} />
+        </ArtifactSharing>
+      </SidebarViewProvider>,
+    )
+    await press("button", "Share")
+    await press("button", "All settings")
+    expect(went).toEqual([
+      "left",
+      { type: "showLibrary", at: { page: "page-trip-planner" } },
+    ])
+    expect(document.querySelector("[role=dialog]")).toBeNull()
+  })
+
+  it("[PAGEUI-003|test|private-elsewhere] says who still has access when the page went private elsewhere", async () => {
+    await opened("doc-live", notes, "Lisbon notes")
+    await pick("Who can read it", "Only people you add")
+    await press("checkbox", "Tom")
+    const { pageId, change: over } = await window_.source.page("page-lisbon-notes")
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "make_private", pageId, over }),
+    )
+    expect(said()).toContain("made private somewhere else")
+    await press("button", "Remove them")
+    expect(changes().slice(1)).toEqual([
+      expect.objectContaining({ kind: "remove_person", personId: "tom" }),
+    ])
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1)
+    expect(said()).toContain("End-to-end encrypted.")
+  })
+
+  it("[PAGEUI-001|test|down-brings-back] a page taken down comes back at the version people saw", async () => {
+    await opened("publish-live")
+    const { pageId, change: over, releaseId } = await window_.source.page(tripPage)
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "take_down", pageId, over }),
+    )
+    expect(said()).toContain("Trip planner isn’t published")
+    await press("button", "Publish again")
+    expect(changes().at(-1)).toMatchObject({ kind: "make_live", releaseId })
+    expect(said()).toContain("Version 3 is live.")
+  })
+
+  it("[PAGEUI-006|test|down-with-newer] a newer version is its own choice on a page taken down", async () => {
+    await opened("publish-update")
+    const { pageId, change: over } = await window_.source.page(tripPage)
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "take_down", pageId, over }),
+    )
+    expect(maybe("button", "Publish version 3")).toBeDefined()
+    await press("button", "Publish version 4")
+    expect(changes().at(-1)).toMatchObject({ kind: "update", version: 4 })
+  })
+
+  it("[PAGEUI-006|test|clash-first] offers no Update over someone else's version", async () => {
+    await opened("build-merge")
+    expect(said()).toContain("Two versions need merging")
+    expect(maybe("button", "Update")).toBeUndefined()
+  })
+
+  it("[PAGEUI-005|test|failed-reread] says when what is shown could not be read again", async () => {
+    const copies = "Let others make their own copy"
+    await opened("publish-live")
+    const { pageId, change: over } = await window_.source.page(tripPage)
+    window_.setWeather({ kind: "malformed" })
+    await act(async () =>
+      window_.source
+        .change("elsewhere", { kind: "take_down", pageId, over })
+        .catch(() => {}),
+    )
+    await window_.passTime()
+    expect(said()).toContain("Nessa Cloud didn’t answer.")
+    expect(maybe("switch", copies)).toBeDefined()
+    window_.setWeather({ kind: "fine" })
+    await press("button", "Try again")
+    expect(said()).not.toContain("Nessa Cloud didn’t answer.")
+  })
+
+  it("[PAGEUI-005|test|refused-goes-back] keeps the email of an invite that was refused", async () => {
+    await opened("build-member")
+    await press("tab", "People")
+    await type("Add someone by email", "ana@example.com")
+    await press("button", "Add")
+    expect(said()).toContain("You can’t do this here.")
+    expect(named("textbox", "Add someone by email")).toHaveProperty(
+      "value",
+      "ana@example.com",
+    )
+  })
+
+  it("[PAGEUI-004|test|asked-first] gives the keyboard back to Share after a dialog that followed another", async () => {
+    window_ = shareWindow("app-unused")
+    await window_.show(
+      <ArtifactSharing artifact={trip}>
+        <ShareAction name="Trip planner" onLeave={() => {}} />
+      </ArtifactSharing>,
+    )
+    named("button", "Share").focus()
+    await press("button", "Share")
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Cancel")
+    await press("button", "Close")
+    await vi.waitFor(() => expect(document.activeElement).toBe(named("button", "Share")))
+  })
+
+  it("[PAGEUI-006|test|clash-first] asks the agent to merge from the box, and says it is under way", async () => {
+    await opened("build-merge")
+    await press("button", "Merge…")
+    expect(said()).toContain("published first")
+    await press("button", "Merge with agent")
+    expect(changes()).toEqual([expect.objectContaining({ kind: "merge" })])
+    expect(said()).toContain("Your agent is putting both changes together.")
+  })
+
+  it("[PAGEUI-006|test|draft-above-app] shows an app's open draft, and nothing without one", async () => {
+    const app = (
+      <ArtifactSharing artifact={trip}>
+        <ShareAction name="Trip planner" onLeave={() => {}} />
+        <ArtifactDraft />
+      </ArtifactSharing>
+    )
+    window_ = shareWindow("build-draft")
+    const standing = vi.spyOn(window_.source, "standing")
+    await window_.show(app)
+    await vi.waitFor(() => expect(named("button", "Publish draft")).toBeDefined())
+    expect(standing).toHaveBeenCalledTimes(1)
+    await window_.close()
+    window_ = shareWindow("publish-live")
+    await window_.show(app)
+    expect(maybe("button", "Publish draft")).toBeUndefined()
+  })
+
+  it("[PAGEUI-005|test|settled-anywhere] a draft that went live without an answer leaves the box free", async () => {
+    window_ = shareWindow("build-draft")
+    await window_.show(
+      <ArtifactSharing artifact={trip}>
+        <ShareAction name="Trip planner" onLeave={() => {}} />
+        <ArtifactDraft />
+      </ArtifactSharing>,
+    )
+    await vi.waitFor(() => expect(named("button", "Publish draft")).toBeDefined())
+    const { change } = window_.source
+    window_.replace({
+      change: async (id, asked) => {
+        await change(id, asked)
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    await press("button", "Publish draft")
+    expect(maybe("button", "Publish draft")).toBeUndefined()
+    await press("button", "Share")
+    expect(said()).toContain("is live")
+    expect(maybe("button", "Try again")).toBeUndefined()
+    expect(isOff("switch", "Let others make their own copy")).toBe(false)
+  })
+
+  it("[PAGEUI-005|test|one-owner] a box opened from the chat shares the open artifact's read and press", async () => {
+    window_ = shareWindow("publish-live")
+    const standing = vi.spyOn(window_.source, "standing")
+    await window_.show(
+      <>
+        <ShareBoxHost />
+        <ArtifactSharing artifact={trip}>
+          <ShareAction name="Trip planner" onLeave={() => {}} />
+        </ArtifactSharing>
+      </>,
+    )
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    expect(standing).toHaveBeenCalledTimes(1)
+    window_.replace({
+      change: async () => {
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    await press("switch", "Let others make their own copy")
+    await press("button", "Close")
+    await press("button", "Share")
+    expect(maybe("button", "Try again")).toBeDefined()
+    expect(isOff("switch", "Let others make their own copy")).toBe(true)
+  })
+
+  it("[PAGEUI-006|test|merged-over-stale-ready] publishes the merged version", async () => {
+    await opened("build-merged")
+    await press("button", "Update")
+    const standing = changes().at(-1)
+    expect(standing).toMatchObject({ kind: "update", version: 5 })
+  })
+
+  it("[PAGEUI-003|test|question-ends-with-page] drops the question when the page is taken down meanwhile", async () => {
+    await opened("app-unused")
+    await pick("Who can open it", "Only people you add")
+    const { pageId, change: over } = await window_.source.page(tripPage)
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "take_down", pageId, over }),
+    )
+    await press("button", "Publish again")
+    expect(said()).toContain("Version 3 is live.")
+    expect(said()).not.toContain("private?")
+  })
+
+  it.each(["lost", "slow"] as const)(
+    "[PAGEUI-005|test|own-press-stays-own] never says the person's own %s press was someone else's",
+    async (kind) => {
+      await opened("app-unused")
+      await pick("Who can open it", "Only people you add")
+      const { change } = window_.source
+      const landed = async (id: string, asked: PageChange) => {
+        await change(id, asked)
+        if (kind === "lost") throw new CloudRefused({ kind: "unanswered" })
+        await new Promise<never>(() => {})
+      }
+      window_.replace({ change: landed })
+      await press("button", "Make private")
+      expect(said()).toContain("Make Trip planner private?")
+      expect(said()).not.toContain("somewhere else")
+      expect(maybe("button", "Remove them")).toBeUndefined()
+      expect(maybe("button", kind === "slow" ? "Close" : "Cancel")).toBeDefined()
+    },
+  )
+})

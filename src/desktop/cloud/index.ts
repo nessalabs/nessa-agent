@@ -3,13 +3,14 @@ export * from "./model/artifact-ref"
 export * from "./model/copies"
 export * from "./model/account-key"
 export * from "./model/usage"
-export type { HeldChange, HeldView } from "./model/held"
+export { maySend, type HeldChange, type HeldView } from "./model/held"
 export type { AccountKeySource, CopiesSource, UsageSource } from "./application/ports"
 export {
   CloudProvider,
   CloudSourcesOf,
   useCloudSources,
   useHeld,
+  useSharedHeld,
   type CloudSources,
   type HeldControls,
 } from "./ui/cloud-sources"

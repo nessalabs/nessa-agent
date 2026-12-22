@@ -90,8 +90,12 @@ export function nextSidebarView(
   event: SidebarViewEvent,
 ): SidebarViewState {
   const next = stepSidebarView(state, event)
-  if (next.view === "library" || next.library === undefined) return next
-  const { library: _, ...left } = next
+  return next.view === "library" ? next : withoutOpening(next)
+}
+
+function withoutOpening(state: SidebarViewState): SidebarViewState {
+  if (state.library === undefined) return state
+  const { library: _, ...left } = state
   return left
 }
 
@@ -120,10 +124,12 @@ function stepSidebarView(
         ? state
         : { ...state, view: "shared", shared: event.open, appId: null }
     case "showLibrary":
-      return state.view === "library" && event.at === undefined
+      return state.view === "library" &&
+        event.at === undefined &&
+        state.library?.page === undefined
         ? state
         : {
-            ...state,
+            ...withoutOpening(state),
             view: "library",
             shared: null,
             appId: null,
