@@ -259,3 +259,79 @@ fn wrong_closed_change_replies_retire_the_child_before_late_answers_can_bleed() 
         vault.close();
     }
 }
+
+fn answering(root: &std::path::Path, answer: &str) -> (NativeVault, std::path::PathBuf) {
+    let binary = root.join("vault-child");
+    let heard = root.join("heard");
+    let script = format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nprintf '%s' \"$command\" > '{}'\nprintf '%s\\n' '{}'\nIFS= read -r end\n", heard.display(), answer);
+    crate::test_executable::install(&binary, &script);
+    let vault = NativeVault::new(
+        binary,
+        Arc::new(GatewayEndpointAccess::new(
+            "dev".into(),
+            Arc::new(NoPublication),
+        )),
+        Arc::new(Credential),
+        "dev".into(),
+        9137,
+    );
+    (vault, heard)
+}
+
+#[test]
+fn recovery_code_commands_pass_through_the_native_pipe() {
+    let open = r#"{"ok":true,"status":{"state":"unlocked","shortPassword":true,"retryAfterSeconds":0,"recoveryCodeSetAt":5}}"#;
+    let made = r#"{"ok":true,"made":{"code":"synthetic-code"}}"#;
+    let refused = r#"{"ok":false,"code":"vault_wrong_recovery_code"}"#;
+    let code = Some("synthetic-code");
+    for (operation, code, answer, expected) in [
+        ("makeRecoveryCode", None, made, Ok(made)),
+        (
+            "makeRecoveryCode",
+            None,
+            open,
+            Err(Failure::VaultUnavailable),
+        ),
+        ("confirmRecoveryCode", code, open, Ok(open)),
+        (
+            "confirmRecoveryCode",
+            code,
+            made,
+            Err(Failure::VaultRecoveryCodeNotConfirmed),
+        ),
+        (
+            "confirmRecoveryCode",
+            code,
+            "null",
+            Err(Failure::VaultRecoveryCodeNotConfirmed),
+        ),
+        ("unlockWithRecoveryCode", code, open, Ok(open)),
+        ("unlockWithRecoveryCode", code, refused, Ok(refused)),
+        (
+            "unlockWithRecoveryCode",
+            code,
+            made,
+            Err(Failure::VaultUnavailable),
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let (vault, heard) = answering(root.path(), answer);
+        let sent = match code {
+            Some(code) => serde_json::json!({"operation":operation,"code":code}),
+            None => serde_json::json!({"operation":operation}),
+        };
+        let result = vault.command(
+            serde_json::from_value(sent.clone()).unwrap(),
+            vault.next_request(),
+        );
+        assert_eq!(
+            result,
+            expected.map(|text| serde_json::from_str(text).unwrap()),
+            "{operation} answered {answer}"
+        );
+        let heard: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(heard).unwrap()).unwrap();
+        assert_eq!(heard, sent);
+        vault.close();
+    }
+}

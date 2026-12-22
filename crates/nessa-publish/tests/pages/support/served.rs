@@ -12,7 +12,7 @@ use nessa_cloud_contract::Refused;
 use nessa_publish::{
     application::PagesService,
     domain::ServiceProblem,
-    infrastructure::{pages_client, stand_in::PagesStandIn, HttpPages},
+    infrastructure::{stand_in::PagesStandIn, HttpPages},
 };
 use serde::{de::DeserializeOwned, Serialize};
 use zeroize::Zeroizing;
@@ -141,8 +141,9 @@ pub async fn served(cloud: Arc<PagesStandIn>) -> Arc<dyn PagesService> {
         .unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+    let _ = rustls::crypto::ring::default_provider().install_default();
     Arc::new(HttpPages::new(
-        pages_client().unwrap(),
+        reqwest::Client::new(),
         base.parse().unwrap(),
         Zeroizing::new("token_1".to_owned()),
     ))

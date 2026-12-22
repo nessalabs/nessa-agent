@@ -5,20 +5,26 @@ import { createPortal, flushSync } from "react-dom"
 import { expect, it, vi } from "vitest"
 import { VaultProvider, useVaultChangeOwnership, useVaultUnlock } from "./provider"
 import { VaultPassphraseControl } from "./change-control"
-import { VaultRefusal, type VaultSource, type VaultState } from "../application/ports"
+import {
+  VaultRefusal,
+  type VaultSource,
+  type VaultState,
+  type VaultStatus,
+} from "../application/ports"
+import { standingAt, vaultAt } from "../testing/standing"
 import type { VaultChangeView } from "../application/change-controller"
 vi.mock("./dialog", () => ({
   VaultDialog: ({
     view,
-    onSubmit,
+    actions,
   }: {
     view: { kind: string; busy?: boolean }
-    onSubmit: (phrase: string) => Promise<void>
+    actions: { submit: (phrase: string) => Promise<void> }
   }) => (
     <div data-vault-dialog={view.kind} data-busy={view.busy || undefined}>
       <button
         onClick={() => {
-          void onSubmit("synthetic unlock phrase")
+          void actions.submit("synthetic unlock phrase")
         }}
       >
         Submit normal unlock
@@ -78,16 +84,13 @@ function button(text: string) {
 }
 function fixture() {
   let state: VaultState = "unlocked"
-  const source: VaultSource = {
-    status: vi.fn(async () => state),
-    setup: async () => "unlocked",
-    unlock: async () => "unlocked",
-    lock: async () => "locked",
+  const source = vaultAt("unlocked", {
+    status: vi.fn(async () => standingAt(state)),
     changePassphrase: vi.fn(async () => {
       state = "locked"
       throw new VaultRefusal("vault_change_not_confirmed")
     }),
-  }
+  })
   return {
     source,
     lock: () => {
@@ -113,7 +116,7 @@ it("keeps change recovery foreground after StrictMode replay, then explicitly op
         </StrictMode>,
       ),
     )
-    await act(async () => button("Change passphrase").click())
+    await act(async () => button("Change password").click())
     expect(document.querySelector('[data-vault-change="form"]')).not.toBeNull()
     await act(async () => button("Submit change").click())
     expect(document.querySelector('[data-vault-change="finished"]')).not.toBeNull()
@@ -150,7 +153,7 @@ it("releases foreground ownership on requester unmount without queueing an unloc
   )
   try {
     await act(async () => root.render(view(<VaultPassphraseControl />)))
-    await act(async () => button("Change passphrase").click())
+    await act(async () => button("Change password").click())
     lock()
     await act(async () => button("Protected use").click())
     expect(result).toHaveBeenLastCalledWith(false)
@@ -184,7 +187,7 @@ it("releases the old foreground lease when its source is replaced", async () => 
   )
   try {
     await act(async () => root.render(view(previous.source)))
-    await act(async () => button("Change passphrase").click())
+    await act(async () => button("Change password").click())
     expect(document.querySelector('[data-vault-change="form"]')).not.toBeNull()
     await act(async () => root.render(view(next.source)))
     expect(document.querySelector("[data-vault-change]")).toBeNull()
@@ -206,8 +209,8 @@ it("rejects an old source completion queued across replacement before foreground
   let resolve!: (state: VaultState) => void
   previous.source.status = vi.fn(
     () =>
-      new Promise<VaultState>((done) => {
-        resolve = done
+      new Promise<VaultStatus>((done) => {
+        resolve = (state) => done(standingAt(state))
       }),
   )
   const host = document.createElement("div")
@@ -222,7 +225,7 @@ it("rejects an old source completion queued across replacement before foreground
   )
   try {
     await act(async () => root.render(view(previous.source)))
-    await act(async () => button("Change passphrase").click())
+    await act(async () => button("Change password").click())
     await act(async () => {
       resolve("unlocked")
       queueMicrotask(() => flushSync(() => root.render(view(next.source))))
@@ -260,8 +263,8 @@ it("cancels a nonbusy delayed normal read before acquiring foreground ownership"
   let resolve!: (state: VaultState) => void
   source.status = vi.fn(
     () =>
-      new Promise<VaultState>((done) => {
-        resolve = done
+      new Promise<VaultStatus>((done) => {
+        resolve = (state) => done(standingAt(state))
       }),
   )
   const host = document.createElement("div")
@@ -356,7 +359,7 @@ it("releases a pending change's UI ownership on unmount and ignores its late com
   )
   try {
     await act(async () => root.render(view(true)))
-    await act(async () => button("Change passphrase").click())
+    await act(async () => button("Change password").click())
     await act(async () => button("Submit change").click())
     lock()
     await act(async () => root.render(view(false)))

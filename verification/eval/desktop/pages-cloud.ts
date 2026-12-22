@@ -1,14 +1,7 @@
-import { createHash, generateKeyPairSync, sign } from "node:crypto"
-import { createServer } from "node:http"
 import type { IncomingMessage, ServerResponse } from "node:http"
-import type { AddressInfo } from "node:net"
+import { cloudUser, startStandInCloud } from "./stand-in-cloud.ts"
 
-const ADMISSION_CONTEXT = "nessa-hooks-admission-v1\0"
-const ACCOUNT_CONTEXT = "nessa-cloud-token-v1\0"
-const DEVICE_CONTEXT = "nessa-cloud-device-v1\0"
-const ACCOUNT = "user_eval_pages_1"
 const USERNAME = "eval-octo"
-const DAY_MS = 24 * 3_600_000
 
 type StoredFile = {
   readonly digest: string
@@ -44,9 +37,7 @@ type StoredPage = {
 }
 
 export type PagesCloud = {
-  readonly origin: string
-  readonly pagesUrl: string
-  readonly issuerPublicKey: string
+  writeConfig(directory: string): string
   readonly switches: readonly string[]
   pages(): readonly { readonly page: string; readonly url: string }[]
   served(page: string, path: string): string | undefined
@@ -70,85 +61,14 @@ function refuse(response: ServerResponse, status: number, error: object): void {
 }
 
 export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519")
-  const issuerPublicKey = publicKey
-    .export({ format: "der", type: "spki" })
-    .subarray(-32)
-    .toString("hex")
   const pages = new Map<string, StoredPage>()
   const answers = new Map<string, unknown>()
   const switches: string[] = []
   let losesNextSwitch = false
   let count = 0
-  let origin = ""
   let pagesUrl = ""
 
   const nextId = (kind: string): string => `${kind}_${String(++count).padStart(32, "0")}`
-
-  const signed = (context: string, claims: object): string => {
-    const payload = Buffer.from(JSON.stringify(claims), "utf8")
-    const signature = sign(
-      null,
-      Buffer.concat([Buffer.from(context), payload]),
-      privateKey,
-    )
-    return `${payload.toString("base64url")}.${signature.toString("base64url")}`
-  }
-
-  const enroll = (asked: URL, response: ServerResponse): void => {
-    const gatewayKey = asked.searchParams.get("gateway_key") ?? ""
-    const device = createHash("sha256")
-      .update(DEVICE_CONTEXT)
-      .update(Buffer.from(gatewayKey, "hex"))
-      .digest("hex")
-      .slice(0, 32)
-    const issued = now()
-    const expiresAt = Math.floor((issued + 30 * DAY_MS) / 1000)
-    const admission = signed(ADMISSION_CONTEXT, {
-      user_id: ACCOUNT,
-      gateway_key: gatewayKey,
-      tier: "pro",
-      max_gateways: 500,
-      limits: {
-        max_body_bytes: 262_144,
-        max_header_bytes: 8_192,
-        burst_per_min_per_hook: 60,
-        daily_ingest_events: 1_000,
-        daily_egress_bytes: 52_428_800,
-        max_hooks_per_gateway: 10,
-        max_gateways_per_user: 500,
-        max_queued_events: 250,
-        max_queued_bytes: 10_485_760,
-        delivery_ttl_secs: 172_800,
-      },
-      iat: Math.floor(issued / 1000) - 60,
-      exp: expiresAt,
-    })
-    const bundle = {
-      userId: ACCOUNT,
-      username: USERNAME,
-      email: "eval-octo@example.com",
-      tier: "pro",
-      expiresAt,
-      hooksUrl: origin,
-      relayUrl: "127.0.0.1:443",
-      hooksAdmissionToken: admission,
-      accountToken: signed(ACCOUNT_CONTEXT, {
-        kind: "account",
-        account: ACCOUNT,
-        device: `device_${device}`,
-        issuedAtMs: issued,
-        expiresAtMs: issued + DAY_MS,
-      }),
-    }
-    const callback = new URL(asked.searchParams.get("redirect_uri") ?? "")
-    callback.searchParams.set("state", asked.searchParams.get("state") ?? "")
-    callback.searchParams.set(
-      "bundle",
-      Buffer.from(JSON.stringify(bundle), "utf8").toString("base64url"),
-    )
-    response.writeHead(302, { location: callback.toString() }).end()
-  }
 
   const create = (body: { kind: string; access: { mode: string; name?: string } }) => {
     const address = `${body.access.name ?? "private"}-${USERNAME}`
@@ -177,7 +97,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const start = (page: StoredPage, content: StoredRelease["content"]): StoredRelease => {
     const release: StoredRelease = {
       release: nextId("release"),
-      createdBy: ACCOUNT,
+      createdBy: cloudUser,
       createdAtMs: now(),
       lastLiveAtMs: null,
       content,
@@ -203,11 +123,10 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   })
 
   const handle = async (
+    asked: URL,
     request: IncomingMessage,
     response: ServerResponse,
   ): Promise<void> => {
-    const asked = new URL(request.url ?? "/", origin)
-    if (asked.pathname === "/desktop/enroll") return enroll(asked, response)
     const parts = asked.pathname.split("/").slice(1)
     if (parts[2] === "live" && request.method === "GET") {
       const page = pages.get(parts[4] ?? "")
@@ -266,20 +185,19 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     answer(response, 200, switched)
   }
 
-  const server = createServer((request, response) => {
-    handle(request, response).catch((problem: unknown) => {
-      refuse(response, 500, { code: "unavailable", message: String(problem) })
-    })
+  const cloud = await startStandInCloud({
+    wallNow: now,
+    routes: (asked, request, response) => {
+      pagesUrl = asked.origin
+      handle(asked, request, response).catch((problem: unknown) => {
+        refuse(response, 500, { code: "unavailable", message: String(problem) })
+      })
+      return true
+    },
   })
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-  const { port } = server.address() as AddressInfo
-  origin = `http://127.0.0.1:${port}`
-  pagesUrl = `http://localhost:${port}`
 
   return {
-    origin,
-    pagesUrl,
-    issuerPublicKey,
+    writeConfig: cloud.writeConfig,
     switches,
     pages: () =>
       [...pages.values()].map(({ view }) => ({ page: view.page, url: view.url })),
@@ -296,9 +214,6 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     loseNextSwitchAnswer: () => {
       losesNextSwitch = true
     },
-    close: async () => {
-      server.closeAllConnections()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-    },
+    close: cloud.close,
   }
 }

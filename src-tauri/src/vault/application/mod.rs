@@ -10,12 +10,16 @@ pub enum Operation {
     Unlock,
     Lock,
     ChangePassphrase,
+    MakeRecoveryCode,
+    ConfirmRecoveryCode,
+    UnlockWithRecoveryCode,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
     pub operation: Operation,
     pub passphrase: Option<zeroize::Zeroizing<String>>,
+    pub code: Option<zeroize::Zeroizing<String>>,
     /// Unlock and setup only: once the gateway accepts this passphrase, keep
     /// it for fingerprint unlock (`biometrics`). Never sent to the gateway.
     #[serde(default)]
@@ -29,6 +33,9 @@ impl Command {
             Operation::Unlock => "unlock",
             Operation::Lock => "lock",
             Operation::ChangePassphrase => "changePassphrase",
+            Operation::MakeRecoveryCode => "makeRecoveryCode",
+            Operation::ConfirmRecoveryCode => "confirmRecoveryCode",
+            Operation::UnlockWithRecoveryCode => "unlockWithRecoveryCode",
         }
     }
     /// Losing the answer after dispatch may hide a durable passphrase change.
@@ -36,6 +43,7 @@ impl Command {
     pub fn unconfirmed_failure(&self) -> Failure {
         match self.operation {
             Operation::ChangePassphrase => Failure::VaultChangeNotConfirmed,
+            Operation::ConfirmRecoveryCode => Failure::VaultRecoveryCodeNotConfirmed,
             _ => Failure::VaultUnavailable,
         }
     }
@@ -48,6 +56,7 @@ pub enum Failure {
     VaultBusy,
     /// A change may have reached storage; the caller must not replay it.
     VaultChangeNotConfirmed,
+    VaultRecoveryCodeNotConfirmed,
     Forbidden,
 }
 /// Composition supplies the sole native process/pipe connection. Tests substitute it.

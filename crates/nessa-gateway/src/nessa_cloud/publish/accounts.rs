@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_publish::{
     application::{Account, AccountProblem, Accounts, Session},
-    infrastructure::{pages_client, ClientUnavailable, HttpPages},
+    infrastructure::HttpPages,
 };
 use url::Url;
 use zeroize::Zeroizing;
@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 use crate::nessa_cloud::{
     application::{CloudError, NessaCloudConnections},
     domain::CloudTier,
+    infrastructure::{service_client, SERVICE_ANSWERS_WITHIN},
 };
 
 pub struct SignedInAccounts {
@@ -20,13 +21,10 @@ pub struct SignedInAccounts {
 }
 
 impl SignedInAccounts {
-    pub fn new(
-        connections: Arc<NessaCloudConnections>,
-        pages_url: Url,
-    ) -> Result<Self, ClientUnavailable> {
+    pub fn new(connections: Arc<NessaCloudConnections>, pages_url: Url) -> reqwest::Result<Self> {
         Ok(Self {
             connections,
-            http: pages_client()?,
+            http: service_client("Nessa-Pages", SERVICE_ANSWERS_WITHIN)?,
             pages_url,
         })
     }

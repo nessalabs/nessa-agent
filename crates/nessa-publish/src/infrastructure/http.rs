@@ -20,19 +20,6 @@ const SLOWEST_BYTES_A_SECOND: usize = 32 * 1024;
 const PAGES_AT_ONCE: u32 = 20;
 const ROWS_AT_ONCE: u32 = 40;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ClientUnavailable;
-
-pub fn pages_client() -> Result<Client, ClientUnavailable> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    Client::builder()
-        .user_agent("Nessa-Pages")
-        .connect_timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| ClientUnavailable)
-}
-
 pub struct HttpPages {
     http: Client,
     base: Url,

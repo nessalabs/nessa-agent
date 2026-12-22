@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import type { PersonClient } from "../../src/index.ts"
 import { answerReviewCard } from "../../turns/pages/chat.ts"
-import { writeCloudConfig } from "../nessa-cloud-config.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { end, publish, publishPage, say, writeFile } from "../steps/artifacts.ts"
@@ -32,16 +31,10 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const cloud = await startPagesCloud(() => world.clock.wallNow())
-    const address = `http://trip-eval-octo.${new URL(cloud.pagesUrl).host}/`
     try {
       await world.server.restart({
         env: {
-          NESSA_CLOUD_APP: writeCloudConfig(
-            world.server.directory,
-            cloud.origin,
-            cloud.issuerPublicKey,
-            cloud.pagesUrl,
-          ),
+          NESSA_CLOUD_APP: cloud.writeConfig(world.server.directory),
         },
       })
       await signIn(await people.owner.client(), abort)
@@ -108,11 +101,12 @@ export default story(
       })
       cloud.loseNextSwitchAnswer()
       const said = await ask("publish the trip", "allow")
-      assert.ok(said.includes(`Address: ${address} version 1`), `the agent said ${said}`)
       const [made, ...others] = cloud.pages()
       assert.ok(made)
       assert.deepEqual(others, [], "one artifact has one page")
-      assert.equal(made.url, address)
+      const address = made.url
+      assert.ok(address.startsWith("http://trip-eval-octo.localhost:"), address)
+      assert.ok(said.includes(`Address: ${address} version 1`), `the agent said ${said}`)
       assert.equal(cloud.switches.length, 1, "a lost answer does not publish twice")
       assert.equal(cloud.served(made.page, "index.html"), FIRST)
 

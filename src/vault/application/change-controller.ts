@@ -1,7 +1,12 @@
 import { VaultRefusal, type VaultFailure, type VaultSource } from "./ports"
 export type VaultChangeView =
   | { readonly kind: "closed" }
-  | { readonly kind: "form"; readonly busy: boolean; readonly failure?: VaultFailure }
+  | {
+      readonly kind: "form"
+      readonly busy: boolean
+      readonly failure?: VaultFailure
+      readonly needsCode?: true
+    }
   | { readonly kind: "finished"; readonly failure?: VaultFailure }
 /** Explicit change has a Locked success state and never resolves protected-use
  * requests. Unknown delivery becomes recovery guidance without a second write. */
@@ -48,6 +53,9 @@ export class VaultChangeController {
         case "vault_change_not_confirmed_audit_unavailable":
         case "vault_changed_audit_unavailable":
           this.publish({ kind: "finished", failure })
+          break
+        case "vault_recovery_code_needed":
+          this.publish({ kind: "form", busy: false, needsCode: true })
           break
         default:
           this.publish({ kind: "form", busy: false, failure })
