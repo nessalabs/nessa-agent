@@ -54,7 +54,8 @@ Sources:
   own: the gateway's own file, started with one word. It ends itself the moment
   what it was given and what the script holds pass 1 GB, the gateway stops it after 120 seconds, and it
   ends when the gateway is gone. An answer larger than the largest saved copy
-  the gateway can read, 64 MB, is refused. One app is moved at a time. Whatever goes wrong
+  the gateway can read, 64 MB, is refused. The gateway itself reads at most
+  128 MB of an app's history before it gives up. One app is moved at a time. Whatever goes wrong
   in it, the gateway keeps running and the page keeps waiting for its content.
 - The service sees who changes what and when, never the text of a private
   document. It could leave a change out or name the wrong person.
@@ -82,7 +83,7 @@ Sources:
 - **SHAREDDOC-009**: Moving a document's content after a switch loses nothing, can be repeated after a stop at any step, and leaves nothing in the clear in a private room.
   Required scenarios: both-ways, stopped-at-every-step, switched-twice, asked-twice-at-once, key-can-not-be-made-yet, key-got-a-new-version, old-room-is-gone, service-says-public-when-the-owner-did-not
 - **SHAREDDOC-014**: An app's content moves the same way: from the old room's saved copy and the changes after it, in order, with who made each. It loses nothing, can be repeated after a stop at any step, and leaves comments out when a private app goes public. When it can't be moved, the new room stays empty and closed to everyone but the owner, and nothing is thrown away.
-  Required scenarios: both-ways, stopped-at-every-step, switched-twice, a-move-that-fails-changes-nothing, a-saved-copy-nobody-can-read, a-saved-copy-in-the-wrong-lock, the-service-leaves-out-a-change, the-service-swaps-the-saved-copy, only-its-owner-moves-an-app, changes-in-the-wrong-lock-are-left-out, service-says-public-when-the-owner-did-not, service-says-it-was-public-for-a-while, follows-the-record
+  Required scenarios: both-ways, stopped-at-every-step, switched-twice, a-move-that-fails-changes-nothing, a-saved-copy-nobody-can-read, more-history-than-the-gateway-holds, a-saved-copy-in-the-wrong-lock, the-service-leaves-out-a-change, the-service-swaps-the-saved-copy, only-its-owner-moves-an-app, changes-in-the-wrong-lock-are-left-out, service-says-public-when-the-owner-did-not, service-says-it-was-public-for-a-while, follows-the-record
 - **SHAREDDOC-015**: The gateway runs the app script's own code to move an app's content and gets the same bytes as the script does, within a limit of time and memory. Giving up stops the work.
   Required scenarios: same-bytes-as-the-app-script, too-much-time-or-memory, memory-runs-out-at-any-moment, given-up-halfway, one-long-step-is-stopped-too, one-long-step-keeps-to-the-memory, deep-content-is-only-a-change-it-cannot-read, a-program-that-is-not-there, ends-when-nobody-waits, one-app-at-a-time, nothing-runs-on-after-giving-up, an-answer-nobody-could-read-back, the-gateway-program-moves-an-app
 - **SHAREDDOC-010**: Someone who accepts an invite gets the key, someone removed loses it, and when the people list can't be read to its end nothing changes. A step that fails is told, and slows nobody else down. Steps the gateway takes by itself are recorded as its own, a removal under the person who asked. Locking keys again never drops the readers of a key this gateway doesn't know.

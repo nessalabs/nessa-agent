@@ -17,6 +17,7 @@ const MOST_ANSWER_BYTES: usize = MOST_CONTENT_BYTES - ROOM_FOR_THE_LOCK;
 
 #[derive(Clone, Copy, Debug)]
 pub struct MovingLimits {
+    pub given_bytes: usize,
     pub memory_bytes: usize,
     pub answer_bytes: usize,
     pub time: Duration,
@@ -25,6 +26,7 @@ pub struct MovingLimits {
 impl Default for MovingLimits {
     fn default() -> Self {
         Self {
+            given_bytes: 128 << 20,
             memory_bytes: 1 << 30,
             answer_bytes: MOST_ANSWER_BYTES,
             time: Duration::from_secs(120),
@@ -79,6 +81,10 @@ impl ProcessAppMoving {
 
 #[async_trait]
 impl AppMoving for ProcessAppMoving {
+    fn most_given_bytes(&self) -> usize {
+        self.limits.given_bytes
+    }
+
     async fn moved(
         &self,
         saved: Option<Bytes>,

@@ -325,6 +325,10 @@ struct FailsOnce(AtomicU64);
 
 #[async_trait]
 impl AppMoving for FailsOnce {
+    fn most_given_bytes(&self) -> usize {
+        usize::MAX
+    }
+
     async fn moved(
         &self,
         saved: Option<Bytes>,
@@ -366,6 +370,33 @@ async fn spec_shareddoc_014_a_move_that_fails_changes_nothing() {
     assert_eq!(page.waits_for_content, Some(true));
     assert!(world.live.stored_in(&world.room).is_empty());
     clock::sleep(Duration::from_secs(4_000)).await;
+    has(&world, &wanted).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_014_more_history_than_the_gateway_holds() {
+    let mut world = used(Mode::Public).await;
+    let old = content(&world).await;
+    let saved = old.saved.as_ref().unwrap().len();
+    let changes = old.changes.iter().map(|change| change.plain.len() + 512);
+    let whole = saved + changes.sum::<usize>();
+    let wanted = old.moved(true).await.unwrap();
+    world.switch(Mode::Private);
+    let holding = |given_bytes| {
+        let program = env!("CARGO_BIN_EXE_nessa-move-app-content").into();
+        let limits = MovingLimits {
+            given_bytes,
+            ..MovingLimits::default()
+        };
+        over(&world, Arc::new(ProcessAppMoving::new(program, limits)))
+    };
+    let stopped = Err(SettleProblem::Stopped(Rest::NotMoved));
+    for too_few in [saved - 1, whole - 1] {
+        assert_eq!(holding(too_few).settle(app(&world)).await, stopped);
+        let page = world.live.page(PAGE).await.unwrap();
+        assert_eq!(page.waits_for_content, Some(true));
+    }
+    assert_eq!(holding(whole).settle(app(&world)).await, Ok(()));
     has(&world, &wanted).await;
 }
 

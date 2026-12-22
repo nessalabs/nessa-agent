@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
+const AROUND_A_CHANGE: usize = 512;
 const LOOK_AGAIN: Duration = Duration::from_secs(3_600);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +31,18 @@ struct Reading {
     content: OldContent,
     at: u64,
     head: u64,
+    left_bytes: usize,
+}
+
+impl Reading {
+    fn takes(&mut self, bytes: usize) -> Kept<()> {
+        let left = self.left_bytes.checked_sub(bytes);
+        self.left_bytes = left.ok_or_else(|| {
+            tracing::warn!(at = self.at, "an app's history is more than can be moved");
+            Then::Rest(Rest::NotMoved)
+        })?;
+        Ok(())
+    }
 }
 
 pub(super) struct AppMover {
@@ -163,7 +176,8 @@ impl AppMover {
                         Some(plain.ok_or(Then::Rest(Rest::NotMoved))?)
                     }
                 };
-                *reading = Some(Reading {
+                let saved_bytes = saved.as_ref().map_or(0, |saved| saved.len());
+                let mut read = Reading {
                     content: OldContent {
                         mode: page.mode,
                         saved,
@@ -171,7 +185,10 @@ impl AppMover {
                     },
                     at: after,
                     head,
-                });
+                    left_bytes: self.ports.moving.most_given_bytes(),
+                };
+                read.takes(saved_bytes)?;
+                *reading = Some(read);
                 Ok(())
             }
             LiveMessage::Change {
@@ -194,6 +211,8 @@ impl AppMover {
                 };
                 let plain = self.side.open(Some(reading.content.mode), &content, cover);
                 if let Some(plain) = plain.await? {
+                    let named = agent.as_ref().map_or(0, String::len);
+                    reading.takes(plain.len() + named + AROUND_A_CHANGE)?;
                     reading.content.changes.push(AppChange {
                         part,
                         by,

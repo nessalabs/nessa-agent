@@ -107,6 +107,8 @@ pub enum MovingProblem {
 
 #[async_trait]
 pub trait AppMoving: Send + Sync {
+    fn most_given_bytes(&self) -> usize;
+
     async fn moved(
         &self,
         saved: Option<Bytes>,
