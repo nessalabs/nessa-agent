@@ -51,6 +51,7 @@ import {
   entry,
   initialWorkspace,
   keepShownFailures,
+  without,
   type ComposerSelection,
   type ContentView,
   type WorkspaceState,
@@ -293,6 +294,10 @@ const workspaceSlice = createSlice({
         payload,
       }: Payload<{ id: string; url: string; private: boolean; origin?: string }>,
     ) => chatPanel.openPageInPanel(state, payload),
+    pageStartForgotten: (state, { payload }: Payload<{ id: string }>) =>
+      Object.hasOwn(state.pageStarts, payload.id)
+        ? { ...state, pageStarts: without(state.pageStarts, payload.id) }
+        : state,
     linkPreviewStepped: (state, { payload }: Payload<LinkPreviewEvent>) => {
       const linkPreview = stepPreview(state.linkPreview, payload)
       return linkPreview === state.linkPreview ? state : { ...state, linkPreview }

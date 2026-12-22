@@ -62,7 +62,7 @@ import {
   type PageCoverEvent,
 } from "./page-cover"
 import { holdOverlays, listenOverlays } from "./overlay-hold"
-import { followSiteZoom, rememberZoom, sameSite, zoomOf } from "./page-zoom"
+import { followSiteZoom, rememberZoom, sameOrigin, zoomOf } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { noTint, stepTint } from "./model/page-tint"
@@ -148,7 +148,7 @@ export function BrowserSurface({
   className,
   tabId,
   takes = tabId,
-  peek = false,
+  peek,
   trailing,
   bar,
   privateTab = false,
@@ -174,7 +174,7 @@ export function BrowserSurface({
   onFailure: (cause: unknown) => void
   tabId?: string
   takes?: string
-  peek?: boolean
+  peek?: string
   trailing?: ReactNode
   bar?: BrowserBar
   privateTab?: boolean
@@ -195,7 +195,7 @@ export function BrowserSurface({
   const zoomRef = useRef(1)
   const zoomedOn = useRef("")
   const followZoom = useCallback(async (key: string, url: string) => {
-    const keep = privateRef.current && sameSite(zoomedOn.current, url)
+    const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
     zoomedOn.current = url
     if (keep) return
     const factor = zoomOf(url)
@@ -378,7 +378,7 @@ export function BrowserSurface({
       followSiteZoom((site) => {
         const key = owner.current
         if (!key || !native.current || privateRef.current) return
-        if (sameSite(site, current.current)) void followZoom(key, current.current)
+        if (sameOrigin(site, current.current)) void followZoom(key, current.current)
       }),
     [followZoom],
   )
@@ -440,7 +440,7 @@ export function BrowserSurface({
       onDetach()
       goneListener.current?.()
       if (peek && live)
-        releasePage({
+        releasePage(peek, {
           key,
           url: current.current,
           title: title.current,
@@ -448,7 +448,7 @@ export function BrowserSurface({
           audible: audible.current,
         })
       else {
-        if (peek) withdrawPage()
+        if (peek) withdrawPage(peek)
         void closePage(key)
       }
     }

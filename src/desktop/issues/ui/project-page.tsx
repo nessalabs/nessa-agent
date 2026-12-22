@@ -416,7 +416,7 @@ function BrowserTabPage({
   const dispatch = useDispatch()
   const workspaceDispatch = useWorkspaceDispatch()
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
-  const source = useCloudBrowserSource(lead ?? null)
+  const source = useCloudBrowserSource(tab.origin ?? lead ?? null)
   const moved = useCallback(
     (location: BrowserLocation | null) => {
       if (!location?.url) {
@@ -515,10 +515,19 @@ function BrowserTabPage({
       privateTab={tab.private === true}
       pageAsk={tab.private === true ? null : <BrowserTabAsks tabId={tab.id} />}
       onOpenTab={(url, priv) =>
-        dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
+        dispatch(
+          issuesActions.browserOpened({
+            project,
+            url,
+            private: priv === true,
+            origin: tab.origin,
+          }),
+        )
       }
       onOpenPreview={(url, priv) =>
-        workspaceDispatch(previewLink({ url, private: priv }))
+        workspaceDispatch(
+          previewLink({ url, private: priv, sessionId: tab.origin ?? lead ?? null }),
+        )
       }
       onPrivateChange={(priv) => {
         const url = priv ? tab.url : ""

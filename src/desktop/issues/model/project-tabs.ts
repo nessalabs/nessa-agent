@@ -17,6 +17,7 @@ export interface BrowserTab {
   readonly url: string
   readonly title: string | null
   readonly private?: boolean
+  readonly origin?: string
 }
 
 export type NewTabChoice =
@@ -206,6 +207,7 @@ export function addPage(
   url: string,
   seq: number,
   priv: boolean,
+  origin?: string,
 ): ProjectTabs {
   return ensure(state, {
     kind: "browser",
@@ -213,6 +215,7 @@ export function addPage(
     url,
     title: null,
     ...(priv ? { private: true } : {}),
+    ...(origin === undefined ? {} : { origin }),
   })
 }
 
@@ -221,12 +224,17 @@ export function openBrowser(
   url: string,
   seq: number,
   priv = false,
+  origin?: string,
 ): ProjectTabs {
   const existing = state.tabs.find(
-    (tab) => tab.kind === "browser" && tab.url === url && (tab.private === true) === priv,
+    (tab) =>
+      tab.kind === "browser" &&
+      tab.url === url &&
+      (tab.private === true) === priv &&
+      tab.origin === origin,
   )
   if (existing) return select(state, existing.id)
-  return select(addPage(state, url, seq, priv), browserTabId(seq))
+  return select(addPage(state, url, seq, priv, origin), browserTabId(seq))
 }
 
 export function openHistory(state: ProjectTabs): ProjectTabs {

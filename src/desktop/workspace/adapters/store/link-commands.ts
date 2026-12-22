@@ -46,10 +46,12 @@ export const panelLanding: LinkLanding = {
 export function previewLink({
   url,
   private: priv = false,
+  sessionId,
   from = null,
 }: {
   url: string
   private?: boolean
+  sessionId?: string | null
   from?: ClickPoint | null
 }): WorkspaceCommand {
   return (dispatch, getState, { newId }) =>
@@ -59,7 +61,8 @@ export function previewLink({
         id: newId(),
         url,
         private: priv,
-        sessionId: selectFocusedSessionId(getState()),
+        sessionId:
+          sessionId === undefined ? selectFocusedSessionId(getState()) : sessionId,
         from,
       }),
     )
@@ -75,7 +78,7 @@ export function keepLinkPreview(open: OpenLinkPage): WorkspaceCommand {
     )
     const to = dispatch(open({ ...page, sessionId: preview.sessionId }))
     if (to === null) return
-    if (live) offerPage(to)
+    if (live) offerPage(to, preview.id)
     dispatch(workspaceActions.linkPreviewStepped({ kind: "closed", id: preview.id }))
   }
 }

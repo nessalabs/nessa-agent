@@ -11,6 +11,7 @@ import {
 import { browserFavicons } from "../../../browser/favicon-cache"
 import { Globe } from "lucide-react"
 import { hasNativeHost } from "../../../../host"
+import { workspaceActions } from "../../adapters/store/slice"
 import { panelLanding, previewLink } from "../../adapters/store/link-commands"
 import { useCloudBrowserSource } from "./cloud-browser-source"
 import type { BrowserLocation, BrowserProps } from "../../../browser/browser-view"
@@ -220,10 +221,20 @@ function BrowserTab({
             initialUrl={start?.url}
             privateTab={start?.private}
             takes={page}
-            onOpenPreview={(url, priv) => dispatch(previewLink({ url, private: priv }))}
-            onOpenTab={(url, priv) =>
-              void dispatch(panelLanding.open({ url, private: priv === true, sessionId }))
+            onOpenPreview={(url, priv) =>
+              dispatch(previewLink({ url, private: priv, sessionId }))
             }
+            onPrivateChange={(priv) => {
+              if (!priv) dispatch(workspaceActions.pageStartForgotten({ id: page }))
+            }}
+            {...(sessionId === null
+              ? {}
+              : {
+                  onOpenTab: (url: string, priv?: boolean) =>
+                    void dispatch(
+                      panelLanding.open({ url, private: priv === true, sessionId }),
+                    ),
+                })}
             role="tabpanel"
             id={`chat-tab-panel-${id}`}
             aria-labelledby={`chat-tab-${id}`}

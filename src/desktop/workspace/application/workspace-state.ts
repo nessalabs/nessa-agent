@@ -1041,6 +1041,21 @@ export function withPanes(
   return keepShownFailures({ ...letGoOfDrafts(state, dropped), panes })
 }
 
+export function withoutPanels(
+  state: WorkspaceState,
+  ids: readonly string[],
+): Pick<WorkspaceState, "panels" | "pageStarts"> {
+  const pages = ids.flatMap((id) =>
+    (Object.hasOwn(state.panels, id) ? (state.panels[id]?.tabs ?? []) : []).map(
+      (tab) => tab.id,
+    ),
+  )
+  return {
+    panels: ids.reduce(without, state.panels),
+    pageStarts: pages.reduce(without, state.pageStarts),
+  }
+}
+
 /** `ids`' drafts let go, with their typing, their access and their panels. */
 export function letGoOfDrafts(
   state: WorkspaceState,
@@ -1055,7 +1070,7 @@ export function letGoOfDrafts(
     composerImages: gone.reduce(without, state.composerImages),
     composerQuotes: gone.reduce(without, state.composerQuotes),
     accessChoices: gone.reduce(without, state.accessChoices),
-    panels: gone.reduce(without, state.panels),
+    ...withoutPanels(state, gone),
   }
 }
 
@@ -1153,7 +1168,7 @@ export function modelForNextTurn(
 export function forgetSession(state: WorkspaceState, sessionId: string): WorkspaceState {
   return {
     ...state,
-    panels: without(state.panels, sessionId),
+    ...withoutPanels(state, [sessionId]),
     sessions: without(state.sessions, sessionId),
     guests: without(state.guests, sessionId),
     transcripts: without(state.transcripts, sessionId),

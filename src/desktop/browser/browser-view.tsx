@@ -39,7 +39,7 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   controlRef?: Ref<BrowserControls>
   tabId?: string
   takes?: string
-  peek?: boolean
+  peek?: string
   trailing?: ReactNode
   bar?: BrowserBar
   privateTab?: boolean

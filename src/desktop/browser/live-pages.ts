@@ -14,7 +14,7 @@ export interface LivePage {
   readonly audible: boolean
 }
 
-export const handoverMs = 5_000
+export const handoverMs = 2_000
 
 let handover: Handover<LivePage> = noHandover
 
@@ -43,16 +43,16 @@ function step(event: HandoverEvent<LivePage>): LivePage | null {
   return give
 }
 
-export function offerPage(to: string): void {
-  step({ kind: "offered", to })
+export function offerPage(to: string, from: string): void {
+  step({ kind: "offered", to, from })
 }
 
-export function withdrawPage(): void {
-  step({ kind: "withdrawn" })
+export function withdrawPage(from: string): void {
+  step({ kind: "withdrawn", from })
 }
 
-export function releasePage(page: LivePage): void {
-  step({ kind: "released", page })
+export function releasePage(from: string, page: LivePage): void {
+  step({ kind: "released", from, page })
   setTimeout(() => step({ kind: "lapsed", page }), handoverMs)
 }
 

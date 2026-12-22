@@ -51,7 +51,11 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
   const { id } = preview
   useBrowserOverlay(true, id)
   useLayoutEffect(() => {
-    setBesideFits(landing.beside ? dispatch(landing.beside.offered()) : false)
+    const fit = () =>
+      setBesideFits(landing.beside ? dispatch(landing.beside.offered()) : false)
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
   }, [dispatch, landing])
   const close = useCallback(
     () => dispatch(workspaceActions.linkPreviewStepped({ kind: "closed", id })),
@@ -127,14 +131,20 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
         <SurfaceBoundary place="inline">
           <Suspense fallback={null}>
             <browserView.Surface
-              peek
+              peek={id}
               forwardSource={source}
               initialUrl={preview.asked}
               privateTab={preview.private}
               onLocationChange={moved}
               onOpenTab={(url, priv) => {
                 close()
-                dispatch(previewLink({ url, private: priv === true }))
+                dispatch(
+                  previewLink({
+                    url,
+                    private: priv === true,
+                    sessionId: preview.sessionId,
+                  }),
+                )
               }}
               controlRef={controls}
               trailing={trailing}

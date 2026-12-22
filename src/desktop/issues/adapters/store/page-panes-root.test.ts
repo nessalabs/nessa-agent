@@ -253,3 +253,27 @@ it("[LINKPOP-005|integration|landing] opens a kept page as a tab, beside, or in 
   expect(at.kind === "project" && isGeneral(at.project)).toBe(true)
   expect(shown(store)).toEqual([`page ${away}`])
 })
+
+it("[LINKPOP-004|integration|own-tab] keeps a link in a tab of its own even when that address is open", async () => {
+  const store = await start()
+  const first = open(store, "https://one.test/")
+  const kept = store.dispatch(
+    projectLanding.open({
+      url: "https://one.test/",
+      private: false,
+      sessionId: "gateway:b",
+    }),
+  )
+  expect(kept).not.toBe(first)
+  expect(front(store)).toBe(kept)
+  expect(tabsOf(store.getState().issues.places, project).tabs).toEqual([
+    { kind: "browser", id: first, url: "https://one.test/", title: null },
+    {
+      kind: "browser",
+      id: kept,
+      url: "https://one.test/",
+      title: null,
+      origin: "gateway:b",
+    },
+  ])
+})

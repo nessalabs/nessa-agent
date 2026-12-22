@@ -97,9 +97,9 @@
     const name = host.replace(/\.$/, "").toLowerCase()
     if (/^[\d.]+$/.test(name) || name.includes(":")) return name
     const labels = name.split(".")
-    const last = labels.at(-1) ?? ""
-    const second = labels.at(-2) ?? ""
-    return labels.slice(last.length === 2 && second.length <= 3 ? -3 : -2).join(".")
+    const shared = ["ac", "co", "com", "edu", "gov", "go", "ne", "net", "or", "org"]
+    const country = labels.at(-1)?.length === 2 && shared.includes(labels.at(-2) ?? "")
+    return labels.slice(country ? -3 : -2).join(".")
   }
   const openInPreview = (event) => {
     if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return
