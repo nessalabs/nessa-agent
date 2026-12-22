@@ -85,7 +85,11 @@ function clashOf(cloud: Cloud): PageClash | null {
 }
 
 function clashWith(merge: PageClash["merge"]): PageClash {
-  return { theirs: { by: "Maya", at: 1 }, yours: { at: 2 }, merge }
+  return {
+    theirs: { personId: "maya", by: "Maya", at: 1 },
+    yours: { personId: "you", at: 2 },
+    merge,
+  }
 }
 
 function pageOf({ change, newest, draft }: Cloud): PublishedPage {

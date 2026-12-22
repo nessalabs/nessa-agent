@@ -1800,6 +1800,17 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...[
+    ["two-changes", "?cloud=build-merge"],
+    ["two-changes-merged", "?cloud=build-merged"],
+    ["copy", "?cloud=publish-live&dialog=copy"],
+  ].map(([name, query]) => ({
+    name: `building-${name}`,
+    page: `/building-preview.html${query}`,
+    ready: '[role="dialog"]',
+    size: { width: 760, height: 480 },
+    sources: ["building-preview.html", "src/desktop/publish/ui/"],
+  })),
   {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,

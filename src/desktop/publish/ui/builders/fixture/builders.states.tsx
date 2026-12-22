@@ -83,6 +83,30 @@ export const BuildersNotRead = {
   name: "Builders, not read",
   tags: ["error"],
 }
+export const BuildersAnotherDraft = {
+  ...state("build-draft", builders, (source) => ({
+    page: async (id) => {
+      const { draft, ...page } = await source.page(id)
+      if (!draft) return page
+      const { version: _elsewhere, ...rest } = draft
+      return { ...page, draft: { ...rest, by: "Maya" } }
+    },
+  })),
+  name: "Builders, another builder's draft",
+}
+export const BuildersInviteLost = {
+  ...state("build-builders", builders, () => ({
+    change: async () => {
+      throw new CloudRefused({ kind: "unanswered" })
+    },
+  })),
+  name: "Builders, invite lost",
+  play: async ({ type, press, find }) => {
+    await type("input", "ana@example.com")
+    await press("Invite")
+    await find({ text: "Try again" })
+  },
+} satisfies State
 export const Draft = state("build-draft", strip)
 export const DraftOld = { ...state("build-draft-old", strip), name: "Draft, old" }
 

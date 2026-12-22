@@ -20,19 +20,20 @@ import { isBusy, PressNote } from "./press-note"
 import { useBroughtOnce, useBuilding, useEveryone } from "./use-building"
 import "./builders.css"
 
-export function PageBuilders({
-  page,
-  onMerge,
-  onOpenLink,
-  onOpenArtifact,
-}: {
+interface PageBuildersProps {
   page: PublishedPage
   onMerge: () => void
   onOpenLink: (url: string) => void
   onOpenArtifact: (brought: Brought) => void
-}) {
+}
+
+export function PageBuilders(props: PageBuildersProps) {
+  return <Builders key={props.page.pageId} {...props} />
+}
+
+function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersProps) {
   const { pageId } = page
-  const { read, change, send, retry } = useEveryone(pageId)
+  const { read, change, press } = useEveryone(pageId)
   const isOwner = mayInvite(page)
   if (read.kind === "failed")
     return (
@@ -46,10 +47,10 @@ export function PageBuilders({
         <Invite
           isBusy={isBusy(change)}
           isDone={change.kind === "none"}
-          onInvite={(email) => send({ kind: "invite", pageId, email, role: "build" })}
+          onInvite={(email) => press({ kind: "invite", pageId, email, role: "build" })}
         />
       ) : null}
-      <PressNote change={change} retry={retry} />
+      <PressNote change={change} press={press} />
       <ul
         className="building-rows"
         aria-label="Builders"
@@ -62,9 +63,9 @@ export function PageBuilders({
                 builder={builder}
                 {...(isOwner && builder.role !== "owner"
                   ? {
-                      isBusy: isBusy(change) || change.kind === "unsure",
+                      isBusy: isBusy(change),
                       onRemove: () =>
-                        send({
+                        press({
                           kind: "remove_person",
                           pageId,
                           personId: builder.personId,
@@ -133,7 +134,7 @@ const standing: Readonly<Record<PagePerson["state"], string>> = {
 }
 
 function Builder({
-  builder: { name, role, state, here },
+  builder: { personId, name, role, state, here },
   isBusy = false,
   onRemove,
 }: {
@@ -143,7 +144,7 @@ function Builder({
 }) {
   return (
     <li className="building-row">
-      <RandomAvatar className="building-avatar" seed={name} name={name} />
+      <RandomAvatar className="building-avatar" seed={personId} name={name} />
       <span className="building-row-text">
         <span className="building-row-name">{name}</span>
         <small>
@@ -180,19 +181,31 @@ function Drafts({
   onOpenLink: (url: string) => void
   onOpenArtifact: (brought: Brought) => void
 }) {
-  const { read, change, send, retry } = useBuilding(pageId)
+  const { read, change, press } = useBuilding(pageId)
   const getting = useBroughtOnce(onOpenArtifact)
+  if (read.kind === "failed")
+    return (
+      <div className="building-unread">
+        <ReadFailure text="Drafts couldn’t be read." retry={read.retry} />
+      </div>
+    )
   if (read.kind !== "read" || !mayBuild(read.value.page)) return null
   const building = read.value
   const { page } = building
-  if (isMissingHere(building)) return <GetApp page={page} getting={getting} />
+  const isMissing = isMissingHere(building)
+  const getApp =
+    isMissing || (getting.change.kind !== "none" && getting.change.kind !== "refused") ? (
+      <GetApp page={page} isMissing={isMissing} getting={getting} />
+    ) : null
+  if (isMissing) return getApp
   const step = draftStep(page)
   const mustMerge = needsMerge(building)
   const next = mustMerge ? undefined : nextDraft(page)
-  const isWaiting = isBusy(change) || change.kind === "unsure"
-  if (step.kind === "none" && !next && !mustMerge && change.kind === "none") return null
+  const isWaiting = isBusy(change)
+  if (step.kind === "none" && !next && !mustMerge && change.kind === "none") return getApp
   return (
     <>
+      {getApp}
       <div className="building-foot">
         <span>
           {step.kind === "none"
@@ -211,7 +224,7 @@ function Drafts({
             className="building-text"
             disabled={isWaiting}
             onClick={() =>
-              send({ kind: "close_draft", pageId, releaseId: step.draft.releaseId })
+              press({ kind: "close_draft", pageId, releaseId: step.draft.releaseId })
             }
           >
             Close draft
@@ -226,9 +239,13 @@ function Drafts({
             variant="tinted"
             size="28"
             disabled={isWaiting}
-            onClick={() => send(next)}
+            onClick={() => press(next)}
           >
-            {step.kind === "none" ? "Test it first" : "Update draft"}
+            {step.kind === "none"
+              ? "Test it first"
+              : step.draft.version === undefined
+                ? "Replace draft"
+                : "Update draft"}
           </Button>
         ) : null}
         {step.kind === "open" ? (
@@ -237,7 +254,7 @@ function Drafts({
           </Button>
         ) : null}
       </div>
-      <PressNote change={change} retry={retry} />
+      <PressNote change={change} press={press} />
     </>
   )
 }
@@ -249,26 +266,28 @@ function needsMerge(building: Building): boolean {
 
 function GetApp({
   page: { pageId, artifact },
-  getting: { change, send, retry },
+  isMissing,
+  getting: { change, press },
 }: {
   page: PublishedPage
+  isMissing: boolean
   getting: ReturnType<typeof useBroughtOnce>
 }) {
   return (
     <>
       <div className="building-foot">
         <span>
-          {artifact
-            ? "The version people see isn’t on this computer."
-            : "This app isn’t on this computer yet."}
+          {!isMissing
+            ? "Getting this app didn’t finish."
+            : artifact
+              ? "The version people see isn’t on this computer."
+              : "This app isn’t on this computer yet."}
         </span>
         <Button
           variant="inverse"
           size="28"
           disabled={isBusy(change)}
-          onClick={() =>
-            change.kind === "unsure" ? retry() : send({ kind: "live", pageId })
-          }
+          onClick={() => press({ kind: "live", pageId })}
         >
           {change.kind === "unsure"
             ? "Try again"

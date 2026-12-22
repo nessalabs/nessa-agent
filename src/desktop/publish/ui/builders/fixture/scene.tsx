@@ -12,6 +12,7 @@ const pageId = "page-trip-planner"
 const now = 1_766_400_000_000
 const nothing = () => {}
 let made = 0
+const newId = () => `press-${(made += 1)}`
 
 export type SourceChange = (source: PublishSource) => Partial<PublishSource>
 
@@ -33,9 +34,9 @@ export function Scene({
   change?: SourceChange
   children: (page: PublishedPage) => ReactNode
 }) {
-  const [source] = useState(() => {
+  const [sources] = useState(() => {
     const publish = sample(cloud)
-    return { ...publish, ...change?.(publish) }
+    return { publish: { ...publish, ...change?.(publish) } }
   })
   const [page, setPage] = useState<PublishedPage>()
   useEffect(() => {
@@ -43,7 +44,7 @@ export function Scene({
   }, [cloud])
   return (
     <ClockProvider now={() => now} elapsed={() => 0}>
-      <CloudProvider sources={{ publish: source }} newId={() => `press-${(made += 1)}`}>
+      <CloudProvider sources={sources} newId={newId}>
         {page ? children(page) : null}
       </CloudProvider>
     </ClockProvider>

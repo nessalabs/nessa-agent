@@ -16,7 +16,7 @@ export function DraftBar({
   page: Pick<PublishedPage, "pageId">
   onMerge: () => void
 }) {
-  const { read, change, send, retry } = useBuilding(pageId)
+  const { read, change, press } = useBuilding(pageId)
   if (read.kind !== "read" || !mayBuild(read.value.page)) return null
   const step = draftStep(read.value.page)
   if (step.kind === "none") return null
@@ -36,7 +36,7 @@ export function DraftBar({
           variant="inverse"
           size="28"
           disabled={isBusy(change)}
-          onClick={() => (change.kind === "unsure" ? retry() : send(step.publish))}
+          onClick={() => press(step.publish)}
         >
           {change.kind === "unsure"
             ? "Try again"

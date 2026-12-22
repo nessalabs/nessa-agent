@@ -62,6 +62,7 @@ stateDiagram-v2
 | Whether a version has the live one in it | the gateway; `clash` and `draft.hasLive` carry its answer |
 | Which publish is offered, and over which change number | `publish/model/building.ts` |
 | Whether a press is open, lost or refused | `cloud/model/held.ts` |
+| Whether the page still waits for a lost press | `buildingAwaits` and `peopleAwait` in `publish/model/building.ts` |
 | Who may invite, remove and publish | the gateway, through Cedar; a screen leaves out what the person's role cannot do and shows a refusal |
 | The Share box, page settings and where these pieces are mounted | D3's screens in `publish/ui` |
 
@@ -73,12 +74,12 @@ stateDiagram-v2
   Required scenarios: behind, no-note, merging, merged, merge-failed, reopened, merged-again
 - **BUILDUI-003**: Builders are the owner and the people with the build role. The owner invites by email and removes; a builder sees the same list without either. The list is whole, and each person says whether they joined.
   Required scenarios: owner-list, builder-list, whole-list, invite, already-invited, remove
-- **BUILDUI-004**: While a draft is open, the app shows a strip that names it and publishes it. A draft without the live version in it is not offered for publishing. A builder can start one from a version that is not published, update it and close it.
+- **BUILDUI-004**: While a draft is open, the app shows a strip that names it and publishes it. A draft without the live version in it is not offered for publishing. A builder can start one from a version that is not published, update it and close it. A press that would take out another builder's draft says that it replaces it.
   Required scenarios: strip, publish-draft, old-draft, start-draft, update-draft, close-draft, other-builders-draft
 - **BUILDUI-005**: Making a copy, or getting an app one was invited to build, brings one artifact, however often the answer is lost, and opens it once. A copy says that nothing people wrote comes along, and is asked for by the page's address alone: what follows `#` in a private link stays here.
-  Required scenarios: copy-opens, copy-lost-answer, copies-off, link-only, get-app, unpublished-versions, left-early
-- **BUILDUI-006**: Every refusal is said in words where the press was, and a lost answer offers the same press again. It never says that nothing changed.
-  Required scenarios: every-refusal, lost-answer
+  Required scenarios: copy-opens, copy-lost-answer, copies-off, link-only, get-app, get-app-lost-answer, unpublished-versions, left-early
+- **BUILDUI-006**: Every refusal is said in words where the press was. A lost press is offered again, as the same press, only while the page still waits for it. Once the page shows that it went through or that someone was faster, the screen goes on from there. It never says that nothing changed, and a lost press never holds up another one.
+  Required scenarios: every-refusal, lost-answer, answer-seen, moved-on, not-read
 
 ## Alternatives
 
@@ -89,6 +90,13 @@ stateDiagram-v2
   friend's work.
 - Putting drafts in the list of versions. A draft is not something people see,
   and going back to one would publish it.
+
+- Keeping several open drafts. A page has one, so publishing another replaces it.
+  The other builder's version stays in their own Nessa. The button says "Replace
+  draft" when the open one is not from this computer.
+- Putting a person's picture on the first line of their row, as Teams does. The
+  agreed mock centres it on both lines, so these rows do too, and the coherence
+  probe reports them.
 
 ## Plan
 

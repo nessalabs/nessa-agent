@@ -11,20 +11,25 @@ export function pressWords(change: HeldChange<unknown>): string | undefined {
     : undefined
 }
 
-export function PressNote({
+export function PressNote<C>({
   change,
-  retry,
+  press,
 }: {
-  change: HeldChange<unknown>
-  retry?: () => void
+  change: HeldChange<C>
+  press?: (change: C) => void
 }) {
   return (
     <p className="building-note" role="status">
       {pressWords(change)}
-      {change.kind === "unsure" && retry ? (
+      {change.kind === "unsure" && press ? (
         <>
           {" "}
-          <button type="button" className="building-text" onClick={retry}>
+          <button
+            type="button"
+            className="building-text"
+            data-strong=""
+            onClick={() => press(change.change)}
+          >
             Try again
           </button>
         </>

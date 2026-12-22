@@ -15,11 +15,10 @@ export function CopyPage({
   onClose: () => void
   onOpen: (brought: Brought) => void
 }) {
-  const { change, send, retry } = useBroughtOnce(onOpen)
+  const { change, press } = useBroughtOnce(onOpen)
   const [typed, setTyped] = useState("")
   const form = useId()
   const from = copyFrom(url ?? typed)
-  const isOpen = isBusy(change) || change.kind === "unsure"
   return (
     <ShareFrame
       title="Make your own copy"
@@ -49,8 +48,7 @@ export function CopyPage({
         id={form}
         onSubmit={(event) => {
           event.preventDefault()
-          if (change.kind === "unsure") retry()
-          else if (from) send(from)
+          if (from && !isBusy(change)) press(from)
         }}
       >
         <p className="building-lead">
@@ -62,7 +60,8 @@ export function CopyPage({
               aria-label="Link to the app"
               placeholder="Paste a nessa.page link"
               value={typed}
-              readOnly={isOpen}
+              readOnly={isBusy(change)}
+              autoFocus
               spellCheck={false}
               onChange={(event) => setTyped(event.target.value)}
             />

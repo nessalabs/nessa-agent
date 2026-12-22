@@ -143,6 +143,10 @@
   margin-inline-end: -6px;
 }
 
+.building-text[data-strong] {
+  color: var(--foreground);
+}
+
 .building-text:disabled {
   cursor: default;
   opacity: 0.5;

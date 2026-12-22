@@ -191,6 +191,8 @@ export const inventory: Inventory = {
     "Builders, get the app",
     "Builders, old draft",
     "Builders, not read",
+    "Builders, another builder's draft",
+    "Builders, invite lost",
     "Draft",
     "Draft, old",
     "Two changes",

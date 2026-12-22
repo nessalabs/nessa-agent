@@ -496,8 +496,12 @@ const privatePage: Partial<HeldPage["page"]> = {
 
 function tripClash(scene: Scene, now: number, mine: ReadyVersion): PageClash {
   return {
-    theirs: { what: "A map of the flat", by: "Maya", at: now - hour },
-    yours: { ...(mine.what === undefined ? {} : { what: mine.what }), at: mine.at },
+    theirs: { what: "A map of the flat", personId: "maya", by: "Maya", at: now - hour },
+    yours: {
+      ...(mine.what === undefined ? {} : { what: mine.what }),
+      personId: "you",
+      at: mine.at,
+    },
     merge:
       scene.trip === "merged"
         ? { kind: "merged", version: 5 }

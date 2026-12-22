@@ -17,7 +17,7 @@ type OpenStep = Exclude<ClashStep, { kind: "settled" }>
 const leads: Readonly<Record<OpenStep["kind"], string>> = {
   behind: "It went live while you were working. Your change isn’t in it yet.",
   merging: "Your agent is putting both changes together. You can close this.",
-  failed: "Your agent couldn’t put the two changes together. Try again.",
+  failed: "Your agent couldn’t put the two changes together.",
   merged: "Your agent kept what was live and added your change.",
 }
 
@@ -30,9 +30,9 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
-  const { read, change, send, retry } = useBuilding(page.pageId)
+  const { read, change, press } = useBuilding(page.pageId)
   const step = read.kind === "read" ? clashStep(read.value) : undefined
-  const isSettled = step?.kind === "settled" && change.kind === "none"
+  const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
     if (isSettled) onSettled()
   }, [isSettled, onSettled])
@@ -52,10 +52,6 @@ export function PageClash({
     )
   const isMerged = step.kind === "merged"
   const isWaiting = isBusy(change) || step.kind === "merging"
-  const press = () =>
-    change.kind === "unsure"
-      ? retry()
-      : send(isMerged ? step.publish : { kind: "merge", pageId: page.pageId })
   return (
     <ShareFrame
       title={isMerged ? "Both changes are in" : `${step.clash.theirs.by} published first`}
@@ -65,7 +61,14 @@ export function PageClash({
           <Button variant="tinted" size="30" onClick={onClose}>
             {isMerged ? "Look at it first" : step.kind === "merging" ? "Close" : "Cancel"}
           </Button>
-          <Button variant="inverse" size="30" disabled={isWaiting} onClick={press}>
+          <Button
+            variant="inverse"
+            size="30"
+            disabled={isWaiting}
+            onClick={() =>
+              press(isMerged ? step.publish : { kind: "merge", pageId: page.pageId })
+            }
+          >
             {change.kind === "unsure" ? "Try again" : buttonWords(step, isWaiting)}
           </Button>
         </>
@@ -96,12 +99,14 @@ function Changes({
   return (
     <ul className="building-rows">
       <Change
+        personId={theirs.personId}
         who={theirs.by}
         what={theirs.what}
         when={ago(theirs.at, now)}
         state={<span className="building-live">Live</span>}
       />
       <Change
+        personId={yours.personId}
         who="You"
         what={yours.what}
         when={ago(yours.at, now)}
@@ -112,11 +117,13 @@ function Changes({
 }
 
 function Change({
+  personId,
   who,
   what,
   when,
   state,
 }: {
+  personId: string
   who: string
   what: string | undefined
   when: string
@@ -124,7 +131,7 @@ function Change({
 }) {
   return (
     <li className="building-row">
-      <RandomAvatar className="building-avatar" seed={who} name={who} />
+      <RandomAvatar className="building-avatar" seed={personId} name={who} />
       <span className="building-row-text">
         <span className="building-row-name">{what ?? who}</span>
         <small>{what === undefined ? when : `${who} · ${when}`}</small>

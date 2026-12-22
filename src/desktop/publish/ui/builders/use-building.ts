@@ -13,9 +13,15 @@ import {
 } from "../../application/building"
 import type { PublishSource } from "../../application/ports"
 import type { BringFrom, Brought } from "../../model/bring"
-import type { Building } from "../../model/building"
+import {
+  buildingAwaits,
+  isSamePress,
+  peopleAwait,
+  type Building,
+} from "../../model/building"
 import type { PageChange } from "../../model/page-change"
 import type { PagePerson } from "../../model/people"
+import type { HeldChange, HeldView } from "../../../cloud/model/held"
 
 const absent = () => Promise.reject(new CloudRefused({ kind: "not_available" }))
 
@@ -28,22 +34,47 @@ function changing(source: PublishSource | undefined) {
   }
 }
 
-export function useBuilding(pageId: string): HeldControls<Building, PageChange> {
+export interface Pressed<T, C> {
+  readonly read: HeldView<T, C>["read"]
+  readonly change: HeldChange<C>
+  readonly press: (change: C) => boolean
+}
+
+function usePressed<T, C>(
+  { read, change, send, retry, dismiss }: HeldControls<T, C>,
+  awaits: (value: T, change: C) => boolean,
+): Pressed<T, C> {
+  const isAnswered =
+    change.kind === "unsure" && read.kind === "read" && !awaits(read.value, change.change)
+  return {
+    read,
+    change: isAnswered ? { kind: "none" } : change,
+    press: (next) => {
+      if (change.kind === "unsure") {
+        if (!isAnswered && isSamePress(change.change, next)) return retry()
+        dismiss()
+      }
+      return send(next)
+    },
+  }
+}
+
+export function useBuilding(pageId: string): Pressed<Building, PageChange> {
   const { publish } = useCloudSources()
-  return useHeld<Building, PageChange>(`building ${pageId}`, {
+  const held = useHeld<Building, PageChange>(`building ${pageId}`, {
     read: () => (publish ? readBuilding(publish, pageId) : absent()),
     ...changing(publish),
   })
+  return usePressed(held, buildingAwaits)
 }
 
-export function useEveryone(
-  pageId: string,
-): HeldControls<readonly PagePerson[], PageChange> {
+export function useEveryone(pageId: string): Pressed<readonly PagePerson[], PageChange> {
   const { publish } = useCloudSources()
-  return useHeld<readonly PagePerson[], PageChange>(`everyone ${pageId}`, {
+  const held = useHeld<readonly PagePerson[], PageChange>(`everyone ${pageId}`, {
     read: () => (publish ? readEveryone(publish, pageId) : absent()),
     ...changing(publish),
   })
+  return usePressed(held, peopleAwait)
 }
 
 function useBringing(): HeldControls<Brought | null, BringFrom> {
@@ -55,7 +86,11 @@ function useBringing(): HeldControls<Brought | null, BringFrom> {
   return useHeld<Brought | null, BringFrom>("bringing", ports)
 }
 
-export function useBroughtOnce(onOpen: (brought: Brought) => void) {
+const alwaysAwaits = () => true
+
+export function useBroughtOnce(
+  onOpen: (brought: Brought) => void,
+): Pressed<Brought | null, BringFrom> {
   const held = useBringing()
   const opened = useRef<Brought | null>(null)
   const brought = held.read.kind === "read" ? held.read.value : null
@@ -64,5 +99,5 @@ export function useBroughtOnce(onOpen: (brought: Brought) => void) {
     opened.current = brought
     onOpen(brought)
   }, [brought, onOpen])
-  return held
+  return usePressed(held, alwaysAwaits)
 }

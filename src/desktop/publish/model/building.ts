@@ -1,6 +1,6 @@
 import type { PageClash } from "./clash"
 import type { PageDraft, PublishedPage } from "./page"
-import type { BuildingChange, OverPageChange } from "./page-change"
+import type { BuildingChange, OverPageChange, PageChange } from "./page-change"
 import type { PagePerson } from "./people"
 
 export interface Building {
@@ -69,6 +69,48 @@ export function nextDraft({
     artifact,
     version: ready.version,
     ...(draft ? { replaces: draft.releaseId } : {}),
+  }
+}
+
+export function isSamePress(one: unknown, other: unknown): boolean {
+  return JSON.stringify(one) === JSON.stringify(other)
+}
+
+export function buildingAwaits(building: Building, change: PageChange): boolean {
+  const { page } = building
+  switch (change.kind) {
+    case "update": {
+      const step = clashStep(building)
+      return step.kind === "merged" && isSamePress(step.publish, change)
+    }
+    case "make_live": {
+      const step = draftStep(page)
+      return step.kind === "open" && isSamePress(step.publish, change)
+    }
+    case "publish_draft":
+      return isSamePress(nextDraft(page), change)
+    case "close_draft":
+      return page.draft?.releaseId === change.releaseId
+    case "merge":
+      return clashStep(building).kind === "behind"
+    default:
+      return false
+  }
+}
+
+export function peopleAwait(people: readonly PagePerson[], change: PageChange): boolean {
+  switch (change.kind) {
+    case "invite":
+      return !people.some(
+        ({ email }) => email?.toLowerCase() === change.email.toLowerCase(),
+      )
+    case "remove_person":
+      return people.some(
+        ({ personId, change: at }) =>
+          personId === change.personId && at === change.overPerson,
+      )
+    default:
+      return false
   }
 }
 

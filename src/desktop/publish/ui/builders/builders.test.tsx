@@ -129,7 +129,12 @@ describe("the two-changes box", () => {
     const quiet = worldOf("build-merge", {
       clash: async (id) => {
         const found = await clash(id)
-        return found && { ...found, theirs: { by: "Maya", at: found.theirs.at } }
+        return (
+          found && {
+            ...found,
+            theirs: { personId: "maya", by: "Maya", at: found.theirs.at },
+          }
+        )
       },
     })
     await quiet.show(clashBox())
@@ -362,6 +367,10 @@ describe("a draft", () => {
     })
     await theirs.show(strip())
     expect(shown()).toContain("Maya’s draft on test content")
+    await theirs.show(tab(await theirs.source.page(pageId)))
+    expect(shown()).toContain("Maya’s draft is open for testing.")
+    expect(button("Replace draft")).toBeDefined()
+    expect(button("Update draft")).toBeUndefined()
   })
 })
 
@@ -498,22 +507,163 @@ describe("what a press says when it does not go through", () => {
       expect(refusalWords({ kind })).toBe(refusalWords({ kind: "unanswered" }))
   })
 
-  it("[BUILDUI-006|test|lost-answer] a lost publish is sent again as the same press", async () => {
-    const { publish } = worldOf("build-draft")
-    const sent: { id: string; change: PageChange }[] = []
-    const flaky = worldOf("build-draft", {
-      page: publish.page,
-      clash: publish.clash,
-      change: async (id, change) => {
-        sent.push({ id, change })
-        await publish.change(id, change)
-        if (sent.length === 1) throw new Error("lost")
+  const losing = (name: string, first: "lands" | "is lost") => {
+    const sent: { id: string; asked: PageChange | BringFrom }[] = []
+    const { publish, passTime } = worldOf(name)
+    const carry = async <T,>(
+      id: string,
+      asked: PageChange | BringFrom,
+      run: () => Promise<T>,
+    ) => {
+      sent.push({ id, asked })
+      if (sent.length > 1) return run()
+      if (first === "lands") await run()
+      throw new Error("lost")
+    }
+    const world = worldOf(name, {
+      ...publish,
+      change: (id, change) => carry(id, change, () => publish.change(id, change)),
+      bring: (id, from) => carry(id, from, () => publish.bring(id, from)),
+    })
+    return { ...world, publish, passTime, sent }
+  }
+  const strip = <DraftBar page={{ pageId }} onMerge={() => {}} />
+
+  it("[BUILDUI-006|test|lost-answer] a publish that was lost is sent again as the same press", async () => {
+    for (const [name, screen, label] of [
+      ["build-draft", strip, "Publish draft"],
+      ["build-merged", clashBox(), "Publish version 5"],
+    ] as const) {
+      const { publish, show, sent } = losing(name, "is lost")
+      const before = await publish.page(pageId)
+      await show(screen)
+      await press(label)
+      expect(shown()).toContain(refusalWords({ kind: "unanswered" }))
+      expect(await publish.page(pageId)).toEqual(before)
+      await press("Try again")
+      expect(sent).toHaveLength(2)
+      expect(sent[1]).toEqual(sent[0])
+      expect((await publish.page(pageId)).releaseId).not.toBe(before.releaseId)
+    }
+  })
+
+  it("[BUILDUI-006|test|answer-seen] a publish that went through is not offered again", async () => {
+    const draft = losing("build-draft", "lands")
+    await draft.show(strip)
+    await press("Publish draft")
+    expect(shown()).toBe("")
+    const onSettled = vi.fn()
+    const merged = losing("build-merged", "lands")
+    await merged.show(clashBox({ onSettled }))
+    await press("Publish version 5")
+    expect(onSettled).toHaveBeenCalled()
+    expect((await merged.publish.page(pageId)).liveVersion).toBe(5)
+  })
+
+  it("[BUILDUI-006|test|answer-seen] a merge that went through goes on to the publish", async () => {
+    const { publish, show, passTime, sent } = losing("build-merge", "lands")
+    await show(clashBox())
+    await press("Merge with agent")
+    expect(shown()).toContain("Merging…")
+    expect(shown()).not.toContain(refusalWords({ kind: "unanswered" }))
+    act(passTime)
+    await settle()
+    await press("Publish version 5")
+    expect(sent.map(({ asked }) => asked.kind)).toEqual(["merge", "update"])
+    expect((await publish.page(pageId)).liveVersion).toBe(5)
+  })
+
+  it("[BUILDUI-006|test|moved-on] after a lost publish and another one by someone else, the merge is offered", async () => {
+    const { publish } = worldOf("build-merged")
+    const sent: PageChange["kind"][] = []
+    let isLater = false
+    const { show } = worldOf("build-merged", {
+      follow: publish.follow,
+      page: async (id) => {
+        const page = await publish.page(id)
+        return isLater ? { ...page, change: page.change + 1 } : page
+      },
+      clash: async (id) => {
+        const clash = await publish.clash(id)
+        return clash && isLater ? { ...clash, merge: { kind: "not_started" } } : clash
+      },
+      change: async (_id, { kind }) => {
+        sent.push(kind)
+        isLater = true
+        throw new Error("lost")
       },
     })
-    await flaky.show(<DraftBar page={{ pageId }} onMerge={() => {}} />)
-    const page = await publish.page(pageId)
-    await press("Publish draft")
-    expect(sent).toHaveLength(1)
-    expect((await publish.page(pageId)).releaseId).toBe(page.draft?.releaseId)
+    await show(clashBox())
+    await press("Publish version 5")
+    expect(shown()).toContain("Maya published first")
+    await press("Merge with agent")
+    expect(sent).toEqual(["update", "merge"])
+  })
+
+  it("[BUILDUI-006|test|answer-seen] an invite that went through is on the list and the field is free", async () => {
+    const { publish, show } = losing("build-builders", "lands")
+    await show(tab(await publish.page(pageId)))
+    type("Invite a builder by email", "ana@example.com")
+    await press("Invite")
+    expect(names().join()).toContain("ana")
+    expect(button("Try again")).toBeUndefined()
+    expect(document.querySelector("input")?.value).toBe("")
+  })
+
+  it("[BUILDUI-006|test|moved-on] a lost invite does not hold up another one", async () => {
+    const { publish, show, sent } = losing("build-builders", "is lost")
+    await show(tab(await publish.page(pageId)))
+    type("Invite a builder by email", "ana@example.com")
+    await press("Invite")
+    expect(button("Try again")).toBeDefined()
+    type("Invite a builder by email", "leo@example.com")
+    await press("Invite")
+    expect(sent.map(({ asked }) => "email" in asked && asked.email)).toEqual([
+      "ana@example.com",
+      "leo@example.com",
+    ])
+    expect(names().join()).toContain("leo")
+    expect(button("Try again")).toBeUndefined()
+  })
+
+  it("[BUILDUI-005|test|get-app-lost-answer] an app that arrived without an answer still opens, once", async () => {
+    const { publish, show, sent } = losing("build-invited", "lands")
+    const onOpenArtifact = vi.fn()
+    await show(tab(await publish.page(pageId), { onOpenArtifact }))
+    await press("Get the app")
+    expect(onOpenArtifact).not.toHaveBeenCalled()
+    await press("Try again")
+    expect(sent[1]).toEqual(sent[0])
+    const { artifact } = await publish.page(pageId)
+    expect(onOpenArtifact.mock.calls).toEqual([[{ artifact, version: 1 }]])
+    expect(button("Try again")).toBeUndefined()
+  })
+
+  it("[BUILDUI-005|test|left-early] an app asked for on one page does not open on another", async () => {
+    let arrive = (_: Brought) => {}
+    const { source, show } = worldOf("build-invited", {
+      bring: () => new Promise((resolve) => (arrive = resolve)),
+    })
+    const onOpenArtifact = vi.fn()
+    const page = await source.page(pageId)
+    await show(tab(page, { onOpenArtifact }))
+    await press("Get the app")
+    const [other] = (await source.pages()).pages.filter((each) => each.pageId !== pageId)
+    if (!other) throw new Error("One page only")
+    await show(tab({ ...page, pageId: other.pageId }, { onOpenArtifact }))
+    arrive({ artifact: { gatewayId: "local", artifactId: "late" }, version: 1 })
+    await settle()
+    expect(onOpenArtifact).not.toHaveBeenCalled()
+    expect(shown()).not.toContain("Getting it…")
+  })
+
+  it("[BUILDUI-006|test|not-read] drafts that cannot be read say so", async () => {
+    const { source, show } = worldOf("build-draft", {
+      clash: async () => {
+        throw new CloudRefused({ kind: "offline" })
+      },
+    })
+    await show(tab(await source.page(pageId)))
+    expect(shown()).toContain("Drafts couldn’t be read.")
   })
 })
