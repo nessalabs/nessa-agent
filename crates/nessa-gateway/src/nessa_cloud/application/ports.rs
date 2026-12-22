@@ -39,6 +39,7 @@ pub trait CloudEndpoint: Send + Sync {
         &self,
         redirect_uri: &str,
         state: &str,
+        sealing: &str,
         provider: Option<SignInProvider>,
     ) -> String;
 }
@@ -58,7 +59,7 @@ pub enum BundleProblem {
 pub trait CloudTokenVerifier: Send + Sync {
     fn verify_callback_bundle(
         &self,
-        encoded_bundle: &str,
+        answer: &[u8],
         expected_gateway: GatewayPublicKey,
         now_seconds: u64,
     ) -> Result<VerifiedCloudConnection, BundleProblem>;

@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::Engine as _;
 use nessa_auth::application::ports::Clock;
+use nessa_cloud_sealing::{from_text_32, lock_sign_in, SignInLock};
 use nessa_vault::{
     application::{Caller as VaultCaller, Clock as VaultClock, ObservationClock, Vault},
     domain::Passphrase,
@@ -37,6 +38,7 @@ use crate::nessa_cloud::{
         DurableNessaCloudAudit, Ed25519CloudTokenVerifier, LoopbackCloudCallbacks,
         NessaCloudConfig, NessaCloudVaultAccess, VaultCloudConnectionStore,
     },
+    publish::SystemRandomness,
 };
 
 struct FixedClock(AtomicU64);
@@ -283,7 +285,7 @@ fn mint_signed_bundle(
     tier: &str,
     exp: u64,
     outer_override: Option<Value>,
-) -> String {
+) -> Vec<u8> {
     let claims = json!({
         "user_id": user_id,
         "gateway_key": gateway.to_hex(),
@@ -330,16 +332,29 @@ fn mint_signed_bundle(
         map.entry("hooksAdmissionToken")
             .or_insert_with(|| Value::String(token));
     }
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(&outer_obj).unwrap())
+    serde_json::to_vec(&outer_obj).unwrap()
+}
+
+fn asked_in(url_text: &str, asked: &str) -> String {
+    url::Url::parse(url_text)
+        .unwrap()
+        .query_pairs()
+        .find(|(name, _)| name == asked)
+        .map(|(_, value)| value.into_owned())
+        .unwrap()
 }
 
 fn state_from_enroll_url(url_text: &str) -> String {
-    let parsed = url::Url::parse(url_text).unwrap();
-    parsed
-        .query_pairs()
-        .find(|(k, _)| k == "state")
-        .map(|(_, v)| v.into_owned())
-        .unwrap()
+    asked_in(url_text, "state")
+}
+
+fn locked_for(url: &str, answer: &[u8]) -> String {
+    let lock = SignInLock {
+        device: &asked_in(url, "device"),
+        state: &asked_in(url, "state"),
+    };
+    let sealing = from_text_32(&asked_in(url, "sealing")).unwrap();
+    lock_sign_in(&SystemRandomness, answer, lock, &sealing).unwrap()
 }
 
 #[test]
@@ -453,10 +468,8 @@ fn spec_ncloud_001_forged_or_mismatched_bundle_rejected() {
         r#"{"userId":"user_1","userId":"user_2","tier":"free","expiresAt":1800000000,"hooksUrl":"https://eu1.hooks.nessalabs.ai","relayUrl":"relay.nessalabs.ai:443","hooksAdmissionToken":"a.b"}"#,
         r#"{"userId":"user_2","userId":"user_1","tier":"free","expiresAt":1800000000,"hooksUrl":"https://eu1.hooks.nessalabs.ai","relayUrl":"relay.nessalabs.ai:443","hooksAdmissionToken":"a.b"}"#,
     ] {
-        let encoded =
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(duplicate_raw.as_bytes());
         assert_eq!(
-            verifier.verify_callback_bundle(&encoded, gateway, 1_750_000_000),
+            verifier.verify_callback_bundle(duplicate_raw.as_bytes(), gateway, 1_750_000_000),
             Err(BundleProblem::MalformedJson)
         );
     }
@@ -470,7 +483,7 @@ fn account_token(issuer: &Ed25519KeyPair, claims: Value) -> String {
     )
 }
 
-fn bundle_with_account_token(issuer: &Ed25519KeyPair, token: &str) -> String {
+fn bundle_with_account_token(issuer: &Ed25519KeyPair, token: &str) -> Vec<u8> {
     mint_signed_bundle(
         issuer,
         GatewayPublicKey::from_bytes([0x11; 32]),
@@ -602,6 +615,7 @@ fn spec_ncloud_004_sign_in_names_this_device() {
         &endpoint,
         "http://localhost:45123/nessa-cloud/callback",
         "state",
+        "half",
         None,
     );
     let named = url::Url::parse(&url)
@@ -669,7 +683,7 @@ async fn spec_ncloud_002_sign_in_saved_and_audited() {
         .send((
             CloudCallbackQuery {
                 state: Some(state),
-                bundle: Some(bundle),
+                bundle: Some(locked_for(&url, &bundle)),
                 error: None,
             },
             ok_tx,
@@ -716,6 +730,77 @@ async fn spec_ncloud_002_sign_in_saved_and_audited() {
 }
 
 #[tokio::test]
+async fn spec_ncloud_005_only_the_attempt_that_asked_opens_the_answer() {
+    let (issuer, issuer_pk) = issuer_pair();
+    let config = test_config(issuer_pk);
+    let gateway = GatewayPublicKey::from_bytes([0x34; 32]);
+    let answer = mint_signed_bundle(&issuer, gateway, "user_ok", "pro", 1_800_000_000, None);
+    let store = Arc::new(MemoryStore::new());
+    let callbacks = Arc::new(ChannelCallbacks::new());
+    let connections = NessaCloudConnections::new(
+        Arc::new(FakeAccess::unlocked(7)),
+        store.clone(),
+        Arc::new(ConfiguredCloudEndpoint::new(config.clone(), gateway)),
+        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
+        callbacks.clone(),
+        Arc::new(RecordingAudit::new()),
+        Arc::new(FixedClock::new(1_750_000_000_000)),
+    );
+    let ask = || async {
+        let started = connections
+            .start_sign_in(sample_caller("alice"), None)
+            .await
+            .unwrap();
+        let CloudStatusView::Disconnected {
+            sign_in: Some(CloudSignInView::Waiting { url, .. }),
+        } = started
+        else {
+            panic!("expected waiting sign-in");
+        };
+        url
+    };
+    let tell = |url: String, bundle: String| {
+        let sender = callbacks.latest_sender();
+        async move {
+            let (reply, page) = oneshot::channel();
+            let query = CloudCallbackQuery {
+                state: Some(state_from_enroll_url(&url)),
+                bundle: Some(bundle),
+                error: None,
+            };
+            sender.send((query, reply)).await.unwrap();
+            page.await.unwrap()
+        }
+    };
+    let locked_to_half_of = |asked: &str, half_of: &str| {
+        let lock = SignInLock {
+            device: &gateway.device_id(),
+            state: &asked_in(asked, "state"),
+        };
+        let sealing = from_text_32(&asked_in(half_of, "sealing")).unwrap();
+        lock_sign_in(&SystemRandomness, &answer, lock, &sealing).unwrap()
+    };
+
+    let earlier = ask().await;
+    let readable = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&answer);
+    let url = ask().await;
+    assert_ne!(asked_in(&earlier, "sealing"), asked_in(&url, "sealing"));
+    assert_eq!(tell(url, readable).await, CloudCallbackPage::Failed);
+    let url = ask().await;
+    let other_state = locked_to_half_of(&earlier, &url);
+    assert_eq!(tell(url, other_state).await, CloudCallbackPage::Failed);
+    let url = ask().await;
+    let other_half = locked_to_half_of(&url, &earlier);
+    assert_eq!(tell(url, other_half).await, CloudCallbackPage::Failed);
+    assert!(store.load(7).await.unwrap().is_none());
+
+    let url = ask().await;
+    let locked = locked_for(&url, &answer);
+    assert_eq!(tell(url, locked).await, CloudCallbackPage::Connected);
+    assert!(store.load(7).await.unwrap().is_some());
+}
+
+#[tokio::test]
 async fn spec_ncloud_002_vault_locked_mid_attempt_refused() {
     let (issuer, issuer_pk) = issuer_pair();
     let config = test_config(issuer_pk);
@@ -757,7 +842,7 @@ async fn spec_ncloud_002_vault_locked_mid_attempt_refused() {
         .send((
             CloudCallbackQuery {
                 state: Some(state),
-                bundle: Some(bundle),
+                bundle: Some(locked_for(&url, &bundle)),
                 error: None,
             },
             tx,
@@ -833,7 +918,7 @@ async fn spec_ncloud_002_audit_failure_rolls_back_save() {
         .send((
             CloudCallbackQuery {
                 state: Some(state),
-                bundle: Some(bundle),
+                bundle: Some(locked_for(&url, &bundle)),
                 error: None,
             },
             tx,
@@ -955,9 +1040,10 @@ async fn spec_ncloud_002_disconnect_audited() {
         })),
     );
 
+    let locked = locked_for(&url, &bundle);
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let request = format!(
-        "GET /nessa-cloud/callback?state={state}&bundle={bundle} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
+        "GET /nessa-cloud/callback?state={state}&bundle={locked} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
@@ -1068,7 +1154,7 @@ async fn spec_ncloud_002_resignin_audit_failure_preserves_prior_account_and_reti
         .send((
             CloudCallbackQuery {
                 state: Some(first_state),
-                bundle: Some(first_bundle),
+                bundle: Some(locked_for(&first_url, &first_bundle)),
                 error: None,
             },
             tx_a,
@@ -1109,7 +1195,7 @@ async fn spec_ncloud_002_resignin_audit_failure_preserves_prior_account_and_reti
         .send((
             CloudCallbackQuery {
                 state: Some(second_state),
-                bundle: Some(second_bundle),
+                bundle: Some(locked_for(&second_url, &second_bundle)),
                 error: None,
             },
             tx_b,
@@ -1231,9 +1317,8 @@ fn spec_ncloud_001_duplicate_keys_http_targets_relay_bounds_and_schema_agreement
     );
 
     let dup_outer_raw = br#"{"userId":"user_1","userId":"user_2","tier":"free","expiresAt":1800000000,"hooksUrl":"https://eu1.hooks.nessalabs.ai","hooksAdmissionToken":"a.b"}"#;
-    let dup_outer_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(dup_outer_raw);
     assert_eq!(
-        verifier.verify_callback_bundle(&dup_outer_b64, gateway, 1_750_000_000),
+        verifier.verify_callback_bundle(dup_outer_raw, gateway, 1_750_000_000),
         Err(BundleProblem::MalformedJson)
     );
 
@@ -1249,16 +1334,14 @@ fn spec_ncloud_001_duplicate_keys_http_targets_relay_bounds_and_schema_agreement
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(dup_claims_raw.as_bytes()),
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(dup_sig.as_ref()),
     );
-    let dup_claims_bundle = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
-        serde_json::to_vec(&json!({
-            "userId": "user_1",
-            "tier": "free",
-            "expiresAt": 1_800_000_000u64,
-            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
-            "hooksAdmissionToken": dup_token,
-        }))
-        .unwrap(),
-    );
+    let dup_claims_bundle = serde_json::to_vec(&json!({
+        "userId": "user_1",
+        "tier": "free",
+        "expiresAt": 1_800_000_000u64,
+        "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+        "hooksAdmissionToken": dup_token,
+    }))
+    .unwrap();
     assert_eq!(
         verifier.verify_callback_bundle(&dup_claims_bundle, gateway, 1_750_000_000),
         Err(BundleProblem::MalformedJson)

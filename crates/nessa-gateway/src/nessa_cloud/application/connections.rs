@@ -4,6 +4,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use futures_util::future::join_all;
 use nessa_auth::application::ports::Clock;
+use nessa_cloud_sealing::{open_sign_in, public_half, to_text, SealingSecret, SignInLock};
 use zeroize::Zeroizing;
 
 use super::ports::{
@@ -15,6 +16,7 @@ use super::ports::{
 use crate::nessa_cloud::domain::{
     AccountAccess, CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
 };
+use crate::nessa_cloud::publish::SystemRandomness;
 
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
 
@@ -190,6 +192,9 @@ impl NessaCloudConnections {
 
         let operation_id = random_url_safe(16).map_err(|()| CloudError::CallbackUnavailable)?;
         let state_nonce = random_url_safe(24).map_err(|()| CloudError::CallbackUnavailable)?;
+        let sealing_secret = SealingSecret::random(&SystemRandomness)
+            .map_err(|_| CloudError::CallbackUnavailable)?;
+        let sealing = public_half(&sealing_secret).map_err(|_| CloudError::CallbackUnavailable)?;
 
         if let Some((prev_operation_id, prev_caller)) = take_waiting_for(&self.tracker, generation)
         {
@@ -265,9 +270,9 @@ impl NessaCloudConnections {
         }
 
         let redirect_uri = pending.redirect_uri();
-        let enroll_url = self
-            .endpoint
-            .enroll_url(&redirect_uri, &state_nonce, provider);
+        let enroll_url =
+            self.endpoint
+                .enroll_url(&redirect_uri, &state_nonce, &to_text(&sealing), provider);
         let attempt_id = {
             let mut tracker = lock_tracker(&self.tracker);
             tracker.next_id += 1;
@@ -296,6 +301,7 @@ impl NessaCloudConnections {
                     admitted_generation: generation,
                     provider,
                     state_nonce,
+                    sealing_secret,
                     until,
                     changes,
                     tracker,
@@ -571,6 +577,7 @@ struct WaitContext {
     admitted_generation: u64,
     provider: Option<SignInProvider>,
     state_nonce: String,
+    sealing_secret: SealingSecret,
     until: nessa_timer::clock::Instant,
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
@@ -662,20 +669,12 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
         return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
     }
 
-    let Some(encoded_bundle) = query.bundle.as_deref().filter(|text| !text.is_empty()) else {
+    let Some(locked) = query.bundle.as_deref().filter(|text| !text.is_empty()) else {
         return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
     };
 
-    let now_seconds = ctx.clock.unix_milliseconds() / 1000;
-    let verified = match ctx.verifier.verify_callback_bundle(
-        encoded_bundle,
-        ctx.endpoint.gateway_public_key(),
-        now_seconds,
-    ) {
-        Ok(connection) => connection,
-        Err(_) => {
-            return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
-        }
+    let Some(verified) = opened_answer(ctx, locked) else {
+        return reject_attempt(ctx, ConnectEnd::Rejected, CloudEndCause::BrowserAnswered).await;
     };
 
     if ctx.access.generation() != Some(ctx.admitted_generation) {
@@ -747,6 +746,19 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
     lock_tracker(&ctx.tracker).slot = AttemptSlot::Idle;
     notify_watchers(&ctx.watchers);
     CloudCallbackPage::Connected
+}
+
+fn opened_answer(ctx: &WaitContext, locked: &str) -> Option<VerifiedCloudConnection> {
+    let gateway = ctx.endpoint.gateway_public_key();
+    let lock = SignInLock {
+        device: &gateway.device_id(),
+        state: &ctx.state_nonce,
+    };
+    let answer = open_sign_in(&ctx.sealing_secret, lock, locked).ok()?;
+    let now_seconds = ctx.clock.unix_milliseconds() / 1000;
+    ctx.verifier
+        .verify_callback_bundle(&answer, gateway, now_seconds)
+        .ok()
 }
 
 async fn reject_attempt(

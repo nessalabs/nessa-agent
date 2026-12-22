@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net"
 import type { Duplex } from "node:stream"
 import { realTimer } from "../src/time.ts"
 import { writeCloudConfig } from "./nessa-cloud-config.ts"
+import { returnFromSignIn } from "./sign-in-answer.ts"
 
 export const cloudUser = "user_eval_cloud_1"
 const ADMISSION_CONTEXT = "nessa-hooks-admission-v1\0"
@@ -91,13 +92,7 @@ export async function startStandInCloud({
       hooksAdmissionToken: signed(ADMISSION_CONTEXT, admission, privateKey),
       ...(usage || routes ? { accountToken } : {}),
     }
-    const callback = new URL(asked.searchParams.get("redirect_uri") ?? "")
-    callback.searchParams.set("state", asked.searchParams.get("state") ?? "")
-    callback.searchParams.set(
-      "bundle",
-      Buffer.from(JSON.stringify(bundle), "utf8").toString("base64url"),
-    )
-    res.writeHead(302, { location: callback.toString() }).end()
+    res.writeHead(302, { location: returnFromSignIn(asked, bundle) }).end()
   }
 
   const answer = (req: IncomingMessage, res: ServerResponse) => {
