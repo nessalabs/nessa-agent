@@ -1,19 +1,98 @@
 import {
   newSession,
   sendMessage,
+  showContent,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
-import type { NewTabChoice } from "../../model/project-tabs"
+import type { WorkspaceState } from "../../../workspace/application/workspace-state"
+import {
+  LOCAL_GATEWAY_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+  readsFrom,
+} from "../../../workspace/model/gateway-id"
+import type { ChatStanding, NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { channelOfPlace, leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
-import { spaceOf } from "../../model/space"
+import { librarySpace, spaceOf } from "../../model/space"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.projectShown({ project, draftId: newId() }))
+}
+
+export function showLibrary(): WorkspaceCommand {
+  return (dispatch, getState, { newId }) => {
+    const { shown } = (getState() as unknown as { issues: { places: PlacesState } })
+      .issues.places
+    const at = { project: librarySpace, draftId: newId() }
+    dispatch(showContent({ content: "panes" }))
+    dispatch(
+      shown.kind === "project" && shown.project === librarySpace
+        ? placesActions.leadShown(at)
+        : placesActions.projectShown(at),
+    )
+  }
+}
+
+export function newTask(): WorkspaceCommand {
+  return (dispatch, getState) => {
+    const root = getState() as unknown as { issues: { places: PlacesState } }
+    const { shown } = root.issues.places
+    if (shown.kind === "project" && !selectMayOpen(root, shown.project, "tasks"))
+      dispatch(placesActions.allShown())
+    dispatch(placesActions.newTaskAsked())
+  }
+}
+
+export function openArtifactTab(
+  project: string,
+  artifact: OpenedArtifact,
+): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) =>
+    void dispatch(placesActions.artifactOpened({ project, artifact, draftId: newId() }))
+}
+
+export function chatStanding(state: WorkspaceState, sessionId: string): ChatStanding {
+  if (
+    [state.sessions, state.guests, state.drafts].some((held) =>
+      Object.hasOwn(held, sessionId),
+    )
+  )
+    return "there"
+  const { gatewayId } = parseQualifiedId(sessionId)
+  const gateway = Object.hasOwn(state.gateways, gatewayId)
+    ? state.gateways[gatewayId]
+    : undefined
+  const read =
+    gatewayId === LOCAL_GATEWAY_ID || (gateway !== undefined && readsFrom(gateway))
+  return state.status === "ready" && read ? "deleted" : "unknown"
+}
+
+export function showArtifactChat(project: string, tab: string): WorkspaceCommand {
+  return (dispatch, getState, { newId }) => {
+    const { places } = (getState() as unknown as { issues: { places: PlacesState } })
+      .issues
+    const at = places.projects[project]?.tabs.find((each) => each.id === tab)
+    if (at?.kind !== "artifact") return
+    const { gatewayId } = parseQualifiedId(at.sessionId)
+    dispatch(
+      placesActions.artifactChatShown({
+        project,
+        tab,
+        standing: chatStanding(getState().workspace, at.chat.sessionId),
+        draftId: qualifyEntityId(gatewayId, newId()),
+      }),
+    )
+  }
+}
+
+export function hideArtifactChat(project: string, tab: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) =>
+    void dispatch(placesActions.artifactChatHidden({ project, tab, draftId: newId() }))
 }
 
 export function openGeneralSpace(): WorkspaceCommand {
@@ -189,7 +268,7 @@ export function askInNewChat(
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     if (!mayOpenChat(getState(), project)) return
-    if (!isProject(project) && closing) {
+    if (!isProject(project)) {
       const sessionId = dispatch(chatInPlace(project, closing))
       if (sessionId) dispatch(askOrKeep(sessionId, text))
       return

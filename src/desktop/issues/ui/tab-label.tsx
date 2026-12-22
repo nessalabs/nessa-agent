@@ -10,6 +10,8 @@ import { PlaceGlyph, StatusRing } from "./issue-glyphs"
 import { AppFace } from "../../ui/app-face/app-face"
 import { agentOf } from "../../workspace/model/workspace-index"
 import { terminalAgentOf } from "../../workspace/model/terminal"
+import { artifactKindOf, artifactTitleOf } from "../../workspace/model/artifacts"
+import { ArtifactGlyph } from "../../workspace/ui/artifacts/artifact-glyph"
 import { useIssuesSelector } from "./issues-selector"
 import { hostOf } from "./tab-ids"
 
@@ -82,6 +84,11 @@ export function useTabLabel(
       ),
     }
   }
+  if (tab.kind === "artifact")
+    return {
+      text: artifactTitleOf(tab.file.name),
+      icon: <ArtifactGlyph kind={artifactKindOf(tab.file)} />,
+    }
   const icon =
     favicon !== undefined
       ? favicon

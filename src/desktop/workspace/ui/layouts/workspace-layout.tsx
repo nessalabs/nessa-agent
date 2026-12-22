@@ -3,6 +3,7 @@
  * and does not read the store or dispatch. A view that shows one fact —
  * the content mark, the switcher — keeps that subscription itself.
  */
+import type { WorkspaceCommand } from "../../adapters/store/commands"
 import {
   memo,
   useRef,
@@ -72,9 +73,10 @@ export interface SidebarRegion {
   readonly content?: ComponentType<{ panes: ReactNode }>
   readonly rightPanel?: boolean
   readonly showAgents?: () => UnknownAction
+  readonly showLibrary?: () => WorkspaceCommand
   readonly titlebarNewSession?: boolean
   readonly titlebarExtra?: ComponentType
-  readonly newItem?: () => UnknownAction
+  readonly newItem?: () => WorkspaceCommand
   readonly activeChannel?: (state: unknown) => string | undefined
   readonly links?: LinkLanding
 }

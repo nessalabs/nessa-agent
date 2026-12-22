@@ -1,0 +1,127 @@
+.artifact-tab {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  color: var(--foreground);
+}
+
+.artifact-tab-page {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.artifact-tab-bar {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 12px 8px;
+}
+
+.artifact-tab-body {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.artifact-tab-chat {
+  display: flex;
+  width: min(380px, 42%);
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--issues-line);
+}
+
+.artifact-tab-chat-head {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 16px 8px;
+  color: var(--desktop-muted);
+  font-size: 13px;
+}
+
+.artifact-tab-chat-head > :first-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-tab-chat-head strong {
+  color: var(--foreground);
+  font-weight: 550;
+}
+
+.artifact-tab-chat-about {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  font-size: 13px;
+}
+
+.artifact-tab-chat-about > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.artifact-tab-chat-about small {
+  display: block;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+
+.artifact-tab-chat-panes {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.artifact-tab-chat .workspace-pane-header,
+.artifact-tab-chat .workspace-heading,
+.artifact-tab-chat .workspace-pane-home {
+  display: none;
+}
+
+.artifact-chat-bubble[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+
+.library-home {
+  height: 100%;
+  overflow: auto;
+}
+
+.library-home[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .artifact-tab:has(> .artifact-tab-chat) > .artifact-tab-page {
+    display: none;
+  }
+
+  .artifact-tab-chat {
+    width: 100%;
+    border-left: 0;
+  }
+}
+
+.artifact-tab-bar > .artifact-toolbar-icon {
+  display: none;
+}

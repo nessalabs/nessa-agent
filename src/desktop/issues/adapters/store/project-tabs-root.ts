@@ -30,7 +30,8 @@ import {
   type HeldPages,
   type PaneHomes,
 } from "../../model/page-panes"
-import { chatSessions, leadTab, terminalTabs } from "../../model/project-tabs"
+import { chatSessions, hasNewChat, leadTab, terminalTabs } from "../../model/project-tabs"
+import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
   paneCount,
   panesOf,
@@ -82,6 +83,9 @@ const movesTabs = isAnyOf(
   placesActions.parkedHidden,
   placesActions.parkedUnparked,
   placesActions.splitToTab,
+  placesActions.artifactOpened,
+  placesActions.artifactChatShown,
+  placesActions.artifactChatHidden,
 )
 
 const opens = isAnyOf(
@@ -113,7 +117,12 @@ const closesPane = isAnyOf(workspaceActions.paneClosed, workspaceActions.closeIn
 
 type Drawn =
   | { readonly kind: "lead"; readonly project: string }
-  | { readonly kind: "chat"; readonly project: string; readonly sessionId: string }
+  | {
+      readonly kind: "chat"
+      readonly project: string
+      readonly sessionId: string
+      readonly about?: ArtifactAsk
+    }
   | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
   | { readonly kind: "page"; readonly project: string; readonly pageId: string }
 
@@ -127,6 +136,14 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   }
   if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
+  if (tab.kind === "artifact") {
+    if (!tab.chat.shown) return null
+    const { sessionId } = tab.chat
+    const { artifactId, version } = tab.file
+    return hasNewChat(tab)
+      ? { kind: "chat", project, sessionId, about: { artifactId, version } }
+      : { kind: "chat", project, sessionId }
+  }
   if (tab.kind === "terminal")
     return { kind: "terminal", project, terminalId: tab.terminalId }
   if (tab.kind === "browser") return { kind: "page", project, pageId: tab.id }
@@ -286,6 +303,7 @@ function openDrawn(
           draftId: drawn.sessionId,
           channelId: channelOfDraft(drawn.project, drawn.sessionId),
           restore: false,
+          ...(drawn.about ? { about: drawn.about } : {}),
         }),
   )
 }

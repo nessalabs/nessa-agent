@@ -17,6 +17,7 @@
  *                   └──its pane closed──▶ gone
  * ```
  */
+import type { ArtifactAsk } from "./artifacts"
 import type { ModelRef, SessionSummary } from "./workspace-index"
 import { titleFrom } from "./transcript"
 
@@ -25,6 +26,7 @@ export interface Draft {
   readonly id: string
   readonly channelId: string
   readonly model?: ModelRef
+  readonly about?: ArtifactAsk
 }
 
 /**

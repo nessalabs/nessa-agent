@@ -777,7 +777,12 @@ export function useWorkspaceWindow({
   const [theme] = useThemePreference()
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
-  const sidebarView = useSidebarViewState(chrome.dockPanel)
+  const { showLibrary } = region
+  const libraryPlace = useMemo(
+    () => (showLibrary ? () => store.dispatch(showLibrary()) : undefined),
+    [showLibrary, store],
+  )
+  const sidebarView = useSidebarViewState(chrome.dockPanel, libraryPlace)
   const { dispatch: sidebarViewDispatch } = sidebarView
   const leavePlaces = useCallback(
     () => sidebarViewDispatch({ type: "workspaceMoved" }),

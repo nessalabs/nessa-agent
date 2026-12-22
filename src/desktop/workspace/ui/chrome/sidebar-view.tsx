@@ -56,6 +56,7 @@ export function useSidebarViewState(
    * Tasks for work passes, so what it brings is never left under the panel.
    */
   dockPanel: () => void,
+  libraryPlace?: () => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
@@ -64,7 +65,9 @@ export function useSidebarViewState(
   // moment it is sent, not a commit later.
   const sent = useRef(state)
   const dispatch = useCallback(
-    (event: SidebarViewEvent) => {
+    (asked: SidebarViewEvent) => {
+      const elsewhere = asked.type === "showLibrary" && libraryPlace !== undefined
+      const event: SidebarViewEvent = elsewhere ? { type: "workspaceMoved" } : asked
       const next = nextSidebarView(sent.current, event)
       if (
         event.type === "workspaceMoved" &&
@@ -74,8 +77,9 @@ export function useSidebarViewState(
         dockPanel()
       sent.current = next
       dispatchView(event)
+      if (elsewhere) libraryPlace()
     },
-    [dockPanel],
+    [dockPanel, libraryPlace],
   )
   useEffect(() => {
     if (!places) return

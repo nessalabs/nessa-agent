@@ -39,6 +39,8 @@ export function asArtifactsClient(client: object): ArtifactsClient {
 
 const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   artifact_not_found: "not-found",
+  conversation_not_found: "not-found",
+  conversation_deleted: "not-found",
   stale_version: "stale-version",
   replace_required: "replace-required",
   not_a_document: "not-a-document",

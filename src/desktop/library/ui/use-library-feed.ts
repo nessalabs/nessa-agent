@@ -1,7 +1,8 @@
 import { artifactBounds } from "@nessa/client"
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef } from "react"
 import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
+import { LibraryHost } from "../library-host"
 import { selectChannels } from "../../workspace/adapters/store/selectors"
 import { LibraryRefused } from "../../workspace/model/artifact-library"
 import { askFor, LIBRARY_PAGE, type LibraryQuestion } from "../model/library-ask"
@@ -48,6 +49,13 @@ export function useLibraryFeed(
   useEffect(() => {
     ask(false)
   }, [ask, targetsKey])
+
+  const { shown } = useContext(LibraryHost)
+  const wasShown = useRef(shown)
+  useEffect(() => {
+    if (shown && !wasShown.current) ask(true)
+    wasShown.current = shown
+  }, [ask, shown])
 
   useEffect(() => {
     const refresh = () => ask(true)
