@@ -481,7 +481,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `cloud/model/held.ts` owns what a screen holds of one port, the last value and
   the one open change, and `useHeld` (`cloud/ui/cloud-sources.tsx`) is how a
   screen uses it. The checks every adapter keeps are in `cloud/testing/` and
-  `publish/testing/`. No gateway adapter exists yet, so
+  `publish/testing/`. The [Share box](../design/features/desktop/share.md) and a
+  page's settings are in `publish/ui/`: `publish/model/share.ts` picks the screen
+  for a standing and the next step to private, `openShareBox` opens the box from
+  anywhere, and the sidebar's view says which page's settings the Library shows.
+  An agent's question before it publishes is an approval drawn by
+  `workspace/ui/transcript/publish-ask-card.tsx`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
 - The desktop model picker stages a selection for the next message.

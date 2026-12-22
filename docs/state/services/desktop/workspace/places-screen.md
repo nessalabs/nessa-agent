@@ -45,7 +45,11 @@ layout's own sidebar, the session list, the chats and the right panel.
 for now) in the sidebar and the chosen place's page beside it. nessa's mark
 at the sidebar's foot flips between them. [Shared with you](shared-with-you.md)
 and the [Library](library-feed.md) are pages like a place's, shown beside the
-Tasks sidebar; opening an artifact from the Library brings its chat in front.
+Tasks sidebar; opening an artifact from the Library brings its chat in front. The Library also
+holds one [published page's settings](../../../../../design/features/desktop/share.md):
+the same screen with a `page` named in its state, so the Library row and its
+breadcrumb lead back to the whole list. The model has one Library state for both,
+because every rule here holds the same with or without a page named.
 
 ```mermaid
 stateDiagram-v2
@@ -58,6 +62,10 @@ stateDiagram-v2
     Shared --> Tasks: work brought in front
     Tasks --> Library: the Library row
     Library --> Tasks: work brought in front (an artifact opened)
+    Tasks --> PageSettings: All settings, from an artifact's Share box
+    Library --> PageSettings: a published page's settings
+    PageSettings --> Library: Library, or the page deleted
+    PageSettings --> Tasks: work brought in front
     Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
     Shared --> Shared: the same
 ```
