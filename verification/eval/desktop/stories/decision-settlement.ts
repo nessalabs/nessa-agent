@@ -92,6 +92,7 @@ export default story(
         .locator(`[data-decisions-choice="${label}"]`)
         .click({ timeout: STEP_MS })
       await decide.locator("[data-decisions-send]").click({ timeout: STEP_MS })
+      await page.locator("[data-decisions-why-skip]").click({ timeout: STEP_MS })
     }
     const typeInChat = (text: string) => async () => {
       const modal = page.locator(`${chat.decisionsView}[data-place="modal"]`)
