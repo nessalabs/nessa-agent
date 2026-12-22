@@ -1,3 +1,4 @@
+import type { Chord } from "../../model/keyboard"
 import type { AppViewRef } from "./pane-item"
 import type { AppViewEntry } from "./app-view"
 
@@ -11,11 +12,19 @@ export interface PickedCommand {
   readonly reference: ChatReference
 }
 
+export interface CommandShortcut {
+  readonly chord: Chord
+  readonly heldBy?: string
+}
+
 export interface ChatCommand {
   readonly id: string
   readonly title: string
   readonly view: AppViewRef
   readonly opens: AppViewEntry["opens"]
+  readonly button: boolean
+  readonly buttonWaits?: true
+  readonly shortcut?: CommandShortcut
 }
 
 export interface ChatCommandGroup {

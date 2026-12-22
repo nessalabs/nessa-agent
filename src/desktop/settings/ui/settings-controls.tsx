@@ -620,3 +620,17 @@ export function RowLink({
     </a>
   )
 }
+
+export function SettingsKeys({
+  children,
+  held,
+}: {
+  children: ReactNode
+  held?: boolean
+}) {
+  return (
+    <kbd className="settings-kbd" data-held={held || undefined}>
+      {children}
+    </kbd>
+  )
+}

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -18,6 +18,7 @@ import { useRememberedSession } from "../../adapters/store/remembered-session"
 import { offers } from "../../model/viewer"
 import { useViewer } from "./use-viewer"
 import { ChatContextButton } from "./chat-context-button"
+import { ChatCommandButtons, useChatCommandKeys } from "../chat-commands"
 import { tooltip } from "../../../ui/tooltip"
 import { useChooseHeaderPicture } from "../../../adapters/header-image"
 import {
@@ -78,10 +79,13 @@ export const PaneHeader = memo(function PaneHeader({
   // pane says what it is, so it reads "New session".
   const shown = session !== undefined ? titleShown : multi
   const menu = useAfterMenuCloses()
+  const header = useRef<HTMLElement>(null)
+  useChatCommandKeys(header, { sessionId, pane })
   return (
     <ContextMenu onOpenChange={menu.onOpenChange}>
       <ContextMenuTrigger asChild>
         <PaneHeaderFrame
+          ref={header}
           pane={pane}
           multi={multi}
           nameShown={shown}
@@ -111,6 +115,7 @@ export const PaneHeader = memo(function PaneHeader({
           }
           actions={
             <>
+              <ChatCommandButtons pane={pane} sessionId={sessionId} />
               {own && context.available ? (
                 <ChatContextButton
                   shown={context.shown}

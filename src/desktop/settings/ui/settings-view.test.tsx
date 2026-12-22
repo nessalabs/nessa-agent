@@ -532,6 +532,8 @@ describe("Plugins", () => {
           packageVersion: "1.3.0",
           digest: "a".repeat(64),
           setup: { step: "live", trust: "local" },
+          views: [],
+          commands: [],
         } as InstalledApp,
       ],
     },
