@@ -133,6 +133,32 @@ async function makesKeyForSync(page: Page, abort: AbortSignal) {
   await rowSays(page, "Nessa can’t read them", abort)
 }
 
+async function saysItWasThem(page: Page, abort: AbortSignal) {
+  const dialog = page.locator("[data-account-key-replaced]")
+  await dialog.waitFor({ timeout: STEP_MS })
+  await page.keyboard.press("Enter")
+  assert.equal(await dialog.count(), 1, "typing on does not answer")
+  await page.keyboard.press("Escape")
+  await noDialog(page, abort)
+  await rowSays(page, "replaced the key", abort)
+  await press(page, "Check…")
+  await press(page, "No, take it back")
+  await page.getByRole("dialog").getByRole("textbox").waitFor({ timeout: STEP_MS })
+  await press(page, "Back")
+  await press(page, "Yes, it was me")
+  await noDialog(page, abort)
+  await rowSays(page, "Nessa can’t read them", abort)
+}
+
+async function switchesWithoutTheOldCode(page: Page, abort: AbortSignal) {
+  await press(page, "Switch…")
+  await press(page, "I lost it")
+  await page.locator('[data-new-recovery-code="lost"]').waitFor({ timeout: STEP_MS })
+  await press(page, "Switch without it")
+  await noDialog(page, abort)
+  assert.equal(await page.locator('[data-setting="new-recovery-code"]').count(), 0)
+}
+
 type InWindow = Pick<CheckContext, "people" | "abort">
 
 export const makingKeyInWindow = (engine: WindowEngine, context: InWindow) =>
@@ -141,6 +167,14 @@ export const makingKeyInWindow = (engine: WindowEngine, context: InWindow) =>
     await makesKeyForSync(page, context.abort)
     await show("library-offer&cloudWeather=slow")
     await makesKeySlowly(page, context.abort)
+  })
+
+export const replacingInWindow = (engine: WindowEngine, context: InWindow) =>
+  inPreview(engine, context, async (page, show) => {
+    await show("key-replaced")
+    await saysItWasThem(page, context.abort)
+    await show("key-new-code")
+    await switchesWithoutTheOldCode(page, context.abort)
   })
 
 export const accountKeyInWindow = (engine: WindowEngine, context: InWindow) =>

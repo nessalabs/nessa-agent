@@ -19,10 +19,7 @@ import {
 } from "../../model/refusal"
 
 export interface CloudAccountKeyClient {
-  readonly accountKey?: Omit<
-    AccountKeyApi,
-    "acceptReplaced" | "devices" | "removeDevice" | "replaceCode"
-  >
+  readonly accountKey?: Omit<AccountKeyApi, "devices" | "removeDevice">
 }
 
 export const askedPollMs = 3_000
@@ -126,7 +123,9 @@ export function gatewayAccountKey({
     standing,
     change: async (requestId, change) => {
       await ask((api) => send(api, requestId, change), {
-        kind: change.kind === "use_recovery_code" ? "wrong_code" : "not_allowed",
+        kind: ["use_recovery_code", "replace_code"].includes(change.kind)
+          ? "wrong_code"
+          : "not_allowed",
       })
     },
     follow: (changed) => {
@@ -190,7 +189,7 @@ function said(answer: Answer): string {
 }
 
 async function standingOf(api: Api): Promise<AccountKeyStanding> {
-  const { state, serverAccess, request } = await api.status()
+  const { state, serverAccess, request, version, newCodeWaiting } = await api.status()
   switch (state) {
     case AccountKeyState.None:
       return { kind: "none" }
@@ -216,7 +215,11 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
             ? "changing"
             : "only_me",
         requests: await requestsOf(api),
+        ...(newCodeWaiting ? { codeWaits: true } : {}),
       }
+    case AccountKeyState.Replaced:
+      if (version === undefined) throw new CloudRefused({ kind: "malformed" })
+      return { kind: "replaced", version }
     default:
       throw new CloudRefused({ kind: "malformed" })
   }
@@ -261,6 +264,13 @@ function send(api: Api, requestId: string, change: AccountKeyChange): Promise<un
       return api.cancelRequest({ requestId })
     case "use_recovery_code":
       return api.recover({ requestId, recoveryCode: change.code })
+    case "accept_replaced":
+      return api.acceptReplaced({ requestId, version: change.version })
+    case "replace_code":
+      return api.replaceCode({
+        requestId,
+        ...(change.old === "lost" ? {} : { code: change.old.typed }),
+      })
     case "approve":
       return api.approve({
         requestId,

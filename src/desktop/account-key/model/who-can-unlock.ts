@@ -18,6 +18,7 @@ export type WhoCanUnlock =
   | { readonly kind: "nothing" }
   | { readonly kind: "unread"; readonly text: string }
   | { readonly kind: "closed"; readonly asked: boolean; readonly text: string }
+  | { readonly kind: "replaced"; readonly text: string }
   | {
       readonly kind: "choice"
       readonly value: Unlocker
@@ -25,6 +26,7 @@ export type WhoCanUnlock =
       readonly again: "read" | "change" | undefined
       readonly resting: boolean
       readonly requests: readonly KeyRequest[]
+      readonly codeWaits: boolean
     }
 
 export const onlyMeText =
@@ -48,6 +50,11 @@ export function whoCanUnlock(
   if (value === undefined)
     return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "nothing" }
   if (value.kind === "none") return { kind: "nothing" }
+  if (value.kind === "replaced")
+    return {
+      kind: "replaced",
+      text: "One of your devices replaced the key to your things. Nothing is synced here until you check.",
+    }
   if (value.kind !== "open")
     return {
       kind: "closed",
@@ -61,7 +68,11 @@ export function whoCanUnlock(
   const settled: Unlocker = value.servers === "servers" ? "servers" : "only_me"
   const wanted = wantedBy(change)
   const outcome = outcomeOf(change, refusal)
-  const choice = { kind: "choice" as const, requests }
+  const choice = {
+    kind: "choice" as const,
+    requests,
+    codeWaits: value.codeWaits === true,
+  }
   const still = value.servers === "changing" ? [stillInText] : []
   if (outcome.kind === "unsure")
     return {
