@@ -98,8 +98,21 @@ export default story(
     await owner.conversation.unarchive(chat)
     await page.getByRole("button", { name: "Show chat" }).waitFor()
     await owner.conversation.delete(chat)
-    await page.getByText("This was deleted.", { exact: true }).waitFor()
-    await page.locator(".artifact-chat-bubble").waitFor({ state: "detached" })
+    const missing = page.getByRole("button", { name: "Show chat" })
+    await waitFor(
+      () => missing.isEnabled(),
+      (enabled) => enabled,
+      abort,
+      "a new chat to be offered for the one that was deleted",
+    )
+    assert.equal(
+      await page
+        .locator(".artifact-tab")
+        .getByRole("heading", { name: "About notes.md" })
+        .isVisible(),
+      true,
+      "the artifact outlives its chat",
+    )
     assert.deepEqual(await tabNames(page), ["Library", "Notes"])
     assert.deepEqual(window.errors(), [])
   },

@@ -8,6 +8,7 @@ import {
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactVersion,
+  sameArtifact,
   threadEditsOf,
 } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
@@ -34,7 +35,7 @@ export interface SeededListing {
 export const sampleAgentExecution = "sample-agent"
 
 export interface SeededArtifact {
-  readonly sessionId: string
+  readonly sessionId?: string
   readonly file: FilePart
   readonly text: string
   readonly listed?: SeededListing
@@ -48,7 +49,7 @@ export interface SeededArtifact {
 }
 
 interface Held {
-  readonly sessionId: string
+  readonly sessionId?: string
   readonly listed?: SeededListing
   readonly versions: { version: ArtifactVersion; text: string }[]
   comments: ArtifactComment[]
@@ -137,7 +138,7 @@ export function inMemoryArtifacts({
       }
     })
     held.set(seed.file.artifactId, {
-      sessionId: seed.sessionId,
+      ...(seed.sessionId === undefined ? {} : { sessionId: seed.sessionId }),
       ...(seed.listed ? { listed: seed.listed } : {}),
       versions: [
         { version: versionOf(seed.file, 1, seed.text, agent), text: seed.text },
@@ -163,8 +164,7 @@ export function inMemoryArtifacts({
     return found
   }
   const tell = (key: ArtifactKey, change: ArtifactChange) => {
-    for (const listener of listeners)
-      listener({ ...change, key: { ...key, sessionId: key.sessionId } })
+    for (const listener of listeners) listener({ ...change, key })
   }
   const newestOf = (found: Held) => {
     const newest = found.versions.at(-1)
@@ -239,6 +239,7 @@ export function inMemoryArtifacts({
         version: newestOf(found).version,
         edits: threadEditsOf(found.versions.map((entry) => entry.version)),
         change: found.change,
+        editable: key.sessionId !== undefined && found.sessionId !== undefined,
       }
     },
     async comments(key) {
@@ -304,11 +305,13 @@ export function inMemoryArtifacts({
           })
           const recordedAt = now() - listed.agoMs
           const openedAt =
-            opens.get(`${found.sessionId}\n${newest.artifactId}`) ??
+            opens.get(newest.artifactId) ??
             (listed.openedAgoMs === undefined ? undefined : now() - listed.openedAgoMs)
           return [
             {
-              conversationId: parseQualifiedId(found.sessionId).rawId,
+              ...(found.sessionId === undefined
+                ? {}
+                : { conversationId: parseQualifiedId(found.sessionId).rawId }),
               artifactId: newest.artifactId,
               name: newest.name,
               mimeType: newest.mimeType,
@@ -383,8 +386,7 @@ export function inMemoryArtifacts({
     },
     async opened(key) {
       const found = held.get(key.artifactId)
-      if (found?.listed && !found.gone)
-        opens.set(`${key.sessionId}\n${key.artifactId}`, now())
+      if (found?.listed && !found.gone) opens.set(key.artifactId, now())
     },
     async revise(key, commit) {
       const receipt = receipts.get(`${key.artifactId}\n${commit.requestId}`)
@@ -406,10 +408,9 @@ export function inMemoryArtifacts({
       })
       return { kind: "committed", version, change: found.change }
     },
-    follow(sessionId, listener) {
+    follow(key, listener) {
       const filtered = (change: ArtifactChange) => {
-        if (held.get(change.key.artifactId)?.sessionId === sessionId)
-          listener({ ...change, key: { ...change.key, sessionId } })
+        if (sameArtifact(change.key, key)) listener(change)
       }
       listeners.add(filtered)
       return () => {

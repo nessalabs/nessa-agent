@@ -70,7 +70,7 @@ const file: FilePart = {
 }
 
 function Menu() {
-  const { menu, dialogs } = useOutputsMenu({ sessionId: "a", file })
+  const { menu, dialogs } = useOutputsMenu({ gatewayId: "local", sessionId: "a", file })
   return (
     <>
       <DropdownMenu open modal={false}>
@@ -86,7 +86,7 @@ function Menu() {
 
 async function chooseWith(
   action: string,
-  unpublish: PublishedOutputs["unpublish"],
+  remove: PublishedOutputs["delete"],
   toasts: ReturnType<typeof createToasts>,
 ) {
   const store = makeDesktopStore({
@@ -96,7 +96,7 @@ async function chooseWith(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
-    outputs: { unpublish },
+    outputs: { delete: remove },
   })
   await store.dispatch(loadWorkspace())
   store.dispatch(openSession({ sessionId: "a" }))
@@ -127,42 +127,45 @@ async function chooseWith(
 }
 
 const deleteWith = (
-  unpublish: PublishedOutputs["unpublish"],
+  remove: PublishedOutputs["delete"],
   toasts: ReturnType<typeof createToasts>,
-) => chooseWith("delete", unpublish, toasts)
+) => chooseWith("delete", remove, toasts)
 
 const quiet = () => createToasts({ now: () => 0, after: () => () => {} })
-const kept = () => vi.fn<PublishedOutputs["unpublish"]>()
+const kept = () => vi.fn<PublishedOutputs["delete"]>()
 const bytes = async () => ({ arrayBuffer: async () => new ArrayBuffer(2) })
 
 it("[TOAST-004|test|output-delete-fails] a delete that fails closes its dialog and raises a failure toast", async () => {
-  const unpublish = vi
-    .fn<PublishedOutputs["unpublish"]>()
+  const remove = vi
+    .fn<PublishedOutputs["delete"]>()
     .mockRejectedValue(new Error("attachment_cleanup_unavailable"))
   const toasts = createToasts({ now: () => 0, after: () => () => {} })
-  await deleteWith(unpublish, toasts)
-  expect(unpublish).toHaveBeenCalledOnce()
+  await deleteWith(remove, toasts)
+  expect(remove).toHaveBeenCalledOnce()
   expect(document.querySelector("[data-delete-output]")).toBeNull()
   expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
-    { key: `output:delete:a:${file.artifactId}`, title: "Couldn’t delete report.html" },
+    {
+      key: `output:delete:local:${file.artifactId}`,
+      title: "Couldn’t delete report.html",
+    },
   ])
 })
 
 it("[TOAST-004|test|output-delete-succeeds] a delete that goes through closes the card its earlier failure raised", async () => {
-  const unpublish = vi.fn<PublishedOutputs["unpublish"]>().mockResolvedValue(undefined)
+  const remove = vi.fn<PublishedOutputs["delete"]>().mockResolvedValue(undefined)
   const toasts = createToasts({ now: () => 0, after: () => () => {} })
   toasts.raise({
-    key: `output:delete:a:${file.artifactId}`,
+    key: `output:delete:local:${file.artifactId}`,
     title: "Couldn’t delete report.html",
   })
   toasts.raise({
-    key: `output:delete:b:${file.artifactId}`,
+    key: `output:delete:other:${file.artifactId}`,
     title: "Couldn’t delete report.html",
   })
-  await deleteWith(unpublish, toasts)
-  expect(unpublish).toHaveBeenCalledOnce()
+  await deleteWith(remove, toasts)
+  expect(remove).toHaveBeenCalledOnce()
   expect(toasts.state().toasts.map((toast) => toast.key)).toEqual([
-    `output:delete:b:${file.artifactId}`,
+    `output:delete:other:${file.artifactId}`,
   ])
 })
 
@@ -172,7 +175,10 @@ it("[TOAST-004|test|output-open-window-fails] a window that doesn’t open raise
   const toasts = quiet()
   await chooseWith("openWindow", kept(), toasts)
   expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
-    { key: `output:openWindow:a:${file.artifactId}`, title: "Couldn’t open a window" },
+    {
+      key: `output:openWindow:local:${file.artifactId}`,
+      title: "Couldn’t open a window",
+    },
   ])
   unmountAll()
   held.open.mockResolvedValueOnce(undefined)
@@ -205,7 +211,7 @@ it("[TOAST-004|test|output-install-fails] an install that is refused raises a to
   await chooseWith("installApp", kept(), toasts)
   expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
     {
-      key: `output:installApp:a:${file.artifactId}`,
+      key: `output:installApp:local:${file.artifactId}`,
       title: "Couldn’t install this page",
     },
   ])

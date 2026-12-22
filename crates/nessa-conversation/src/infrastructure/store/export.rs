@@ -188,7 +188,8 @@ fn tombstones(
 ) -> Result<Vec<NamedRecord>, ConversationError> {
     json_rows(
         connection,
-        "SELECT conversation_id, erased, with_artifacts FROM deletions ORDER BY conversation_id",
+        "SELECT conversation_id, erased, with_artifacts, requested_at_ms FROM deletions
+         ORDER BY requested_at_ms, conversation_id",
         skipped,
         metadata_skip,
         tombstone_row,
@@ -229,6 +230,7 @@ fn tombstone_row(row: &Row<'_>) -> Result<Value, Error> {
         "conversationId": row.get::<_, String>(0)?,
         "erased": row.get::<_, i64>(1)? == 1,
         "withArtifacts": row.get::<_, i64>(2)? == 1,
+        "deletedAtMs": row.get::<_, i64>(3)?,
     }))
 }
 

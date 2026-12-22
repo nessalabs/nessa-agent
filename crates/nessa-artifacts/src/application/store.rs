@@ -1,8 +1,8 @@
 use super::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryPage,
-    LibraryWalk, LinkedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    WriteRequest, Written,
+    LibraryWalk, Linked, LinkedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
+    RepliesRead, UnlinkBy, WriteRequest, Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
@@ -268,7 +268,7 @@ impl ArtifactStore {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, ArtifactStoreError> {
+    ) -> Result<Linked, ArtifactStoreError> {
         Ok(self.records.link(id, conversation, by, at_ms).await?)
     }
 
@@ -277,9 +277,13 @@ impl ArtifactStore {
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
-    ) -> Result<Changed, ArtifactStoreError> {
-        Ok(self.records.unlink(id, conversation, by, at_ms).await?)
+    ) -> Result<Linked, ArtifactStoreError> {
+        Ok(self
+            .records
+            .unlink(id, conversation, by, standing, at_ms)
+            .await?)
     }
 
     pub async fn delete(

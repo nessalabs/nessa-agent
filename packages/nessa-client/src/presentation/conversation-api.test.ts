@@ -486,7 +486,7 @@ it("[MODEL-070|test|client-decodes-switch-result-and-mutation-users] checks the 
   const mutations = Object.entries(productMethodResults).filter(([, results]) =>
     results?.includes("ConversationMutationResult"),
   )
-  expect(mutations).toHaveLength(15)
+  expect(mutations).toHaveLength(14)
   for (const [method] of mutations)
     for (const applied of [true, false]) {
       const response = { requestId: "action", applied }

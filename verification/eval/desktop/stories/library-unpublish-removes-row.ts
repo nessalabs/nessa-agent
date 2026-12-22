@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, deleteArtifact, openChat, runTurn } from "../artifacts.ts"
 import { chatRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -55,12 +55,12 @@ export default story(
     assert.equal(plan.kind, "document")
     assert.equal(page.kind, "page")
     assert.equal(plan.publisher, "agent")
-    await owner.conversation.unpublish(chat, plan.artifactId)
+    await deleteArtifact(owner, plan.artifactId)
     const { rows: after } = await waitFor(
       () => chatRows(owner, chat),
       (read) => read.rows.length === 1 && read.whole,
       abort,
-      "the unpublished artifact's row to go from artifact.library",
+      "the deleted artifact's row to go from artifact.library",
     )
     assert.deepEqual(after, [page], "the other row stays as it was")
   },

@@ -1,7 +1,7 @@
 use crate::application::{
-    AgentToolRequest, AgentToolSource, ArtifactsPage, CommentReader, ConversationService,
-    ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    AgentToolRequest, AgentToolSource, ArtifactReach, ArtifactsPage, CommentReader,
+    ConversationService, ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL,
+    LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
 use crate::domain::{ArtifactEdit, ArtifactEdits};
 use crate::mcp_servers::owner_ask::{parse, supplied};
@@ -442,9 +442,8 @@ async fn list_comments(
         let thread = comment(thread)?;
         let page = service
             .artifact_replies(
-                conversation,
+                ArtifactReach::Chat(conversation, CommentReader::Checked),
                 admitted.caller(),
-                CommentReader::Checked,
                 id,
                 thread,
                 list.before.unwrap_or(ArtifactCommentLimits::PAST_NEWEST),
@@ -485,9 +484,8 @@ async fn list_comments(
     }
     let view = service
         .artifact_comments(
-            conversation,
+            ArtifactReach::Chat(conversation, CommentReader::Checked),
             admitted.caller(),
-            CommentReader::Checked,
             id,
             list.cursor,
         )

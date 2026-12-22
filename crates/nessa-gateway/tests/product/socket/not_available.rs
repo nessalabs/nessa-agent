@@ -15,22 +15,6 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
             json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "place": {}}),
         ),
         (
-            "artifact.delete",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "artifact.chats",
-            json!({"artifactId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "artifact.link",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "conversationId": "00000000-0000-4000-8000-000000000001"}),
-        ),
-        (
-            "artifact.unlink",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "conversationId": "00000000-0000-4000-8000-000000000001"}),
-        ),
-        (
             "artifact.subscribe",
             json!({"artifactId": "00000000000000000000000000000001"}),
         ),

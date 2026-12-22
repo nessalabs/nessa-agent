@@ -1,3 +1,4 @@
+import { artifactIn } from "../../model/artifacts"
 import { expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -5,12 +6,12 @@ import type { PublishedOutputs, RememberedPins } from "../../application/ports"
 import type { OutputPin } from "../../model/output-pins"
 import { fakeSource, keptFilter, roomyGrid, settle, type FakeSource } from "../../testing"
 import {
+  deleteOutput,
   followWorkspace,
   loadWorkspace,
   openSession,
   pinOutput,
   refreshOutputs,
-  unpublishOutput,
 } from "./commands"
 
 const file = {
@@ -90,19 +91,19 @@ it("reads the session's outputs again on Refresh, whatever read is on its way", 
 })
 
 it("deletes through the window's outputs and reads the view again, answered or not", async () => {
-  const unpublish = vi
-    .fn<PublishedOutputs["unpublish"]>()
+  const remove = vi
+    .fn<PublishedOutputs["delete"]>()
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error("attachment_cleanup_unavailable"))
-  const { store, fake } = await shown({ outputs: { unpublish } })
+  const { store, fake } = await shown({ outputs: { delete: remove } })
   expect(store.getState().workspace.outputsDeletable).toBe(true)
   const before = reads(fake)
-  await store.dispatch(unpublishOutput({ sessionId: "a", file }))
+  await store.dispatch(deleteOutput(artifactIn("a", file.artifactId)))
   await settle()
-  expect(unpublish).toHaveBeenLastCalledWith("a", file.artifactId)
+  expect(remove).toHaveBeenLastCalledWith(artifactIn("a", file.artifactId))
   expect(reads(fake)).toBe(before + 1)
   await expect(
-    store.dispatch(unpublishOutput({ sessionId: "a", file })),
+    store.dispatch(deleteOutput(artifactIn("a", file.artifactId))),
   ).rejects.toThrow()
   await settle()
   expect(reads(fake)).toBe(before + 2)
@@ -112,7 +113,7 @@ it("offers no Delete where the window cannot delete", async () => {
   const { store } = await shown()
   expect(store.getState().workspace.outputsDeletable).toBe(false)
   await expect(
-    store.dispatch(unpublishOutput({ sessionId: "a", file })),
+    store.dispatch(deleteOutput(artifactIn("a", file.artifactId))),
   ).rejects.toThrow()
 })
 

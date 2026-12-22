@@ -443,6 +443,20 @@ describe("fetch", () => {
     )
   })
 
+  it("reads an artifact's version by the artifact alone", async () => {
+    const bytes = content(100)
+    const request = holding(bytes)
+    const artifactId = "ab".repeat(16)
+    const blob = await reads(request).fetch({ artifactId }, named(bytes))
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes)
+    expect(request.mock.calls.map(([, params]) => params)).toEqual([
+      { artifactId, ...named(bytes), offset: 0, maxBytes: HELD_FILE_RANGE_BYTES },
+    ])
+    await expect(
+      reads(request).fetch({ artifactId: "AB" }, named(bytes)),
+    ).rejects.toBeInstanceOf(TypeError)
+  })
+
   it("hands back nothing when the assembled bytes are not the ones named", async () => {
     const bytes = content(100)
     const error = await failure(

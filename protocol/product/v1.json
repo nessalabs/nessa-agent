@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 443,
+          "maxItems": 442,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -3023,14 +3023,18 @@
     "ArtifactReadParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Read one range of a file a conversation holds: an artifact its agent published, or an image uploaded into it. Name the file exactly as the conversation's view does. A surface reads the whole file range by range and checks its size and digest itself.",
+      "description": "Read one range of a file a conversation holds (an artifact it shows, or an image uploaded into it) or of a version of an artifact, whichever chats show it. Name the file exactly as the conversation's view does. A surface reads the whole file range by range and checks its size and digest itself.",
       "properties": {
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The conversation that holds the file. Absent when artifactId is given."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact one of whose versions is this file, when no conversation is named. Exactly one of conversationId and artifactId is given; anything else is refused invalid_request."
         },
         "digest": {
           "type": "string",
@@ -3065,7 +3069,7 @@
           "description": "Most bytes to answer with. The answer carries fewer only at the end of the file."
         }
       },
-      "required": ["conversationId", "digest", "mimeType", "size", "offset", "maxBytes"]
+      "required": ["digest", "mimeType", "size", "offset", "maxBytes"]
     },
     "ArtifactId": {
       "type": "string",
@@ -3166,11 +3170,11 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
       },
-      "required": ["conversationId", "artifactId"]
+      "required": ["artifactId"]
     },
     "ArtifactGetResult": {
       "type": "object",
@@ -3460,14 +3464,14 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The chat the artifact is in."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "artifactId": {
           "$ref": "#/$defs/ArtifactId",
           "description": "The artifact opened."
         }
       },
-      "required": ["conversationId", "artifactId"]
+      "required": ["artifactId"]
     },
     "ArtifactOpenedResult": {
       "type": "object",
@@ -3491,11 +3495,11 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
       },
-      "required": ["conversationId", "artifactId"]
+      "required": ["artifactId"]
     },
     "ArtifactVersionsResult": {
       "type": "object",
@@ -3672,32 +3676,6 @@
       },
       "required": ["requestId", "conversationId", "artifactId", "version"]
     },
-    "ArtifactUnpublishParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Take one artifact out of the conversation. The conversation owner's own artifact is deleted with every version, its comments and its files, from every conversation that shows it; another's only leaves this conversation. Nothing of another artifact changes, even with the same bytes. An artifact the conversation does not show is refused artifact_not_found; the same request asked again is answered as the first.",
-      "properties": {
-        "conversationId": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36,
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
-        },
-        "requestId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
-        },
-        "artifactId": {
-          "$ref": "#/$defs/ArtifactId",
-          "description": "The artifact to delete."
-        }
-      },
-      "required": ["conversationId", "requestId", "artifactId"]
-    },
     "ArtifactAnchor": {
       "type": "object",
       "additionalProperties": false,
@@ -3844,7 +3822,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "cursor": {
@@ -3852,7 +3830,7 @@
           "description": "The previous page's next; absent for the first page."
         }
       },
-      "required": ["conversationId", "artifactId"]
+      "required": ["artifactId"]
     },
     "ArtifactCommentsResult": {
       "type": "object",
@@ -3888,7 +3866,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "commentId": {
@@ -3900,7 +3878,7 @@
           "description": "The thread's or the previous page's earlier."
         }
       },
-      "required": ["conversationId", "artifactId", "commentId", "before"]
+      "required": ["artifactId", "commentId", "before"]
     },
     "ArtifactRepliesResult": {
       "type": "object",
@@ -3940,7 +3918,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "requestId": {
           "type": "string",
@@ -3967,7 +3945,7 @@
           "description": "What it says."
         }
       },
-      "required": ["conversationId", "requestId", "artifactId", "version", "text"]
+      "required": ["requestId", "artifactId", "version", "text"]
     },
     "ArtifactReplyParams": {
       "type": "object",
@@ -3979,7 +3957,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "requestId": {
           "type": "string",
@@ -4002,7 +3980,7 @@
           "description": "What it says."
         }
       },
-      "required": ["conversationId", "requestId", "artifactId", "commentId", "text"]
+      "required": ["requestId", "artifactId", "commentId", "text"]
     },
     "ArtifactResolveParams": {
       "type": "object",
@@ -4014,7 +3992,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+          "description": "The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out."
         },
         "requestId": {
           "type": "string",
@@ -4030,7 +4008,7 @@
         },
         "resolved": { "type": "boolean", "description": "Resolved after the request." }
       },
-      "required": ["conversationId", "requestId", "artifactId", "commentId", "resolved"]
+      "required": ["requestId", "artifactId", "commentId", "resolved"]
     },
     "ArtifactCommentResult": {
       "type": "object",
@@ -4059,12 +4037,12 @@
     "ArtifactChangeKind": {
       "type": "string",
       "enum": ["version", "comments", "unpublished"],
-      "description": "version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it."
+      "description": "version: a new version was recorded. comments: a comment thread changed. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which."
     },
     "ArtifactChanged": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One change to an artifact of a conversation the session follows: a new version, a comment change, or its removal, with the artifact's change number.",
+      "description": "One change to an artifact of a conversation the session follows: a new version, a comment change, or that it left the conversation, with the artifact's change number.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -27869,7 +27847,7 @@
     "ArtifactLinkParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Link a chat to an artifact, so the chat's agent can read and edit it and Show chat opens that chat (artifact.link), or end that link (artifact.unlink). The artifact and the chat both stay. The artifact's owner only.",
+      "description": "Link a chat to an artifact, so the chat's agent can read and edit it and Show chat opens that chat (artifact.link), or end that link (artifact.unlink). The artifact and the chat both stay. Linking is for the artifact's owner, into a chat they may act in; the chat's owner may also end a link.",
       "properties": {
         "requestId": {
           "type": "string",

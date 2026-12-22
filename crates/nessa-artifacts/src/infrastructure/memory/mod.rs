@@ -4,9 +4,9 @@ mod library;
 use crate::application::{
     owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
-    LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released,
-    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat,
-    Written,
+    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark,
+    Released, RemovedArtifact, RepliesRead, UnlinkBy, VersionAsk, VersionDraft, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -67,6 +67,15 @@ impl Kept {
     }
 }
 
+#[derive(Clone)]
+struct LinkAnswer {
+    principal: String,
+    request: String,
+    action: AuditAction,
+    conversation: ConversationId,
+    linked: Linked,
+}
+
 #[derive(Clone, Default)]
 struct State {
     artifacts: BTreeMap<String, (ArtifactId, Kept)>,
@@ -74,6 +83,7 @@ struct State {
     gone: HashMap<ConversationId, Released>,
     removed: HashSet<BlobName>,
     receipts: HashMap<Scope, VecDeque<Answer>>,
+    link_receipts: HashMap<ArtifactId, VecDeque<LinkAnswer>>,
     audit: Vec<AuditEntry>,
     opened: HashMap<(String, ArtifactId), u64>,
     comment_writes: Vec<(String, u64)>,
@@ -422,8 +432,15 @@ impl State {
         id: ArtifactId,
         conversation: ConversationId,
         event: &Event<'_>,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         let name = self.get(&id).map(|kept| kept.name.clone());
+        if name.is_some() {
+            if let Some(before) =
+                self.link_answer(id, AuditAction::Linked, &conversation, event.by)?
+            {
+                return Ok(before);
+            }
+        }
         let decision = decide_link(LinkFacts {
             chat_gone: self.gone.contains_key(&conversation),
             artifact_there: name.is_some(),
@@ -433,28 +450,106 @@ impl State {
                 .as_ref()
                 .is_some_and(|name| self.linked_as(&conversation, name).is_some()),
         });
-        match decision {
-            LinkDecision::Refused(refusal) => refused(refusal),
-            LinkDecision::Unchanged => Ok(Changed {
-                id,
-                change: self.get(&id).map_or(0, |kept| kept.change),
-            }),
+        let linked = match decision {
+            LinkDecision::Refused(refusal) => return refused(refusal),
+            LinkDecision::Unchanged => Linked {
+                changed: self.changed(id),
+                applied: false,
+            },
             LinkDecision::Link { named } => {
                 let name = name.filter(|_| named);
                 let shown = name.as_ref().map(|name| name.as_str().to_owned());
                 self.links.push((
                     id,
                     ChatLink {
-                        conversation,
+                        conversation: conversation.clone(),
                         name,
                         linked_at_ms: event.at_ms,
                     },
                 ));
                 let changed = self.bump(&id)?;
                 self.keep(event, AuditAction::Linked, changed, None, shown);
-                Ok(changed)
+                Linked {
+                    changed,
+                    applied: true,
+                }
             }
+        };
+        Ok(self.keep_link_answer(AuditAction::Linked, &conversation, event.by, linked))
+    }
+
+    fn unlink(
+        &mut self,
+        id: ArtifactId,
+        conversation: &ConversationId,
+        standing: UnlinkBy,
+        event: &Event<'_>,
+    ) -> Result<Linked, RecordsError> {
+        if self.get(&id).is_none() {
+            return refused(Refusal::NotFound);
         }
+        if let Some(before) = self.link_answer(id, AuditAction::Unlinked, conversation, event.by)? {
+            return Ok(before);
+        }
+        let applied = self.link_of(conversation, &id).is_some();
+        if !applied && standing == UnlinkBy::ChatOwner {
+            return refused(Refusal::NotFound);
+        }
+        let changed = if applied {
+            self.take_link(id, conversation, event)?
+        } else {
+            self.changed(id)
+        };
+        let unlinked = Linked { changed, applied };
+        Ok(self.keep_link_answer(AuditAction::Unlinked, conversation, event.by, unlinked))
+    }
+
+    fn changed(&self, id: ArtifactId) -> Changed {
+        Changed {
+            id,
+            change: self.get(&id).map_or(0, |kept| kept.change),
+        }
+    }
+
+    fn link_answer(
+        &self,
+        id: ArtifactId,
+        action: AuditAction,
+        conversation: &ConversationId,
+        by: &ActionContext,
+    ) -> Result<Option<Linked>, RecordsError> {
+        let before = self.link_receipts.get(&id).and_then(|answers| {
+            answers.iter().find(|answer| {
+                answer.principal == by.principal_id() && answer.request == by.request_id()
+            })
+        });
+        match before {
+            Some(before) if before.action != action || &before.conversation != conversation => {
+                refused(Refusal::RequestConflict)
+            }
+            before => Ok(before.map(|before| before.linked)),
+        }
+    }
+
+    fn keep_link_answer(
+        &mut self,
+        action: AuditAction,
+        conversation: &ConversationId,
+        by: &ActionContext,
+        linked: Linked,
+    ) -> Linked {
+        let answers = self.link_receipts.entry(linked.changed.id).or_default();
+        answers.push_back(LinkAnswer {
+            principal: by.principal_id().to_owned(),
+            request: by.request_id().to_owned(),
+            action,
+            conversation: conversation.clone(),
+            linked,
+        });
+        while answers.len() as u64 > MAX_RECEIPTS {
+            answers.pop_front();
+        }
+        linked
     }
 
     fn take_link(
@@ -505,6 +600,7 @@ impl State {
         self.removed
             .extend(kept.versions.iter().map(|(_, blob)| *blob));
         self.receipts.remove(&Scope::Artifact(id));
+        self.link_receipts.remove(&id);
         self.opened.retain(|(_, artifact), _| artifact != &id);
         self.keep(
             event,
@@ -686,7 +782,7 @@ impl ArtifactRecords for MemoryRecords {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         let event = Event {
             conversation: Some(&conversation),
             chat_deleted: false,
@@ -701,35 +797,16 @@ impl ArtifactRecords for MemoryRecords {
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         let event = Event {
             conversation: Some(&conversation),
             chat_deleted: false,
             by: &by,
             at_ms,
         };
-        let mut state = self.state();
-        if state.link_of(&conversation, &id).is_none() {
-            return state
-                .audit
-                .iter()
-                .rev()
-                .find(|entry| {
-                    entry.artifact == id
-                        && entry.action == AuditAction::Unlinked
-                        && entry.conversation.as_ref() == Some(&conversation)
-                        && entry.by.principal_id() == by.principal_id()
-                        && entry.by.request_id() == by.request_id()
-                })
-                .filter(|_| state.get(&id).is_some())
-                .map(|entry| Changed {
-                    id,
-                    change: entry.change,
-                })
-                .ok_or(RecordsError::Refused(Refusal::NotFound));
-        }
-        state.take_link(id, &conversation, &event)
+        self.state().unlink(id, &conversation, standing, &event)
     }
 
     async fn delete(
