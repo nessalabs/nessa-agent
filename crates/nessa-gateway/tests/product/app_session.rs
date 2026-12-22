@@ -14,7 +14,7 @@ fn frame(method: &str, params: Value) -> RequestFrame {
 /// The app dispatcher routes only conversation methods; which of them an
 /// app may call is the `app_call.*` policies' (tested in `nessa-auth`).
 #[test]
-fn an_app_is_routed_only_conversation_own_project_issue_and_save_methods() {
+fn an_app_is_routed_only_conversation_own_project_issue_save_and_tab_methods() {
     for method in APP_METHODS {
         if method.starts_with("issue.") {
             assert!(
@@ -24,7 +24,7 @@ fn an_app_is_routed_only_conversation_own_project_issue_and_save_methods() {
             assert!(action_for_method(method).is_some(), "{method}");
             continue;
         }
-        if method == "artifact.save" {
+        if ["artifact.save", "tab.open"].contains(&method) {
             assert_eq!(action_for_method(method), Some("conversation.write"));
             continue;
         }
