@@ -17,6 +17,7 @@ struct Plan {
     calls: usize,
     at: Option<(usize, Fault)>,
     always: Option<Fault>,
+    from: Option<(usize, Fault)>,
     next: Option<(usize, Fault)>,
 }
 
@@ -35,6 +36,13 @@ impl Faults {
 
     pub fn break_next(&self, count: usize, fault: Fault) {
         self.lock().next = Some((count, fault));
+    }
+
+    pub fn break_from(&self, nth: usize, fault: Fault) {
+        *self.lock() = Plan {
+            from: Some((nth, fault)),
+            ..Plan::default()
+        };
     }
 
     pub fn always(&self, fault: Fault) {
@@ -58,6 +66,7 @@ impl Faults {
             plan.next = next.map(|(count, fault)| (count - 1, fault));
             plan.always
                 .or_else(|| next.map(|next| next.1))
+                .or_else(|| plan.from.filter(|from| from.0 <= call).map(|from| from.1))
                 .or_else(|| plan.at.filter(|at| at.0 == call).map(|at| at.1))
         };
         match fault {

@@ -498,3 +498,23 @@ async fn a_full_account_keeps_the_newest_version_when_saving_all_is_too_much() {
     let copied = Some(ArtifactCopyState::Copied);
     assert_eq!(world.state(&copies, "a").await, copied);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_first_copy_that_arrives_during_its_removal_is_refused() {
+    for nth in 0..6 {
+        let world = World::new();
+        let copies = turn_on(&world).await;
+        world.source.write(PERSON, "a", vec![1]);
+        world.cloud.faults.break_from(nth, Fault::ArriveLate);
+        copies.work().await;
+        world.cloud.faults.heal();
+        world.source.delete("a");
+        let slow = Fault::Slow(Duration::from_secs(30));
+        world.keys.faults.break_next(1, slow);
+        tokio::join!(settle(&copies), async {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            world.cloud.late_requests_arrive();
+        });
+        assert_eq!(world.cloud.copies_held(), 0, "{nth}");
+    }
+}
