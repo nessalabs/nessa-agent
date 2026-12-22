@@ -92,6 +92,13 @@ export const probes = [
   ),
   control(
     change,
+    "Count an app's old room as read after a stop forgot what it held",
+    ["NothingLeftBehind"],
+    "/\\ stops < MaxStops /\\ stops' = stops + 1 /\\ read' = FALSE",
+    "/\\ stops < MaxStops /\\ stops' = stops + 1 /\\ read' = read",
+  ),
+  control(
+    change,
     "Fill a private room that has no key yet",
     ["PrivateStaysLocked"],
     "/\\ waits /\\ read /\\ (IsPrivate => roomKey[now] # 0)",

@@ -1,10 +1,10 @@
-use super::carrier::{Carrier, Desk, Kept, Stay};
-use super::locked::{digest_of, seal, Cover};
+use super::carrier::{Carrier, Desk, Stay};
+use super::locked::{seal, Cover};
+use super::page_side::Kept;
 use super::room::{empty, Ours};
 use super::signal::Cursor;
 use crate::domain::Then;
-use nessa_account_key::application::KeySecret;
-use nessa_cloud_contract::{ChangePart, LiveMessageRequest, LivePage, UploadedContent};
+use nessa_cloud_contract::{ChangePart, LiveMessageRequest, LivePage};
 use nessa_cloud_sealing::CONTENT_OVERHEAD;
 use nessa_docs::domain::{Author, AuthorKind, WriterId};
 use nessa_shared_docs_core::waits::replace_wait_ms;
@@ -64,7 +64,7 @@ impl Carrier {
             stay.must_replace = true;
             return Ok(());
         }
-        let request = self.request()?;
+        let request = self.side.request()?;
         let room = self.room()?;
         if room.carry.made() {
             room.ours = Some(Ours { request, change });
@@ -115,8 +115,9 @@ impl Carrier {
             return Ok(());
         };
         let as_host = host.term;
-        let request_id = self.request()?;
+        let request_id = self.side.request()?;
         let content = self
+            .side
             .upload(&stay.room, stay.key.as_ref(), &request_id, &state)
             .await?;
         stay.tell(LiveMessageRequest::Save {
@@ -127,20 +128,6 @@ impl Carrier {
             key: stay.key.as_ref().map(|key| key.key.clone()),
         })
         .await
-    }
-
-    async fn upload(
-        &self,
-        room: &str,
-        key: Option<&KeySecret>,
-        request: &str,
-        plain: &[u8],
-    ) -> Kept<UploadedContent> {
-        let cover = Cover::Saved { room, request };
-        let bytes = cover.seal_bytes(&*self.ports.entropy, key, plain);
-        let bytes = bytes.map_err(|_| Then::AGAIN)?;
-        let digest = digest_of(&bytes);
-        Ok(self.ports.live.upload(room, &digest, bytes).await?)
     }
 
     fn waits_to_replace(&mut self, stay: &mut Stay) -> bool {
@@ -182,23 +169,7 @@ impl Carrier {
     ) -> Kept<LivePage> {
         let nothing = empty(&*self.ports.merge).ok_or(Then::AGAIN)?.state();
         let state = self.lacking(desk, &nothing).await?;
-        let key = self.room_key(&page.room, page.key.as_ref()).await?;
-        let request = self.request()?;
-        let content = self
-            .upload(&page.room, key.as_ref(), &request, &state)
-            .await?;
-        let content = super::ports::NewContent {
-            request,
-            revision: page.revision,
-            through,
-            content,
-            key: key.map(|key| key.key),
-        };
-        let replaced = self.ports.live.replace(&page.room, &content).await?;
-        if replaced.waits_for_content == Some(true) {
-            return Err(Then::AGAIN);
-        }
-        Ok(replaced)
+        self.side.fill(page, through, &state).await
     }
 
     pub(super) async fn keep_cursor(

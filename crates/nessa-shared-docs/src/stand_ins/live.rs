@@ -1,4 +1,4 @@
-use super::live_room::{name, Line, Room, Sent};
+use super::live_room::{name, LeavesOut, Line, Room, Sent};
 use crate::application::{Answer, LiveService, NewContent, RoomLine, ServiceProblem};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -214,6 +214,20 @@ impl StandInLive {
     pub fn cut(&self, room: &str) {
         if let Some(room) = self.lock().rooms.get_mut(room) {
             room.lines.clear();
+        }
+    }
+
+    pub fn leave_out_a_change(&self, room: &str, how: Option<LeavesOut>) {
+        if let Some(room) = self.lock().rooms.get_mut(room) {
+            room.leaves_out = how;
+        }
+    }
+
+    pub fn answer_with_other_bytes(&self, room: &str, others: &[u8]) {
+        if let Some(room) = self.lock().rooms.get_mut(room) {
+            for stored in room.contents.values_mut() {
+                others.clone_into(stored);
+            }
         }
     }
 

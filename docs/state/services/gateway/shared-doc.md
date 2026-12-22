@@ -7,7 +7,7 @@ parent: gateway
 summary: The owner's gateway carries a document's changes to and from the
   document's live room in Nessa Cloud, and the gateway's document stays the
   truth.
-sourceRevision: "068499fdf7c1388a74c0475efc98485aa0602935"
+sourceRevision: "a82e70482c019a854d6e919b14b2dd9d0e9b3c0b"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/carry.rs

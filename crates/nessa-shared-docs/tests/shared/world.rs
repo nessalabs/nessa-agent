@@ -11,6 +11,7 @@ use nessa_shared_docs::application::{
     Carried, LiveService, LocalNames, PageKeys, SettleProblem, SharedDoc, SharedDocPorts,
     SharedDocs,
 };
+use nessa_shared_docs::infrastructure::{MovingLimits, ProcessAppMoving};
 use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
 use nessa_timer::clock;
 use std::sync::Arc;
@@ -36,6 +37,10 @@ impl LocalNames for Names {
     async fn name_of(&self, author: &Author) -> Option<String> {
         Some(author.person.to_string())
     }
+}
+
+pub fn names() -> Arc<dyn LocalNames> {
+    Arc::new(Names)
 }
 
 pub struct World {
@@ -185,7 +190,11 @@ pub fn ports_over(
         keys,
         docs: docs.clone(),
         merge: Arc::new(YrsMerge),
-        names: Arc::new(Names),
+        names: names(),
+        moving: Arc::new(ProcessAppMoving::new(
+            env!("CARGO_BIN_EXE_nessa-move-app-content").into(),
+            MovingLimits::default(),
+        )),
         entropy: entropy.clone(),
     }
 }

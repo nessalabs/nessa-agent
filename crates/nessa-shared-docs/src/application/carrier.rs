@@ -1,18 +1,16 @@
-use super::locked::{digest_of, open, Bytes, Cover};
-use super::ports::{Answer, KeyProblem, RoomLine, ServiceProblem, SharedDocPorts};
+use super::locked::Cover;
+use super::page_side::{Kept, PageSide};
+use super::ports::{RoomLine, SharedDocPorts};
 use super::room::{empty, Room};
 use super::rooms::Rooms;
 use super::signal::Cursor;
-use crate::domain::{
-    after_change_refusal, after_end, after_join_refusal, after_refusal, key_for_room, ChangeThen,
-    Rest, Then,
-};
+use crate::domain::{after_change_refusal, after_end, after_join_refusal, ChangeThen, Rest, Then};
 use nessa_account_key::application::KeySecret;
-use nessa_account_key::domain::new_id;
 use nessa_cloud_contract::{
-    ChangePart, Held, KeyRef, LiveContent, LiveHost, LiveLimits, LiveMessage, LiveMessageRequest,
-    LivePage, LivePerson, LiveRefusal, Mode, PageRole, Person, Refusal, SavedContent,
+    ChangePart, Held, LiveContent, LiveHost, LiveLimits, LiveMessage, LiveMessageRequest, LivePage,
+    LivePerson, LiveRefusal, Mode, Person, SavedContent,
 };
+use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::{LiveEvents, LiveId, Outside, OutsidePresence};
 use nessa_docs::domain::{Author, DocId, PersonId, WriterId};
 use nessa_shared_docs_core::carry::{Next, Welcome};
@@ -25,7 +23,6 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 pub(super) const ANSWER_WAIT: Duration = Duration::from_secs(30);
-const MOST_KEYS_KEPT: usize = 8;
 const MOST_STARTS_OVER: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,14 +72,12 @@ pub(super) struct Carrier {
     pub(super) ports: SharedDocPorts,
     pub(super) shared: SharedDoc,
     pub(super) room: Option<Room>,
-    pub(super) keys: Vec<KeySecret>,
+    pub(super) side: PageSide,
     pub(super) replaced: usize,
     pub(super) replaced_at: Option<Instant>,
     started_over: u32,
     rooms: Arc<Rooms>,
 }
-
-pub(super) type Kept<T> = Result<T, Then>;
 
 const GUEST: &str = "nessa-guest:";
 
@@ -95,29 +90,6 @@ pub(super) fn outside_person(person: &Person) -> PersonId {
 
 pub fn is_guest(person: &PersonId) -> bool {
     person.as_str().starts_with(GUEST)
-}
-
-impl From<ServiceProblem> for Then {
-    fn from(problem: ServiceProblem) -> Self {
-        match problem {
-            ServiceProblem::Unavailable | ServiceProblem::Malformed => Self::AGAIN,
-            ServiceProblem::SignInRequired => Self::SignIn,
-            ServiceProblem::Refused(refusal) => after_refusal(&refusal),
-        }
-    }
-}
-
-impl From<KeyProblem> for Then {
-    fn from(problem: KeyProblem) -> Self {
-        match problem {
-            KeyProblem::Later => Self::AGAIN,
-            KeyProblem::PersonChanged | KeyProblem::Refused => Self::Rest(Rest::NotAllowed),
-        }
-    }
-}
-
-pub(super) fn is_not_found<T>(answer: &Answer<T>) -> bool {
-    matches!(answer, Err(ServiceProblem::Refused(refusal)) if matches!(**refusal, Refusal::NotFound { .. }))
 }
 
 impl Stay {
@@ -165,13 +137,20 @@ impl Stay {
     }
 }
 
+pub(super) fn wait_ms(entropy: &dyn Entropy, failures: u32) -> u64 {
+    let mut draw = [0; 4];
+    let _unlucky = entropy.fill(&mut draw);
+    join_wait_ms(failures, u32::from_be_bytes(draw))
+}
+
 impl Carrier {
     pub(super) fn new(ports: SharedDocPorts, shared: SharedDoc, rooms: Arc<Rooms>) -> Self {
+        let side = PageSide::new(ports.clone(), &shared.page, shared.mode, shared.was_public);
         Self {
             ports,
             shared,
             room: None,
-            keys: Vec::new(),
+            side,
             replaced: 0,
             replaced_at: None,
             started_over: 0,
@@ -185,16 +164,6 @@ impl Carrier {
         }
     }
 
-    pub(super) fn request(&self) -> Kept<String> {
-        new_id(&*self.ports.entropy, "request_").map_err(|_| Then::AGAIN)
-    }
-
-    pub(super) fn wait_ms(&self, failures: u32) -> u64 {
-        let mut draw = [0; 4];
-        let _unlucky = self.ports.entropy.fill(&mut draw);
-        join_wait_ms(failures, u32::from_be_bytes(draw))
-    }
-
     pub(super) fn room(&mut self) -> Kept<&mut Room> {
         self.room.as_mut().ok_or(Then::AGAIN)
     }
@@ -204,32 +173,6 @@ impl Carrier {
             self.room = Room::new(id.to_owned(), &*self.ports.merge);
         }
         self.room()
-    }
-
-    pub(super) async fn secret(&mut self, key: &KeyRef) -> Kept<KeySecret> {
-        if let Some(known) = self.keys.iter().find(|known| known.key == *key) {
-            return Ok(known.clone());
-        }
-        let opened = self.ports.keys.open(key).await?;
-        if self.keys.len() >= MOST_KEYS_KEPT {
-            self.keys.remove(0);
-        }
-        self.keys.push(opened.clone());
-        Ok(opened)
-    }
-
-    pub(super) async fn room_key(
-        &mut self,
-        room: &str,
-        key: Option<&KeyRef>,
-    ) -> Kept<Option<KeySecret>> {
-        match (key, self.shared.mode) {
-            (None, Mode::Public) => Ok(None),
-            (Some(key), Mode::Private) if key.key == key_for_room(room) => {
-                self.secret(key).await.map(Some)
-            }
-            _ => Err(Then::Rest(Rest::NotAllowed)),
-        }
     }
 
     pub(super) async fn turn(
@@ -257,10 +200,7 @@ impl Carrier {
     }
 
     async fn settled_page(&mut self) -> Kept<(LivePage, Desk)> {
-        let page = self.ports.live.page(&self.shared.page).await?;
-        if page.role != Some(PageRole::Owner) || page.mode != self.shared.mode {
-            return Err(Then::Rest(Rest::NotAllowed));
-        }
+        let page = self.side.page().await?;
         let desk = self.sit().await?;
         self.settle(page, desk).await
     }
@@ -295,7 +235,7 @@ impl Carrier {
         desk: Desk,
         status: &watch::Sender<Carried>,
     ) -> Kept<()> {
-        let key = self.room_key(&page.room, page.key.as_ref()).await?;
+        let key = self.side.room_key(&page.room, page.key.as_ref()).await?;
         let mode = Some(self.shared.mode);
         let mut stay = self.join(&page.room, mode, key, desk).await?;
         let first = clock::timeout(ANSWER_WAIT, stay.line.receive.recv()).await;
@@ -334,7 +274,7 @@ impl Carrier {
                 if page.room != stay.room || stay.mode.is_some_and(|mode| mode != page.mode) {
                     return Err(Then::ReadPage);
                 }
-                if page.mode == Mode::Public && !self.shared.was_public {
+                if !self.side.may_be(page.mode) {
                     return Err(Then::Rest(Rest::NotAllowed));
                 }
                 stay.me = you;
@@ -413,7 +353,7 @@ impl Carrier {
                 Ok(())
             }
             LiveMessage::RoomKey { key } => {
-                stay.key = self.room_key(&stay.room, Some(&key)).await?;
+                stay.key = self.side.room_key(&stay.room, Some(&key)).await?;
                 Ok(())
             }
             LiveMessage::SaveWanted => self.save(stay).await,
@@ -443,7 +383,7 @@ impl Carrier {
         let Some(saved) = saved else {
             return Ok(());
         };
-        let plain = self.read_saved(stay, &saved).await?;
+        let plain = self.side.read_saved(&stay.room, stay.mode, &saved).await?;
         let mut mirror = fresh()?;
         let page = PersonId::new(format!("nessa-page:{}", self.shared.page));
         let fits = match plain {
@@ -458,27 +398,6 @@ impl Carrier {
         room.mirror = mirror;
         room.carry.loaded(fits);
         Ok(())
-    }
-
-    async fn read_saved(&mut self, stay: &Stay, saved: &SavedContent) -> Kept<Option<Bytes>> {
-        let stored = self.ports.live.read(&stay.room, &saved.content).await;
-        if is_not_found(&stored) {
-            return Err(Then::AGAIN);
-        }
-        let stored = stored?;
-        if digest_of(&stored) != saved.content.digest {
-            return Err(Then::AGAIN);
-        }
-        let key = match (&saved.key, stay.mode) {
-            (Some(key), Some(Mode::Private)) => Some(self.secret(key).await?),
-            (None, Some(Mode::Public)) => None,
-            _ => return Ok(None),
-        };
-        let cover = Cover::Saved {
-            room: &stay.room,
-            request: &saved.request_id,
-        };
-        Ok(cover.open_bytes(key.as_ref(), &stored).ok())
     }
 
     async fn take_change(
@@ -497,7 +416,7 @@ impl Carrier {
             request,
             part,
         };
-        let plain = self.open(stay.mode, content, cover).await?;
+        let plain = self.side.open(stay.mode, content, cover).await?;
         let by = Outside::Person(outside_person(by));
         let fits = match &plain {
             Some(plain) => self.carry_in(&mut stay.desk, &by, plain).await?,
@@ -505,20 +424,6 @@ impl Carrier {
         };
         let change = plain.as_ref().filter(|_| fits);
         Ok(self.room()?.take(change.map(|change| change.as_slice())))
-    }
-
-    async fn open(
-        &mut self,
-        mode: Option<Mode>,
-        content: &LiveContent,
-        cover: Cover<'_>,
-    ) -> Kept<Option<Bytes>> {
-        let key = match (content, mode) {
-            (LiveContent::Open { .. }, Some(Mode::Public)) => None,
-            (LiveContent::Locked { key, .. }, Some(Mode::Private)) => Some(self.secret(key).await?),
-            _ => return Ok(None),
-        };
-        Ok(open(|_| key.clone(), cover, content).ok())
     }
 
     fn ours_came(&mut self, stay: &mut Stay, order: u64) -> Kept<()> {
@@ -542,7 +447,7 @@ impl Carrier {
             ChangeThen::SendAgain { after_seconds } => {
                 let wait = match after_seconds {
                     Some(seconds) => Duration::from_secs(u64::from(seconds)),
-                    None => Duration::from_millis(self.wait_ms(stay.resent)),
+                    None => Duration::from_millis(wait_ms(&*self.ports.entropy, stay.resent)),
                 };
                 stay.resent += 1;
                 stay.go_on_at = Some(clock::now() + wait);
@@ -576,7 +481,7 @@ impl Carrier {
             room: &stay.room.clone(),
             connection: &from,
         };
-        let Some(cursor) = self.open(stay.mode, content, cover).await? else {
+        let Some(cursor) = self.side.open(stay.mode, content, cover).await? else {
             return Ok(());
         };
         let Some(Cursor { writer, at, .. }) = Cursor::read(&cursor) else {
