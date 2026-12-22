@@ -26,10 +26,7 @@ fn weak_new_passphrases_are_refused_without_creating_a_file() {
 
 #[test]
 fn a_short_password_alone_is_refused_without_creating_a_file() {
-    for input in [
-        "legacyphrase",
-        "İİİİİİİaunique", // Lowercasing must not inflate the character count.
-    ] {
+    for input in ["legacyphrase", "İİİİİİİaunique"] {
         let root = tempfile::tempdir().unwrap();
         let repository = EncryptedFileVault::new(root.path().join("vault"), Arc::new(OsEntropy));
         assert!(matches!(

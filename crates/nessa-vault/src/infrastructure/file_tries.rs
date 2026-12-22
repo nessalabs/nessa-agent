@@ -36,11 +36,8 @@ pub(super) fn changed(tries: Tries, change: TriesChange) -> Tries {
     }
 }
 
-/// The count beside the vault file. Each change is one step under its own lock,
-/// so processes that share a vault share its count.
 pub(super) struct FileTries {
     pub(super) directory: PathBuf,
-    /// What a count that is gone or damaged stands for.
     pub(super) worst: u32,
 }
 impl FileTries {

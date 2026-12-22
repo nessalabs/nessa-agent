@@ -6,7 +6,6 @@ use ring::{
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
-/// Bytes a sealed value is longer than what was sealed.
 pub const OVERHEAD: usize = 32 + 16;
 
 const KEM_SUITE_ID: &[u8] = b"KEM\x00\x20";
@@ -16,7 +15,6 @@ const HPKE_VERSION: &[u8] = b"HPKE-v1";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HpkeError;
 
-/// The public half of a private key.
 pub fn public_key(secret: &[u8; 32]) -> [u8; 32] {
     PublicKey::from(&StaticSecret::from(*secret)).to_bytes()
 }

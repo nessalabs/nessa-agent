@@ -1,6 +1,3 @@
-//! Named protected secrets. The native store keeps this computer's vault key and
-//! the entries legacy import retires. Application owners receive a single scoped
-//! entry, never an ambient credential-store lookup or a plaintext-file fallback.
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

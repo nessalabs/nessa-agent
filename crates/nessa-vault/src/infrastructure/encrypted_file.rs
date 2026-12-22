@@ -72,17 +72,13 @@ pub struct EncryptedFileVault {
     entropy: Arc<dyn Entropy>,
     publication: Arc<dyn FilePublication>,
     device_keys: Arc<dyn DeviceKeyStore>,
-    /// Stamps when a recovery lock was set. Without one, none can be set.
     clock: Option<Arc<dyn ObservationClock>>,
-    /// The count for a vault whose password opens it alone.
     tries: Mutex<Tries>,
 }
 impl EncryptedFileVault {
-    /// A vault for a computer without a key store, opened by a long password only.
     pub fn new(directory: PathBuf, entropy: Arc<dyn Entropy>) -> Self {
         Self::with_publication(directory, entropy, Arc::new(NativeFilePublication))
     }
-    /// Allow a recovery code and, where `device_keys` answers, a short password.
     pub fn with_recovery(
         mut self,
         device_keys: Arc<dyn DeviceKeyStore>,
@@ -225,7 +221,6 @@ impl EncryptedFileVault {
             &lock.wrapped,
         )?)
     }
-    /// Lock a new data key for the password and the recovery code.
     fn lock_with(
         &self,
         password: (&[u8; 32], Option<[u8; 16]>, [u8; SALT]),
@@ -254,8 +249,6 @@ impl EncryptedFileVault {
         };
         Ok((Header::TwoLocks(Box::new(locks)), key))
     }
-    /// A new password lock, with the computer's key when the password is short.
-    /// Called under the vault's file lock.
     fn lock_password(
         &self,
         passphrase: &Passphrase,
@@ -367,8 +360,6 @@ impl EncryptedFileVault {
         }
         Ok(())
     }
-    /// The same entries under a new header and data key, read back and compared
-    /// before anything is replaced. O(n) in the file.
     fn prepared(
         &self,
         entries: &Entries,
@@ -406,7 +397,6 @@ impl EncryptedFileVault {
             .as_ref()
             == key.data.as_ref())
     }
-    /// From this call onward, an IO failure cannot prove that the old file won.
     fn replace(&self, temporary: PrivateTempFile, bytes: &[u8]) -> Result<(), Failure> {
         self.publication.replace(temporary, &self.path())?;
         self.publication.sync(&self.directory)?;
@@ -454,8 +444,6 @@ impl EncryptedFileVault {
             worst: contract::waits().worst(),
         }
     }
-    /// A short password's count is saved before the vault that needs it, so a
-    /// missing one was removed.
     fn start_count(&self, header: &Header) -> Result<(), Failure> {
         match header {
             Header::TwoLocks(locks) if locks.password.device.is_some() => {

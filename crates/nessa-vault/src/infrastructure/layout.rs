@@ -3,10 +3,7 @@ use crate::{
     domain::{Failure, RecoveryLock, RecoveryPublicKey},
 };
 
-/// The password's key encrypts the entries. Only a long password makes one.
 const PASSWORD_ONLY: &[u8] = b"NESSAVAULT01";
-/// A data key encrypts the entries, wrapped once for the password and once for
-/// the recovery code.
 const TWO_LOCKS: &[u8] = b"NESSAVAULT02";
 pub(super) const SALT: usize = 16;
 pub(super) const NONCE: usize = 24;
@@ -16,14 +13,12 @@ pub(super) const SEALED: usize = 32 + nessa_hpke::OVERHEAD;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct PasswordLock {
-    /// The computer key this lock also needs.
     pub(super) device: Option<[u8; 16]>,
     pub(super) salt: [u8; SALT],
     pub(super) nonce: [u8; NONCE],
     pub(super) wrapped: [u8; WRAPPED],
 }
 impl PasswordLock {
-    /// Everything a wrapped data key is bound to.
     pub(super) fn bound(device: Option<&[u8; 16]>, salt: &[u8; SALT]) -> Vec<u8> {
         let mut bound = TWO_LOCKS.to_vec();
         bound.push(u8::from(device.is_some()));
@@ -68,16 +63,13 @@ impl Header {
             }
         }
     }
-    /// Bytes the recovery lock's sealed data key is bound to.
     pub(super) fn recovery_bound(public_key: &RecoveryPublicKey) -> Vec<u8> {
         [TWO_LOCKS, &public_key.0].concat()
     }
 }
 
-/// A vault file, split but not verified.
 pub(super) struct Parsed<'a> {
     pub(super) header: Header,
-    /// The header's bytes, which the entries are bound to.
     pub(super) bound: &'a [u8],
     pub(super) nonce: [u8; NONCE],
     pub(super) entries: &'a [u8],

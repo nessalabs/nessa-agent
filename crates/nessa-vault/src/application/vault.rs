@@ -26,7 +26,6 @@ struct LeaseState {
     id: String,
     caller: Caller,
     alive: AtomicBool,
-    /// A code made on this connection that locks nothing yet.
     code: Mutex<Option<MadeCode>>,
 }
 struct MadeCode {
@@ -74,8 +73,6 @@ struct Unlocked {
     key: VaultKey,
     lease: Weak<LeaseState>,
 }
-/// The wait owed for the count this process last saw. A count it did not know,
-/// after a restart or from another process, starts its whole wait.
 #[derive(Default)]
 struct Wait {
     counted: Option<Tries>,
@@ -94,7 +91,6 @@ impl Wait {
             self.start(counted, now);
         }
         match self.ends_at {
-            // A saturated monotonic deadline cannot be proven elapsed.
             u64::MAX => u64::MAX,
             ends_at => ends_at.saturating_sub(now),
         }
@@ -103,7 +99,6 @@ impl Wait {
 struct State {
     unlocked: Option<Unlocked>,
     pending: Option<Weak<LeaseState>>,
-    /// Whose password waits for the key store.
     asking: Option<Weak<LeaseState>>,
     wait: Wait,
     generation: u64,
@@ -118,8 +113,6 @@ impl Drop for PendingOpening<'_> {
         }
     }
 }
-/// A password waiting for the key store. No other connection can cancel it, and
-/// it opens nothing once the vault was opened or locked meanwhile.
 struct Asking<'a> {
     generation: u64,
     state: &'a Mutex<State>,
@@ -154,19 +147,14 @@ impl ChangeReceipt {
         self.audit_failed
     }
 }
-/// What a person is told before they type anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Standing {
     pub status: Status,
-    /// When the recovery code was set, if there is one.
     pub recovery_code_set_at_unix_ms: Option<u64>,
-    /// Seconds until another password is taken.
     pub retry_after_seconds: u64,
 }
-/// The computer's key, `None` when the password needs none, or why it is absent.
 type FetchedKey = Result<Option<DeviceKey>, Failure>;
 enum Proof {
-    /// With the computer's key it needs, fetched before anything was held.
     Password(Passphrase, FetchedKey),
     Code(RecoveryCode),
 }
@@ -181,8 +169,6 @@ pub struct Vault {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
     derivation: Mutex<()>,
-    /// One question to the key store at a time, asked before anything else is
-    /// held, so a store that stalls holds up only passwords that need it.
     asking: Mutex<()>,
     sequence: AtomicU64,
 }
@@ -234,7 +220,6 @@ impl Vault {
             .filter(|lease| lease.alive.load(Ordering::SeqCst));
         lease
     }
-    /// The key of a vault this connection has open.
     fn held<'a>(state: &'a mut State, lease: &Lease) -> Result<&'a VaultKey, Failure> {
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
@@ -269,7 +254,6 @@ impl Vault {
             Status::Unconfigured
         })
     }
-    /// `status`, and what the next step needs. An open vault owes no wait.
     pub fn standing(&self) -> Result<Standing, Failure> {
         let status = self.status()?;
         let retry_after_seconds = match status {
@@ -285,8 +269,6 @@ impl Vault {
             retry_after_seconds,
         })
     }
-    /// Whether this computer can keep the key a password under 15 characters
-    /// needs. The key store can stall, and nothing else here waits for it.
     pub fn takes_short_password(&self) -> bool {
         self.repository.keeps_device_keys()
     }
@@ -315,7 +297,6 @@ impl Vault {
             .record(&record)
             .map_err(|_| Failure::AuditUnavailable)
     }
-    /// Nobody opens a vault that another connection has open.
     fn may_open(state: &State, lease: &Lease) -> Result<(), Failure> {
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
@@ -337,13 +318,10 @@ impl Vault {
             _only: only,
         })
     }
-    /// A running change keeps the state to itself, so this answers `Busy` instead
-    /// of waiting for it.
     fn idle_generation(&self) -> Result<u64, Failure> {
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
         Ok(self.state()?.generation)
     }
-    /// Which unlock this may publish over, and the count a password try starts from.
     fn admit(&self, lease: &Lease, waits: bool) -> Result<Admitted<'_>, Failure> {
         let mut state = self.state()?;
         Self::may_open(&state, lease)?;
@@ -386,8 +364,6 @@ impl Vault {
             }),
         )
     }
-    /// The computer's key a new password needs. A password this computer or vault
-    /// can't take is refused before anything is sealed.
     fn device_for(
         &self,
         lease: &Lease,
@@ -407,8 +383,6 @@ impl Vault {
             Failure::DeviceKeyUnavailable
         })
     }
-    /// Derive/verify a key with bounded KDF admission and a growing wait after
-    /// wrong passwords.
     /// Publication rechecks the owning connection and explicit-lock generation.
     pub fn unlock(&self, lease: &Lease, passphrase: Passphrase) -> Result<Status, Failure> {
         let asking = self.ask(lease)?;
@@ -420,14 +394,9 @@ impl Vault {
             None,
         )
     }
-    /// Open with the person's recovery code. It never waits: 128 random bits
-    /// can't be guessed, and a wrong code changes no count.
     pub fn unlock_with_code(&self, lease: &Lease, code: RecoveryCode) -> Result<Status, Failure> {
         self.open(lease, Proof::Code(code), None, None)
     }
-    /// Make a code for the person to write down. It opens nothing until
-    /// `confirm_recovery_code`, and is forgotten when the vault locks or this
-    /// connection closes.
     pub fn make_recovery_code(&self, lease: &Lease) -> Result<RecoveryCode, Failure> {
         let status = self.may_set_code(lease)?;
         let code = self.repository.make_code()?;
@@ -463,8 +432,6 @@ impl Vault {
             Err(Failure::PasswordChangeNeeded)
         }
     }
-    /// The person typed the made code back. An open vault is locked to it now,
-    /// under a new data key; a vault not made yet is when it is made.
     pub fn confirm_recovery_code(
         &self,
         lease: &Lease,
@@ -497,8 +464,6 @@ impl Vault {
         }
         changed.map(|()| Status::Unlocked)
     }
-    /// Lock this vault to the person's one code, set on another computer. See
-    /// `RecoveryChange::Shared` for where the public half may come from.
     pub fn use_persons_code(
         &self,
         lease: &Lease,
@@ -552,8 +517,6 @@ impl Vault {
             }
             RecoveryPublication::Uncertain => {}
         }
-        // The held key may no longer open the file, and either code may; or the
-        // change has no record. The vault locks, as the answer says.
         Self::seal(&mut state);
         drop(state);
         let _ = row((Status::Unlocked, Status::Locked), "not_confirmed");
@@ -563,18 +526,13 @@ impl Vault {
         state.unlocked = None;
         state.generation = state.generation.wrapping_add(1);
     }
-    /// The open vault's recovery lock, for the account key that has to follow it.
     pub fn recovery(&self) -> Result<Option<RecoveryLock>, Failure> {
         self.access(None, |key| self.repository.recovery(key))
     }
-    /// The recovery lock of a vault this connection has open.
     fn owned(&self, lease: &Lease) -> Result<Option<RecoveryLock>, Failure> {
         let mut state = self.state()?;
         self.repository.recovery(Self::held(&mut state, lease)?)
     }
-    /// The cloud confirmed that the account key is locked to `public_key` and to
-    /// no other code. The vault's mark is cleared only if that is its own code,
-    /// which is what the answer says.
     pub fn account_locked(&self, public_key: &RecoveryPublicKey) -> Result<bool, Failure> {
         let mut state = self.state()?;
         let lease = Lease(Self::live(&mut state).ok_or(Failure::Locked)?);
@@ -607,8 +565,6 @@ impl Vault {
         lease: &Lease,
         new_passphrase: Passphrase,
     ) -> Result<ChangeReceipt, Failure> {
-        // Asking the key store and recording the intent are both pre-admission:
-        // an explicit lock must be able to fence this generation while either stalls.
         let generation = self.idle_generation()?;
         Self::held(&mut *self.state()?, lease)?;
         let (device, asking) = self.device_for(
@@ -807,9 +763,6 @@ impl Vault {
         }
         Ok(Status::Unlocked)
     }
-    /// One counted try. The count goes up before the password is judged, and
-    /// only a judged wrong password leaves it there. A count that another process
-    /// moved since `admitted` may owe a wait, so nothing is tried.
     fn guess(
         &self,
         passphrase: &Passphrase,
@@ -854,7 +807,6 @@ impl Vault {
         }
         judged
     }
-    /// The vault was opened. A count that can't be cleared only waits longer.
     fn clear_tries(&self) {
         if let Ok(counted) = self.repository.change_tries(TriesChange::Clear) {
             if let Ok(mut state) = self.state() {
@@ -869,8 +821,6 @@ impl Vault {
         }
         let cleared = {
             let mut state = self.state()?;
-            // An opening on its way is protected from other connections, but never
-            // keeps the one that has the vault open from locking it.
             let owner = state.unlocked.as_ref().and_then(|u| u.lease.upgrade());
             let refused = match owner {
                 Some(owner) => !Arc::ptr_eq(&owner, &lease.0),

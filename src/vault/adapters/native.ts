@@ -139,7 +139,6 @@ function reply(
       : unknown,
   )
 }
-/** What a status says beside its state, and nothing else. */
 function standing(status: Record<string, unknown>): boolean {
   const { shortPassword, retryAfterSeconds, recoveryCodeSetAt } = status
   const has = (key: string) => Object.hasOwn(status, key)

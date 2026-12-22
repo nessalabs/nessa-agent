@@ -23,14 +23,8 @@ export type VaultApi = {
    * Locked; explicitly unlock with the new phrase before protected use. A lost
    * answer is not replayed: try the new phrase first, then the old phrase. */
   changePassphrase(passphrase: string): Promise<VaultPassphraseChangeStatus>
-  /** Make a recovery code for the person to write down. It opens nothing until
-   * `confirmRecoveryCode` is given it back on this connection. */
   makeRecoveryCode(): Promise<VaultRecoveryCode>
-  /** Give back the code just made. From then on it opens this vault, and a
-   * vault not made yet may take a short password. After a lost answer keep both
-   * codes: the vault opens with one of them. */
   confirmRecoveryCode(code: string): Promise<VaultStatus>
-  /** Open the vault with the person's recovery code. Set a password next. */
   unlockWithRecoveryCode(code: string): Promise<VaultStatus>
   /** Clear this connection's retained unlock; does not delete stored data. */
   lock(): Promise<VaultStatus>

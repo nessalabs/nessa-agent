@@ -1,4 +1,3 @@
-//! The computer's key store as the vault's keeper of one key.
 use crate::secrets::SecretStore;
 use nessa_vault::{
     application::DeviceKeyStore,

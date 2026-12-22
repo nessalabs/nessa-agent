@@ -1,8 +1,5 @@
-/// Letters in a recovery code, without the dashes between its groups.
 pub const LETTERS: usize = 28;
-/// Letters in each group.
 pub const GROUP: usize = 4;
-/// Length as written, with dashes.
 pub const WRITTEN: usize = LETTERS + LETTERS / GROUP - 1;
 
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -12,7 +9,6 @@ const CHECK_POLYNOMIAL: u32 = 0x80F;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mistyped;
 
-/// The code as a person reads it: seven groups of four with dashes.
 pub fn write(random: &[u8; 16]) -> [u8; WRITTEN] {
     let letters = letters(random);
     let mut written = [b'-'; WRITTEN];
@@ -22,8 +18,6 @@ pub fn write(random: &[u8; 16]) -> [u8; WRITTEN] {
     written
 }
 
-/// Case, spaces and dashes are forgiven, O is 0, and I and L are 1. A single
-/// wrong letter, or two neighbours swapped, is always refused.
 pub fn read(typed: &str) -> Result<[u8; 16], Mistyped> {
     let mut letters = [0u8; LETTERS];
     let mut count = 0;

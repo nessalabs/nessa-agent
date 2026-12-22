@@ -1,5 +1,3 @@
-/// What wrong passwords cost: none until `free` are wrong, then `first_wait`
-/// seconds, doubling with each later one up to `longest_wait`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Waits {
     pub free: u32,
@@ -19,7 +17,6 @@ impl Waits {
             .min(self.longest_wait)
     }
 
-    /// A count that costs the longest wait, for a saved count that is gone.
     pub fn worst(self) -> u32 {
         self.free.saturating_add(u32::BITS)
     }

@@ -90,6 +90,26 @@ passwords and codes, runs such as 1234 and repeated text are refused. The finite
 check does not claim to recognize every guessable phrase; no password is sent to a
 checking service.
 
+The key store can stall, so it is asked with nothing held: `Repository::key_to_open`
+and `key_to_lock` run before the derivation permit, the key state and the file lock
+are taken. One password at a time waits for it, no other connection can cancel that
+password, and it opens nothing if the vault was opened or locked meanwhile. The
+connection that has the vault open can always lock it. A computer key is made under
+a lock file of its own, is read back before it is used, and is never replaced.
+Only `WrongPassphrase` from `Repository::unlock` means a password was judged.
+The order of the locks is asking, derivation, state, then files.
+
+`Vault::recovery` answers the recovery lock only once the held key proves nobody
+else wrote it; `recovery_set_at` is read without a key and is for display only.
+`use_persons_code` locks the vault to the public half set on another computer: it
+must come from the owner's own verified account key, never from the cloud's word
+alone. It keeps the mark that says the account key still has to follow, and only
+`account_locked` for this vault's own code clears that mark. When the write of a new
+code is uncertain, or has no record, the vault locks and the person keeps both codes.
+
+`application/evidence.rs` is the one list of rows the vault writes and the journal
+accepts. A debug build stops on a row that is not in it.
+
 Ordinary passphrase change keeps the file's layout and recovery lock and leaves the vault
 locked after admission. A private temporary replacement must preserve and verify
 all entries before publication. Storage commitment and audit acknowledgement stay

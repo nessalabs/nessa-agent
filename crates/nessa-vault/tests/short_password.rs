@@ -70,7 +70,6 @@ impl FilePublication for UncertainReplace {
     }
 }
 
-/// One computer: its files, its key store, and a gateway that can be restarted.
 struct Computer {
     directory: tempfile::TempDir,
     keys: Arc<StandInDeviceKeys>,
@@ -121,7 +120,6 @@ impl Computer {
             &self.clock,
         );
     }
-    /// The vault file as someone could copy it, on a computer of their own.
     fn copied(&self) -> Self {
         let other = Self::new();
         nessa_local_storage::create_directory(&other.directory.path().join("vault")).unwrap();
@@ -902,7 +900,6 @@ fn spec_vaultshort_014_new_code_not_confirmed() {
     computer.vault.unlock_with_code(&lease, made).unwrap();
 }
 
-/// Runs once, just after a chosen row was asked for.
 type Then = Box<dyn FnOnce() -> Result<(), Failure> + Send>;
 struct Meanwhile {
     file: FileAudit,
@@ -920,7 +917,6 @@ impl Audit for Meanwhile {
         }
     }
 }
-/// A second process on this computer's vault.
 fn beside(
     computer: &Computer,
     action: &'static str,
@@ -1111,7 +1107,6 @@ fn spec_vaultshort_009_a_lock_ends_a_password_still_waiting_for_the_key_store() 
     assert_eq!(computer.vault.status(), Ok(Status::Locked));
 }
 
-/// Adds tries, and may neither give one back nor read the vault.
 struct Faulty {
     inner: EncryptedFileVault,
     gives_back: bool,

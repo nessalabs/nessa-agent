@@ -42,7 +42,6 @@ pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService
     }
 }
 
-/// This process's one entry in the world's stand-in key store.
 struct KeyStoreEntry(std::path::PathBuf);
 impl crate::secrets::SecretStore for KeyStoreEntry {
     fn read(

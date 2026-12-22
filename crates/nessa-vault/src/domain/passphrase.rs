@@ -9,11 +9,8 @@ const LENGTHS: Lengths = Lengths {
     alone: contract::MINIMUM_ALONE_CHARACTERS,
 };
 
-/// Bounded input. Whether it may become a password is `protection`, so a vault
-/// opens with whatever it was locked with.
 pub struct Passphrase(Zeroizing<String>);
 impl Passphrase {
-    /// Apply the Unicode character and byte bounds, erasing rejected input.
     pub fn new(value: String) -> Result<Self, Failure> {
         let value = Zeroizing::new(value);
         if value.len() > contract::MAXIMUM_PASSPHRASE_BYTES
@@ -24,12 +21,9 @@ impl Passphrase {
         }
         Ok(Self(value))
     }
-    /// What a vault locked with this password needs beside it. Obvious and too
-    /// short ones are refused; this is not an entropy guarantee.
     pub(crate) fn protection(&self) -> Result<Protection, Failure> {
         judge(&self.0, LENGTHS, COMMON_PASSPHRASES).map_err(|_| Failure::PassphrasePolicy)
     }
-    /// Long enough to open a vault without this computer's key.
     pub fn is_long(&self) -> bool {
         LENGTHS.protection(self.0.trim().chars().count()) == Ok(Protection::Alone)
     }

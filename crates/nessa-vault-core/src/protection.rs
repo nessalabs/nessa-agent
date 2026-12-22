@@ -10,7 +10,6 @@ pub enum Refused {
     TooObvious,
 }
 
-/// Fewest characters with the computer's key, and fewest without it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lengths {
     pub with_computer_key: usize,
@@ -31,8 +30,6 @@ impl Lengths {
 
 const COMMON_CODES: &str = include_str!("../data/common-codes.txt");
 
-/// Surrounding space counts for nothing here, though the vault keeps every byte.
-/// `common_passwords` is one lowercase or mixed-case password per line.
 pub fn judge(
     password: &str,
     lengths: Lengths,
@@ -50,7 +47,6 @@ pub fn judge(
     Ok(protection)
 }
 
-/// The whole text is one shorter piece written again and again.
 pub fn repeats(text: &str) -> bool {
     let bytes = text.as_bytes();
     (1..=bytes.len() / 2).any(|length| {
@@ -62,8 +58,6 @@ pub fn repeats(text: &str) -> bool {
     })
 }
 
-/// Every character is the next one up, or every one the next one down, with 0
-/// after 9.
 pub fn runs(text: &str) -> bool {
     let all = |follows: fn(u32, u32) -> bool| {
         let mut before = None;

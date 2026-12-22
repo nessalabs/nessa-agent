@@ -1,7 +1,6 @@
 use super::AuditRecord;
 use crate::domain::EntryName;
 
-/// What one journal row says happened.
 pub(crate) struct Row<'a> {
     pub action: &'a str,
     pub before: &'a str,
@@ -11,7 +10,6 @@ pub(crate) struct Row<'a> {
     pub target: Option<&'a str>,
 }
 impl AuditRecord {
-    /// Whether a journal keeps this row.
     pub fn is_known(&self) -> bool {
         is_known(&Row {
             action: self.action,
@@ -23,7 +21,6 @@ impl AuditRecord {
         })
     }
 }
-/// The one list of rows the vault may write and a journal may hold.
 pub(crate) fn is_known(row: &Row<'_>) -> bool {
     match row.action {
         "setup" | "unlock" | "recovery_unlock" if row.target.is_none() => {

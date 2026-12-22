@@ -1,7 +1,5 @@
 import { NessaRpcError } from "./rpc-error.js"
 import { VaultErrorCode } from "../generated/product.js"
-/** Redacted refusal from a vault operation; secret parameters are never retained.
- * `lost` is what an answer that never came means for that operation. */
 export class NessaVaultError extends Error {
   readonly refusal: VaultErrorCode | undefined
   constructor(cause: unknown, lost?: VaultErrorCode) {

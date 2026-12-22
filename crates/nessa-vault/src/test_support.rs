@@ -1,4 +1,3 @@
-//! A key store that can be told to misbehave, and what every key store must do.
 use crate::{
     application::DeviceKeyStore,
     domain::{DeviceKey, Failure},
@@ -11,13 +10,9 @@ use zeroize::Zeroizing;
 pub enum KeyStoreMood {
     #[default]
     Working,
-    /// No store, a locked one, or one that refuses this app.
     Refuses,
-    /// Says it saved, and has nothing after.
     ForgetsSaves,
-    /// Holds something that is not a key.
     Malformed,
-    /// Answers nothing until the mood changes.
     Slow,
 }
 #[derive(Default)]
@@ -33,14 +28,12 @@ impl StandInDeviceKeys {
         *self.mood.lock().unwrap() = mood;
         self.changed.notify_all();
     }
-    /// The store lost everything, as after a new user account.
     pub fn wipe(&self) {
         *self.saved.lock().unwrap() = None;
     }
     pub fn saved(&self) -> Option<Zeroizing<Vec<u8>>> {
         self.saved.lock().unwrap().clone()
     }
-    /// Returns once a caller is held up by `Slow`.
     pub fn wait_until_asked(&self) {
         let held = self.held.lock().unwrap();
         drop(self.asked.wait_while(held, |held| !*held).unwrap());
@@ -77,8 +70,6 @@ impl DeviceKeyStore for StandInDeviceKeys {
     }
 }
 
-/// Holds for every key store that starts empty. `reopened` is a second handle on
-/// the same store.
 pub fn keeps_one_device_key(store: &dyn DeviceKeyStore, reopened: &dyn DeviceKeyStore) {
     assert!(store.load().unwrap().is_none());
     let made = load_or_make(store, &OsEntropy).unwrap().to_bytes();
@@ -89,7 +80,6 @@ pub fn keeps_one_device_key(store: &dyn DeviceKeyStore, reopened: &dyn DeviceKey
     );
 }
 
-/// The rest of `Repository` for a stand-in that only changes some answers.
 #[macro_export]
 macro_rules! passes_on_recovery {
     ($inner:ident) => {
@@ -102,7 +92,6 @@ macro_rules! passes_on_recovery {
         }
     };
 }
-/// `passes_on_recovery` for a stand-in that changes how tries are counted.
 #[macro_export]
 macro_rules! passes_on_locks {
     ($inner:ident) => {

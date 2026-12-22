@@ -54,10 +54,6 @@ impl EntryName {
         &self.0
     }
 }
-/// What an open vault is worked with, visible only to the encrypted repository.
-/// `password` wraps the next data key for the same password. It is absent when
-/// the vault was opened with the recovery code, or with a password too short to
-/// stay its only protection.
 pub struct VaultKey {
     pub(crate) data: Zeroizing<[u8; 32]>,
     pub(crate) password: Option<Zeroizing<[u8; 32]>>,
@@ -75,7 +71,6 @@ pub enum Status {
     Unlocked,
 }
 impl Status {
-    /// As records spell it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Unconfigured => "unconfigured",
@@ -100,17 +95,11 @@ pub enum Failure {
     Capacity,
     AuditUnavailable,
     MigrationUnavailable,
-    /// The vault needs this computer's key and the key store no longer has it.
     DeviceKeyMissing,
-    /// This computer has no key store, or it is locked or refuses.
     DeviceKeyUnavailable,
-    /// A short password needs a recovery code that was typed back.
     RecoveryCodeNeeded,
-    /// Not a code anyone could have been given: a letter is wrong or missing.
     RecoveryCodeMistyped,
     WrongRecoveryCode,
-    /// The new code's write was tried and could not be confirmed. Keep both.
     RecoveryCodeNotConfirmed,
-    /// Set a new password before making a new code.
     PasswordChangeNeeded,
 }

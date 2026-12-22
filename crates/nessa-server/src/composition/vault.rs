@@ -1,5 +1,3 @@
-//! One vault before any provider is configured. The computer's key store holds one
-//! key for it, which only a short password needs.
 use crate::product::VaultRoutes;
 use crate::secrets::{KeychainSecret, SecretStore};
 use crate::timer::clock;
@@ -66,7 +64,6 @@ fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {
     }
 }
 
-/// An eval build has only the store its world placed, never this computer's.
 #[cfg(feature = "eval")]
 fn device_key_entry(_: &Path) -> Option<Arc<dyn SecretStore>> {
     super::eval_control::key_store_entry()

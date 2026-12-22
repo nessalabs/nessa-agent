@@ -106,8 +106,6 @@ fn problem(_: std::io::Error) -> Failure {
     Failure::AuditUnavailable
 }
 
-/// Validate retained evidence before retention can discard or rewrite it. `is_known`
-/// owns the meaning of a row, for the writer as well as here. Durable
 /// sequence orders writes; concurrent operations and UTC time need not be ordered.
 fn validate(rows: &[Stored]) -> Result<(), Failure> {
     let mut identities = std::collections::BTreeMap::new();

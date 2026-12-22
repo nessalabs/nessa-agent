@@ -23,7 +23,6 @@ fn opens(vault: &EncryptedFileVault, key: &VaultKey) -> bool {
     EncryptedFileVault::entries(&vault.required().unwrap(), &key.data).is_ok()
 }
 
-/// A key taken from an old copy of the file opens nothing written after a change.
 #[test]
 fn spec_vaultshort_003_every_change_makes_a_new_data_key() {
     let (_directory, vault) = repository();

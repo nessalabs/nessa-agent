@@ -209,7 +209,6 @@ async fn vault_exists_without_agents_and_only_its_own_socket_close_seals_it() {
         .unwrap();
     assert_eq!(routes.vault.status(), Ok(Status::Locked));
 }
-/// A gateway that can be restarted over the same files and key store.
 fn with_key_store(
     root: &std::path::Path,
     keys: &Arc<nessa_vault::test_support::StandInDeviceKeys>,
@@ -571,7 +570,6 @@ async fn a_vault_locked_because_opening_it_could_not_finish_still_retires_github
     )
     .await;
 }
-/// Sources that start to miss an entry they need.
 #[derive(Default)]
 struct UnfinishedMigration(std::sync::atomic::AtomicBool);
 struct Sources(Vec<nessa_vault::domain::EntryName>);

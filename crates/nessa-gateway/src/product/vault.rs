@@ -25,17 +25,13 @@ pub struct VaultRoutes {
     pub migration: Arc<dyn Migration>,
     pub key_store: KeyStoreProbe,
 }
-/// Asks the key store whether it answers, one question at a time.
 pub struct KeyStoreProbe(Arc<tokio::sync::Semaphore>);
 impl Default for KeyStoreProbe {
     fn default() -> Self {
         Self(Arc::new(tokio::sync::Semaphore::new(1)))
     }
 }
-/// A key store that takes longer than this has none to offer now.
 const KEY_STORE_ANSWER: std::time::Duration = std::time::Duration::from_secs(1);
-/// The answer only offers a choice, so a stalled store reads as none. Its one
-/// blocked worker keeps the permit, and no other piles up behind it.
 async fn takes_short_password(routes: &VaultRoutes) -> bool {
     let vault = routes.vault.clone();
     let asked = async {
@@ -114,7 +110,6 @@ pub(super) async fn dispatch(
     let opens = operation.opens();
     let asks = matches!(operation, Operation::Status);
     let vault = routes.clone();
-    // Whatever left the vault locked, what it had opened is forgotten with it.
     let (result, sealed) = tokio::task::spawn_blocking(move || {
         let result = run(&vault, &lease, operation);
         (result, !asks && !vault.vault.is_unlocked())
@@ -315,8 +310,6 @@ fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Repl
         }
     };
     moved?;
-    // What was done stands. When its answer can't be read, the vault is left locked,
-    // which is what the refusal means.
     vault.standing().map(Reply::Standing).map_err(|_| {
         let _ = vault.lock(lease);
         unread

@@ -13,7 +13,6 @@ pub mod test_support;
 /// Published bounds shared by native code and UI from one checked-in contract.
 pub mod contract {
     include!(concat!(env!("OUT_DIR"), "/vault_contract.rs"));
-    /// What wrong passwords cost.
     pub const fn waits() -> nessa_vault_core::tries::Waits {
         nessa_vault_core::tries::Waits {
             free: FAILED_ATTEMPTS as u32,
