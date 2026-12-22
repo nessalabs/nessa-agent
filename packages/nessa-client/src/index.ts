@@ -904,7 +904,7 @@ export {
   type DocPerson,
 } from "./generated/product.js"
 export type { CopiesApi } from "./presentation/copies-api.js"
-export { NessaCopiesError } from "./presentation/copies-api.js"
+export { copiesBounds, NessaCopiesError } from "./presentation/copies-api.js"
 export type { PagesApi, PagesFailure } from "./presentation/pages-api.js"
 export { NessaPagesError, pageBounds } from "./presentation/pages-api.js"
 export {

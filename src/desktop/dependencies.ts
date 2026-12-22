@@ -5,6 +5,7 @@ import {
   pageShown,
   type CloudAccountKeyClient,
 } from "./cloud/adapters/gateway/account-key"
+import { copiesWhenUsed } from "./cloud/adapters/gateway/copies-when-used"
 import { gatewayUsage } from "./cloud/adapters/gateway/usage"
 import {
   cloudChangesMs,
@@ -104,6 +105,7 @@ import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
   CloudApi,
+  CopiesApi,
   RemoteApi,
   VaultApi,
   BoatApi,
@@ -762,6 +764,16 @@ export function createDesktopDependencies(
           visible: () => document.visibilityState === "visible",
           after,
         }),
+        copies: copiesWhenUsed(async () => {
+          const { gatewayCopies } = await import("./cloud/adapters/gateway/copies")
+          return gatewayCopies({
+            connected,
+            clientOf: async (gatewayId) =>
+              (await clientOf(gatewayId)) as WindowGatewayClient,
+            changes: [windowReturns(window)],
+            after,
+          })
+        }),
         vaultHere: () => gatewayId() === LOCAL_GATEWAY_ID,
       },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
@@ -1065,6 +1077,7 @@ type WindowGatewayClient = {
   GithubClient &
   DocClient & {
     readonly vault: VaultApi
+    readonly copies: CopiesApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
     readonly cloud: CloudApi
