@@ -41,6 +41,7 @@ interface Scene {
   readonly building?: "here" | "not_here"
   readonly draftIsOld?: boolean
   readonly mergeFailed?: boolean
+  readonly mergesQuietly?: boolean
   readonly full?: boolean
   readonly paid?: boolean
   readonly stopped?: "signed_out" | "paused"
@@ -74,6 +75,7 @@ const scenes = {
   "build-builders": { draft: true, trip: "ready" },
   "build-draft": { draft: true, trip: "ready" },
   "build-merge": { trip: "clash" },
+  "build-merge-quiet": { trip: "clash", mergesQuietly: true },
   "limits-usage": live,
   "limits-reached": { trip: "unpublished", full: true },
   "limits-paused": { trip: "unpublished", stopped: "paused" },
@@ -168,6 +170,7 @@ export function sampleCloud(
       pages: publishedPages(scene, now),
       offers: offers(tripVersions),
       longestName,
+      mergesQuietly: scene.mergesQuietly ?? false,
     },
     ports,
   )

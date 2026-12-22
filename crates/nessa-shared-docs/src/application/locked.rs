@@ -26,7 +26,7 @@ pub enum Cover<'a> {
     },
 }
 
-fn part_name(part: ChangePart) -> &'static str {
+pub(crate) const fn part_name(part: ChangePart) -> &'static str {
     match part {
         ChangePart::Content => "content",
         ChangePart::Action => "action",

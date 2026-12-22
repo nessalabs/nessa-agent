@@ -26,6 +26,12 @@ pub(super) struct Line {
     pub(super) out: mpsc::Sender<LiveMessage>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeavesOut {
+    AndSaysSo,
+    Silently,
+}
+
 pub(super) struct Room {
     pub(super) id: String,
     pub(super) mode: Mode,
@@ -39,6 +45,7 @@ pub(super) struct Room {
     pub(super) lines: Vec<Line>,
     pub(super) term: u64,
     pub(super) is_old: bool,
+    pub(super) leaves_out: Option<LeavesOut>,
 }
 
 pub(super) struct Sent {
@@ -73,6 +80,7 @@ impl Room {
             lines: Vec::new(),
             term: 0,
             is_old: false,
+            leaves_out: None,
         }
     }
 
@@ -118,7 +126,9 @@ impl Room {
         let order = here.map_or(0, |held| held.order);
         let through = self.saved.as_ref().map_or(0, |saved| saved.through);
         let saved = self.saved.clone().filter(|_| order < through);
-        let after = if saved.is_some() { through } else { order };
+        let left_out = self.leaves_out;
+        let said = u64::from(left_out == Some(LeavesOut::AndSaysSo));
+        let after = if saved.is_some() { through } else { order } + said;
         let people = self.people();
         let _gone = out.try_send(LiveMessage::Joined {
             you: me.clone(),
@@ -132,7 +142,8 @@ impl Room {
             host: self.host(),
             limits: LIMITS,
         });
-        for change in self.changes.iter().filter(|change| change.order > after) {
+        let first = after + u64::from(left_out == Some(LeavesOut::Silently));
+        for change in self.changes.iter().filter(|change| change.order > first) {
             let _gone = out.try_send(LiveMessage::Change {
                 order: change.order,
                 at_ms: 1,

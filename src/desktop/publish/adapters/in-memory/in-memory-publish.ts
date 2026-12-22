@@ -38,6 +38,7 @@ export interface PublishSeed {
   readonly offers: readonly PublishOffer[]
   readonly ending: string
   readonly longestName: number
+  readonly mergesQuietly: boolean
 }
 
 export interface InMemoryPublish extends PublishSource {
@@ -148,7 +149,9 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     ports.after(mergeTakes, () => {
       const now = pages.get(pageId)
       if (!now) return
-      pages.set(pageId, mergedPage(now, ports.now()))
+      const merged = mergedPage(now, ports.now())
+      const isQuiet = seed.mergesQuietly && merged !== now
+      pages.set(pageId, isQuiet ? { ...merged, clash: null } : merged)
       part.tell()
     })
   const part = standIn<PageChange>(ports, (change) => {

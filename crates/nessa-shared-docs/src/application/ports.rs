@@ -1,7 +1,9 @@
+use super::locked::Bytes;
 use async_trait::async_trait;
 use nessa_account_key::application::{Initiator, KeySecret};
 use nessa_cloud_contract::{
-    KeyRef, LiveMessage, LiveMessageRequest, LivePage, Refusal, RoomKeyRequest, UploadedContent,
+    ChangePart, KeyRef, LiveMessage, LiveMessageRequest, LivePage, Person, Refusal, RoomKeyRequest,
+    UploadedContent,
 };
 use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::{DocMerge, LiveDocs};
@@ -89,6 +91,32 @@ pub trait LocalNames: Send + Sync {
     async fn name_of(&self, author: &Author) -> Option<String>;
 }
 
+pub struct AppChange {
+    pub part: ChangePart,
+    pub by: Person,
+    pub agent: Option<String>,
+    pub at_ms: u64,
+    pub plain: Bytes,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MovingProblem {
+    SavedCopyUnreadable,
+    NotMoved,
+}
+
+#[async_trait]
+pub trait AppMoving: Send + Sync {
+    fn most_given_bytes(&self) -> usize;
+
+    async fn moved(
+        &self,
+        saved: Option<Bytes>,
+        changes: Vec<AppChange>,
+        keeps_comments: bool,
+    ) -> Result<Bytes, MovingProblem>;
+}
+
 #[derive(Clone)]
 pub struct SharedDocPorts {
     pub live: Arc<dyn LiveService>,
@@ -96,5 +124,6 @@ pub struct SharedDocPorts {
     pub docs: Arc<LiveDocs>,
     pub merge: Arc<dyn DocMerge>,
     pub names: Arc<dyn LocalNames>,
+    pub moving: Arc<dyn AppMoving>,
     pub entropy: Arc<dyn Entropy>,
 }

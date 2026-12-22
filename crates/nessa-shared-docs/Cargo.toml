@@ -6,6 +6,11 @@ rust-version = "1.89"
 publish = false
 description = "Documents shared outside: carrying edits between a gateway's document and its page's live room, moving content when a page goes public or private, and handing out its key"
 
+[[bin]]
+name = "nessa-move-app-content"
+path = "src/bin/move_app_content.rs"
+required-features = ["stand-in"]
+
 [features]
 # An in-memory live service that follows the contract and can fail on demand.
 stand-in = []
@@ -19,6 +24,7 @@ nessa-account-key = { path = "../nessa-account-key" }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
 ring = "=0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -31,6 +37,9 @@ url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+hex = "0.4"
+tempfile = "3"
+yrs = "0.28.2"
 nessa-auth = { path = "../nessa-auth" }
 nessa-account-key-core = { path = "../nessa-account-key-core" }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
