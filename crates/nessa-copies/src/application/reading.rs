@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 
 pub const MOST_READ_BYTES: usize = 32 * 1024;
 const MOST_KEYS_HELD: usize = 256;
+const WHOLE_LASTS_MS: u64 = 10 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadProblem {
@@ -99,10 +100,20 @@ struct Part {
     plain: Plain,
 }
 
+#[derive(Clone)]
+struct Whole {
+    at_ms: u64,
+    place: Place,
+    copy: Arc<Copy>,
+    details: Arc<CopyDetails>,
+    key: CopyKey,
+}
+
 #[derive(Default)]
 struct Held {
     forgotten: u64,
     keys: Vec<(String, CopyKey)>,
+    whole: Option<Whole>,
     part: Option<Part>,
 }
 
@@ -288,10 +299,39 @@ impl CopyReader {
         };
         match self.read_once(&reading, &place, version, offset).await {
             Err(ReadProblem::CopyNotFound) => {
+                self.held().whole = None;
                 self.read_once(&reading, &place, version, offset).await
             }
             done => done,
         }
+    }
+
+    async fn whole(&self, reading: &Reading, place: &Place) -> Result<Whole, ReadProblem> {
+        let now_ms = self.ports.clock.now_ms();
+        let held = self.held().whole.clone().filter(|one| {
+            one.place == *place && (one.at_ms..one.at_ms + WHOLE_LASTS_MS).contains(&now_ms)
+        });
+        if let Some(whole) = held {
+            return Ok(whole);
+        }
+        let service = &self.ports.service;
+        let copy = service.copy(&reading.signed_in, place).await?;
+        let copy: Copy = copy.ok_or(ReadProblem::CopyNotFound)?;
+        let known = self.known_key(&place.owner, &copy.key);
+        let opened = self.ports.open_whole(place, &copy, known).await?;
+        let (key, details) = self.trusted(reading, &place.owner, opened)?;
+        let whole = Whole {
+            at_ms: now_ms,
+            place: place.clone(),
+            copy: Arc::new(copy),
+            details: Arc::new(details),
+            key,
+        };
+        let mut held = self.held();
+        if held.forgotten == reading.forgotten {
+            held.whole = Some(whole.clone());
+        }
+        Ok(whole)
     }
 
     async fn read_once(
@@ -301,12 +341,9 @@ impl CopyReader {
         version: u32,
         offset: u64,
     ) -> Result<Vec<u8>, ReadProblem> {
-        let service = &self.ports.service;
-        let copy = service.copy(&reading.signed_in, place).await?;
-        let copy: Copy = copy.ok_or(ReadProblem::CopyNotFound)?;
-        let known = self.known_key(&place.owner, &copy.key);
-        let opened = self.ports.open_whole(place, &copy, known).await?;
-        let (key, details) = self.trusted(reading, &place.owner, opened)?;
+        let Whole {
+            copy, details, key, ..
+        } = self.whole(reading, place).await?;
         let (index, file) = details.content(version).ok_or(ReadProblem::CopyNotFound)?;
         if offset > file.bytes {
             return Err(ReadProblem::InvalidRequest);

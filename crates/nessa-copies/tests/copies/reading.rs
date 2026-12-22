@@ -166,8 +166,26 @@ async fn a_version_reads_the_same_while_its_copy_is_replaced() {
     copies
         .departing(&signed_in(ME, DESK), crate::world::by())
         .await;
+    laptop.clock.advance(10 * 1000);
     let gone = reader.read(DESK, "a", 1, 0).await;
     assert_eq!(gone, Err(ReadProblem::CopyNotFound));
+}
+
+#[tokio::test]
+async fn reading_a_long_copy_asks_the_cloud_once_for_each_part() {
+    let desk = World::new();
+    let long = pattern(9 * MIB);
+    desk.source.write(PERSON, "a", long.clone());
+    let copies = turn_on(&desk).await;
+    let laptop = laptop(&desk);
+    let reader = laptop.reader();
+    let calls = || desk.cloud.faults.calls();
+    let before = calls();
+    assert!(content(&reader, DESK, "a", 1).await == long);
+    assert_eq!(calls() - before, 3);
+    desk.source.write(PERSON, "a", b"newer".to_vec());
+    settle(&copies).await;
+    assert_eq!(content(&reader, DESK, "a", 2).await, b"newer");
 }
 
 #[tokio::test]
@@ -229,7 +247,7 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
     assert_eq!(laptop.store.faults.calls(), seen);
     reader.forget();
     assert_eq!(reading.await.unwrap().unwrap(), b"x");
-    for calls in [2, 1] {
+    for calls in [2, 0] {
         let before = (desk.keys.faults.calls(), desk.cloud.faults.calls());
         reader.read(DESK, "a", 1, 0).await.unwrap();
         let after = (desk.keys.faults.calls(), desk.cloud.faults.calls());

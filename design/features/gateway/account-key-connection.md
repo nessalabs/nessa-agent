@@ -53,8 +53,8 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
 
 ## Known limits
 
-- Copies in the cloud and shared docs aren't connected yet. Until they are, the
-  gateway reports no copies, and nobody loses access to a key that is replaced.
+- Shared docs aren't connected yet. Until they are, nobody loses access to a key
+  that is replaced.
 - `accountKey.unlocks` answers `not_available_yet` until the unlock service runs.
 - Another computer of the person has a name only while it can be reached through
   linking, because only then it lists itself.
