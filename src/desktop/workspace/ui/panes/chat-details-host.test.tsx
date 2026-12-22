@@ -52,3 +52,17 @@ it("closes for good when its code did not load", async () => {
   await act(async () => draw("outputs"))
   expect(failure()).not.toBeNull()
 })
+
+it("shows no failure for a card closed before its code failed to load", async () => {
+  const draw = (card: "outputs" | null) =>
+    root.render(
+      <ChatDetailsHost
+        id="details"
+        sessionId="chat"
+        card={card as Parameters<typeof ChatDetailsHost>[0]["card"]}
+      />,
+    )
+  await act(async () => draw("outputs"))
+  await act(async () => draw(null))
+  expect(failure()).toBeNull()
+})

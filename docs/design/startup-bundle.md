@@ -122,9 +122,10 @@ stylesheet has loaded, so a surface never paints unstyled.
 `SurfaceBoundary` takes a required `place`. A surface that draws over the
 window (Settings, Decisions, Share, New project, a chat's Outputs, Changes and
 Decisions views, which are portalled focus views) is `place="overlay"` and
-must pass its own `onClose` (and the `container` its dialog is drawn in, when
-it can open above another dialog, so its buttons can be pressed): its failure is drawn fixed over the whole window,
-where the surface would have been, and Close or Escape closes it. A surface
+must pass its own `onClose`, and the `container` its dialog is drawn in when it
+has one: its failure is drawn fixed over the whole window,
+where the surface would have been, and Close or Escape closes it. It is not a
+dialog itself, so closing it over an open dialog closes that dialog too. A surface
 that fills a box the layout gave it (Places › Devices, the Issues layout) is
 `place="inline"` and takes no close: its failure fills that box, the rest of
 the window stays reachable, and Try again is offered. The boundary, not its

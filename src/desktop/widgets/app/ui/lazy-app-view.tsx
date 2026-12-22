@@ -14,7 +14,11 @@ export const appView = lazySurface<AppViewProps>("App", async () => {
 export function LazyAppView(props: AppViewProps) {
   return (
     <SurfaceBoundary place="inline">
-      <Suspense fallback={<WidgetWaiting name={props.plugin.name} />}>
+      <Suspense
+        fallback={
+          <WidgetWaiting name={props.plugin.name} className="widget-app-waiting" />
+        }
+      >
         <appView.Surface {...props} />
       </Suspense>
     </SurfaceBoundary>
