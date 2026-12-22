@@ -2,10 +2,9 @@ use super::*;
 use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
     AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
-    ConversationAgentSource, ConversationAgents, ConversationApprovalMode,
-    ConversationDependencies, ConversationFuture, ConversationLimits, FolderRefusal,
-    ProviderSessionEraser, ProviderSessionErasers, RequestedConversation, SubmissionMode,
-    SubmittedMessage,
+    ConversationAgentSource, ConversationAgents, ConversationDependencies, ConversationFuture,
+    ConversationLimits, FolderRefusal, ProviderSessionEraser, ProviderSessionErasers,
+    RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
     bind_artifact_store, bind_memory_artifacts, AcceptingAudit, AcceptingCreationAudit,
@@ -29,6 +28,7 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactSource},

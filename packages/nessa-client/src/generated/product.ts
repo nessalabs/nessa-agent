@@ -1370,7 +1370,7 @@ export interface ArtifactLibraryRow {
   channelId?: string
   /** Where it is. Absent for one another person shared, which the caller can't move. */
   place?: ArtifactPlace
-  /** The artifact's change number, which artifact.rename names. */
+  /** The artifact's change number. An answer with a lower one is older. */
   change: number
   /** Its chat's title. Absent when none is on record. */
   chatTitle?: string

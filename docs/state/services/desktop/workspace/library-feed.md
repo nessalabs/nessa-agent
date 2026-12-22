@@ -30,11 +30,12 @@ model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
   config: tla/services/desktop/workspace/LibraryFeed.cfg
 modelCheck:
+  sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
   checker: tlc-1.7.4
-  date: 2026-12-20T00:16:18.613Z
+  date: 2026-12-22T23:38:07.124Z
   config: tla/services/desktop/workspace/LibraryFeed.cfg
-  modelDigest: 39f217d852472536a6733837db1025c5f2ecc09cd1a63b67113b9af418397bac
-  states: 237
+  modelDigest: de559a13aafa0877bd51f5951bfb2c851fa83d1fdd9eddb92ac25d9d21b4619f
+  states: 605
   held:
     - TypeOK
     - Fresh
@@ -42,6 +43,7 @@ modelCheck:
     - WholeWhenDone
     - NoTwice
     - MenuFresh
+    - NeverShrinks
   broke: []
   unchecked: []
 ---
@@ -80,10 +82,11 @@ it has more, and the rows drawn so far.
 | event | what the feed does |
 | --- | --- |
 | a new question (filters, search, scope, the computers shown) | forgets every row and every answer; asks each computer for its first page |
-| refresh (the page opens, the window gains focus) | asks again from the first page; the rows drawn stay until every computer answered or failed, then the new list replaces them |
+| refresh (the page opens, the window gains focus, half a minute passed, something was arranged) | asks again from the first page, and on until the new list is as long as the drawn one; the rows drawn stay until then, or until every computer has no more |
 | an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, the first by the sort's key: the row's `recentAt` (the gateway's own place) for Recents, `recordedAt` for newest |
 | an answer to an older question | dropped |
-| a computer refuses | its rows are left out and a line names the computer; the others still draw |
+| a computer does not answer | a line names the computer; in a refresh the rows last read from it stand in, otherwise its rows are left out; the others still draw |
+| a computer says the person may not read it | its rows are left out, also in a refresh |
 | a cursor refused as from another listing | the view refreshes from the first page |
 | scrolled near the end | the computers with nothing waiting and more to give are asked for their next page |
 
@@ -165,6 +168,9 @@ uses the question's key:
   page never puts a row above one already drawn.
 - `WholeWhenDone`: once no computer has more, every row is drawn.
 - `NoTwice`: a row is drawn once.
+- `NeverShrinks`: until the question changes, a refresh or a computer that does
+  not answer never leaves fewer rows drawn. It fails when the held rows are let
+  go at the first pages, and when a failed computer's held rows are dropped.
 - `MenuFresh`: once every computer has answered the question's first page,
   the Type menu offers exactly that question's kinds (every kind when one
   computer did not know); before then, only what some question offered, or

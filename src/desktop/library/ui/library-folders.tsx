@@ -1,4 +1,12 @@
-import { useMemo, useState, type DragEvent, type ReactElement, type Ref } from "react"
+import { artifactBounds } from "@nessa/client"
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type DragEvent,
+  type ReactElement,
+  type Ref,
+} from "react"
 import { FolderTile } from "@nessa-ui/react/folder-tile"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
@@ -14,12 +22,16 @@ import {
   MenuShortcut,
   useAfterMenuCloses,
 } from "../../ui/menu"
+import { useRaiseFailure, useResolveFailure } from "../../toasts"
+import { artifactNamed } from "../../workspace/model/artifacts"
 import { folderKey, newFolderName, type LibraryFolder } from "../model/library-folders"
 import { sameFolder } from "../model/library-place"
 import type { LibraryRow } from "../model/library-row"
 import { useFocusKept } from "./use-focus-kept"
 import { pendingOn } from "./use-library-folders"
 import type { LibraryShelf } from "./use-library-shelf"
+
+const nameRefused = "library:folder-name"
 
 export interface LibraryMaking {
   readonly artifact?: () => void
@@ -141,10 +153,29 @@ export function LibraryAdd({
   )
 }
 
+function useFolderNameCheck(): (name: string) => boolean {
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  return useCallback(
+    (name) => {
+      resolve(nameRefused)
+      if (artifactNamed(name, "", artifactBounds.nameBytes) !== undefined) return true
+      raise({
+        key: nameRefused,
+        title: "Couldn’t use that name",
+        body: "A folder’s name can’t have a slash in it, or be this long.",
+      })
+      return false
+    },
+    [raise, resolve],
+  )
+}
+
 export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
   const { folders, tiles, place, go } = shelf
   const [over, setOver] = useState<string | null>(null)
   const naming = place.naming?.kind === "new"
+  const fits = useFolderNameCheck()
   const making = folders.pending?.kind === "create" ? folders.pending : null
   const drafting = naming || making !== null
   const focus = useFocusKept(
@@ -189,6 +220,7 @@ export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
               name={newFolderName}
               renaming
               onRenameEnd={(name) => {
+                if (name !== null && !fits(name)) return
                 go({ type: "named" })
                 folders.create(name)
               }}
@@ -216,6 +248,7 @@ function Folder({
   onOver: (key: string | null) => void
 }) {
   const after = useAfterMenuCloses()
+  const fits = useFolderNameCheck()
   const pending = pendingOn(folders.pending, folder)
   const { naming } = place
   const from =
@@ -238,8 +271,10 @@ function Folder({
           aria-busy={pending !== null || undefined}
           renaming={from !== null}
           onRenameEnd={(next) => {
+            if (next !== null && !fits(next)) return
             go({ type: "named" })
-            if (next !== null && from !== null) folders.rename(folder, from, next)
+            if (next !== null && from !== null && next !== from)
+              folders.rename(folder, from, next)
           }}
           dropTarget={over && canDrop}
           aria-keyshortcuts="F2 Delete Meta+Backspace"

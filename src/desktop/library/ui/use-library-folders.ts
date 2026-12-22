@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useHeld } from "../../cloud"
+import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { maySend } from "../../cloud/model/held"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import {
@@ -48,7 +49,7 @@ export interface LibraryFolders {
   readonly movesOf: (row: LibraryRow) => FolderMoves
   readonly move: (row: LibraryRow, to: FolderRef | null) => void
   readonly make: (open: (row: LibraryRow) => void) => void
-  readonly renameArtifact: (row: LibraryRow, from: string, name: string) => void
+  readonly renameArtifact: (artifact: ArtifactRef, from: string, name: string) => void
   readonly create: (typed: string | null) => void
   readonly rename: (folder: FolderRef, from: string, name: string) => void
   readonly remove: (folder: LibraryFolder) => void

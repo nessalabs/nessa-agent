@@ -1,4 +1,4 @@
-import { useRef, useState, type HTMLAttributes, type ReactNode } from "react"
+import { useRef, type HTMLAttributes, type ReactNode } from "react"
 import { useClipboardWrite } from "../../../conversation"
 import { openSettings } from "../../settings"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
@@ -24,7 +24,6 @@ import { folderKey } from "../model/library-folders"
 import { fileOf, sessionOf, type LibraryRow } from "../model/library-row"
 import { copyOfRow, pageOfRow } from "../model/library-where"
 import { rowActions, type RowAction } from "../model/row-actions"
-import { RenameArtifact } from "./rename-artifact"
 import type { LibraryShelf } from "./use-library-shelf"
 
 export interface RowActions {
@@ -56,7 +55,6 @@ export function RowShell({
   const { folders, tiles } = shelf
   const session = sessionOf(row)
   const after = useAfterMenuCloses()
-  const [renaming, setRenaming] = useState<string | null>(null)
   const more = useRef<HTMLButtonElement>(null)
   const { menu, dialogs } = useOutputsMenu({
     gatewayId: row.gatewayId,
@@ -73,7 +71,7 @@ export function RowShell({
         shelf={shelf}
         rename={after.choose(() => {
           more.current?.focus()
-          setRenaming(row.name)
+          shelf.go({ type: "renameArtifact", artifact: row })
         })}
       />
       {menu ? <MenuSeparator /> : null}
@@ -134,13 +132,6 @@ export function RowShell({
         </ContextMenuContent>
       </ContextMenu>
       {dialogs}
-      {renaming !== null ? (
-        <RenameArtifact
-          name={renaming}
-          onClose={() => setRenaming(null)}
-          onRename={(name) => folders.renameArtifact(row, renaming, name)}
-        />
-      ) : null}
     </>
   )
 }

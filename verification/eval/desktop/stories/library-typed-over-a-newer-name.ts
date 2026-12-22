@@ -44,8 +44,13 @@ export default story(
       expectedName: "plan.md",
       name: "theirs.md",
     })
+    await owner.library.moveArtifact({
+      requestId: randomUUID(),
+      artifactId,
+      place: { folderId: folder.folderId },
+    })
     await lookAgain()
-    await card(page, "theirs.md").waitFor({ state: "attached" })
+    await card(page, "plan.md").waitFor({ state: "detached" })
     await name.press("Enter")
     await page.getByText("Couldn’t rename the artifact").waitFor()
 

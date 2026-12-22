@@ -584,7 +584,7 @@ pub enum RuleChangeOp {
 }
 
 impl RuleChangeOp {
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 7] = [
         Self::Propose,
         Self::Confirm,
         Self::Reject,

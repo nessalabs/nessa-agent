@@ -3389,7 +3389,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "The artifact's change number, which artifact.rename names."
+          "description": "The artifact's change number. An answer with a lower one is older."
         },
         "chatTitle": {
           "type": "string",

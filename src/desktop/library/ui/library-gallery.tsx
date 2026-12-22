@@ -19,6 +19,7 @@ import { whereNote } from "../model/library-where"
 import { kindIcons } from "./kind-icons"
 import type { LibraryLayout } from "./library-filters"
 import { RowShell, type RowActions } from "./library-row-menu"
+import { RenameArtifact } from "./rename-artifact"
 import { useFocusKept } from "./use-focus-kept"
 import type { LibraryShelf } from "./use-library-shelf"
 
@@ -58,6 +59,7 @@ export function LibraryResults({
   }
   const focus = useFocusKept(useMemo(() => rows.map(rowKey), [rows]))
   const loading = reading(feed)
+  const { naming } = shelf.place
   const unread = places.unread && (place.where !== "any" || places.busy)
   return (
     <>
@@ -106,6 +108,15 @@ export function LibraryResults({
         </ul>
       )}
       <FeedFoot feed={feed} waiting={shelf.whereUnknown} onMore={onMore} />
+      {naming?.kind === "artifact" ? (
+        <RenameArtifact
+          name={naming.from}
+          onClose={() => shelf.go({ type: "named" })}
+          onRename={(name) =>
+            shelf.folders.renameArtifact(naming.artifact, naming.from, name)
+          }
+        />
+      ) : null}
     </>
   )
 }

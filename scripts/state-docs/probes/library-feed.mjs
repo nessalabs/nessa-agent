@@ -27,7 +27,7 @@ export const probes = [
       replaceExactlyOnce(
         spec,
         "Ready(g) == buf[g] # <<>> \\/ (~more[g] /\\ ~loading[g])",
-        "Ready(g) == TRUE",
+        "Ready(g) == buf[g] # <<>> \\/ (~holding /\\ ~loading[g])",
       ),
   },
   {
@@ -57,11 +57,7 @@ export const probes = [
     name: "A new question keeps the rows drawn for the old one",
     expectedRules: ["Fresh"],
     mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        "  /\\ shown' = <<>>\n  /\\ heard' = [g \\in Gateways |-> Pending]\n  /\\ UNCHANGED <<inflight, menu>>",
-        "  /\\ heard' = [g \\in Gateways |-> Pending]\n  /\\ UNCHANGED <<shown, inflight, menu>>",
-      ),
+      replaceExactlyOnce(spec, "  /\\ shown' = <<>>\n", "  /\\ UNCHANGED shown\n"),
   },
   {
     document,
@@ -81,8 +77,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "/\\ menu' = IF Heard(heard') = Pending THEN menu ELSE Heard(heard')",
-        "/\\ menu' = IF m.from = 0 THEN Kinds[m.a][m.g] ELSE menu",
+        "            /\\ menu' = IF Heard(heard') = Pending THEN menu ELSE Heard(heard')",
+        "            /\\ menu' = IF m.from = 0 THEN Kinds[m.a][m.g] ELSE menu",
       ),
   },
   {
@@ -95,5 +91,19 @@ export const probes = [
         "ELSE UNCHANGED <<buf, loaded, more, loading, heard, menu>>",
         "ELSE /\\ menu' = IF m.from = 0 THEN MenuFor(m.a) ELSE menu\n            /\\ UNCHANGED <<buf, loaded, more, loading, heard>>",
       ),
+  },
+  {
+    document,
+    name: "The held rows are let go at the first pages",
+    expectedRules: ["NeverShrinks"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "\\/ Len(shown) >= Len(held)\n", "\\/ TRUE\n"),
+  },
+  {
+    document,
+    name: "A computer that does not answer loses its held rows",
+    expectedRules: ["NeverShrinks"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "IF ~holding THEN <<>>", "IF TRUE THEN <<>>"),
   },
 ]

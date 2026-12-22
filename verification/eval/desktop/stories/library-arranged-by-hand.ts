@@ -47,6 +47,9 @@ export default story(
 
     await page.locator(".library-title").click({ button: "right" })
     await menuItem(page, "New folder").click()
+    await nameField(page).fill("Trips/Lisbon")
+    await page.keyboard.press("Enter")
+    await page.getByText("Couldn’t use that name").waitFor()
     await nameField(page).fill("Trips")
     await page.keyboard.press("Enter")
     await tile(page, "Trips").waitFor()

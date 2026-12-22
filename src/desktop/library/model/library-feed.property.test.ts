@@ -123,10 +123,10 @@ function cursorAt(from: number) {
   return { incarnation: "i", seq: from }
 }
 
-function moves(world: World): readonly World[] {
+function moves(world: World, failing: boolean): readonly World[] {
   const out: World[] = []
   if (world.asks < 3)
-    for (const [index, question] of questions.entries())
+    for (const question of failing ? [everything] : questions)
       for (const keep of [false, true])
         out.push({
           ...world,
@@ -135,7 +135,7 @@ function moves(world: World): readonly World[] {
             type: "asked",
             question,
             gateways: targets(gateways),
-            keep: keep && index === 0,
+            keep: keep && question === world.feed.question,
           }),
         })
   for (const gateway of toFetch(world.feed)) {
@@ -182,6 +182,17 @@ function moves(world: World): readonly World[] {
       flights: world.flights.filter((_, i) => i !== index),
       feed: stepLibraryFeed(world.feed, answer),
     })
+    if (failing)
+      out.push({
+        ...world,
+        flights: world.flights.filter((_, i) => i !== index),
+        feed: stepLibraryFeed(world.feed, {
+          type: "refused",
+          asked: flight.asked,
+          gatewayId: flight.gatewayId,
+          refusal: "failed",
+        }),
+      })
   })
   out.push({ ...world, feed: stepLibraryFeed(world.feed, { type: "wantMore", rows: 1 }) })
   return out
@@ -191,7 +202,7 @@ function ids(feed: LibraryFeed) {
   return feed.shown.map((each) => each.artifactId)
 }
 
-function explore(check: (world: World) => void): number {
+function explore(check: (world: World, before?: World) => void, failing = false): number {
   const start: World = {
     feed: stepLibraryFeed(noFeed, {
       type: "asked",
@@ -210,7 +221,10 @@ function explore(check: (world: World) => void): number {
     if (seen.has(key)) continue
     seen.add(key)
     check(world)
-    queue.push(...moves(world))
+    for (const next of moves(world, failing)) {
+      check(next, world)
+      queue.push(next)
+    }
   }
   return seen.size
 }
@@ -246,12 +260,14 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
     })
   })
 
-  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered", () => {
-    explore(({ feed }) => {
-      const first = feed.gateways.some((gateway) => gateway.next === "first")
-      if (feed.held !== null) expect(first).toBe(true)
+  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] never draws fewer rows of a question than it did, through refreshes and failed answers", () => {
+    const states = explore(({ feed }, before) => {
       if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
-    })
+      if (before === undefined || before.feed.question !== feed.question) return
+      if (before.feed.asked !== feed.asked && feed.held === null) return
+      expect(rowsDrawn(feed).length).toBeGreaterThanOrEqual(rowsDrawn(before.feed).length)
+    }, true)
+    expect(states).toBeGreaterThan(1000)
   })
 
   it("[LIBRARY-026|property|the-menu-offers-the-union-once-every-computer-answered] offers the current question's kinds once every computer answered its first page, and only some asked question's kinds before", () => {

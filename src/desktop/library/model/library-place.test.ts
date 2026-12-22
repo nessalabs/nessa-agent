@@ -22,6 +22,8 @@ interface World {
   readonly lastRead: boolean
 }
 
+const plan = { gatewayId: "a", artifactId: "p", name: "plan.md" }
+
 const events: readonly LibraryPlaceEvent[] = [
   { type: "tab", tab: "recents" },
   { type: "tab", tab: "artifacts" },
@@ -34,6 +36,7 @@ const events: readonly LibraryPlaceEvent[] = [
   { type: "where", where: "published" },
   { type: "newFolder" },
   { type: "renameFolder", folder: f },
+  { type: "renameArtifact", artifact: plan },
   { type: "named" },
   { type: "folders", folders: [f, g] },
   { type: "folders", folders: [g] },
@@ -51,8 +54,9 @@ const invariants = [
       read.some((each) => sameFolder(each, place.folder)),
   },
   {
-    name: "naming happens only where folders are drawn",
-    check: ({ place }: World) => place.naming === null || showsFolders(place),
+    name: "a folder is named only where folders are drawn",
+    check: ({ place }: World) =>
+      place.naming === null || place.naming.kind === "artifact" || showsFolders(place),
   },
   {
     name: "a folder opens only from where it is drawn",
@@ -99,8 +103,21 @@ describe("where the Library is", () => {
       return event.type === "tab" ? { ...next, naming: place.naming } : next
     }
     expect(check(sticky).violation?.invariant).toBe(
-      "naming happens only where folders are drawn",
+      "a folder is named only where folders are drawn",
     )
+  })
+
+  it("[LIBACT-010|test|moved-while-naming] keeps the dialog and the name it was opened on when the folders are read again", () => {
+    const naming = stepLibraryPlace(libraryStart, {
+      type: "renameArtifact",
+      artifact: plan,
+    })
+    const after = stepLibraryPlace(naming, { type: "folders", folders: [f] })
+    expect(after.naming).toEqual({
+      kind: "artifact",
+      artifact: { gatewayId: "a", artifactId: "p" },
+      from: "plan.md",
+    })
   })
 
   it("[LIBACT-001|test|new-folder-from-anywhere] goes where the new folder will be drawn", () => {
