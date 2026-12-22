@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { isMac } from "../../adapters/platform"
-import { chordLabel, type Chord } from "../../model/keyboard"
+import { chordLabel, chordOf, type Chord } from "../../model/keyboard"
 import { RowAction } from "../../settings/ui/settings-controls"
 import type { ChatCommand } from "../../workspace/model/chat-command"
 import { chooseForCommand } from "../adapters/command-choices"
@@ -13,7 +12,7 @@ import {
   MAX_COMMAND_BUTTONS,
   shortcutHolder,
 } from "../model/command-choices"
-import { heldChords, useChatCommands } from "./use-chat-commands"
+import { useChatCommands, useHeldChords } from "./use-chat-commands"
 import "./app-commands.css"
 
 const modifiers = ["Meta", "Control", "Alt", "AltGraph", "Shift", "CapsLock", "Fn"]
@@ -52,6 +51,7 @@ function useKeyAsked(
 
 function ShortcutRow({ appId, command }: { appId: string; command: ChatCommand }) {
   const { groups } = useChatCommands()
+  const held = useHeldChords()
   const [asking, setAsking] = useState(false)
   const [refused, setRefused] = useState<string>()
   const control = useRef<HTMLSpanElement>(null)
@@ -63,7 +63,7 @@ function ShortcutRow({ appId, command }: { appId: string; command: ChatCommand }
     setRefused(words)
   }
   const assign = (chord: Chord) => {
-    const holder = shortcutHolder(chord, ref, groups, heldChords, isMac)
+    const holder = shortcutHolder(chord, ref, groups, held, isMac)
     if (holder !== undefined)
       return settle(`${chordLabel(chord, isMac)} is taken by ${holder}`)
     chooseForCommand(ref, { shortcut: chord })
@@ -76,7 +76,12 @@ function ShortcutRow({ appId, command }: { appId: string; command: ChatCommand }
       if (event.key === "Escape") return settle()
       const chord = assignableChord(event, isMac)
       if (chord) assign(chord)
-      else setRefused(askedKeys)
+      else {
+        const pressed = chordOf(event, isMac)
+        setRefused(
+          `${pressed ? chordLabel(pressed, isMac) : event.key} can’t be a shortcut here`,
+        )
+      }
     },
     () => setAsking(false),
   )
@@ -96,9 +101,12 @@ function ShortcutRow({ appId, command }: { appId: string; command: ChatCommand }
       control={
         <span ref={control} className="app-command-shortcut">
           {shortcut ? (
-            <Kbd data-held={shortcut.heldBy !== undefined || undefined}>
+            <kbd
+              className="settings-kbd"
+              data-held={shortcut.heldBy !== undefined || undefined}
+            >
               {chordLabel(shortcut.chord, isMac)}
-            </Kbd>
+            </kbd>
           ) : null}
           <RowAction
             aria-describedby={why}
@@ -139,22 +147,23 @@ export function AppCommands({
       {heading(commands.length)}
       <div className="app-commands">
         {commands.map((command) => {
-          const waits = full && !command.button
+          const waits = command.buttonWaits === true
+          const blocked = full && !command.button && !waits
           return (
             <SettingsGroup key={command.id} title={command.title}>
               <SettingsRow
                 label="Button in a chat’s header"
                 detail={
-                  waits
-                    ? `${MAX_COMMAND_BUTTONS} are shown already. Turn one off first.`
+                  full && !command.button
+                    ? `${MAX_COMMAND_BUTTONS} commands are shown already. Turn one off to show this one.`
                     : undefined
                 }
-                disabled={waits}
+                disabled={blocked}
                 data-command-button={command.id}
                 control={
                   <Switch
-                    checked={command.button}
-                    disabled={waits}
+                    checked={command.button || waits}
+                    disabled={blocked}
                     onCheckedChange={(button) =>
                       chooseForCommand({ appId, command: command.id }, { button })
                     }

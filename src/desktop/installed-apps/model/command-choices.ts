@@ -31,7 +31,7 @@ export interface NamedChord {
 export const commandName = (
   { title }: { readonly title: string },
   { appName }: { readonly appName: string },
-) => `${title} in ${appName}`
+) => `${appName}: ${title}`
 
 const letterOrDigit = /^(Key[A-Z]|Digit[0-9])$/
 
@@ -129,13 +129,18 @@ export function chosenCommands(
       const choice = choices.find(isFor({ appId: group.appId, command: command.id }))
       const button = choice?.button === true && buttons < MAX_COMMAND_BUTTONS
       if (button) buttons += 1
-      if (choice?.shortcut === undefined) return { ...command, button }
+      const shown = {
+        ...command,
+        button,
+        ...(choice?.button === true && !button ? { buttonWaits: true as const } : {}),
+      }
+      if (choice?.shortcut === undefined) return shown
       const chord = choice.shortcut
       const heldBy = holderIn(chord, taken, mac)
       if (heldBy === undefined) taken.push({ name: commandName(command, group), chord })
       const shortcut: CommandShortcut =
         heldBy === undefined ? { chord } : { chord, heldBy }
-      return { ...command, button, shortcut }
+      return { ...shown, shortcut }
     }),
   }))
 }

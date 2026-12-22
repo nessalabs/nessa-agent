@@ -57,7 +57,7 @@ export default story(
     )
     await openSettingsTab(page, abort, "Workspace", "Keyboard")
     await page.getByRole("button", { name: /^View all \d+ shortcuts$/ }).click()
-    await page.getByText("Take side notes in Chat helper").waitFor()
+    await page.getByText("Chat helper: Take side notes").waitFor()
     await closeSettings(page, abort)
 
     await button.click()
@@ -70,6 +70,9 @@ export default story(
       .getByRole("article", { name: "The first chat." })
       .locator("textarea")
       .click()
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await button.first().waitFor({ state: "hidden" })
+    await page.setViewportSize({ width: 1600, height: 900 })
     await row(second).click()
     await page.locator('article[data-focused][aria-label="The second chat."]').waitFor()
     await page.keyboard.press(chord)

@@ -23,6 +23,7 @@ export interface ChatCommand {
   readonly view: AppViewRef
   readonly opens: AppViewEntry["opens"]
   readonly button: boolean
+  readonly buttonWaits?: true
   readonly shortcut?: CommandShortcut
 }
 

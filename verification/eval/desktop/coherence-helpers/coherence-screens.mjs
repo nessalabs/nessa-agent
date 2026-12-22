@@ -187,16 +187,20 @@ async function openAppPane(page, query) {
   await page.waitForTimeout(400)
 }
 
-async function issuesLayout(page) {
+async function reloadedInTheme(page, ready = css.workspace) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
   )
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.locator(ready).waitFor()
+  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+}
+
+async function issuesLayout(page) {
   await page.evaluate(() =>
     localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
   )
-  await page.reload({ waitUntil: "domcontentloaded" })
-  await page.locator(".issues-side").waitFor()
-  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+  await reloadedInTheme(page, ".issues-side")
 }
 
 export const screens = [
@@ -355,7 +359,7 @@ export const screens = [
           ]),
         ),
       )
-      await page.reload()
+      await reloadedInTheme(page)
       await page.locator("[data-session-row]").first().click()
       await page.mouse.move(900, 500)
       await page.locator("[data-chat-command-button]").first().focus()

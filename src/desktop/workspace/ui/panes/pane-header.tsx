@@ -115,7 +115,7 @@ export const PaneHeader = memo(function PaneHeader({
           }
           actions={
             <>
-              {own ? <ChatCommandButtons pane={pane} sessionId={sessionId} /> : null}
+              <ChatCommandButtons pane={pane} sessionId={sessionId} />
               {own && context.available ? (
                 <ChatContextButton
                   shown={context.shown}

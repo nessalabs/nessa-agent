@@ -84,14 +84,17 @@ Sources:
   each with a switch that shows it as a button in the header of every chat whose
   menu has it (PLUGCMD-002). The button is named by the command's title and does
   what picking the command in that chat's menu does. At most three show in a
-  window; with three on, another cannot be turned on. The choice is kept in the
+  window, the first three listed; with three on, another cannot be turned on, and
+  one that was on already waits for room and can be turned off. A pane narrower
+  than 480 px shows none. The choice is kept in the
   window's settings, and does nothing while the plugin does not list the command.
   Required scenarios: shown-as-button, button-picks-the-command,
-  three-buttons-at-most, choice-is-kept, unlisted-command-has-no-button
+  three-buttons-at-most, fourth-choice-waits,
+  narrow-pane-has-no-buttons, choice-is-kept, unlisted-command-has-no-button
 - **PLUGCMD-006**: On that page the person may give a command a shortcut, or
   remove it: ⌘ with ⇧, ⌥ or both on a Mac, Ctrl with Shift elsewhere, and a
   letter or a digit. Another key is refused with what is taken, and one that
-  Nessa, the computer or another listed command holds is refused naming the
+  Nessa (the shortcut that shows Nessa Panel included), the computer or another listed command holds is refused naming the
   holder. Escape stops asking and leaves Settings open. A shortcut something ahead of it holds later does nothing, and the page
   names the holder. Settings' list of shortcuts, the command's menu item and its
   button say the shortcut while it works.
@@ -127,6 +130,8 @@ Sources:
   `verification/eval/desktop/stories/plugin-command-shortcut.ts`.
 - PLUGCMD-006: `src/desktop/installed-apps/model/command-choices.test.ts`,
   `src/desktop/installed-apps/ui/app-commands.test.tsx`,
-  `src/desktop/workspace/ui/chat-commands.test.tsx`.
+  `src/desktop/installed-apps/adapters/summon-chord.test.ts`,
+  `src/desktop/workspace/ui/chat-commands.test.tsx`,
+  `verification/eval/desktop/stories/plugin-command-shortcut.ts`.
 - PLUGCMD-007: `src/desktop/workspace/ui/chat-commands.test.tsx`,
   `verification/eval/desktop/stories/plugin-command-shortcut.ts`.

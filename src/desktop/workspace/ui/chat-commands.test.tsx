@@ -9,6 +9,7 @@ import {
   loadWorkspace,
   newSession,
   openSession,
+  openWidget,
   showContent,
 } from "../adapters/store/commands"
 import {
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
   MenuItem,
 } from "../../ui/menu"
+import { previewLink } from "../adapters/store/link-commands"
 import { ChatCommandItems, ChatCommandsProvider } from "./chat-commands"
 import { PaneHeader } from "./panes/pane-header"
 import { PaneMenuItems } from "./panes/pane-menu"
@@ -276,6 +278,18 @@ it.each<[string, (made: Awaited<ReturnType<typeof headerOf>>) => void]>([
   [
     "the agents overview",
     ({ store }) => store.dispatch(showContent({ content: "agents" })),
+  ],
+  [
+    "a widget over the panes",
+    ({ store }) =>
+      store.dispatch(
+        openWidget({ widget: { plugin: "subagents", id: "run" }, place: "window" }),
+      ),
+  ],
+  [
+    "a link preview",
+    ({ store, first }) =>
+      store.dispatch(previewLink({ sessionId: first, url: "https://example.com" })),
   ],
   ["a page over the panes", () => host.setAttribute("inert", "")],
   [

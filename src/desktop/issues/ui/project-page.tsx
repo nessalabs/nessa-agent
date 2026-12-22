@@ -33,6 +33,7 @@ import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { tooltip } from "../../ui/tooltip"
 import { previewLink } from "../../workspace/adapters/store/link-commands"
+import { keysReach } from "../../workspace/ui/keys-in-front"
 import { useCloudBrowserSource } from "../../workspace/ui/chrome/cloud-browser-source"
 import {
   useWorkspaceDispatch,
@@ -42,7 +43,6 @@ import {
 import {
   selectInFront,
   selectWindowWidget,
-  selectWorkspaceKeysSuspended,
 } from "../../workspace/adapters/store/selectors"
 import { shownStatus } from "../model/issue-copy"
 import {
@@ -236,14 +236,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     (command: TabCommand, event: globalThis.KeyboardEvent) => {
       const root = page.current
       const now = store.getState()
-      if (
-        !root ||
-        root.closest("[inert]") ||
-        document.querySelector('[aria-modal="true"]') ||
-        selectWorkspaceKeysSuspended(now) ||
-        selectWindowWidget(now) !== null
-      )
-        return false
+      if (!root || !keysReach(root, now) || selectWindowWidget(now) !== null) return false
       if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)

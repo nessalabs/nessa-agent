@@ -6,6 +6,7 @@ import type { InstalledApp } from "@nessa/client"
 import { isMac } from "../../adapters/platform"
 import { chordEvent, chordLabel, type Chord } from "../../model/keyboard"
 import { chooseForCommand } from "../adapters/command-choices"
+import shippedShortcuts from "../../../../protocol/defaults/shortcuts.v1.json"
 import { AppCommands } from "./app-commands"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { pickedCommands } from "../adapters/picked-commands"
@@ -20,6 +21,11 @@ const app = {
 
 const y: Chord = { code: "KeyY", command: true, shift: true }
 const label = chordLabel(y, isMac)
+
+vi.mock("../../../host", async (original) => ({
+  ...(await original<typeof import("../../../host")>()),
+  loadShortcuts: async () => shippedShortcuts,
+}))
 
 let host: HTMLDivElement
 let root: Root
@@ -91,6 +97,42 @@ it("[PLUGCMD-005|unit|three-buttons-at-most] offers no fourth button until one i
   expect(toggle("four").hasAttribute("disabled")).toBe(false)
 })
 
+it("[PLUGCMD-005|unit|fourth-choice-waits] lets a chosen button without room be turned off", async () => {
+  await act(async () => {
+    for (const command of ids) chooseForCommand({ appId, command }, { button: true })
+  })
+  const four = toggle("four")
+  expect(four.getAttribute("aria-checked")).toBe("true")
+  expect(found('[data-command-button="four"]').textContent).toContain(
+    "3 commands are shown already",
+  )
+  await click(four)
+  expect(four.getAttribute("aria-checked")).toBe("false")
+  expect(four.hasAttribute("disabled")).toBe(true)
+})
+
+it("[PLUGCMD-006|unit|later-holder-wins] names who holds a shortcut that no longer works", async () => {
+  await act(async () => {
+    for (const command of ["two", "one"])
+      chooseForCommand({ appId, command }, { shortcut: y })
+  })
+  expect(row("two").textContent).toContain("Does nothing here: Lab notes: Do one has it")
+})
+
+it.each<[string, Chord]>([
+  ["Nessa Panel", { code: "KeyD", command: true, shift: true }],
+  ["Redo", { code: "KeyZ", command: true, shift: true }],
+  ["Close tab", { code: "KeyW", command: true, shift: true }],
+  ["Show every agent", { code: "KeyA", command: true, shift: true }],
+])(
+  "[PLUGCMD-006|unit|held-key-names-its-holder] knows the key of %s",
+  async (holder, keys) => {
+    await click(ask("one"))
+    await chord(keys)
+    expect(row("one").querySelector("[role=alert]")?.textContent).toContain(holder)
+  },
+)
+
 it("[PLUGCMD-006|unit|shortcut-assigned] keeps the keys pressed and says them", async () => {
   await click(ask("one"))
   expect(document.activeElement).toBe(ask("one"))
@@ -112,7 +154,9 @@ it("[PLUGCMD-006|unit|shortcut-removed] forgets it", async () => {
 it("[PLUGCMD-006|unit|other-keys-refused] says what is taken and keeps asking", async () => {
   await click(ask("one"))
   await press({ key: "y", code: "KeyY" })
-  expect(row("one").querySelector("[role=alert]")?.textContent).toMatch(/^Hold /)
+  expect(row("one").querySelector("[role=alert]")?.textContent).toBe(
+    "Y can’t be a shortcut here",
+  )
   await chord(y)
   expect(row("one").querySelector("[role=alert]")).toBeNull()
   expect(row("one").querySelector("kbd")?.textContent).toBe(label)
@@ -124,7 +168,7 @@ it("[PLUGCMD-006|unit|held-key-names-its-holder] refuses a key another command o
   await click(ask("two"))
   await chord(y)
   expect(row("two").querySelector("[role=alert]")?.textContent).toBe(
-    `${label} is taken by Do one in Lab notes`,
+    `${label} is taken by Lab notes: Do one`,
   )
   expect(row("two").querySelector("kbd")).toBeNull()
   await click(ask("two"))

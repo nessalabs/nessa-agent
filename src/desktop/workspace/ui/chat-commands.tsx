@@ -17,7 +17,6 @@ import {
   selectFocusedPaneKey,
   selectFocusedSessionId,
   selectSession,
-  selectWorkspaceKeysSuspended,
 } from "../adapters/store/selectors"
 import type { ChatCommand, ChatCommandGroup, PickedCommand } from "../model/chat-command"
 import type { AppViewRef } from "../model/pane-item"
@@ -25,7 +24,7 @@ import { knownToSource } from "../model/revision"
 import { offers } from "../model/viewer"
 import type { PaneKey } from "../../split-panes/model/pane-layout"
 import { DesktopIcon } from "../../ui/icons"
-import { underCover } from "../../ui/cover"
+import { AppFace } from "../../ui/app-face/app-face"
 import { IconButton } from "../../ui/icon-button"
 import {
   MenuGroup,
@@ -36,6 +35,7 @@ import {
 } from "../../ui/menu"
 import { useSidebarView } from "./chrome/sidebar-view"
 import { sharedHere } from "./share-people"
+import { keysReach } from "./keys-in-front"
 
 export interface ChatCommands {
   readonly groups: readonly ChatCommandGroup[]
@@ -124,9 +124,7 @@ export function useChatCommandKeys(
       command === undefined ||
       selectFocusedPaneKey(state) !== pane ||
       selectFocusedSessionId(state) !== sessionId ||
-      underCover(header.current) ||
-      document.querySelector('[aria-modal="true"]') ||
-      selectWorkspaceKeysSuspended(state) ||
+      !keysReach(header.current, state) ||
       selectContentKind(state) !== "panes"
     )
       return false
@@ -148,7 +146,7 @@ export function ChatCommandButtons({
       .map((command) => (
         <IconButton
           key={`${group.appId}:${command.id}`}
-          icon={iconOf(command)}
+          icon={<AppFace face={{ kind: "app", name: command.title }} size={16} />}
           label={command.title}
           shortcut={shortcutLabel(command)}
           draggable={false}

@@ -542,7 +542,7 @@ function PluginPage({
             appId={card.app.appId}
             heading={(count) => (
               <h3 className="settings-plugin-parts-heading">
-                In a chat’s menu
+                Commands on a chat
                 <span>{count}</span>
               </h3>
             )}

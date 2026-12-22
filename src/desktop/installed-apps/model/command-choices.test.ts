@@ -50,6 +50,20 @@ describe("the buttons a person shows", () => {
     expect(buttonsShown(groups)).toBe(3)
   })
 
+  it("[PLUGCMD-005|unit|fourth-choice-waits] says which chosen button waits for room", () => {
+    const groups = chosenCommands(
+      [group("a", "one", "two", "three", "four", "five")],
+      ["one", "two", "three", "four"].map((id) => on("a", id)),
+      [],
+      true,
+    )
+    expect(
+      groups.flatMap((each) =>
+        each.commands.filter(({ buttonWaits }) => buttonWaits).map(({ id }) => id),
+      ),
+    ).toEqual(["four"])
+  })
+
   it("[PLUGCMD-005|unit|unlisted-command-has-no-button] ignores a choice for a command that is not listed", () => {
     const choices = [on("gone", "one", y), on("a", "gone", y), on("a", "two")]
     const groups = chosenCommands([group("a", "one", "two")], choices, [], true)
@@ -130,7 +144,7 @@ describe("the shortcut a person gives a command", () => {
       true,
     )
     const two = { appId: "a", command: "two" }
-    expect(shortcutHolder(y, two, groups, [], true)).toBe("Do one in A")
+    expect(shortcutHolder(y, two, groups, [], true)).toBe("A: Do one")
     expect(shortcutHolder(y, { appId: "a", command: "one" }, groups, [], true)).toBe(
       undefined,
     )
@@ -147,7 +161,7 @@ describe("the shortcut a person gives a command", () => {
     const choices = [on("b", "two", y), on("a", "one", y)]
     expect(shortcuts(chosenCommands(listed, choices, [], true))).toEqual([
       { chord: y },
-      { chord: y, heldBy: "Do one in A" },
+      { chord: y, heldBy: "A: Do one" },
     ])
     expect(
       shortcuts(chosenCommands(listed, choices, [{ name: "New tab", chord: y }], true)),
