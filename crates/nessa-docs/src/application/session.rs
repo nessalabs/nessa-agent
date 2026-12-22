@@ -18,21 +18,28 @@ use nessa_docs_core::version_timer::VersionTimer;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+#[derive(Clone)]
 struct Written {
     seq: u64,
     at_ms: u64,
     author: Option<Author>,
 }
 
+struct Owed {
+    version: NewVersion,
+    written: Vec<Written>,
+}
+
 pub(super) struct Session {
     ports: DocPorts,
     doc: DocId,
     number: SessionNumber,
+    writer: WriterId,
     log: SavedLog,
     timer: VersionTimer,
     merged: Box<dyn MergedDoc>,
     version: u32,
-    owed: Vec<NewVersion>,
+    owed: Vec<Owed>,
     unversioned: Vec<Written>,
     holders: HashMap<WriterId, PersonId>,
     connections: BTreeMap<WriterId, Connection>,
@@ -82,7 +89,7 @@ pub(super) async fn may(
 
 impl Session {
     pub(super) async fn open(ports: &DocPorts, doc: &DocId) -> Result<Self, DocRefusal> {
-        let newest = ports.versions.newest(doc).await?;
+        ports.versions.newest(doc).await?;
         let claimed = ports.log.claim(doc).await.map_err(|error| {
             tracing::warn!(%doc, ?error, "a live document could not be opened");
             match error {
@@ -95,13 +102,23 @@ impl Session {
             DocRefusal::Unavailable
         };
         let owed = claimed.owed.iter().map(|record| record.owed);
-        let log = SavedLog::opened(claimed.head, claimed.versioned, claimed.copied, owed)
-            .ok_or_else(|| unreadable("its numbers do not agree"))?;
+        let log = SavedLog::opened(
+            claimed.head,
+            claimed
+                .owed
+                .first()
+                .map_or(claimed.versioned, |one| one.after),
+            claimed.versioned,
+            claimed.copied,
+            owed,
+        )
+        .ok_or_else(|| unreadable("its numbers do not agree"))?;
         let merged = ports.merge.open(claimed.writer);
         let mut session = Self {
             ports: ports.clone(),
             doc: doc.clone(),
             number: claimed.session,
+            writer: claimed.writer,
             log,
             timer: VersionTimer::since(None),
             merged: merged.map_err(|_| unreadable("it cannot be merged"))?,
@@ -117,7 +134,7 @@ impl Session {
         session
             .replay(claimed.changes, &claimed.owed)
             .map_err(|_| unreadable("a change in it cannot be merged"))?;
-        session.take_version(newest).await?;
+        session.follow_newest().await?;
         Ok(session)
     }
 
@@ -151,8 +168,7 @@ impl Session {
         }
         let versioned = self.log.versioned();
         self.unversioned.retain(|written| written.seq > versioned);
-        let first = self.unversioned.iter().map(|written| written.at_ms).min();
-        self.timer = VersionTimer::since(first);
+        self.start_timer();
         self.text_bytes = self.merged.text().len();
         Ok(())
     }
@@ -167,7 +183,7 @@ impl Session {
 
     async fn take_version(&mut self, newest: NewestVersion) -> Result<(), DocRefusal> {
         let NewestVersion { version, text } = newest;
-        if version == self.version || !self.log.is_settled() {
+        if version <= self.version || !self.log.is_settled() {
             return Ok(());
         }
         if !fits(0, text.len(), self.ports.document_bytes) {
@@ -333,12 +349,11 @@ impl Session {
         if !self.has(id) {
             return Err(DocRefusal::Ended);
         }
-        self.make_room(inspected.added_bytes)?;
+        self.make_room(change, inspected.added_bytes)?;
         let delta = self.merged.merge(change);
         let Some(delta) = delta.map_err(|refusal| self.refuse(refusal))? else {
             return Ok(self.log.head());
         };
-        self.text_bytes += inspected.added_bytes;
         let write = self.log.change()?;
         let saved = self.save(write, Some(delta.clone()), Some(author.clone()), None, None);
         let at_ms = saved.await?;
@@ -362,15 +377,27 @@ impl Session {
         Ok(())
     }
 
-    fn make_room(&mut self, added: usize) -> Result<(), DocRefusal> {
+    fn make_room(&mut self, change: &[u8], added: usize) -> Result<(), DocRefusal> {
         let limit = self.ports.document_bytes;
-        if added > 0 && !fits(self.text_bytes, added, limit) {
-            self.text_bytes = self.merged.text().len();
-            if !fits(self.text_bytes, added, limit) {
-                return Err(DocRefusal::TooLarge);
-            }
+        if fits(self.text_bytes, added, limit) {
+            self.text_bytes += added;
+            return Ok(());
         }
+        self.text_bytes = self.merged.text().len();
+        let after = self.bytes_after(change);
+        let after = after.map_err(|refusal| self.refuse(refusal))?;
+        if after > self.text_bytes && !fits(0, after, limit) {
+            return Err(DocRefusal::TooLarge);
+        }
+        self.text_bytes = after;
         Ok(())
+    }
+
+    fn bytes_after(&self, change: &[u8]) -> Result<usize, MergeRefusal> {
+        let mut trial = self.ports.merge.open(self.writer)?;
+        trial.merge(&self.merged.lacking(None)?)?;
+        trial.merge(change)?;
+        Ok(trial.text().len())
     }
 
     async fn save(
@@ -433,24 +460,45 @@ impl Session {
     }
 
     fn owe(&mut self, owed: OwedVersion, text: Arc<str>, at_ms: u64) {
+        let all = std::mem::take(&mut self.unversioned);
+        let (written, later) = all.into_iter().partition(|one| one.seq <= owed.seq);
+        self.unversioned = later;
+        self.timer.versioned();
         let mut contributors: Vec<Author> = Vec::new();
-        for written in self.unversioned.iter().filter(|one| one.seq <= owed.seq) {
-            if let Some(author) = &written.author {
-                if !contributors.contains(author) {
-                    contributors.push(author.clone());
-                }
+        let written: Vec<Written> = written;
+        for author in written.iter().filter_map(|one| one.author.as_ref()) {
+            if !contributors.contains(author) {
+                contributors.push(author.clone());
             }
         }
-        self.unversioned.retain(|written| written.seq > owed.seq);
-        self.timer.versioned();
-        self.owed.push(NewVersion {
+        let version = NewVersion {
             seq: owed.seq,
             base: self.version,
             text,
             by: owed.by,
             contributors,
             at_ms,
-        });
+        };
+        self.owed.push(Owed { version, written });
+    }
+
+    pub(super) async fn capped(&mut self) -> Result<(), DocRefusal> {
+        self.ready()?;
+        let log = self.ports.log.clone();
+        let written = log.capped(&self.doc, self.number).await;
+        written.map_err(|error| self.fail(&error))?;
+        self.log.capped();
+        let owed = std::mem::take(&mut self.owed);
+        let owed = owed.into_iter().flat_map(|owed| owed.written);
+        let later = std::mem::take(&mut self.unversioned);
+        self.unversioned = owed.chain(later).collect();
+        self.start_timer();
+        Ok(())
+    }
+
+    fn start_timer(&mut self) {
+        let first = self.unversioned.iter().map(|written| written.at_ms).min();
+        self.timer = VersionTimer::since(first);
     }
 
     async fn room_for_versions(&self, more: usize) -> Result<(), DocRefusal> {
@@ -478,13 +526,21 @@ impl Session {
         Ok(())
     }
 
-    pub(super) async fn done(&mut self, id: WriterId) -> Result<(), DocRefusal> {
+    pub(super) async fn done(&mut self, id: WriterId) -> Result<u64, DocRefusal> {
         self.writer(id).await?;
         self.follow_newest().await?;
         if !self.has(id) {
             return Err(DocRefusal::Ended);
         }
-        self.version_typing().await
+        self.version_typing().await?;
+        Ok(self.log.head())
+    }
+
+    pub(super) fn version_of(&self, head: u64) -> Result<u32, DocRefusal> {
+        if self.log.in_a_version() < head {
+            return Err(DocRefusal::VersionCap);
+        }
+        Ok(self.version)
     }
 
     pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<(), DocRefusal> {
@@ -555,11 +611,11 @@ impl Session {
     pub(super) fn next_owed(&self) -> Option<NewVersion> {
         self.owed.first().map(|owed| NewVersion {
             base: self.version,
-            ..owed.clone()
+            ..owed.version.clone()
         })
     }
 
-    pub(super) async fn made(&mut self, seq: u64, version: Option<u32>) -> Result<(), DocRefusal> {
+    pub(super) async fn made(&mut self, seq: u64, version: u32) -> Result<(), DocRefusal> {
         self.ready()?;
         if !self.log.is_owed(seq) {
             return Ok(());
@@ -568,8 +624,8 @@ impl Session {
         let written = log.version_made(&self.doc, self.number, seq, version).await;
         written.map_err(|error| self.fail(&error))?;
         self.log.made(seq);
-        self.version = version.unwrap_or(self.version);
-        self.owed.retain(|owed| owed.seq != seq);
+        self.version = version;
+        self.owed.retain(|owed| owed.version.seq != seq);
         Ok(())
     }
 

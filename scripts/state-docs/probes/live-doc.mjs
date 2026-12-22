@@ -1,5 +1,6 @@
 const sharing = "gateway-live-doc"
 const versions = "gateway-live-doc-versions"
+const cap = "gateway-live-doc-cap"
 
 const without = (spec, ...steps) =>
   steps.reduce((text, step) => {
@@ -122,5 +123,26 @@ export const probes = [
     expectedRules: ["AnsweredHasVersion"],
     mutate: (spec) =>
       spec.replace('"edit" \\in mem /\\ SeqOf("edit") <= seen', '"edit" \\in mem'),
+  },
+  {
+    document: cap,
+    name: "Call typing versioned when its version could not be made",
+    expectedRules: ["TypingIsKept"],
+    mutate: (spec) => spec.replace("versioned' = inAVersion", "versioned' = versioned"),
+  },
+  {
+    document: cap,
+    name: "Take someone else's version while typing is in none",
+    expectedRules: ["TypingIsKept"],
+    mutate: (spec) =>
+      spec.replace("/\\ Settled\n  /\\ known < Len(store)", "/\\ known < Len(store)"),
+  },
+  {
+    document: cap,
+    name: "Count an owed version as made",
+    expectedRules: ["DoneIsAVersion"],
+    mutate: (spec) =>
+      spec
+        .replace("/\\ versioned' = typed\n  /\\ UNCHANGED <<typed, text, inAVersion,", "/\\ versioned' = typed\n  /\\ inAVersion' = typed\n  /\\ UNCHANGED <<typed, text,"),
   },
 ]

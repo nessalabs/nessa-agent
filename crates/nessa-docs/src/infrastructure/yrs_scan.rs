@@ -84,6 +84,17 @@ pub(super) fn scan(change: &[u8], known: impl Fn(u32) -> u32) -> Result<Inspecte
     Ok(seen)
 }
 
+pub(super) fn scan_state(have: &[u8]) -> Result<(), MergeRefusal> {
+    let mut reader = Reader(Cursor::new(have));
+    for _ in 0..reader.number()? {
+        reader.place()?;
+    }
+    if reader.0.has_content() {
+        return Err(MergeRefusal::Malformed);
+    }
+    Ok(())
+}
+
 fn settle(
     clients: &mut BTreeMap<u32, Writes>,
     known: &impl Fn(u32) -> u32,

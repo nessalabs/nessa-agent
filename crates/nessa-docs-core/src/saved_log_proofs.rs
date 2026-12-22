@@ -15,6 +15,7 @@ fn any_log() -> SavedLog {
         kani::any(),
         kani::any(),
         kani::any(),
+        kani::any(),
         owed.into_iter().take(count),
     );
     kani::assume(log.is_some());
@@ -150,6 +151,7 @@ fn proof_livedoc_003_versions_are_made_oldest_first_and_copies_wait_for_them() {
     assert_eq!(made, before.next_owed().is_some_and(|owed| owed.seq == seq));
     assert!(log.is_valid());
     if made {
+        assert_eq!(log.in_a_version(), seq);
         assert!(!log.is_owed(seq));
     }
     let copied = log.copy();
@@ -161,6 +163,19 @@ fn proof_livedoc_003_versions_are_made_oldest_first_and_copies_wait_for_them() {
         assert!(log.next_owed().is_none());
         assert_eq!((through, log.copied()), (log.head(), log.head()));
     }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_livedoc_003_no_version_left_makes_the_typing_unversioned_again() {
+    let mut log = any_log();
+    let before = log;
+    log.capped();
+    kani::cover!(before.next_owed().is_some() && log.has_unversioned());
+    assert!(log.is_valid() && log.next_owed().is_none());
+    assert_eq!(log.in_a_version(), before.in_a_version());
+    assert_eq!(log.is_settled(), log.in_a_version() == log.head());
+    assert!(before.next_owed().is_none() || !log.is_settled());
 }
 
 #[kani::proof]

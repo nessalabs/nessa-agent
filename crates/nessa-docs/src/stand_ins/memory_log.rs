@@ -174,18 +174,29 @@ impl DocLog for MemoryDocLog {
         doc: &DocId,
         session: SessionNumber,
         seq: u64,
-        version: Option<u32>,
+        version: u32,
     ) -> Result<(), DocLogError> {
         self.call(|docs| {
             let log = held(docs, doc, session)?;
             let before = log.owed.len();
             log.owed.retain(|record| record.owed.seq != seq);
             if log.owed.len() < before {
-                log.version = version.unwrap_or(log.version);
+                log.version = version;
                 for receipt in log.receipts.values_mut().filter(|receipt| receipt.0 == seq) {
-                    receipt.1 = version;
+                    receipt.1 = Some(version);
                 }
             }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn capped(&self, doc: &DocId, session: SessionNumber) -> Result<(), DocLogError> {
+        self.call(|docs| {
+            let log = held(docs, doc, session)?;
+            let first = log.owed.iter().map(|record| record.after).min();
+            log.versioned = first.unwrap_or(log.versioned);
+            log.owed.clear();
             Ok(())
         })
         .await

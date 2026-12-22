@@ -151,13 +151,13 @@ impl LiveDocs {
 
     pub async fn done(&self, live: &LiveId) -> Result<u32, DocRefusal> {
         let slot = self.slot_of(live)?;
-        {
+        let head = {
             let mut session = slot.session.lock().await;
-            joined(&mut session, live)?.done(live.writer).await?;
-        }
+            joined(&mut session, live)?.done(live.writer).await?
+        };
         self.settle(&live.doc, &slot).await?;
         let mut session = slot.session.lock().await;
-        Ok(joined(&mut session, live)?.version())
+        joined(&mut session, live)?.version_of(head)
     }
 
     pub async fn leave(&self, live: &LiveId) {
@@ -334,9 +334,12 @@ impl LiveDocs {
                 .as_mut()
                 .filter(|session| session.number() == number);
             let same = same.ok_or(DocRefusal::Ended)?;
-            same.made(seq, version).await?;
-            if version.is_none() {
-                return Err(DocRefusal::VersionCap);
+            match version {
+                Some(version) => same.made(seq, version).await?,
+                None => {
+                    same.capped().await?;
+                    return Err(DocRefusal::VersionCap);
+                }
             }
         }
     }

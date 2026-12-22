@@ -1,4 +1,4 @@
-use super::yrs_scan::{scan, ROOT};
+use super::yrs_scan::{scan, scan_state, ROOT};
 use crate::application::{DocMerge, Inspected, MergeRefusal, MergedDoc};
 use crate::domain::WriterId;
 use nessa_docs_core::edits::Splice;
@@ -9,8 +9,6 @@ use yrs::updates::encoder::Encode;
 use yrs::{
     Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, TextRef, Transact, Update,
 };
-
-const MAX_WRITERS_HELD: usize = 1 << 20;
 
 pub struct YrsMerge;
 
@@ -42,8 +40,8 @@ impl MergedDoc for YrsDoc {
 
     fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeRefusal> {
         let have = match have {
-            Some(have) if have.len() > MAX_WRITERS_HELD => return Err(MergeRefusal::Malformed),
             Some(have) => {
+                scan_state(have)?;
                 held(|| StateVector::decode_v1(have))?.map_err(|_| MergeRefusal::Malformed)?
             }
             None => StateVector::default(),

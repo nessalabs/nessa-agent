@@ -430,7 +430,7 @@ impl DocLog for SqlDocLog {
         doc: &DocId,
         session: SessionNumber,
         seq: u64,
-        version: Option<u32>,
+        version: u32,
     ) -> Result<(), DocLogError> {
         self.write_as(doc, session, move |tx, doc| {
             let made = tx.execute(
@@ -441,13 +441,27 @@ impl DocLog for SqlDocLog {
                 return Ok(());
             }
             tx.execute(
-                "UPDATE docs SET version = COALESCE(?, version) WHERE doc = ?",
+                "UPDATE docs SET version = ? WHERE doc = ?",
                 params![version, doc],
             )?;
             tx.execute(
                 "UPDATE receipts SET version = ? WHERE doc = ? AND seq = ?",
                 params![version, doc, seq],
             )?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn capped(&self, doc: &DocId, session: SessionNumber) -> Result<(), DocLogError> {
+        self.write_as(doc, session, |tx, doc| {
+            tx.execute(
+                "UPDATE docs SET versioned = COALESCE(
+                     (SELECT MIN(owed.after) FROM owed WHERE owed.doc = docs.doc), versioned)
+                 WHERE doc = ?",
+                params![doc],
+            )?;
+            tx.execute("DELETE FROM owed WHERE doc = ?", params![doc])?;
             Ok(())
         })
         .await

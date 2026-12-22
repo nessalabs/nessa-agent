@@ -126,8 +126,10 @@ pub trait DocLog: Send + Sync {
         doc: &DocId,
         session: SessionNumber,
         seq: u64,
-        version: Option<u32>,
+        version: u32,
     ) -> Result<(), DocLogError>;
+
+    async fn capped(&self, doc: &DocId, session: SessionNumber) -> Result<(), DocLogError>;
 
     async fn copy(
         &self,

@@ -116,17 +116,15 @@ async fn log_contract(log: &dyn DocLog) {
         .collect();
     assert_eq!(saved, [(1, 1, 10), (2, 2, 20), (3, 3, 30)]);
 
-    log.version_made(&doc, now.session, 2, Some(5))
-        .await
-        .unwrap();
-    log.version_made(&doc, now.session, 3, Some(6))
-        .await
-        .unwrap();
-    log.version_made(&doc, now.session, 2, Some(5))
-        .await
-        .unwrap();
+    log.version_made(&doc, now.session, 2, 5).await.unwrap();
+    log.version_made(&doc, now.session, 3, 6).await.unwrap();
+    log.version_made(&doc, now.session, 2, 5).await.unwrap();
     assert_eq!(log.receipt(&doc, &ana, &request).await, receipt(Some(6)));
     assert_eq!(log.docs(None, 10).await, unsettled(false));
+    let before = log.claim(&doc).await.unwrap();
+    log.capped(&doc, before.session).await.unwrap();
+    let now = log.claim(&doc).await.unwrap();
+    assert_eq!((now.versioned, now.version), (3, 6));
     log.copy(&doc, now.session, 3, kept()).await.unwrap();
     let copied = log.claim(&doc).await.unwrap();
     assert_eq!((copied.head, copied.copied, copied.version), (3, 3, 6));
@@ -136,11 +134,25 @@ async fn log_contract(log: &dyn DocLog) {
         .unwrap();
     assert_eq!(log.docs(None, 10).await, unsettled(true));
 
+    let owing = |head, owes| LogEntry {
+        owes,
+        ..change(head, person("ana"))
+    };
+    let first = owing(5, vec![owes(5, VersionBy::People)]);
+    log.write(&doc, copied.session, first).await.unwrap();
+    let second = owing(6, vec![owes(6, VersionBy::People)]);
+    log.write(&doc, copied.session, second).await.unwrap();
+    log.capped(&doc, copied.session).await.unwrap();
+    log.capped(&doc, copied.session).await.unwrap();
+    let copied = log.claim(&doc).await.unwrap();
+    assert_eq!((copied.head, copied.versioned, copied.version), (6, 3, 6));
+    assert_eq!(copied.owed, []);
+
     log.drop_doc(&doc).await.unwrap();
     log.drop_doc(&doc).await.unwrap();
     log.drop_doc(&DocId::new("never")).await.unwrap();
     let late = log
-        .write(&doc, copied.session, change(5, person("ana")))
+        .write(&doc, copied.session, change(7, person("ana")))
         .await;
     assert_eq!(late, Err(DocLogError::Gone));
     assert_eq!(log.claim(&doc).await, Err(DocLogError::Gone));
@@ -226,6 +238,8 @@ fn spec_livedoc_012_merge_contract() {
         late.merge(&missing).unwrap();
         assert_eq!(late.text(), a.text());
         assert_eq!(late.merge(&a.lacking(None).unwrap()).unwrap(), None);
+        let many = [0x80, 0x80, 0x80, 0x80, 0x01];
+        assert_eq!(a.lacking(Some(&many)), Err(MergeRefusal::Malformed));
         assert_eq!(a.lacking(Some(b"\xff")), Err(MergeRefusal::Malformed));
         assert_eq!(a.merge(b"\xff"), Err(MergeRefusal::Malformed));
         assert_eq!(a.text(), "aéf😀");

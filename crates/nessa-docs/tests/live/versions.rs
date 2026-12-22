@@ -185,7 +185,17 @@ async fn spec_livedoc_008_the_cap_reached_by_someone_else() {
         gate.add_permits(1);
         assert_eq!(done.await.unwrap(), Err(DocRefusal::VersionCap));
         assert_eq!(world.text().await, "n6 typed");
-        world.live.leave(ana.live()).await;
+        assert_eq!(
+            world.live.done(ana.live()).await,
+            Err(DocRefusal::VersionCap)
+        );
+        assert_eq!(world.join("ben").await.text(), "n6 typed");
+        world.types(&mut ana, "typed", " on").await;
+        let mut world = world;
+        world.restart().await;
+        assert_eq!(world.join("ben").await.text(), "n6 typed on");
+        let claimed = world.ports.log.claim(&world.doc).await.unwrap();
+        assert!(claimed.owed.is_empty() && claimed.versioned < claimed.head);
         assert_eq!(world.versions.texts(&world.doc).len(), CAP);
     }
 }

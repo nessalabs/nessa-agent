@@ -45,11 +45,11 @@ stateDiagram-v2
     [*] --> Owed: Done, last writer left, five minutes, an agent's edit
     Owed --> Asked: the oldest owed goes first
     Asked --> Made: recorded or unchanged
-    Asked --> Capped: someone else took the last version
+    Asked --> Capped: someone else took the last version / version_cap
     Asked --> Owed: no answer / asked again for the same place
     Asked --> [*]: artifact gone
     Made --> [*]: the log forgets it
-    Capped --> [*]: the log forgets it / the asker gets version_cap
+    Capped --> [*]: the typing is in no version again
 ```
 
 An agent's `edit_artifact` follows this chart:
@@ -85,7 +85,8 @@ stateDiagram-v2
   a document goes through its session.
 - **At the version cap** an agent's edit is refused before it changes
   anything. People go on typing: their text is saved in the log and
-  `version_cap` is the answer to Done.
+  `version_cap` is the answer to Done. What happens when someone else takes the
+  last version is on [its own page](live-doc-cap.md).
 
 ## Rules the model checks
 

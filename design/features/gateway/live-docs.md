@@ -45,6 +45,8 @@ Sources:
   Model rules: gateway-live-doc#SavedIsKept, gateway-live-doc#ShownIsKept, gateway-live-doc#EndsTheSame, gateway-live-doc#SavedOnce, gateway-live-doc#NothingAfterAccessEnds, gateway-live-doc#GoneStaysGone
 - **LIVEDOC-002** [model]: An agent's edit is saved at most once, only while the text it names is there, in a version of its own; every version is the text at one place in the log, and one still owed can always be made.
   Model rules: gateway-live-doc-versions#EditSavedOnce, gateway-live-doc-versions#EditFindsItsText, gateway-live-doc-versions#VersionsAreSavedCopies, gateway-live-doc-versions#AgentVersionIsItsEdit, gateway-live-doc-versions#AnsweredHasVersion, gateway-live-doc-versions#OwedCanBeMade
+- **LIVEDOC-013** [model]: Every letter typed is in the live text or in a version, also when someone else takes the last version while one is owed. Only typing that is in a version counts as versioned.
+  Model rules: gateway-live-doc-cap#TypingIsKept, gateway-live-doc-cap#DoneIsAVersion
 - **LIVEDOC-003** [provable]: From every valid state, each step of the session's log state keeps it valid: one write at a time, versions owed in the order of the log and never past its end, no saved copy past a version still owed, and an ended session decides nothing more.
 - **LIVEDOC-004**: Two people and an agent editing one document at once end with the same text in every window, in the session and in a session opened from the log afterwards, whatever order their changes arrive in and however often one is repeated.
   Required scenarios: two-people-and-an-agent, typed-while-away, random-edits
@@ -59,7 +61,7 @@ Sources:
 - **LIVEDOC-009**: When a save fails, its answer is lost, or the gateway restarts, everyone is told to join again, and what they typed is saved once after they do. A version owed before is made when the gateway starts again.
   Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart, a-copy-keeps-the-text, a-copy-keeps-who-typed, an-old-live-id-names-nobody
 - **LIVEDOC-010**: A change that is malformed, too large, touches anything but the shared text, or is missing changes before it is refused with its own reason, and neither the text nor anyone else is affected. A window that falls too far behind is told to join again. A document takes at most 64 connections.
-  Required scenarios: malformed, too-large, other-content, missing-changes, in-pieces, behind, full
+  Required scenarios: malformed, too-large, a-replacement-fits, a-resend-is-not-counted-twice, other-content, missing-changes, in-pieces, behind, full
 - **LIVEDOC-011**: Deleting the artifact ends the session for everyone, and neither a late write nor a restart brings its text back.
   Required scenarios: deleted-while-open, deleted-while-closed
 - **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs. Yrs ends with the text that real Yjs windows end with.
@@ -81,7 +83,7 @@ changes since the last saved copy.
 
 ## Plan
 
-- [x] `model` LiveDoc and LiveDocVersions with twelve controls in
+- [x] `model` LiveDoc and LiveDocVersions with twelve controls, and LiveDocCap with three, in
   `scripts/state-docs/probes/live-doc.mjs`.
 - [x] `core` `nessa-docs-core`: log state with Kani proofs, finding an agent's
   edits, when a version is due, limits.
@@ -106,3 +108,6 @@ changes since the last saved copy.
   already owned: who typed since the last version, and which connection an id
   names. Both now come from the log. It also found the document opened before
   access was asked, and a log that could not shrink at the version cap.
+- A fresh review found that "owed" and "in a version" were one number. When
+  someone else took the last version, typing in no version looked safe, and
+  the other text replaced it. They are two numbers now, with a model of it.

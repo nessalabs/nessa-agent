@@ -3,6 +3,7 @@ use nessa_docs::application::{DocMerge, LiveEvent, MergeRefusal, Piece};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs_core::admission::{MAX_CONNECTIONS, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS};
+use std::sync::Arc;
 use yrs::{Doc, ReadTxn, StateVector, Text, Transact};
 
 const LIMIT: usize = 4096;
@@ -217,4 +218,24 @@ async fn spec_livedoc_010_presence_is_shown_and_cleared() {
         world.live.leave(ben.live()).await;
         assert_eq!(ana.event().await, shown(None));
     }
+}
+
+#[tokio::test]
+async fn spec_livedoc_010_a_replacement_fits() {
+    let world = World::sized(Arc::new(YrsMerge), &"x".repeat(3000), LIMIT);
+    let mut ana = world.join("ana").await;
+    let change = ana.splice(0, 3000, &"y".repeat(3000)).unwrap();
+    world.send(&ana, &change).await.unwrap();
+    assert_eq!(world.text().await, "y".repeat(3000));
+}
+
+#[tokio::test]
+async fn spec_livedoc_010_a_resend_is_not_counted_twice() {
+    let world = World::sized(Arc::new(YrsMerge), "", LIMIT);
+    let mut ana = world.join("ana").await;
+    let pasted = ana.splice(0, 0, &"p".repeat(2500)).unwrap();
+    world.send(&ana, &pasted).await.unwrap();
+    ana.splice(2500, 0, "!").unwrap();
+    world.rejoin(&mut ana).await;
+    assert_eq!(world.text().await.len(), 2501);
 }

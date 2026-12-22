@@ -38,6 +38,7 @@ pub struct LogWrite {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SavedLog {
     head: u64,
+    in_a_version: u64,
     versioned: u64,
     copied: u64,
     owed: [Option<OwedVersion>; MAX_OWED],
@@ -48,12 +49,14 @@ pub struct SavedLog {
 impl SavedLog {
     pub fn opened(
         head: u64,
+        in_a_version: u64,
         versioned: u64,
         copied: u64,
         owed: impl IntoIterator<Item = OwedVersion>,
     ) -> Option<Self> {
         let mut log = Self {
             head,
+            in_a_version,
             versioned,
             copied,
             owed: [None; MAX_OWED],
@@ -83,11 +86,18 @@ impl SavedLog {
         after <= self.versioned
             && self.versioned <= self.head
             && self.copied <= self.head
-            && (after == 0 || after == self.versioned)
+            && match self.owed[0] {
+                Some(first) => after == self.versioned && self.in_a_version < first.seq,
+                None => self.in_a_version == self.versioned,
+            }
     }
 
     pub fn head(&self) -> u64 {
         self.head
+    }
+
+    pub fn in_a_version(&self) -> u64 {
+        self.in_a_version
     }
 
     pub fn versioned(&self) -> u64 {
@@ -196,6 +206,7 @@ impl SavedLog {
         self.head = write.head;
         if write.settles {
             self.versioned = write.head;
+            self.in_a_version = write.head;
         }
         for version in write.owes.into_iter().flatten() {
             self.owe(version);
@@ -208,9 +219,15 @@ impl SavedLog {
         if self.owed[0].is_none_or(|owed| owed.seq != seq) {
             return false;
         }
+        self.in_a_version = seq;
         self.owed.rotate_left(1);
         self.owed[MAX_OWED - 1] = None;
         true
+    }
+
+    pub fn capped(&mut self) {
+        self.owed = [None; MAX_OWED];
+        self.versioned = self.in_a_version;
     }
 
     pub fn can_copy(&self) -> bool {
