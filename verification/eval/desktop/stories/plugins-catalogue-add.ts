@@ -4,7 +4,7 @@ import type { Page } from "playwright"
 import type { DesktopHost, PersonClient } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettings } from "../../src/window-settings.ts"
-import { activity } from "../apps.ts"
+import { activity, changedStarter } from "../apps.ts"
 import { answerSetup } from "../pages/apps.ts"
 
 const STUDENT = "student-workspace"
@@ -68,7 +68,10 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const lab = await owner.apps.starter(LAB, "0.4.2")
+    const lab = await changedStarter(owner, LAB, "0.4.2", (manifest) => ({
+      ...manifest,
+      source: "labs.example.com",
+    }))
     assert.ok(
       await owner.apps.approveVersion(
         LAB,

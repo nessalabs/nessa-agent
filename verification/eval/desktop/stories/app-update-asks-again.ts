@@ -4,6 +4,7 @@ import type { Page } from "playwright"
 import type { AgentHandle, PersonClient } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { activity, audited } from "../apps.ts"
+import { refusal } from "../conversations.ts"
 import { answerSetup } from "../pages/apps.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
@@ -34,7 +35,7 @@ async function publishPage(
     client,
     agent,
     `open a chat for ${words}`,
-    `ready for the ${words} page`,
+    `ready for ${words}`,
     abort,
   )
   const before = await client.conversation.read(chatId)
@@ -138,10 +139,16 @@ export default story(
     const window = await people.owner.window("chromium", { host: "desktop" })
     const { page } = window
 
+    const first = pageOf("first")
+    const third = pageOf("third")
+    const asked = (await owner.apps.pageStarter(APP, "1.0.0", base64(first))).review
+    assert.deepEqual(asked.requestedCapabilities, [], "a page asks for no permission")
+
     const firstChat = await publishPage(page, client, agent, "first", abort)
     await installAsApp(page, firstChat, abort)
     const setUp = page.locator(`[data-setup-sheet="${APP}"][data-setup-purpose="setup"]`)
     await setUp.waitFor()
+    assert.equal(await setUp.locator("[data-setup-ask]").count(), 0)
     const firstDigest = await answerSetup(page, abort, APP, true)
     await closeOutputs(page, abort)
     await waitFor(
@@ -172,6 +179,11 @@ export default story(
       "local",
       "a version the team did not approve carries its trust tag",
     )
+    assert.equal(
+      await update.locator("[data-setup-ask]").count(),
+      0,
+      "a page's new version asks for no permission either",
+    )
     const secondDigest = await update.getAttribute("data-setup-digest")
     assert.ok(
       secondDigest && secondDigest !== firstDigest,
@@ -193,16 +205,28 @@ export default story(
       "the person's Update to install the new version",
     )
     assert.ok(await audited(world, APP, "app_update", "updated"))
-    const { package: approved, review: vouched } = await owner.apps.pageStarter(
+    assert.equal(
+      await refusal(owner.apps.issueCredential(APP, randomUUID())),
+      "app_requests_nothing",
+      "an updated page is handed no credential",
+    )
+
+    const { package: made, review: local } = await owner.apps.pageStarter(
       APP,
       "1.0.0",
-      base64(pageOf("third")),
+      base64(third),
     )
-    await owner.apps.approveVersion(
-      APP,
-      vouched.digest,
-      { approved: true, package: approved },
-      randomUUID(),
+    assert.equal(
+      await refusal(
+        owner.apps.approveVersion(
+          APP,
+          local.digest,
+          { approved: true, package: made },
+          randomUUID(),
+        ),
+      ),
+      "app_source_missing",
+      "the team can't vouch for a local app's version",
     )
     const thirdChat = await publishPage(page, client, agent, "third", abort)
     await installAsApp(page, thirdChat, abort)
@@ -212,8 +236,8 @@ export default story(
     await thirdSheet.waitFor({ state: "visible" })
     assert.equal(
       await thirdSheet.getAttribute("data-setup-digest"),
-      vouched.digest,
-      "a local app's update asks again even when the team approved that version",
+      local.digest,
+      "a local app's update always asks again",
     )
     assert.equal(
       (await activity(owner, APP))?.digest,
@@ -223,9 +247,9 @@ export default story(
     await answerSetup(page, abort, APP, true)
     await waitFor(
       () => activity(owner, APP),
-      (app) => app?.digest === vouched.digest,
+      (app) => app?.digest === local.digest,
       abort,
-      "the person's Update to install the approved version",
+      "the person's Update to install the third version",
     )
     await closeOutputs(page, abort)
     assert.deepEqual(window.errors(), [])

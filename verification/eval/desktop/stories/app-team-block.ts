@@ -39,8 +39,9 @@ export default story(
     const issued = await owner.apps.issueCredential("blocked-notes", randomUUID())
     const app = await connectApp(world, issued.credential)
     try {
+      const block = randomUUID()
       assert.deepEqual(
-        await owner.apps.blockSource("example.com", true, randomUUID()),
+        await owner.apps.blockSource("example.com", true, block),
         ["blocked-notes"],
         "blocking the domain ends the app whose source lies under it",
       )
@@ -87,6 +88,32 @@ export default story(
         "app_blocked",
         "a blocked app can't be installed again",
       )
+      assert.deepEqual(
+        await owner.apps.blockSource("example.com", false, randomUUID()),
+        [],
+        "lifting the block ends nothing",
+      )
+      await installPackage(owner, "blocked-notes", (manifest) => ({
+        ...manifest,
+        requestedCapabilities: FULL,
+        source: SOURCE,
+      }))
+      assert.deepEqual(
+        await owner.apps.blockSource("example.com", true, block),
+        ["blocked-notes"],
+        "the finished block asked again answers what it ended",
+      )
+      const again = await owner.apps.issueCredential("blocked-notes", randomUUID())
+      const back = await connectApp(world, again.credential)
+      try {
+        assert.equal(
+          await refusal(back.conversation.list({})),
+          "allowed",
+          "a block asked again after it was lifted does not end the app",
+        )
+      } finally {
+        back.close()
+      }
     } finally {
       app.close()
     }

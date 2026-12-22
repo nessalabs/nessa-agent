@@ -3,12 +3,13 @@
 use std::path::Path;
 
 use nessa_app_package::{
-    AppSetup, InstalledApp, InstalledAppStore, PackageManifest, StoreError, TeamRules,
-    VerifiedPackage,
+    AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
+    LoweredTrust, PackageManifest, StoreError, TeamRules, VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
+use nessa_apps_core::source_request::HeldRequest;
 use nessa_apps_core::update::VersionTrust;
 use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
@@ -151,16 +152,68 @@ impl AppStore for SqliteAppStore {
         self.store.load_approved(app, digest).map_err(refusal)
     }
 
-    fn dropped_approvals(&mut self) -> Result<Vec<(ExtensionAppId, String)>, StoreRefusal> {
+    fn dropped_approvals(&mut self) -> Result<Vec<DroppedApproval>, StoreRefusal> {
         self.store.dropped_approvals().map_err(refusal)
     }
 
-    fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreRefusal> {
-        self.store.forget_dropped(app, digest).map_err(refusal)
+    fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreRefusal> {
+        self.store.forget_dropped(dropped).map_err(refusal)
     }
 
-    fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreRefusal> {
-        self.store.set_blocked(source, blocked).map_err(refusal)
+    fn lowered_trust(&mut self) -> Result<Vec<LoweredTrust>, StoreRefusal> {
+        self.store.lowered_trust().map_err(refusal)
+    }
+
+    fn forget_lowered(&mut self, lowered: &LoweredTrust) -> Result<(), StoreRefusal> {
+        self.store.forget_lowered(lowered).map_err(refusal)
+    }
+
+    fn set_blocked(
+        &mut self,
+        source: &AppSource,
+        blocked: bool,
+        by: &AppsRequester,
+    ) -> Result<bool, StoreRefusal> {
+        self.store.set_blocked(source, blocked, by).map_err(refusal)
+    }
+
+    fn source_request(
+        &mut self,
+        by: &AppsRequester,
+    ) -> Result<Option<HeldRequest<AppSource>>, StoreRefusal> {
+        self.store.source_request(by).map_err(refusal)
+    }
+
+    fn finish_source_request(&mut self, by: &AppsRequester) -> Result<(), StoreRefusal> {
+        self.store.finish_source_request(by).map_err(refusal)
+    }
+
+    fn block_ended(&mut self, by: &AppsRequester) -> Result<Vec<String>, StoreRefusal> {
+        self.store.block_ended(by).map_err(refusal)
+    }
+
+    fn manifest(&mut self, app: &ExtensionAppId) -> Result<Option<PackageManifest>, StoreRefusal> {
+        self.store.manifest(app).map_err(refusal)
+    }
+
+    fn begin_ending(&mut self, ending: &AppEnding) -> Result<(), StoreRefusal> {
+        self.store.begin_ending(ending).map_err(refusal)
+    }
+
+    fn ending(&mut self, app: &ExtensionAppId) -> Result<Option<AppEnding>, StoreRefusal> {
+        self.store.ending(app).map_err(refusal)
+    }
+
+    fn removals_unrecorded(&mut self) -> Result<Vec<AppEnding>, StoreRefusal> {
+        self.store.removals_unrecorded().map_err(refusal)
+    }
+
+    fn forget_ending(
+        &mut self,
+        app: &ExtensionAppId,
+        operation_id: &str,
+    ) -> Result<(), StoreRefusal> {
+        self.store.forget_ending(app, operation_id).map_err(refusal)
     }
 }
 
