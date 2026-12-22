@@ -77,6 +77,7 @@ export function ShareBox({
       return (
         <Stop
           source={source}
+          gatewayId={screen.offer.artifact.gatewayId}
           stop={screen.stop}
           name={screen.offer.name}
           onClose={close}

@@ -24,7 +24,7 @@ sources:
   - src/desktop/library/model/library-row.ts
   - src/desktop/library/model/library-place.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
-sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
+sourceRevision: "5658a5f85d395bddd1a079b629360ba3756e8f9c"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
@@ -80,7 +80,7 @@ it has more, and the rows drawn so far.
 | event | what the feed does |
 | --- | --- |
 | a new question (filters, search, scope, the computers shown) | forgets every row and every answer; asks each computer for its first page |
-| refresh (the page opens, the window gains focus) | asks again from the first page; the rows drawn stay until every computer answered or failed, then the new list replaces them |
+| refresh (the page opens, the window gains focus) | asks again from the first page; the rows drawn stay until every computer answered or failed and the new list is as long as the old one or complete, then it replaces them, so a list that was scrolled keeps its length and its place |
 | an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, the first by the sort's key: the row's `recentAt` (the gateway's own place) for Recents, `recordedAt` for newest |
 | an answer to an older question | dropped |
 | a computer refuses | its rows are left out and a line names the computer; the others still draw |
@@ -175,4 +175,6 @@ remove each guard and each breaks its rule. The reducer's exhaustive
 transition tests (`library-feed.property.test.ts`) play every ordering of
 the same events against the real reducer. The App menu's `apps` are kept by the
 same rule as `MenuFresh`; the model does not carry them, and the property
-test checks them against the real reducer.
+test checks them against the real reducer. The rows kept through a refresh are
+not in the model either: the same property test checks that they stay only
+while the new list is short, and that something is still being read then.

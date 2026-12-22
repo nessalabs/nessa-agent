@@ -52,7 +52,7 @@ const inMock = [
 const here = (artifactId: string) => ({ gatewayId: "local", artifactId })
 const trip = here(tripArtifacts.trip)
 
-function sourcesOf(query: string): Required<CloudSources> {
+function sourcesOf(query: string): Required<Omit<CloudSources, "on">> {
   const scene = sampleCloudScene(`?cloud=${query}`)
   if (!scene) throw new Error("No scene")
   const { publish, copies, accountKey, usage, vaultHere } = sampleCloud(scene, {
@@ -81,7 +81,7 @@ describe("the sample window's cloud", () => {
       expect(sessions.map((each) => each.id)).toContain("trip-planner")
       if (!cloud?.publish || !cloud.copies || !cloud.accountKey || !cloud.usage)
         throw new Error("A part is missing")
-      const { pages } = await cloud.publish.pages()
+      const { pages } = await cloud.publish.pages("local")
       for (const { pageId } of pages) {
         await cloud.publish.releases(pageId)
         await cloud.publish.people(pageId)
@@ -166,7 +166,7 @@ describe("the sample window's cloud", () => {
       `library-all&cloudWeather=${weather}`,
     )
     const reads = [
-      publish.pages(),
+      publish.pages("local"),
       copies.standing(),
       accountKey.standing(),
       usage.usage("sam"),
