@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::decision_helper::{
-    MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES,
+    MAX_DECISION_CHANGES, MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES,
 };
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -11,13 +13,13 @@ use super::{decode_decision_log_row, next_revision, read, unreadable, DECISION_L
 use nessa_auth::domain::Owner;
 
 use crate::application::{
-    ConversationError, DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperTurnKind,
-    OwedHelperTurn, OwedHelperTurns, StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes,
-    StoredHelperQueue, SurfaceScreeningUpdate,
+    ConversationError, DecisionChangeRecord, DueScreeningAsk, HelperConversationBinding,
+    HelperNoteWrite, HelperTurnKind, OwedHelperTurn, OwedHelperTurns, StoredDecisionLogRow,
+    StoredHelperNote, StoredHelperNotes, StoredHelperQueue, SurfaceScreeningUpdate,
 };
 
 const MAX_OWED_TURNS_READ: usize = 32;
-const MAX_RETURNED_LISTED: usize = 64;
+const MAX_QUEUE_LISTED: usize = 64;
 
 fn failed(error: nessa_local_database::rusqlite::Error) -> ConversationError {
     tracing::warn!(%error, "decision helper store query failed");
@@ -321,6 +323,139 @@ pub(super) fn record_screening_prediction(
     Ok(changed > 0)
 }
 
+pub(super) fn record_decision_change(
+    connection: &mut Connection,
+    conversation_id: &ConversationId,
+    ask_id: &str,
+    change: DecisionChangeRecord,
+) -> Result<bool, ConversationError> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    let kept: Option<String> = tx
+        .prepare_cached(
+            "SELECT changes_json FROM owner_decisions
+             WHERE conversation_id = ?1 AND ask_id = ?2
+               AND json_extract(outcome, '$.state') = 'decided'",
+        )
+        .map_err(failed)?
+        .query_row(params![conversation_id.to_string(), ask_id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(failed)?;
+    let Some(kept) = kept else {
+        return Err(ConversationError::AskNotSettled);
+    };
+    let mut changes: Vec<DecisionChangeRecord> =
+        serde_json::from_str(&kept).map_err(|_| ConversationError::Metadata)?;
+    if changes
+        .iter()
+        .any(|each| each.execution == change.execution)
+    {
+        return Ok(false);
+    }
+    let place = changes.partition_point(|each| each.at_ms <= change.at_ms);
+    if place == 0 && changes.len() >= MAX_DECISION_CHANGES {
+        return Ok(false);
+    }
+    changes.insert(place, change);
+    let over = changes.len().saturating_sub(MAX_DECISION_CHANGES);
+    changes.drain(..over);
+    let changes = serde_json::to_string(&changes).map_err(|_| ConversationError::Metadata)?;
+    tx.prepare_cached(
+        "UPDATE owner_decisions SET changes_json = ?3
+         WHERE conversation_id = ?1 AND ask_id = ?2",
+    )
+    .map_err(failed)?
+    .execute(params![conversation_id.to_string(), ask_id, changes])
+    .map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    Ok(true)
+}
+
+pub(super) fn changed_decisions(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> Result<HashMap<String, String>, ConversationError> {
+    connection
+        .prepare_cached(
+            "SELECT json_extract(change.value, '$.execution'), ask_id
+             FROM owner_decisions, json_each(changes_json) AS change
+             WHERE conversation_id = ?1",
+        )
+        .map_err(failed)?
+        .query_map([conversation_id.to_string()], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+pub(super) fn record_follow_up(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    execution: &str,
+    ask_id: &str,
+) -> Result<(), ConversationError> {
+    connection
+        .prepare_cached(
+            "INSERT OR IGNORE INTO decision_follow_ups (conversation_id, execution, ask_id)
+             VALUES (?1, ?2, ?3)",
+        )
+        .map_err(failed)?
+        .execute(params![conversation_id.to_string(), execution, ask_id])
+        .map_err(failed)?;
+    Ok(())
+}
+
+pub(super) fn follow_ups(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> Result<HashMap<String, Vec<String>>, ConversationError> {
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT execution, ask_id FROM decision_follow_ups WHERE conversation_id = ?1",
+        )
+        .map_err(failed)?;
+    let mut rows = statement
+        .query([conversation_id.to_string()])
+        .map_err(failed)?;
+    let mut named: HashMap<String, Vec<String>> = HashMap::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        named
+            .entry(row.get(0).map_err(failed)?)
+            .or_default()
+            .push(row.get(1).map_err(failed)?);
+    }
+    Ok(named)
+}
+
+pub(super) fn withdraw_decision_change(
+    connection: &mut Connection,
+    conversation_id: &ConversationId,
+    execution: &str,
+) -> Result<Option<String>, ConversationError> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    let Some(ask_id) = changed_decisions(&tx, conversation_id)?.remove(execution) else {
+        return Ok(None);
+    };
+    tx.prepare_cached(
+        "UPDATE owner_decisions SET changes_json = (
+             SELECT json_group_array(json(change.value)) FROM json_each(changes_json) AS change
+             WHERE json_extract(change.value, '$.execution') <> ?3)
+         WHERE conversation_id = ?1 AND ask_id = ?2",
+    )
+    .map_err(failed)?
+    .execute(params![conversation_id.to_string(), ask_id, execution])
+    .map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    Ok(Some(ask_id))
+}
+
 fn owed_where(kind: HelperTurnKind) -> (&'static str, &'static str) {
     match kind {
         HelperTurnKind::Learn => (
@@ -428,6 +563,7 @@ pub(super) fn helper_queue(
     organization: &str,
     owner: &str,
     project_id: Option<&str>,
+    answered_since_ms: u64,
 ) -> Result<StoredHelperQueue, ConversationError> {
     let screening: i64 = connection
         .prepare_cached(
@@ -457,15 +593,36 @@ pub(super) fn helper_queue(
                AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
              ORDER BY settled_at_ms DESC, rowid DESC
              LIMIT {}",
-            MAX_RETURNED_LISTED + 1
+            MAX_QUEUE_LISTED + 1
         ),
         params![organization, owner, project_id],
     )?;
-    let truncated = returned.len() > MAX_RETURNED_LISTED;
-    returned.truncate(MAX_RETURNED_LISTED);
+    let mut answered = decision_rows(
+        connection,
+        &format!(
+            "SELECT {DECISION_LOG_COLUMNS}
+             FROM owner_decisions
+             WHERE organization_id = ?1
+               AND asked_of = ?2
+               AND (?3 IS NULL OR project_id = ?3)
+               AND settled_at_ms >= ?4
+               AND changes_json = '[]'
+               AND json_extract(outcome, '$.state') = 'decided'
+               AND json_extract(outcome, '$.settledBy') = 'helper'
+               AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
+             ORDER BY settled_at_ms DESC, rowid DESC
+             LIMIT {}",
+            MAX_QUEUE_LISTED + 1
+        ),
+        params![organization, owner, project_id, to_i64(answered_since_ms)?],
+    )?;
+    let truncated = returned.len() > MAX_QUEUE_LISTED || answered.len() > MAX_QUEUE_LISTED;
+    returned.truncate(MAX_QUEUE_LISTED);
+    answered.truncate(MAX_QUEUE_LISTED);
     Ok(StoredHelperQueue {
         screening: from_i64(screening)?,
         returned,
+        answered,
         truncated,
     })
 }

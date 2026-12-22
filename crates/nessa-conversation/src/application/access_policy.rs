@@ -49,6 +49,7 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
 };
+use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -198,6 +199,7 @@ pub enum AccessAction {
     Settle,
     Explain,
     DecisionRead,
+    DecisionFollowUp,
     /// Share a conversation or channel with a person or a team.
     ShareGrant,
     /// Change, revoke or list the shares of a conversation or channel.
@@ -224,7 +226,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -266,6 +268,7 @@ impl AccessAction {
         Self::Settle,
         Self::Explain,
         Self::DecisionRead,
+        Self::DecisionFollowUp,
         Self::ShareGrant,
         Self::ShareManage,
         Self::ProfileRead,
@@ -330,6 +333,7 @@ impl AccessAction {
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
             Self::DecisionRead => "decision.read",
+            Self::DecisionFollowUp => "decision.follow_up",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
             Self::ProfileRead => "profile.read",
@@ -520,6 +524,7 @@ pub struct RequestShape<'a> {
     pub thread_access: Option<ThreadAccess>,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
+    pub follow_up: Option<&'a Initiator>,
     pub rule_change: Option<RuleChangeFact>,
     pub app_holds: Option<&'a [AppCapability]>,
 }
@@ -605,6 +610,7 @@ pub enum ExplainAdmission {
 pub struct HelperSettleFact {
     pub send_back_on: bool,
     pub answer_on: bool,
+    pub choice_easy: bool,
     pub access: bool,
 }
 
@@ -628,16 +634,18 @@ pub struct VoiceSettleFact {
     pub access: bool,
 }
 
+pub fn easy_choice(ask: &OwnerAsk, text: &str) -> bool {
+    ask.named_choice(text)
+        .and_then(|index| ask.choices.get(index))
+        .is_some_and(|picked| picked.undo == Some(AskUndo::Easy))
+}
+
 impl VoiceSettleFact {
     pub fn of(ask: &OwnerAsk, text: &str, grant_live: bool) -> Self {
-        let choice = ask.named_choice(text);
-        let choice_easy = choice
-            .and_then(|index| ask.choices.get(index))
-            .is_some_and(|picked| picked.undo == Some(AskUndo::Easy));
         Self {
             grant_live,
-            choice_easy,
-            own_words: choice.is_none(),
+            choice_easy: easy_choice(ask, text),
+            own_words: ask.named_choice(text).is_none(),
             access: ask.access.is_some(),
         }
     }
@@ -1037,6 +1045,28 @@ impl<'a> OwnerAccess<'a> {
             caller.answerer(),
         );
         ask.resource = AccessResource::asked(conversation, asked_of);
+        match answer(self.policy, &ask) {
+            Answer::Allowed => Ok(true),
+            Answer::Refused => Ok(false),
+            Answer::Unavailable => Err(ConversationRefusal::Unavailable),
+        }
+    }
+
+    pub fn may_follow_up(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+        initiator: &Initiator,
+    ) -> Result<bool, ConversationRefusal> {
+        let mut ask = AccessAsk::person(
+            AccessAction::DecisionFollowUp,
+            conversation,
+            &caller.organization_id,
+            caller.answerer(),
+        );
+        ask.resource = AccessResource::asked(conversation, asked_of);
+        ask.request.follow_up = Some(initiator);
         match answer(self.policy, &ask) {
             Answer::Allowed => Ok(true),
             Answer::Refused => Ok(false),

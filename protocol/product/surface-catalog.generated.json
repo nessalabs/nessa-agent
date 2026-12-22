@@ -550,22 +550,8 @@
       "destructive": false
     },
     {
-      "name": "conversation.decisionSettings",
-      "params": "ConversationDecisionSettingsParams",
-      "grant": "conversation.write",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
       "name": "conversation.pauseAutoPick",
       "params": "ConversationPauseAutoPickParams",
-      "grant": "conversation.write",
-      "readOnly": false,
-      "destructive": false
-    },
-    {
-      "name": "conversation.setDecisionSettings",
-      "params": "DecisionSettings",
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
@@ -587,6 +573,13 @@
     {
       "name": "decision.overview",
       "params": "DecisionOverviewParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decision.helperSettings",
+      "params": "DecisionHelperSettingsParams",
       "grant": "conversation.write",
       "readOnly": true,
       "destructive": false

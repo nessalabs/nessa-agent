@@ -1,4 +1,4 @@
-use super::{ConversationCaller, ConversationError, ConversationService, Inner};
+use super::{ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     agents::{owed_turn_ids, resumed_turn_id, AgentError},
@@ -7,10 +7,13 @@ use nessa_sdk::application::agent_execution::{
     sessions::InvocationRecord,
 };
 use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionOutcome, InvocationStage, MessageKind, Resumption,
+    ExecutionOutcome, InvocationStage, MessageKind, Resumption, SchedulingCause,
 };
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
-use std::{sync::Weak, time::Duration};
+use std::{
+    sync::{Arc, Weak},
+    time::Duration,
+};
 
 pub(super) const SETTLING_LOOKS: usize = 50;
 pub(super) const SETTLING_LOOK_DELAY: Duration = Duration::from_millis(100);
@@ -64,7 +67,19 @@ impl ConversationService {
         conversation: &ConversationId,
         caller: &ConversationCaller,
     ) -> Option<Vec<InvocationRecord>> {
-        if let Ok(Some(live)) = self.live_now(conversation, caller).await {
+        let live = self
+            .live_now(conversation, caller)
+            .await
+            .unwrap_or_default();
+        self.history_with(live, conversation).await
+    }
+
+    pub(super) async fn history_with(
+        &self,
+        live: Option<Arc<LiveConversation>>,
+        conversation: &ConversationId,
+    ) -> Option<Vec<InvocationRecord>> {
+        if let Some(live) = live {
             return live
                 .agent
                 .session_manager()
@@ -146,6 +161,35 @@ pub(super) fn in_record(
             None => Found::Waiting(None),
         },
     }
+}
+
+pub(super) fn ended_unread(history: &[InvocationRecord], execution: &str) -> bool {
+    let mut next = invocation(history, execution);
+    while let Some(record) = next {
+        let Some(last) = record.scheduling.last() else {
+            return false;
+        };
+        if last.cause == SchedulingCause::TurnStopped {
+            return true;
+        }
+        if record.scheduling.iter().any(|event| {
+            matches!(
+                event.stage,
+                InvocationStage::Running | InvocationStage::Injected
+            )
+        }) {
+            return false;
+        }
+        let execution = &record.request.execution_id;
+        match resumed_turn_id(history, execution) {
+            Some(successor) => next = invocation(history, successor.as_str()),
+            None => {
+                return last.stage == InvocationStage::Cancelled
+                    && !owed_turn_ids(history).contains(execution)
+            }
+        }
+    }
+    false
 }
 
 pub(super) fn settled(record: &InvocationRecord) -> bool {

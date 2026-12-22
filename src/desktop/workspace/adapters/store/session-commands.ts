@@ -183,6 +183,7 @@ function deliver(
           ? {}
           : { expectedAskId: message.expectedAskId }),
         ...(message.returnsAsk ? { returnsAsk: true as const } : {}),
+        ...(message.followUpOf === undefined ? {} : { followUpOf: message.followUpOf }),
         ...(message.voiceGrantId === undefined
           ? {}
           : { voiceGrantId: message.voiceGrantId }),
@@ -316,6 +317,7 @@ export function sendMessage({
   messageId,
   expectedAskId,
   returnsAsk,
+  followUpOf,
   voiceGrantId,
   spoken = false,
   selection,
@@ -330,6 +332,7 @@ export function sendMessage({
   messageId?: string
   expectedAskId?: string
   returnsAsk?: true
+  followUpOf?: string
   voiceGrantId?: string
 } & (
   | { initiator: Initiator; text: string; spoken?: boolean; selection?: never }
@@ -372,6 +375,7 @@ export function sendMessage({
     const message: TurnMessage = {
       ...(expectedAskId === undefined ? {} : { expectedAskId }),
       ...(returnsAsk ? { returnsAsk: true as const } : {}),
+      ...(followUpOf === undefined ? {} : { followUpOf }),
       ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
       ...(target ? { selection: target } : {}),
       ...(target && !team ? { selectionIntent: takesPick ? "pick" : "guard" } : {}),

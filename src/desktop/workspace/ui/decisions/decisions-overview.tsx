@@ -16,6 +16,8 @@ import {
 } from "@nessa-ui/react/table"
 import { DesktopIcon } from "../../../ui/icons"
 import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
+import { ChoiceMenu } from "../../../ui/choice-menu"
+import { waitOptions, waitWords } from "../../../settings"
 import { agentForProvider, shortModelName } from "../../../model/composer-options"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
@@ -30,6 +32,7 @@ import {
   selectChannels,
   selectWaitingDecisions,
 } from "../../adapters/store/selectors"
+import { useRefreshDecisions } from "../chrome/decisions-source"
 import { gatewayModels } from "../../application/workspace-state"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { sentBackByHelper } from "../../model/decisions"
@@ -43,7 +46,8 @@ import {
   helperSaveWords,
   helperSettingKeys,
   inherits,
-  isHelperSettingEnabled,
+  easyChoiceOptions,
+  suggestsHelperAnswers,
   latestHelper,
   noteWords,
   percent,
@@ -52,6 +56,7 @@ import {
   type DecisionInsights,
   type ForgetAnswer,
   type HelperSettingKey,
+  type HelperSettings,
   type HelperChange,
   type HelperNote,
   type HelperScopeState,
@@ -87,11 +92,6 @@ const settingWords: Readonly<
       "When a rule or the project already answers it, the agent gets it back with why.",
     short: "Sends asks back",
   },
-  answer: {
-    label: "Answer for me when the choice is easy to undo",
-    detail: "Only easy-to-undo choices. Coming soon.",
-    short: "Answers for you",
-  },
   askWhy: {
     label: "Ask me why, and offer to make it a rule",
     detail: "Only when you go against the recommendation, at most 3 times a session.",
@@ -102,6 +102,23 @@ const settingWords: Readonly<
     detail: "One question at a time, only after a real decision needed it.",
     short: "Rule questions",
   },
+}
+
+const easyWords = { label: "Easy-to-undo choices", short: "Easy choices" }
+const afterWords = { label: "Pick after", detail: "Counted from when the ask is shown." }
+
+function easyDetail(settings: HelperSettings): string {
+  const wait = waitWords(settings.easyAfterSeconds)
+  switch (settings.easyChoices) {
+    case "you":
+      return "Nothing is picked for you."
+    case "wait":
+      return `When the agent allows it, picks its recommendation after ${wait}.`
+    case "helper":
+      return settings.screen
+        ? `The helper may answer at once. If it does not, the pick comes after ${wait}.`
+        : `Turn on screening for the helper to answer. Until then, picks after ${wait}.`
+  }
 }
 
 const monthNames = [
@@ -568,6 +585,7 @@ function HelperSection({
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
+  const refreshDecisions = useRefreshDecisions()
   const [saved, setSaved] = useState<HelperScopeState>()
   const activeGatewayId = useWorkspaceSelector(selectActiveGatewayId)
   const targetGatewayId =
@@ -584,6 +602,7 @@ function HelperSection({
   const set = (change: HelperChange) =>
     saving.run(
       source.setHelper(insights.projectId, change, helper.rev).then((answer) => {
+        refreshDecisions()
         if (answer.status === "done") setSaved(answer.helper)
         return answer.status
       }),
@@ -661,6 +680,21 @@ function HelperSection({
                   <dd>{settings[key] ? "On" : "Off"}</dd>
                 </div>
               ))}
+              <div>
+                <dt>{easyWords.short}</dt>
+                <dd>
+                  {
+                    easyChoiceOptions.find((each) => each.id === settings.easyChoices)
+                      ?.short
+                  }
+                </dd>
+              </div>
+              {settings.easyChoices !== "you" ? (
+                <div>
+                  <dt>{afterWords.label}</dt>
+                  <dd>{waitWords(settings.easyAfterSeconds)}</dd>
+                </div>
+              ) : null}
               {modelName ? (
                 <div>
                   <dt>Model</dt>
@@ -671,24 +705,76 @@ function HelperSection({
           </SettingsRow>
         ) : (
           <>
-            {helperSettingKeys.map((key) => {
-              const enabled = isHelperSettingEnabled(key)
-              return (
-                <SettingsRow
-                  key={key}
-                  label={settingWords[key].label}
-                  detail={settingWords[key].detail}
-                  control={
-                    <Switch
-                      checked={enabled ? settings[key] : false}
-                      disabled={saving.busy || !enabled}
-                      data-decisions-helper-setting={key}
-                      onCheckedChange={(on) => flip(key, on)}
-                    />
+            {helperSettingKeys.map((key) => (
+              <SettingsRow
+                key={key}
+                label={settingWords[key].label}
+                detail={settingWords[key].detail}
+                control={
+                  <Switch
+                    checked={settings[key]}
+                    disabled={saving.busy}
+                    data-decisions-helper-setting={key}
+                    onCheckedChange={(on) => flip(key, on)}
+                  />
+                }
+              />
+            ))}
+            <SettingsRow
+              label={easyWords.label}
+              detail={
+                suggestsHelperAnswers(settings, insights.totals) ? (
+                  <>
+                    {easyDetail(settings)}{" "}
+                    <span data-decisions-helper-suggests="">
+                      The helper guessed{" "}
+                      {agreementCount(insights.totals.guessed, insights.totals.predicted)}
+                      . It could answer these for you.
+                    </span>
+                  </>
+                ) : (
+                  easyDetail(settings)
+                )
+              }
+              control={
+                <ChoiceMenu
+                  label={easyWords.label}
+                  value={settings.easyChoices}
+                  options={easyChoiceOptions}
+                  disabled={saving.busy}
+                  data-decisions-helper-easy={settings.easyChoices}
+                  onChange={(easyChoices) =>
+                    set({
+                      kind: "setEasyChoices",
+                      easyChoices,
+                      easyAfterSeconds: settings.easyAfterSeconds,
+                    })
                   }
                 />
-              )
-            })}
+              }
+            />
+            {settings.easyChoices !== "you" ? (
+              <SettingsRow
+                label={afterWords.label}
+                detail={afterWords.detail}
+                control={
+                  <ChoiceMenu
+                    label={afterWords.label}
+                    value={String(settings.easyAfterSeconds)}
+                    options={waitOptions(settings.easyAfterSeconds)}
+                    disabled={saving.busy}
+                    data-decisions-helper-after={String(settings.easyAfterSeconds)}
+                    onChange={(seconds) =>
+                      set({
+                        kind: "setEasyChoices",
+                        easyChoices: settings.easyChoices,
+                        easyAfterSeconds: Number(seconds),
+                      })
+                    }
+                  />
+                }
+              />
+            ) : null}
             {models.length > 0 || settings.model ? (
               <SettingsRow
                 label="Helper model"
@@ -704,7 +790,7 @@ function HelperSection({
                       models={models}
                       value={selectedModel}
                       disabled={saving.busy}
-                      className="decisions-helper-model-picker"
+                      className="choice-menu-model"
                       onChange={(model) => {
                         const agent = agentForProvider(model.provider)
                         if (agent) {

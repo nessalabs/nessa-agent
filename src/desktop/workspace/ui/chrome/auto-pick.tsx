@@ -9,11 +9,9 @@ import { useEffect, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../../clock"
 import { left, type Decision } from "../../model/decisions"
-import { sendMessage } from "../../adapters/store/commands"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession } from "../../adapters/store/selectors"
 import { DesktopIcon } from "../../../ui/icons"
 import { useDecisionSource, useDecisions } from "./decisions-source"
+import { useFollowUp } from "./follow-up"
 import "../chat-views/chat-decisions.css"
 
 /** The line under a waiting ask's choices, when auto-pick will pick it or is paused. */
@@ -124,32 +122,15 @@ export function ChangeAnswer({
   sessionId: string
   decision: Decision
 }) {
-  const dispatch = useWorkspaceDispatch()
-  const read = useDecisions(sessionId)
-  const waitingNow = useWorkspaceSelector(
-    (state) => selectSession(state, sessionId)?.ask?.askId,
-  )
+  const followUp = useFollowUp(sessionId, decision.ask.askId)
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
-  const [failed, setFailed] = useState(false)
   const outcome = decision.outcome
   if (outcome.state !== "decided" || outcome.settledBy !== "auto_pick") return null
-  // Any message from the person answers the ask waiting now, so with a newer
-  // one waiting a change would be taken for its answer: answer that instead.
-  // The chat's row says first; the decisions read may lag it.
-  const newer =
-    (waitingNow !== undefined && waitingNow !== decision.ask.askId) ||
-    (read.state !== "none" &&
-      read.decisions?.some(
-        (each) =>
-          each.outcome.state === "waiting" && each.ask.askId !== decision.ask.askId,
-      ))
-  if (newer && sent === null) return null
-  if (sent !== null)
+  if (sent !== null && (followUp.busy || followUp.delivered))
     return (
       <p className="auto-pick-changed" role="status" data-change-answer-sent={sent}>
-        Sent: {sent}
+        {followUp.busy ? "Sends after this turn" : "Sent"}: {sent}
       </p>
     )
   if (!open)
@@ -165,16 +146,10 @@ export function ChangeAnswer({
       </Button>
     )
   const choose = (label: string) => {
-    setSending(true)
-    setFailed(false)
     const text = `${label}. Changed from the auto-pick on “${decision.ask.question}”`
-    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
-      (result) => {
-        setSending(false)
-        if (result === "sent") setSent(label)
-        else setFailed(true)
-      },
-    )
+    void followUp.send(text).then((taken) => {
+      if (taken) setSent(label)
+    })
   }
   return (
     <div className="auto-pick-choices" data-change-answer-choices="">
@@ -184,7 +159,7 @@ export function ChangeAnswer({
             key={choice.label}
             variant="secondary"
             size="sm"
-            disabled={sending}
+            disabled={followUp.busy}
             data-change-answer-choice={choice.label}
             onClick={() => choose(choice.label)}
           >
@@ -192,12 +167,19 @@ export function ChangeAnswer({
           </Button>
         ),
       )}
-      <Button variant="ghost" size="sm" disabled={sending} onClick={() => setOpen(false)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={followUp.busy}
+        onClick={() => setOpen(false)}
+      >
         Keep it
       </Button>
-      {failed ? (
+      {followUp.failed ? (
         <span role="status" className="auto-pick-failed">
-          Not sent. Pick again, or write your answer.
+          {followUp.failed === "unconfirmed"
+            ? "It is not clear that arrived. Check the chat before you pick again."
+            : "Not sent. Pick again, or write your answer."}
         </span>
       ) : null}
     </div>

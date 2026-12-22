@@ -76,12 +76,12 @@ import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
 import type {
-  ChangeAnswer,
   DecisionInsights,
   HelperChange,
   ForgetAnswer,
   HelperQueue,
   HelperSaved,
+  HelperScopeState,
   ShownAnyway,
   ProjectRulesList,
   ReasonAnswer,
@@ -141,6 +141,7 @@ export interface OutgoingMessage {
   readonly model: ModelRef
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly followUpOf?: string
   readonly voiceGrantId?: string
   readonly selection?: ModelSelection
   readonly queued?: true
@@ -461,13 +462,13 @@ export interface DecisionInsightsSource {
   readQueueAgain(): void
   explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
   changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
+  helper(projectId: string | null): Promise<HelperScopeState>
   setHelper(
     projectId: string | null,
     change: HelperChange,
     baseRev: number,
   ): Promise<HelperSaved>
   forgetNote(noteId: string): Promise<ForgetAnswer>
-  changeAnswer(sessionId: string, askId: string, words: string): Promise<ChangeAnswer>
   showAnyway(sessionId: string, askId: string): Promise<ShownAnyway>
   subscribe(listener: () => void): () => void
 }

@@ -506,6 +506,7 @@ impl ConversationService {
                         unsettled = true;
                         tracing::warn!(conversation_id = %id, execution_id = %turn.execution_id().as_str(), %error, "a declined turn could not be recorded; the next opening tries again");
                     }
+                    self.turns_ended(id);
                     continue;
                 }
                 Decision::Unknown => {

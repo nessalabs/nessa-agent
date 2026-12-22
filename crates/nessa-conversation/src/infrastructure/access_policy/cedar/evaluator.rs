@@ -17,6 +17,7 @@ use nessa_auth::application::{
     resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
 };
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
@@ -893,6 +894,10 @@ fn context(
                         RestrictedExpression::new_bool(helper.send_back_on),
                     ),
                     ("answerOn", RestrictedExpression::new_bool(helper.answer_on)),
+                    (
+                        "choiceEasy",
+                        RestrictedExpression::new_bool(helper.choice_easy),
+                    ),
                     ("access", RestrictedExpression::new_bool(helper.access)),
                 ])?,
             ));
@@ -947,6 +952,18 @@ fn context(
             fields.push(("settledAtMs", long(settled_at_ms)?));
         }
         pairs.push(("explain".to_owned(), record(fields)?));
+    }
+    if let Some(initiator) = ask.request.follow_up {
+        let initiator = match initiator {
+            Initiator::Owner => "owner",
+            Initiator::Shared(_) => "shared",
+            Initiator::Grant(_) => "grant",
+            Initiator::Agent(_) => "agent",
+        };
+        pairs.push((
+            "followUp".to_owned(),
+            record([("initiator", string(initiator))])?,
+        ));
     }
     if let Some(rule_change) = ask.request.rule_change {
         pairs.push((

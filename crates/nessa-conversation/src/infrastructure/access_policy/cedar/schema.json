@@ -196,6 +196,7 @@
                 "attributes": {
                   "sendBackOn": { "type": "Boolean", "required": true },
                   "answerOn": { "type": "Boolean", "required": true },
+                  "choiceEasy": { "type": "Boolean", "required": true },
                   "access": { "type": "Boolean", "required": true }
                 },
                 "additionalAttributes": false
@@ -212,6 +213,14 @@
               "nowMs": { "type": "Long", "required": true },
               "settledAtMs": { "type": "Long", "required": false },
               "windowMs": { "type": "Long", "required": true }
+            },
+            "additionalAttributes": false
+          },
+          "followUp": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "initiator": { "type": "String", "required": true }
             },
             "additionalAttributes": false
           },
@@ -935,6 +944,15 @@
         }
       },
       "decision.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "decision.follow_up": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

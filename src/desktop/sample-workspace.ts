@@ -20,6 +20,7 @@ import {
   inMemoryTerminals,
   inMemorySource,
   learnFixtureAgents,
+  sampleAnsweredSession,
   sampleAppSession,
   sampleArtifactDigest,
   sampleArtifactSeeds,
@@ -98,7 +99,10 @@ export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
     }),
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
-    decisionInsights: sampleDecisionInsights({ now }),
+    decisionInsights: sampleDecisionInsights({
+      now,
+      answeredIn: { sessionId: sampleAnsweredSession, onFollowUp: source.onFollowUp },
+    }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
     artifacts: inMemoryArtifacts({

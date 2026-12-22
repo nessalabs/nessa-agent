@@ -2373,9 +2373,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
 #[tokio::test]
 async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitted() {
     use crate::application::{ConversationSummaries, WaitingAutoPick};
-    use nessa_protocol::conversation::view::{
-        AskUndo, AutoPick, DecisionSettings, OwnerAsk, OwnerAskChoice,
-    };
+    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     let app = AppFixture::new().await;
     let service = &app.service;
     let target = &app.id;
@@ -2430,7 +2428,6 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         organization: owner.organization_id.clone(),
         owner: owner.principal_id.clone(),
         ask: ask.clone(),
-        settings: DecisionSettings::default(),
     };
     let outcome = || {
         app.summaries.decisions.lock().unwrap()[target]
