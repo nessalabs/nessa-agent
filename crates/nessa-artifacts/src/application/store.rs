@@ -18,8 +18,12 @@ use std::{
     collections::{HashMap, HashSet},
     fmt,
     future::Future,
+    slice,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
+use tokio::sync::broadcast;
+
+const REMOVALS_WAITING: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArtifactStoreError {
@@ -186,6 +190,7 @@ pub struct ArtifactStore {
     records: Arc<dyn ArtifactRecords>,
     bytes: Arc<dyn ArtifactBytes>,
     pins: Pins,
+    removals: broadcast::Sender<ArtifactId>,
 }
 
 impl ArtifactStore {
@@ -194,6 +199,17 @@ impl ArtifactStore {
             records,
             bytes,
             pins: Pins::default(),
+            removals: broadcast::Sender::new(REMOVALS_WAITING),
+        }
+    }
+
+    pub fn removals(&self) -> broadcast::Receiver<ArtifactId> {
+        self.removals.subscribe()
+    }
+
+    fn tell_removed(&self, removed: &[RemovedArtifact]) {
+        for artifact in removed {
+            let _nobody_listens = self.removals.send(artifact.id);
         }
     }
 
@@ -275,6 +291,7 @@ impl ArtifactStore {
         let store = self.clone();
         finish(async move {
             let outcome = store.records.delete(id, by, at_ms).await?;
+            store.tell_removed(slice::from_ref(&outcome));
             let files_cleared = store.cleared().await;
             Ok(Removal {
                 outcome,
@@ -298,6 +315,7 @@ impl ArtifactStore {
                 .records
                 .release_chat(conversation, owner, artifacts, by, at_ms)
                 .await?;
+            store.tell_removed(&outcome.removed);
             let files_cleared = store.cleared().await;
             Ok(Removal {
                 outcome,
