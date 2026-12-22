@@ -841,7 +841,7 @@ pub fn effective_json(
     put("artifact.max_file_bytes", Attachment::MAX_BYTES);
     put(
         "artifact.conversation_records",
-        u64::from(nessa_artifacts::domain::MAX_CHAT_LINKS),
+        nessa_artifacts::domain::MAX_CHAT_LINKS,
     );
     put(
         "artifact.versions",
