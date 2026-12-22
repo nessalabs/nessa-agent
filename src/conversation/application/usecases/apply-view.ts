@@ -74,7 +74,8 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
     a.diagnostic === b.diagnostic &&
     a.failure === b.failure &&
     a.restored === b.restored &&
-    sameAgentSource(a.agent, b.agent)
+    sameAgentSource(a.agent, b.agent) &&
+    a.plugin === b.plugin
   )
 }
 
@@ -124,6 +125,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         id: local?.id ?? `${message.executionId}:user`,
         from: "user",
         agent: message.agent,
+        plugin: message.plugin,
         // Local content keeps its previews. Without it — another surface's turn,
         // or this one after a reload — the images are known only by reference and
         // the files only by the path the turn named.

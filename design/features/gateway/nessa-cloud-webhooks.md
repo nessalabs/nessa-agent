@@ -24,5 +24,6 @@ The gateway generates and stores a dedicated local X25519 HPKE inbox keypair (`N
 ## Verification
 
 - Rust integration tests in `crates/nessa-gateway/tests/nessa_cloud/webhooks.rs` covering `NCHOOK-001`, `NCHOOK-002`, and `NCHOOK-003`.
+- `crates/nessa-hpke/tests/sealing.rs`: the RFC 9180 ChaCha20-Poly1305 vector, a value sealed before the `hpke` crate was used, and refusals.
 - Vitest tests in `packages/nessa-client/src/presentation/nessa-cloud-hooks-api.test.ts`, `src/desktop/settings/adapters/nessa-cloud-webhooks-gateway.test.ts`, and `src/desktop/settings/ui/webhooks-tab.test.tsx`.
 - End-to-end Chromium evaluation story `verification/eval/desktop/stories/nessa-cloud-webhooks.ts` and desktop coherence suite `verification/desktop/scripts/coherence.mjs`.

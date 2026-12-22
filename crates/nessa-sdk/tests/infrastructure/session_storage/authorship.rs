@@ -14,6 +14,7 @@ use nessa_sdk::{
     },
     infrastructure::session_storage::RecordStorage,
 };
+use nessa_types::app_identity::ExtensionAppId;
 
 fn source(conversation: &str, execution: &str) -> AgentSource {
     AgentSource::new(conversation, ExecutionId::new(execution).unwrap()).unwrap()
@@ -25,6 +26,10 @@ fn origins() -> Vec<(Initiation, MessageSender)> {
         (Initiation::owner(), MessageSender::Agent(original.clone())),
         (Initiation::agent(original.clone()), MessageSender::Person),
         (Initiation::agent(original.clone()), MessageSender::Internal),
+        (
+            Initiation::agent(original.clone()),
+            MessageSender::Plugin(ExtensionAppId::new("notes").unwrap()),
+        ),
         (
             Initiation::agent(original.clone()),
             MessageSender::Agent(source(
@@ -136,6 +141,37 @@ async fn record_save_refuses_disagreeing_agent_origin_before_append_and_preserve
     let lease = storage.open_existing(id).await.unwrap().unwrap();
     let loaded = lease.load().await.unwrap();
     assert_eq!(loaded.snapshot().unwrap().invocations, vec![valid]);
+    drop(lease);
+    storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_appchats_005_record_storage_restores_the_plugin_that_sent_an_input() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = RecordStorage::new(directory.path().join("records")).unwrap();
+    storage.initialize().await.unwrap();
+    let id = SessionId::new("plugin-storage").unwrap();
+    let lease = storage.open(id.clone()).await.unwrap();
+    let (opening, _) = opened(&id);
+    let sent = input(
+        Initiation::owner(),
+        MessageSender::Plugin(ExtensionAppId::new("notes").unwrap()),
+    );
+    lease
+        .save_changes(
+            lease.load().await.unwrap().binding().clone(),
+            vec![SessionSaveUnit::new(vec![
+                opening,
+                SessionChange::InputAccepted(Box::new(sent.clone())),
+            ])
+            .unwrap()],
+        )
+        .await
+        .unwrap();
+    drop(lease);
+    let lease = storage.open_existing(id).await.unwrap().unwrap();
+    let loaded = lease.load().await.unwrap();
+    assert_eq!(loaded.snapshot().unwrap().invocations, vec![sent]);
     drop(lease);
     storage.shutdown().await.unwrap();
 }

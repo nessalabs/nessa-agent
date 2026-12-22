@@ -55,6 +55,14 @@ export function startDraft(key: ArtifactKey, base: ArtifactBase): DraftState {
   }
 }
 
+export function draftBase(draft: DraftState): ArtifactBase {
+  return {
+    version: draft.baseVersion,
+    mimeType: draft.mimeType,
+    text: draft.baseText,
+  }
+}
+
 export function draftChanged(draft: DraftState): boolean {
   return draft.text !== draft.baseText
 }

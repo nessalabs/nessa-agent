@@ -291,8 +291,6 @@ pub enum ConversationErrorCode {
     RuleLimitReached,
     #[serde(rename = "rule_question_not_allowed")]
     RuleQuestionNotAllowed,
-    #[serde(rename = "helper_answer_disabled")]
-    HelperAnswerDisabled,
     #[serde(rename = "ask_not_returned")]
     AskNotReturned,
 }
@@ -399,7 +397,6 @@ impl ConversationErrorCode {
             Self::StaleRuleBasis => "stale_rule_basis",
             Self::RuleLimitReached => "rule_limit_reached",
             Self::RuleQuestionNotAllowed => "rule_question_not_allowed",
-            Self::HelperAnswerDisabled => "helper_answer_disabled",
             Self::AskNotReturned => "ask_not_returned",
         }
     }

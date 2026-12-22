@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react"
 import { appDocument, cspPolicy } from "../model/csp"
-import { copyJson } from "../model/json-rpc"
+import { underCover } from "../../../ui/cover"
+import { copyJson, refuseFor } from "../model/json-rpc"
+import { openAsk } from "../model/open-ask"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import { guardFrameFocus, type FrameFocusGuard } from "../adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../application/ports"
 import type { ChordEvent } from "../../../model/keyboard"
+import type { ViewOpens } from "../../../model/view-opens"
 
 export const pageOpenLink = "ui/open-link"
+export const pageOpen = "nessa/open"
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
 export const pageActivated = "ui/activated"
@@ -23,6 +27,7 @@ export interface FrameBridgeLink {
   listening(): void
   pressed(): void
   heard(id: unknown, method: unknown, params: unknown): void
+  open(id: unknown, reference: unknown, show: () => string | undefined): void
   left(): void
 }
 
@@ -241,6 +246,8 @@ export function SandboxedDocumentFrame({
   className = "artifact-frame",
   injectHostTokens = false,
   onOpenLink,
+  onOpen,
+  openPass,
   onSaveFile,
   onPressed,
   onKeepsTakingKeys,
@@ -258,6 +265,8 @@ export function SandboxedDocumentFrame({
   className?: string
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
+  onOpen?: (reference: unknown, opens: ViewOpens | undefined) => string | undefined
+  openPass?: () => object | undefined
   onSaveFile?: (file: ExportableFile) => void
   onPressed?: () => void
   onKeepsTakingKeys?: () => void
@@ -278,6 +287,8 @@ export function SandboxedDocumentFrame({
   hostKeyRef.current = hostKey
   const callbacks = useRef({
     onOpenLink,
+    onOpen,
+    openPass,
     onSaveFile,
     onPressed,
     onKeepsTakingKeys,
@@ -289,6 +300,8 @@ export function SandboxedDocumentFrame({
   })
   callbacks.current = {
     onOpenLink,
+    onOpen,
+    openPass,
     onSaveFile,
     onPressed,
     onKeepsTakingKeys,
@@ -343,6 +356,17 @@ export function SandboxedDocumentFrame({
       if (!ready.current) callbacks.current.onTimeout?.()
     }, PROXY_READY_TIMEOUT_MS)
 
+    const hasKeyboard = () =>
+      !underCover(element) &&
+      (guard.current ? guard.current.holds() : view.document.activeElement === element)
+
+    const inAnotherFrame = () => {
+      const active = view.document.activeElement
+      return active instanceof HTMLIFrameElement && active !== element
+    }
+    const passToOpen = () =>
+      underCover(element) || inAnotherFrame() ? undefined : callbacks.current.openPass?.()
+
     const listener = (event: MessageEvent) => {
       if (event.source !== element.contentWindow || event.origin !== sandbox.origin)
         return
@@ -389,6 +413,27 @@ export function SandboxedDocumentFrame({
       ) {
         const url = openableLink((message.params as { url?: unknown } | undefined)?.url)
         if (url) callbacks.current.onOpenLink?.(url)
+      } else if (message.method === pageOpen && poster.current) {
+        const { id } = event.data as { id?: unknown }
+        const { onOpen, bridge: link } = callbacks.current
+        const asked = openAsk(message.params)
+        const pass = passToOpen()
+        const refused =
+          !onOpen || !link
+            ? "unavailable"
+            : !hasKeyboard() && pass === undefined
+              ? "not_focused"
+              : asked === undefined
+                ? "invalid_request"
+                : undefined
+        if (refused === undefined && asked)
+          link?.open(id, asked.reference, () =>
+            hasKeyboard() || (pass !== undefined && passToOpen() === pass)
+              ? callbacks.current.onOpen?.(asked.reference, asked.opens)
+              : "not_focused",
+          )
+        else if (refused && (typeof id === "string" || typeof id === "number"))
+          poster.current(refuseFor(id, refused))
       } else if (
         message.method === pageSaveFile &&
         view.document.activeElement === element
@@ -404,10 +449,7 @@ export function SandboxedDocumentFrame({
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
       } else if (message.method === pageKey) {
-        const held = guard.current
-          ? guard.current.holds()
-          : view.document.activeElement === element
-        if (held && proven(message.params)) callbacks.current.onHostKey?.()
+        if (hasKeyboard() && proven(message.params)) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
         listening.current = true
         callbacks.current.bridge?.listening()

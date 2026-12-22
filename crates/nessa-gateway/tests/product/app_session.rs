@@ -28,7 +28,7 @@ fn an_app_is_routed_only_conversation_own_project_issue_save_and_tab_methods() {
             assert_eq!(action_for_method(method), Some("conversation.write"));
             continue;
         }
-        if method.starts_with("record.") {
+        if method.starts_with("record.") || method == "reference.open" {
             assert!(action_for_method(method).is_some(), "{method}");
             continue;
         }
@@ -219,4 +219,32 @@ fn a_message_that_links_files_says_so() {
         asks(&mut frame("conversation.steer", uploaded), None),
         Ok(vec![AppCallAsk::LinkedFiles])
     );
+}
+
+#[test]
+fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_not() {
+    for code in [
+        "conversation_not_found",
+        "conversation_deleted",
+        "channel_not_found",
+        "capabilities_refused",
+        "app_limit_reached",
+        "revoked",
+    ] {
+        let response = failure("1", code);
+        for method in [
+            "conversation.create",
+            "conversation.fork",
+            "conversation.stop",
+            "conversation.send",
+            "conversation.steer",
+        ] {
+            assert!(refused_a_change(method, &response), "{method} {code}");
+        }
+        for method in ["conversation.read", "conversation.list"] {
+            assert!(!refused_a_change(method, &response), "{method} {code}");
+        }
+    }
+    let away = failure("1", "unavailable");
+    assert!(!refused_a_change("conversation.send", &away));
 }

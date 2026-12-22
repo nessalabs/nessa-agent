@@ -334,6 +334,52 @@ async fn spec_pagepub_011_live_settings_have_their_own_change_number() {
 }
 
 #[tokio::test]
+async fn spec_pagepub_020_only_someone_who_can_read_it_opens_a_page_to_more_people() {
+    let fixture = fixture();
+    let view = fixture.published("planner", PageAccess::Private).await;
+    let live = |request: &str, view: &PageView| ChangeAsk {
+        change: view.live.as_ref().unwrap().revision,
+        ..ask(request, view)
+    };
+    let refused = Err(PageProblem::ArtifactNotFound);
+    let open = LiveSettings {
+        together: true,
+        anyone: None,
+    };
+    let other = another_admin();
+    let pages = &fixture.pages;
+    let on = live("request_on", &view);
+    assert_eq!(pages.set_live(&other, &on, open).await, refused);
+    let down = pages.take_down(&other, &ask("request_down", &view)).await;
+    let down = down.unwrap();
+    let opened = SetAccess {
+        ask: ask("request_open", &down),
+        access: public("trip"),
+    };
+    assert_eq!(pages.set_access(&other, &opened).await, refused);
+    assert_eq!(pages.set_access(&other, &opened).await, refused);
+    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+}
+
+#[tokio::test]
+async fn spec_pagepub_020_someone_who_cannot_read_it_may_still_close_it() {
+    let fixture = fixture();
+    let mut view = fixture.published("planner", public("trip")).await;
+    for (who, together) in [(caller(), true), (another_admin(), false)] {
+        let ask = ChangeAsk {
+            change: view.live.as_ref().unwrap().revision,
+            ..ask(&format!("request_{together}"), &view)
+        };
+        let settings = LiveSettings {
+            together,
+            anyone: Some(AnyoneMay::View),
+        };
+        view = fixture.pages.set_live(&who, &ask, settings).await.unwrap();
+        assert_eq!(view.live.as_ref().unwrap().together, together);
+    }
+}
+
+#[tokio::test]
 async fn spec_pagepub_012_an_answer_from_before_a_change_never_has_the_higher_number() {
     let mut fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;

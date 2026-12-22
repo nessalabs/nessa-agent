@@ -89,16 +89,18 @@ fn a_folder_left_aside_by_a_stopped_start_is_removed() {
 }
 
 #[test]
-fn version_25_resets_to_version_26() {
-    let (_directory, root) = folder();
-    let path = root.join(METADATA_FILE);
-    write_at(&path, 25);
-    assert!(reset_older_stores(&root).unwrap());
-    nessa_local_storage::create_directory(&root).unwrap();
-    drop(LocalConversationStore::open(&path).unwrap());
-    let version: i64 = Connection::open(path)
-        .unwrap()
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 26);
+fn versions_25_and_26_reset_to_version_27() {
+    for before in [25, 26] {
+        let (_directory, root) = folder();
+        let path = root.join(METADATA_FILE);
+        write_at(&path, before);
+        assert!(reset_older_stores(&root).unwrap());
+        nessa_local_storage::create_directory(&root).unwrap();
+        drop(LocalConversationStore::open(&path).unwrap());
+        let version: i64 = Connection::open(path)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 27);
+    }
 }

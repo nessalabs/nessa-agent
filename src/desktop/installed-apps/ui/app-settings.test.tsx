@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   NessaRpcError,
   type AppCapability,
-  type AppPermissions,
   type AppUpdate,
   type AppUpdateApproval,
   type AppServerRuntime,
@@ -37,7 +36,6 @@ const host = vi.hoisted(() => ({
   runningInstalledApps: vi.fn(async () => [] as string[]),
   onInstalledAppsChanged: vi.fn(async (_handler: () => void) => () => undefined),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
-  installedAppHasCredential: vi.fn(async (_appId: string) => false),
   installedAppGrants: vi.fn(async (_appId: string) => ({
     requested: [] as string[],
     granted: [] as string[],
@@ -73,7 +71,6 @@ beforeEach(() => {
   host.stopInstalledApp.mockReset().mockResolvedValue(undefined)
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
-  host.installedAppHasCredential.mockReset().mockResolvedValue(false)
   // Dynamic apps here were installed with this computer's yes: their
   // program may run, so they are handed a credential.
   host.installedAppGrants
@@ -133,6 +130,7 @@ function keeping() {
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
+        commands: [],
       }
       installed.set(app.appId, app)
       return app
@@ -149,9 +147,10 @@ function keeping() {
           packageVersion: "1.1.0",
           digest: review.digest,
           views: [wholeAppView],
+          commands: [],
         }
         if (approval === undefined && !updating.onCheck)
-          return { kind: "asked", review, turnedOff: updating.turnedOff }
+          return { kind: "asked", review, turnedOff: updating.turnedOff, added: [] }
         installed.set(app.appId, app)
         return { kind: "updated", app, review }
       },
@@ -171,19 +170,14 @@ function keeping() {
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
+        commands: [],
       }
       const updated = { ...current, mountedSidebar: sidebar }
       installed.set(appId, updated)
       return updated
     }),
-    permissions: vi.fn(async (_appId: string): Promise<AppPermissions> => ({
-      requested: [],
-      turnedOff: [],
-    })),
-    setPermission: vi.fn(
-      async (_appId: string, _permission: AppCapability, _on: boolean) =>
-        [] as AppCapability[],
-    ),
+    permissions: vi.fn(async () => ({ requested: [], turnedOff: [] })),
+    setPermission: vi.fn(async () => [] as AppCapability[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
       appId,
@@ -357,7 +351,7 @@ it("hands a new app with a server its credential, and only that app", async () =
     turnedOff: [],
     mountedSidebar: false,
   })
-  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
+  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req", DIGEST)
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",
     "secret-for-notes",
@@ -367,16 +361,13 @@ it("hands a new app with a server its credential, and only that app", async () =
     host.handInstalledAppCredential.mock.invocationCallOrder[0] ?? 0,
   )
 
-  // Its launcher lost its credential: Open issues one before it runs.
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.handInstalledAppCredential.mock.invocationCallOrder[1]).toBeLessThan(
     host.openInstalledApp.mock.invocationCallOrder[0] ?? 0,
   )
-  // Still holding one, it is opened as it is.
-  host.installedAppHasCredential.mockResolvedValue(true)
   await press('[data-installed-app-open="notes"]')
-  expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
   expect(host.openInstalledApp).toHaveBeenCalledTimes(2)
 })
 
@@ -418,9 +409,10 @@ it("starts again an app opened while its credential was replaced", async () => {
   await settle()
   await addNotes(gateway, "node")
   host.stopInstalledApp.mockClear()
-  // Not running when asked; opened from the Dock while the new one was
-  // issued, so it started with the one issuing ended.
-  host.runningInstalledApps.mockResolvedValueOnce([]).mockResolvedValueOnce(["notes"])
+  host.runningInstalledApps
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(["notes"])
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
@@ -441,7 +433,6 @@ it("hands a page no credential", async () => {
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
-  expect(host.installedAppHasCredential).not.toHaveBeenCalled()
 })
 
 it("says the chats an app started, and Stop ends the ones still running", async () => {
@@ -451,6 +442,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     conversations: 3,
     running: 2,
   })
@@ -459,6 +451,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     conversations: 0,
     running: 0,
   })
@@ -490,6 +483,7 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     conversations: 1,
     running: 0,
   })
@@ -555,12 +549,14 @@ it("shows switches only for what an app asks for on this computer, and turns the
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   gateway.installed_.set("todo", {
     appId: "todo",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   let granted = ["notifications", "tray"]
   host.installedAppGrants.mockImplementation(async (appId: string) =>
@@ -591,180 +587,6 @@ it("shows switches only for what an app asks for on this computer, and turns the
   expect(after[0]?.getAttribute("aria-checked")).toBe("false")
 })
 
-function asking(gateway: ReturnType<typeof keeping>) {
-  gateway.installed_.set("notes", {
-    appId: "notes",
-    packageVersion: "1.0.0",
-    digest: DIGEST,
-    views: [wholeAppView],
-    running: 1,
-  })
-  const off = new Set<AppCapability>(["send"])
-  gateway.permissions.mockImplementation(async () => ({
-    requested: ["list", "send", "readOthers"],
-    turnedOff: [...off],
-  }))
-  gateway.setPermission.mockImplementation(async (_appId, permission, on) => {
-    if (on) off.delete(permission)
-    else off.add(permission)
-    return [...off]
-  })
-}
-
-const signedOut =
-  "Notes couldn’t sign in to Nessa after this change. Turn the same switch off and on again to sign it in."
-
-const ask = (name: string) =>
-  container.querySelector<HTMLElement>(
-    `[data-installed-app-ask="${name}"] [role="switch"]`,
-  )
-
-const turned = (...names: string[]) =>
-  names.map((name) => ask(name)?.getAttribute("aria-checked"))
-
-it("[PLUGIN-020|test|settled-by-the-gateway] turns what an app may do in Nessa through the gateway, beside what it may do here", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  host.installedAppGrants.mockResolvedValue({
-    requested: ["notifications"],
-    granted: ["notifications"],
-  })
-  draw(gateway)
-  await settle()
-  expect(turned("list", "send", "readOthers", "notifications")).toEqual([
-    "true",
-    "false",
-    "true",
-    "true",
-  ])
-  const page = container.querySelector('[data-installed-app-grants="notes"]')
-  expect(page?.textContent).toContain("Read your other projects and chats")
-  expect(page?.textContent).toContain("Only if you trust where it came from")
-  expect(page?.textContent).toContain(
-    "Changing what it may do in Nessa stops the chats it is running.",
-  )
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(gateway.setPermission).toHaveBeenCalledWith("notes", "list", false, "req")
-  await act(async () => ask("send")?.click())
-  await settle()
-  expect(gateway.setPermission).toHaveBeenLastCalledWith("notes", "send", true, "req")
-  expect(turned("list", "send")).toEqual(["false", "true"])
-  expect(host.setInstalledAppGrant).not.toHaveBeenCalled()
-  expect(gateway.issueCredential).not.toHaveBeenCalled()
-})
-
-it("[PLUGIN-020|test|signed-in-again] signs a program in again after its permission changes, and says when it can't", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  gateway.servers_.set("notes", "node")
-  draw(gateway)
-  await settle()
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(gateway.setPermission.mock.invocationCallOrder[0]).toBeLessThan(
-    gateway.issueCredential.mock.invocationCallOrder[0] ?? 0,
-  )
-  expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
-    "notes",
-    "secret-for-notes",
-    1,
-  )
-  host.handInstalledAppCredential.mockRejectedValueOnce(new Error("disk"))
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(turned("list")).toEqual(["true"])
-  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBe(signedOut)
-})
-
-it("[PLUGIN-020|test|unread-permissions-said] says what it may do in Nessa could not be read, and still shows what it may do here", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  gateway.permissions.mockRejectedValue(new Error("gone"))
-  host.installedAppGrants.mockResolvedValue({ requested: ["tray"], granted: [] })
-  draw(gateway)
-  await settle()
-  expect(turned("list", "tray")).toEqual([undefined, "false"])
-  const unread = container.querySelector("[data-installed-app-may-unread]")
-  expect(unread?.textContent).toContain("Couldn’t read what it may do in Nessa")
-  gateway.permissions.mockResolvedValue({ requested: ["list"], turnedOff: [] })
-  unread?.querySelector("button")?.focus()
-  await act(async () => unread?.querySelector("button")?.click())
-  await settle()
-  expect(document.activeElement).toBe(ask("list"))
-  expect(turned("list", "tray")).toEqual(["true", "false"])
-  expect(container.querySelector("[data-installed-app-may-unread]")).toBeNull()
-})
-
-it("[PLUGIN-020|test|unread-permissions-said] shows what it may do here while the gateway has not answered", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  gateway.permissions.mockReturnValue(new Promise(() => {}))
-  host.installedAppGrants.mockResolvedValue({ requested: ["tray"], granted: ["tray"] })
-  draw(gateway)
-  await settle()
-  expect(turned("list", "tray")).toEqual([undefined, "true"])
-})
-
-it("[PLUGIN-020|test|signed-in-again] signs a program in again after a refused change, and says when it may be signed out", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  gateway.servers_.set("notes", "node")
-  gateway.setPermission.mockRejectedValue(new Error("the store is closed"))
-  draw(gateway)
-  await settle()
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(host.handInstalledAppCredential).toHaveBeenCalledTimes(1)
-  const said = () => container.querySelector('[data-refused="notes"]')?.textContent
-  expect(said()).toBe("That didn’t work. Try again.")
-  host.handInstalledAppCredential.mockRejectedValueOnce(new Error("disk"))
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(said()).toBe(signedOut)
-})
-
-it("[PLUGIN-020|test|signed-in-again] hands no credential to an app that runs no program", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  draw(gateway)
-  await settle()
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(turned("list")).toEqual(["false"])
-  expect(container.querySelector('[data-refused="notes"]')).toBeNull()
-  expect(gateway.issueCredential).not.toHaveBeenCalled()
-})
-
-it("[PLUGIN-020|test|signed-in-again] changes nothing when it cannot tell whether the app signs in", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  gateway.read.mockRejectedValue(new Error("gone"))
-  draw(gateway)
-  await settle()
-  await act(async () => ask("list")?.click())
-  await settle()
-  expect(gateway.setPermission).not.toHaveBeenCalled()
-  expect(turned("list")).toEqual(["true"])
-  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBe(
-    "That didn’t work. Try again.",
-  )
-})
-
-it("[PLUGIN-020|test|settled-by-the-gateway] rests its other switches while one is turned", async () => {
-  const gateway = keeping()
-  asking(gateway)
-  gateway.setPermission.mockReturnValue(new Promise(() => {}))
-  draw(gateway)
-  await settle()
-  await act(async () => ask("list")?.click())
-  await settle()
-  const rests = (name: string) =>
-    ask(name)?.getAttribute("aria-disabled") === "true" ||
-    ask(name)?.hasAttribute("disabled")
-  expect([rests("list"), rests("send"), rests("readOthers")]).toEqual([false, true, true])
-})
-
 it("says why a switch did not turn, and shows what the host holds after", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", {
@@ -772,6 +594,7 @@ it("says why a switch did not turn, and shows what the host holds after", async 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   // The host took the grant away but could not keep its audit line.
   let granted = ["notifications"]
@@ -803,6 +626,7 @@ it("hands no credential to a program this computer has not let run, and asks bef
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   gateway.servers_.set("notes", "node")
   let granted: string[] = []
@@ -898,7 +722,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     expect.anything(),
     expect.any(String),
     "req",
-    { turnedOff: ["list"], mountedSidebar: true },
+    { turnedOff: ["list", "readOthers"], mountedSidebar: true },
   )
   expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).not.toHaveBeenCalled()
@@ -911,6 +735,7 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     setup: { step: "row", trust: "local" },
   })
   gateway.installed_.set("maps", {
@@ -918,6 +743,7 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     setup: { step: "live", trust: "local" },
   })
   draw(gateway)
@@ -958,6 +784,7 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.review = {
     requestedCapabilities: ["list", "send"],
@@ -1020,6 +847,7 @@ it("installs a version on its check alone with no sheet, keeping this computer's
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.onCheck = true
   updating.review = { desktop: ["notifications"], trust: "team", digest: "c".repeat(64) }
@@ -1050,6 +878,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.onCheck = true
   let releaseFirst: () => void = () => undefined
@@ -1078,6 +907,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
         packageVersion: "1.1.0",
         digest: review.digest,
         views: [wholeAppView],
+        commands: [],
       },
       review,
     }
@@ -1106,6 +936,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a rep
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   const answering = gateway.update.getMockImplementation()
   if (!answering) throw new Error("the gateway has no update")
@@ -1139,6 +970,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.onCheck = true
   host.installedAppGrants.mockRejectedValue(new Error("disk"))
@@ -1155,12 +987,13 @@ const notes = (over: Partial<InstalledApp> = {}): InstalledApp => ({
   packageVersion: "1.0.0",
   digest: DIGEST,
   views: [wholeAppView],
+  commands: [],
   ...over,
 })
 
 const refused = () => container.querySelector("[data-refused]")
 
-it("[PLUGIN-019|test|uninstall-asks-first] uninstalls only on the person's yes, having said what goes with the app", async () => {
+it("[PLUGIN-022|test|uninstall-asks-first] uninstalls only on the person's yes, having said what goes with the app", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", notes())
   draw(gateway)
@@ -1179,7 +1012,7 @@ it("[PLUGIN-019|test|uninstall-asks-first] uninstalls only on the person's yes, 
   expect(container.querySelector('[data-app-page="notes"]')).toBeNull()
 })
 
-it("[PLUGIN-019|test|app-page-settles-it] shows the app in the sidebar and takes it out again", async () => {
+it("[PLUGIN-022|test|app-page-settles-it] shows the app in the sidebar and takes it out again", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", notes())
   draw(gateway)
@@ -1199,7 +1032,7 @@ it("[PLUGIN-019|test|app-page-settles-it] shows the app in the sidebar and takes
   expect(pinned()?.getAttribute("aria-checked")).toBe("false")
 })
 
-it("[PLUGIN-019|test|one-change-at-a-time] starts no second change, of this app or another, while one runs", async () => {
+it("[PLUGIN-022|test|one-change-at-a-time] starts no second change, of this app or another, while one runs", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", notes({ running: 1, conversations: 1 }))
   gateway.installed_.set("maps", notes({ appId: "maps" }))
@@ -1225,7 +1058,7 @@ it("[PLUGIN-019|test|one-change-at-a-time] starts no second change, of this app 
   expect(host.openInstalledApp).toHaveBeenCalledTimes(1)
 })
 
-it("[PLUGIN-019|test|refusal-names-its-app] says a refusal against its app until the next change, and nothing of a replaced gateway's", async () => {
+it("[PLUGIN-022|test|refusal-names-its-app] says a refusal against its app until the next change, and nothing of a replaced gateway's", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", notes())
   host.openInstalledApp.mockRejectedValueOnce(new Error("no display"))

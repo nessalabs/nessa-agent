@@ -39,6 +39,7 @@ pub mod agents_listing;
 mod app_artifacts;
 mod app_conversations;
 mod app_records;
+mod app_references;
 mod app_session;
 mod app_tabs;
 mod artifact_comments;

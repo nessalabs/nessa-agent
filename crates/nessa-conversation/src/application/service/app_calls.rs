@@ -731,6 +731,7 @@ impl ConversationService {
                 SubmittedMessage {
                     expected_ask_id: None,
                     returns_ask: false,
+                    follow_up_of: None,
                     expected_selection: None,
                     sent_from: None,
                     voice_grant_id: None,

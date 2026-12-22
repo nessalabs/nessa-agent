@@ -280,6 +280,7 @@ fn listed(app: &InstalledApp) -> Installed {
         digest: app.digest().to_owned(),
         source: app.source().map(|source| source.as_str().to_owned()),
         views: app.views().to_vec(),
+        commands: app.commands().to_vec(),
         mounted_sidebar: app.mounted_sidebar(),
     }
 }

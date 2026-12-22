@@ -4,6 +4,7 @@ use nessa_apps_core::source::AppSource;
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
+use super::command::{validate_commands, AppCommand, CommandDeclaration};
 use super::desktop::DesktopRequest;
 use super::view::{validate_views, AppView, ViewDeclaration, ViewPlace};
 
@@ -15,7 +16,6 @@ pub const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
-const MAX_REQUESTED_CAPABILITIES: usize = 13;
 
 /// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]
@@ -38,6 +38,7 @@ pub enum PackageError {
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
     InvalidViews,
+    InvalidCommands,
     InvalidSource,
     InvalidDigest,
     MissingAsset,
@@ -60,6 +61,7 @@ pub enum RequestedCapability {
     Artifacts,
     Tabs,
     ReadOthers,
+    AllChats,
     Github,
     Records,
 }
@@ -79,6 +81,7 @@ impl RequestedCapability {
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
+            Self::AllChats => "allChats",
             Self::Github => "github",
             Self::Records => "records",
         }
@@ -97,6 +100,7 @@ impl RequestedCapability {
             "artifacts" => Some(Self::Artifacts),
             "tabs" => Some(Self::Tabs),
             "readOthers" => Some(Self::ReadOthers),
+            "allChats" => Some(Self::AllChats),
             "github" => Some(Self::Github),
             "records" => Some(Self::Records),
             _ => None,
@@ -166,6 +170,7 @@ pub struct PackageManifest {
     requested_capabilities: BTreeSet<RequestedCapability>,
     desktop: BTreeSet<DesktopRequest>,
     views: Vec<AppView>,
+    commands: Vec<AppCommand>,
     source: Option<AppSource>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
@@ -217,6 +222,10 @@ impl PackageManifest {
 
     pub fn views(&self) -> &[AppView] {
         &self.views
+    }
+
+    pub fn commands(&self) -> &[AppCommand] {
+        &self.commands
     }
 
     pub fn asks_for_sidebar(&self) -> bool {
@@ -332,6 +341,7 @@ pub(crate) struct ManifestDeclarations {
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
     pub views: Option<Vec<ViewDeclaration>>,
+    pub commands: Option<Vec<CommandDeclaration>>,
     pub source: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
@@ -345,9 +355,6 @@ pub(crate) fn validate_declarations(
     }
     if input.assets.len() > MAX_FILES {
         return Err(PackageError::TooManyFiles);
-    }
-    if input.requested_capabilities.len() > MAX_REQUESTED_CAPABILITIES {
-        return Err(PackageError::InvalidRequestedCapabilities);
     }
     let mut requested_capabilities = BTreeSet::new();
     for name in &input.requested_capabilities {
@@ -427,6 +434,7 @@ pub(crate) fn validate_declarations(
         desktop.insert(DesktopRequest::LocalCode);
     }
     let views = validate_views(input.views, server.is_some())?;
+    let commands = validate_commands(input.commands, &views)?;
     let source = input
         .source
         .map(AppSource::new)
@@ -442,6 +450,7 @@ pub(crate) fn validate_declarations(
         requested_capabilities,
         desktop,
         views,
+        commands,
         source,
         assets,
         json,

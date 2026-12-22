@@ -219,13 +219,13 @@ export default story(
       await settings
         .getByRole("heading", { name: `Decision helper in #${PROJECT}` })
         .waitFor({ state: "visible", timeout: STEP_MS })
-      const answer = settings.locator('[data-decisions-helper-setting="answer"]')
       assert.equal(
-        await answer.isDisabled(),
-        true,
-        "answering for the person is not on offer",
+        await settings
+          .locator("[data-decisions-helper-easy]")
+          .getAttribute("data-decisions-helper-easy"),
+        "wait",
+        "the helper answers for nobody until they choose it",
       )
-      assert.equal(await answer.getAttribute("aria-checked"), "false")
       const sendBack = settings.locator('[data-decisions-helper-setting="sendBack"]')
       assert.equal(await sendBack.getAttribute("aria-checked"), "false")
       await sendBack.click({ timeout: STEP_MS })

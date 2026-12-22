@@ -29,7 +29,10 @@ import {
   type SheetEvent,
 } from "../model/setup-sheet"
 import { asksForSidebar } from "../model/app-views"
-import { giveKeyboardBack } from "../../widgets/app/adapters/dom/frame-focus"
+import {
+  giveKeyboardBack,
+  watchFramesEntered,
+} from "../../widgets/app/adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import {
   AppNotPlacedError,
@@ -37,6 +40,7 @@ import {
 } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { AppSessions } from "../adapters/app-sessions"
+import { pickedCommands, type PickedCommands } from "../adapters/picked-commands"
 import {
   unownedAppChanges,
   useAppChangesOwner,
@@ -55,6 +59,7 @@ export interface InstalledAppsContextValue {
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly sandbox: SandboxOrigin | undefined
   readonly appSessions: AppSessions | undefined
+  readonly pickedCommands: PickedCommands
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   readonly chooseAppFolder?: ChooseAppFolder
@@ -88,6 +93,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   outsideKeys: undefined,
   sandbox: undefined,
   appSessions: undefined,
+  pickedCommands: pickedCommands(),
   installable: false,
   requestId: () => crypto.randomUUID(),
   listing: noApps,
@@ -342,7 +348,10 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
 
-  const updates = useRef<Promise<unknown>>(Promise.resolve())
+  const updates = useRef<{
+    readonly of: InstalledAppsGateway | undefined
+    readonly last: Promise<unknown>
+  }>({ of: undefined, last: Promise.resolve() })
   const updateNow = useCallback(
     async (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
       const live = () => gatewayRef.current === from
@@ -362,11 +371,7 @@ export function InstalledAppsProvider({
             live,
           )
         const computer = await installedAppGrants(checked.review.appId)
-        const answer = await ask(
-          from,
-          checked.review,
-          offBeforeUpdate(checked.turnedOff, computer),
-        )
+        const answer = await ask(from, checked.review, offBeforeUpdate(checked, computer))
         if (!answer) return false
         changes.current += 1
         const approved = await from.update(pkg, makeRequestId(), {
@@ -383,12 +388,30 @@ export function InstalledAppsProvider({
   )
   const update = useCallback(
     (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
-      const run = updates.current.then(() => updateNow(from, pkg))
-      updates.current = run.catch(() => undefined)
+      const { of, last } = updates.current
+      const run = (of === gateway ? last : Promise.resolve()).then(() =>
+        updateNow(from, pkg),
+      )
+      updates.current = { of: gateway, last: run.catch(() => undefined) }
       return run
     },
-    [updateNow],
+    [gateway, updateNow],
   )
+
+  const picks = useMemo(() => ({ gateway, made: pickedCommands() }), [gateway]).made
+  useEffect(() => {
+    const acted = (event: Event) => {
+      if (!(event instanceof KeyboardEvent && event.repeat)) picks.personActed()
+    }
+    window.addEventListener("pointerdown", acted, true)
+    window.addEventListener("keydown", acted, true)
+    const unwatch = watchFramesEntered(document, () => picks.personActed())
+    return () => {
+      unwatch()
+      window.removeEventListener("pointerdown", acted, true)
+      window.removeEventListener("keydown", acted, true)
+    }
+  }, [picks])
 
   const appChanges = useAppChangesOwner(gateway, markChanged)
   const mountedApps = useMemo(
@@ -405,6 +428,7 @@ export function InstalledAppsProvider({
       outsideKeys,
       sandbox,
       appSessions,
+      pickedCommands: picks,
       installable: canInstall,
       ...(chooseAppFolder ? { chooseAppFolder } : {}),
       requestId: makeRequestId,
@@ -423,6 +447,7 @@ export function InstalledAppsProvider({
       outsideKeys,
       sandbox,
       appSessions,
+      picks,
       canInstall,
       chooseAppFolder,
       makeRequestId,

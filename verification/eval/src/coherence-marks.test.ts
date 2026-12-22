@@ -96,6 +96,13 @@ test("a dialog row with two text actions or three icons is found", () => {
   assert.equal(actionFindings([tools(true, ["a", "b", "c"])]).length, 1)
 })
 
+test("a comma in an action's name does not count as another action", () => {
+  assert.match(
+    actionFindings([tools(false, ["Pick after, in minutes", "Remove"])])[0] ?? "",
+    /shows 2 actions/,
+  )
+})
+
 test("a card's tile is held to its title and subtext like a row's", () => {
   const card: MeasuredRow = {
     key: 0,

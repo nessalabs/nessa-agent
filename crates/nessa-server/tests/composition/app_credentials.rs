@@ -252,3 +252,24 @@ async fn revoking_an_app_ends_only_its_own_credentials() {
         .unwrap();
     assert_eq!(again, 0);
 }
+
+#[tokio::test]
+async fn spec_plugin_021_an_app_acts_for_the_window_once_the_gateway_has_one() {
+    let registry = registry().await;
+    assert_eq!(registry.credentials.person().as_deref(), Ok("owner"));
+    registry
+        .store
+        .provision_surface(
+            "nessa-panel",
+            "panel-1".into(),
+            "panel-credential".into(),
+            vec!["server.read".into(), "credential.manage".into()],
+            SystemClock.unix_seconds(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        registry.credentials.person().as_deref(),
+        Ok("surface:nessa-panel")
+    );
+}

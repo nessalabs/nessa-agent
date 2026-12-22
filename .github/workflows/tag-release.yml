@@ -7,7 +7,7 @@
 #                       ─▶ draft release vX.Y.Z targeting that commit, with latest.json
 #                       ─▶ a person publishes the draft, which makes the tag
 #
-# Only a green run of main's required checks starts a release, and only for the
+# Only a run on main where every check passed starts a release, and only for the
 # commit that run checked. A version that already has its tag or a release
 # (draft included) is left alone, so every commit after a bump passes through.
 # This workflow's token may not create the tag itself: GitHub answered 403 to

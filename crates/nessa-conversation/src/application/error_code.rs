@@ -115,7 +115,6 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::StaleRuleBasis(_) => ConversationErrorCode::StaleRuleBasis,
         ConversationError::RuleLimitReached => ConversationErrorCode::RuleLimitReached,
         ConversationError::RuleQuestionNotAllowed => ConversationErrorCode::RuleQuestionNotAllowed,
-        ConversationError::HelperAnswerDisabled => ConversationErrorCode::HelperAnswerDisabled,
         ConversationError::AskNotReturned => ConversationErrorCode::AskNotReturned,
         ConversationError::SelectionChanged => ConversationErrorCode::SelectionChanged,
         ConversationError::SelectionNotApplied { code } => *code,

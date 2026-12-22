@@ -34,7 +34,7 @@ import {
   type ShownAnyway,
 } from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
-import { DecisionsProvider } from "../chrome/decisions-source"
+import { DecisionsProvider, useDecisions } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionPortsProvider, useInsights, useProjectRulesRead } from "./decision-ports"
 import { resetReasonsAsked } from "./decision-reason"
@@ -199,6 +199,7 @@ async function open({
   const source = fakeSource({ ...index, sessions })
   const records: DecisionSource = {
     decisions: async (sessionId) => {
+      decisionReads += 1
       const item = sessions.find((row) => row.id === sessionId)?.ask
       const sent = source.calls
         .filter((each) => each[0] === "send")
@@ -233,6 +234,7 @@ async function open({
         <Provider store={store}>
           <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
             <DecisionsProvider source={records}>
+              <ChatBehind />
               <DecisionPortsProvider insights={insights} call={call}>
                 <DecisionAnswersProvider holdMs={holdMs}>
                   <DecisionsHost
@@ -254,6 +256,12 @@ async function open({
   return source
 }
 
+let decisionReads = 0
+
+function ChatBehind() {
+  useDecisions("a")
+  return null
+}
 let showHost: (shown: boolean) => Promise<void> = async () => {}
 
 function find<T extends Element = HTMLElement>(selector: string): T {
@@ -914,9 +922,37 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
   await click("[data-decisions-helper-inherit]")
   expect(setHelper).toHaveBeenCalledWith("payments", { kind: "own" }, expect.any(Number))
   await act(async () => settle(10))
-  const answerToggle = find<HTMLButtonElement>('[data-decisions-helper-setting="answer"]')
-  expect(answerToggle.disabled).toBe(true)
-  expect(answerToggle.getAttribute("aria-checked")).toBe("false")
+  expect(find("[data-decisions-helper-easy]").dataset.decisionsHelperEasy).toBe("wait")
+  const easy = find<HTMLButtonElement>("[data-decisions-helper-easy]")
+  await act(async () => {
+    easy.focus()
+    easy.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  const readBefore = decisionReads
+  await click('[role="menuitemradio"][data-value="helper"]')
+  expect(decisionReads).toBeGreaterThan(readBefore)
+  expect(setHelper).toHaveBeenLastCalledWith(
+    "payments",
+    { kind: "setEasyChoices", easyChoices: "helper", easyAfterSeconds: 300 },
+    expect.any(Number),
+  )
+  await act(async () => settle(10))
+  expect(find("[data-decisions-helper-easy]").dataset.decisionsHelperEasy).toBe("helper")
+  await act(async () => {
+    find("[data-decisions-helper-after]").focus()
+    find("[data-decisions-helper-after]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  await click('[role="menuitemradio"][data-value="3600"]')
+  expect(setHelper).toHaveBeenLastCalledWith(
+    "payments",
+    { kind: "setEasyChoices", easyChoices: "helper", easyAfterSeconds: 3600 },
+    expect.any(Number),
+  )
+  await act(async () => settle(10))
   await click('[data-decisions-helper-setting="sendBack"]')
   expect(setHelper).toHaveBeenLastCalledWith(
     "payments",
@@ -943,23 +979,103 @@ it("[DSCR-007|test|project-filter-search] the project dropdown searches and pick
 
 it("[DSCR-010|test|helper-rows] answers the helper gave can be changed, and asks it sent back can be shown anyway", async () => {
   const insights = insightsWithRule()
-  const changeAnswer = vi.spyOn(insights, "changeAnswer")
   const showAnyway = vi.spyOn(insights, "showAnyway")
   await open({ insights })
   expect(find("[data-decisions-screening]").textContent).toBe(
     "The helper is reading 1 new ask",
   )
-  await click("[data-decisions-helper-change]")
-  await type("[data-decisions-change-input]", "Keep the old layout")
-  await click(".decisions-view-change-send")
-  expect(changeAnswer).toHaveBeenCalledWith(
-    "helper-sample-layout",
-    "helper-layout",
-    "Keep the old layout",
+  expect(find("[data-decisions-helper-answered]").textContent).toContain(
+    "Match the new receipts · Easy to undo",
   )
   await click("[data-decisions-helper-show]")
   expect(showAnyway).toHaveBeenCalledWith("helper-sample-lint", "helper-lint")
-  expect(document.querySelector("[data-decisions-helper-rows]")).toBeNull()
+  expect(document.querySelector("[data-decisions-helper-returned]")).toBeNull()
+})
+
+const answeredAsk = (askId: string, sessionId = "a") => ({
+  sessionId,
+  askId,
+  question: `Answered ${askId}?`,
+  answer: "Yes",
+  why: "A note says so.",
+  atMs: 1,
+})
+
+const change = async (askId: string, words: string) => {
+  await click(`[data-decisions-helper-change="${askId}"]`)
+  await type("[data-decisions-change-input]", words)
+  await click(".decisions-view-change-send")
+  await act(async () => settle(10))
+}
+
+it("[DHLP-012|test|change-follows-its-decision] Change names the decision it follows, leaves the waiting question open, and moves focus on", async () => {
+  const { source, tell } = controlled(
+    {},
+    { answered: [answeredAsk("h1"), answeredAsk("h2", "b")] },
+  )
+  const fake = await open({ insights: source })
+  const waiting = document.querySelectorAll("[data-decisions-row]").length
+  await change("h1", "  Keep the old layout ")
+  expect(sends(fake).map(([, message]) => message)).toEqual([
+    expect.objectContaining({
+      sessionId: "a",
+      text: "Change of plan: Keep the old layout\n\nAbout “Answered h1?”, answered “Yes”.",
+      followUpOf: "h1",
+    }),
+  ])
+  expect(sends(fake)[0]?.[1]).not.toHaveProperty("expectedAskId")
+  expect(document.querySelectorAll("[data-decisions-row]")).toHaveLength(waiting)
+  await tell({ answered: [answeredAsk("h2", "b")] })
+  expect(find("[data-decisions-helper-changed]").textContent).toBe(
+    "Your change is with the agent.",
+  )
+  expect(document.activeElement).toBe(find('[data-decisions-helper-change="h2"]'))
+})
+
+it("[DHLP-012|test|change-says-why-not] a change that cannot reach its chat says so and keeps the words", async () => {
+  const { source } = controlled({}, { answered: [answeredAsk("h1", "deleted-chat")] })
+  const fake = await open({ insights: source })
+  await change("h1", "Keep it")
+  expect(sends(fake)).toEqual([])
+  expect(find("[data-decisions-helper-answered]").textContent).toContain(
+    "That chat is archived or deleted, or the question is gone.",
+  )
+  expect(find<HTMLInputElement>("[data-decisions-change-input]").value).toBe("Keep it")
+})
+
+it("[DHLP-012|test|change-says-why-not] a refused change says so, and one sent after it is not held to it", async () => {
+  const { source } = controlled({}, { answered: [answeredAsk("h1")] })
+  const fake = await open({ insights: source })
+  fake.refuse("send", "signed-out")
+  await change("h1", "Keep it")
+  const row = () => find("[data-decisions-helper-answered]").textContent
+  expect(row()).toContain("That did not send. Try again.")
+  expect(document.querySelector("[data-decisions-helper-changed]")).toBeNull()
+  fake.refuse("send", undefined)
+  await type("[data-decisions-change-input]", "Undo it")
+  await click(".decisions-view-change-send")
+  expect(row()).not.toContain("That did not send")
+  expect(sends(fake)).toHaveLength(2)
+})
+
+it("[DHLP-012|test|change-retries-under-its-own-id] a change that may have arrived is sent again as the same message, also after Decisions was closed", async () => {
+  const { source } = controlled({}, { answered: [answeredAsk("h1")] })
+  const fake = await open({ insights: source })
+  fake.refuse("send", "unavailable")
+  await change("h1", "Keep it")
+  expect(find("[data-decisions-helper-answered]").textContent).toContain(
+    "It is not clear that arrived. Check the chat, or try again.",
+  )
+  await showHost(false)
+  await showHost(true)
+  expect(find("[data-decisions-helper-answered]").textContent).toContain(
+    "It is not clear that arrived.",
+  )
+  fake.refuse("send", undefined)
+  await change("h1", "Keep it")
+  const ids = sends(fake).map(([, message]) => (message as { id: string }).id)
+  expect(ids).toHaveLength(2)
+  expect(new Set(ids).size).toBe(1)
 })
 
 it("[DSCR-010|test|helper-rows] Cmd+Enter while typing a change of plan does not answer the decision on the page", async () => {
@@ -1912,6 +2028,7 @@ const returnedAsk = (askId: string) => ({
   askId,
   question: `Returned ${askId}?`,
   why: "A rule covers it.",
+  atMs: 1,
 })
 
 const status = (selector: string) =>

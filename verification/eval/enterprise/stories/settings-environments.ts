@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { join } from "node:path"
 import type { Page } from "playwright"
 import { gateway, mock, openSettings, person, story, waitFor } from "../../src/index.ts"
+import type { PersonClient } from "../../src/api.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
@@ -17,6 +18,13 @@ const ADMIN = "user_environments_admin"
 const UI_MS = 30_000
 const PICKER = "[data-settings-environment]"
 const ROW = '[data-setting="auto-pick"]'
+const CHOICE = `${ROW} [data-auto-pick-choice]`
+
+type EasyChoices = "you" | "wait"
+const LABEL = { you: "Wait for me", wait: "Pick after a wait" } as const
+
+const easyChoices = async (client: PersonClient) =>
+  (await client.conversation.decisionHelperSettings()).defaults.easyChoices
 
 async function choose(page: Page, trigger: string, label: string) {
   await page.locator(trigger).click({ timeout: UI_MS })
@@ -85,8 +93,8 @@ export default story(
         () => world.clock.wallNow(),
         `eval-environments-${seed}`,
       )
-      const acme = session.client.conversation
-      const local = (await people.owner.app()).conversation
+      const acme = session.client
+      const local = await people.owner.app()
       const { page, errors } = await people.owner.window("chromium", {
         host: "desktop",
         firstLaunch: true,
@@ -110,20 +118,24 @@ export default story(
       ).trim()
       assert.ok(acmeName, "the organization has a name in the window")
 
-      const started = await local.decisionSettings()
-      const { autoPick } = started
-      await acme.setDecisionSettings(started)
-      const both = async () => [
-        (await local.decisionSettings()).autoPick,
-        (await acme.decisionSettings()).autoPick,
-      ]
-      const settled = (wanted: readonly boolean[], what: string) =>
+      for (const client of [local, acme]) {
+        const { rev } = await client.conversation.decisionHelperSettings()
+        await client.conversation.setDecisionHelper({
+          change: { kind: "setEasyChoices", easyChoices: "wait", easyAfterSeconds: 300 },
+          baseRev: rev,
+        })
+      }
+      const both = async () => [await easyChoices(local), await easyChoices(acme)]
+      const settled = (wanted: readonly EasyChoices[], what: string) =>
         waitFor(both, (kept) => String(kept) === String(wanted), step(), what)
 
       await openSettings(page, step(), "Chat")
       const picker = page.locator(PICKER)
       await picker.filter({ hasText: "All environments" }).waitFor({ timeout: UI_MS })
-      await page.locator(`${ROW} [role="switch"]`).waitFor({ timeout: UI_MS })
+      await page
+        .locator(CHOICE)
+        .filter({ hasText: LABEL.wait })
+        .waitFor({ timeout: UI_MS })
       for (const width of [1440, 1000, 760, 600]) {
         await page.setViewportSize({ width, height: 800 })
         const off = await waitFor(
@@ -136,12 +148,12 @@ export default story(
       }
       await page.setViewportSize({ width: 1440, height: 900 })
 
-      await page.locator(`${ROW} [role="switch"]`).click({ timeout: UI_MS })
-      await settled([!autoPick, !autoPick], "one change to reach both environments")
+      await choose(page, CHOICE, LABEL.you)
+      await settled(["you", "you"], "one change to reach both environments")
 
       await choose(page, PICKER, acmeName)
-      await page.locator(`${ROW} [role="switch"]`).click({ timeout: UI_MS })
-      await settled([!autoPick, autoPick], "a change on the organization only")
+      await choose(page, CHOICE, LABEL.wait)
+      await settled(["you", "wait"], "a change on the organization only")
       await page
         .locator(ROW)
         .getByText(`Only on ${acmeName}.`)
@@ -151,17 +163,20 @@ export default story(
       await page.locator(ROW).getByText(`Different on ${acmeName}.`).waitFor({
         timeout: UI_MS,
       })
-      assert.equal(await page.locator(`${ROW} [role="switch"]`).count(), 0)
+      assert.equal((await page.locator(CHOICE).innerText()).trim(), "Mixed")
 
       session.client.close()
       session = undefined
       closed = true
       await org.close()
-      await page.locator(`${ROW} [role="switch"]`).waitFor({ timeout: UI_MS })
-      await page.locator(`${ROW} [role="switch"]`).click({ timeout: UI_MS })
+      await page
+        .locator(CHOICE)
+        .filter({ hasText: LABEL.you })
+        .waitFor({ timeout: UI_MS })
+      await choose(page, CHOICE, LABEL.wait)
       await waitFor(
-        async () => (await local.decisionSettings()).autoPick,
-        (kept) => kept === autoPick,
+        () => easyChoices(local),
+        (kept) => kept === "wait",
         step(),
         "the change to reach This Mac while the organization is offline",
       )

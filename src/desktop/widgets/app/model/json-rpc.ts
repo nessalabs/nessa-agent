@@ -179,7 +179,11 @@ export type Outgoing =
       readonly jsonrpc: "2.0"
       readonly id: RequestId
       /** One of `errorCodes`, or a server's own code passed on (`relayError`). */
-      readonly error: { readonly code: number; readonly message: string }
+      readonly error: {
+        readonly code: number
+        readonly message: string
+        readonly data?: JsonObject
+      }
     }
   | { readonly jsonrpc: "2.0"; readonly method: string; readonly params: JsonObject }
   | {
@@ -199,6 +203,12 @@ export const refuse = (id: RequestId, code: ErrorCode, message: string): Outgoin
   jsonrpc: "2.0",
   id,
   error: { code, message },
+})
+
+export const refuseFor = (id: RequestId, reason: string): Outgoing => ({
+  jsonrpc: "2.0",
+  id,
+  error: { code: errorCodes.refused, message: reason, data: { code: reason } },
 })
 
 /**

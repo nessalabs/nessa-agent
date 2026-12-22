@@ -80,8 +80,7 @@ export type FakeGatewayClient = {
         | "revokePermissionRule"
         | "decisions"
         | "pauseAutoPick"
-        | "decisionSettings"
-        | "setDecisionSettings"
+        | "decisionHelperSettings"
         | "explainDecision"
         | "decisionLog"
         | "decisionOverview"
@@ -150,8 +149,7 @@ type Method =
   | "revokePermissionRule"
   | "decisions"
   | "pauseAutoPick"
-  | "decisionSettings"
-  | "setDecisionSettings"
+  | "decisionHelperSettings"
   | "explainDecision"
   | "decisionLog"
   | "decisionOverview"
@@ -200,8 +198,7 @@ export const fakeCallMethods = {
   revokePermissionRule: "conversation.revokePermissionRule",
   decisions: "conversation.decisions",
   pauseAutoPick: "conversation.pauseAutoPick",
-  decisionSettings: "conversation.decisionSettings",
-  setDecisionSettings: "conversation.setDecisionSettings",
+  decisionHelperSettings: "decision.helperSettings",
   explainDecision: "decision.explain",
   decisionLog: "decision.log",
   decisionOverview: "decision.overview",
@@ -610,7 +607,17 @@ export function fakeGateway(
   let state: ConnectionState = { status: "connected" }
   let closed = false
   let ids = 0
-  let decisionSettings = { autoPick: true, autoPickAfterSeconds: 300 }
+  let helper = {
+    defaults: {
+      screen: true,
+      sendBack: false,
+      easyChoices: "wait",
+      easyAfterSeconds: 300,
+      askWhy: true,
+      ruleQuestions: true,
+    },
+    rev: 1,
+  }
   const fake = {
     incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
@@ -831,6 +838,9 @@ export function fakeGateway(
                 ? { expectedAskId: prepared.expectedAskId }
                 : {}),
               ...(prepared.returnsAsk ? { returnsAsk: true as const } : {}),
+              ...(prepared.followUpOf === undefined
+                ? {}
+                : { followUpOf: prepared.followUpOf }),
               expectedSelection: prepared.expectedSelection,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),
@@ -1065,14 +1075,8 @@ export function fakeGateway(
         answer("decisions", args, () => ({ decisions: [], complete: true })) as never,
       // Nothing waits, so there is nothing to pause.
       pauseAutoPick: (...args) => answer("pauseAutoPick", args, () => false) as never,
-      // Kept as the gateway keeps them: the default until set.
-      decisionSettings: () =>
-        answer("decisionSettings", [], () => ({ ...decisionSettings })) as never,
-      setDecisionSettings: (...args) =>
-        answer("setDecisionSettings", args, () => {
-          decisionSettings = { ...args[0] }
-          return { ...decisionSettings }
-        }) as never,
+      decisionHelperSettings: (...args) =>
+        answer("decisionHelperSettings", args, () => helper) as never,
       explainDecision: (...args) =>
         answer("explainDecision", args, () => ({
           askId: args[0],
@@ -1099,10 +1103,7 @@ export function fakeGateway(
           recent: [],
           proposals: [],
           guesses: [],
-          helper: {
-            defaults: { askWhy: true, ruleQuestions: true },
-            rev: 1,
-          },
+          helper,
           truncated: false,
         })) as never,
       projectRules: (...args) =>
@@ -1118,12 +1119,12 @@ export function fakeGateway(
           truncated: false,
         })) as never,
       setDecisionHelper: (...args) =>
-        answer("setDecisionHelper", args, () => ({
-          helper: {
-            defaults: { askWhy: true, ruleQuestions: true },
-            rev: args[0].baseRev + 1,
-          },
-        })) as never,
+        answer("setDecisionHelper", args, () => {
+          const { kind: _kind, key, value, ...rest } = args[0].change
+          const changed = key === undefined ? rest : { [key]: value }
+          helper = { defaults: { ...helper.defaults, ...changed }, rev: helper.rev + 1 }
+          return { helper }
+        }) as never,
     },
     agents: {
       list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,
@@ -1425,13 +1426,14 @@ function fakeApps(): import("@nessa/client").AppsApi {
         packageVersion: app.review.packageVersion,
         digest: app.review.digest,
         views: app.review.views,
+        commands: [],
       }
     },
     update: async (pkg, _requestId, approval) => {
       const app = unpack(pkg)
       if (!installed.has(app.review.appId)) throw new Error("app_not_installed")
       if (approval === undefined)
-        return { kind: "asked", review: app.review, turnedOff: [] }
+        return { kind: "asked", review: app.review, turnedOff: [], added: [] }
       if (app.review.digest !== approval.reviewedDigest)
         throw new Error("app_review_stale")
       installed.set(app.review.appId, app)
@@ -1443,6 +1445,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
           packageVersion: app.review.packageVersion,
           digest: app.review.digest,
           views: app.review.views,
+          commands: [],
         },
       }
     },
@@ -1453,6 +1456,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
           packageVersion: review.packageVersion,
           digest: review.digest,
           views: review.views,
+          commands: [],
           ...(mounted.has(review.appId) ? { mountedSidebar: true as const } : {}),
           // A starter signs in to nothing, so it starts no chats.
           conversations: 0,
@@ -1474,6 +1478,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
         packageVersion: app.review.packageVersion,
         digest: app.review.digest,
         views: app.review.views,
+        commands: [],
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
     },

@@ -190,6 +190,7 @@ struct Fixture {
     settings: Arc<crate::conversation_test_support::RecordingSettingsAudit>,
     folders: TableFolders,
     metadata: Arc<LocalConversationStore>,
+    origins: Arc<RecordingTurnOriginAudit>,
     _directory: tempfile::TempDir,
 }
 
@@ -297,6 +298,13 @@ impl Fixture {
     }
 
     fn restarted(self) -> Self {
+        self.restarted_under(crate::conversation_test_support::access_policy())
+    }
+
+    fn restarted_under(
+        self,
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+    ) -> Self {
         Self::over(
             self._directory,
             self.source,
@@ -305,7 +313,7 @@ impl Fixture {
             None,
             |_| crate::infrastructure::in_process_environment().into(),
             Bound {
-                policy: crate::conversation_test_support::access_policy(),
+                policy,
                 attachments: None,
             },
         )
@@ -360,6 +368,7 @@ impl Fixture {
             source.clone(),
         )
         .unwrap();
+        let origins = Arc::new(RecordingTurnOriginAudit::default());
         let service = ConversationService::new(
             ConversationDependencies {
                 input_files: None,
@@ -370,7 +379,7 @@ impl Fixture {
                 mode_audit: Arc::new(AcceptingModeAudit),
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
-                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+                turn_origin_audit: origins.clone(),
                 attachments,
                 summaries: metadata.clone(),
                 listing: metadata.clone(),
@@ -399,6 +408,7 @@ impl Fixture {
             settings,
             folders,
             metadata,
+            origins,
             _directory: directory,
         }
     }
@@ -3889,3 +3899,6 @@ async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_c
         Err(ConversationError::NotFound)
     ));
 }
+
+#[path = "app_chats.rs"]
+mod app_chats;

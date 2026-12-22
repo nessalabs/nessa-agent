@@ -5,13 +5,15 @@ import {
   useCloudSources,
   useHeld,
   type AccountKeyChange,
+  type AccountKeySource,
   type AccountKeyStanding,
   type HeldChange,
+  type KeyDevice,
 } from "../../cloud"
-import type { HeardStanding } from "../model/who-can-unlock"
+import type { Heard } from "../model/who-can-unlock"
 
-export interface AccountKeyControls {
-  readonly heard: HeardStanding
+export interface AccountKeyControls<T = AccountKeyStanding> {
+  readonly heard: Heard<T>
   readonly change: HeldChange<AccountKeyChange>
   readonly opening: boolean
   readonly send: (change: AccountKeyChange) => void
@@ -20,13 +22,38 @@ export interface AccountKeyControls {
   readonly dismiss: () => void
 }
 
-export function useAccountKey(
+interface Options {
+  readonly newsClearsRefusal?: boolean
+  readonly onStillLocked?: () => void
+}
+
+interface KeyPart<T> {
+  readonly read: (accountKey: AccountKeySource) => Promise<T>
+  readonly follow: (accountKey: AccountKeySource, changed: () => void) => () => void
+}
+
+const standingPart: KeyPart<AccountKeyStanding> = {
+  read: (accountKey) => accountKey.standing(),
+  follow: (accountKey, changed) => accountKey.follow(changed),
+}
+const devicesPart: KeyPart<readonly KeyDevice[]> = {
+  read: (accountKey) => accountKey.devices(),
+  follow: (accountKey, changed) => accountKey.followDevices(changed),
+}
+
+export function useAccountKey(key: string, options?: Options): AccountKeyControls {
+  return useKeyPart(key, standingPart, options)
+}
+
+export function useKeyDevices(key: string): AccountKeyControls<readonly KeyDevice[]> {
+  return useKeyPart(key, devicesPart)
+}
+
+function useKeyPart<T>(
   key: string,
-  {
-    newsClearsRefusal = false,
-    onStillLocked,
-  }: { newsClearsRefusal?: boolean; onStillLocked?: () => void } = {},
-): AccountKeyControls {
+  part: KeyPart<T>,
+  { newsClearsRefusal = false, onStillLocked }: Options = {},
+): AccountKeyControls<T> {
   const { accountKey } = useCloudSources()
   const ensure = useVaultUnlock()
   const settled = useVaultSettled()
@@ -35,15 +62,15 @@ export function useAccountKey(
   const stillLocked = useRef(onStillLocked)
   stillLocked.current = onStillLocked
   const { read, change, send, retry, dismiss, reread } = useHeld<
-    AccountKeyStanding | null,
+    T | null,
     AccountKeyChange
   >(key, {
-    read: async () => (accountKey ? accountKey.standing() : null),
+    read: async () => (accountKey ? part.read(accountKey) : null),
     ...(accountKey
       ? {
           change: (id, next) => accountKey.change(id, next),
           follow: (changed) =>
-            accountKey.follow(() => {
+            part.follow(accountKey, () => {
               if (!clearsRefusal.current()) changed()
             }),
         }

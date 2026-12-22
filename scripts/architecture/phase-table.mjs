@@ -9,7 +9,7 @@ export const HOME = "nessalabs/nessa-agent"
 export const OUTCOMES = new Set(["port", "leader", "replica", "disabled", "client"])
 export const SPECIAL_STEPS = {
   models:
-    "the state models' negative controls and witnesses, run by the state-models job",
+    "the state models' negative controls and witnesses, run by the model-controls job",
   "es-contract-suite": "the event-stream contract suite, run in that repository's CI",
 }
 export const SPECIAL_STEP_PATHS = {

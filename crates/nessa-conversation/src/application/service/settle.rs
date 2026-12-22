@@ -1,11 +1,11 @@
 use super::agent_tools::AnswerState;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::access_policy::{
-    AutoPickFact, HelperSettleFact, SettleFact, VoiceSettleFact,
+    easy_choice, AutoPickFact, HelperSettleFact, SettleFact, VoiceSettleFact,
 };
 use crate::application::AskedOf;
 use crate::domain::Conversation;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
     DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement,
@@ -110,8 +110,12 @@ impl ConversationService {
             },
             _ => caller.clone(),
         };
+        let project_id = self.project_id_of(thread).await?;
         let auto_pick = match settlement.by {
-            DecisionActor::AutoPick => Some(self.auto_pick_fact(thread, ask, &sender).await?),
+            DecisionActor::AutoPick => Some(
+                self.auto_pick_fact(thread, &project_id, ask, &sender)
+                    .await?,
+            ),
             _ => None,
         };
         let voice = match settlement.by {
@@ -128,7 +132,6 @@ impl ConversationService {
             }
             _ => None,
         };
-        let project_id = self.project_id_of(thread).await?;
         let stale_rule_basis = self
             .has_stale_rule_basis(record.organization(), &project_id, record.owner(), ask)
             .await?;
@@ -146,7 +149,8 @@ impl ConversationService {
                     .effective();
                 Some(HelperSettleFact {
                     send_back_on: flags.send_back,
-                    answer_on: false,
+                    answer_on: flags.helper_answers(),
+                    choice_easy: easy_choice(ask, text),
                     access: ask.access.is_some(),
                 })
             }
@@ -176,13 +180,12 @@ impl ConversationService {
     async fn auto_pick_fact(
         &self,
         thread: &ConversationId,
+        project_id: &str,
         ask: &OwnerAsk,
         sender: &ConversationCaller,
     ) -> Result<AutoPickFact, ConversationError> {
         let settings = self
-            .inner
-            .summaries
-            .decision_settings(&sender.organization_id, &sender.principal_id)
+            .auto_pick_settings(&sender.organization_id, &sender.principal_id, project_id)
             .await?;
         let stored = self
             .inner
@@ -210,14 +213,36 @@ impl ConversationService {
         ))
     }
 
+    pub(super) async fn auto_pick_settings(
+        &self,
+        organization: &OrganizationId,
+        person: &PrincipalId,
+        project_id: &str,
+    ) -> Result<DecisionSettings, ConversationError> {
+        Ok(self
+            .inner
+            .summaries
+            .helper_settings(organization, person, Some(project_id))
+            .await?
+            .effective()
+            .auto_pick())
+    }
+
     pub(super) async fn auto_pick_due(
         &self,
         record: &Conversation,
         ask: &OwnerAsk,
         answerer: &ConversationCaller,
-        settings: DecisionSettings,
         paused: bool,
     ) -> Result<Option<u64>, ConversationError> {
+        let project_id = self.project_id_of(record.id()).await?;
+        let settings = self
+            .auto_pick_settings(
+                &answerer.organization_id,
+                &answerer.principal_id,
+                &project_id,
+            )
+            .await?;
         let lease_live = self.voice_lease_live(&answerer.organization_id, &answerer.principal_id);
         let mut effective = ask.clone();
         effective.call_pause_ended_at_ms =
@@ -228,7 +253,6 @@ impl ConversationService {
         let Some(deadline) = effective.auto_pick_deadline(settings) else {
             return Ok(None);
         };
-        let project_id = self.project_id_of(record.id()).await?;
         let stale_rule_basis = self
             .has_stale_rule_basis(
                 record.organization(),
@@ -267,7 +291,7 @@ impl ConversationService {
 
     pub(super) fn voice_grant_live(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &OrganizationId,
         principal: &PrincipalId,
         grant_id: &str,
     ) -> bool {
@@ -279,7 +303,7 @@ impl ConversationService {
 
     pub(super) fn voice_lease_live(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &OrganizationId,
         principal: &PrincipalId,
     ) -> bool {
         self.inner
@@ -290,7 +314,7 @@ impl ConversationService {
 
     pub(super) fn voice_lease_expired_end_ms(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &OrganizationId,
         principal: &PrincipalId,
     ) -> Option<u64> {
         self.inner
@@ -301,7 +325,7 @@ impl ConversationService {
 
     pub async fn voice_lease_started(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &OrganizationId,
         principal: &PrincipalId,
     ) {
         if let Ok(waiting) = self
@@ -319,7 +343,7 @@ impl ConversationService {
 
     pub async fn record_call_pause_ended(
         &self,
-        organization: &nessa_auth::domain::OrganizationId,
+        organization: &OrganizationId,
         principal: &PrincipalId,
         ended_at_ms: u64,
     ) -> Result<(), ConversationError> {

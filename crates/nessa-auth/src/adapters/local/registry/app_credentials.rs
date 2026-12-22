@@ -2,14 +2,14 @@
 //! Ordinary Product proof and session entry do not admit this issuance.
 
 use super::{
-    access_snapshot, check_secret, issue_fingerprint, parse_token, LocalCredentialStore,
-    LocalStoreError, Registry, StoredCredential, StoredProof,
+    access_snapshot, check_secret, issue_fingerprint, parse_token, windows::catalogue_membership,
+    LocalCredentialStore, LocalStoreError, Registry, StoredCredential, StoredProof,
 };
 use crate::{
     application::{
         app_credential::{
             AppCapabilities, AppCapability, AppCredentialBinding, AppCredentialSnapshot,
-            AppCredentials, ApprovedAppIssue, IssueAppCredential,
+            AppCredentials, AppReach, AppReaches, ApprovedAppIssue, IssueAppCredential,
         },
         credential_admin::{
             CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
@@ -286,6 +286,42 @@ impl AppCredentials for LocalCredentialStore {
     }
 }
 
+impl AppReaches for LocalCredentialStore {
+    fn reach(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        now: u64,
+    ) -> Result<Option<AppReach>, AccessError> {
+        let standings = self.current_standings();
+        self.with_published_registry(|registry| {
+            let live = registry.credentials.iter().rev().find(|entry| {
+                let held = &entry.metadata;
+                held.principal_id == principal.as_str()
+                    && held.revoked_at.is_none()
+                    && held.expires_at.is_none_or(|expires| now < expires)
+                    && matches!(entry.verifier, StoredProof::App(_))
+            });
+            let Some(stored) = live else {
+                return Ok(None);
+            };
+            let snapshot = access_snapshot(registry, stored, standings.as_deref())?;
+            let binding = approved_app_binding(registry, stored, &snapshot)?;
+            if snapshot.credential.organization_id() != organization
+                || !snapshot.credential.is_valid_at(now)
+                || !snapshot.membership.is_active()
+            {
+                return Ok(None);
+            }
+            Ok(Some(AppReach {
+                app: binding.app().clone(),
+                acts_for: binding.person().clone(),
+                capabilities: binding.capabilities().clone(),
+            }))
+        })
+    }
+}
+
 fn scoped_snapshot(
     registry: &Registry,
     stored: &StoredCredential,
@@ -308,6 +344,11 @@ fn owner_principal(registry: &Registry) -> Result<PrincipalId, AccessError> {
         .find(|member| member.id == owner_membership_id)
         .ok_or(AccessError::Unavailable)?;
     PrincipalId::new(&owner.principal_id).map_err(|_| AccessError::Unavailable)
+}
+
+fn catalogue_person(registry: &Registry) -> Result<PrincipalId, AccessError> {
+    let member = catalogue_membership(registry).map_err(|_| AccessError::Unavailable)?;
+    PrincipalId::new(&member.principal_id).map_err(|_| AccessError::Unavailable)
 }
 
 /// The owner's desktop window membership: the active panel surface in the
@@ -487,6 +528,7 @@ pub(super) fn approved_app_binding(
         audience: credential.audience_id().clone(),
         subject: credential.principal_id().clone(),
         approving_owner: approver,
+        person: catalogue_person(registry)?,
         origin: snapshot.origin.clone(),
     };
     AppCredentialBinding::lookup(snapshot, Some(&approved))
@@ -602,6 +644,14 @@ mod tests {
         .unwrap() else {
             panic!("the panel issues once")
         };
+        let acts_for = |app: &crate::application::session::ScopedAppSession| {
+            let context = app.app_identity().context();
+            store
+                .reach(context.organization_id(), context.principal_id(), 120)
+                .unwrap()
+                .unwrap()
+                .acts_for
+        };
         let app = ready(
             AuthenticateAppSession {
                 credentials: &store,
@@ -612,6 +662,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(app.binding().app().as_str(), "notes");
+        assert_eq!(
+            &acts_for(&app),
+            panel.context().principal_id(),
+            "APPCHATS-002: it reaches the chats of the window that opened it"
+        );
         // The app is the owner's whichever of the owner's surfaces approved
         // it: issued again from the owner's own credential, it is the same
         // app, so its conversations stay its own.
@@ -646,6 +701,11 @@ mod tests {
         assert_eq!(
             again.app_identity().context().principal_id(),
             app.app_identity().context().principal_id()
+        );
+        assert_eq!(
+            &acts_for(&again),
+            panel.context().principal_id(),
+            "PLUGIN-021: it acts for the same person whichever sign-in approved it"
         );
     }
 
@@ -1183,6 +1243,74 @@ mod tests {
             current_first.credential.principal_id(),
             current_second.credential.principal_id()
         );
+    }
+
+    #[test]
+    fn spec_appchats_004_an_app_reaches_only_while_its_credential_is_live() {
+        let root = tempfile::tempdir().unwrap();
+        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        let bootstrap = store.bootstrap(bootstrap()).unwrap();
+        let policy = CedarPolicyEvaluator::new().unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        let clock = Time(110);
+        let owner = ready(
+            AuthenticateSession {
+                policy: &policy,
+                verifier: &store,
+                access: &store,
+                clock: &clock,
+            }
+            .execute(&bootstrap.evidence, &audience),
+        )
+        .unwrap();
+        let issue = |id: &str, capability| {
+            let IssueCredentialOutcome::Issued { metadata, .. } =
+                ready(store.issue_app(&owner, request(id, "notes", capability), &clock, &policy))
+                    .unwrap()
+            else {
+                panic!("issued once")
+            };
+            PrincipalId::new(metadata.principal_id).unwrap()
+        };
+        let person = owner.context().principal_id().clone();
+        let organization = owner.context().organization_id().clone();
+        let app = issue("app-a", AppCapability::AllChats);
+        let reach = |principal: &PrincipalId, at| store.reach(&organization, principal, at);
+        let held = reach(&app, 120).unwrap().unwrap();
+        assert_eq!(held.app.as_str(), "notes");
+        assert_eq!(held.acts_for, person);
+        assert_eq!(
+            held.capabilities.iter().collect::<Vec<_>>(),
+            [AppCapability::AllChats]
+        );
+        assert_eq!(reach(&person, 120).unwrap(), None);
+        assert_eq!(
+            store
+                .reach(&OrganizationId::new("elsewhere").unwrap(), &app, 120)
+                .unwrap(),
+            None
+        );
+        assert_eq!(reach(&app, 180).unwrap(), None, "expired");
+        assert_eq!(issue("app-b", AppCapability::Read), app);
+        assert_eq!(
+            reach(&app, 120)
+                .unwrap()
+                .unwrap()
+                .capabilities
+                .iter()
+                .collect::<Vec<_>>(),
+            [AppCapability::Read],
+            "issued again with less, it reaches less at once"
+        );
+        store
+            .revoke_sync(RevokeCredentialRequest {
+                request_id: "off".into(),
+                issuer_principal_id: person.as_str().into(),
+                credential_id: "app-b".into(),
+                revoked_at: 121,
+            })
+            .unwrap();
+        assert_eq!(reach(&app, 122).unwrap(), None);
     }
 
     #[test]

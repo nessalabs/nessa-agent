@@ -1,24 +1,9 @@
-import type { ShortcutsDocument } from "@nessa/client"
-
 /** The keyboard conventions a shortcut is written in.
  *
  * `CmdOrCtrl` is one binding everywhere but three different things to read, so
  * the platform decides both the symbol and whether keys are joined or listed.
  */
 export type ShortcutPlatform = "apple" | "windows" | "linux"
-
-/** The accelerator the host actually registers for summoning the panel.
- *
- * This repeats the host's own rule — the first global `panel.summon` binding,
- * any surface (`shortcuts.rs::summon_accelerator`) — so what a person is told
- * is what is registered. A document with no global summon binding has no
- * accelerator to show, and the caller says so rather than inventing one.
- */
-export function summonAccelerator(shortcuts: ShortcutsDocument): string | undefined {
-  return shortcuts.bindings.find(
-    (binding) => binding.action === "panel.summon" && binding.scope === "global",
-  )?.keys
-}
 
 /** How each platform writes the modifiers an accelerator can name. */
 const MODIFIERS: Readonly<Record<ShortcutPlatform, Readonly<Record<string, string>>>> =

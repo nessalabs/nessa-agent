@@ -5,6 +5,8 @@ import {
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
+import sideChatHtml from "../../../../packages/nessa-client/examples/side-chat/index.html?raw"
+import sideChatManifest from "../../../../packages/nessa-client/examples/side-chat/manifest.json?raw"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
@@ -38,10 +40,16 @@ const labViews: readonly DeclaredView[] = [
   },
 ]
 
+const labCommands: InstalledApp["commands"] = [
+  { id: "note", title: "Add to lab notes", on: ["chat"], view: "main" },
+  { id: "compare", title: "Compare with results", on: ["chat"], view: "results" },
+]
+
 async function pageManifest(
   appId: string,
   html: string,
   views?: readonly DeclaredView[],
+  requestedCapabilities: readonly AppCapability[] = ["artifacts", "tabs"],
 ): Promise<string> {
   return JSON.stringify({
     schemaVersion: 1,
@@ -49,7 +57,7 @@ async function pageManifest(
     packageVersion: "0.4.2",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["artifacts", "tabs"],
+    requestedCapabilities,
     ...(views ? { views } : {}),
     assets: [
       {
@@ -62,7 +70,14 @@ async function pageManifest(
 }
 
 const STUDENT = "student-workspace"
+const OLD_DIGEST = "0".repeat(64)
 const LAB = "lab-notes"
+const SIDE_CHAT = "side-chat"
+
+const commandsOf = new Map([
+  [LAB, labCommands],
+  [SIDE_CHAT, (JSON.parse(sideChatManifest) as Pick<InstalledApp, "commands">).commands],
+])
 
 async function buildPackage(manifest: string, html: string): Promise<CheckedAppPackage> {
   const parsed = JSON.parse(manifest) as {
@@ -104,22 +119,27 @@ export function sampleInstalledApps({
   installed: before = [STUDENT],
   pinned = before,
   unfinished = [],
+  outdated = [],
 }: {
   readonly installed?: readonly string[]
   readonly pinned?: readonly string[]
   readonly unfinished?: readonly string[]
+  readonly outdated?: readonly string[]
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
-  const turnedOff = new Map<string, Set<AppCapability>>()
-  const offOf = (appId: string) => turnedOff.get(appId) ?? new Set<AppCapability>()
   const mounted = new Set(pinned)
+  const turnedOff = new Map<string, readonly AppCapability[]>([[LAB, ["allChats"]]])
+  const old = new Set(outdated)
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([
       buildPackage(studentManifest, studentHtml),
-      pageManifest(LAB, labHtml, labViews).then((manifest) =>
-        buildPackage(manifest, labHtml),
+      pageManifest(LAB, labHtml, labViews, ["artifacts", "tabs", "allChats"]).then(
+        (manifest) => buildPackage(manifest, labHtml),
       ),
+      ...(before.includes(SIDE_CHAT)
+        ? [buildPackage(sideChatManifest, sideChatHtml)]
+        : []),
     ]).then((built) => new Map(built.map((each) => [each.review.appId, each]))))
   const packageOf = async (appId: string): Promise<CheckedAppPackage> => {
     const found = (await packages()).get(appId)
@@ -136,9 +156,13 @@ export function sampleInstalledApps({
     const { review } = await packageOf(appId)
     return {
       appId,
-      packageVersion: review.packageVersion,
-      digest: review.digest,
+      packageVersion: old.has(appId) ? "0.0.9" : review.packageVersion,
+      digest: old.has(appId) ? OLD_DIGEST : review.digest,
       views: review.views,
+      commands: commandsOf.get(appId) ?? [],
+      ...(outdated.includes(appId)
+        ? { setup: { step: "live" as const, trust: "nessa" as const } }
+        : {}),
       ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
       ...(unfinished.includes(appId)
         ? { setup: { step: "row" as const, trust: "nessa" as const } }
@@ -147,7 +171,7 @@ export function sampleInstalledApps({
   }
   const offered = async (): Promise<readonly AppCatalogueEntry[]> =>
     [...(await packages()).values()]
-      .filter(({ review }) => !installed.has(review.appId))
+      .filter(({ review }) => !installed.has(review.appId) || old.has(review.appId))
       .map(({ review }) => ({
         appId: review.appId,
         name: review.appId === STUDENT ? "Student workspace" : review.appId,
@@ -160,6 +184,7 @@ export function sampleInstalledApps({
             }
           : {}),
         trust: review.appId === STUDENT ? "nessa" : "team",
+        ...(old.has(review.appId) ? { replaces: OLD_DIGEST } : {}),
         requestedCapabilities: review.requestedCapabilities,
         desktop: review.desktop,
       }))
@@ -173,12 +198,13 @@ export function sampleInstalledApps({
       if (!found) throw new NessaRpcError("app_package_invalid", "Not a sample app")
       return found.review
     },
-    install: async (_pkg, reviewedDigest) => {
+    install: async (_pkg, reviewedDigest, _requestId, setup) => {
       const app = [...(await packages()).values()].find(
         ({ review }) => review.digest === reviewedDigest,
       )
       if (!app) throw new NessaRpcError("app_review_stale", "App changed after review")
       installed.add(app.review.appId)
+      turnedOff.set(app.review.appId, setup.turnedOff ?? [])
       return listed(app.review.appId)
     },
     update: async (pkg) => {
@@ -186,6 +212,7 @@ export function sampleInstalledApps({
         (each) => each.package.manifest === pkg.manifest,
       )
       if (!app) throw new NessaRpcError("app_not_installed", "App is not installed")
+      old.delete(app.review.appId)
       return { kind: "updated", app: await listed(app.review.appId), review: app.review }
     },
     installed: async () =>
@@ -209,8 +236,8 @@ export function sampleInstalledApps({
     uninstall: async (appId) => {
       await installedPackage(appId)
       installed.delete(appId)
-      turnedOff.delete(appId)
       mounted.delete(appId)
+      turnedOff.delete(appId)
     },
     setMounted: async (appId, sidebar) => {
       await installedPackage(appId)
@@ -220,15 +247,19 @@ export function sampleInstalledApps({
     },
     permissions: async (appId) => ({
       requested: (await installedPackage(appId)).review.requestedCapabilities,
-      turnedOff: [...offOf(appId)],
+      turnedOff: [...(turnedOff.get(appId) ?? [])],
     }),
     setPermission: async (appId, permission, on) => {
-      await installedPackage(appId)
-      const off = offOf(appId)
-      if (on) off.delete(permission)
-      else off.add(permission)
+      const { review } = await installedPackage(appId)
+      if (!review.requestedCapabilities.includes(permission))
+        throw new NessaRpcError(
+          "app_permission_not_requested",
+          "App did not ask for that permission",
+        )
+      const others = (turnedOff.get(appId) ?? []).filter((each) => each !== permission)
+      const off = on ? others : [...others, permission]
       turnedOff.set(appId, off)
-      return [...off]
+      return off
     },
     issueCredential: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
