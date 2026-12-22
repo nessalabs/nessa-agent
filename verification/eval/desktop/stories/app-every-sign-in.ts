@@ -5,6 +5,7 @@ import { appWorld } from "../apps.ts"
 import { refusal } from "../conversations.ts"
 import { saveStudySheetInWindow } from "../mounted-app.ts"
 import { openLibrary } from "../pages/library.ts"
+import { APPS_AUDIT, type AuditRecord } from "../records/audit.ts"
 
 export default story(
   {
@@ -46,6 +47,16 @@ export default story(
       await refusal(owner.conversation.read(sheet.conversationId)),
       "allowed",
       "PLUGIN-021: and so is the chat that held the sheet",
+    )
+    const removals = (await context.world.records.read<AuditRecord>(APPS_AUDIT)).filter(
+      ({ value }) => value.kind === "app_project" && value.phase === "removed",
+    )
+    assert.deepEqual(
+      removals.map(
+        ({ value }) => (value.initiator as { principalId?: string }).principalId,
+      ),
+      [terminal.productSession.principalId],
+      "PLUGIN-021: the audit names the sign-in that asked",
     )
     assert.deepEqual(opened.errors(), [])
   },

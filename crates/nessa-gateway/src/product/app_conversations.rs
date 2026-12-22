@@ -111,7 +111,9 @@ impl AppConversations for ServiceAppConversations {
         project: String,
     ) -> PortFuture<'a, u64, ConversationsUnavailable> {
         Box::pin(async move {
-            let mut caller = person_caller(owner, app, &request_id)?;
+            let asking =
+                PrincipalId::new(&owner.principal_id).map_err(|_| ConversationsUnavailable)?;
+            let mut caller = caller_as(owner, &asking, &request_id)?;
             let made_for =
                 PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?;
             let id = ChannelId::new(&project).map_err(|_| ConversationsUnavailable)?;
@@ -167,15 +169,15 @@ pub(super) fn projects(
     })
 }
 
-fn person_caller(
+fn caller_as(
     owner: &AppsCaller,
-    app: &AppActor,
+    principal: &PrincipalId,
     request_id: &str,
 ) -> Result<ConversationCaller, ConversationsUnavailable> {
     Ok(ConversationCaller {
         organization_id: OrganizationId::new(&owner.organization_id)
             .map_err(|_| ConversationsUnavailable)?,
-        principal_id: PrincipalId::new(&app.acts_for).map_err(|_| ConversationsUnavailable)?,
+        principal_id: principal.clone(),
         surface_id: owner.credential_id.clone(),
         action_id: request_id.to_owned(),
         person: None,
@@ -191,7 +193,8 @@ impl AppProjects for ServiceAppProjects {
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable> {
         Box::pin(async move {
-            let caller = person_caller(owner, app, &request_id)?;
+            let person = PrincipalId::new(&app.acts_for).map_err(|_| ConversationsUnavailable)?;
+            let caller = caller_as(owner, &person, &request_id)?;
             let made_for =
                 PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?;
             if let Some(kept) = self
