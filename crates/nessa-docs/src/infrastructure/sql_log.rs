@@ -1,0 +1,539 @@
+use crate::application::{
+    ClaimedLog, DocLog, DocLogError, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
+};
+use crate::domain::{Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, WriterId};
+use async_trait::async_trait;
+use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+const MAX_BLOCKING: usize = 4;
+
+pub const SCHEMA: SqlSchema = SqlSchema {
+    name: "live_docs",
+    sqlite: "PRAGMA user_version = 1;
+CREATE TABLE docs(
+    doc TEXT PRIMARY KEY,
+    dropped INTEGER NOT NULL CHECK(dropped IN (0, 1)),
+    session INTEGER NOT NULL,
+    next_writer INTEGER NOT NULL,
+    head INTEGER NOT NULL,
+    versioned INTEGER NOT NULL,
+    copied INTEGER NOT NULL,
+    version INTEGER NOT NULL);
+CREATE TABLE changes(
+    doc TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    author_kind TEXT CHECK(author_kind IN ('person', 'agent')),
+    author_person TEXT,
+    author_surface TEXT,
+    author_execution TEXT,
+    at INTEGER NOT NULL,
+    PRIMARY KEY(doc, seq));
+CREATE TABLE owed(
+    doc TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    after INTEGER NOT NULL,
+    made_by TEXT NOT NULL CHECK(made_by IN ('people', 'agent')),
+    at INTEGER NOT NULL,
+    PRIMARY KEY(doc, seq));
+CREATE TABLE writers(
+    doc TEXT NOT NULL,
+    writer INTEGER NOT NULL,
+    person TEXT NOT NULL,
+    PRIMARY KEY(doc, writer));
+CREATE TABLE receipts(
+    doc TEXT NOT NULL,
+    person TEXT NOT NULL,
+    request TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    version INTEGER,
+    PRIMARY KEY(doc, person, request));
+CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
+    postgres: "CREATE TABLE docs(
+    doc text COLLATE \"C\" PRIMARY KEY,
+    dropped bigint NOT NULL CHECK(dropped IN (0, 1)),
+    session bigint NOT NULL,
+    next_writer bigint NOT NULL,
+    head bigint NOT NULL,
+    versioned bigint NOT NULL,
+    copied bigint NOT NULL,
+    version bigint NOT NULL);
+CREATE TABLE changes(
+    doc text NOT NULL,
+    seq bigint NOT NULL,
+    data bytea NOT NULL,
+    author_kind text CHECK(author_kind IN ('person', 'agent')),
+    author_person text,
+    author_surface text,
+    author_execution text,
+    at bigint NOT NULL,
+    PRIMARY KEY(doc, seq));
+CREATE TABLE owed(
+    doc text NOT NULL,
+    seq bigint NOT NULL,
+    after bigint NOT NULL,
+    made_by text NOT NULL CHECK(made_by IN ('people', 'agent')),
+    at bigint NOT NULL,
+    PRIMARY KEY(doc, seq));
+CREATE TABLE writers(
+    doc text NOT NULL,
+    writer bigint NOT NULL,
+    person text NOT NULL,
+    PRIMARY KEY(doc, writer));
+CREATE TABLE receipts(
+    doc text NOT NULL,
+    person text NOT NULL,
+    request text NOT NULL,
+    seq bigint NOT NULL,
+    version bigint,
+    PRIMARY KEY(doc, person, request));
+CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
+};
+
+#[derive(Clone)]
+pub struct SqlDocLog {
+    store: SqlStore,
+    blocking: Arc<Semaphore>,
+}
+
+struct Failure(DocLogError);
+
+impl From<SqlError> for Failure {
+    fn from(error: SqlError) -> Self {
+        Self(match error {
+            SqlError::Deposed => DocLogError::Superseded,
+            SqlError::Conversion(detail) => DocLogError::Corrupt(detail),
+            other => DocLogError::Unavailable(other.to_string()),
+        })
+    }
+}
+
+impl SqlDocLog {
+    pub fn new(store: SqlStore) -> Self {
+        Self {
+            store,
+            blocking: Arc::new(Semaphore::new(MAX_BLOCKING)),
+        }
+    }
+
+    async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&SqlStore) -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, DocLogError> {
+        let unavailable = |detail: String| DocLogError::Unavailable(detail);
+        let permit = self.blocking.clone().acquire_owned().await;
+        let permit = permit.map_err(|error| unavailable(error.to_string()))?;
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work(&store)
+        })
+        .await
+        .map_err(|error| unavailable(error.to_string()))?
+        .map_err(|Failure(error)| error)
+    }
+
+    async fn write_as<T: Send + 'static>(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        work: impl FnOnce(&mut dyn Tx, &str) -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, DocLogError> {
+        let doc = doc.to_string();
+        self.run(move |store| {
+            store.write(|tx| {
+                hold(tx, &doc, session)?;
+                work(tx, &doc)
+            })
+        })
+        .await
+    }
+}
+
+fn corrupt(detail: impl std::fmt::Display) -> Failure {
+    Failure(DocLogError::Corrupt(format!("live document log: {detail}")))
+}
+
+fn hold(tx: &mut dyn Tx, doc: &str, session: SessionNumber) -> Result<(), Failure> {
+    let row = tx.query_opt(
+        "UPDATE docs SET session = session WHERE doc = ? RETURNING session, dropped",
+        params![doc],
+    )?;
+    let Some(row) = row else {
+        return Err(Failure(DocLogError::Superseded));
+    };
+    if row.get(1)? {
+        return Err(Failure(DocLogError::Gone));
+    }
+    if row.get::<u64>(0)? != session.get() {
+        return Err(Failure(DocLogError::Superseded));
+    }
+    Ok(())
+}
+
+fn author_columns(author: Option<&Author>) -> [Option<String>; 4] {
+    let Some(author) = author else {
+        return [None, None, None, None];
+    };
+    let (kind, execution) = match &author.kind {
+        AuthorKind::Person => ("person", None),
+        AuthorKind::Agent { execution } => ("agent", Some(execution.clone())),
+    };
+    [
+        Some(kind.into()),
+        Some(author.person.to_string()),
+        Some(author.surface.clone()),
+        execution,
+    ]
+}
+
+fn read_author(row: &Row, first: usize) -> Result<Option<Author>, Failure> {
+    let columns: [Option<String>; 4] = [
+        row.get(first)?,
+        row.get(first + 1)?,
+        row.get(first + 2)?,
+        row.get(first + 3)?,
+    ];
+    let (kind, person, surface) = match columns {
+        [None, None, None, None] => return Ok(None),
+        [Some(kind), Some(person), Some(surface), execution] => {
+            let kind = match (kind.as_str(), execution) {
+                ("person", None) => AuthorKind::Person,
+                ("agent", Some(execution)) => AuthorKind::Agent { execution },
+                _ => return Err(corrupt("an author of no known kind")),
+            };
+            (kind, person, surface)
+        }
+        _ => return Err(corrupt("an author with no person or surface")),
+    };
+    Ok(Some(Author {
+        kind,
+        person: PersonId::new(person),
+        surface,
+    }))
+}
+
+fn read_change(row: &Row) -> Result<SavedChange, Failure> {
+    Ok(SavedChange {
+        seq: row.get(0)?,
+        change: row.get(1)?,
+        author: read_author(row, 2)?,
+        at_ms: row.get(6)?,
+    })
+}
+
+fn read_owed(row: &Row) -> Result<OwedRecord, Failure> {
+    let by = match row.get::<String>(2)?.as_str() {
+        "people" => VersionBy::People,
+        "agent" => VersionBy::Agent,
+        other => return Err(corrupt(format!("a version made by {other}"))),
+    };
+    Ok(OwedRecord {
+        after: row.get(1)?,
+        owed: OwedVersion {
+            seq: row.get(0)?,
+            by,
+        },
+        at_ms: row.get(3)?,
+    })
+}
+
+fn insert_change(tx: &mut dyn Tx, doc: &str, change: &SavedChange) -> Result<(), Failure> {
+    let [kind, person, surface, execution] = author_columns(change.author.as_ref());
+    tx.execute(
+        "INSERT INTO changes(doc, seq, data, author_kind, author_person, author_surface,
+             author_execution, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            doc,
+            change.seq,
+            change.change,
+            kind,
+            person,
+            surface,
+            execution,
+            change.at_ms
+        ],
+    )?;
+    Ok(())
+}
+
+fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
+    let row = tx.query_one(
+        "INSERT INTO docs(doc, dropped, session, next_writer, head, versioned, copied, version)
+         VALUES (?, 0, 1, 2, 0, 0, 0, 0)
+         ON CONFLICT(doc) DO UPDATE
+             SET session = docs.session + 1, next_writer = docs.next_writer + 1
+         RETURNING dropped, session, next_writer, head, versioned, copied, version",
+        params![doc],
+    )?;
+    if row.get(0)? {
+        return Err(Failure(DocLogError::Gone));
+    }
+    let changes = tx.query(
+        "SELECT seq, data, author_kind, author_person, author_surface, author_execution, at
+         FROM changes WHERE doc = ? ORDER BY seq",
+        params![doc],
+    )?;
+    let owed = tx.query(
+        "SELECT seq, after, made_by, at FROM owed WHERE doc = ? ORDER BY seq",
+        params![doc],
+    )?;
+    Ok(ClaimedLog {
+        session: SessionNumber::new(row.get(1)?),
+        writer: WriterId::new(row.get::<u32>(2)? - 1),
+        head: row.get(3)?,
+        versioned: row.get(4)?,
+        copied: row.get(5)?,
+        version: row.get(6)?,
+        owed: owed.iter().map(read_owed).collect::<Result<_, _>>()?,
+        changes: changes.iter().map(read_change).collect::<Result<_, _>>()?,
+    })
+}
+
+fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failure> {
+    let row = tx.query_one(
+        "SELECT head, versioned, version FROM docs WHERE doc = ?",
+        params![doc],
+    )?;
+    if entry.head != row.get::<u64>(0)? + u64::from(entry.change.is_some()) {
+        return Err(corrupt("its head moved"));
+    }
+    let mut versioned: u64 = row.get(1)?;
+    if let (Some(author), Some(request)) = (&entry.author, &entry.request) {
+        tx.execute(
+            "INSERT INTO receipts(doc, person, request, seq, version)
+             VALUES (?, ?, ?, ?, NULL)",
+            params![doc, author.person.as_str(), request.as_str(), entry.head],
+        )?;
+    }
+    if let Some(change) = entry.change {
+        let change = SavedChange {
+            seq: entry.head,
+            change,
+            author: entry.author,
+            at_ms: entry.at_ms,
+        };
+        insert_change(tx, doc, &change)?;
+    }
+    for owed in entry.owes {
+        let by = match owed.by {
+            VersionBy::People => "people",
+            VersionBy::Agent => "agent",
+        };
+        tx.execute(
+            "INSERT INTO owed(doc, seq, after, made_by, at) VALUES (?, ?, ?, ?, ?)",
+            params![doc, owed.seq, versioned, by, entry.at_ms],
+        )?;
+        versioned = owed.seq;
+    }
+    let version = match entry.version {
+        Some(version) => {
+            versioned = entry.head;
+            version
+        }
+        None => row.get(2)?,
+    };
+    tx.execute(
+        "UPDATE docs SET head = ?, versioned = ?, version = ? WHERE doc = ?",
+        params![entry.head, versioned, version, doc],
+    )?;
+    Ok(())
+}
+
+#[async_trait]
+impl DocLog for SqlDocLog {
+    async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
+        let doc = doc.to_string();
+        self.run(move |store| store.write(|tx| claim(tx, &doc)))
+            .await
+    }
+
+    async fn write(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        entry: LogEntry,
+    ) -> Result<(), DocLogError> {
+        self.write_as(doc, session, move |tx, doc| write_entry(tx, doc, entry))
+            .await
+    }
+
+    async fn new_writer(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        person: &PersonId,
+    ) -> Result<WriterId, DocLogError> {
+        let person = person.to_string();
+        self.write_as(doc, session, move |tx, doc| {
+            let row = tx.query_one(
+                "UPDATE docs SET next_writer = next_writer + 1 WHERE doc = ?
+                 RETURNING next_writer",
+                params![doc],
+            )?;
+            let writer = row.get::<u32>(0)? - 1;
+            tx.execute(
+                "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)",
+                params![doc, writer, person],
+            )?;
+            Ok(WriterId::new(writer))
+        })
+        .await
+    }
+
+    async fn holder(&self, doc: &DocId, writer: WriterId) -> Result<Option<PersonId>, DocLogError> {
+        let doc = doc.to_string();
+        self.run(move |store| {
+            store.read(|tx| {
+                let row = tx.query_opt(
+                    "SELECT person FROM writers WHERE doc = ? AND writer = ?",
+                    params![doc, writer.get()],
+                )?;
+                let person = row.map(|row| row.get::<String>(0)).transpose()?;
+                Ok(person.map(PersonId::new))
+            })
+        })
+        .await
+    }
+
+    async fn receipt(
+        &self,
+        doc: &DocId,
+        person: &PersonId,
+        request: &RequestId,
+    ) -> Result<Option<Receipt>, DocLogError> {
+        let (doc, person, request) = (doc.to_string(), person.to_string(), request.to_string());
+        self.run(move |store| {
+            store.read(|tx| {
+                let row = tx.query_opt(
+                    "SELECT seq, version FROM receipts
+                     WHERE doc = ? AND person = ? AND request = ?",
+                    params![doc, person, request],
+                )?;
+                row.map(|row| {
+                    Ok(Receipt {
+                        seq: row.get(0)?,
+                        version: row.get(1)?,
+                    })
+                })
+                .transpose()
+            })
+        })
+        .await
+    }
+
+    async fn version_made(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        seq: u64,
+        version: u32,
+    ) -> Result<(), DocLogError> {
+        self.write_as(doc, session, move |tx, doc| {
+            let made = tx.execute(
+                "DELETE FROM owed WHERE doc = ? AND seq = ?",
+                params![doc, seq],
+            )?;
+            if made == 0 {
+                return Ok(());
+            }
+            tx.execute(
+                "UPDATE docs SET version = ? WHERE doc = ?",
+                params![version, doc],
+            )?;
+            tx.execute(
+                "UPDATE receipts SET version = ? WHERE doc = ? AND seq <= ? AND version IS NULL",
+                params![version, doc, seq],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn capped(&self, doc: &DocId, session: SessionNumber) -> Result<(), DocLogError> {
+        self.write_as(doc, session, |tx, doc| {
+            tx.execute(
+                "UPDATE docs SET versioned = COALESCE(
+                     (SELECT MIN(owed.after) FROM owed WHERE owed.doc = docs.doc), versioned)
+                 WHERE doc = ?",
+                params![doc],
+            )?;
+            tx.execute("DELETE FROM owed WHERE doc = ?", params![doc])?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn copy(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        through: u64,
+        kept: Vec<SavedChange>,
+    ) -> Result<(), DocLogError> {
+        self.write_as(doc, session, move |tx, doc| {
+            let copied = tx.execute(
+                "UPDATE docs SET copied = head WHERE doc = ? AND head = ?
+                 AND NOT EXISTS (SELECT 1 FROM owed WHERE owed.doc = docs.doc)",
+                params![doc, through],
+            )?;
+            if copied == 0 {
+                return Err(corrupt("the copy would drop changes"));
+            }
+            tx.execute("DELETE FROM changes WHERE doc = ?", params![doc])?;
+            kept.iter()
+                .try_for_each(|change| insert_change(tx, doc, change))
+        })
+        .await
+    }
+
+    async fn drop_doc(&self, doc: &DocId) -> Result<(), DocLogError> {
+        let doc = doc.to_string();
+        self.run(move |store| {
+            store.write(|tx| {
+                tx.execute(
+                    "INSERT INTO docs(doc, dropped, session, next_writer, head, versioned,
+                         copied, version) VALUES (?, 1, 0, 1, 0, 0, 0, 0)
+                     ON CONFLICT(doc) DO UPDATE SET dropped = 1",
+                    params![doc],
+                )?;
+                for table in ["changes", "owed", "writers", "receipts"] {
+                    tx.execute(&format!("DELETE FROM {table} WHERE doc = ?"), params![doc])?;
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn docs(
+        &self,
+        after: Option<&DocId>,
+        limit: usize,
+    ) -> Result<Vec<LoggedDoc>, DocLogError> {
+        let after = after.map(DocId::to_string).unwrap_or_default();
+        self.run(move |store| {
+            store.read(|tx| {
+                let rows = tx.query(
+                    "SELECT doc, CASE WHEN versioned < head
+                         OR EXISTS (SELECT 1 FROM owed WHERE owed.doc = docs.doc)
+                         THEN 1 ELSE 0 END
+                     FROM docs WHERE dropped = 0 AND doc > ? ORDER BY doc LIMIT ?",
+                    params![after, limit],
+                )?;
+                rows.iter()
+                    .map(|row| {
+                        Ok(LoggedDoc {
+                            doc: DocId::new(row.get::<String>(0)?),
+                            unsettled: row.get(1)?,
+                        })
+                    })
+                    .collect()
+            })
+        })
+        .await
+    }
+}
