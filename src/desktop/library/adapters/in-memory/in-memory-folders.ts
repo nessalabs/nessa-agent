@@ -3,6 +3,7 @@ import { CloudRefused } from "../../../cloud/model/refusal"
 import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-ref"
 import type { FolderSource } from "../../application/ports"
 import type {
+  ArtifactMove,
   FolderChange,
   LibraryFolder,
   NewArtifact,
@@ -17,7 +18,8 @@ export interface FoldersSeed {
 
 export interface FoldersArtifacts {
   add(artifact: Omit<NewArtifact, "folderId">): LibraryWireRow
-  rename(artifact: ArtifactRef, expected: number, name: string): boolean
+  rename(artifact: ArtifactRef, from: string, name: string): boolean
+  moved(artifact: ArtifactRef): number
 }
 
 export interface InMemoryFolders extends FolderSource {
@@ -47,11 +49,12 @@ export function inMemoryFolders(
       case "create": {
         made += 1
         const { kind: _, ...home } = change
-        folders = [...folders, { ...home, folderId: `made-${made}` }]
+        folders = [...folders, { ...home, folderId: `made-${made}`, reach: "own" }]
         return
       }
       case "rename": {
         const held = found(change.folder)
+        if (held.name !== change.from) throw new CloudRefused({ kind: "changed_since" })
         folders = folders.map((each) =>
           each === held ? { ...held, name: change.name } : each,
         )
@@ -63,25 +66,24 @@ export function inMemoryFolders(
         for (const [key, inside] of holds) if (sameFolder(inside, held)) holds.delete(key)
         return
       }
-      case "move": {
-        const key = artifactRefKey(change.artifact)
-        if (change.to === null) {
-          holds.delete(key)
-          return
-        }
-        if (change.to.gatewayId !== change.artifact.gatewayId)
-          throw new CloudRefused({ kind: "not_allowed" })
-        holds.set(key, found(change.to))
-        return
-      }
       case "renameArtifact":
-        if (!artifacts.rename(change.artifact, change.expected, change.name))
+        if (!artifacts.rename(change.artifact, change.from, change.name))
           throw new CloudRefused({ kind: "changed_since" })
     }
   })
   return {
     folders: () => part.answer(() => folders),
     folderOf: (artifact) => holds.get(artifactRefKey(artifact))?.folderId,
+    move: (requestId, move: ArtifactMove) =>
+      part.once(requestId, move, () => {
+        const { artifact, to } = move
+        if (to !== null && to.gatewayId !== artifact.gatewayId)
+          throw new CloudRefused({ kind: "not_allowed" })
+        const key = artifactRefKey(artifact)
+        if (to === null) holds.delete(key)
+        else holds.set(key, found(to))
+        return artifacts.moved(artifact)
+      }),
     make: (requestId, artifact) =>
       part.once(requestId, artifact, () => {
         const { folderId, ...home } = artifact

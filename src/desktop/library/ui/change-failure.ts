@@ -20,6 +20,8 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "limit_reached":
       if (refusal.limit === "library")
         return "There’s no room for more folders. Delete some first."
+      if (refusal.limit === "artifact_storage")
+        return "There’s no room for more artifacts. Delete some first."
       return "You’ve reached your plan’s limit."
     case "gone":
       return "It isn’t there any more."

@@ -41,7 +41,7 @@ pub enum Arrange {
     },
     RenameFolder {
         id: FolderId,
-        expected: u64,
+        expected: ArtifactName,
         name: ArtifactName,
     },
     MoveFolder {
@@ -53,7 +53,7 @@ pub enum Arrange {
     },
     RenameArtifact {
         id: ArtifactId,
-        expected: u64,
+        expected: ArtifactName,
         name: ArtifactName,
         same_kind: bool,
     },
@@ -74,7 +74,7 @@ impl Arrange {
             Self::RenameFolder { id, expected, name } => vec![
                 "rename_folder".into(),
                 id.to_string(),
-                expected.to_string(),
+                expected.as_str().to_owned(),
                 name.as_str().to_owned(),
             ],
             Self::MoveFolder { id, place } => {
@@ -86,7 +86,7 @@ impl Arrange {
             } => vec![
                 "rename_artifact".into(),
                 id.to_string(),
-                expected.to_string(),
+                expected.as_str().to_owned(),
                 name.as_str().to_owned(),
             ],
             Self::MoveArtifact { id, place } => {

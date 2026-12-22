@@ -11,11 +11,11 @@ use nessa_artifacts::{
     application::{Arranged, Folder},
     domain::{FolderId, Place, ProjectId},
 };
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::{application::session::AuthenticatedSession, domain::OwnerRef};
 use nessa_protocol::product::generated::{
-    ArtifactFolder, ArtifactPlace, FolderChangeResult, FolderCreateParams, FolderDeleteParams,
-    FolderListParams, FolderListResult, FolderMoveParams, FolderRenameParams, LibraryChangeResult,
-    ProductMethod,
+    ArtifactFolder, ArtifactPlace, ArtifactReach, FolderChangeResult, FolderCreateParams,
+    FolderDeleteParams, FolderListParams, FolderListResult, FolderMoveParams, FolderPlacement,
+    FolderRenameParams, LibraryChangeResult, ProductMethod,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::sessions::ArtifactName;
@@ -124,7 +124,7 @@ async fn change(
             let params: FolderRenameParams = read(params)?;
             let change = LibraryChange::RenameFolder {
                 id: folder(&params.folder_id)?,
-                expected: params.expected_change,
+                expected: name(params.expected_name)?,
                 name: name(params.name)?,
             };
             (params.request_id, change)
@@ -152,7 +152,7 @@ async fn change(
         frame_id,
         &FolderChangeResult {
             request_id,
-            folder: ArtifactFolder {
+            folder: FolderPlacement {
                 folder_id: item,
                 name: name.as_str().to_owned(),
                 place: wire_place(&place),
@@ -196,6 +196,11 @@ fn wire_folder(folder: Folder) -> ArtifactFolder {
         folder_id: folder.id.to_string(),
         name: folder.name.as_str().to_owned(),
         place: wire_place(&folder.place),
+        channel_id: folder.project.map(|project| project.as_str().to_owned()),
+        reach: match folder.owner.subject() {
+            OwnerRef::Person(_) => ArtifactReach::Own,
+            OwnerRef::Group(_) => ArtifactReach::Group,
+        },
         change: folder.change,
     }
 }

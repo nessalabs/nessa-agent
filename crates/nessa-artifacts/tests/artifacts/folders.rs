@@ -2,7 +2,7 @@ use crate::support::*;
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, Arranged, ArtifactStoreError, AuditAction, ChatArtifacts,
-        FolderAction, FolderWalk, LibraryOrder, LibraryWalk, WriteTarget,
+        FolderAction, FolderWalk, LibraryOrder, LibraryWalk, WriteRequest, WriteTarget,
     },
     domain::{FolderId, Place, ProjectId, Refusal, MAX_FOLDERS, MAX_FOLDER_DEPTH},
     infrastructure::{RecordsFault, SqlArtifactRecords},
@@ -55,10 +55,10 @@ fn move_artifact(id: ArtifactId, place: Place) -> Arrange {
     Arrange::MoveArtifact { id, place }
 }
 
-fn rename_artifact(id: ArtifactId, expected: u64, called: &str, same_kind: bool) -> Arrange {
+fn rename_artifact(id: ArtifactId, expected: &str, called: &str, same_kind: bool) -> Arrange {
     Arrange::RenameArtifact {
         id,
-        expected,
+        expected: name(expected),
         name: name(called),
         same_kind,
     }
@@ -269,6 +269,46 @@ async fn spec_folder_004_a_request_sent_again_gets_its_first_answer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_folder_004_one_id_makes_an_artifact_or_arranges_never_both() {
+    for world in worlds() {
+        let make = |request: &str| {
+            let mut write = publish(1, "unused");
+            write.target = WriteTarget::Unlinked {
+                owner: ann(),
+                name: name("made.md"),
+                fresh: fresh(),
+                place: Place::Top,
+            };
+            write.request = Some(WriteRequest::new(request, b"made.md").unwrap());
+            write
+        };
+        let new = || new_folder("folder", Place::Top);
+        ask(&world, "folder first", new()).await.unwrap();
+        assert_eq!(
+            world
+                .store
+                .write(b"text".to_vec(), make("folder first"))
+                .await,
+            Err(refused(Refusal::RequestConflict)),
+            "{}",
+            world.kind
+        );
+        world
+            .store
+            .write(b"text".to_vec(), make("artifact first"))
+            .await
+            .unwrap();
+        assert_eq!(
+            ask(&world, "artifact first", new()).await,
+            Err(refused(Refusal::RequestConflict)),
+            "{}",
+            world.kind
+        );
+        assert_eq!(folders(&world, None).await.len(), 1, "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_folder_004_a_lost_answer_is_given_again() {
     for world in worlds() {
         let plan = world.publish(1, "plan.md", "text").await.id;
@@ -298,14 +338,14 @@ async fn spec_folder_005_a_name_is_given_only_to_what_was_read() {
             )
         };
         assert_eq!(
-            named("stale", plan.change + 1, "trip.md", true).await,
+            named("stale", "seen.md", "trip.md", true).await,
             Err(refused(Refusal::Stale))
         );
         assert_eq!(
-            named("kind", plan.change, "plan.html", false).await,
+            named("kind", "plan.md", "plan.html", false).await,
             Err(refused(Refusal::KindChanged))
         );
-        let renamed = named("name", plan.change, "Trip.md", true).await.unwrap();
+        let renamed = named("name", "plan.md", "Trip.md", true).await.unwrap();
         assert_eq!(renamed.name, name("Trip.md"), "{}", world.kind);
         let linked = world.store.in_chat(chat(1)).await.unwrap();
         assert_eq!(linked[0].link.name, Some(name("plan.md")), "{}", world.kind);
@@ -313,17 +353,27 @@ async fn spec_folder_005_a_name_is_given_only_to_what_was_read() {
         let next = world.publish(1, "plan.md", "more").await;
         assert_eq!((next.id, next.version), (plan.id, 2), "{}", world.kind);
 
+        ask(
+            &world,
+            "moved",
+            move_artifact(plan.id, in_project("ch_one")),
+        )
+        .await
+        .unwrap();
+        let after = named("after", "Trip.md", "Road.md", true).await.unwrap();
+        assert_eq!(after.name, name("Road.md"), "{}", world.kind);
+
         let folder = make(&world, "folder", Place::Top).await;
         let rename = |expected| Arrange::RenameFolder {
             id: folder,
-            expected,
+            expected: name(expected),
             name: name("trips"),
         };
         assert_eq!(
-            ask(&world, "old", rename(2)).await,
+            ask(&world, "old", rename("seen")).await,
             Err(refused(Refusal::Stale))
         );
-        let renamed = ask(&world, "new", rename(1)).await.unwrap();
+        let renamed = ask(&world, "new", rename("folder")).await.unwrap();
         assert_eq!((renamed.change, renamed.name), (2, name("trips")));
     }
 }
@@ -576,7 +626,7 @@ async fn spec_folder_010_every_change_keeps_what_was_before() {
         ask(
             &world,
             "name",
-            rename_artifact(plan.id, plan.change + 1, "trip.md", true),
+            rename_artifact(plan.id, "plan.md", "trip.md", true),
         )
         .await
         .unwrap();

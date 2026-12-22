@@ -34,7 +34,7 @@ pub enum LibraryChange {
     },
     RenameFolder {
         id: FolderId,
-        expected: u64,
+        expected: ArtifactName,
         name: ArtifactName,
     },
     MoveFolder {
@@ -46,7 +46,7 @@ pub enum LibraryChange {
     },
     RenameArtifact {
         id: ArtifactId,
-        expected: u64,
+        expected: ArtifactName,
         name: ArtifactName,
     },
     MoveArtifact {
@@ -195,6 +195,12 @@ impl ConversationService {
         let steady = self.inner.owner_moves.steady().await;
         let mut owner = person;
         let mut same_kind = true;
+        let of_a_folder = matches!(
+            change,
+            LibraryChange::RenameFolder { .. }
+                | LibraryChange::MoveFolder { .. }
+                | LibraryChange::DeleteFolder { .. }
+        );
         match &change {
             LibraryChange::NewFolder { place, .. } => {
                 owner = self.owner_in(caller, place, &steady).await?;
@@ -224,7 +230,10 @@ impl ConversationService {
                 ..ask
             })
             .await
-            .map_err(store_error)
+            .map_err(|error| match store_error(error) {
+                ConversationError::ArtifactNotFound if of_a_folder => no_folder(),
+                error => error,
+            })
     }
 
     pub async fn create_artifact(
@@ -254,14 +263,16 @@ impl ConversationService {
             &caller.action_id,
             &serde_json::json!(["create", name.as_str(), place.to_string()]),
         )?;
+        let steady = self.inner.owner_moves.steady().await;
         if let Some(made) = store
             .answered(None, author.clone(), request.clone())
             .await
             .map_err(store_error)?
         {
+            self.admit_owned(AccessAction::ArtifactArrange, caller, made.id, &steady)
+                .await?;
             return self.artifact_there(made.id).await;
         }
-        let steady = self.inner.owner_moves.steady().await;
         let owner = ArtifactOwner {
             owner: self.owner_in(caller, &place, &steady).await?,
             app: AppNamespace::DEFAULT,

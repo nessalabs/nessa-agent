@@ -3,7 +3,13 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chooseLayout } from "../../issues/window/issues-view.ts"
 import { openChat, runTurn } from "../artifacts.ts"
 import { libraryRows } from "../library.ts"
-import { card, menuItem, nameField, tile } from "../pages/library-folders.ts"
+import {
+  card,
+  menuItem,
+  nameField,
+  tile,
+  waitForFocus,
+} from "../pages/library-folders.ts"
 import { openLibraryPlace, tabNames } from "../pages/library-tabs.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -56,6 +62,7 @@ export default story(
     await name.fill("Lisbon")
     await page.keyboard.press("Enter")
     await card(page, "Lisbon.md").waitFor()
+    await waitForFocus(page, "More for Lisbon", abort, "focus to return to the card")
 
     const { folders } = await owner.library.folders({})
     assert.deepEqual(

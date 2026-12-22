@@ -194,6 +194,15 @@ fn maker_scope(principal: &str) -> String {
     format!("maker:{principal}")
 }
 
+fn made_with(tx: &mut dyn Tx, principal: &str, request: &str) -> Result<bool, RecordsError> {
+    Ok(tx
+        .query_opt(
+            "SELECT position FROM receipts WHERE scope = ? AND principal = ? AND request = ?",
+            params![maker_scope(principal), principal, request],
+        )?
+        .is_some())
+}
+
 fn artifact_scope(id: &ArtifactId) -> String {
     format!("artifact:{id}")
 }
@@ -424,6 +433,13 @@ fn write(
         WriteTarget::Artifact { chat: None, .. } => false,
         _ => lock_scope(tx, &scope)?,
     };
+    if let (WriteTarget::Unlinked { .. }, Some(request)) = (&write.target, &write.request) {
+        let principal = write.version.author.principal_id();
+        folders::lock_requests(tx, principal)?;
+        if folders::arranged_with(tx, principal, request.id())? {
+            return Err(RecordsError::Refused(Refusal::RequestConflict));
+        }
+    }
     if let (false, Some((conversation, owner))) = (chat_gone, chat) {
         let event = Event {
             conversation: Some(conversation),

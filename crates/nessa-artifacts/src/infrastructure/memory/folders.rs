@@ -161,6 +161,13 @@ fn arranged(folder: Folder, applied: bool) -> Arranged {
 }
 
 impl State {
+    pub(super) fn arranged_with(&self, principal: &str, request: &str) -> bool {
+        self.folders
+            .receipts
+            .get(principal)
+            .is_some_and(|answers| answers.iter().any(|answer| answer.request == request))
+    }
+
     pub(super) fn arranged_before(
         &self,
         ask: &ArrangeAsk,
@@ -180,6 +187,9 @@ impl State {
         if let Some(before) = self.arranged_before(ask)? {
             return Ok(before);
         }
+        if self.made_with(ask.by.principal_id(), ask.by.request_id()) {
+            return refused(Refusal::RequestConflict);
+        }
         let principal = ask.by.principal_id().to_owned();
         let digest = ask.arrange.digest();
         let answer = match &ask.arrange {
@@ -190,7 +200,7 @@ impl State {
                 fresh,
             } => self.make_folder(ask, owner, name, place, *fresh)?,
             Arrange::RenameFolder { id, expected, name } => {
-                self.rename_folder(ask, *id, *expected, name)?
+                self.rename_folder(ask, *id, expected, name)?
             }
             Arrange::MoveFolder { id, place } => self.move_folder(ask, *id, place)?,
             Arrange::DeleteFolder { id } => self.delete_folder(ask, *id)?,
@@ -199,7 +209,7 @@ impl State {
                 expected,
                 name,
                 same_kind,
-            } => self.rename_artifact(ask, *id, *expected, name, *same_kind)?,
+            } => self.rename_artifact(ask, *id, expected, name, *same_kind)?,
             Arrange::MoveArtifact { id, place } => self.move_artifact(ask, *id, place)?,
         };
         let answers = self.folders.receipts.entry(principal).or_default();
@@ -266,14 +276,15 @@ impl State {
         &mut self,
         ask: &ArrangeAsk,
         id: FolderId,
-        expected: u64,
+        expected: &ArtifactName,
         name: &ArtifactName,
     ) -> Result<Arranged, RecordsError> {
         let found = self.folders.get(id).cloned();
         let decision = decide_name(NameFacts {
             there: found.is_some(),
-            change: found.as_ref().map_or(0, |folder| folder.change),
-            expected,
+            as_read: found
+                .as_ref()
+                .is_some_and(|folder| &folder.name == expected),
             same_kind: true,
             same_name: found.as_ref().is_some_and(|folder| &folder.name == name),
         });
@@ -469,15 +480,14 @@ impl State {
         &mut self,
         ask: &ArrangeAsk,
         id: ArtifactId,
-        expected: u64,
+        expected: &ArtifactName,
         name: &ArtifactName,
         same_kind: bool,
     ) -> Result<Arranged, RecordsError> {
         let found = self.get(&id);
         let decision = decide_name(NameFacts {
             there: found.is_some(),
-            change: found.map_or(0, |kept| kept.change),
-            expected,
+            as_read: found.is_some_and(|kept| &kept.name == expected),
             same_kind,
             same_name: found.is_some_and(|kept| &kept.name == name),
         });

@@ -39,7 +39,8 @@ and their store are [artifacts in a store of their own](artifact-store.md).
   possible does not count.
 - **Later stands.** Moves are ordered by the store. A move is not refused because
   someone else moved the item first. A new name is, because the person was
-  looking at another name when they typed it.
+  looking at another name when they typed it. So a new name is sent with the one
+  it replaces, and not with the item's change number, which every comment raises.
 - **Deleting a folder deletes nothing in it.** What it held goes to where the
   folder was.
 - **A new name keeps the kind.** The type of an artifact follows its extension,
@@ -67,9 +68,9 @@ and their store are [artifacts in a store of their own](artifact-store.md).
   Required scenarios: delete-keeps-what-it-held, move-into-a-deleted-folder, made-in-a-deleted-folder
 - **FOLDER-003** [property]: Two moves of one item are carried out one after the other and the later one stands. A window applies a placement only when its change number is higher than the one it shows, so two windows end the same.
   Required scenarios: two-windows-end-the-same, an-older-answer-is-ignored
-- **FOLDER-004**: A request is carried out once. Sent again, it gets its first answer, also after later changes; the same id for something else is refused.
-  Required scenarios: sent-again-after-a-later-move, same-id-for-another-ask, folder-made-once, artifact-made-once
-- **FOLDER-005**: A new name is refused when the item changed since the person read it, and for an artifact when it would change its type. Its id, versions, comments, links and the names chats know it by stay.
+- **FOLDER-004**: A request is carried out once. Sent again, it gets its first answer, also after later changes; the same id for something else is refused, be it a folder or an artifact. Asking again for an artifact made before answers it as it is now, and only to someone who may still change it.
+  Required scenarios: sent-again-after-a-later-move, same-id-for-another-ask, folder-made-once, artifact-made-once, made-and-then-left-the-team
+- **FOLDER-005**: A new name is refused when the item got another name since the person began to type, whatever was read in between, and for an artifact when it would change its type. A move, a version or a comment meanwhile refuses nothing. Its id, versions, comments, links and the names chats know it by stay.
   Required scenarios: stale-name, name-keeps-the-type, chats-keep-their-name
 - **FOLDER-006**: A folder holds only what its own owner has. An artifact that gets another owner leaves its folder. Only a person who may change a folder or artifact moves, renames or deletes it, and one they may not reach is answered as not there. A paired device or a guest reaches none of it.
   Required scenarios: another-owners-folder, leaves-its-folder-with-a-new-owner, a-strangers-folder-is-not-there
@@ -105,6 +106,10 @@ person. The record of changes only grows, a few hundred bytes each.
 ## Limits
 
 - When a project is removed, its folders and artifacts go to the top of the Library.
+- A backup restored for another person gives them every folder in it, also past
+  1,024. New ones are refused until there are fewer.
+- The window knows a team's folder from a person's own, not one team's from
+  another's. A move between two teams' things is refused by the gateway.
 - A window learns of another window's change when it reads the Library again: on
   its own changes, every half minute while the Library is open, and when the person
   comes back to the window.

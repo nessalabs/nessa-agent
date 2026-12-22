@@ -1,4 +1,4 @@
-import { useState, type HTMLAttributes, type ReactNode } from "react"
+import { useRef, useState, type HTMLAttributes, type ReactNode } from "react"
 import { useClipboardWrite } from "../../../conversation"
 import { openSettings } from "../../settings"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
@@ -56,7 +56,8 @@ export function RowShell({
   const { folders, tiles } = shelf
   const session = sessionOf(row)
   const after = useAfterMenuCloses()
-  const [renaming, setRenaming] = useState(false)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const more = useRef<HTMLButtonElement>(null)
   const { menu, dialogs } = useOutputsMenu({
     gatewayId: row.gatewayId,
     sessionId: session,
@@ -70,7 +71,10 @@ export function RowShell({
         row={row}
         actions={actions}
         shelf={shelf}
-        rename={after.choose(() => setRenaming(true))}
+        rename={after.choose(() => {
+          more.current?.focus()
+          setRenaming(row.name)
+        })}
       />
       {menu ? <MenuSeparator /> : null}
       {menu}
@@ -104,6 +108,7 @@ export function RowShell({
             <DropdownMenu onOpenChange={after.onOpenChange}>
               <DropdownMenuTrigger asChild>
                 <button
+                  ref={more}
                   type="button"
                   className={moreClassName}
                   aria-label={`More for ${artifactTitleOf(row.name)}`}
@@ -129,11 +134,11 @@ export function RowShell({
         </ContextMenuContent>
       </ContextMenu>
       {dialogs}
-      {renaming ? (
+      {renaming !== null ? (
         <RenameArtifact
-          name={row.name}
-          onClose={() => setRenaming(false)}
-          onRename={(name) => folders.renameArtifact(row, name)}
+          name={renaming}
+          onClose={() => setRenaming(null)}
+          onRename={(name) => folders.renameArtifact(row, renaming, name)}
         />
       ) : null}
     </>

@@ -67,11 +67,12 @@ impl ProviderSessionEraser for Erased {
     }
 }
 
-struct Team;
+struct Team(Arc<Shared>);
 
 impl GroupClosureReader for Team {
     fn closure(&self, _: &OrganizationId, who: &PrincipalId) -> Result<GroupClosure, AccessError> {
-        let member = who.as_str() == OWNER || who.as_str() == MATE;
+        let member = who.as_str() == OWNER
+            || (who.as_str() == MATE && !self.0.mate_left.load(Ordering::SeqCst));
         Ok(GroupClosure {
             revision: 1,
             groups: member.then(team).into_iter().collect(),
@@ -100,6 +101,7 @@ impl ChannelFolders for Anywhere {
 struct Shared {
     with_reader: Mutex<Vec<(String, Option<u64>)>>,
     down: AtomicBool,
+    mate_left: AtomicBool,
 }
 
 impl ShareRows for Shared {
@@ -155,7 +157,7 @@ fn library(bound: bool) -> Library {
     let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .unwrap()
-            .with_groups(Arc::new(Team))
+            .with_groups(Arc::new(Team(shared.clone())))
             .with_shares(shared.clone()),
     );
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());

@@ -202,6 +202,13 @@ async fn spec_folder_009_what_is_made_in_a_teams_project_is_the_teams() {
         library.make(READER, "Trip.md", top_of(&project)).await,
         Err(ConversationError::ChannelNotFound)
     ));
+    let again = library.make(MATE, "Trip.md", top_of(&project)).await;
+    assert_eq!(again.unwrap().id, made.id);
+    library.shared.mate_left.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        library.make(MATE, "Trip.md", top_of(&project)).await,
+        Err(ConversationError::ArtifactNotFound)
+    ));
 }
 
 #[tokio::test]
@@ -216,7 +223,7 @@ async fn spec_folder_006_a_stranger_reaches_no_folder_and_nothing_mixes_owners()
             "rename",
             LibraryChange::RenameFolder {
                 id: mine,
-                expected: 1,
+                expected: called("Mine"),
                 name: called("Taken"),
             },
         ),
@@ -254,7 +261,7 @@ async fn spec_folder_006_a_stranger_reaches_no_folder_and_nothing_mixes_owners()
             "rename plan",
             LibraryChange::RenameArtifact {
                 id: plan,
-                expected: 1,
+                expected: called("Plan.md"),
                 name: called("Taken.md"),
             },
         ),

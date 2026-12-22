@@ -26,11 +26,15 @@ const artifacts = (): FoldersArtifacts => ({
     name,
     ...(channelId === undefined ? {} : { channelId }),
   }),
-  rename: (_, expected) => expected === 1,
+  rename: (_, from) => from === "a.md",
+  moved: () => 2,
 })
 const folders = (ports = standInWorld().ports) =>
   inMemoryFolders(
-    { folders: [{ ...f, name: "F" }], holds: [{ artifact: x, folderId: "f" }] },
+    {
+      folders: [{ ...f, name: "F", reach: "own" }],
+      holds: [{ artifact: x, folderId: "f" }],
+    },
     ports,
     artifacts(),
   )
@@ -43,7 +47,7 @@ partContract<FolderChange>("the folders stand-in", () => {
     part,
     read: part.folders,
     change: { kind: "create", gatewayId: "a", name: "New folder" },
-    other: { kind: "rename", folder: f, name: "Trips" },
+    other: { kind: "rename", folder: f, from: "F", name: "Trips" },
     changeElsewhere: () => part.change("elsewhere-1", { kind: "delete", folder: f }),
   }
 })
@@ -62,8 +66,8 @@ describe("the folders stand-in", () => {
     const part = inMemoryFolders(
       {
         folders: [
-          { ...f, name: "F" },
-          { ...f, gatewayId: "b", name: "F" },
+          { ...f, name: "F", reach: "own" },
+          { ...f, gatewayId: "b", name: "F", reach: "own" },
         ],
         holds: [
           { artifact: x, folderId: "f" },
@@ -80,24 +84,26 @@ describe("the folders stand-in", () => {
 
   it("[LIBACT-004|test|gone-or-away] refuses a folder that is gone or on another computer", async () => {
     const part = folders()
-    const refused = (change: FolderChange) =>
-      refusalFrom(part.change(JSON.stringify(change), change))
     const gone = { gatewayId: "a", folderId: "zz" }
-    expect(await refused({ kind: "move", artifact: x, to: gone })).toEqual({
+    expect(await refusalFrom(part.move("one", { artifact: x, to: gone }))).toEqual({
       kind: "gone",
     })
-    expect(
-      await refused({
-        kind: "move",
-        artifact: { gatewayId: "b", artifactId: "x" },
-        to: f,
-      }),
-    ).toEqual({ kind: "not_allowed" })
+    const away = { artifact: { gatewayId: "b", artifactId: "x" }, to: f }
+    expect(await refusalFrom(part.move("two", away))).toEqual({ kind: "not_allowed" })
+  })
+
+  it("[LIBACT-003|test|moved-once] gives a press its first answer again, and the move's change number", async () => {
+    const part = folders()
+    const out = { artifact: x, to: null }
+    expect(await part.move("one", out)).toBe(2)
+    await part.move("two", { artifact: x, to: f })
+    expect(await part.move("one", out)).toBe(2)
+    expect(part.folderOf(x)).toBe("f")
   })
 
   it("[LIBACT-010|test|new-artifact-where-it-was-made] makes one artifact for one press, in the folder and its project", async () => {
     const part = inMemoryFolders(
-      { folders: [{ ...f, name: "F", channelId: "p" }], holds: [] },
+      { folders: [{ ...f, name: "F", channelId: "p", reach: "own" }], holds: [] },
       standInWorld().ports,
       artifacts(),
     )
@@ -108,14 +114,14 @@ describe("the folders stand-in", () => {
     expect(part.folderOf({ gatewayId: "a", artifactId: "n" })).toBe("f")
   })
 
-  it("[LIBACT-010|test|renamed-since] refuses a new name for an artifact that changed since", async () => {
+  it("[LIBACT-010|test|renamed-since] refuses a new name for an artifact another window renamed", async () => {
     const part = folders()
     const change = { kind: "renameArtifact", artifact: x, name: "b.md" } as const
-    await part.change("press-1", { ...change, expected: 1 })
-    expect(await refusalFrom(part.change("press-2", { ...change, expected: 0 }))).toEqual(
-      {
-        kind: "changed_since",
-      },
-    )
+    await part.change("press-1", { ...change, from: "a.md" })
+    expect(
+      await refusalFrom(part.change("press-2", { ...change, from: "old.md" })),
+    ).toEqual({
+      kind: "changed_since",
+    })
   })
 })

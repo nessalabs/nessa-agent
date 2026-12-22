@@ -3,13 +3,7 @@ import { checkReachable } from "../../model/check-reachable"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"
 import { everything } from "./library-ask"
-import {
-  listingDrawn,
-  noFeed,
-  rowsDrawn,
-  stepLibraryFeed,
-  type LibraryFeed,
-} from "./library-feed"
+import { noFeed, rowsDrawn, stepLibraryFeed, type LibraryFeed } from "./library-feed"
 import {
   folderIdOf,
   foldersShown,
@@ -17,7 +11,6 @@ import {
   movesOf,
   nothingMoved,
   rowsShown,
-  stillMoved,
   type LibraryFolder,
   type MovedRows,
 } from "./library-folders"
@@ -48,6 +41,7 @@ const folder = (folderId: string, more: Partial<LibraryFolder> = {}): LibraryFol
   gatewayId: "a",
   folderId,
   name: folderId,
+  reach: "own",
   ...more,
 })
 const artifacts: LibraryPlace = { ...libraryStart, tab: "artifacts" }
@@ -59,13 +53,19 @@ const channels = [
 
 type Spot = "f" | "g" | null
 
+interface Placed {
+  readonly spot: Spot
+  readonly change: number
+}
+
 interface World {
-  readonly server: Spot
+  readonly server: Placed
   readonly feed: LibraryFeed
   readonly moved: MovedRows
-  readonly answers: readonly { readonly asked: number; readonly spot: Spot }[]
-  readonly press: { readonly to: Spot; readonly at: "sent" | "applied" } | null
-  readonly settled: boolean
+  readonly listings: readonly { readonly asked: number; readonly placed: Placed }[]
+  readonly press: Spot | "none"
+  readonly placements: readonly Placed[]
+  readonly heard: Placed
   readonly presses: number
   readonly others: number
   readonly refreshes: number
@@ -74,19 +74,25 @@ interface World {
 type Step =
   | { readonly type: "press"; readonly to: Spot }
   | { readonly type: "applied" }
-  | { readonly type: "done" }
-  | { readonly type: "lost" }
+  | { readonly type: "answered"; readonly at: number }
+  | { readonly type: "lost"; readonly at: number }
   | { readonly type: "other"; readonly to: Spot }
   | { readonly type: "refresh" }
-  | { readonly type: "answer"; readonly at: number }
-  | { readonly type: "drawn" }
+  | { readonly type: "listed"; readonly at: number }
 
 interface Rules {
-  readonly overlay: boolean
-  readonly listingOf: (feed: LibraryFeed) => number
+  readonly remember: typeof movedAway
+  readonly shown: typeof folderIdOf
 }
 
-const asBuilt: Rules = { overlay: true, listingOf: listingDrawn }
+const asBuilt: Rules = { remember: movedAway, shown: folderIdOf }
+
+const without = <Item>(items: readonly Item[], at: number) =>
+  items.filter((_, each) => each !== at)
+
+const putIn = ({ change }: Placed, spot: Spot): Placed => ({ spot, change: change + 1 })
+
+const later = (a: Placed, b: Placed) => (b.change > a.change ? b : a)
 
 function asksAgain(world: World, keep: boolean): World {
   const asked = stepLibraryFeed(world.feed, {
@@ -103,18 +109,19 @@ function asksAgain(world: World, keep: boolean): World {
   return {
     ...world,
     feed,
-    answers: [...world.answers, { asked: feed.asked, spot: world.server }],
+    listings: [...world.listings, { asked: feed.asked, placed: world.server }],
   }
 }
 
 const start: World = asksAgain(
   {
-    server: null,
+    server: { spot: null, change: 1 },
     feed: noFeed,
     moved: nothingMoved,
-    answers: [],
-    press: null,
-    settled: true,
+    listings: [],
+    press: "none",
+    placements: [],
+    heard: { spot: null, change: 1 },
     presses: 0,
     others: 0,
     refreshes: 0,
@@ -125,17 +132,17 @@ const start: World = asksAgain(
 function actionsOf(world: World): readonly Step[] {
   const spots: readonly Spot[] = ["f", "g", null]
   return [
-    ...(world.press === null && world.presses < 2
+    ...(world.press === "none" && world.presses < 2
       ? spots.map((to) => ({ type: "press", to }) as const)
       : []),
-    ...(world.press?.at === "sent" ? [{ type: "applied" } as const] : []),
-    ...(world.press?.at === "applied"
-      ? [{ type: "done" } as const, { type: "lost" } as const]
-      : []),
+    ...(world.press !== "none" ? [{ type: "applied" } as const] : []),
+    ...world.placements.flatMap((_, at) => [
+      { type: "answered", at } as const,
+      { type: "lost", at } as const,
+    ]),
     ...(world.others < 1 ? spots.map((to) => ({ type: "other", to }) as const) : []),
     ...(world.refreshes < 1 ? [{ type: "refresh" } as const] : []),
-    ...world.answers.map((_, at) => ({ type: "answer", at }) as const),
-    { type: "drawn" },
+    ...world.listings.map((_, at) => ({ type: "listed", at }) as const),
   ]
 }
 
@@ -144,79 +151,75 @@ const takeStep =
   (world: World, step: Step): World | undefined => {
     switch (step.type) {
       case "press":
+        return { ...world, press: step.to, presses: world.presses + 1 }
+      case "applied": {
+        if (world.press === "none") return undefined
+        const server = putIn(world.server, world.press)
         return {
           ...world,
-          press: { to: step.to, at: "sent" },
-          presses: world.presses + 1,
-          settled: false,
+          server,
+          press: "none",
+          placements: [...world.placements, server],
         }
-      case "applied":
-        return world.press
-          ? {
-              ...world,
-              server: world.press.to,
-              press: { ...world.press, at: "applied" },
-            }
-          : undefined
-      case "done": {
-        if (!world.press) return undefined
-        const { to } = world.press
-        const moved = movedAway(
-          world.moved,
-          {
-            kind: "move",
-            artifact: { gatewayId: "a", artifactId: "x" },
-            to: to === null ? null : { gatewayId: "a", folderId: to },
-          },
-          world.feed.asked,
-        )
+      }
+      case "answered": {
+        const placed = world.placements[step.at]
+        if (!placed) return undefined
+        const to = placed.spot === null ? null : { gatewayId: "a", folderId: placed.spot }
+        const artifact = { gatewayId: "a", artifactId: "x" }
         return asksAgain(
           {
             ...world,
-            press: null,
-            moved: rules.overlay ? moved : world.moved,
-            settled: world.server === to,
+            placements: without(world.placements, step.at),
+            moved: rules.remember(world.moved, { artifact, to }, placed.change),
+            heard: later(world.heard, placed),
           },
           true,
         )
       }
       case "lost":
-        return asksAgain({ ...world, press: null, settled: false }, true)
+        return asksAgain(
+          { ...world, placements: without(world.placements, step.at) },
+          true,
+        )
       case "other":
-        return { ...world, server: step.to, others: world.others + 1, settled: false }
-      case "refresh":
-        return asksAgain({ ...world, refreshes: world.refreshes + 1 }, true)
-      case "answer": {
-        const answer = world.answers[step.at]
-        if (!answer) return undefined
         return {
           ...world,
-          answers: world.answers.filter((_, at) => at !== step.at),
-          feed: stepLibraryFeed(world.feed, {
-            type: "answered",
-            asked: answer.asked,
-            gatewayId: "a",
-            page: {
-              rows: [wire(answer.spot === null ? {} : { folderId: answer.spot })],
-              whole: true,
-            },
-          }),
+          server: putIn(world.server, step.to),
+          others: world.others + 1,
         }
-      }
-      case "drawn": {
-        const moved = stillMoved(world.moved, rules.listingOf(world.feed))
-        return moved === world.moved ? undefined : { ...world, moved }
+      case "refresh":
+        return asksAgain({ ...world, refreshes: world.refreshes + 1 }, true)
+      case "listed": {
+        const listing = world.listings[step.at]
+        if (!listing) return undefined
+        const { asked, placed } = listing
+        const { spot, change } = placed
+        const feed = stepLibraryFeed(world.feed, {
+          type: "answered",
+          asked,
+          gatewayId: "a",
+          page: {
+            rows: [wire(spot === null ? { change } : { folderId: spot, change })],
+            whole: true,
+          },
+        })
+        const drawn = rowsDrawn(feed).some((each) => each.change === change)
+        return {
+          ...world,
+          listings: without(world.listings, step.at),
+          feed,
+          heard: drawn ? later(world.heard, placed) : world.heard,
+        }
       }
     }
   }
 
-const invariants = [
+const invariantsOf = ({ shown }: Rules) => [
   {
-    name: "a finished move is never shown undone",
-    check: ({ feed, moved, settled, server, presses }: World) =>
-      !settled ||
-      presses === 0 ||
-      rowsDrawn(feed).every((each) => folderIdOf(each, moved) === server),
+    name: "the latest place the window heard of is shown",
+    check: ({ feed, moved, heard }: World) =>
+      rowsDrawn(feed).every((each) => shown(each, moved) === heard.spot),
   },
   {
     name: "every artifact can be reached from where it is listed",
@@ -239,28 +242,32 @@ const check = (rules: Rules) =>
     actions: actionsOf,
     step: takeStep(rules),
     key: (world) => JSON.stringify({ ...world, moved: [...world.moved] }),
-    invariants,
+    invariants: invariantsOf(rules),
     maxStates: 1_000_000,
   })
 
+const latestPlace = "the latest place the window heard of is shown"
+
 describe("moving artifacts between folders", () => {
-  it("[LIBACT-003|test|every-order-of-moves] never shows a finished move undone, in every order", () => {
+  it("[LIBACT-003|test|every-order-of-moves] shows the latest place the window heard of, in every order", () => {
     const result = check(asBuilt)
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
     expect(result.visited).toBeGreaterThan(1_000)
-  }, 30_000)
+  }, 60_000)
 
   it("[LIBACT-003|test|no-memory-is-caught] fails when the window forgets what it moved", () => {
-    expect(check({ ...asBuilt, overlay: false }).violation?.invariant).toBe(
-      "a finished move is never shown undone",
+    expect(check({ ...asBuilt, remember: (moved) => moved }).violation?.invariant).toBe(
+      latestPlace,
     )
   })
 
-  it("[LIBACT-003|test|early-listing-is-caught] fails when the old listing, held through the refresh, counts as new", () => {
-    expect(
-      check({ ...asBuilt, listingOf: (feed) => feed.asked }).violation?.invariant,
-    ).toBe("a finished move is never shown undone")
+  it("[FOLDER-003|test|an-older-answer-is-ignored] fails when a late answer is shown over a newer listing", () => {
+    const lastStands: typeof folderIdOf = (row, moved) =>
+      folderIdOf({ ...row, change: 0 }, moved)
+    expect(check({ ...asBuilt, shown: lastStands }).violation?.invariant).toBe(
+      latestPlace,
+    )
   })
 })
 
@@ -310,5 +317,8 @@ describe("folders on a screen", () => {
     expect(moves({ channelId: "p", folderId: "inP" })).toEqual([["top"], "inP"])
     expect(moves({})).toEqual([["top"], undefined])
     expect(moves({ reach: "share" })).toEqual([[], undefined])
+    expect(moves({ reach: "group" })).toEqual([[], undefined])
+    others.push(folder("teams", { reach: "group" }))
+    expect(moves({ reach: "group" })).toEqual([["teams"], undefined])
   })
 })

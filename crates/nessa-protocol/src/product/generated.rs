@@ -12010,6 +12010,8 @@ pub enum LibraryErrorCode {
     TypeChanged,
     #[serde(rename = "library_limit_reached")]
     LibraryLimitReached,
+    #[serde(rename = "artifact_storage_full")]
+    ArtifactStorageFull,
     #[serde(rename = "links_full")]
     LinksFull,
     #[serde(rename = "subscription_capacity")]
@@ -12041,6 +12043,7 @@ impl LibraryErrorCode {
             Self::DifferentOwner => "different_owner",
             Self::TypeChanged => "type_changed",
             Self::LibraryLimitReached => "library_limit_reached",
+            Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinksFull => "links_full",
             Self::SubscriptionCapacity => "subscription_capacity",
             Self::SubscriptionDuplicate => "subscription_duplicate",
@@ -12081,7 +12084,7 @@ pub struct ArtifactCreateParams {
 pub struct ArtifactRenameParams {
     pub request_id: String,
     pub artifact_id: ArtifactId,
-    pub expected_change: u64,
+    pub expected_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -12157,6 +12160,17 @@ pub struct ArtifactFolder {
     pub folder_id: ArtifactFolderId,
     pub name: String,
     pub place: ArtifactPlace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    pub reach: ArtifactReach,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderPlacement {
+    pub folder_id: ArtifactFolderId,
+    pub name: String,
+    pub place: ArtifactPlace,
     pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -12186,7 +12200,7 @@ pub struct FolderCreateParams {
 pub struct FolderRenameParams {
     pub request_id: String,
     pub folder_id: ArtifactFolderId,
-    pub expected_change: u64,
+    pub expected_name: String,
     pub name: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -12206,7 +12220,7 @@ pub struct FolderDeleteParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FolderChangeResult {
     pub request_id: String,
-    pub folder: ArtifactFolder,
+    pub folder: FolderPlacement,
 }
 pub type DocLiveId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

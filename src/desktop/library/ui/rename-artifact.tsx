@@ -1,4 +1,5 @@
 import { useId, useState } from "react"
+import { artifactBounds } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
@@ -16,7 +17,7 @@ export function RenameArtifact({
   const { stem, extension } = artifactNameParts(name)
   const [typed, setTyped] = useState(stem)
   const form = useId()
-  const next = artifactNamed(typed, extension)
+  const next = artifactNamed(typed, extension, artifactBounds.nameBytes)
   return (
     <Dialog
       open

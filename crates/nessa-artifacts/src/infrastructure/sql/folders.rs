@@ -1,5 +1,5 @@
 use super::{
-    bump, lock_artifact, lock_scope, reachable,
+    bump, lock_artifact, lock_scope, made_with, reachable,
     rows::{self, corrupt, Head},
     Event,
 };
@@ -237,6 +237,23 @@ fn arranged(folder: &Folder, applied: bool) -> Arranged {
     }
 }
 
+pub(super) fn lock_requests(tx: &mut dyn Tx, principal: &str) -> Result<(), RecordsError> {
+    lock_scope(tx, &format!("library:{principal}")).map(|_| ())
+}
+
+pub(super) fn arranged_with(
+    tx: &mut dyn Tx,
+    principal: &str,
+    request: &str,
+) -> Result<bool, RecordsError> {
+    Ok(tx
+        .query_opt(
+            "SELECT position FROM library_receipts WHERE principal = ? AND request = ?",
+            params![principal, request],
+        )?
+        .is_some())
+}
+
 pub(super) fn answered(
     tx: &mut dyn Tx,
     ask: &ArrangeAsk,
@@ -296,9 +313,12 @@ fn keep_answer(tx: &mut dyn Tx, ask: &ArrangeAsk, answer: &Arranged) -> Result<(
 }
 
 pub(super) fn arrange(tx: &mut dyn Tx, ask: &ArrangeAsk) -> Result<Arranged, RecordsError> {
-    lock_scope(tx, &format!("library:{}", ask.by.principal_id()))?;
+    lock_requests(tx, ask.by.principal_id())?;
     if let Some(before) = answered(tx, ask)? {
         return Ok(before);
+    }
+    if made_with(tx, ask.by.principal_id(), ask.by.request_id())? {
+        return refused(Refusal::RequestConflict);
     }
     let answer = match &ask.arrange {
         Arrange::NewFolder {
@@ -307,7 +327,7 @@ pub(super) fn arrange(tx: &mut dyn Tx, ask: &ArrangeAsk) -> Result<Arranged, Rec
             place,
             fresh,
         } => make(tx, ask, owner, name, place, fresh)?,
-        Arrange::RenameFolder { id, expected, name } => rename(tx, ask, id, *expected, name)?,
+        Arrange::RenameFolder { id, expected, name } => rename(tx, ask, id, expected, name)?,
         Arrange::MoveFolder { id, place } => put(tx, ask, id, place)?,
         Arrange::DeleteFolder { id } => delete(tx, ask, id)?,
         Arrange::RenameArtifact {
@@ -315,7 +335,7 @@ pub(super) fn arrange(tx: &mut dyn Tx, ask: &ArrangeAsk) -> Result<Arranged, Rec
             expected,
             name,
             same_kind,
-        } => rename_artifact(tx, ask, id, *expected, name, *same_kind)?,
+        } => rename_artifact(tx, ask, id, expected, name, *same_kind)?,
         Arrange::MoveArtifact { id, place } => put_artifact(tx, ask, id, place)?,
     };
     keep_answer(tx, ask, &answer)?;
@@ -380,14 +400,15 @@ fn rename(
     tx: &mut dyn Tx,
     ask: &ArrangeAsk,
     id: &FolderId,
-    expected: u64,
+    expected: &ArtifactName,
     name: &ArtifactName,
 ) -> Result<Arranged, RecordsError> {
     let found = locked(tx, id)?;
     let decision = decide_name(NameFacts {
         there: found.is_some(),
-        change: found.as_ref().map_or(0, |(folder, _)| folder.change),
-        expected,
+        as_read: found
+            .as_ref()
+            .is_some_and(|(folder, _)| &folder.name == expected),
         same_kind: true,
         same_name: found
             .as_ref()
@@ -637,15 +658,14 @@ fn rename_artifact(
     tx: &mut dyn Tx,
     ask: &ArrangeAsk,
     id: &ArtifactId,
-    expected: u64,
+    expected: &ArtifactName,
     name: &ArtifactName,
     same_kind: bool,
 ) -> Result<Arranged, RecordsError> {
     let head = lock_artifact(tx, id)?;
     let decision = decide_name(NameFacts {
         there: head.is_some(),
-        change: head.as_ref().map_or(0, |head| head.change),
-        expected,
+        as_read: head.as_ref().is_some_and(|head| &head.name == expected),
         same_kind,
         same_name: head.as_ref().is_some_and(|head| &head.name == name),
     });

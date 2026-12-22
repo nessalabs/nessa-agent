@@ -107,7 +107,7 @@ async fn change(
             let params: ArtifactRenameParams = read(params)?;
             let change = LibraryChange::RenameArtifact {
                 id: artifact_comments::artifact(&params.artifact_id)?,
-                expected: params.expected_change,
+                expected: folders::name(params.expected_name)?,
                 name: folders::name(params.name)?,
             };
             return arrange(service, session, frame_id, params.request_id, change).await;
@@ -197,7 +197,7 @@ pub(super) fn library_code(error: &ConversationError) -> LibraryErrorCode {
             LibraryRefusal::OtherOwner => LibraryErrorCode::DifferentOwner,
             LibraryRefusal::KindChanged => LibraryErrorCode::TypeChanged,
         },
-        ConversationError::Quota => LibraryErrorCode::LibraryLimitReached,
+        ConversationError::Quota => LibraryErrorCode::ArtifactStorageFull,
         ConversationError::IdempotencyConflict => LibraryErrorCode::RequestConflict,
         ConversationError::Audit => LibraryErrorCode::LibraryAuditUnavailable,
         ConversationError::InvalidInput => LibraryErrorCode::InvalidRequest,

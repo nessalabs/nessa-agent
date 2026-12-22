@@ -207,7 +207,22 @@ impl State {
         })
     }
 
+    fn made_with(&self, principal: &str, request: &str) -> bool {
+        self.receipts
+            .get(&Scope::Maker(principal.to_owned()))
+            .is_some_and(|answers| {
+                answers
+                    .iter()
+                    .any(|answer| answer.principal == principal && answer.request.id() == request)
+            })
+    }
+
     fn write(&mut self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
+        if let (WriteTarget::Unlinked { .. }, Some(request)) = (&write.target, &write.request) {
+            if self.arranged_with(write.version.author.principal_id(), request.id()) {
+                return refused(Refusal::RequestConflict);
+            }
+        }
         if let Some((conversation, owner)) = write.target.chat() {
             let event = Event {
                 conversation: Some(conversation),

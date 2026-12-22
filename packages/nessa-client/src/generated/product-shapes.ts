@@ -647,6 +647,7 @@ export type ProductShapeName =
   | "FolderListParams"
   | "FolderListResult"
   | "FolderMoveParams"
+  | "FolderPlacement"
   | "FolderRenameParams"
   | "GatewayEpoch"
   | "GithubAccount"
@@ -2050,7 +2051,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactDeleteParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"}},"required":["requestId","artifactId"]}',
   ArtifactFolder:
-    '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["folderId","name","place","change"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"reach":{"$ref":"ArtifactReach"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["folderId","name","place","reach","change"]}',
   ArtifactFolderId:
     '{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}',
   ArtifactGetParams:
@@ -2088,7 +2089,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"data":{"type":["string"],"maxLength":43692}},"required":["offset","data"]}',
   ArtifactRenameParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"}},"required":["requestId","artifactId","expectedChange","name"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"expectedName":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"}},"required":["requestId","artifactId","expectedName","name"]}',
   ArtifactRepliesParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"commentId":{"$ref":"ArtifactCommentId"},"before":{"$ref":"ArtifactCommentCursor"}},"required":["artifactId","commentId","before"]}',
   ArtifactRepliesResult:
@@ -2962,7 +2963,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   FileRef:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ChangesPath"},"lines":{"$ref":"FileLines"}},"required":["path"]}',
   FolderChangeResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folder":{"$ref":"ArtifactFolder"}},"required":["requestId","folder"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folder":{"$ref":"FolderPlacement"}},"required":["requestId","folder"]}',
   FolderCreateParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"}},"required":["requestId","name","place"]}',
   FolderDeleteParams:
@@ -2973,8 +2974,10 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"folders":{"type":["array"],"maxItems":50,"items":{"$ref":"ArtifactFolder"}},"next":{"$ref":"ListCursor"}},"required":["folders"]}',
   FolderMoveParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderId":{"$ref":"ArtifactFolderId"},"place":{"$ref":"ArtifactPlace"}},"required":["requestId","folderId","place"]}',
+  FolderPlacement:
+    '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["folderId","name","place","change"]}',
   FolderRenameParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderId":{"$ref":"ArtifactFolderId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"}},"required":["requestId","folderId","expectedChange","name"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderId":{"$ref":"ArtifactFolderId"},"expectedName":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"}},"required":["requestId","folderId","expectedName","name"]}',
   GatewayEpoch:
     '{"type":["string"],"pattern":"^[0-9a-f]{32}$","minLength":32,"maxLength":32,"x-utf8MaxBytes":32}',
   GithubAccount:
@@ -3240,7 +3243,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   LibraryChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]}},"required":["requestId","applied"]}',
   LibraryErrorCode:
-    '{"type":["string"],"enum":["not_available_yet","invalid_request","artifact_not_found","folder_not_found","project_not_found","conversation_not_found","stale_change","folder_cycle","different_owner","type_changed","library_limit_reached","links_full","subscription_capacity","subscription_duplicate","unknown_subscription","request_conflict","attachment_cleanup_unavailable","library_storage_unavailable","library_audit_unavailable"]}',
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","artifact_not_found","folder_not_found","project_not_found","conversation_not_found","stale_change","folder_cycle","different_owner","type_changed","library_limit_reached","artifact_storage_full","links_full","subscription_capacity","subscription_duplicate","unknown_subscription","request_conflict","attachment_cleanup_unavailable","library_storage_unavailable","library_audit_unavailable"]}',
   LinkedFile:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096,"pattern":"^(?:/(?!\\\\.{1,2}(?:/|$))[^/\\\\u0000-\\\\u001f\\\\u007f\\\\u0080-\\\\u009f]+)+$"}},"required":["path"]}',
   ListCursor:

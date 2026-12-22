@@ -62,7 +62,8 @@ export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
   publish(key: ArtifactKey, text: string, by: "person" | "agent"): number
   unpublish(key: ArtifactKey): void
   add(artifact: { readonly name: string; readonly channelId?: string }): LibraryWireRow
-  rename(key: Pick<ArtifactKey, "artifactId">, expected: number, name: string): boolean
+  rename(key: Pick<ArtifactKey, "artifactId">, from: string, name: string): boolean
+  moved(key: Pick<ArtifactKey, "artifactId">): number
 }
 
 const person: ArtifactAuthor = { kind: "person", person: "you", personName: "You" }
@@ -333,15 +334,21 @@ export function inMemoryArtifacts({
         ...(channelId === undefined ? {} : { channelId }),
       }
     },
-    rename({ artifactId }, expected, name) {
+    rename({ artifactId }, from, name) {
       const found = held.get(artifactId)
-      if (!found || found.gone || found.change !== expected) return false
+      if (!found || found.gone || newestOf(found).version.name !== from) return false
       found.versions = found.versions.map((each) => ({
         ...each,
         version: { ...each.version, name },
       }))
       found.change += 1
       return true
+    },
+    moved({ artifactId }) {
+      const found = held.get(artifactId)
+      if (!found) return 1
+      found.change += 1
+      return found.change
     },
     async library(gatewayId, ask) {
       if (gatewayId !== LOCAL_GATEWAY_ID) return { rows: [], whole: true }

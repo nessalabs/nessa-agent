@@ -7,6 +7,7 @@ export type CloudLimit =
   | "people_at_once"
   | "saved_versions"
   | "library"
+  | "artifact_storage"
 
 export type CloudRefusal =
   | { readonly kind: "not_available" }

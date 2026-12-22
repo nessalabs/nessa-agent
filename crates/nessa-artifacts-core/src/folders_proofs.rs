@@ -113,7 +113,7 @@ fn proof_folder_006() {
 fn proof_folder_005() {
     let facts: NameFacts = kani::any();
     if decide_name(facts) == Arrangement::Change {
-        assert!(facts.there && facts.change == facts.expected && facts.same_kind);
+        assert!(facts.there && facts.as_read && facts.same_kind);
         assert!(!facts.same_name);
     }
     kani::cover!(decide_name(facts) == Arrangement::Change);

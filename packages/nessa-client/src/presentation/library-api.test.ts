@@ -12,7 +12,7 @@ const placement = { requestId, artifactId, name: "plan.md", place, change: 2 }
 describe("library API", () => {
   it("sends each method with its own params", async () => {
     const answers: Record<string, object> = {
-      "folder.list": { folders: [folder] },
+      "folder.list": { folders: [{ ...folder, reach: "own" }] },
       "folder.delete": { requestId, applied: true },
       "artifact.create": placement,
       "artifact.rename": placement,
@@ -28,7 +28,7 @@ describe("library API", () => {
       [
         api.renameFolder,
         "folder.rename",
-        { requestId, folderId, expectedChange: 1, name: "Trips" },
+        { requestId, folderId, expectedName: "seen", name: "Trips" },
       ],
       [api.moveFolder, "folder.move", { requestId, folderId, place: {} }],
       [api.deleteFolder, "folder.delete", { requestId, folderId }],
@@ -36,7 +36,7 @@ describe("library API", () => {
       [
         api.renameArtifact,
         "artifact.rename",
-        { requestId, artifactId, expectedChange: 1, name: "plan.md" },
+        { requestId, artifactId, expectedName: "seen", name: "plan.md" },
       ],
       [api.moveArtifact, "artifact.move", { requestId, artifactId, place }],
     ] as const

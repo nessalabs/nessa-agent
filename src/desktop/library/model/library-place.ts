@@ -10,7 +10,12 @@ export interface FolderRef {
 }
 
 export type FolderNaming =
-  { readonly kind: "new" } | { readonly kind: "rename"; readonly folder: FolderRef }
+  | { readonly kind: "new" }
+  | {
+      readonly kind: "rename"
+      readonly folder: FolderRef
+      readonly from: string
+    }
 
 export interface LibraryPlace {
   readonly tab: LibraryTab
@@ -28,7 +33,10 @@ export type LibraryPlaceEvent =
   | { readonly type: "top" }
   | { readonly type: "where"; readonly where: LibraryWhere }
   | { readonly type: "newFolder" }
-  | { readonly type: "renameFolder"; readonly folder: FolderRef }
+  | {
+      readonly type: "renameFolder"
+      readonly folder: FolderRef & { readonly name: string }
+    }
   | { readonly type: "named" }
   | { readonly type: "folders"; readonly folders: readonly FolderRef[] }
   | {
@@ -94,7 +102,10 @@ export function stepLibraryPlace(
       }
     case "renameFolder":
       return showsFolders(place)
-        ? { ...place, naming: { kind: "rename", folder: event.folder } }
+        ? {
+            ...place,
+            naming: { kind: "rename", folder: event.folder, from: event.folder.name },
+          }
         : place
     case "named":
       return place.naming === null ? place : { ...place, naming: null }

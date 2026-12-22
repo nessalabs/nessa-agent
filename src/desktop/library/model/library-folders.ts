@@ -13,6 +13,7 @@ import type { LibraryRow } from "./library-row"
 export interface LibraryFolder extends FolderRef {
   readonly name: string
   readonly channelId?: string
+  readonly reach: "own" | "group"
 }
 
 export type FolderChange =
@@ -22,20 +23,25 @@ export type FolderChange =
       readonly channelId?: string
       readonly name: string
     }
-  | { readonly kind: "rename"; readonly folder: FolderRef; readonly name: string }
-  | { readonly kind: "delete"; readonly folder: FolderRef }
   | {
-      readonly kind: "move"
-      readonly artifact: ArtifactRef
-      readonly to: FolderRef | null
-      readonly channelId?: string
+      readonly kind: "rename"
+      readonly folder: FolderRef
+      readonly from: string
+      readonly name: string
     }
+  | { readonly kind: "delete"; readonly folder: FolderRef }
   | {
       readonly kind: "renameArtifact"
       readonly artifact: ArtifactRef
-      readonly expected: number
+      readonly from: string
       readonly name: string
     }
+
+export interface ArtifactMove {
+  readonly artifact: ArtifactRef
+  readonly to: FolderRef | null
+  readonly channelId?: string
+}
 
 export interface NewArtifact {
   readonly gatewayId: string
@@ -51,11 +57,11 @@ export function folderKey(folder: FolderRef): string {
   return `${folder.gatewayId}|${folder.folderId}`
 }
 
-type Placed = Pick<LibraryRow, "gatewayId" | "artifactId" | "folderId">
+type Placed = Pick<LibraryRow, "gatewayId" | "artifactId" | "folderId" | "change">
 
 export interface MovedRow {
   readonly folderId: string | null
-  readonly asked: number
+  readonly change: number
 }
 
 export type MovedRows = ReadonlyMap<string, MovedRow>
@@ -64,23 +70,20 @@ export const nothingMoved: MovedRows = new Map()
 
 export function movedAway(
   moved: MovedRows,
-  change: Extract<FolderChange, { kind: "move" }>,
-  asked: number,
+  { artifact, to }: Pick<ArtifactMove, "artifact" | "to">,
+  change: number,
 ): MovedRows {
-  return new Map(moved).set(artifactRefKey(change.artifact), {
-    folderId: change.to?.folderId ?? null,
-    asked,
-  })
-}
-
-export function stillMoved(moved: MovedRows, listing: number): MovedRows {
-  const kept = [...moved].filter(([, each]) => each.asked >= listing)
-  return kept.length === moved.size ? moved : new Map(kept)
+  const key = artifactRefKey(artifact)
+  const known = moved.get(key)
+  if (known !== undefined && known.change > change) return moved
+  return new Map(moved).set(key, { folderId: to?.folderId ?? null, change })
 }
 
 export function folderIdOf(row: Placed, moved: MovedRows): string | null {
   const now = moved.get(artifactRefKey(row))
-  return now === undefined ? (row.folderId ?? null) : now.folderId
+  return now === undefined || row.change >= now.change
+    ? (row.folderId ?? null)
+    : now.folderId
 }
 
 export function narrowed(question: LibraryQuestion, place: LibraryPlace): boolean {
@@ -138,7 +141,7 @@ export function mayHold(
   moved: MovedRows,
 ): boolean {
   return (
-    row.reach !== "share" &&
+    row.reach === folder.reach &&
     folder.gatewayId === row.gatewayId &&
     (folder.channelId === undefined || folder.channelId === row.channelId) &&
     folderIdOf(row, moved) !== folder.folderId

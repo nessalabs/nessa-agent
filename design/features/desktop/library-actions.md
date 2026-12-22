@@ -53,7 +53,7 @@ sequenceDiagram
 | --- | --- |
 | Which folders exist, and what is in them | the gateway of each computer ([folders in the Library](../gateway/library-folders.md)) |
 | Tab, open project, open folder, Where, which name is being typed | `model/library-place.ts` |
-| What a finished move did until the next listing | `MovedRows` in `model/library-folders.ts` |
+| What a finished move did, until a listing as new as it | `MovedRows` in `model/library-folders.ts` |
 | Published, synced or only here | `cloud/model/copies.ts` over the two reads |
 | Whether a change may be sent, and its id | `cloud/model/held.ts` |
 | Whether syncing is on | the copies source (`standing`) |
@@ -72,8 +72,8 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: every-place, lost-folder-is-caught, naming-elsewhere-is-caught, new-folder-from-anywhere
 - **LIBACT-002**: An artifact is left out of a list only when its folder's tile is on the same screen. A project's page draws that project's folders, the Artifacts tab draws the others, and Recents draws none. Once a search or a filter narrows the list, it looks inside every folder.
   Required scenarios: folders-of-a-place, narrowed-is-flat, hidden-only-by-its-tile
-- **LIBACT-003** [property]: A finished move is never shown undone, whatever order the change, the listings and other windows' moves arrive in.
-  Required scenarios: every-order-of-moves, no-memory-is-caught, early-listing-is-caught
+- **LIBACT-003** [property]: The window shows the latest place it heard of, by the artifact's change number, whatever order its own moves' answers, the listings and other windows' moves arrive in. A finished move is never shown undone, and a late answer never covers a newer listing.
+  Required scenarios: every-order-of-moves, no-memory-is-caught, moved-once
 - **LIBACT-004**: An artifact can go to a folder on its own computer that is in no project or in the artifact's project, and out of its folder. Something shared by another person cannot be moved. Deleting a folder keeps its artifacts. Every one of these works by pointer and by keyboard, and focus stays in the list. A refused change says so, also to a person who has left the Library.
   Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, refused-after-leaving, folders-by-pointer-and-keyboard
 - **LIBACT-005**: The line under a title says "Published" when the artifact is online, or "Only here" when syncing is on and this one is not synced. It says nothing when it is synced, when the Where filter already says so, when the state is not known, or when another person shared it. No icon says it.
@@ -86,10 +86,10 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: open-filtered, opened-from-elsewhere
 - **LIBACT-009**: "Copy from a link…" is in the page's right-click menu and under the + button when the window can read published pages, and only on the Library's own tabs, since a copy goes to no project and no folder. Once the copy is made, the box closes and the Artifacts tab is listed again with nothing narrowing it. Closing the box puts focus on the + button.
   Required scenarios: only-where-it-lands, copied-once, copy-box-by-pointer-and-keyboard, copy-box-in-webkit
-- **LIBACT-010**: New artifact makes an empty document where the person is, in the open folder, the open project or outside both, and opens it. It is offered only where an artifact can open without a chat. Rename asks for a name without its ending, and the artifact keeps its type. One press makes one artifact, also when its answer was lost. A name typed over a newer one is refused, and the window says it changed.
+- **LIBACT-010**: New artifact makes an empty document where the person is, in the open folder, the open project or outside both, and opens it. It is offered only where an artifact can open without a chat. Rename asks for a name without its ending, and the artifact keeps its type. One press makes one artifact, also when its answer was lost. A new name is sent with the one the person saw when they began to type, so a name typed over another window's is refused, and the window says it changed.
   Required scenarios: arranged-on-a-gateway, new-artifact-where-it-was-made, renamed-since, names-that-fit
-- **LIBACT-011**: The window reads the folders of every computer it can read, all pages of them. A computer that goes away keeps the folders last read from it, and only when no computer answers is the read refused. A folder inside another counts as the outer one's project. While the Library is open the window looks again every half minute and when the person returns to it, and lists again only when something changed.
-  Required scenarios: every-folder-once, one-computer-away, renamed-since, answer-lost-then-read, places-on-the-wire, told-only-of-changes, loads-when-used
+- **LIBACT-011**: The window reads the folders of every computer it can read, all pages of them. A computer that goes away keeps the folders last read from it, and only when no computer answers is the read refused. The computer says which project a folder is in and whether it is the person's own or a team's. While the Library is open the window reads folders and artifacts again every half minute and when the person returns to it.
+  Required scenarios: every-folder-once, one-computer-away, renamed-since, answer-lost-then-read, places-on-the-wire, looks-again-while-followed, loads-when-used
 
 ## Cost
 
@@ -152,7 +152,8 @@ the window, so a rare place can read the whole listing, a page at a time.
 events within their bounds with the real reducers, and four broken variants must
 each fail. The window stories are `library-folders-by-hand`,
 `library-where-filter`, `library-copy-from-link`, `library-right-click`,
-`library-arranged-by-hand` and `library-two-windows-arrange` in
+`library-arranged-by-hand`, `library-typed-over-a-newer-name` and
+`library-two-windows-arrange` in
 `verification/eval/desktop/stories`. The first three run on sample data; the
 others run on a real gateway. The box
 itself is owned by [building together](building-together.md) (BUILDUI-005).

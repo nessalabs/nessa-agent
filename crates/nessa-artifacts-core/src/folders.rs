@@ -125,8 +125,7 @@ pub fn decide_place(facts: PlaceFacts) -> Arrangement {
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct NameFacts {
     pub there: bool,
-    pub change: u64,
-    pub expected: u64,
+    pub as_read: bool,
     pub same_kind: bool,
     pub same_name: bool,
 }
@@ -134,7 +133,7 @@ pub struct NameFacts {
 pub fn decide_name(facts: NameFacts) -> Arrangement {
     if !facts.there {
         Arrangement::Refused(Refusal::NotFound)
-    } else if facts.change != facts.expected {
+    } else if !facts.as_read {
         Arrangement::Refused(Refusal::Stale)
     } else if !facts.same_kind {
         Arrangement::Refused(Refusal::KindChanged)

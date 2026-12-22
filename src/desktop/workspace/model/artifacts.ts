@@ -183,7 +183,6 @@ export interface ArtifactAsk {
   readonly commentId?: string
 }
 
-const artifactNameBytes = 255
 const extensions = /(\.dashboard\.json|\.[^.]+)$/i
 
 export function artifactNameParts(name: string): {
@@ -196,10 +195,14 @@ export function artifactNameParts(name: string): {
     : { stem, extension: name.slice(stem.length) }
 }
 
-export function artifactNamed(typed: string, extension: string): string | undefined {
+export function artifactNamed(
+  typed: string,
+  extension: string,
+  mostBytes: number,
+): string | undefined {
   const stem = typed.trim()
   const name = `${stem}${extension}`
-  const fits = utf8.encode(name).byteLength <= artifactNameBytes
+  const fits = utf8.encode(name).byteLength <= mostBytes
   return stem === "" || /[/\p{Cc}]/u.test(stem) || !fits ? undefined : name
 }
 

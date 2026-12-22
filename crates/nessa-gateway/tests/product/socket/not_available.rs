@@ -8,7 +8,7 @@ fn arranging() -> Vec<(&'static str, Value)> {
         ),
         (
             "artifact.rename",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedChange": 1, "name": "notes.md"}),
+            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedName": "seen", "name": "notes.md"}),
         ),
         (
             "artifact.move",
@@ -21,7 +21,7 @@ fn arranging() -> Vec<(&'static str, Value)> {
         ),
         (
             "folder.rename",
-            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedChange": 1, "name": "notes.md"}),
+            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedName": "seen", "name": "notes.md"}),
         ),
         (
             "folder.move",

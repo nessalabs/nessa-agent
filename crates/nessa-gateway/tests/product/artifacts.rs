@@ -81,6 +81,10 @@ fn a_refused_change_says_which_part_was_missing_and_never_what_failed_inside() {
             LibraryErrorCode::LibraryLimitReached,
         ),
         (
+            ConversationError::Quota,
+            LibraryErrorCode::ArtifactStorageFull,
+        ),
+        (
             ConversationError::Library(LibraryRefusal::OtherOwner),
             LibraryErrorCode::DifferentOwner,
         ),

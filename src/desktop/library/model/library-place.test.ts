@@ -12,7 +12,7 @@ import {
   type LibraryPlaceEvent,
 } from "./library-place"
 
-const folder = (folderId: string): FolderRef => ({ gatewayId: "a", folderId })
+const folder = (folderId: string) => ({ gatewayId: "a", folderId, name: folderId })
 const f = folder("f")
 const g = folder("g")
 

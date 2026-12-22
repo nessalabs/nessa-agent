@@ -6,6 +6,8 @@ import { libraryRows } from "../library.ts"
 import { card, tile } from "../pages/library-folders.ts"
 import { openLibrary } from "../pages/library.ts"
 
+const LOOKS_AGAIN_MS = 45_000
+
 export default story(
   {
     rule: "FOLDER-003",
@@ -74,8 +76,7 @@ export default story(
     const holder = held === outer.folderId ? "Outer" : "Inner"
     assert.ok(held === outer.folderId || held === inner.folderId)
     for (const page of windows) {
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-      await card(page, "plan.md").waitFor({ state: "detached" })
+      await card(page, "plan.md").waitFor({ state: "detached", timeout: LOOKS_AGAIN_MS })
       await tile(page, holder).click()
       await card(page, "plan.md").waitFor()
     }

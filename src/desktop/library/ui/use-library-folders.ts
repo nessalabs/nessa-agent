@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useHeld } from "../../cloud"
 import { maySend } from "../../cloud/model/held"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
@@ -9,7 +9,7 @@ import {
 import { DEFAULT_CHANNEL_ID, parseQualifiedId } from "../../workspace/model/gateway-id"
 import { channelOnGateway } from "../../workspace/model/project-join"
 import type { Channel } from "../../workspace/model/workspace-index"
-import { listingDrawn } from "../model/library-feed"
+import { LibraryHost } from "../library-host"
 import {
   folderNamed,
   mayHold,
@@ -17,7 +17,7 @@ import {
   movesOf,
   newArtifactName,
   nothingMoved,
-  stillMoved,
+  type ArtifactMove,
   type FolderChange,
   type FolderHome,
   type FolderMoves,
@@ -48,14 +48,16 @@ export interface LibraryFolders {
   readonly movesOf: (row: LibraryRow) => FolderMoves
   readonly move: (row: LibraryRow, to: FolderRef | null) => void
   readonly make: (open: (row: LibraryRow) => void) => void
-  readonly renameArtifact: (row: LibraryRow, name: string) => void
+  readonly renameArtifact: (row: LibraryRow, from: string, name: string) => void
   readonly create: (typed: string | null) => void
-  readonly rename: (folder: LibraryFolder, name: string) => void
+  readonly rename: (folder: FolderRef, from: string, name: string) => void
   readonly remove: (folder: LibraryFolder) => void
 }
 
 export type LibraryChange =
-  FolderChange | ({ readonly kind: "newArtifact" } & NewArtifact)
+  | FolderChange
+  | ({ readonly kind: "move" } & ArtifactMove)
+  | ({ readonly kind: "newArtifact" } & NewArtifact)
 
 const noFolders: readonly LibraryFolder[] = []
 
@@ -70,7 +72,7 @@ const titles: Readonly<Record<LibraryChange["kind"], string>> = {
 const titleOf = (change: LibraryChange) => titles[change.kind]
 
 export function useLibraryFolders(
-  { feed, refresh }: LibraryFeedView,
+  { refresh }: LibraryFeedView,
   [place, dispatch]: PlaceControl,
 ): LibraryFolders {
   const source = useFolderSource()
@@ -78,8 +80,9 @@ export function useLibraryFolders(
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const [moved, setMoved] = useState(nothingMoved)
   const [carried, carry] = useState<LibraryRow | null>(null)
-  const latest = useRef({ asked: feed.asked, refresh })
-  latest.current = { asked: feed.asked, refresh }
+  const { shown } = useContext(LibraryHost)
+  const latest = useRef({ shown, refresh })
+  latest.current = { shown, refresh }
   const openMade = useRef<((row: LibraryRow) => void) | null>(null)
 
   const told = useChangeFailure("library:folders", titleOf)
@@ -89,28 +92,26 @@ export function useLibraryFolders(
       ? {
           change: async (requestId, change) => {
             await told(change, async () => {
-              if (change.kind !== "newArtifact") return source.change(requestId, change)
-              const { kind: _, ...artifact } = change
-              const row = await source.make(requestId, artifact)
-              openMade.current?.(row)
+              if (change.kind === "move") {
+                const { kind: _, ...move } = change
+                const placed = await source.move(requestId, move)
+                setMoved((before) => movedAway(before, move, placed))
+              } else if (change.kind === "newArtifact") {
+                const { kind: _, ...artifact } = change
+                openMade.current?.(await source.make(requestId, artifact))
+              } else await source.change(requestId, change)
             })
-            const { asked } = latest.current
-            if (change.kind === "move")
-              setMoved((before) => movedAway(before, change, asked))
             latest.current.refresh()
           },
           follow: (changed) =>
             source.follow(() => {
               changed()
-              latest.current.refresh()
+              if (latest.current.shown) latest.current.refresh()
             }),
         }
       : {}),
   })
   const { send, reread, dismiss, change } = held
-
-  const listing = listingDrawn(feed)
-  useEffect(() => setMoved((before) => stillMoved(before, listing)), [listing])
 
   const settle = useCallback(() => {
     dismiss()
@@ -170,18 +171,18 @@ export function useLibraryFolders(
         const place = inFolder ?? home
         send({ kind: "newArtifact", ...place, name: newArtifactName })
       },
-      renameArtifact: ({ gatewayId, artifactId, change }, name) =>
+      renameArtifact: ({ gatewayId, artifactId }, from, name) =>
         void send({
           kind: "renameArtifact",
           artifact: { gatewayId, artifactId },
-          expected: change,
+          from,
           name,
         }),
       create: (typed) => {
         if (home) send(folderNamed(home, typed))
       },
-      rename: ({ gatewayId, folderId }, name) =>
-        void send({ kind: "rename", folder: { gatewayId, folderId }, name }),
+      rename: ({ gatewayId, folderId }, from, name) =>
+        void send({ kind: "rename", folder: { gatewayId, folderId }, from, name }),
       remove: ({ gatewayId, folderId }) =>
         void send({ kind: "delete", folder: { gatewayId, folderId } }),
     }),

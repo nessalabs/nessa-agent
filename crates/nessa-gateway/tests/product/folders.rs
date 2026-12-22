@@ -14,8 +14,11 @@ fn asked(folder: Option<&str>, channel: Option<&str>) -> ArtifactPlace {
 #[test]
 fn a_place_is_a_folder_or_a_project_or_neither_and_reads_back_the_same() {
     for (folder, channel) in [(None, None), (Some(FOLDER), None), (None, Some(PROJECT))] {
-        let read = place(asked(folder, channel)).unwrap();
-        assert_eq!(wire_place(&read), asked(folder, channel));
+        let read = wire_place(&place(asked(folder, channel)).unwrap());
+        assert_eq!(
+            (read.folder_id.as_deref(), read.channel_id.as_deref()),
+            (folder, channel)
+        );
     }
     for (folder, channel) in [
         (Some(FOLDER), Some(PROJECT)),

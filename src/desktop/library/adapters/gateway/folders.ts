@@ -9,12 +9,7 @@ import { cloudChangesMs, type Follow } from "../../../cloud/adapters/gateway/fol
 import { CloudRefused, refusalOf, type CloudRefusal } from "../../../cloud/model/refusal"
 import type { ArtifactSource } from "../../../workspace/application/ports"
 import type { FolderSource } from "../../application/ports"
-import {
-  folderKey,
-  type FolderChange,
-  type LibraryFolder,
-} from "../../model/library-folders"
-import type { FolderRef } from "../../model/library-place"
+import type { FolderChange, LibraryFolder } from "../../model/library-folders"
 import type { LibraryRow } from "../../model/library-row"
 
 export interface LibraryClient {
@@ -29,12 +24,9 @@ export interface GatewayFoldersPorts {
   readonly after: (ms: number, run: () => void) => () => void
 }
 
-type Listed = LibraryFolder & { readonly change: number }
-
 export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
   const followers = new Set<() => void>()
-  const listed = new Map<string, readonly Listed[]>()
-  let renaming: { readonly requestId: string; readonly expected: number } | undefined
+  const listed = new Map<string, readonly LibraryFolder[]>()
   let stopLooking: (() => void) | undefined
   const tellAll = () => [...followers].forEach((changed) => changed())
 
@@ -47,7 +39,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     return library
   }
 
-  const listAt = async (gatewayId: string): Promise<readonly Listed[]> => {
+  const listAt = async (gatewayId: string): Promise<readonly LibraryFolder[]> => {
     const library = await apiAt(gatewayId)
     const found: ArtifactFolder[] = []
     let cursor: string | undefined
@@ -56,7 +48,13 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       found.push(...page.folders)
       cursor = page.next
     } while (cursor !== undefined)
-    const folders = foldersOn(gatewayId, found)
+    const folders = found.map(({ folderId, name, channelId, reach }) => ({
+      gatewayId,
+      folderId,
+      name,
+      reach: reach === "group" ? reach : ("own" as const),
+      ...(channelId === undefined ? {} : { channelId }),
+    }))
     listed.set(gatewayId, folders)
     return folders
   }
@@ -76,25 +74,8 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
   const lookAgain = () => {
     stopLooking = ports.after(cloudChangesMs, () => {
       lookAgain()
-      const before = heldNow(listed)
-      void folders().then(
-        () => {
-          if (heldNow(listed) !== before) tellAll()
-        },
-        () => undefined,
-      )
+      tellAll()
     })
-  }
-
-  const expectedOf = async (requestId: string, folder: FolderRef) => {
-    if (renaming?.requestId === requestId) return renaming.expected
-    const named = (all: readonly Listed[] | undefined) =>
-      all?.find((each) => each.folderId === folder.folderId)
-    const held =
-      named(listed.get(folder.gatewayId)) ?? named(await listAt(folder.gatewayId))
-    if (!held) throw new CloudRefused({ kind: "gone" })
-    renaming = { requestId, expected: held.change }
-    return held.change
   }
 
   const carryOut = async (requestId: string, change: FolderChange): Promise<void> => {
@@ -108,11 +89,10 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       case "rename": {
         const { gatewayId, folderId } = change.folder
         const library = await apiAt(gatewayId)
-        const expectedChange = await expectedOf(requestId, change.folder)
         await library.renameFolder({
           requestId,
           folderId,
-          expectedChange,
+          expectedName: change.from,
           name: change.name,
         })
         return
@@ -122,26 +102,13 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
         await (await apiAt(gatewayId)).deleteFolder({ requestId, folderId })
         return
       }
-      case "move": {
-        const { gatewayId, artifactId } = change.artifact
-        if (change.to !== null && change.to.gatewayId !== gatewayId)
-          throw new CloudRefused({ kind: "not_allowed" })
-        const place = placeOf(change.to ?? change)
-        const library = await apiAt(gatewayId)
-        await library.moveArtifact({
-          requestId,
-          artifactId,
-          place,
-        })
-        return
-      }
       case "renameArtifact": {
         const { gatewayId, artifactId } = change.artifact
         const library = await apiAt(gatewayId)
         await library.renameArtifact({
           requestId,
           artifactId,
-          expectedChange: change.expected,
+          expectedName: change.from,
           name: change.name,
         })
       }
@@ -152,6 +119,15 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     folders,
     change: (requestId, change) =>
       answered(() => carryOut(requestId, change)).finally(tellAll),
+    move: (requestId, { artifact: { gatewayId, artifactId }, to, channelId }) =>
+      answered(async () => {
+        if (to !== null && to.gatewayId !== gatewayId)
+          throw new CloudRefused({ kind: "not_allowed" })
+        const library = await apiAt(gatewayId)
+        const place = placeOf(to ?? (channelId === undefined ? {} : { channelId }))
+        const { change } = await library.moveArtifact({ requestId, artifactId, place })
+        return change
+      }).finally(tellAll),
     make: (requestId, { gatewayId, name, ...home }) =>
       answered(async (): Promise<LibraryRow> => {
         const library = await apiAt(gatewayId)
@@ -199,40 +175,6 @@ function placeOf({ folderId, channelId }: ArtifactPlace): ArtifactPlace {
   return channelId === undefined ? {} : { channelId }
 }
 
-function foldersOn(
-  gatewayId: string,
-  found: readonly ArtifactFolder[],
-): readonly Listed[] {
-  const byId = new Map(found.map((folder) => [folder.folderId, folder]))
-  const projectOf = (folder: ArtifactFolder): string | undefined => {
-    const passed = new Set<string>()
-    let at: ArtifactFolder | undefined = folder
-    while (at?.place.folderId !== undefined && !passed.has(at.folderId)) {
-      passed.add(at.folderId)
-      at = byId.get(at.place.folderId)
-    }
-    return at?.place.channelId
-  }
-  return found.map((folder) => {
-    const channelId = projectOf(folder)
-    return {
-      gatewayId,
-      folderId: folder.folderId,
-      name: folder.name,
-      change: folder.change,
-      ...(channelId === undefined ? {} : { channelId }),
-    }
-  })
-}
-
-function heldNow(listed: ReadonlyMap<string, readonly Listed[]>): string {
-  return JSON.stringify(
-    [...listed.values()]
-      .flat()
-      .map((folder) => [folderKey(folder), folder.change, folder.channelId]),
-  )
-}
-
 const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
   [LibraryErrorCode.NotAvailableYet]: { kind: "not_available" },
   [LibraryErrorCode.InvalidRequest]: { kind: "not_allowed" },
@@ -245,6 +187,10 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
   [LibraryErrorCode.DifferentOwner]: { kind: "not_allowed" },
   [LibraryErrorCode.TypeChanged]: { kind: "not_allowed" },
   [LibraryErrorCode.LibraryLimitReached]: { kind: "limit_reached", limit: "library" },
+  [LibraryErrorCode.ArtifactStorageFull]: {
+    kind: "limit_reached",
+    limit: "artifact_storage",
+  },
   [LibraryErrorCode.LinksFull]: { kind: "limit_reached", limit: "library" },
   [LibraryErrorCode.SubscriptionCapacity]: { kind: "unavailable" },
   [LibraryErrorCode.SubscriptionDuplicate]: { kind: "not_allowed" },

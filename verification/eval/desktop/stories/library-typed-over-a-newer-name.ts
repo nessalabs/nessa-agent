@@ -1,0 +1,77 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { gateway, story } from "../../src/index.ts"
+import { libraryRows } from "../library.ts"
+import { card, menuItem, nameField, tile } from "../pages/library-folders.ts"
+import { openLibrary } from "../pages/library.ts"
+
+export default story(
+  {
+    rule: "FOLDER-005",
+    scenario: "stale-name",
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "artifact.library",
+    ],
+    world: { gateway: gateway.local() },
+  },
+  async ({ people }) => {
+    const owner = await people.owner.app()
+    const { folder } = await owner.library.createFolder({
+      requestId: randomUUID(),
+      name: "Trips",
+      place: {},
+    })
+    const { artifactId } = await owner.library.createArtifact({
+      requestId: randomUUID(),
+      name: "plan.md",
+      place: {},
+    })
+    const { page } = await people.owner.window("chromium", { host: "desktop" })
+    const lookAgain = () => page.evaluate(() => window.dispatchEvent(new Event("focus")))
+    await openLibrary(page)
+    await page.getByRole("tab", { name: "Artifacts" }).click()
+
+    await card(page, "plan.md").click({ button: "right" })
+    await menuItem(page, "Rename").click()
+    const name = page.getByRole("textbox", { name: "Name" })
+    await name.fill("Mine")
+    await owner.library.renameArtifact({
+      requestId: randomUUID(),
+      artifactId,
+      expectedName: "plan.md",
+      name: "theirs.md",
+    })
+    await lookAgain()
+    await card(page, "theirs.md").waitFor({ state: "attached" })
+    await name.press("Enter")
+    await page.getByText("Couldn’t rename the artifact").waitFor()
+
+    await tile(page, "Trips").focus()
+    await page.keyboard.press("F2")
+    await nameField(page).fill("Mine")
+    await owner.library.renameFolder({
+      requestId: randomUUID(),
+      folderId: folder.folderId,
+      expectedName: "Trips",
+      name: "Theirs",
+    })
+    await lookAgain()
+    await tile(page, "Theirs").waitFor({ state: "attached" })
+    await nameField(page).press("Enter")
+    await page.getByText("Couldn’t rename the folder").waitFor()
+
+    const { rows } = await libraryRows(owner)
+    assert.deepEqual(
+      rows.map((row) => row.name),
+      ["theirs.md"],
+    )
+    const { folders } = await owner.library.folders({})
+    assert.deepEqual(
+      folders.map((each) => each.name),
+      ["Theirs"],
+    )
+  },
+)

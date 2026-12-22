@@ -15,9 +15,15 @@ export function sampleFolders(
   return inMemoryFolders(
     {
       folders: [
-        { gatewayId, folderId: "team", name: "Team" },
-        { gatewayId, folderId: "games", name: "Games" },
-        { gatewayId, folderId: "lisbon", name: "Lisbon", channelId: "trips" },
+        { gatewayId, folderId: "team", name: "Team", reach: "own" },
+        { gatewayId, folderId: "games", name: "Games", reach: "own" },
+        {
+          gatewayId,
+          folderId: "lisbon",
+          name: "Lisbon",
+          reach: "own",
+          channelId: "trips",
+        },
       ],
       holds: [
         {

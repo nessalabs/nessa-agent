@@ -217,8 +217,9 @@ function Folder({
 }) {
   const after = useAfterMenuCloses()
   const pending = pendingOn(folders.pending, folder)
-  const renaming =
-    place.naming?.kind === "rename" && sameFolder(place.naming.folder, folder)
+  const { naming } = place
+  const from =
+    naming?.kind === "rename" && sameFolder(naming.folder, folder) ? naming.from : null
   const name = pending?.kind === "rename" ? pending.name : folder.name
   const rename = () => go({ type: "renameFolder", folder })
   const remove = () => folders.remove(folder)
@@ -235,10 +236,10 @@ function Folder({
           name={name}
           data-library-own-folder={folder.name}
           aria-busy={pending !== null || undefined}
-          renaming={renaming}
+          renaming={from !== null}
           onRenameEnd={(next) => {
             go({ type: "named" })
-            if (next !== null) folders.rename(folder, next)
+            if (next !== null && from !== null) folders.rename(folder, from, next)
           }}
           dropTarget={over && canDrop}
           aria-keyshortcuts="F2 Delete Meta+Backspace"
