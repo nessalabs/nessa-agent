@@ -113,7 +113,6 @@ export function LibraryPage() {
   const folderName = shelf.folders.nameOf(folder)
   const copying = useCopyFromLink(shelf, () => {
     clear()
-    go({ type: "tab", tab: "artifacts" })
     refresh()
   })
   const making = { ...folderMaking(shelf, clear), ...copying.making }

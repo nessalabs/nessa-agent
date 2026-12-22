@@ -10,7 +10,7 @@ export interface CopyFromLink {
 }
 
 export function useCopyFromLink(
-  { place, places }: Pick<LibraryShelf, "place" | "places">,
+  { place, go, places }: Pick<LibraryShelf, "place" | "go" | "places">,
   copied: () => void,
 ): CopyFromLink {
   const [asking, setAsking] = useState(false)
@@ -34,6 +34,7 @@ export function useCopyFromLink(
         onClose={close}
         onOpen={() => {
           close()
+          go({ type: "openAt", tab: "artifacts" })
           copied()
         }}
       />
