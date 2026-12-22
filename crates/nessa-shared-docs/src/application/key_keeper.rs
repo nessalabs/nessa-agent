@@ -1,8 +1,8 @@
 use super::page_side::is_not_found;
 use super::ports::{KeyProblem, LiveService, PageKeys, PagePeople};
 use crate::domain::key_for_room;
-use nessa_account_key::application::{Caller, Initiator};
-use nessa_cloud_contract::{LivePage, Mode};
+use nessa_account_key::application::{Caller, Initiator, KeySecret};
+use nessa_cloud_contract::{KeyRef, LivePage, Mode};
 use nessa_shared_docs_core::readers::{next_key_step, KeyStep};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -75,7 +75,7 @@ impl KeyKeeper {
         self.changes.subscribe()
     }
 
-    pub(super) fn people_changed(&self) {
+    pub fn people_changed(&self) {
         self.changes.send_modify(|times| *times += 1);
     }
 
@@ -209,6 +209,28 @@ impl KeyKeeper {
             }
         }
         Ok(None)
+    }
+
+    pub async fn check_codes(
+        &self,
+        page: &str,
+    ) -> Result<Option<BTreeMap<String, String>>, KeyProblem> {
+        let Some(readers) = self.has_key(page).await? else {
+            return Ok(None);
+        };
+        let mut codes = BTreeMap::new();
+        for account in readers {
+            let code = self.keys.check_code(&account).await?;
+            codes.insert(account, code);
+        }
+        Ok(Some(codes))
+    }
+
+    pub async fn open_as_reader(&self, page: &str, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
+        let people = self.people.joined(page).await;
+        let owner = people.map_err(|_| KeyProblem::Later)?.owner;
+        let owner = owner.ok_or(KeyProblem::Later)?;
+        self.keys.open_of(&owner, key).await
     }
 
     pub async fn has_key(&self, page: &str) -> Result<Option<Vec<String>>, KeyProblem> {

@@ -17,11 +17,37 @@ const LOOK_SELDOM: Duration = Duration::from_secs(3_600);
 const LOOKS_SOON: u32 = 60;
 const MOST_DOUBLINGS: u32 = 6;
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SharedNow {
+    pub carried: Vec<Shared>,
+    pub private_without_content: Vec<String>,
+}
+
+impl SharedNow {
+    pub fn private(&self) -> HashSet<String> {
+        let carried = self.carried.iter();
+        carried
+            .filter(|one| one.mode() == Mode::Private)
+            .map(|one| one.page().to_owned())
+            .chain(self.private_without_content.iter().cloned())
+            .collect()
+    }
+}
+
+impl From<Vec<Shared>> for SharedNow {
+    fn from(carried: Vec<Shared>) -> Self {
+        Self {
+            carried,
+            private_without_content: Vec::new(),
+        }
+    }
+}
+
 #[async_trait]
 pub trait SharedPages: Send + Sync {
-    async fn shared(&self) -> Result<Vec<Shared>, NotKnown>;
+    async fn shared(&self) -> Result<SharedNow, NotKnown>;
 
-    fn changes(&self) -> watch::Receiver<u64>;
+    fn changes(&self) -> watch::Receiver<()>;
 }
 
 struct HandingOut(JoinHandle<()>);
@@ -160,24 +186,22 @@ impl Follower {
             };
             tokio::select! {
                 () = clock::sleep(wait) => {}
-                Ok(()) = people.changed() => {}
+                Ok(()) = people.changed() => failures = 0,
                 changed = changes.changed() => {
                     if changed.is_err() {
                         return;
                     }
+                    failures = 0;
                 }
             }
         }
     }
 
-    fn follow(&self, shared: Vec<Shared>, as_of: u64, handing: &mut HashMap<String, HandingOut>) {
-        let now: HashSet<String> = shared.iter().map(|one| one.page().to_owned()).collect();
+    fn follow(&self, shared: SharedNow, as_of: u64, handing: &mut HashMap<String, HandingOut>) {
+        let private = shared.private();
+        let carried = shared.carried;
+        let now: HashSet<String> = carried.iter().map(|one| one.page().to_owned()).collect();
         self.docs.leave_others(&now, as_of);
-        let private: HashSet<String> = shared
-            .iter()
-            .filter(|one| one.mode() == Mode::Private)
-            .map(|one| one.page().to_owned())
-            .collect();
         handing.retain(|page, _| private.contains(page));
         self.keeper.forget_others(&private);
         for page in private {
@@ -188,7 +212,7 @@ impl Follower {
                 HandingOut(tokio::spawn(handing))
             });
         }
-        for one in shared {
+        for one in carried {
             self.docs.follow(one, as_of);
         }
     }
