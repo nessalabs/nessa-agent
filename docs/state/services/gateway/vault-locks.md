@@ -3,8 +3,10 @@ id: vault-locks
 title: The ways into the vault
 kind: statechart
 status: implemented
+sourceRevision: "69c6eb861937dfb978c79203a0500cf7e1051034"
 parent: gateway
-summary: The vault has a separate lock for each way in. A short password also needs this computer's own key and a recovery code the person has confirmed.
+summary: The vault has a separate lock for each way in. A short password also
+  needs this computer's own key and a recovery code the person has confirmed.
 sources:
   - crates/nessa-vault-core/src/protection.rs
   - crates/nessa-vault-core/src/recovery_code.rs
@@ -15,6 +17,22 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/VaultLocks.tla
   config: tla/services/gateway/VaultLocks.cfg
+modelCheck:
+  sourceRevision: "69c6eb861937dfb978c79203a0500cf7e1051034"
+  checker: tlc-1.7.4
+  date: 2026-12-22T09:02:34.517Z
+  config: tla/services/gateway/VaultLocks.cfg
+  modelDigest: 9226e49afd84705d545deaf014d64b74fc7010003c0ffd94e9e911cb0e0fb6d5
+  states: 825
+  held:
+    - TypeOK
+    - ShortNeedsTheComputer
+    - ShortHasARecoveryCode
+    - OnlyASeenCodeOpens
+    - ComputerKeyIsKept
+    - OldCopiesStayOld
+  broke: []
+  unchecked: []
 ---
 # The ways into the vault
 

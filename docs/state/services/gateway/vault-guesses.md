@@ -3,8 +3,11 @@ id: vault-guesses
 title: Counting wrong vault passwords
 kind: statechart
 status: implemented
+sourceRevision: "69c6eb861937dfb978c79203a0500cf7e1051034"
 parent: gateway
-summary: Every password try is counted before it is made. After five wrong tries the vault makes people wait, longer each time, and a restart starts the current wait again.
+summary: Every password try is counted before it is made. After five wrong tries
+  the vault makes people wait, longer each time, and a restart starts the
+  current wait again.
 sources:
   - crates/nessa-vault-core/src/tries.rs
   - crates/nessa-vault-core/src/tries_proofs.rs
@@ -15,6 +18,20 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/VaultGuesses.tla
   config: tla/services/gateway/VaultGuesses.cfg
+modelCheck:
+  sourceRevision: "69c6eb861937dfb978c79203a0500cf7e1051034"
+  checker: tlc-1.7.4
+  date: 2026-12-22T09:02:33.223Z
+  config: tla/services/gateway/VaultGuesses.cfg
+  modelDigest: 40ae6ad20c5c48cb843fc5a3aa8bbdb226a7f16ef295b85429a2a430bc40d993
+  states: 138
+  held:
+    - TypeOK
+    - EveryWrongTryIsCounted
+    - NoTryBeforeTheWaitEnds
+    - RecoveryNeverWaits
+  broke: []
+  unchecked: []
 ---
 # Counting wrong vault passwords
 

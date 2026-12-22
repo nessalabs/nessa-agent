@@ -3,8 +3,10 @@ id: vault-code-follows
 title: The account key follows the recovery code
 kind: statechart
 status: implemented
+sourceRevision: "69c6eb861937dfb978c79203a0500cf7e1051034"
 parent: gateway
-summary: One recovery code opens the vault and the cloud account. A new code marks the vault until the account key is locked to it too.
+summary: One recovery code opens the vault and the cloud account. A new code
+  marks the vault until the account key is locked to it too.
 sources:
   - crates/nessa-vault/src/application/vault.rs
   - crates/nessa-vault/src/infrastructure/encrypted_file.rs
@@ -12,6 +14,18 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/VaultCodeFollows.tla
   config: tla/services/gateway/VaultCodeFollows.cfg
+modelCheck:
+  sourceRevision: "69c6eb861937dfb978c79203a0500cf7e1051034"
+  checker: tlc-1.7.4
+  date: 2026-12-22T09:02:32.347Z
+  config: tla/services/gateway/VaultCodeFollows.cfg
+  modelDigest: 28de348d0f9e632067d0736eb00ec687ccb99275c628de9ecc103f2ad127cbf1
+  states: 185
+  held:
+    - TypeOK
+    - AccountFollowsTheCode
+  broke: []
+  unchecked: []
 ---
 # The account key follows the recovery code
 
