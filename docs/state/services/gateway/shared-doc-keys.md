@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: The page's people list says who may come in; the owner's gateway makes
   the list of people the key is locked for follow it, one step at a time.
-sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
+sourceRevision: "068499fdf7c1388a74c0475efc98485aa0602935"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/readers.rs
