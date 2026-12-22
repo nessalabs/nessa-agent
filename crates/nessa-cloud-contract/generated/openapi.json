@@ -8860,6 +8860,324 @@
         }
       }
     },
+    "/_api/v1/pages-to-copy/{address}": {
+      "get": {
+        "operationId": "readPageToCopy",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PageAddress"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageToCopy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/CopiesOff"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}": {
+      "get": {
+        "operationId": "downloadFileToCopy",
+        "description": "One file of the version readPageToCopy gave, also after a newer one went live. release_gone means that version can no longer be opened: start again.",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PageAddress"
+            }
+          },
+          {
+            "name": "release",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseId"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Digest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/CopiesOff"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ReleaseGone"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/_api/v1/pages/{page}": {
       "get": {
         "operationId": "readPage",
@@ -9157,6 +9475,423 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DeletePageRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/pages/{page}/draft": {
+      "post": {
+        "operationId": "setDraft",
+        "description": "For the owner and builders. The version must be whole, and not the live one. The draft ends when its version goes live, on a take-down, a mode change, a delete, and when Nessa stops the page.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PageId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/Forbidden"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/Paused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/PageStopped"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/RequestReused"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/DraftChanged"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error"
+                      ],
+                      "properties": {
+                        "error": {
+                          "$ref": "#/components/schemas/ReleaseIncomplete"
+                        }
+                      },
+                      "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ReleaseGone"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDraftRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/pages/{page}/draft/close": {
+      "post": {
+        "operationId": "closeDraft",
+        "description": "For the owner and builders. Does nothing when another version is the draft by now.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PageId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Forbidden"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/RequestReused"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseDraftRequest"
               }
             }
           }
@@ -10981,6 +11716,129 @@
         }
       }
     },
+    "/_api/v1/pages/{page}/visits": {
+      "get": {
+        "operationId": "readPageVisits",
+        "description": "For anyone with a role on the page. A visit shows up within seconds.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PageId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageVisits"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/NotFound"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/_api/v1/unlocks": {
       "get": {
         "operationId": "listUnlocks",
@@ -11105,7 +11963,7 @@
     "/_api/v1/unlocks/accounts/{account}/forget": {
       "post": {
         "operationId": "forgetUnlocks",
-        "description": "For nessa-cloud, with its service token, once an account is deleted. It is refused here from the first call on, and its tasks and its list go. Repeat it until it answers 204.",
+        "description": "For nessa-cloud, with its service token, once an account is deleted. It is refused here from the first call on, and its tasks and its list go. A 503 means some are still going: they go on by themselves, and a later call answers 204.",
         "parameters": [
           {
             "name": "account",
@@ -13087,6 +13945,7 @@
         "type": "object",
         "required": [
           "owner",
+          "use",
           "key",
           "revision",
           "holders",
@@ -13095,6 +13954,9 @@
         "properties": {
           "owner": {
             "$ref": "#/components/schemas/AccountId"
+          },
+          "use": {
+            "$ref": "#/components/schemas/KeyUse"
           },
           "key": {
             "$ref": "#/components/schemas/KeyRef"
@@ -13455,6 +14317,22 @@
         },
         "additionalProperties": false
       },
+      "CloseDraftRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "release"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseId"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConnectionId": {
         "type": "string",
         "pattern": "^connection_[0-9a-f]{32}$",
@@ -13485,6 +14363,27 @@
         "type": "string",
         "pattern": "^sha256:[0-9a-f]{64}$",
         "description": "SHA-256 of the parts' digests in order, each as its 32 raw bytes."
+      },
+      "CopiesOff": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "copies_off"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "description": "The owner does not let others copy this page."
       },
       "CopiesStopped": {
         "type": "object",
@@ -13573,13 +14472,21 @@
       "CopyDetails": {
         "type": "object",
         "required": [
-          "conversationId",
+          "change",
           "files"
         ],
         "properties": {
+          "change": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "The artifact's change number that this copy holds, so a computer can tell whether the copy is current.",
+            "maximum": 9007199254740991
+          },
           "conversationId": {
             "type": "string",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Absent for an artifact that has no chat."
           },
           "chatTitle": {
             "type": "string",
@@ -13980,6 +14887,85 @@
         "type": "string",
         "pattern": "^sha256:[0-9a-f]{64}$",
         "description": "SHA-256 of some bytes, in the form nessa-agent already uses."
+      },
+      "Draft": {
+        "type": "object",
+        "required": [
+          "release",
+          "room",
+          "address",
+          "url",
+          "over",
+          "by",
+          "atMs"
+        ],
+        "properties": {
+          "release": {
+            "$ref": "#/components/schemas/ReleaseId"
+          },
+          "room": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "address": {
+            "$ref": "#/components/schemas/PageAddress",
+            "description": "Random, like a private page's."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "https://nessa.page/p/<address>. Opens for the owner and builders only."
+          },
+          "over": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live version this draft already has in it, as whoever set it said. Nessa pages only keeps it. When something else went live since, putting the draft live would drop that."
+          },
+          "by": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "atMs": {
+            "$ref": "#/components/schemas/TimeMs"
+          }
+        },
+        "description": "A version the owner and builders try out before it goes live. Its room is never the live one, so testing touches no real content. Room and address stay while one draft replaces another, and are gone for good once the draft ends."
+      },
+      "DraftChanged": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "current"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "draft_changed"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Draft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "Someone else set, replaced or ended the draft. current is the draft now."
       },
       "EarlierSecret": {
         "type": "object",
@@ -14524,6 +15510,14 @@
           }
         },
         "description": "The copy is locked with a version that was replaced. Lock it again with the newest."
+      },
+      "KeyUse": {
+        "type": "string",
+        "enum": [
+          "copy",
+          "page"
+        ],
+        "description": "What a key opens: copies in the Library, or a page. A reader refuses a key made for the other one."
       },
       "KeyVersion": {
         "type": "integer",
@@ -15198,6 +16192,7 @@
         "required": [
           "requestId",
           "key",
+          "use",
           "holders",
           "signature"
         ],
@@ -15207,6 +16202,10 @@
           },
           "key": {
             "$ref": "#/components/schemas/KeyRef"
+          },
+          "use": {
+            "$ref": "#/components/schemas/KeyUse",
+            "description": "The same for every version of the key."
           },
           "previousRevision": {
             "$ref": "#/components/schemas/Revision",
@@ -15571,6 +16570,7 @@
         "type": "object",
         "required": [
           "key",
+          "use",
           "revision",
           "serverAccess",
           "accountKeyVersion"
@@ -15578,6 +16578,9 @@
         "properties": {
           "key": {
             "$ref": "#/components/schemas/KeyRef"
+          },
+          "use": {
+            "$ref": "#/components/schemas/KeyUse"
           },
           "revision": {
             "$ref": "#/components/schemas/Revision"
@@ -15630,6 +16633,7 @@
           "options",
           "room",
           "standing",
+          "draft",
           "stoppedByNessa",
           "revision",
           "createdAtMs"
@@ -15661,6 +16665,17 @@
           },
           "standing": {
             "$ref": "#/components/schemas/PageStanding"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Draft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is none, and for anyone who is not the owner or a builder."
           },
           "stoppedByNessa": {
             "type": "boolean",
@@ -15827,6 +16842,86 @@
           }
         },
         "description": "Nessa stopped this page."
+      },
+      "PageToCopy": {
+        "type": "object",
+        "required": [
+          "kind",
+          "release"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PageKind"
+          },
+          "release": {
+            "$ref": "#/components/schemas/Release"
+          }
+        },
+        "description": "The live version of a public app or doc, for someone who makes their own from it."
+      },
+      "PageVisitDay": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "opens",
+          "from"
+        ],
+        "properties": {
+          "startMs": {
+            "$ref": "#/components/schemas/TimeMs",
+            "description": "The start of the UTC day."
+          },
+          "opens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "from": {
+            "$ref": "#/components/schemas/VisitSources"
+          }
+        }
+      },
+      "PageVisits": {
+        "type": "object",
+        "required": [
+          "page",
+          "days",
+          "peopleThisWeek",
+          "peopleThisMonth",
+          "readAtMs"
+        ],
+        "properties": {
+          "page": {
+            "$ref": "#/components/schemas/PageId"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageVisitDay"
+            },
+            "maxItems": 30,
+            "description": "The last 30 days that had visits, oldest first."
+          },
+          "peopleThisWeek": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "In the last 7 days.",
+            "maximum": 9007199254740991
+          },
+          "peopleThisMonth": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "In the last 30 days.",
+            "maximum": 9007199254740991
+          },
+          "readAtMs": {
+            "$ref": "#/components/schemas/TimeMs"
+          }
+        },
+        "description": "How many times people opened the page in a browser tab. The numbers of people are estimates."
       },
       "PartsMissing": {
         "type": "object",
@@ -16261,7 +17356,7 @@
             "maxItems": 500
           }
         },
-        "description": "Files anyone can open. index.html at the root opens first. Paths are unique, ignoring case. Two paths may have the same bytes."
+        "description": "Files anyone can open. index.html at the root opens first. A doc has index.md there instead, and otherwise only pictures, sound and video: Nessa brings the code that shows it. Paths are unique, ignoring case. Two paths may have the same bytes."
       },
       "PublicFile": {
         "type": "object",
@@ -17135,6 +18230,46 @@
         },
         "description": "Made by one of Nessa's own services to ask nessa-cloud about an account. The service signs it with its own key."
       },
+      "SetDraftRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "release",
+          "replaces",
+          "over"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseId"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft the caller saw. Null when they saw none."
+          },
+          "over": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "Makes a version the page's draft. The page's revision stays as it is, so a draft never makes someone's publish fail.",
+        "additionalProperties": false
+      },
       "SharedLimitChange": {
         "type": "object",
         "required": [
@@ -17939,6 +19074,49 @@
           }
         },
         "description": "The account has no username yet, so it has no public addresses."
+      },
+      "VisitSources": {
+        "type": "object",
+        "required": [
+          "direct",
+          "whatsapp",
+          "email",
+          "search",
+          "other"
+        ],
+        "properties": {
+          "direct": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "whatsapp": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "email": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "search": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "other": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "description": "Where the opens of one day came from. Direct also holds visits through a private link or after signing in."
       },
       "VisitorSignedIn": {
         "type": "object",

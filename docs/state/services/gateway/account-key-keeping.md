@@ -1,28 +1,26 @@
 ---
 id: gateway-account-key-keeping
-title: Keep, replace and re-lock the account key
+title: Keep and replace the account key
 kind: statechart
 status: proposed
 parent: gateway
 summary: The cloud keeps one signed account key record; a device decides on the
   newest record it accepted and names the revision it was decided on; shutting a
-  device out makes a new key, a vault's new recovery code stays marked until the
-  cloud holds its lock and no longer the old one, and a device remembers for
-  which record it finished locking the artifact keys again.
+  device out makes a new key, and a vault's new recovery code stays marked until
+  the cloud holds its lock and no longer the old one.
 sources:
   - crates/nessa-account-key-core/src/reading.rs
   - crates/nessa-account-key-core/src/upkeep.rs
-  - crates/nessa-account-key-core/src/lock_again.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AccountKeyKeeping.tla
   config: tla/services/gateway/AccountKeyKeeping.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T10:06:53.139Z
+  date: 2026-12-22T10:32:46.863Z
   config: tla/services/gateway/AccountKeyKeeping.cfg
-  modelDigest: 3ea4ead3f9703eeb99bfb8ea89b572c561f36c4fd1b7fa0ae65b548bb8412eaa
-  states: 1447
+  modelDigest: 9c94eca546f226621bfd3c9fd151a96b74070f38f76ccbac7a9f3b7cb62f0e27
+  states: 1286
   held:
     - TypeOK
     - OneFirstKey
@@ -32,11 +30,10 @@ modelCheck:
     - NeverForgetsHowFar
     - UnmarkedMeansStored
     - NewCodeIsKept
-    - SettledMeansLocked
   broke: []
   unchecked: []
 ---
-# Keep, replace and re-lock the account key
+# Keep and replace the account key
 
 The cloud holds one account key record for a person: the public key, and the
 account secret locked for each device and for the recovery code. Every device
@@ -93,14 +90,8 @@ After every read, one step is chosen from what is stored, so it can stop
 anywhere and go on: lock for this vault's code, clear the mark, take the stored
 code, lock the artifact keys again, or rest. Artifact keys follow the
 contract's own order (KEYS-014): a new version, copies sealed with it, copies
-signed again, then the old version removed.
-
-```mermaid
-stateDiagram-v2
-    [*] --> Unsettled: just let in
-    Unsettled --> Settled: every artifact key is locked for the record the run started with
-    Settled --> Unsettled: a new account key, or server access changed
-```
+signed again, then the old version removed. When that counts as finished is in
+[Turn server access on and off](account-key-choices.md).
 
 Every device works this out from the record itself, so a device can finish
 what a lost one started.
@@ -120,7 +111,6 @@ to check.
 | `NeverForgetsHowFar` | A device that was shut out still knows the newest record it saw. |
 | `UnmarkedMeansStored` | A vault without the mark has a code the cloud has held. |
 | `NewCodeIsKept` | A marked vault keeps the code the person was just shown. |
-| `SettledMeansLocked` | A device says it finished only when the artifact keys are locked for that record. |
 
 Each control in
 [account-key-keeping.mjs](../../../../scripts/state-docs/probes/account-key-keeping.mjs)
@@ -136,9 +126,8 @@ was shut out can get back in.
 - Several devices let in at once. Each is its own change to the record.
 - Two vaults with new codes that both wait: the later one stored wins, and the
   other vault takes it once its own mark is cleared.
-- The artifact keys. Their order is proven for one key, with an old version
-  and two copies, in `lock_again_proofs.rs`.
 
 ## Further reading
 
 - [Let a new device into the account key](account-device-approval.md)
+- [Turn server access on and off](account-key-choices.md)

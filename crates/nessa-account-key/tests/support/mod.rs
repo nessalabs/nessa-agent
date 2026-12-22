@@ -13,8 +13,9 @@ use nessa_account_key::application::{
     RecoveryCodes, Session, Sessions, StoreProblem, VaultCode, World,
 };
 use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem};
-use nessa_account_key::infrastructure::stand_in::{StandInDirectory, StandInKeyService};
+use nessa_account_key::infrastructure::stand_in::{AlwaysTo, StandInDirectory, StandInKeyService};
 use nessa_account_key_core::CopyLock;
+use nessa_cloud_contract::KeyUse;
 use nessa_cloud_sealing::{public_half, Entropy, SealingProblem, SealingSecret};
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
@@ -441,7 +442,7 @@ impl Device {
             kept: self.vault.clone(),
             people: self.vault.clone(),
             codes: self.vault.clone(),
-            directory,
+            services: Arc::new(AlwaysTo(directory)),
             copies: self.copies.clone(),
             readers: self.readers.clone(),
             audit: self.audit.clone(),
@@ -451,8 +452,9 @@ impl Device {
     }
 
     pub async fn key(&self, id: &str) -> Result<KeySecret, AccountKeyProblem> {
-        let found = self.keys().artifact_key_for(Initiator::Upkeep, id, None);
-        found.await.map(|(key, _)| key)
+        self.keys()
+            .artifact_key_for(Initiator::Upkeep, id, KeyUse::Copy)
+            .await
     }
 
     pub async fn new_key(&self) -> KeySecret {

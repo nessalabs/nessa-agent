@@ -193,20 +193,13 @@ pub fn with_recovery(
     Ok(draft)
 }
 
-#[must_use]
-pub fn with_server_access(record: &AccountKey, server_access: ServerAccess) -> Draft {
-    Draft {
-        server_access,
-        ..Draft::of(record)
-    }
-}
-
 pub fn next_version(
     entropy: &dyn Entropy,
     record: &AccountKey,
     secret: &AccountSecret,
     next: &AccountSecret,
-    without: &str,
+    without: Option<&str>,
+    server_access: ServerAccess,
 ) -> Result<Draft, SealingProblem> {
     let account = &record.public_key.account;
     let version = record
@@ -242,7 +235,7 @@ pub fn next_version(
     let mut locks = Vec::with_capacity(record.locks.len());
     for lock in &record.locks {
         match &lock.holder {
-            AccountKeyHolder::Device { device, .. } if device == without => {}
+            AccountKeyHolder::Device { device, .. } if Some(device.as_str()) == without => {}
             AccountKeyHolder::Device { device, sealing } => locks.push(device_lock(
                 entropy,
                 account,
@@ -264,7 +257,7 @@ pub fn next_version(
     Ok(Draft {
         base: Some(record.revision),
         public_key: key,
-        server_access: record.server_access,
+        server_access,
         earlier,
         locks,
     })

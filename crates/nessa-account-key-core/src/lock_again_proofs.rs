@@ -1,7 +1,7 @@
 use crate::{next_lock_again_step, CopyLock, KeyVersionLock, LockAgain, LockAgainStep, Wanted};
 
 #[kani::proof]
-#[kani::unwind(9)]
+#[kani::unwind(10)]
 fn proof_acctkey_009_locking_again_ends_with_nothing_old_and_never_strands_a_copy() {
     let wanted = Wanted {
         account_key_version: 2,
@@ -29,7 +29,7 @@ fn proof_acctkey_009_locking_again_ends_with_nothing_old_and_never_strands_a_cop
     });
     let mut done = false;
     let mut steps = 0;
-    while steps < 7 {
+    while steps < 8 {
         let step = next_lock_again_step(LockAgain {
             newest,
             older: &held[..held_count],
@@ -62,6 +62,10 @@ fn proof_acctkey_009_locking_again_ends_with_nothing_old_and_never_strands_a_cop
                 assert_eq!(copy.key_version, newest.version);
                 copy.account_key_version = 2;
             }
+            Some(LockAgainStep::AddServers) => {
+                assert!(wanted.server_access);
+                newest.has_servers = true;
+            }
             Some(LockAgainStep::RemoveKeyVersion(version)) => {
                 assert!(version != newest.version);
                 assert!(copies.iter().all(|one| one.key_version != version));
@@ -76,7 +80,7 @@ fn proof_acctkey_009_locking_again_ends_with_nothing_old_and_never_strands_a_cop
     kani::cover!(steps == 5);
     assert!(done);
     assert_eq!(held_count, 0);
-    assert!(wanted.server_access || !newest.has_servers);
+    assert_eq!(newest.has_servers, wanted.server_access);
     assert_eq!(newest.account_key_version, 2);
     assert!(copies
         .iter()

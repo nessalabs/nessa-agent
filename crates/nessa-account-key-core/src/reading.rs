@@ -9,6 +9,7 @@ pub struct Offered {
     pub version: u32,
     pub revision: u64,
     pub same_public_key: bool,
+    pub same_record: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,9 +29,9 @@ pub fn read_record(seen: Seen, offered: Offered) -> Reading {
     let newer = offered.revision > seen.revision;
     if offered.version == seen.version {
         return match (offered.same_public_key, newer) {
-            (false, _) => Reading::Refused,
             (true, true) => Reading::Newer,
-            (true, false) => Reading::Same,
+            (true, false) if offered.same_record => Reading::Same,
+            _ => Reading::Refused,
         };
     }
     if newer {
