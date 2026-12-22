@@ -4633,6 +4633,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-deployment-core",
  "nessa-egress-core",
+ "nessa-eval-control",
  "nessa-local-storage",
  "nessa-model-egress",
  "nessa-postgres",
