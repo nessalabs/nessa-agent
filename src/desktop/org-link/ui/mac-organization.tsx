@@ -9,7 +9,7 @@ import {
   type OrgLinkPorts,
 } from "../application/link-mac"
 import { fingerprint, macLinkView, type OrganizationFacts } from "../model/mac-link"
-import { sentences } from "../../settings/model/linked-devices"
+import { sentences } from "../../settings/model/linked-device-words"
 import { linkRefusalText } from "./refusal-text"
 import { useMacLinkStatus, useOrgLink } from "./org-link-context"
 import "./org-link.css"

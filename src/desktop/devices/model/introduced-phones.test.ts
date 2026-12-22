@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { noticeText } from "../../settings/model/linked-devices"
+import { noticeText } from "../../settings/model/linked-device-words"
 import {
   allowAnswer,
   allowShown,
