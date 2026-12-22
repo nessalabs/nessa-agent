@@ -15,6 +15,7 @@ LeaveOutWhatOnlyTheLostOneKnew == TRUE
 IntroduceOnlyCompared == TRUE
 CheckTheWholeCard == TRUE
 IntroduceItself == TRUE
+RememberWhoWasIn == TRUE
 
 Mine == {"laptop", "server", "tablet", "phone"}
 Names == Mine \cup {"extra"}
@@ -27,15 +28,18 @@ VARIABLES
   stolen,    \* the phone is in the thief's hands
   tampered,  \* the thief wrote into the record
   removed,   \* the phone was removed
-  strayed    \* a device the remover could still reach lost its lock
-vars == <<key, by, claimed, compared, stolen, tampered, removed, strayed>>
+  strayed,   \* a device the remover could still reach lost its lock
+  hidden,    \* the thief took the phone's lock out of the record
+  refused    \* the person asked to remove the phone and nothing happened
+vars == <<key, by, claimed, compared, stolen, tampered, removed, strayed,
+          hidden, refused>>
 
 TypeOK ==
   /\ key \in [Names -> {"none", "own", "thief"}]
   /\ by \in [Names -> SUBSET Mine]
   /\ claimed \in [Names -> SUBSET Mine]
   /\ compared \subseteq (Mine \X Mine)
-  /\ {stolen, tampered, removed, strayed} \subseteq BOOLEAN
+  /\ {stolen, tampered, removed, strayed, hidden, refused} \subseteq BOOLEAN
 
 Init ==
   /\ key = [name \in Names |-> IF name = "laptop" THEN "own" ELSE "none"]
@@ -46,6 +50,8 @@ Init ==
   /\ tampered = FALSE
   /\ removed = FALSE
   /\ strayed = FALSE
+  /\ hidden = FALSE
+  /\ refused = FALSE
 
 ComparedOn(device) == {other \in Mine: <<device, other>> \in compared}
 
@@ -81,6 +87,7 @@ Introduces(device, name) ==
 LetsIn(host, guest) ==
   /\ key[host] = "own"
   /\ key[guest] = "none"
+  /\ ~(hidden /\ guest = "phone")
   /\ ~(stolen /\ "phone" \in {host, guest})
   /\ key' = [key EXCEPT ![guest] = "own"]
   /\ by' = [name \in Names |->
@@ -88,21 +95,21 @@ LetsIn(host, guest) ==
        ELSE IF key[name] # "none" /\ Introduces(host, name) THEN by[name] \cup {host} ELSE by[name]]
   /\ claimed' = [claimed EXCEPT ![guest] = {}]
   /\ compared' = compared \cup {<<host, guest>>, <<guest, host>>}
-  /\ UNCHANGED <<stolen, tampered, removed, strayed>>
+  /\ UNCHANGED <<stolen, tampered, removed, strayed, hidden, refused>>
 
 \* With only the recovery code, nobody introduces the device.
 Recovers ==
   /\ key["tablet"] = "none"
   /\ key' = [key EXCEPT !["tablet"] = "own"]
   /\ by' = [by EXCEPT !["tablet"] = IF IntroduceItself THEN {"tablet"} ELSE {}]
-  /\ UNCHANGED <<claimed, compared, stolen, tampered, removed, strayed>>
+  /\ UNCHANGED <<claimed, compared, stolen, tampered, removed, strayed, hidden, refused>>
 
 IsStolen ==
   /\ ~stolen
   /\ ~removed
   /\ key["phone"] = "own"
   /\ stolen' = TRUE
-  /\ UNCHANGED <<key, by, claimed, compared, tampered, removed, strayed>>
+  /\ UNCHANGED <<key, by, claimed, compared, tampered, removed, strayed, hidden, refused>>
 
 \* The thief can sign as the phone, and can write what looks like anyone's
 \* introduction.
@@ -116,7 +123,7 @@ ThiefWrites(name) ==
   /\ by' = [by EXCEPT ![name] = {"phone"}]
   /\ claimed' = [claimed EXCEPT ![name] = Mine]
   /\ tampered' = TRUE
-  /\ UNCHANGED <<compared, stolen, removed, strayed>>
+  /\ UNCHANGED <<compared, stolen, removed, strayed, hidden, refused>>
 
 \* Devices the person's comparisons lead to, one after the other, without the
 \* phone.
@@ -125,10 +132,30 @@ Together(found) ==
   LET more == UNION {ComparedOn(device): device \in found} \ (found \cup {"phone"})
   IN IF more = {} THEN found ELSE Together(found \cup more)
 
+\* The thief keeps the account secret and takes the phone off the list.
+ThiefHides ==
+  /\ stolen
+  /\ key["phone"] = "own"
+  /\ key' = [key EXCEPT !["phone"] = "none"]
+  /\ by' = [by EXCEPT !["phone"] = {}]
+  /\ hidden' = TRUE
+  /\ tampered' = TRUE
+  /\ UNCHANGED <<claimed, compared, stolen, removed, strayed, refused>>
+
+\* Without a new version nobody can leave, so a device still counts as in when
+\* its lock is gone.
+IsRefused(host) ==
+  /\ host # "phone"
+  /\ key[host] = "own"
+  /\ hidden
+  /\ ~RememberWhoWasIn
+  /\ refused' = TRUE
+  /\ UNCHANGED <<key, by, claimed, compared, stolen, tampered, removed, strayed, hidden>>
+
 Removes(host) ==
   /\ host # "phone"
   /\ key[host] = "own"
-  /\ key["phone"] # "none"
+  /\ key["phone"] # "none" \/ (hidden /\ RememberWhoWasIn)
   /\ LET without == IF LeaveOutWhatOnlyTheLostOneKnew THEN {"phone"} ELSE {}
          stay == (Fits(host, without) \cup {host}) \ {"phone"}
      IN /\ key' = [name \in Names |-> IF name \in stay THEN key[name] ELSE "none"]
@@ -138,7 +165,7 @@ Removes(host) ==
         /\ claimed' = [name \in Names |-> {}]
         /\ strayed' = (~tampered /\ ~(Together({host}) \subseteq stay))
   /\ removed' = TRUE
-  /\ UNCHANGED <<compared, stolen, tampered>>
+  /\ UNCHANGED <<compared, stolen, tampered, hidden, refused>>
 
 Next ==
   /\ ~removed
@@ -146,7 +173,8 @@ Next ==
      \/ Recovers
      \/ IsStolen
      \/ \E name \in {"extra", "server"}: ThiefWrites(name)
-     \/ \E host \in Mine: Removes(host)
+     \/ ThiefHides
+     \/ \E host \in Mine: Removes(host) \/ IsRefused(host)
 
 Spec == Init /\ [][Next]_vars
 
@@ -159,4 +187,7 @@ ThiefIsOut == removed => \A name \in Names: key[name] # "thief"
 \* Devices the person compared, one after the other, all stay when nobody
 \* tampered with the record.
 TheirOwnStay == ~strayed
+
+\* A stolen device can be removed also when it is no longer on the list.
+NobodyHides == ~refused
 ====

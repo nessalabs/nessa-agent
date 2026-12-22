@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::DeviceCard;
 use nessa_cloud_contract::{
     AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, DeviceIntroduction,
@@ -364,9 +366,19 @@ pub fn recovery_half(record: &AccountKey) -> Result<Option<[u8; 32]>, SealingPro
         .transpose()
 }
 
-pub fn devices_of(record: &AccountKey) -> impl Iterator<Item = &str> {
-    record.locks.iter().filter_map(|lock| match &lock.holder {
-        AccountKeyHolder::Device { device, .. } => Some(device.as_str()),
+pub fn device_of(lock: &AccountKeyLock) -> Option<&str> {
+    match &lock.holder {
+        AccountKeyHolder::Device { device, .. } => Some(device),
         _ => None,
-    })
+    }
+}
+
+pub fn devices_of(record: &AccountKey) -> impl Iterator<Item = &str> {
+    record.locks.iter().filter_map(device_of)
+}
+
+#[must_use]
+pub fn names_each_device_once(record: &AccountKey) -> bool {
+    let mut seen = BTreeSet::new();
+    devices_of(record).all(|device| seen.insert(device))
 }

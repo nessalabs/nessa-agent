@@ -764,7 +764,7 @@ impl AccountKeys {
                 let mut yes = open.kept.sent_yes.iter();
                 let yes = yes.find(|one| one.approval == approval).cloned();
                 if let Some(yes) = yes {
-                    self.replace(&on, &mut open, order.initiator(), |now| {
+                    self.replace(&on, &mut open, order.initiator(), |now, _| {
                         Ok((Some(yes.device.clone()), now.record.server_access))
                     })
                     .await?;

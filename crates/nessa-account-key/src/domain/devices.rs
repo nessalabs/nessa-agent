@@ -5,6 +5,8 @@ use nessa_cloud_sealing::{
     DeviceStatement, SealingProblem, SigningSecret,
 };
 
+use super::records::device_of;
+
 pub type ComparedDevice = Compared<String, [u8; 32]>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,23 +140,15 @@ impl Introducer<'_> {
         locks: &[AccountKeyLock],
         without: &str,
     ) -> Result<Vec<String>, SealingProblem> {
-        let named = |lock: &AccountKeyLock| match &lock.holder {
-            AccountKeyHolder::Device { device, .. } => Some(device.clone()),
-            _ => None,
-        };
         let mut locks = locks.to_vec();
-        locks.retain(|lock| named(lock).is_none_or(|device| device != without));
+        locks.retain(|lock| device_of(lock) != Some(without));
         let trusted = self.trusts(&locks)?;
-        let names: Vec<_> = locks.iter().filter_map(named).collect();
-        let is_trusted = |name: &String| {
-            let locks_of_it = names.iter().filter(|one| *one == name).count();
-            trusted.iter().filter(|one| one.device == *name).count() == locks_of_it
-        };
-        let mut strangers = names.clone();
-        strangers.retain(|name| name != self.device && !is_trusted(name));
-        strangers.sort();
-        strangers.dedup();
-        Ok(strangers)
+        Ok(locks
+            .iter()
+            .filter_map(device_of)
+            .filter(|name| *name != self.device && trusted.iter().all(|one| one.device != *name))
+            .map(str::to_owned)
+            .collect())
     }
 
     pub fn introduces_all(&self, locks: &mut [AccountKeyLock]) -> Result<(), SealingProblem> {

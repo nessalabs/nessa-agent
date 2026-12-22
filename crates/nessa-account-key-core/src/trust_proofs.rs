@@ -34,21 +34,28 @@ fn proof_acctkey_024_nobody_unknown_is_trusted_and_a_compared_device_always_is()
     let trusted = trusted_devices(&MINE, &compared, &cards);
     kani::cover!(trusted[0] && trusted[1] && trusted[2]);
     assert_eq!(trusted.len(), cards.len());
-    for (card, trusted) in cards.iter().zip(&trusted) {
+    for (card, is_trusted) in cards.iter().zip(&trusted) {
         let is_compared = card.device == 1;
         let has_that_key = card.signing == compared[0].signing;
-        if *trusted {
+        if *is_trusted {
             assert!(card.signing != THIEF);
             assert!(!is_compared || has_that_key);
         }
         if is_compared && has_that_key && card.introduced_by.contains(&card.signing) {
-            assert!(*trusted);
+            assert!(*is_trusted);
+        }
+        let by_somebody_trusted = cards
+            .iter()
+            .zip(&trusted)
+            .any(|(one, stands)| *stands && card.introduced_by.contains(&one.signing));
+        if by_somebody_trusted && !is_compared {
+            assert!(*is_trusted);
         }
         if !cards
             .iter()
             .any(|one| one.device == 1 && one.signing == compared[0].signing)
         {
-            assert!(!*trusted);
+            assert!(!*is_trusted);
         }
     }
 }

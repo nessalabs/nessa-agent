@@ -18,6 +18,7 @@ pub struct Held {
     pub secret: AccountSecret,
     pub accepted: Accepted,
     pub server_access: bool,
+    pub devices: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,12 +122,19 @@ impl Kept {
         self.compared.push(with);
     }
 
-    pub fn holds(&mut self, held: Held, named: &[&str]) {
+    pub fn holds(&mut self, mut held: Held) {
         let version = held.accepted.seen.version;
+        if let Some(before) = self.held.take() {
+            if before.accepted.seen.version == version {
+                let gone = |one: &String| !held.devices.contains(one);
+                let gone: Vec<_> = before.devices.into_iter().filter(gone).collect();
+                held.devices.extend(gone);
+            }
+        }
         self.sent_yes.retain(|one| one.version == version);
         self.compared.retain(|one| {
             let mut coming = self.sent_yes.iter();
-            named.contains(&one.device.as_str()) || coming.any(|yes| yes.device == one.device)
+            held.devices.contains(&one.device) || coming.any(|yes| yes.device == one.device)
         });
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);

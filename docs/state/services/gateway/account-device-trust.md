@@ -16,14 +16,15 @@ model:
   config: tla/services/gateway/AccountDeviceTrust.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T13:43:29.620Z
+  date: 2026-12-22T14:22:14.608Z
   config: tla/services/gateway/AccountDeviceTrust.cfg
-  modelDigest: 8083a1e2fbab11ab0589215e2bf2a1af3e6e90afdb785dba757636c85bf7de1e
-  states: 387
+  modelDigest: 7d18548be652d6d95d72c3b32b158659f90b77882427b0298561e446dd3b4250
+  states: 598
   held:
     - TypeOK
     - ThiefIsOut
     - TheirOwnStay
+    - NobodyHides
   broke: []
   unchecked: []
 ---
@@ -45,7 +46,6 @@ stateDiagram-v2
     [*] --> Unknown: a lock with its name is in the record
     Unknown --> Compared: the person compared the number on both
     Unknown --> Introduced: a trusted device introduced this lock
-    Introduced --> Compared: the person compared the number on both
     Compared --> Unknown: its lock has another signing key now
     Introduced --> Unknown: whoever introduced it was removed
     Compared --> Removed: the person removes it
@@ -62,12 +62,18 @@ not pass on what it only heard: otherwise a stolen device's introduction would
 live on in the names of others after it was removed. Going from one
 introduction to the next still reaches every device.
 
+A record that names one device twice is refused, so nobody can add a second lock
+under the name of a device that is trusted.
+
 ## Removing a device
 
 The new account key is locked for the remover and for the devices it trusts
 without the removed one. A device that nobody trusted introduced has to be let
-in again. That is also so for one that got in with only the recovery code, as
-long as nobody compared a number with it.
+in again. That is also so for one that got in with only the recovery code.
+
+A device leaves only with a new account key. So when a lock disappears and the
+version stays the same, somebody hid it: the device is still listed and can
+still be removed.
 
 Turning server access off makes a new account key too, and keeps every device:
 it is not about a lost one.
@@ -80,6 +86,7 @@ account secret and the stolen device's signing key.
 | Rule | Meaning |
 |---|---|
 | `ThiefIsOut` | After the removal, the account key is locked for none of the thief's keys. |
+| `NobodyHides` | A stolen device can be removed also after the thief took its lock out of the record. |
 | `TheirOwnStay` | When nobody changed the record, a device stays when comparisons lead to it without the removed one. |
 
 Each control in
@@ -90,8 +97,11 @@ follow a changed record.
 ## Left out
 
 - A thief who acts again after the removal. The new account key is not locked
-  for them, and the
-  [recovery code](account-key-keeping.md) decides who may replace a key.
+  for them.
+- The recovery code's lock. A thief can write one of their own into the record
+  until replacing a key needs the person's code.
+- That a comparison ends when the device is gone from the record. A test holds
+  it.
 - What a thief can break: with the account secret they can take locks and
   introductions out of the record, and the person lets those devices in again.
 

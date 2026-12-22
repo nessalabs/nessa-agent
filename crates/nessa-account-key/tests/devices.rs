@@ -1,7 +1,7 @@
 mod support;
 
 use nessa_account_key::application::{Action, KeyDirectory, Outcome, Status};
-use nessa_account_key::domain::{with_device, DeviceCard, Draft};
+use nessa_account_key::domain::{device_lock, with_device, AccountKeyProblem, DeviceCard, Draft};
 use nessa_cloud_contract::{AccountKey, AccountKeyHolder, AccountKeyLock, DeviceIntroduction};
 use nessa_cloud_sealing::{from_text_32, signing_half, to_text, AccountKeys as KeyPairs};
 use support::{account, device, half, lets_in, order, Cloud, Device, OsEntropy};
@@ -138,17 +138,13 @@ async fn spec_acctkey_024_a_lock_somebody_changed_is_not_trusted() {
         writes(&thief, Draft::of(&record)).await;
         removes(&laptop, &thief.name).await;
         assert_eq!(names(&now(&cloud)), expected, "{changed}");
-        let gone = if changed == 2 {
-            device(9)
-        } else {
-            desktop.name.clone()
-        };
+        let mut gone = vec![desktop.name.clone()];
+        if changed == 2 {
+            gone.insert(0, device(9));
+        }
         assert_eq!(
             left_out(&laptop),
-            [
-                (vec![gone.clone()], Outcome::Requested),
-                (vec![gone], Outcome::Done)
-            ]
+            [(gone.clone(), Outcome::Requested), (gone, Outcome::Done)]
         );
         lets_in(&laptop, &desktop).await;
         expected.push(desktop.name.clone());
@@ -257,4 +253,91 @@ async fn spec_acctkey_025_turning_servers_off_keeps_every_device() {
     }
     assert!(now(&cloud).public_key.version > 1);
     assert_eq!(names(&now(&cloud)), [laptop.name, desktop.name]);
+}
+
+#[tokio::test]
+async fn spec_acctkey_025_a_device_that_hides_itself_can_still_be_removed() {
+    for restarts in [false, true] {
+        let cloud = Cloud::new();
+        let mut laptop = cloud.first_device(1, 1, 1).await;
+        let desktop = cloud.next_device(&laptop, 2).await;
+        let thief = cloud.next_device(&laptop, 3).await;
+        let mut draft = Draft::of(&now(&cloud));
+        draft.locks.retain(|lock| {
+            !matches!(&lock.holder, AccountKeyHolder::Device { device, .. } if *device != laptop.name)
+        });
+        writes(&thief, draft).await;
+        assert_eq!(names(&now(&cloud)), std::slice::from_ref(&laptop.name));
+        laptop.keys().keep_up().await.unwrap();
+        if restarts {
+            laptop.restart();
+            laptop.keys().keep_up().await.unwrap();
+        }
+        let listed = laptop.keys().devices(&order(laptop.keys())).await.unwrap();
+        assert!(listed.iter().any(|one| one.device == thief.name));
+        removes(&laptop, &thief.name).await;
+        assert_eq!(now(&cloud).public_key.version, 2);
+        assert_ne!(laptop.secret(), thief.secret());
+        assert_eq!(left_out(&laptop)[0].0, std::slice::from_ref(&desktop.name));
+        let listed = laptop.keys().devices(&order(laptop.keys())).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            laptop
+                .keys()
+                .remove_device(order(laptop.keys()), &thief.name)
+                .await,
+            Err(AccountKeyProblem::DeviceNotFound)
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_acctkey_025_a_second_lock_for_one_device_is_refused() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let thief = cloud.next_device(&laptop, 2).await;
+    let mut record = now(&cloud);
+    let theirs = DeviceCard {
+        device: laptop.name.clone(),
+        sealing: half(9),
+        signing: signs_as(&thief),
+    };
+    let secret = thief.vault.kept(&thief.account).held.unwrap().secret;
+    let second = device_lock(&OsEntropy, &account(1), 1, &secret, &theirs, Vec::new()).unwrap();
+    record.locks.push(second);
+    let request = Draft::of(&record)
+        .sign(
+            "request_00000000000000000000000000000009".to_owned(),
+            &KeyPairs::of(&secret).unwrap(),
+        )
+        .unwrap();
+    record.revision += 1;
+    record.locks = request.locks;
+    record.signature = request.signature;
+    cloud.service.replace_account(&account(1), vec![record]);
+    assert_eq!(
+        laptop
+            .keys()
+            .remove_device(order(laptop.keys()), &thief.name)
+            .await,
+        Err(AccountKeyProblem::NotTrusted)
+    );
+    assert_eq!(cloud.service.history(&account(1)).len(), 1);
+}
+
+#[tokio::test]
+async fn spec_acctkey_025_a_device_that_removes_itself_says_who_else_was_left_out() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    let stranger = recovers(&cloud, 3).await;
+    removes(&laptop, &laptop.name).await;
+    assert_eq!(names(&now(&cloud)), [desktop.name]);
+    assert_eq!(
+        left_out(&laptop),
+        [
+            (vec![stranger.name.clone()], Outcome::Requested),
+            (vec![stranger.name], Outcome::Done)
+        ]
+    );
 }

@@ -30,6 +30,9 @@ export const probes = [
   without("IntroduceItself", "Let nobody stand for the first device's lock", [
     "TheirOwnStay",
   ]),
+  without("RememberWhoWasIn", "Believe that a device that left the list is out", [
+    "NobodyHides",
+  ]),
   {
     document: trust,
     name: "A device can be removed after the thief changed the record",

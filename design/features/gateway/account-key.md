@@ -71,14 +71,15 @@ This file holds what the gateway decides. The charts and models are in
 - **ACCTKEY-024** [provable]: A device trusts the devices whose number the person compared on it, and whoever those introduced, one after the other. A lock whose name, signing key or sealing key nobody it trusts signed for counts for nothing.
   Proof: `proof_acctkey_024`
   Required scenarios: a-lock-somebody-changed-is-not-trusted, devices-learn-of-each-other-through-the-one-that-let-them-in
-- **ACCTKEY-025** [model]: Removing a device locks the new account key only for devices the remover trusts without the removed one, so nothing a thief wrote with a stolen device survives it. A device introduces only itself and those the person compared on it. A comparison ends once the device is no longer in the record. Every other change keeps the devices. The history names each device that was left out.
-  Model rules: gateway-account-device-trust#ThiefIsOut, gateway-account-device-trust#TheirOwnStay
-  Required scenarios: a-stolen-devices-own-devices-leave-with-it, a-comparison-ends-when-the-device-is-removed-anywhere, a-device-the-remover-does-not-know-is-let-in-again, nobody-passes-on-a-device-they-only-heard-of, turning-servers-off-keeps-every-device
+- **ACCTKEY-025** [model]: Removing a device locks the new account key only for devices the remover trusts without the removed one, so no device a thief wrote into the record with a stolen one survives it. A device that vanished from the record without a new version is still listed and can still be removed. A record with two locks for one device is refused. A device introduces only itself and those the person compared on it. A comparison ends once the device is no longer in the record. Every other change keeps the devices. The history names each device that was left out.
+  Model rules: gateway-account-device-trust#ThiefIsOut, gateway-account-device-trust#TheirOwnStay, gateway-account-device-trust#NobodyHides
+  Required scenarios: a-stolen-devices-own-devices-leave-with-it, a-comparison-ends-when-the-device-is-removed-anywhere, a-device-the-remover-does-not-know-is-let-in-again, nobody-passes-on-a-device-they-only-heard-of, turning-servers-off-keeps-every-device, a-device-that-hides-itself-can-still-be-removed, a-second-lock-for-one-device-is-refused, a-device-that-removes-itself-says-who-else-was-left-out
 
 ## Known limits
 
-- A device that got in with only the recovery code is a stranger to the others until the person compares a number with it. When one of them removes a device, it is left out too and has to be let in again.
-- An introduction has no end. With two stolen devices, the second can write the first one back after it was removed, with an old introduction from a device that is still trusted. A device that never compared a number with the first one then keeps it.
+- A device that got in with only the recovery code is a stranger to the others. When one of them removes a device, it is left out too and has to be let in again, with the number.
+- An introduction has no end. With two stolen devices, the second can write the first one back after it was removed, with an old introduction from a device that is still trusted. Whoever trusts that device then trusts the first one again.
+- A thief who holds a stolen device can put a recovery code of their own into the record, or one that nothing can be locked for. A removal then locks the new key for that code, or fails until the person makes a new recovery code. They can also make a new account key without their own device in it, which looks like a removal on another device. All three end when a new version needs the person's recovery code, which the contract asks for since nessa-pages#53 and this crate takes next.
 - Someone who gets in with only the recovery code can't tell a swapped account key from the real one until their old things fail to open. The contract accepts this.
 - The first time you share with a person, the service tells you their key. It is kept from then on. If it was a wrong one, what you shared until you compared codes stays open to the service.
 - Only the device where you said yes to another one can take a failed yes back before that one shows up in the list.
@@ -169,5 +170,5 @@ device accepts is noted now, by the one function that decides whether it stands.
 ## Verification
 
 - Kani proofs in `crates/nessa-account-key-core/src/*_proofs.rs`.
-- TLC on the four models, and every control in `scripts/state-docs/probes/`.
-- `crates/nessa-account-key/tests/approval.rs`, `keeping.rs`, `interruptions.rs`, `accepted_lists.rs` and `changing_lists.rs` run whole devices against the stand-in key service. `directory.rs` holds the stand-in and the HTTP calls to the same answers.
+- TLC on the five models, and every control in `scripts/state-docs/probes/`.
+- `crates/nessa-account-key/tests/approval.rs`, `keeping.rs`, `interruptions.rs`, `accepted_lists.rs`, `changing_lists.rs` and `devices.rs` run whole devices against the stand-in key service. `directory.rs` holds the stand-in and the HTTP calls to the same answers.

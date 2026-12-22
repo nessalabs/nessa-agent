@@ -49,6 +49,7 @@ struct HeldRow {
     secret: SecretText,
     accepted: AcceptedRow,
     server_access: bool,
+    devices: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -262,6 +263,7 @@ pub(super) fn to_row(kept: &Kept) -> Result<Zeroizing<Vec<u8>>, Damaged> {
             secret: SecretText::of(held.secret.expose()),
             accepted: accepted_row(&held.accepted),
             server_access: held.server_access,
+            devices: held.devices.clone(),
         }),
         first: kept
             .first
@@ -309,6 +311,7 @@ pub(super) fn from_row(bytes: &[u8]) -> Result<Kept, Damaged> {
                 secret: AccountSecret::read(&held.secret.bytes()?)?,
                 accepted: accepted(held.accepted),
                 server_access: held.server_access,
+                devices: held.devices,
             }),
             None => None,
         },

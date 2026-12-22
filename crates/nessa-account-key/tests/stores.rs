@@ -216,6 +216,7 @@ fn everything_kept() -> Kept {
             secret: AccountSecret::random(&OsEntropy).unwrap(),
             accepted: accepted.clone(),
             server_access: true,
+            devices: vec!["device_1".into(), "device_2".into()],
         }),
         first: Some(AccountSecret::random(&OsEntropy).unwrap()),
         newest: Some(accepted),
