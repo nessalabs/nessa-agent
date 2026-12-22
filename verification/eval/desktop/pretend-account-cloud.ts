@@ -3,6 +3,7 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { realTimer } from "../src/time.ts"
 import { writeCloudConfig } from "./nessa-cloud-config.ts"
+import { returnFromSignIn } from "./sign-in-answer.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
 
 const ACCOUNT = "user_eval_account_key"
@@ -77,13 +78,7 @@ export async function pretendAccountCloud(directory: string) {
       ),
       accountToken,
     }
-    const back = new URL(asked.searchParams.get("redirect_uri") ?? "")
-    back.searchParams.set("state", asked.searchParams.get("state") ?? "")
-    back.searchParams.set(
-      "bundle",
-      Buffer.from(JSON.stringify(bundle), "utf8").toString("base64url"),
-    )
-    res.writeHead(302, { location: back.toString() }).end()
+    res.writeHead(302, { location: returnFromSignIn(asked, bundle) }).end()
   })
   await new Promise<void>((resolve) => cloud.listen(0, "127.0.0.1", resolve))
   origin = `http://127.0.0.1:${(cloud.address() as AddressInfo).port}`

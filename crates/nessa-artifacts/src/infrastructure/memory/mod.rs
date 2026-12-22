@@ -149,12 +149,10 @@ impl State {
         conversation: Option<&ConversationId>,
         owner: Option<&Owner>,
     ) -> Held {
-        let made_here = conversation.filter(|conversation| {
-            kept.is_none_or(|kept| kept.made_in.as_ref() == Some(*conversation))
-        });
+        let made_in = kept.map_or(conversation, |kept| kept.made_in.as_ref());
         Held {
             artifact: kept.map_or(0, Kept::held),
-            chat: made_here.map_or(0, |conversation| self.made_held(conversation)),
+            chat: made_in.map_or(0, |conversation| self.made_held(conversation)),
             owner: owner.map_or(0, |owner| self.owner_held(owner)),
         }
     }

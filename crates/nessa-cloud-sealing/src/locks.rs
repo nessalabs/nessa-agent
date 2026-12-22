@@ -49,7 +49,7 @@ impl TryCryptoRng for Drawn<'_> {}
 
 fn lock(
     entropy: &dyn Entropy,
-    plain: &[u8; 32],
+    plain: &[u8],
     sealing: &[u8; 32],
     additional: &[u8],
 ) -> Result<String, SealingProblem> {
@@ -161,6 +161,39 @@ pub fn open_account_secret(
     locked: &str,
 ) -> Result<AccountSecret, SealingProblem> {
     AccountSecret::read(&unlock(with, &lock_for.additional(), locked)?)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignInLock<'a> {
+    pub device: &'a str,
+    pub state: &'a str,
+}
+
+impl SignInLock<'_> {
+    fn additional(&self) -> Vec<u8> {
+        bound(&[
+            Field::Text("sign_in_answer"),
+            Field::Text(self.device),
+            Field::Text(self.state),
+        ])
+    }
+}
+
+pub fn lock_sign_in(
+    entropy: &dyn Entropy,
+    answer: &[u8],
+    lock_for: SignInLock<'_>,
+    sealing: &[u8; 32],
+) -> Result<String, SealingProblem> {
+    lock(entropy, answer, sealing, &lock_for.additional())
+}
+
+pub fn open_sign_in(
+    with: &SealingSecret,
+    lock_for: SignInLock<'_>,
+    locked: &str,
+) -> Result<Zeroizing<Vec<u8>>, SealingProblem> {
+    unlock(with, &lock_for.additional(), locked)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

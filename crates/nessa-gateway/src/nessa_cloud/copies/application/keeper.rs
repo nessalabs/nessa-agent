@@ -1,8 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_copies::application::{Copies, CopyPorts, CopyReader};
 use nessa_copies::domain::{ByPerson, SignedIn, Span};
+use nessa_timer::clock;
 use tokio::sync::watch;
 use url::Url;
 use zeroize::Zeroizing;
@@ -10,6 +12,8 @@ use zeroize::Zeroizing;
 use crate::nessa_cloud::account_key::application::KnownDevices;
 use crate::nessa_cloud::application::{CloudCaller, CloudConnectionWatcher, CloudDeparture};
 use crate::nessa_cloud::domain::VerifiedCloudConnection;
+
+const CHANGES_GATHER_FOR: Duration = Duration::from_secs(2);
 
 pub struct CopyKeeper {
     pub copies: Arc<Copies>,
@@ -38,6 +42,14 @@ impl CopyKeeper {
             self.follows(ready),
             self.follows(replaced)
         );
+    }
+
+    pub async fn follows_artifacts(self: Arc<Self>, mut changes: watch::Receiver<u64>) {
+        while changes.changed().await.is_ok() {
+            clock::sleep(CHANGES_GATHER_FOR).await;
+            changes.borrow_and_update();
+            self.copies.artifacts_changed();
+        }
     }
 
     async fn follows<Seen>(&self, mut key: watch::Receiver<Seen>) {

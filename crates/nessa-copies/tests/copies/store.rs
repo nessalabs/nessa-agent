@@ -81,7 +81,10 @@ async fn items_are_kept_in_order(store: &SqlCopies) {
     let mut failed = store.item(ME, "a").await.unwrap();
     failed.fact = failed.fact.troubled(Trouble::Full { change: 5 });
     let written = store.write_item(ME, 3, &failed, None, Some(note()));
-    written.await.unwrap();
+    let failed = Item {
+        version: written.await.unwrap().version,
+        ..failed
+    };
     assert_eq!(store.item(ME, "a").await.unwrap(), failed);
     let standing = store.standings().await.unwrap().remove(0);
     assert_eq!(standing.last_copied_at_ms, Some(9));
@@ -103,6 +106,33 @@ async fn items_are_kept_in_order(store: &SqlCopies) {
     let late = store.write_item(ME, 3, &failed, None, None).await;
     assert_eq!(late, Err(StoreProblem::Moved));
     let _ = on;
+}
+
+async fn a_write_given_up_on_changes_nothing_after_another(store: &SqlCopies) {
+    is_on(store).await;
+    let write = |item: Item| async move { store.write_item(ME, 3, &item, None, None).await };
+    let mut item = Item::new("a");
+    item.fact = item.fact.before_saving();
+    let sending = write(item.clone()).await.unwrap();
+    let late = Item {
+        fact: sending.fact.saved(4),
+        ..sending.clone()
+    };
+    let leaving = Item {
+        fact: sending.fact.before_removing(),
+        ..sending
+    };
+    let leaving = write(leaving).await.unwrap();
+    assert_eq!(write(late.clone()).await, Err(StoreProblem::Moved));
+    let gone = Item {
+        fact: leaving.fact.removed(),
+        ..leaving
+    };
+    assert_eq!(write(gone).await.unwrap(), Item::new("a"));
+    assert_eq!(write(late.clone()).await, Err(StoreProblem::Moved));
+    let again = write(item).await.unwrap();
+    assert_eq!(write(late).await, Err(StoreProblem::Moved));
+    assert_eq!(store.item(ME, "a").await.unwrap(), again);
 }
 
 async fn leaving_out_survives_other_writes(store: &SqlCopies) {
@@ -170,6 +200,7 @@ macro_rules! rules {
 rules!(
     standings_change_once,
     items_are_kept_in_order,
+    a_write_given_up_on_changes_nothing_after_another,
     leaving_out_survives_other_writes,
     what_was_seen_only_goes_up_until_it_is_made_here,
     a_failed_stop_is_recorded

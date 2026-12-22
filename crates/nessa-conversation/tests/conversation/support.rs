@@ -3655,8 +3655,27 @@ pub fn bind_memory_artifacts(
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
     );
-    service.bind_artifacts(store.clone(), [0xaa; 16]);
+    bind_artifact_store(service, store.clone());
     store
+}
+
+pub fn bind_artifact_store(
+    service: &crate::application::ConversationService,
+    store: nessa_artifacts::application::ArtifactStore,
+) {
+    use nessa_docs::application::{DocPorts, LiveDocs};
+    use nessa_docs::infrastructure::{ArtifactVersions, WallClock, YrsMerge};
+    use nessa_docs::stand_ins::{MemoryAccess, MemoryDocLog};
+    use std::sync::Arc;
+    service.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(YrsMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(ArtifactVersions::new(store.clone())),
+        access: Arc::new(MemoryAccess::default()),
+        clock: Arc::new(WallClock),
+        document_bytes: crate::application::MAX_DOCUMENT_BYTES,
+    })));
+    service.bind_artifacts(store, [0xaa; 16]);
 }
 
 pub async fn publish_named(

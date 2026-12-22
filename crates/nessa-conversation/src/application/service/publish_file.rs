@@ -1,4 +1,5 @@
 use super::artifacts::{store_error, write_request};
+use super::live_documents::{agent_author, is_live, live_request, whole_text, SaveError};
 use super::{
     to_its_end, ConversationError, ConversationFolder, ConversationService, LiveConversation,
 };
@@ -7,11 +8,12 @@ use crate::application::{
 };
 use nessa_artifacts::{
     application::{
-        ArtifactOwner, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk, VersionDraft,
-        WriteTarget, WritingChat, Written,
+        Artifact, ArtifactOwner, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk,
+        VersionDraft, WriteTarget, WritingChat, Written,
     },
     domain::{Refusal, WholeWriter},
 };
+use nessa_docs::application::{NewText, Save};
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactSource, LeaseWrite, PublishedFile},
@@ -118,6 +120,15 @@ impl PublishFileError {
     }
 }
 
+impl From<SaveError> for PublishFileError {
+    fn from(error: SaveError) -> Self {
+        match error {
+            SaveError::TooLarge => Self::Folder(FolderFileRefusal::TooLarge),
+            error => Self::of_service(error.into()),
+        }
+    }
+}
+
 pub(super) fn unix_ms(at: std::time::SystemTime) -> u64 {
     at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| {
         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
@@ -207,6 +218,44 @@ impl ConversationService {
         .map_err(PublishFileError::of_service)??;
         self.artifacts_changed(written.id).await;
         Ok(written)
+    }
+
+    pub(super) async fn save_live_under_lease(
+        &self,
+        source: &AgentToolSource,
+        live: Arc<LiveConversation>,
+        listed: Artifact,
+        actor: ActionContext,
+        save: Save,
+    ) -> Result<Result<Written, SaveError>, PublishFileError> {
+        let service = self.clone();
+        let (conversation, caller) = (source.source.clone(), source.caller.clone());
+        let lease = Self::lease_write(source, actor);
+        let of_service = PublishFileError::of_service;
+        to_its_end(async move {
+            if let Err(refusal) = service.ready_live(&listed).await {
+                return Ok(Err(refusal));
+            }
+            let steady = service.inner.owner_moves.steady().await;
+            let owner = service.owner_now(&conversation, &steady).await;
+            let owner = owner.map_err(of_service)?.owner;
+            service
+                .move_artifacts(&caller, &conversation, &owner)
+                .await
+                .map_err(of_service)?;
+            let taking = service.take_live(&conversation, &listed, &save);
+            let taken = live
+                .agent
+                .session_manager()
+                .while_lease_writes(&lease, taking)
+                .await
+                .map_err(|_| PublishFileError::LeaseEnded)?
+                .map_err(of_service)?;
+            drop(steady);
+            Ok(service.finish_live(&listed, &save, taken).await)
+        })
+        .await
+        .map_err(of_service)?
     }
 
     pub(super) fn agent_actor(source: &AgentToolSource) -> Result<ActionContext, PublishFileError> {
@@ -301,6 +350,23 @@ impl ConversationService {
         {
             return self.published_before(written).await;
         }
+        let live_over = match &over {
+            Some(over) => {
+                let listed = self
+                    .linked_artifact(&source.source, over.artifact)
+                    .await
+                    .map_err(PublishFileError::of_service)?;
+                is_live(listed.newest.file.media_type()).then_some((listed, over.clone()))
+            }
+            None => None,
+        };
+        if let Some((listed, _)) = &live_over {
+            let (asked, request) = (agent_author(&source, &author), live_request(&request));
+            let answered = self.saved_live(listed, &asked, &request).await;
+            if let Some(written) = answered.map_err(PublishFileError::of_service)? {
+                return self.published_before(written).await;
+            }
+        }
         let _room = self
             .inner
             .publishing
@@ -317,6 +383,29 @@ impl ConversationService {
             return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
         }
         let content = read_whole(file.chunks, &published).await?;
+        if is_live(&media) && std::str::from_utf8(&content).is_err() {
+            return Err(PublishFileError::NotADocument);
+        }
+        if let Some((listed, over)) = live_over {
+            if !is_live(&media) {
+                return Err(PublishFileError::NotADocument);
+            }
+            let (base, text) = (over.base_version, whole_text(content));
+            let text = text.map_err(PublishFileError::of_service)?;
+            let save = Save {
+                author: agent_author(&source, &author),
+                request: live_request(&request),
+                new: match over.replace {
+                    true => NewText::Replacement { base, text },
+                    false => NewText::Whole { base, text },
+                },
+                thread: None,
+            };
+            let written = self
+                .save_live_under_lease(&source, live, listed, author, save)
+                .await??;
+            return self.published_before(written).await;
+        }
         let (name, over, ask) = match over {
             None => {
                 let name = match requested_name {
