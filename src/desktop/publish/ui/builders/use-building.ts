@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react"
-import { CloudRefused } from "../../../cloud/model/refusal"
+import { CloudRefused, refusalOf, type CloudRefusal } from "../../../cloud/model/refusal"
 import {
   useCloudSources,
   useHeld,
@@ -29,6 +29,7 @@ export interface PressedNote {
   readonly about: "press" | "read" | "elsewhere"
   readonly words: string
   readonly isRefused: boolean
+  readonly refusal: CloudRefusal
   readonly again?: () => void
   readonly aside?: () => void
 }
@@ -58,25 +59,34 @@ function noteOf<C>(
       about: heldBy === undefined ? "press" : "elsewhere",
       words: heldBy ?? refusalWords(change.refusal),
       isRefused: isInvited && heldBy === undefined,
+      refusal: change.refusal,
       ...(isInvited ? {} : { again: retry }),
       aside: dismiss,
     }
   }
   const refused =
-    change.kind === "refused" && heldBy === undefined
-      ? refusalWords(change.refusal)
-      : undefined
+    change.kind === "refused" && heldBy === undefined ? change.refusal : undefined
   const stale = read.kind === "read" ? read.stale : undefined
   if (stale && change.kind !== "sending")
     return {
       about: refused ? "press" : "read",
-      words: refused ? `${refused} ${outOfDate}` : outOfDate,
+      words: refused ? `${refusalWords(refused)} ${outOfDate}` : outOfDate,
       isRefused: refused !== undefined,
-      again: stale.retry,
+      refusal: refused ?? refusalOf(stale.error),
+      again: () => {
+        if (refused?.kind === "locked") dismiss()
+        stale.retry()
+      },
     }
   return refused === undefined
     ? undefined
-    : { about: "press", words: refused, isRefused: true }
+    : {
+        about: "press",
+        words: refusalWords(refused),
+        isRefused: true,
+        refusal: refused,
+        ...(refused.kind === "locked" ? { again: dismiss } : {}),
+      }
 }
 
 function usePressed<T, C>(

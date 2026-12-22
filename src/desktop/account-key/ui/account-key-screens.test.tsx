@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, type ReactNode } from "react"
+import { Dialog } from "@nessa-ui/react/dialog"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -45,7 +46,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s) {
+async function shows(
+  seed: AccountKeyStanding,
+  wrap = (s: AccountKeySource) => s,
+  above?: ReactNode,
+) {
   const world = standInWorld()
   const inner = inMemoryAccountKey(seed, world.ports)
   const sent: { id: string; change: AccountKeyChange }[] = []
@@ -65,6 +70,7 @@ async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s
         <CloudProvider sources={sources} newId={newId}>
           <AccountKeyApprovals sources={sources}>
             <WhoCanUnlockRow account="me" />
+            {above}
           </AccountKeyApprovals>
         </CloudProvider>
       </VaultProvider>,
@@ -451,6 +457,38 @@ describe("approving another computer", () => {
     await press("Unlock")
     expect(sent.map(({ change }) => change.kind)).toEqual(["approve"])
     expect(dialog()).toBeNull()
+  })
+
+  it("ACCOUNTKEY-005 above-an-open-screen: is not hidden from screen readers when a dialog is already open", async () => {
+    let requests: readonly KeyRequest[] = []
+    const tells: (() => void)[] = []
+    await shows(
+      onlyMe,
+      (source) => ({
+        ...source,
+        standing: async () => ({ ...onlyMe, requests }),
+        follow: (changed) => {
+          tells.push(changed)
+          return source.follow(changed)
+        },
+      }),
+      <Dialog open title="An open artifact" onOpenChange={() => {}}>
+        A page
+      </Dialog>,
+    )
+    const hiddenBy = (found: Element | null | undefined) =>
+      found?.closest("[aria-hidden=true]") ?? null
+    expect(document.querySelector("[aria-hidden=true]")).not.toBeNull()
+    requests = [air]
+    await act(async () => tells.forEach((tell) => tell()))
+    await rest()
+    const approval = document.querySelector("[data-account-key-approve]")
+    expect(approval).not.toBeNull()
+    expect(hiddenBy(approval)).toBeNull()
+    vault.state = "locked"
+    await press("Approve")
+    expect(hiddenBy(document.querySelector("[data-vault-dialog]"))).toBeNull()
+    expect(hiddenBy(document.querySelector("[data-account-key-approve]"))).not.toBeNull()
   })
 
   it("ACCOUNTKEY-005 unread-approval: can be read again or closed when the read after it fails", async () => {

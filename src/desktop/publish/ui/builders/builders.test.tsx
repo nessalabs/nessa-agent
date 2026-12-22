@@ -387,6 +387,26 @@ describe("the Builders tab", () => {
     expect(document.querySelector("input")?.value).toBe("priya@example.com")
   })
 
+  it("[PAGEUI-011|test|unlock-in-the-builders] offers Unlock for a locked vault and keeps the address to press again", async () => {
+    let isLocked = true
+    const { source, publish, show } = worldOf("build-builders")
+    source.change = (id, next) =>
+      isLocked
+        ? Promise.reject(new CloudRefused({ kind: "locked" }))
+        : publish.change(id, next)
+    await show(tab(await source.page(pageId)))
+    type("Invite a builder by email", "ana@example.com")
+    await press("Invite")
+    expect(shown()).toContain("Unlock your Nessa vault first.")
+    expect(button("Try again")).toBeUndefined()
+    isLocked = false
+    await press("Unlock")
+    expect(shown()).not.toContain("Unlock your Nessa vault first.")
+    expect(document.querySelector("input")?.value).toBe("ana@example.com")
+    await press("Invite")
+    expect(names()).toContain("ana@example.com")
+  })
+
   it("[BUILDUI-003|test|remove] removes a builder", async () => {
     const { source, show } = worldOf("build-builders")
     await show(tab(await source.page(pageId)))
