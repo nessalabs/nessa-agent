@@ -1,0 +1,248 @@
+use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, PIECE_BYTES};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_docs::application::{
+    AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, Piece,
+};
+use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId, RequestId, WriterId};
+use nessa_docs::infrastructure::YrsMerge;
+use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
+use nessa_docs_core::edits::{Splice, TextEdit};
+use serde_json::Value;
+use std::sync::Arc;
+
+const DOC: &str = "doc-1";
+
+struct World {
+    docs: Arc<LiveDocs>,
+    versions: MemoryVersions,
+    access: MemoryAccess,
+}
+
+fn world(text: &str) -> World {
+    let versions = MemoryVersions::new(200);
+    versions.publish(&DocId::new(DOC), text);
+    let access = MemoryAccess::default();
+    for name in ["ana", "ben"] {
+        access.allow(
+            &DocId::new(DOC),
+            &PersonId::new(name),
+            Some(AccessAsk::Write),
+        );
+    }
+    let ports = DocPorts {
+        merge: Arc::new(YrsMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(versions.clone()),
+        access: Arc::new(access.clone()),
+        clock: Arc::new(ManualClock::default()),
+        document_bytes: 1 << 20,
+    };
+    World {
+        docs: Arc::new(LiveDocs::new(ports)),
+        versions,
+        access,
+    }
+}
+
+impl World {
+    fn connect(&self, name: &str) -> (DocDesk, DocSignals) {
+        DocHub::new(self.docs.clone(), None).connect(DocOwner {
+            organization: OrganizationId::new("org").unwrap(),
+            principal: PrincipalId::new(name).unwrap(),
+            surface: "desktop".into(),
+        })
+    }
+
+    async fn window(&self, name: &str) -> Window {
+        let (desk, signals) = self.connect(name);
+        let joined = desk.join(DOC, None).await.unwrap();
+        let mut copy = YrsMerge.open(WriterId::new(joined.writer)).unwrap();
+        let parts = (0..joined.parts).flat_map(|part| {
+            let read = desk.part(&joined.live_id, part).unwrap();
+            read.unwrap()
+        });
+        copy.merge(&parts.collect::<Vec<u8>>()).unwrap();
+        Window {
+            desk,
+            signals,
+            live_id: joined.live_id,
+            copy,
+            pending: Vec::new(),
+        }
+    }
+}
+
+struct Window {
+    desk: DocDesk,
+    signals: DocSignals,
+    live_id: String,
+    copy: Box<dyn MergedDoc>,
+    pending: Vec<u8>,
+}
+
+impl Window {
+    async fn told(&mut self) -> (&'static str, Value) {
+        let signal = self.signals.recv().await.unwrap();
+        assert_eq!(signal.payload["liveId"], self.live_id.as_str());
+        (signal.name, signal.payload)
+    }
+
+    async fn changed(&mut self) -> Value {
+        loop {
+            let (name, payload) = self.told().await;
+            if name != "doc.changed" {
+                continue;
+            }
+            let data = payload["data"].as_str().unwrap();
+            let data = STANDARD.decode(data).unwrap();
+            assert!(data.len() <= PIECE_BYTES);
+            self.pending.extend(data);
+            if payload.get("more").is_none() {
+                self.copy.merge(&std::mem::take(&mut self.pending)).unwrap();
+                return payload;
+            }
+        }
+    }
+
+    async fn types(&mut self, at: usize, text: &str) -> Option<u64> {
+        let splice = Splice {
+            at,
+            delete: 0,
+            insert: text.into(),
+        };
+        let change = self.copy.splice(&[splice]).unwrap().unwrap();
+        let count = change.len().div_ceil(PIECE_BYTES);
+        let mut seq = None;
+        for (at, data) in change.chunks(PIECE_BYTES).enumerate() {
+            let piece = Piece {
+                at: u32::try_from(at).unwrap(),
+                data,
+                more: at + 1 < count,
+            };
+            seq = self.desk.change(&self.live_id, piece).await.unwrap();
+        }
+        seq
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_two_windows_and_an_agent() {
+    let long = "é".repeat(2 * PIECE_BYTES);
+    let world = world(&long);
+    let mut ana = world.window("ana").await;
+    let mut ben = world.window("ben").await;
+    let (name, here) = ana.told().await;
+    assert_eq!((name, &here["here"]), ("doc.presence", &Value::Bool(true)));
+    assert_eq!(here["by"]["person"], "ben");
+    assert_eq!(here["by"]["name"], "Someone");
+
+    let pasted = "p".repeat(3 * PIECE_BYTES);
+    let seq = ana.types(0, &pasted).await;
+    let seen = ben.changed().await;
+    assert_eq!(
+        (seen["seq"].as_u64(), &seen["by"]["kind"]),
+        (seq, &"person".into())
+    );
+    let edit = AgentEdit {
+        author: Author {
+            kind: AuthorKind::Agent {
+                lease: "lease".into(),
+                turn: None,
+            },
+            person: PersonId::new("ana"),
+            surface: "agent".into(),
+        },
+        request: RequestId::new("r1"),
+        edits: vec![TextEdit {
+            old: format!("p{long}"),
+            new: "!".into(),
+        }],
+    };
+    world.docs.edit(&DocId::new(DOC), &edit).await.unwrap();
+    for window in [&mut ana, &mut ben] {
+        let seen = window.changed().await;
+        assert_eq!(seen["by"]["kind"], "agent");
+        assert_eq!(window.copy.text(), format!("{}!", &pasted[1..]));
+    }
+    ben.types(0, "x").await;
+    ana.changed().await;
+    assert_eq!(ana.copy.text(), ben.copy.text());
+    assert_eq!(ben.desk.done(&ben.live_id).await, Ok(4));
+    let newest = world.versions.texts(&DocId::new(DOC)).pop();
+    assert_eq!(newest, Some(ana.copy.text()));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_part_is_read_once() {
+    let world = world("text");
+    let (desk, _signals) = world.connect("ana");
+    let joined = desk.join(DOC, None).await.unwrap();
+    assert_eq!((joined.parts, joined.can_write), (1, true));
+    assert_eq!(desk.part(&joined.live_id, 1), Ok(None));
+    assert!(matches!(desk.part(&joined.live_id, 0), Ok(Some(_))));
+    assert_eq!(desk.part(&joined.live_id, 0), Ok(None));
+    assert_eq!(desk.part("another", 0), Err(DocRefusal::Ended));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_another_connections_live_id() {
+    let world = world("text");
+    let ana = world.window("ana").await;
+    let ben = world.window("ben").await;
+    let ended = Err(DocRefusal::Ended);
+    assert_eq!(ben.desk.presence(&ana.live_id, vec![1]).await, ended);
+    assert_eq!(ben.desk.done(&ana.live_id).await.map(|_| ()), ended);
+    ben.desk.leave(&ana.live_id).await;
+    assert_eq!(ana.desk.presence(&ana.live_id, vec![1]).await, Ok(()));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_told_why_it_ended() {
+    let world = world("text");
+    let mut ana = world.window("ana").await;
+    let mut ben = world.window("ben").await;
+    let doc = DocId::new(DOC);
+    world.access.allow(&doc, &PersonId::new("ben"), None);
+    let person = PersonId::new("ben");
+    world.docs.access_changed(Some(&doc), Some(&person)).await;
+    loop {
+        let (name, payload) = ben.told().await;
+        if name == "doc.ended" {
+            assert_eq!(payload["reason"], "access_ended");
+            break;
+        }
+    }
+    let ended = Err(DocRefusal::Ended);
+    assert_eq!(ben.desk.presence(&ben.live_id, vec![1]).await, ended);
+    ana.told().await;
+    let (name, left) = ana.told().await;
+    assert_eq!((name, &left["here"]), ("doc.presence", &Value::Bool(false)));
+    world.docs.removed(&doc).await.unwrap();
+    let (name, payload) = ana.told().await;
+    assert_eq!((name, &payload["reason"]), ("doc.ended", &"removed".into()));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_closed_connection_leaves() {
+    let world = world("text");
+    let mut ana = world.window("ana").await;
+    let ben = world.window("ben").await;
+    ana.told().await;
+    drop(ben);
+    let (name, left) = ana.told().await;
+    assert_eq!((name, &left["here"]), ("doc.presence", &Value::Bool(false)));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_documents_on_one_connection() {
+    let world = world("text");
+    let (desk, _signals) = world.connect("ana");
+    let mut joined = Vec::new();
+    for _ in 0..MAX_JOINED {
+        joined.push(desk.join(DOC, None).await.unwrap().live_id);
+    }
+    assert_eq!(desk.join(DOC, None).await, Err(DocRefusal::Full));
+    desk.leave(&joined[0]).await;
+    assert!(desk.join(DOC, None).await.is_ok());
+}

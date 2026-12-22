@@ -13,6 +13,7 @@ pub enum LiveEvent {
     Presence {
         writer: WriterId,
         by: Author,
+        here: bool,
         data: Option<Vec<u8>>,
     },
     Ended(ConnectionEnd),
@@ -60,7 +61,7 @@ pub(super) struct Connection {
     pub(super) author: Author,
     pub(super) writer: WriterId,
     pub(super) can_write: bool,
-    pub(super) shows_presence: bool,
+    pub(super) presence: Option<Vec<u8>>,
     pub(super) pieces: Pieces,
     events: mpsc::Sender<LiveEvent>,
     ended: Arc<OnceLock<ConnectionEnd>>,
@@ -75,7 +76,7 @@ impl Connection {
                 author,
                 writer,
                 can_write,
-                shows_presence: false,
+                presence: None,
                 pieces: Pieces::default(),
                 events: sender,
                 ended: ended.clone(),
@@ -90,6 +91,15 @@ impl Connection {
 
     pub(super) fn person(&self) -> &PersonId {
         &self.author.person
+    }
+
+    pub(super) fn here(&self) -> LiveEvent {
+        LiveEvent::Presence {
+            writer: self.writer,
+            by: self.author.clone(),
+            here: true,
+            data: self.presence.clone(),
+        }
     }
 
     pub(super) fn send(&self, event: LiveEvent) -> bool {

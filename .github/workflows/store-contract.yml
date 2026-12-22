@@ -53,6 +53,8 @@ jobs:
         run: cargo test -p nessa-deployment -p nessa-postgres -p nessa-sql -p nessa-secrets -p nessa-aws -p nessa-kms-aws
       - name: Browser sessions on the fenced Postgres store
         run: cargo test -p nessa-gateway --lib browser_session
+      - name: Live document log and versions on Postgres
+        run: cargo test -p nessa-docs --test live postgres
       - name: Build the gateway
         run: |
           cargo build -p nessa-server --bin nessa

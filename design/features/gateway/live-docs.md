@@ -64,11 +64,13 @@ Sources:
 - **LIVEDOC-009**: When a save fails, its answer is lost, or the gateway restarts, everyone is told to join again, and what they typed is saved once after they do. A version owed before is made when the gateway starts again.
   Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart, a-copy-keeps-the-text, a-copy-keeps-who-typed, an-old-live-id-names-nobody, any-lost-answer-from-the-artifact-store
 - **LIVEDOC-010**: A change that is malformed, too large, touches anything but the shared text, or is missing changes before it is refused with its own reason, and neither the text nor anyone else is affected. A window that falls too far behind is told to join again. A document takes at most 64 connections.
-  Required scenarios: malformed, too-large, a-replacement-fits, a-resend-is-not-counted-twice, other-content, missing-changes, in-pieces, behind, full
+  Required scenarios: malformed, too-large, a-replacement-fits, who-is-here, a-resend-is-not-counted-twice, other-content, missing-changes, in-pieces, behind, full
 - **LIVEDOC-011**: Deleting the artifact ends the session for everyone, and neither a late write nor a restart brings its text back.
   Required scenarios: deleted-while-open, deleted-while-closed
 - **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs, and the in-memory versions and the artifact store. Only Markdown opens. A document with no text is kept as one line break, because the artifact store keeps no empty file. Yrs ends with the text that real Yjs windows end with.
   Required scenarios: log-contract, versions-contract, only-markdown-opens, an-emptied-document, merge-contract, edits-from-real-yjs, deleted-words-are-not-in-a-saved-copy
+- **LIVEDOC-014**: A connection reads a document's state in parts, once each, and is told of changes only after it has begun to. A long change goes out in pieces of at most 32 KiB, in order. A live id names a document on its own connection only. Everyone is told who is there, who comes and who leaves, and a closed connection leaves every document it had open. A connection opens at most 32 documents.
+  Required scenarios: two-windows-and-an-agent, a-part-is-read-once, another-connections-live-id, told-why-it-ended, a-closed-connection-leaves, documents-on-one-connection, over-the-socket
 
 ## Cost
 

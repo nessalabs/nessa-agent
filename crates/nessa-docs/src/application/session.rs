@@ -290,6 +290,10 @@ impl Session {
         let writer = writer.map_err(|error| self.fail(&error))?;
         self.holders.insert(writer, author.person.clone());
         let (connection, events) = Connection::open(author, writer, can_write);
+        for other in self.connections.values() {
+            connection.send(other.here());
+        }
+        self.tell(&connection.here(), None);
         self.connections.insert(writer, connection);
         Ok(Joined {
             writer,
@@ -441,19 +445,18 @@ impl Session {
 
     fn show(&mut self, seq: u64, change: Vec<u8>, by: &Author, from: Option<WriterId>) {
         let change: Arc<[u8]> = change.into();
-        let behind: Vec<WriterId> = self
-            .connections
-            .iter()
-            .filter(|(id, connection)| {
-                Some(**id) != from
-                    && !connection.send(LiveEvent::Changed {
-                        seq,
-                        change: change.clone(),
-                        by: by.clone(),
-                    })
-            })
-            .map(|(id, _)| *id)
-            .collect();
+        let event = LiveEvent::Changed {
+            seq,
+            change,
+            by: by.clone(),
+        };
+        self.tell(&event, from);
+    }
+
+    fn tell(&mut self, event: &LiveEvent, from: Option<WriterId>) {
+        let others = self.connections.iter().filter(|(id, _)| Some(**id) != from);
+        let behind = others.filter(|(_, connection)| !connection.send(event.clone()));
+        let behind: Vec<WriterId> = behind.map(|(id, _)| *id).collect();
         for id in behind {
             self.disconnect(id, ConnectionEnd::Behind);
         }
@@ -702,12 +705,8 @@ impl Session {
             return Err(DocRefusal::TooLarge);
         }
         let connection = self.connections.get_mut(&id).ok_or(DocRefusal::Ended)?;
-        connection.shows_presence = data.is_some();
-        let event = LiveEvent::Presence {
-            writer: connection.writer,
-            by: connection.author.clone(),
-            data,
-        };
+        connection.presence = data;
+        let event = connection.here();
         for (other, connection) in &self.connections {
             if *other != id {
                 connection.show(event.clone());
@@ -720,16 +719,14 @@ impl Session {
         let Some(gone) = self.connections.remove(&id) else {
             return;
         };
-        if gone.shows_presence {
-            for connection in self.connections.values() {
-                connection.show(LiveEvent::Presence {
-                    writer: gone.writer,
-                    by: gone.author.clone(),
-                    data: None,
-                });
-            }
-        }
+        let left = LiveEvent::Presence {
+            writer: gone.writer,
+            by: gone.author.clone(),
+            here: false,
+            data: None,
+        };
         gone.end(reason);
+        self.tell(&left, None);
     }
 
     fn sweep(&mut self) {

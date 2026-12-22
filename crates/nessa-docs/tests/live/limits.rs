@@ -1,4 +1,4 @@
-use crate::world::{merges, person, World};
+use crate::world::{merges, person, Window, World};
 use nessa_docs::application::{DocMerge, LiveEvent, MergeRefusal, Piece};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
@@ -12,6 +12,7 @@ async fn refused(world: &World, change: &[u8], refusal: DocRefusal) {
     let ana = world.join("ana").await;
     let mut ben = world.join("ben").await;
     let before = world.text().await;
+    assert_eq!(ben.catch_up().await, None);
     assert_eq!(world.send(&ana, change).await, Err(refusal));
     assert_eq!(world.text().await, before);
     assert_eq!(ben.event().await, None);
@@ -197,26 +198,48 @@ async fn spec_livedoc_010_full() {
 }
 
 #[tokio::test]
-async fn spec_livedoc_010_presence_is_shown_and_cleared() {
+async fn spec_livedoc_010_who_is_here() {
     for merge in merges() {
         let world = World::new(merge, "x");
         let mut ana = world.join("ana").await;
-        let ben = world.join("ben").await;
-        let shown = |data| {
+        assert_eq!(ana.event().await, None);
+        world
+            .live
+            .presence(ana.live(), Some(vec![7]))
+            .await
+            .unwrap();
+        let mut ben = world.join("ben").await;
+        let shown = |window: &Window, here, data| {
             Some(LiveEvent::Presence {
-                writer: ben.live().writer,
-                by: person("ben"),
+                writer: window.live().writer,
+                by: person(&window.name),
+                here,
                 data,
             })
         };
-        world
-            .live
-            .presence(ben.live(), Some(vec![1]))
-            .await
-            .unwrap();
-        assert_eq!(ana.event().await, shown(Some(vec![1])));
+        assert_eq!(ben.event().await, shown(&ana, true, Some(vec![7])));
+        assert_eq!(ana.event().await, shown(&ben, true, None));
+        for data in [Some(vec![1]), None] {
+            let moved = world.live.presence(ben.live(), data.clone()).await;
+            assert_eq!(moved, Ok(()));
+            assert_eq!(ana.event().await, shown(&ben, true, data));
+        }
         world.live.leave(ben.live()).await;
-        assert_eq!(ana.event().await, shown(None));
+        assert_eq!(ana.event().await, shown(&ben, false, None));
+        let rae = world.join("rae").await;
+        assert_eq!(ana.event().await, shown(&rae, true, None));
+        drop(rae.joined.events);
+        world.live.tick().await;
+        let left = ana.event().await;
+        assert!(matches!(
+            left,
+            Some(LiveEvent::Presence { here: false, .. })
+        ));
+        assert_eq!(ana.event().await, None);
+        assert_eq!(
+            ben.event().await,
+            Some(LiveEvent::Ended(ConnectionEnd::Left))
+        );
     }
 }
 

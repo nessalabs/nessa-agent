@@ -1,0 +1,252 @@
+use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
+use nessa_auth::application::people_admin::PersonAdmin;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_docs::application::{LiveDocs, LiveEvent, LiveEvents, LiveId, Piece};
+use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId};
+use nessa_protocol::product::generated::DocPersonKind;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tokio::sync::mpsc;
+use uuid::Uuid;
+
+pub const MAX_JOINED: usize = 32;
+const SIGNAL_LANE: usize = 16;
+const AGENT: &str = "Agent";
+const SOMEONE: &str = "Someone";
+
+pub type DocSignals = mpsc::Receiver<DocSignal>;
+
+#[derive(Clone)]
+pub struct DocHub {
+    docs: Arc<LiveDocs>,
+    people: Option<Arc<dyn PersonAdmin>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DocOwner {
+    pub organization: OrganizationId,
+    pub principal: PrincipalId,
+    pub surface: String,
+}
+
+struct Open {
+    live: LiveId,
+    state: Vec<u8>,
+    unread: BTreeSet<usize>,
+    events: Option<LiveEvents>,
+}
+
+#[derive(Default)]
+struct Opened(Mutex<HashMap<String, Open>>);
+
+impl Opened {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Open>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct Joined {
+    pub live_id: String,
+    pub writer: u32,
+    pub can_write: bool,
+    pub head: u64,
+    pub parts: usize,
+}
+
+pub struct DocDesk {
+    hub: DocHub,
+    owner: DocOwner,
+    opened: Arc<Opened>,
+    send: mpsc::Sender<DocSignal>,
+}
+
+impl DocHub {
+    pub fn new(docs: Arc<LiveDocs>, people: Option<Arc<dyn PersonAdmin>>) -> Self {
+        Self { docs, people }
+    }
+
+    pub fn connect(&self, owner: DocOwner) -> (DocDesk, DocSignals) {
+        let (send, signals) = mpsc::channel(SIGNAL_LANE);
+        let desk = DocDesk {
+            hub: self.clone(),
+            owner,
+            opened: Arc::default(),
+            send,
+        };
+        (desk, signals)
+    }
+
+    async fn name(&self, organization: &OrganizationId, person: &PersonId) -> String {
+        let unnamed = || SOMEONE.to_owned();
+        let (Some(people), Ok(person)) = (&self.people, PrincipalId::new(person.as_str())) else {
+            return unnamed();
+        };
+        let named = people.names(organization, std::slice::from_ref(&person));
+        let named = named.await.unwrap_or_default();
+        let name = named.get(&person).map(|name| name.as_str().to_owned());
+        name.unwrap_or_else(unnamed)
+    }
+
+    async fn told(&self, organization: &OrganizationId, author: &Author) -> Told {
+        let (kind, name) = match author.kind {
+            AuthorKind::Person => {
+                let name = self.name(organization, &author.person).await;
+                (DocPersonKind::Person, name)
+            }
+            AuthorKind::Agent { .. } => (DocPersonKind::Agent, AGENT.to_owned()),
+        };
+        Told {
+            kind,
+            name,
+            person: author.person.as_str().to_owned(),
+        }
+    }
+}
+
+struct Forward {
+    hub: DocHub,
+    organization: OrganizationId,
+    opened: Arc<Opened>,
+    send: mpsc::Sender<DocSignal>,
+    live_id: String,
+}
+
+impl Forward {
+    async fn run(self, mut events: LiveEvents) {
+        let mut known: HashMap<Author, Told> = HashMap::new();
+        while let Some(event) = events.next().await {
+            let by = match &event {
+                LiveEvent::Changed { by, .. } | LiveEvent::Presence { by, .. } => {
+                    if !known.contains_key(by) {
+                        let told = self.hub.told(&self.organization, by).await;
+                        known.insert(by.clone(), told);
+                    }
+                    known.get(by)
+                }
+                LiveEvent::Ended(_) => {
+                    self.opened.lock().remove(&self.live_id);
+                    None
+                }
+            };
+            for signal in signals(&self.live_id, event, by) {
+                if self.send.send(signal).await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+impl DocDesk {
+    fn live(&self, live_id: &str) -> Result<LiveId, DocRefusal> {
+        let opened = self.opened.lock();
+        let open = opened.get(live_id).ok_or(DocRefusal::Ended)?;
+        Ok(open.live.clone())
+    }
+
+    pub async fn join(&self, doc: &str, have: Option<&[u8]>) -> Result<Joined, DocRefusal> {
+        let author = Author {
+            kind: AuthorKind::Person,
+            person: PersonId::new(self.owner.principal.as_str()),
+            surface: self.owner.surface.clone(),
+        };
+        let docs = &self.hub.docs;
+        let joined = docs.join(&DocId::new(doc), author, have).await?;
+        let live_id = Uuid::new_v4().simple().to_string();
+        let parts = joined.change.len().div_ceil(PIECE_BYTES).max(1);
+        let told = Joined {
+            live_id: live_id.clone(),
+            writer: joined.live.writer.get(),
+            can_write: joined.can_write,
+            head: joined.head,
+            parts,
+        };
+        let live = joined.live.clone();
+        let fits = {
+            let mut opened = self.opened.lock();
+            let fits = opened.len() < MAX_JOINED;
+            if fits {
+                let open = Open {
+                    live: joined.live,
+                    state: joined.change,
+                    unread: (0..parts).collect(),
+                    events: Some(joined.events),
+                };
+                opened.insert(live_id, open);
+            }
+            fits
+        };
+        if !fits {
+            docs.leave(&live).await;
+            return Err(DocRefusal::Full);
+        }
+        Ok(told)
+    }
+
+    pub fn part(&self, live_id: &str, part: usize) -> Result<Option<Vec<u8>>, DocRefusal> {
+        let mut opened = self.opened.lock();
+        let open = opened.get_mut(live_id).ok_or(DocRefusal::Ended)?;
+        if !open.unread.remove(&part) {
+            return Ok(None);
+        }
+        let read = open.state.chunks(PIECE_BYTES).nth(part);
+        let read = read.unwrap_or_default().to_vec();
+        if open.unread.is_empty() {
+            open.state = Vec::new();
+        }
+        if let Some(events) = open.events.take() {
+            let forward = Forward {
+                hub: self.hub.clone(),
+                organization: self.owner.organization.clone(),
+                opened: self.opened.clone(),
+                send: self.send.clone(),
+                live_id: live_id.to_owned(),
+            };
+            tokio::spawn(forward.run(events));
+        }
+        Ok(Some(read))
+    }
+
+    pub async fn change(&self, live_id: &str, piece: Piece<'_>) -> Result<Option<u64>, DocRefusal> {
+        let live = self.live(live_id)?;
+        self.hub.docs.change(&live, piece).await
+    }
+
+    pub async fn presence(&self, live_id: &str, data: Vec<u8>) -> Result<(), DocRefusal> {
+        let live = self.live(live_id)?;
+        self.hub.docs.presence(&live, Some(data)).await
+    }
+
+    pub async fn done(&self, live_id: &str) -> Result<u32, DocRefusal> {
+        let live = self.live(live_id)?;
+        self.hub.docs.done(&live).await
+    }
+
+    pub async fn leave(&self, live_id: &str) {
+        let left = self.opened.lock().remove(live_id);
+        if let Some(open) = left {
+            self.hub.docs.leave(&open.live).await;
+        }
+    }
+}
+
+impl Drop for DocDesk {
+    fn drop(&mut self) {
+        let left: Vec<LiveId> = self
+            .opened
+            .lock()
+            .drain()
+            .map(|(_, one)| one.live)
+            .collect();
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let docs = self.hub.docs.clone();
+        runtime.spawn(async move {
+            for live in left {
+                docs.leave(&live).await;
+            }
+        });
+    }
+}
