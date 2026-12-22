@@ -4,7 +4,7 @@ use crate::domain::key_for_room;
 use nessa_account_key::application::{Caller, Initiator};
 use nessa_cloud_contract::{LivePage, Mode};
 use nessa_shared_docs_core::readers::{next_key_step, KeyStep};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{watch, OwnedMutexGuard};
 
@@ -79,7 +79,15 @@ impl KeyKeeper {
         self.changes.send_modify(|times| *times += 1);
     }
 
-    pub(super) fn tell(&self, page: &str, failed: &BTreeMap<String, KeyProblem>) {
+    pub(super) fn forget_others(&self, private: &HashSet<String>) {
+        self.problems.send_if_modified(|problems| {
+            let before = problems.len();
+            problems.retain(|page, _| private.contains(page));
+            problems.len() != before
+        });
+    }
+
+    fn tell(&self, page: &str, failed: &BTreeMap<String, KeyProblem>) {
         self.problems.send_if_modified(|problems| {
             let before = problems.get(page);
             let changed = before.map_or(!failed.is_empty(), |before| before != failed);
@@ -163,10 +171,13 @@ impl KeyKeeper {
             Ok(None) => Ok(()),
             Err(problem) => Err(problem),
         };
-        if let Err(problem) = taken {
-            let mut failed = self.failed(&turn.page);
-            failed.insert(account.to_owned(), problem);
-            self.tell(&turn.page, &failed);
+        let mut failed = self.failed(&turn.page);
+        match taken {
+            Ok(()) => failed.remove(account),
+            Err(problem) => failed.insert(account.to_owned(), problem),
+        };
+        self.tell(&turn.page, &failed);
+        if taken.is_err() {
             self.people_changed();
         }
         taken

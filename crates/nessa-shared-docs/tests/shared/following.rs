@@ -256,4 +256,10 @@ async fn spec_shareddoc_010_a_public_page_has_no_key_problems() {
     gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
     seconds(10).await;
     assert!(gateway.keeper.problems().borrow().is_empty());
+    let turn = gateway.keeper.turn(PAGE).await;
+    gateway.world.live.fail_next(Fault::Offline);
+    let taken = gateway.keeper.take_back(&turn, caller(), "max").await;
+    assert_eq!(taken, Err(KeyProblem::Later));
+    seconds(10).await;
+    assert!(gateway.keeper.problems().borrow().is_empty());
 }

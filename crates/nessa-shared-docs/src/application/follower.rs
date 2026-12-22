@@ -144,10 +144,12 @@ impl Follower {
 
     pub async fn run(&self) {
         let mut changes = self.pages.changes();
+        let mut people = self.keeper.people();
         let mut handing: HashMap<String, HandingOut> = HashMap::new();
         let mut failures = 0;
         loop {
             changes.borrow_and_update();
+            people.borrow_and_update();
             let as_of = self.docs.settles();
             let wait = if let Ok(shared) = self.pages.shared().await {
                 failures = 0;
@@ -159,6 +161,7 @@ impl Follower {
             };
             tokio::select! {
                 () = clock::sleep(wait) => {}
+                Ok(()) = people.changed() => {}
                 changed = changes.changed() => {
                     if changed.is_err() {
                         return;
@@ -181,11 +184,8 @@ impl Follower {
             .filter(|one| one.mode == Mode::Private)
             .map(|one| one.page.clone())
             .collect();
-        let public_or_gone = handing.extract_if(|page, _| !private.contains(page));
-        for (page, handing_out) in public_or_gone.collect::<Vec<_>>() {
-            drop(handing_out);
-            self.keeper.tell(&page, &BTreeMap::new());
-        }
+        handing.retain(|page, _| private.contains(page));
+        self.keeper.forget_others(&private);
         for page in private {
             handing.entry(page.clone()).or_insert_with(|| {
                 let people = self.keeper.people();
