@@ -67,7 +67,9 @@ fn hex(bytes: &[u8]) -> String {
 
 pub(in crate::preview_pane) fn page_script(channel: &str) -> String {
     let literal = serde_json::to_string(channel).unwrap_or_else(|_| "\"\"".to_owned());
-    include_str!("../../browser-page.js").replace("__NESSA_CHANNEL__", &literal)
+    include_str!("../../browser-page.js")
+        .replace("__NESSA_CHANNEL__", &literal)
+        .replace("__NESSA_LONGEST__", &MAX_BODY.to_string())
 }
 
 pub(in crate::preview_pane) fn parse_page_message(

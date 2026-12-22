@@ -463,7 +463,7 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
     .is_none());
     let script = page_script(channel);
     assert!(script.contains("\"abc\""));
-    assert!(!script.contains("__NESSA_CHANNEL__"));
+    assert!(!script.contains("__NESSA_"));
     match ask(
         "https://example.com/",
         r#"{"kind":"context","href":"javascript:alert(1)","image":"https://example.com/a.png","channel":"abc"}"#,

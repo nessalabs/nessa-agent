@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 
-const source = readFileSync("src-tauri/src/browser-page.js", "utf8").replace(
-  "__NESSA_CHANNEL__",
-  '"abc"',
-)
+const longest = 300
+const source = readFileSync("src-tauri/src/browser-page.js", "utf8")
+  .replace("__NESSA_CHANNEL__", '"abc"')
+  .replace("__NESSA_LONGEST__", String(longest))
 
 type Listener = (event: unknown) => void
 type Sent = { kind: string; href?: string; code?: string; channel: string }
@@ -134,10 +134,12 @@ it("[LINKPOP-002|unit|within] finds the link around a part of it that is sealed 
 
 it("[LINKPOP-002|unit|long] lets a link too long to hand on open in place", () => {
   const page = pageAt("https://example.com/")
-  expect(page.click(link(`https://other.test/?q=${"x".repeat(1_860)}`))).toBe(true)
-  expect(JSON.stringify(page.sent[0]).length + 32).toBeLessThan(2_048)
-  expect(page.click(link(`https://other.test/?q=${"x".repeat(1_900)}`))).toBe(false)
-  expect(page.sent).toHaveLength(1)
+  const long = (letters: number) => link(`https://other.test/${"x".repeat(letters)}`)
+  expect(page.click(long(1))).toBe(true)
+  const room = longest - JSON.stringify(page.sent[0]).length
+  expect(page.click(long(1 + room))).toBe(true)
+  expect(page.click(long(2 + room))).toBe(false)
+  expect(page.sent).toHaveLength(2)
 })
 
 it("[LINKPOP-002|unit|sealed] never hands its channel to a page that watches how messages are written", () => {
