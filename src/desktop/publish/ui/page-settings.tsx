@@ -67,7 +67,7 @@ function Settings({
   const { read } = sharing
   const value = read.kind === "read" ? read.value : undefined
   const page = value?.standing.kind === "page" ? value.standing.page : undefined
-  const people = value?.people ?? []
+  const people = value?.people ?? null
   const gone = read.kind === "failed" && refusalOf(read.error).kind === "gone"
   const tabs = (Object.keys(tabNames) as Tab[]).filter(
     (each) =>

@@ -9,7 +9,7 @@ import type { PagePerson } from "./people"
 
 export interface ShareRead {
   readonly standing: PublishStanding
-  readonly people: readonly PagePerson[]
+  readonly people: readonly PagePerson[] | null
   readonly clash: PageClash | null
 }
 
@@ -148,6 +148,7 @@ export function pageAwaits(
 ): boolean {
   if (standing.kind !== "page") return true
   return (
-    buildingAwaits({ page: standing.page, clash }, change) && peopleAwait(people, change)
+    buildingAwaits({ page: standing.page, clash }, change) &&
+    (people === null || peopleAwait(people, change))
   )
 }

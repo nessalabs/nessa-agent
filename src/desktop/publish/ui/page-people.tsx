@@ -20,7 +20,7 @@ import "./publish.css"
 interface PeopleProps {
   readonly sharing: Sharing
   readonly page: PublishedPage
-  readonly people: readonly PagePerson[]
+  readonly people: readonly PagePerson[] | null
 }
 
 export function AddByEmail({
@@ -63,7 +63,19 @@ export function AddByEmail({
   )
 }
 
-export function PeopleList({ sharing, page, people }: PeopleProps) {
+export function PeopleList({ people, ...props }: PeopleProps) {
+  return people === null ? (
+    <p className="publish-lead">Adding people isn’t available yet.</p>
+  ) : (
+    <ReadPeople {...props} people={people} />
+  )
+}
+
+function ReadPeople({
+  sharing,
+  page,
+  people,
+}: PeopleProps & { people: readonly PagePerson[] }) {
   const { change } = sharing
   const busy = isBusy(sharing)
   const { pageId } = page

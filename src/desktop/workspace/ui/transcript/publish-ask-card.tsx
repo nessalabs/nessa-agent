@@ -18,6 +18,7 @@ export function PublishAskFacts({ ask }: { ask: PublishAsk }) {
   return (
     <div className="publish-ask-facts">
       {ask.url === undefined ? null : <LinkAddress url={ask.url} />}
+      {ask.note === undefined ? null : <span>What changed: {ask.note}</span>}
       <span>{publishAskWords(ask).who}</span>
     </div>
   )

@@ -35,7 +35,8 @@ export const chat = {
   threadReport: '[data-role="thread-report"]',
   chatPill: (id: string) => `[data-chat-pill="${id}"]`,
   approvalCard: ".workspace-approval",
-  reviewCard: (review: string) => `.workspace-approval[data-review="${review}"]`,
+  reviewCard: (review: string) =>
+    `:is(.workspace-approval, .publish-ask)[data-review="${review}"]`,
   needsYou: '[data-list-group="needs-you"]',
   accessShield: '[data-slot="composer-access-mode"]',
   accessMenu: '[data-slot="composer-access-mode-content"]',
@@ -126,6 +127,9 @@ export async function findReviewByTitle(
   return undefined
 }
 
+const toolAnswers = { allow: "Allow once", deny: "Deny" } as const
+const publishAnswers = { allow: /^(Publish|Update)$/, deny: "Not now" } as const
+
 export async function answerReviewCard(
   client: PersonClient,
   page: Page,
@@ -150,7 +154,8 @@ export async function answerReviewCard(
 
   const card = page.locator(chat.reviewCard(review)).first()
   await card.waitFor({ state: "visible", timeout: STEP_MS })
-  const label = answer === "allow" ? "Allow once" : "Deny"
+  const isPublishAsk = (await card.getAttribute("data-publish-ask")) !== null
+  const label = isPublishAsk ? publishAnswers[answer] : toolAnswers[answer]
   await card.getByRole("button", { name: label, exact: true }).click({ timeout: STEP_MS })
 
   await waitFor(

@@ -77,6 +77,7 @@ import type {
 } from "../../model/transcript"
 import { isScreeningAsk } from "../../model/waiting-decisions"
 import type { BrowserAsk } from "../../model/browser-ask"
+import type { PublishAsk } from "../../model/publish-ask"
 import {
   type AgentStart,
   type Channel,
@@ -553,6 +554,23 @@ function browserAsk(asked: NonNullable<ConversationPermission["browser"]>): Brow
     })),
     tabs: (asked.tabs ?? []).map((tab) => ({ title: tab.title, site: tab.site })),
     ...(asked.tabsOmitted ? { tabsOmitted: asked.tabsOmitted } : {}),
+  }
+}
+
+function publishAsk(asked: NonNullable<ConversationPermission["publish"]>): PublishAsk {
+  const { artifactId, version, title, kind, access, together, takenDown } = asked
+  const { pageId, url, note } = asked
+  return {
+    artifactId,
+    version,
+    title,
+    kind,
+    access,
+    together,
+    takenDown,
+    ...(pageId === undefined ? {} : { pageId }),
+    ...(url === undefined ? {} : { url }),
+    ...(note === undefined ? {} : { note }),
   }
 }
 
@@ -1078,6 +1096,7 @@ export function transcriptFrom(
                 options: approvalOptions(asked),
                 ask: asked.ask,
                 ...(asked.browser ? { browser: browserAsk(asked.browser) } : {}),
+                ...(asked.publish ? { publish: publishAsk(asked.publish) } : {}),
                 deadline: asked.deadline && {
                   waitMs: asked.deadline.waitMs,
                   dueAtMs: clientDueAtMs(
