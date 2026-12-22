@@ -225,7 +225,25 @@ async fn spec_shareddoc_008_owner_may_only_look() {
     let world = World::shared(Mode::Private, "one").await;
     world.live.stop(PAGE);
     world.live.cut(&world.room);
+    world.in_step().await;
+    let before = world.live.head(&world.room);
+    world.window().await.adds(&world, " two").await;
     world.becomes(Carried::Resting(Rest::NotAllowed)).await;
+    assert_eq!(world.live.head(&world.room), before);
+    assert_eq!(world.text().await, "one two");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_owner_may_write_again() {
+    let world = World::shared(Mode::Private, "one").await;
+    let refusal = LiveRefusal::Forbidden { message: message() };
+    world.live.refuse_next_change(refusal);
+    world.window().await.adds(&world, " two").await;
+    world.becomes(Carried::Resting(Rest::NotAllowed)).await;
+    world.carrying.look_again(None);
+    world.in_step().await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
 }
 
 #[tokio::test(start_paused = true)]
@@ -234,7 +252,7 @@ async fn spec_shareddoc_008_refused_again_and_again() {
     for _ in 0..50 {
         world
             .live
-            .refuse_next_change(LiveRefusal::Forbidden { message: message() });
+            .refuse_next_change(LiveRefusal::RequestReused { message: message() });
     }
     world.window().await.adds(&world, " two").await;
     clock::sleep(Duration::from_secs(300)).await;

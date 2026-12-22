@@ -89,9 +89,9 @@ pub fn after_change_refusal(refusal: &LiveRefusal) -> ChangeThen {
         LiveRefusal::TooLarge { .. } => ChangeThen::ReplaceContent,
         LiveRefusal::LimitReached { .. }
         | LiveRefusal::Paused { .. }
+        | LiveRefusal::Forbidden { .. }
         | LiveRefusal::SignInRequired { .. } => ChangeThen::Leave(after_join_refusal(refusal)),
         LiveRefusal::InvalidRequest { .. }
-        | LiveRefusal::Forbidden { .. }
         | LiveRefusal::NotFound { .. }
         | LiveRefusal::RequestReused { .. }
         | LiveRefusal::AlreadySaved { .. }

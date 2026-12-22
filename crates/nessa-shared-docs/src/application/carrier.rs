@@ -91,13 +91,6 @@ pub(super) fn outside_person(person: &Person) -> PersonId {
     }
 }
 
-fn may_write(role: Option<PageRole>) -> bool {
-    matches!(
-        role,
-        Some(PageRole::Owner | PageRole::Build | PageRole::Edit)
-    )
-}
-
 impl From<ServiceProblem> for Then {
     fn from(problem: ServiceProblem) -> Self {
         match problem {
@@ -335,9 +328,6 @@ impl Carrier {
                 if page.room != stay.room || stay.mode.is_some_and(|mode| mode != page.mode) {
                     return Err(Then::ReadPage);
                 }
-                if stay.mode.is_some() && !may_write(page.live_role) {
-                    return Err(Then::Rest(Rest::NotAllowed));
-                }
                 if page.mode == Mode::Public && !self.shared.was_public {
                     return Err(Then::Rest(Rest::NotAllowed));
                 }
@@ -405,13 +395,8 @@ impl Carrier {
             } => self.refused(stay, &request, &error),
             LiveMessage::Signal { from, content } => self.show(stay, from, &content).await,
             LiveMessage::PersonHere { person } => {
-                let can_go_on = person.connection != stay.me || may_write(Some(person.role));
                 stay.come(person);
-                if can_go_on {
-                    Ok(())
-                } else {
-                    Err(Then::ReadPage)
-                }
+                Ok(())
             }
             LiveMessage::PersonGone { connection } => {
                 stay.people.remove(&connection);
