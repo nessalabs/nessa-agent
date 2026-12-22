@@ -1,13 +1,13 @@
 import { useCallback, useRef, useState } from "react"
 import { Share } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
-import { refusalOf, useCloudSources, type CloudRefusalKind } from "../../cloud"
-import type { ArtifactRef } from "../../cloud/model/artifact-ref"
+import { refusalOf, type CloudRefusalKind } from "../../cloud"
 import type { PublishSource } from "../application/ports"
 import { shareLabel, type ShareLabel } from "../model/share"
 import { ShareBoxSurface } from "./share-box-surface"
 import { ReturnFocus } from "./return-focus"
-import { useSharing } from "./use-sharing"
+import { useSharedArtifact } from "./artifact-sharing"
+import type { Sharing } from "./use-sharing"
 import "./share-action.css"
 
 const labels: Readonly<Record<ShareLabel, string>> = {
@@ -23,23 +23,21 @@ const nothingToShare: ReadonlySet<CloudRefusalKind> = new Set([
 ])
 
 export interface ShareActionProps {
-  readonly artifact: ArtifactRef
   readonly name: string
   readonly onLeave: () => void
 }
 
 export function ShareAction(props: ShareActionProps) {
-  const { publish } = useCloudSources()
-  return publish ? <PublishAction source={publish} {...props} /> : null
+  const shared = useSharedArtifact()
+  return shared ? <PublishAction {...shared} {...props} /> : null
 }
 
 function PublishAction({
   source,
-  artifact,
+  sharing,
   name,
   onLeave,
-}: ShareActionProps & { source: PublishSource }) {
-  const sharing = useSharing(source, { artifact })
+}: ShareActionProps & { source: PublishSource; sharing: Sharing }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const action = useRef<HTMLButtonElement>(null)

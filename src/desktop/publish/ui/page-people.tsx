@@ -8,7 +8,7 @@ import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
 import type { AnyoneRole, ContentCopy, PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
-import { openChange, peopleAsPressed } from "../model/share"
+import { openChange, pageAsPressed, peopleAsPressed } from "../model/share"
 import { SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
 import { PersonRow, roleNames } from "./person-row"
@@ -67,7 +67,9 @@ export function PeopleList({ sharing, page, people }: PeopleProps) {
   const { change } = sharing
   const busy = isBusy(sharing)
   const { pageId } = page
-  const { anyone, on, change: overTogether } = page.together
+  const { on, change: overTogether } = page.together
+  const pressed = openChange(change)
+  const { anyone } = pageAsPressed(page, pressed).together
   return (
     <>
       <AddByEmail
@@ -102,7 +104,7 @@ export function PeopleList({ sharing, page, people }: PeopleProps) {
             </SettingRow>
           </li>
         ) : null}
-        {peopleAsPressed(people, openChange(sharing.change)).map((person) => {
+        {peopleAsPressed(people, pressed).map((person) => {
           const over = { pageId, personId: person.personId, overPerson: person.change }
           return (
             <PersonRow

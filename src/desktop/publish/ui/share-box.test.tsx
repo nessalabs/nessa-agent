@@ -10,6 +10,7 @@ import {
 } from "../../workspace/model/sidebar-view"
 import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
 import { ArtifactDraft } from "./artifact-draft"
+import { ArtifactSharing } from "./artifact-sharing"
 import { ShareAction } from "./share-action"
 import { openShareBox, ShareBoxHost } from "./share-host"
 import {
@@ -60,7 +61,9 @@ describe("the Share box", () => {
     await window_.show(
       <>
         <ShareBoxHost />
-        <ShareAction artifact={trip} name="Trip planner" onLeave={() => {}} />
+        <ArtifactSharing artifact={trip}>
+          <ShareAction name="Trip planner" onLeave={() => {}} />
+        </ArtifactSharing>
       </>,
     )
     expect(maybe("button", "Publish")).toBeUndefined()
@@ -205,6 +208,20 @@ describe("the Share box", () => {
     expect(changes()).toHaveLength(1)
   })
 
+  it("[PAGEUI-005|test|anyone-role-pressed] shows the role picked for anyone with the link while it is open", async () => {
+    await opened("publish-live")
+    await press("tab", "People")
+    const shown = () =>
+      document
+        .querySelector("[aria-label^='What anyone with the link can do: ']")
+        ?.getAttribute("aria-label")
+    const before = shown()
+    window_.setWeather({ kind: "lost" })
+    await pick("What anyone with the link can do", "Can view")
+    expect(before).not.toContain("Can view")
+    expect(shown()).toContain("Can view")
+  })
+
   it("[PAGEUI-005|test|refused-goes-back] goes back to what is true and says why", async () => {
     const together = "Use it together, live"
     await opened("build-member")
@@ -261,11 +278,9 @@ describe("the Share box", () => {
     const dispatch = vi.fn((event: SidebarViewEvent) => void went.push(event))
     await window_.show(
       <SidebarViewProvider value={{ state: initialSidebarView, dispatch }}>
-        <ShareAction
-          artifact={trip}
-          name="Trip planner"
-          onLeave={() => void went.push("left")}
-        />
+        <ArtifactSharing artifact={trip}>
+          <ShareAction name="Trip planner" onLeave={() => void went.push("left")} />
+        </ArtifactSharing>
       </SidebarViewProvider>,
     )
     await press("button", "Share")
@@ -356,7 +371,9 @@ describe("the Share box", () => {
   it("[PAGEUI-004|test|asked-first] gives the keyboard back to Share after a dialog that followed another", async () => {
     window_ = shareWindow("app-unused")
     await window_.show(
-      <ShareAction artifact={trip} name="Trip planner" onLeave={() => {}} />,
+      <ArtifactSharing artifact={trip}>
+        <ShareAction name="Trip planner" onLeave={() => {}} />
+      </ArtifactSharing>,
     )
     named("button", "Share").focus()
     await press("button", "Share")
@@ -376,12 +393,20 @@ describe("the Share box", () => {
   })
 
   it("[PAGEUI-006|test|draft-above-app] shows an app's open draft, and nothing without one", async () => {
+    const app = (
+      <ArtifactSharing artifact={trip}>
+        <ShareAction name="Trip planner" onLeave={() => {}} />
+        <ArtifactDraft />
+      </ArtifactSharing>
+    )
     window_ = shareWindow("build-draft")
-    await window_.show(<ArtifactDraft artifact={trip} />)
+    const standing = vi.spyOn(window_.source, "standing")
+    await window_.show(app)
     await vi.waitFor(() => expect(named("button", "Publish draft")).toBeDefined())
+    expect(standing).toHaveBeenCalledTimes(1)
     await window_.close()
     window_ = shareWindow("publish-live")
-    await window_.show(<ArtifactDraft artifact={trip} />)
+    await window_.show(app)
     expect(maybe("button", "Publish draft")).toBeUndefined()
   })
 
