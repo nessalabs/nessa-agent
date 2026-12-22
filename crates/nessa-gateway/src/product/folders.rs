@@ -199,3 +199,7 @@ fn wire_folder(folder: Folder) -> ArtifactFolder {
         change: folder.change,
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/product/folders.rs"]
+mod tests;

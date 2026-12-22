@@ -3,11 +3,11 @@ import {
   NessaLibraryError,
   type ArtifactFolder,
   type ArtifactPlace,
-  type ArtifactsApi,
   type LibraryApi,
 } from "@nessa/client"
 import { cloudChangesMs, type Follow } from "../../../cloud/adapters/gateway/follow"
 import { CloudRefused, refusalOf, type CloudRefusal } from "../../../cloud/model/refusal"
+import type { ArtifactSource } from "../../../workspace/application/ports"
 import type { FolderSource } from "../../application/ports"
 import {
   folderKey,
@@ -19,12 +19,12 @@ import type { LibraryRow } from "../../model/library-row"
 
 export interface LibraryClient {
   readonly library?: LibraryApi
-  readonly artifacts?: Pick<ArtifactsApi, "get">
 }
 
 export interface GatewayFoldersPorts {
   readonly gatewayIds: () => readonly string[]
   readonly clientOf: (gatewayId: string) => Promise<LibraryClient>
+  readonly newest: ArtifactSource["newest"]
   readonly changes: readonly Follow[]
   readonly after: (ms: number, run: () => void) => () => void
 }
@@ -42,13 +42,13 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
     const client = await ports.clientOf(gatewayId).catch((cause: unknown) => {
       throw cause instanceof CloudRefused ? cause : new CloudRefused({ kind: "offline" })
     })
-    const { library, artifacts } = client
-    if (!library || !artifacts) throw new CloudRefused({ kind: "not_available" })
-    return { library, artifacts }
+    const { library } = client
+    if (!library) throw new CloudRefused({ kind: "not_available" })
+    return library
   }
 
   const listAt = async (gatewayId: string): Promise<readonly Listed[]> => {
-    const { library } = await apiAt(gatewayId)
+    const library = await apiAt(gatewayId)
     const found: ArtifactFolder[] = []
     let cursor: string | undefined
     do {
@@ -100,14 +100,14 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
   const carryOut = async (requestId: string, change: FolderChange): Promise<void> => {
     switch (change.kind) {
       case "create": {
-        const { library } = await apiAt(change.gatewayId)
+        const library = await apiAt(change.gatewayId)
         const place = placeOf(change)
         await library.createFolder({ requestId, name: change.name, place })
         return
       }
       case "rename": {
         const { gatewayId, folderId } = change.folder
-        const { library } = await apiAt(gatewayId)
+        const library = await apiAt(gatewayId)
         const expectedChange = await expectedOf(requestId, change.folder)
         await library.renameFolder({
           requestId,
@@ -119,7 +119,7 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       }
       case "delete": {
         const { gatewayId, folderId } = change.folder
-        await (await apiAt(gatewayId)).library.deleteFolder({ requestId, folderId })
+        await (await apiAt(gatewayId)).deleteFolder({ requestId, folderId })
         return
       }
       case "move": {
@@ -127,9 +127,8 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
         if (change.to !== null && change.to.gatewayId !== gatewayId)
           throw new CloudRefused({ kind: "not_allowed" })
         const place = placeOf(change.to ?? change)
-        await (
-          await apiAt(gatewayId)
-        ).library.moveArtifact({
+        const library = await apiAt(gatewayId)
+        await library.moveArtifact({
           requestId,
           artifactId,
           place,
@@ -138,9 +137,8 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       }
       case "renameArtifact": {
         const { gatewayId, artifactId } = change.artifact
-        await (
-          await apiAt(gatewayId)
-        ).library.renameArtifact({
+        const library = await apiAt(gatewayId)
+        await library.renameArtifact({
           requestId,
           artifactId,
           expectedChange: change.expected,
@@ -156,11 +154,14 @@ export function gatewayFolders(ports: GatewayFoldersPorts): FolderSource {
       answered(() => carryOut(requestId, change)).finally(tellAll),
     make: (requestId, { gatewayId, name, ...home }) =>
       answered(async (): Promise<LibraryRow> => {
-        const { library, artifacts } = await apiAt(gatewayId)
+        const library = await apiAt(gatewayId)
         const place = placeOf(home)
         const made = await library.createArtifact({ requestId, name, place })
-        const { artifact, change } = await artifacts.get({ artifactId: made.artifactId })
-        const { artifactId, version, digest, mimeType, size, recordedAt } = artifact
+        const { version: first, change } = await ports.newest({
+          gatewayId,
+          artifactId: made.artifactId,
+        })
+        const { artifactId, version, digest, mimeType, size, recordedAt } = first
         return {
           gatewayId,
           artifactId,

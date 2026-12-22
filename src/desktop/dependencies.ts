@@ -106,7 +106,6 @@ import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
   CloudApi,
-  ArtifactsApi,
   CopiesApi,
   LibraryApi,
   RemoteApi,
@@ -951,26 +950,28 @@ export function createDesktopDependencies(
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
     cloud: publish ? { ...activeGateways.cloud, publish } : samples?.cloud,
-    libraryFolders: source
-      ? foldersWhenUsed(async () => {
-          const { gatewayFolders } = await import("./library/adapters/gateway/folders")
-          return gatewayFolders({
-            gatewayIds: () => [
-              LOCAL_GATEWAY_ID,
-              ...(gatewayRegistry?.list() ?? [])
-                .filter(
-                  (gateway) =>
-                    gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway),
-                )
-                .map((gateway) => gateway.gatewayId),
-            ],
-            clientOf: async (gatewayId) =>
-              (await clientOf(gatewayId)) as WindowGatewayClient,
-            changes: [windowReturns(window)],
-            after,
+    libraryFolders:
+      source && artifacts
+        ? foldersWhenUsed(async () => {
+            const { gatewayFolders } = await import("./library/adapters/gateway/folders")
+            return gatewayFolders({
+              gatewayIds: () => [
+                LOCAL_GATEWAY_ID,
+                ...(gatewayRegistry?.list() ?? [])
+                  .filter(
+                    (gateway) =>
+                      gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway),
+                  )
+                  .map((gateway) => gateway.gatewayId),
+              ],
+              clientOf: async (gatewayId) =>
+                (await clientOf(gatewayId)) as WindowGatewayClient,
+              newest: artifacts.newest,
+              changes: [windowReturns(window)],
+              after,
+            })
           })
-        })
-      : samples?.libraryFolders,
+        : samples?.libraryFolders,
     outputs:
       options.outputs ??
       (source
@@ -1087,7 +1088,6 @@ type WindowGatewayClient = {
     readonly vault: VaultApi
     readonly copies: CopiesApi
     readonly library: LibraryApi
-    readonly artifacts: ArtifactsApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
     readonly cloud: CloudApi

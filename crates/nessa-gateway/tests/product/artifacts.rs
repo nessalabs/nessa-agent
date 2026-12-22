@@ -1,5 +1,5 @@
 use super::{library_code, named_file, names_no_chat};
-use crate::conversation::application::ConversationError;
+use crate::conversation::application::{ConversationError, LibraryRefusal};
 use nessa_protocol::product::generated::{ArtifactReadParams, LibraryErrorCode};
 use nessa_protocol::protocol::RequestFrame;
 use serde_json::{json, Value};
@@ -59,6 +59,34 @@ fn a_refused_change_says_which_part_was_missing_and_never_what_failed_inside() {
         (
             ConversationError::Metadata,
             LibraryErrorCode::LibraryStorageUnavailable,
+        ),
+        (
+            ConversationError::ChannelNotFound,
+            LibraryErrorCode::ProjectNotFound,
+        ),
+        (
+            ConversationError::StaleVersion,
+            LibraryErrorCode::StaleChange,
+        ),
+        (
+            ConversationError::Library(LibraryRefusal::FolderNotFound),
+            LibraryErrorCode::FolderNotFound,
+        ),
+        (
+            ConversationError::Library(LibraryRefusal::FolderLoop),
+            LibraryErrorCode::FolderCycle,
+        ),
+        (
+            ConversationError::Library(LibraryRefusal::Full),
+            LibraryErrorCode::LibraryLimitReached,
+        ),
+        (
+            ConversationError::Library(LibraryRefusal::OtherOwner),
+            LibraryErrorCode::DifferentOwner,
+        ),
+        (
+            ConversationError::Library(LibraryRefusal::KindChanged),
+            LibraryErrorCode::TypeChanged,
         ),
     ] {
         assert_eq!(library_code(&error), code, "{error:?}");

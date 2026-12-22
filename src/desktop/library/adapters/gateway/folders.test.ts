@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
 import { NessaRpcError } from "@nessa/client"
-import { createArtifactsApi } from "../../../../../packages/nessa-client/src/presentation/artifacts-api"
 import { createLibraryApi } from "../../../../../packages/nessa-client/src/presentation/library-api"
 import { cloudChangesMs } from "../../../cloud/adapters/gateway/follow"
 import { CloudRefused } from "../../../cloud/model/refusal"
@@ -12,7 +11,7 @@ import {
 } from "../../../cloud/testing/part-contract"
 import { standInWorld } from "../../../cloud/testing/stand-in-world"
 import type { FolderChange } from "../../model/library-folders"
-import { gatewayFolders, type LibraryClient } from "./folders"
+import { gatewayFolders, type GatewayFoldersPorts, type LibraryClient } from "./folders"
 import { foldersWhenUsed } from "./folders-when-used"
 
 const id = (index: number) => index.toString(16).padStart(32, "0")
@@ -118,20 +117,20 @@ function scriptedGateway(count = 1) {
       artifactOf(params).place = params["place"] as Kept["place"]
       return placement(params, params["artifactId"])
     },
-    "artifact.get": (params) => ({
-      artifact: {
-        artifactId: params["artifactId"],
-        version: 1,
-        source: { kind: "person" },
-        actor: { kind: "person", person: "you", surface: "library" },
-        recordedAt: 7,
-        name: artifactOf(params).name,
-        digest: `sha256:${"0".repeat(64)}`,
-        mimeType: "text/markdown",
-        size: 1,
-      },
-      change: artifactOf(params).change,
-    }),
+  }
+  const newest: GatewayFoldersPorts["newest"] = async ({ artifactId }) => {
+    const { name, change } = keptIn(artifacts, artifactId, "artifact_not_found")
+    const version = {
+      artifactId,
+      version: 1,
+      name,
+      digest: `sha256:${"0".repeat(64)}`,
+      mimeType: "text/markdown",
+      size: 1,
+      author: { kind: "person", person: "you" },
+      recordedAt: 7,
+    } as const
+    return { version, change, edits: [], editable: false }
   }
   const request = async (method: string, given: object) => {
     const params = given as Params
@@ -153,16 +152,14 @@ function scriptedGateway(count = 1) {
     if (weather.kind === "offline") throw new Error("not connected")
     if (weather.kind === "refused") throw new CloudRefused(weather.refusal)
     if (weather.kind === "absent") return {}
-    return {
-      library: createLibraryApi({ request }),
-      artifacts: createArtifactsApi({ request }),
-    }
+    return { library: createLibraryApi({ request }) }
   }
   return {
     asked,
     artifacts,
     folders,
     connect,
+    newest,
     request,
     after: ports.after,
     passTime,
@@ -179,6 +176,7 @@ const foldersOf = (here: Scripted, there?: Scripted) =>
   gatewayFolders({
     gatewayIds: () => (there ? ["local", "box"] : ["local"]),
     clientOf: (gatewayId) => (gatewayId === "box" && there ? there : here).connect(),
+    newest: here.newest,
     changes: [],
     after: here.after,
   })
@@ -312,6 +310,7 @@ describe("the gateway's folders", () => {
     const part = gatewayFolders({
       gatewayIds: () => ["local"],
       clientOf: gateway.connect,
+      newest: gateway.newest,
       changes: [],
       after,
     })

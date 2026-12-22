@@ -4552,16 +4552,22 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
         (AccessAction::LibraryRead, "owner.library"),
         (AccessAction::LibraryEdit, "owner.library"),
     ] {
-        let resource = |owner, app_namespace| match action {
-            AccessAction::LibraryRead | AccessAction::LibraryEdit => AccessResource::Library {
-                owner,
-                app_namespace,
-            },
-            _ => AccessResource::Artifact {
-                owner,
-                app_namespace,
-            },
-        };
+        fn resource<'a>(
+            action: AccessAction,
+            owner: &'a Owner,
+            app_namespace: &'a AppNamespace,
+        ) -> AccessResource<'a> {
+            match action {
+                AccessAction::LibraryRead | AccessAction::LibraryEdit => AccessResource::Library {
+                    owner,
+                    app_namespace,
+                },
+                _ => AccessResource::Artifact {
+                    owner,
+                    app_namespace,
+                },
+            }
+        }
         let ask = |organization, who: &str, through, owner: &Owner, app| {
             policy.evaluate(&AccessAsk {
                 subject: AccessSubject::Person {
@@ -4570,7 +4576,7 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
                     app_namespace: through,
                 },
                 action,
-                resource: resource(owner, app),
+                resource: resource(action, owner, app),
                 held: None,
                 request: RequestShape::default(),
                 target: None,
