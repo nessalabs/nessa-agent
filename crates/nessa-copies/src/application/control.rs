@@ -10,7 +10,7 @@ use nessa_copies_core::standing::Phase;
 use std::time::Duration;
 
 const LEAVING_LASTS: Duration = Duration::from_secs(10);
-const ONE_TRY_LASTS: Duration = Duration::from_secs(3);
+const ONE_TRY_LASTS: Duration = Duration::from_millis(2_500);
 const LEAVING_TRIES: usize = 3;
 const BETWEEN_TRIES: Duration = Duration::from_millis(500);
 const MOST_RACES: usize = 8;

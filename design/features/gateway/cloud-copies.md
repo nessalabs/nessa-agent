@@ -87,7 +87,7 @@ the copies of a computer that is off.
 - **COPY-004**: Copies stopped from another device turn off here too, and stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere
-- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 3 seconds each, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request from before the sign-out changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
+- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request from before the sign-out changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
   Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#LeavingOnlyStops, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
   Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account, turned-on-while-signing-out, lock-again-while-signing-out, requests-that-hang
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
@@ -168,7 +168,7 @@ Reading a piece costs at most two parts, and the last one is kept.
 - The plan's review found that a removal and another device's late save could leave
   a stray copy, and that switching accounts runs no sign-out. Both are in the models now.
 - Breaking every call showed that one hanging request used up a sign-out's whole
-  10 seconds. Each try has its own 3 seconds now.
+  10 seconds. Each try has its own 2.5 seconds now, which leaves time to record that it failed.
 - The first code review found one cause behind most of its findings: the model
   only lets a stop happen while signing out, and the code didn't hold that door
   shut. `application/door.rs` does now, and `LeavingOnlyStops` states it. The other
