@@ -119,6 +119,17 @@ impl AccountKeys {
         line.store(keeps).await
     }
 
+    async fn notes_list(
+        &self,
+        here: &Here,
+        record: &ArtifactKey,
+        version: Option<u32>,
+    ) -> Result<bool, AccountKeyProblem> {
+        let kept = self.sees(&here.line, record).await?;
+        let is_earlier = version.is_some_and(|version| version < kept.version);
+        Ok(is_earlier || kept == seen_of(record))
+    }
+
     async fn has_written(
         &self,
         here: &Here,
@@ -217,9 +228,7 @@ impl AccountKeys {
                 return Ok(None);
             };
             let list = self.own_list(here, record)?;
-            if !list.is_in_use(here)
-                || self.sees(&here.line, &list.record).await? == seen_of(&list.record)
-            {
+            if !list.is_in_use(here) || self.notes_list(here, &list.record, None).await? {
                 return Ok(Some(list));
             }
         }
@@ -267,8 +276,14 @@ impl AccountKeys {
         version: u32,
     ) -> Result<List, AccountKeyProblem> {
         let owner = &here.line.session.account;
-        let record = self.record_of_version(here, owner, key, version).await?;
-        self.own_list(here, record)
+        for _ in 0..MOST_TRIES {
+            let record = self.record_of_version(here, owner, key, version).await?;
+            let list = self.own_list(here, record)?;
+            if !list.signer_counts || self.notes_list(here, &list.record, Some(version)).await? {
+                return Ok(list);
+            }
+        }
+        Err(KeyServiceProblem::Unavailable.into())
     }
 
     pub(super) async fn shared_list(
@@ -287,7 +302,7 @@ impl AccountKeys {
                     .ok_or(AccountKeyProblem::KeyNotFound)?,
             };
             let secret = self.shared_artifact_secret(here, &record).await?;
-            if version.is_some() || self.sees(&here.line, &record).await? == seen_of(&record) {
+            if self.notes_list(here, &record, version).await? {
                 return Ok(List {
                     record,
                     secret,
