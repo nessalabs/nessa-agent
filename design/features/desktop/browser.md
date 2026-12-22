@@ -82,7 +82,7 @@ Sources this file rests on:
   Model rules: desktop-workspace-browser-everyday#AnswerIsPerSite
 - **BROWSER-011** [model]: A site that has been allowed or denied keeps that answer, and the prompt does not return for it.
   Model rules: desktop-workspace-browser-everyday#PromptRemembered
-- **BROWSER-012**: Command-click and `target=_blank` open a new tab. The context menu can open a link in a new tab, copy a link, and save an image. A site can be pinned to the project. The person can choose a file to upload. Find, per-site zoom, print and full screen video work in the tab. Nessa can be registered for http and https so an outside link opens in a tab.
+- **BROWSER-012**: Command-click and `target=_blank` open a new tab, except that a plain click on a link to another site opens the [link pop-up](link-preview.md). The context menu can open a link in a new tab, copy a link, and save an image. A site can be pinned to the project. The person can choose a file to upload. Find, per-site zoom, print and full screen video work in the tab. Nessa can be registered for http and https so an outside link opens in a tab.
   Required scenarios: cmd-click-opens-tab, context-menu-opens-tab, context-menu-copies-link, context-menu-saves-image, pin-site-to-project, file-upload-picker, find-in-page, per-site-zoom, print-page, fullscreen-video, default-browser-opens-link
 - **BROWSER-013**: On a build that holds the passkey entitlement, the site's WebAuthn request reaches the platform. On a build that does not, the app tells the site it is not available in this build and offers to open the page in the system browser. The entitlement file is added only by official signing.
   Required scenarios: passkey-unavailable-fallback

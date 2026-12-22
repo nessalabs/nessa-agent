@@ -57,7 +57,8 @@ project's **lead**: the chat with its coordinator. It cannot be closed. The
   front.
 - **A chat**, a new chat in the project, or a thread the workspace brings
   forward.
-- **A browser**, drawn by the window's native browser view.
+- **A browser**, drawn by the window's native browser view inside a pane, so
+  it can stand in a split ([pages in a split](project-tabs-split.md#browser-pages-in-a-split)).
 - **Artifacts**, the project's published files, the
   [Library](library-feed.md)'s list for this project alone.
 - **A New tab**, which becomes whichever of these is chosen in it.
@@ -103,11 +104,12 @@ stateDiagram-v2
     }
 ```
 
-- **Tabs that draw a conversation.** The lead and a chat tab draw the
-  workspace's panes. Moving to one of them opens its conversation in the
+- **Tabs that draw panes.** The lead, a chat, a terminal and a browser tab
+  draw the workspace's panes. Moving to one of them opens its conversation in the
   focused pane in the same reduction (`channelOpened` for the lead, with the
   draft id minted by the command; `openSession` or `draftCreated` for a
-  chat). A task, Tasks and a browser leave the pane alone.
+  chat). A browser tab puts its page there. A task and Tasks leave the pane
+  alone.
 - **Following the workspace.** When something else brings a conversation
   forward (Open thread on a task, the switcher, a card in a chat, an agent),
   the reducer finds its project and opens its lead or its chat tab. A pane
@@ -194,7 +196,9 @@ that is no longer in front.
 | Command-W (app window) | the window's: close the pane | close the tab | close the tab | close the tab |
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
 
-Closing with a key closes the tab in front, so its neighbour comes forward
+While a browser page beside another pane has focus, Command-W closes that
+pane and the page in it, and the tab stays. Otherwise closing with a key
+closes the tab in front, so its neighbour comes forward
 (`CloseToNeighbour`). Unlike the ×, it does not start a width hold of its own (that hold only keeps the next × under a pointer); a hold an earlier × started still applies. When the close takes focus away with it, focus moves to the tab that came
 forward. The tab in front is read
 from the store as the key arrives, never from the last render. The lead has
