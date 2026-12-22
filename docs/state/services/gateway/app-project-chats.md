@@ -7,7 +7,7 @@ parent: gateway
 summary: The person owns every chat in an app's project; the app acts on a chat
   only because its project was made for this install; uninstall removes the
   project and its chats, so a reinstall starts clean.
-sourceRevision: "7749aa58de049217e708dbe7638eb09648ea3314"
+sourceRevision: "375348dc6b5774035103b7a414dbd6b51b70f031"
 sources:
   - design/features/gateway/plugins.md
   - design/features/gateway/plugin-records.md
