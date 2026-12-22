@@ -20,6 +20,10 @@ impl Faults {
         self.lock().push_back(fault);
     }
 
+    pub fn clear(&self) {
+        self.lock().clear();
+    }
+
     pub fn is_empty(&self) -> bool {
         self.lock().is_empty()
     }

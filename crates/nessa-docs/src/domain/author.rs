@@ -4,6 +4,7 @@ use super::PersonId;
 pub enum AuthorKind {
     Person,
     Agent { lease: String, turn: Option<String> },
+    Outside,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

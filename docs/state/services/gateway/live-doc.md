@@ -7,7 +7,7 @@ parent: gateway
 summary: One session per open document takes every change in turn and saves it
   before anyone else sees it, so everyone ends with the same text and nothing a
   person was told is saved is lost.
-sourceRevision: "bfb30266b279ce499827758682717bf76c3d5fc0"
+sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
@@ -19,7 +19,7 @@ model:
   spec: tla/services/gateway/LiveDoc.tla
   config: tla/services/gateway/LiveDoc.cfg
 modelCheck:
-  sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+  sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
   checker: tlc-1.7.4
   date: 2026-12-22T08:22:15.801Z
   config: tla/services/gateway/LiveDoc.cfg
@@ -73,7 +73,7 @@ stateDiagram-v2
 | Saved | Everyone connected is sent the change, and then its sender is answered. |
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
-| Someone joins or leaves | The others are told who, and the person joining is told of each person there. Where someone's cursor is is passed on and never saved. |
+| Someone joins or leaves | The others are told who, and the person joining is told of each person there. The connection that carries edits to and from people outside is not a person and is not shown; each person outside is shown while their cursor is. Where someone's cursor is is passed on and never saved. |
 | Access ends | The person's connection closes in the same step. A later change from it is refused. |
 | Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
 

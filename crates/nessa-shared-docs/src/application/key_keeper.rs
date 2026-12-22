@@ -1,0 +1,220 @@
+use super::carrier::is_not_found;
+use super::ports::{KeyProblem, LiveService, PageKeys, PagePeople};
+use crate::domain::key_for_room;
+use nessa_account_key::application::{Caller, Initiator};
+use nessa_cloud_contract::{LivePage, Mode};
+use nessa_shared_docs_core::readers::{next_key_step, KeyStep};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
+use tokio::sync::{watch, OwnedMutexGuard};
+
+pub struct KeyTurn {
+    page: String,
+    _turn: OwnedMutexGuard<()>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeysFollowed {
+    pub failed: BTreeMap<String, KeyProblem>,
+    pub still_invited: usize,
+    pub is_public: bool,
+}
+
+pub type KeyProblems = BTreeMap<String, BTreeMap<String, KeyProblem>>;
+
+pub struct KeyKeeper {
+    live: Arc<dyn LiveService>,
+    keys: Arc<dyn PageKeys>,
+    people: Arc<dyn PagePeople>,
+    turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    problems: watch::Sender<KeyProblems>,
+    changes: watch::Sender<u64>,
+}
+
+fn key_of(page: &LivePage) -> Option<String> {
+    (page.mode == Mode::Private).then(|| key_for_room(&page.room))
+}
+
+impl KeyKeeper {
+    pub fn new(
+        live: Arc<dyn LiveService>,
+        keys: Arc<dyn PageKeys>,
+        people: Arc<dyn PagePeople>,
+    ) -> Self {
+        Self {
+            live,
+            keys,
+            people,
+            turns: Mutex::default(),
+            problems: watch::Sender::default(),
+            changes: watch::Sender::default(),
+        }
+    }
+
+    pub async fn turn(&self, page: &str) -> KeyTurn {
+        let turn = {
+            let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+            turns.entry(page.to_owned()).or_default().clone()
+        };
+        KeyTurn {
+            page: page.to_owned(),
+            _turn: turn.lock_owned().await,
+        }
+    }
+
+    async fn key(&self, page: &str) -> Result<Option<String>, KeyProblem> {
+        let page = self.live.page(page).await.map_err(|_| KeyProblem::Later)?;
+        Ok(key_of(&page))
+    }
+
+    pub fn problems(&self) -> watch::Receiver<KeyProblems> {
+        self.problems.subscribe()
+    }
+
+    pub(super) fn people(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    pub(super) fn people_changed(&self) {
+        self.changes.send_modify(|times| *times += 1);
+    }
+
+    pub(super) fn forget_others(&self, private: &HashSet<String>) {
+        self.problems.send_if_modified(|problems| {
+            let before = problems.len();
+            problems.retain(|page, _| private.contains(page));
+            problems.len() != before
+        });
+    }
+
+    fn tell(&self, page: &str, failed: &BTreeMap<String, KeyProblem>) {
+        self.problems.send_if_modified(|problems| {
+            let before = problems.get(page);
+            let changed = before.map_or(!failed.is_empty(), |before| before != failed);
+            if failed.is_empty() {
+                problems.remove(page);
+            } else if changed {
+                problems.insert(page.to_owned(), failed.clone());
+            }
+            changed
+        });
+    }
+
+    pub async fn follow(
+        &self,
+        turn: &KeyTurn,
+        not_yet: &BTreeMap<String, KeyProblem>,
+    ) -> Result<KeysFollowed, KeyProblem> {
+        let followed = self.follow_people(turn, not_yet).await?;
+        self.tell(&turn.page, &followed.failed);
+        Ok(followed)
+    }
+
+    async fn follow_people(
+        &self,
+        turn: &KeyTurn,
+        not_yet: &BTreeMap<String, KeyProblem>,
+    ) -> Result<KeysFollowed, KeyProblem> {
+        let Some(key) = self.key(&turn.page).await? else {
+            return Ok(KeysFollowed {
+                is_public: true,
+                ..KeysFollowed::default()
+            });
+        };
+        let people = self.people.joined(&turn.page).await;
+        let people = people.map_err(|_| KeyProblem::Later)?;
+        let mut readers = self.keys.readers(&key).await?;
+        let mut joined = people.accounts;
+        let mut failed = BTreeMap::new();
+        loop {
+            let (person, done) = match next_key_step(&joined, &readers) {
+                None => break,
+                Some(KeyStep::Give(person) | KeyStep::TakeBack(person))
+                    if not_yet.contains_key(person) =>
+                {
+                    (person.clone(), Err(not_yet[person]))
+                }
+                Some(KeyStep::Give(person)) => {
+                    (person.clone(), self.keys.share(&key, person).await)
+                }
+                Some(KeyStep::TakeBack(person)) => {
+                    let stopped = self.keys.stop_sharing(Initiator::Upkeep, &key, person);
+                    (person.clone(), stopped.await)
+                }
+            };
+            if let Err(problem) = done {
+                failed.insert(person.clone(), problem);
+                joined.remove(&person);
+                readers.remove(&person);
+            } else if !readers.remove(&person) {
+                readers.insert(person);
+            }
+        }
+        Ok(KeysFollowed {
+            failed,
+            still_invited: people.still_invited,
+            is_public: false,
+        })
+    }
+
+    pub async fn take_back(
+        &self,
+        turn: &KeyTurn,
+        by: Caller,
+        account: &str,
+    ) -> Result<(), KeyProblem> {
+        let taken = match self.key(&turn.page).await {
+            Ok(Some(key)) => {
+                let by = Initiator::Person(by);
+                self.keys.stop_sharing(by, &key, account).await
+            }
+            Ok(None) => Ok(()),
+            Err(problem) => Err(problem),
+        };
+        let mut failed = self.failed(&turn.page);
+        match taken {
+            Ok(()) => failed.remove(account),
+            Err(problem) => failed.insert(account.to_owned(), problem),
+        };
+        self.tell(&turn.page, &failed);
+        if taken.is_err() {
+            self.people_changed();
+        }
+        taken
+    }
+
+    fn failed(&self, page: &str) -> BTreeMap<String, KeyProblem> {
+        self.problems
+            .borrow()
+            .get(page)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub async fn still_reads(
+        &self,
+        pages: &[String],
+        key: &str,
+        account: &str,
+    ) -> Result<Option<bool>, KeyProblem> {
+        for page in pages {
+            let page_view = self.live.page(page).await;
+            if is_not_found(&page_view) {
+                continue;
+            }
+            if key_of(&page_view.map_err(|_| KeyProblem::Later)?).as_deref() == Some(key) {
+                let joined = self.people.joined(page).await;
+                let joined = joined.map_err(|_| KeyProblem::Later)?;
+                return Ok(Some(joined.accounts.contains(account)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub async fn has_key(&self, page: &str) -> Result<Option<Vec<String>>, KeyProblem> {
+        match self.key(page).await? {
+            Some(key) => Ok(Some(self.keys.readers(&key).await?.into_iter().collect())),
+            None => Ok(None),
+        }
+    }
+}
