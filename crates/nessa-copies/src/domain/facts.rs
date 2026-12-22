@@ -1,9 +1,8 @@
-use nessa_sync::publishing::domain as engine;
 use nessa_sync::publishing::domain::{Id, Phase};
 
-pub type Standing = engine::Standing<String>;
+pub type Standing = nessa_sync::publishing::domain::Standing<String>;
 
-pub type Item = engine::Item<String>;
+pub type Item = nessa_sync::publishing::domain::Item<String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountStanding {
