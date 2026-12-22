@@ -11723,7 +11723,7 @@ export const CopiesErrorCode = {
   CopiesAuditUnavailable: "copies_audit_unavailable",
 } as const
 export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
-/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
+/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, this computer has no account key yet, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
 export const CopiesState = {
   Off: "off",
   Starting: "starting",
@@ -11832,7 +11832,7 @@ export interface CopiesListResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here. */
+/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: somebody else turned copies on here, so only theirs are copied. */
 export const ArtifactCopyState = {
   Off: "off",
   OnlyHere: "only_here",
@@ -11854,7 +11854,7 @@ export interface CopiesFindParams {
   /** The artifacts. */
   artifactIds: ArtifactId[]
 }
-/** The artifacts asked about, in the order asked. An id that is missing is one the caller may not see. */
+/** The artifacts asked about, in the order asked. An id that is missing is not one of the caller's own artifacts. */
 export interface CopiesFindResult {
   /** Their copies. */
   copies: ArtifactCopy[]

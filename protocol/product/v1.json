@@ -29690,7 +29690,7 @@
     "CopiesState": {
       "type": "string",
       "enum": ["off", "starting", "copying", "up_to_date", "waiting", "full", "stopping"],
-      "description": "off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted."
+      "description": "off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, this computer has no account key yet, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted."
     },
     "CopiesStatus": {
       "type": "object",
@@ -29951,7 +29951,7 @@
     "ArtifactCopyState": {
       "type": "string",
       "enum": ["off", "only_here", "waiting", "copied", "failed", "not_copyable"],
-      "description": "off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here."
+      "description": "off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: somebody else turned copies on here, so only theirs are copied."
     },
     "ArtifactCopy": {
       "type": "object",
@@ -29985,7 +29985,7 @@
     "CopiesFindResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The artifacts asked about, in the order asked. An id that is missing is one the caller may not see.",
+      "description": "The artifacts asked about, in the order asked. An id that is missing is not one of the caller's own artifacts.",
       "properties": {
         "copies": {
           "type": "array",

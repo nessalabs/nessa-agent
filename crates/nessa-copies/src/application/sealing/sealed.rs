@@ -1,6 +1,5 @@
-use super::SealedDetails;
 use crate::domain::Place;
-use nessa_cloud_contract::{CopyPart, KeyRef};
+use nessa_cloud_contract::{CopyDetails, CopyPart, KeyRef};
 use nessa_cloud_sealing::{
     digest_bytes, from_text, open_content, seal_content, to_text, ArtifactSecret, Entropy, Field,
     SealingProblem,
@@ -83,7 +82,7 @@ pub fn seal_details(
     key: (&KeyRef, &ArtifactSecret),
     revision: u64,
     contents: &str,
-    details: &SealedDetails,
+    details: &CopyDetails,
 ) -> Result<String, SealingProblem> {
     let plain = serde_json::to_vec(details).map_err(|_| SealingProblem::Malformed)?;
     if plain.len() > MOST_DETAILS_BYTES {
@@ -100,7 +99,7 @@ pub fn open_details(
     revision: u64,
     contents: &str,
     sealed: &str,
-) -> Result<SealedDetails, SealingProblem> {
+) -> Result<CopyDetails, SealingProblem> {
     let contents = digest_bytes(contents)?;
     let fields = details_fields(place, revision, &contents);
     let plain = open_content(key.1, key.0, &fields, &from_text(sealed)?)?;

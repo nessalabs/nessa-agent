@@ -1,7 +1,7 @@
-use super::sealing::{contents_digest, open_details, SealedDetails};
+use super::sealing::{contents_digest, open_details, FilesOf};
 use super::{CopyKey, CopyPorts, Signature, Unsigned};
 use crate::domain::{KeyProblem, Place, SignedIn, StoreProblem};
-use nessa_cloud_contract::Copy;
+use nessa_cloud_contract::{Copy, CopyDetails};
 
 pub(super) enum OpenProblem {
     Key(KeyProblem),
@@ -20,7 +20,7 @@ impl From<StoreProblem> for OpenProblem {
     }
 }
 
-pub(super) type Opened = Option<(CopyKey, SealedDetails)>;
+pub(super) type Opened = Option<(CopyKey, CopyDetails)>;
 
 impl CopyPorts {
     pub(super) async fn signed_in(&self) -> Result<Option<SignedIn>, KeyProblem> {

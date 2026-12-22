@@ -1187,6 +1187,39 @@ impl ArtifactRecords for SqlArtifactRecords {
         .await
     }
 
+    async fn owned(
+        &self,
+        owner: Owner,
+        after: Option<ArtifactId>,
+        limit: usize,
+    ) -> Result<Vec<Changed>, RecordsError> {
+        self.read_with(move |tx| {
+            let after = after.map(|id| id.to_string()).unwrap_or_default();
+            let limit = u64::try_from(limit).unwrap_or(u64::MAX);
+            tx.query(
+                "SELECT id, change FROM artifacts
+                 WHERE organization = ? AND owner_kind = ? AND owner = ? AND id > ?
+                 ORDER BY id LIMIT ?",
+                params![
+                    owner.organization().as_str(),
+                    owner.subject().kind(),
+                    owner.subject().id(),
+                    after,
+                    limit
+                ],
+            )?
+            .iter()
+            .map(|row| {
+                Ok(Changed {
+                    id: rows::artifact_id(&row.get::<String>(0)?)?,
+                    change: row.get(1)?,
+                })
+            })
+            .collect()
+        })
+        .await
+    }
+
     async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError> {
         self.read_with(move |tx| rows::artifact(tx, &id)).await
     }

@@ -44,7 +44,7 @@ fn fixture(signed_in: bool, linking: bool, relay: Option<&str>) -> Fixture {
         clock: cloud.clock.clone(),
     }));
     let departure: Arc<dyn CloudDeparture> = directory.clone();
-    cloud.connections.set_departure(Arc::downgrade(&departure));
+    cloud.connections.add_departure(Arc::downgrade(&departure));
     Fixture {
         cloud,
         devices,
