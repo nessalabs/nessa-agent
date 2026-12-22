@@ -2,6 +2,29 @@
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
 /** The name of a schema definition in productShapeSources. */
 export type ProductShapeName =
+  | "AccountApproval"
+  | "AccountApprovalId"
+  | "AccountDevice"
+  | "AccountDeviceKind"
+  | "AccountKeyApprovalsParams"
+  | "AccountKeyApprovalsResult"
+  | "AccountKeyApproveParams"
+  | "AccountKeyChangeResult"
+  | "AccountKeyConfirmParams"
+  | "AccountKeyDenyParams"
+  | "AccountKeyDevicesParams"
+  | "AccountKeyDevicesResult"
+  | "AccountKeyErrorCode"
+  | "AccountKeyRecoverParams"
+  | "AccountKeyRemoveDeviceParams"
+  | "AccountKeyRequest"
+  | "AccountKeyRequestParams"
+  | "AccountKeySetServerAccessParams"
+  | "AccountKeyState"
+  | "AccountKeyStatus"
+  | "AccountKeyUnlock"
+  | "AccountKeyUnlocksParams"
+  | "AccountKeyUnlocksResult"
   | "Agent37ErrorCode"
   | "Agent37SaveParams"
   | "Agent37Status"
@@ -116,6 +139,9 @@ export type ProductShapeName =
   | "ArtifactAnchor"
   | "ArtifactChangeKind"
   | "ArtifactChanged"
+  | "ArtifactChat"
+  | "ArtifactChatsParams"
+  | "ArtifactChatsResult"
   | "ArtifactComment"
   | "ArtifactCommentCursor"
   | "ArtifactCommentId"
@@ -124,6 +150,12 @@ export type ProductShapeName =
   | "ArtifactCommentResult"
   | "ArtifactCommentsParams"
   | "ArtifactCommentsResult"
+  | "ArtifactCopy"
+  | "ArtifactCopyState"
+  | "ArtifactCreateParams"
+  | "ArtifactDeleteParams"
+  | "ArtifactFolder"
+  | "ArtifactFolderId"
   | "ArtifactGetParams"
   | "ArtifactGetResult"
   | "ArtifactId"
@@ -133,11 +165,16 @@ export type ProductShapeName =
   | "ArtifactLibraryResult"
   | "ArtifactLibraryRow"
   | "ArtifactLibrarySort"
+  | "ArtifactLinkParams"
+  | "ArtifactMoveParams"
   | "ArtifactOpenedParams"
   | "ArtifactOpenedResult"
+  | "ArtifactPlace"
+  | "ArtifactPlacement"
   | "ArtifactReach"
   | "ArtifactReadParams"
   | "ArtifactReadResult"
+  | "ArtifactRenameParams"
   | "ArtifactRepliesParams"
   | "ArtifactRepliesResult"
   | "ArtifactReplyParams"
@@ -147,7 +184,10 @@ export type ProductShapeName =
   | "ArtifactSaveResult"
   | "ArtifactSource"
   | "ArtifactSourceKind"
+  | "ArtifactSubscribeParams"
+  | "ArtifactSubscribeResult"
   | "ArtifactUnpublishParams"
+  | "ArtifactUnsubscribeParams"
   | "ArtifactUpload"
   | "ArtifactVersion"
   | "ArtifactVersionsParams"
@@ -260,7 +300,13 @@ export type ProductShapeName =
   | "CloudBoxesListResult"
   | "CloudChoice"
   | "CloudChooseParams"
+  | "CloudDeviceId"
   | "CloudErrorCode"
+  | "CloudPageId"
+  | "CloudReleaseId"
+  | "CloudUsage"
+  | "CloudUsageAmount"
+  | "CloudUsageErrorCode"
   | "CompactionReportingSupport"
   | "ConnectorAuthorizeResult"
   | "ConnectorChangeResult"
@@ -450,6 +496,22 @@ export type ProductShapeName =
   | "ConversationWebhookResetParams"
   | "ConversationWebhookResetResult"
   | "ConversationWhoamiParams"
+  | "CopiesChangeResult"
+  | "CopiesComputersParams"
+  | "CopiesComputersResult"
+  | "CopiesErrorCode"
+  | "CopiesFindParams"
+  | "CopiesFindResult"
+  | "CopiesListParams"
+  | "CopiesListResult"
+  | "CopiesReadParams"
+  | "CopiesReadResult"
+  | "CopiesSetArtifactParams"
+  | "CopiesSetParams"
+  | "CopiesState"
+  | "CopiesStatus"
+  | "CopyComputer"
+  | "CopyRow"
   | "CostMicros"
   | "CredentialIssueParams"
   | "CredentialIssueWindowParams"
@@ -497,6 +559,24 @@ export type ProductShapeName =
   | "DirectoryTeam"
   | "DirectoryTeamsParams"
   | "DirectoryTeamsResult"
+  | "DocChangeParams"
+  | "DocChangeResult"
+  | "DocChanged"
+  | "DocDoneParams"
+  | "DocDoneResult"
+  | "DocEndReason"
+  | "DocEnded"
+  | "DocErrorCode"
+  | "DocJoinParams"
+  | "DocJoinResult"
+  | "DocLeaveParams"
+  | "DocLiveId"
+  | "DocPartParams"
+  | "DocPartResult"
+  | "DocPerson"
+  | "DocPersonKind"
+  | "DocPresence"
+  | "DocPresenceParams"
   | "ElicitationForwardingSupport"
   | "EmptyResult"
   | "EnterpriseAdminErrorCode"
@@ -536,6 +616,13 @@ export type ProductShapeName =
   | "ExistingCredentialResult"
   | "FileLines"
   | "FileRef"
+  | "FolderChangeResult"
+  | "FolderCreateParams"
+  | "FolderDeleteParams"
+  | "FolderListParams"
+  | "FolderListResult"
+  | "FolderMoveParams"
+  | "FolderRenameParams"
   | "GatewayEpoch"
   | "GithubAccount"
   | "GithubAddCommentParams"
@@ -669,7 +756,10 @@ export type ProductShapeName =
   | "IssueUpdateParams"
   | "IssueUpdateResult"
   | "IssuedCredentialResult"
+  | "LibraryChangeResult"
+  | "LibraryErrorCode"
   | "LinkedFile"
+  | "ListCursor"
   | "McpAppReference"
   | "McpAuthorizationPhase"
   | "McpCallToolParams"
@@ -788,6 +878,63 @@ export type ProductShapeName =
   | "OwnerPerson"
   | "OwnerTransferParams"
   | "OwnerTransferResult"
+  | "Page"
+  | "PageAccess"
+  | "PageAnyoneRole"
+  | "PageArtifactResult"
+  | "PageChangeResult"
+  | "PageChangedDetails"
+  | "PageCheckOutParams"
+  | "PageCloseDraftParams"
+  | "PageCopyParams"
+  | "PageDeleteParams"
+  | "PageDeleteResult"
+  | "PageDraft"
+  | "PageErrorCode"
+  | "PageFindParams"
+  | "PageFindResult"
+  | "PageFirst"
+  | "PageInviteParams"
+  | "PageInviteRole"
+  | "PageKind"
+  | "PageListParams"
+  | "PageListResult"
+  | "PageLive"
+  | "PageOptions"
+  | "PagePeopleParams"
+  | "PagePeopleResult"
+  | "PagePerson"
+  | "PagePersonId"
+  | "PagePersonResult"
+  | "PagePersonState"
+  | "PagePublishDraftParams"
+  | "PagePublishParams"
+  | "PageReadParams"
+  | "PageRelease"
+  | "PageReleasesParams"
+  | "PageReleasesResult"
+  | "PageRemovePersonParams"
+  | "PageRemovePersonResult"
+  | "PageRestoreParams"
+  | "PageRestoreSaveParams"
+  | "PageRestoreSaveResult"
+  | "PageResult"
+  | "PageRole"
+  | "PageSave"
+  | "PageSaveId"
+  | "PageSavesParams"
+  | "PageSavesResult"
+  | "PageSetAccessParams"
+  | "PageSetLiveParams"
+  | "PageSetOptionsParams"
+  | "PageSetRoleParams"
+  | "PageSetServerUnlockParams"
+  | "PageState"
+  | "PageSummary"
+  | "PageTakeDownParams"
+  | "PageVisitDay"
+  | "PageVisitsParams"
+  | "PageVisitsResult"
   | "PairingActivationStop"
   | "PairingApproveParams"
   | "PairingApproveResult"
@@ -1434,6 +1581,70 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "nessaCloudHooks.quota": ["NessaCloudHooksQuotaResult"],
   "nessaCloudHooks.deadLetters": ["NessaCloudDeadLettersResult"],
   "nessaCloudHooks.dismissDeadLetter": ["NessaCloudDeadLettersResult"],
+  "artifact.create": ["ArtifactPlacement"],
+  "artifact.rename": ["ArtifactPlacement"],
+  "artifact.move": ["ArtifactPlacement"],
+  "artifact.delete": ["LibraryChangeResult"],
+  "artifact.chats": ["ArtifactChatsResult"],
+  "artifact.link": ["LibraryChangeResult"],
+  "artifact.unlink": ["LibraryChangeResult"],
+  "artifact.subscribe": ["ArtifactSubscribeResult"],
+  "artifact.unsubscribe": ["EmptyResult"],
+  "folder.list": ["FolderListResult"],
+  "folder.create": ["FolderChangeResult"],
+  "folder.rename": ["FolderChangeResult"],
+  "folder.move": ["FolderChangeResult"],
+  "folder.delete": ["LibraryChangeResult"],
+  "doc.join": ["DocJoinResult"],
+  "doc.part": ["DocPartResult"],
+  "doc.change": ["DocChangeResult"],
+  "doc.presence": ["EmptyResult"],
+  "doc.done": ["DocDoneResult"],
+  "doc.leave": ["EmptyResult"],
+  "page.list": ["PageListResult"],
+  "page.find": ["PageFindResult"],
+  "page.read": ["PageResult"],
+  "page.releases": ["PageReleasesResult"],
+  "page.saves": ["PageSavesResult"],
+  "page.visits": ["PageVisitsResult"],
+  "page.publish": ["PageChangeResult"],
+  "page.restore": ["PageChangeResult"],
+  "page.restoreSave": ["PageRestoreSaveResult"],
+  "page.setAccess": ["PageChangeResult"],
+  "page.setOptions": ["PageChangeResult"],
+  "page.setLive": ["PageChangeResult"],
+  "page.setServerUnlock": ["PageChangeResult"],
+  "page.takeDown": ["PageChangeResult"],
+  "page.delete": ["PageDeleteResult"],
+  "page.invite": ["PagePersonResult"],
+  "page.setRole": ["PagePersonResult"],
+  "page.removePerson": ["PageRemovePersonResult"],
+  "page.publishDraft": ["PageChangeResult"],
+  "page.closeDraft": ["PageChangeResult"],
+  "page.people": ["PagePeopleResult"],
+  "page.copy": ["PageArtifactResult"],
+  "page.checkOut": ["PageArtifactResult"],
+  "copies.status": ["CopiesStatus"],
+  "copies.set": ["CopiesChangeResult"],
+  "copies.setArtifact": ["CopiesChangeResult"],
+  "copies.computers": ["CopiesComputersResult"],
+  "copies.list": ["CopiesListResult"],
+  "copies.find": ["CopiesFindResult"],
+  "copies.read": ["CopiesReadResult"],
+  "accountKey.status": ["AccountKeyStatus"],
+  "accountKey.create": ["AccountKeyChangeResult"],
+  "accountKey.requestApproval": ["AccountKeyChangeResult"],
+  "accountKey.confirmRequest": ["AccountKeyChangeResult"],
+  "accountKey.cancelRequest": ["AccountKeyChangeResult"],
+  "accountKey.approvals": ["AccountKeyApprovalsResult"],
+  "accountKey.approve": ["AccountKeyChangeResult"],
+  "accountKey.deny": ["AccountKeyChangeResult"],
+  "accountKey.recover": ["AccountKeyChangeResult"],
+  "accountKey.devices": ["AccountKeyDevicesResult"],
+  "accountKey.removeDevice": ["AccountKeyChangeResult"],
+  "accountKey.setServerAccess": ["AccountKeyChangeResult"],
+  "accountKey.unlocks": ["AccountKeyUnlocksResult"],
+  "nessaCloud.usage": ["CloudUsage"],
 }
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
@@ -1458,9 +1669,57 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   "terminal.output": ["TerminalOutput"],
   "terminal.listed": ["TerminalListed"],
   "rule.changed": ["RuleChanged"],
+  "doc.changed": ["DocChanged"],
+  "doc.presence": ["DocPresence"],
+  "doc.ended": ["DocEnded"],
 }
 /** Every schema definition as its JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
 export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
+  AccountApproval:
+    '{"type":["object"],"additionalProperties":false,"properties":{"approvalId":{"$ref":"AccountApprovalId"},"deviceName":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"$ref":"AccountDeviceKind"},"number":{"type":["string"],"minLength":6,"maxLength":6,"pattern":"^[0-9]{6}$"},"askedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["approvalId","deviceName","kind","number","askedAt","expiresAt"]}',
+  AccountApprovalId:
+    '{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"}',
+  AccountDevice:
+    '{"type":["object"],"additionalProperties":false,"properties":{"deviceId":{"$ref":"CloudDeviceId"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"$ref":"AccountDeviceKind"},"thisDevice":{"type":["boolean"]},"addedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["deviceId","name","kind","thisDevice"]}',
+  AccountDeviceKind: '{"type":["string"],"enum":["computer","server","phone"]}',
+  AccountKeyApprovalsParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"ListCursor"}},"required":[]}',
+  AccountKeyApprovalsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"approvals":{"type":["array"],"maxItems":50,"items":{"$ref":"AccountApproval"}},"next":{"$ref":"ListCursor"}},"required":["approvals"]}',
+  AccountKeyApproveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalId":{"$ref":"AccountApprovalId"},"number":{"type":["string"],"minLength":6,"maxLength":6,"pattern":"^[0-9]{6}$"}},"required":["requestId","approvalId","number"]}',
+  AccountKeyChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"status":{"$ref":"AccountKeyStatus"}},"required":["requestId","status"]}',
+  AccountKeyConfirmParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalId":{"$ref":"AccountApprovalId"},"number":{"type":["string"],"minLength":6,"maxLength":6,"pattern":"^[0-9]{6}$"}},"required":["requestId","approvalId","number"]}',
+  AccountKeyDenyParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalId":{"$ref":"AccountApprovalId"}},"required":["requestId","approvalId"]}',
+  AccountKeyDevicesParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"ListCursor"}},"required":[]}',
+  AccountKeyDevicesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"devices":{"type":["array"],"maxItems":50,"items":{"$ref":"AccountDevice"}},"next":{"$ref":"ListCursor"}},"required":["devices"]}',
+  AccountKeyErrorCode:
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","vault_locked","nessa_cloud_not_configured","nessa_cloud_not_connected","nessa_cloud_upstream_unavailable","account_key_exists","account_key_missing","approval_not_found","approval_number_wrong","recovery_code_missing","recovery_code_wrong","device_not_found","last_device","not_confirmed","request_conflict","account_key_storage_unavailable","account_key_audit_unavailable"]}',
+  AccountKeyRecoverParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"recoveryCode":{"type":["string"],"minLength":16,"maxLength":64,"pattern":"^[A-Za-z0-9 -]+$"}},"required":["requestId","recoveryCode"]}',
+  AccountKeyRemoveDeviceParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"deviceId":{"$ref":"CloudDeviceId"}},"required":["requestId","deviceId"]}',
+  AccountKeyRequest:
+    '{"type":["object"],"additionalProperties":false,"properties":{"approvalId":{"$ref":"AccountApprovalId"},"number":{"type":["string"],"minLength":6,"maxLength":6,"pattern":"^[0-9]{6}$"},"confirmed":{"type":["boolean"]},"expiresAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["approvalId","confirmed","expiresAt"]}',
+  AccountKeyRequestParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["requestId"]}',
+  AccountKeySetServerAccessParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"on":{"type":["boolean"]},"confirmed":{"type":["boolean"]}},"required":["requestId","on","confirmed"]}',
+  AccountKeyState:
+    '{"type":["string"],"enum":["none","missing","waiting","ready","changing"]}',
+  AccountKeyStatus:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"AccountKeyState"},"serverAccess":{"type":["boolean"]},"request":{"$ref":"AccountKeyRequest"}},"required":["state","serverAccess"]}',
+  AccountKeyUnlock:
+    '{"type":["object"],"additionalProperties":false,"properties":{"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"what":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"task":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"allowed":{"type":["boolean"]}},"required":["at","what","task","allowed"]}',
+  AccountKeyUnlocksParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"ListCursor"}},"required":[]}',
+  AccountKeyUnlocksResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"unlocks":{"type":["array"],"maxItems":50,"items":{"$ref":"AccountKeyUnlock"}},"next":{"$ref":"ListCursor"}},"required":["unlocks"]}',
   Agent37ErrorCode:
     '{"type":["string"],"enum":["vault_locked","agent37_not_configured","invalid_request","agent37_storage_unavailable","agent37_resource_missing","agent37_unreachable","agent37_unavailable","agent37_provisioning_uncertain","agent37_cleanup_uncertain"]}',
   Agent37SaveParams:
@@ -1674,6 +1933,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactChangeKind: '{"type":["string"],"enum":["version","comments","unpublished"]}',
   ArtifactChanged:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"ArtifactChangeKind"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["conversationId","artifactId","kind","change"]}',
+  ArtifactChat:
+    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"title":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"made":{"type":["boolean"]},"linkedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["conversationId","made","linkedAt"]}',
+  ArtifactChatsParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"cursor":{"$ref":"ListCursor"}},"required":["artifactId"]}',
+  ArtifactChatsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"chats":{"type":["array"],"maxItems":50,"items":{"$ref":"ArtifactChat"}},"next":{"$ref":"ListCursor"}},"required":["artifactId","chats"]}',
   ArtifactComment:
     '{"type":["object"],"additionalProperties":false,"properties":{"commentId":{"$ref":"ArtifactCommentId"},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"anchor":{"$ref":"ArtifactAnchor"},"outdated":{"type":["boolean"]},"author":{"$ref":"ArtifactActor"},"text":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096,"pattern":"^[^\\\\u0000]*[^\\\\s\\\\u0000][^\\\\u0000]*$"},"createdAt":{"type":["integer"],"minimum":0},"replies":{"type":["array"],"maxItems":50,"items":{"$ref":"ArtifactCommentReply"}},"replyCount":{"type":["integer"],"minimum":0,"maximum":50},"earlier":{"$ref":"ArtifactCommentCursor"},"resolved":{"type":["boolean"]}},"required":["commentId","artifactId","version","outdated","author","text","createdAt","replies","replyCount","resolved"]}',
   ArtifactCommentCursor:
@@ -1690,6 +1955,18 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"cursor":{"$ref":"ArtifactCommentCursor"}},"required":["conversationId","artifactId"]}',
   ArtifactCommentsResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"comments":{"type":["array"],"maxItems":32,"items":{"$ref":"ArtifactComment"}},"next":{"$ref":"ArtifactCommentCursor"},"change":{"type":["integer"],"minimum":1}},"required":["artifactId","comments","change"]}',
+  ArtifactCopy:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"state":{"$ref":"ArtifactCopyState"}},"required":["artifactId","state"]}',
+  ArtifactCopyState:
+    '{"type":["string"],"enum":["off","only_here","waiting","copied","failed","not_copyable"]}',
+  ArtifactCreateParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"upload":{"$ref":"ArtifactUpload"}},"required":["requestId","name","place"]}',
+  ArtifactDeleteParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"}},"required":["requestId","artifactId"]}',
+  ArtifactFolder:
+    '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["folderId","name","place","change"]}',
+  ArtifactFolderId:
+    '{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}',
   ArtifactGetParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"}},"required":["conversationId","artifactId"]}',
   ArtifactGetResult:
@@ -1707,15 +1984,25 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactLibraryRow:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"mimeType":{"type":["string"],"minLength":3,"maxLength":127,"x-utf8MaxBytes":127},"kind":{"$ref":"ArtifactKind"},"size":{"type":["integer"],"minimum":1,"maximum":67108864},"version":{"$ref":"ArtifactVersion"},"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"recordedAt":{"type":["integer"],"minimum":0},"publisher":{"$ref":"ArtifactActorKind"},"app":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"reach":{"$ref":"ArtifactReach"},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"chatTitle":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"openedAt":{"type":["integer"],"minimum":0},"recentAt":{"type":["integer"],"minimum":0}},"required":["conversationId","artifactId","name","mimeType","kind","size","version","digest","recordedAt","publisher","reach"]}',
   ArtifactLibrarySort: '{"type":["string"],"enum":["newest","recent"]}',
+  ArtifactLinkParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["requestId","artifactId","conversationId"]}',
+  ArtifactMoveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"place":{"$ref":"ArtifactPlace"}},"required":["requestId","artifactId","place"]}',
   ArtifactOpenedParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"}},"required":["conversationId","artifactId"]}',
   ArtifactOpenedResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"marked":{"type":["boolean"]}},"required":["marked"]}',
+  ArtifactPlace:
+    '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"}},"required":[]}',
+  ArtifactPlacement:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["requestId","artifactId","name","place","change"]}',
   ArtifactReach: '{"type":["string"],"enum":["own","group","share"]}',
   ArtifactReadParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"mimeType":{"type":["string"],"minLength":3,"maxLength":127,"pattern":"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"},"size":{"type":["integer"],"minimum":1,"maximum":67108864},"offset":{"type":["integer"],"minimum":0,"maximum":67108863},"maxBytes":{"type":["integer"],"minimum":1,"maximum":32768}},"required":["conversationId","digest","mimeType","size","offset","maxBytes"]}',
   ArtifactReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"data":{"type":["string"],"maxLength":43692}},"required":["offset","data"]}',
+  ArtifactRenameParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"}},"required":["requestId","artifactId","expectedChange","name"]}',
   ArtifactRepliesParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"commentId":{"$ref":"ArtifactCommentId"},"before":{"$ref":"ArtifactCommentCursor"}},"required":["conversationId","artifactId","commentId","before"]}',
   ArtifactRepliesResult:
@@ -1733,8 +2020,14 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactSource:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ArtifactSourceKind"},"lease":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"app":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}},"required":["kind"]}',
   ArtifactSourceKind: '{"type":["string"],"enum":["lease","person","app"]}',
+  ArtifactSubscribeParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"}},"required":["artifactId"]}',
+  ArtifactSubscribeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"artifactId":{"$ref":"ArtifactId"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["subscriptionId","artifactId","change"]}',
   ArtifactUnpublishParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"}},"required":["conversationId","requestId","artifactId"]}',
+  ArtifactUnsubscribeParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"}},"required":["subscriptionId"]}',
   ArtifactUpload:
     '{"type":["object"],"additionalProperties":false,"properties":{"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"size":{"type":["integer"],"minimum":1,"maximum":67108864}},"required":["digest","size"]}',
   ArtifactVersion: '{"type":["integer"],"minimum":1,"maximum":200}',
@@ -1952,8 +2245,20 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"Cloud"}},"required":["cloud"]}',
   CloudChooseParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"Cloud"}},"required":["cloud"]}',
+  CloudDeviceId:
+    '{"type":["string"],"minLength":39,"maxLength":39,"pattern":"^device_[0-9a-f]{32}$"}',
   CloudErrorCode:
     '{"type":["string"],"enum":["vault_locked","cloud_not_configured","invalid_request","cloud_storage_unavailable"]}',
+  CloudPageId:
+    '{"type":["string"],"minLength":37,"maxLength":37,"pattern":"^page_[0-9a-f]{32}$"}',
+  CloudReleaseId:
+    '{"type":["string"],"minLength":40,"maxLength":40,"pattern":"^release_[0-9a-f]{32}$"}',
+  CloudUsage:
+    '{"type":["object"],"additionalProperties":false,"properties":{"tier":{"$ref":"NessaCloudTier"},"publishing":{"type":["string"],"enum":["allowed","paused"]},"pages":{"$ref":"CloudUsageAmount"},"liveSeconds":{"$ref":"CloudUsageAmount"},"copiedBytes":{"$ref":"CloudUsageAmount"},"publishesToday":{"$ref":"CloudUsageAmount"},"liveBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"pageBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"readAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["tier","publishing","pages","liveSeconds","copiedBytes","publishesToday","liveBytes","pageBytes","readAt"]}',
+  CloudUsageAmount:
+    '{"type":["object"],"additionalProperties":false,"properties":{"used":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"limit":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["used"]}',
+  CloudUsageErrorCode:
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","vault_locked","nessa_cloud_not_configured","nessa_cloud_not_connected","nessa_cloud_upstream_unavailable"]}',
   CompactionReportingSupport:
     '{"type":["string"],"enum":["unsupported_not_implemented","supported_with_invocation_correlation"]}',
   ConnectorAuthorizeResult:
@@ -2320,6 +2625,38 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"receiptId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"scope":{"$ref":"RecordScope"},"position":{"type":["string"],"const":"0"},"appliedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["requestId","receiptId","scope","position","appliedAtMs"]}',
   ConversationWhoamiParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["conversationId"]}',
+  CopiesChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"status":{"$ref":"CopiesStatus"}},"required":["requestId","status"]}',
+  CopiesComputersParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"ListCursor"}},"required":[]}',
+  CopiesComputersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"computers":{"type":["array"],"maxItems":50,"items":{"$ref":"CopyComputer"}},"next":{"$ref":"ListCursor"}},"required":["computers"]}',
+  CopiesErrorCode:
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","vault_locked","nessa_cloud_not_configured","nessa_cloud_not_connected","nessa_cloud_upstream_unavailable","account_key_missing","artifact_not_found","computer_not_found","copy_not_found","not_copyable","request_conflict","copy_unreadable","copies_storage_unavailable","copies_audit_unavailable"]}',
+  CopiesFindParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactIds":{"type":["array"],"minItems":1,"maxItems":100,"uniqueItems":true,"items":{"$ref":"ArtifactId"}}},"required":["artifactIds"]}',
+  CopiesFindResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"copies":{"type":["array"],"maxItems":100,"items":{"$ref":"ArtifactCopy"}}},"required":["copies"]}',
+  CopiesListParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"computerId":{"$ref":"CloudDeviceId"},"cursor":{"$ref":"ListCursor"}},"required":["computerId"]}',
+  CopiesListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"copies":{"type":["array"],"maxItems":50,"items":{"$ref":"CopyRow"}},"next":{"$ref":"ListCursor"}},"required":["copies"]}',
+  CopiesReadParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"computerId":{"$ref":"CloudDeviceId"},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"offset":{"type":["integer"],"minimum":0,"maximum":67108863}},"required":["computerId","artifactId","version","offset"]}',
+  CopiesReadResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"data":{"type":["string"],"minLength":0,"maxLength":43692}},"required":["data"]}',
+  CopiesSetArtifactParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"copy":{"type":["boolean"]}},"required":["requestId","artifactId","copy"]}',
+  CopiesSetParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"on":{"type":["boolean"]}},"required":["requestId","on"]}',
+  CopiesState:
+    '{"type":["string"],"enum":["off","starting","copying","up_to_date","waiting","full","stopping"]}',
+  CopiesStatus:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"CopiesState"},"waiting":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"copied":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"onlyHere":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"failed":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastCopiedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","waiting","copied","onlyHere","failed"]}',
+  CopyComputer:
+    '{"type":["object"],"additionalProperties":false,"properties":{"computerId":{"$ref":"CloudDeviceId"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"copies":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastCopiedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["computerId","name","copies"]}',
+  CopyRow:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"mimeType":{"type":["string"],"minLength":3,"maxLength":127,"x-utf8MaxBytes":127},"kind":{"$ref":"ArtifactKind"},"size":{"type":["integer"],"minimum":0,"maximum":67108864},"version":{"$ref":"ArtifactVersion"},"recordedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"copiedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["artifactId","name","mimeType","kind","size","version","recordedAt","copiedAt"]}',
   CostMicros: '{"type":["integer"],"minimum":0,"maximum":9007199254740991}',
   CredentialIssueParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256},"principal":{"$ref":"ProductPrincipal"},"membership":{"$ref":"ProductMembership"},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"minItems":1,"maxItems":16}},"required":["requestId","principal","membership","grants"]}',
@@ -2411,6 +2748,40 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["organization"],"properties":{"organization":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   DirectoryTeamsResult:
     '{"type":["object"],"additionalProperties":false,"required":["teams","complete"],"properties":{"teams":{"type":["array"],"maxItems":1000,"items":{"$ref":"DirectoryTeam"}},"complete":{"type":["boolean"]}}}',
+  DocChangeParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"data":{"type":["string"],"minLength":0,"maxLength":43692},"piece":{"type":["integer"],"minimum":0,"maximum":511},"more":{"type":["boolean"]}},"required":["liveId","data","piece"]}',
+  DocChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"seq":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":[]}',
+  DocChanged:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"seq":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"data":{"type":["string"],"minLength":0,"maxLength":43692},"more":{"type":["boolean"]},"by":{"$ref":"DocPerson"}},"required":["liveId","seq","data","by"]}',
+  DocDoneParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"}},"required":["liveId"]}',
+  DocDoneResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"$ref":"ArtifactVersion"}},"required":["version"]}',
+  DocEndReason: '{"type":["string"],"enum":["access_ended","removed","behind","reload"]}',
+  DocEnded:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"reason":{"$ref":"DocEndReason"}},"required":["liveId","reason"]}',
+  DocErrorCode:
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","artifact_not_found","not_a_document","read_only","missing_changes","invalid_change","too_large","live_full","live_ended","version_cap","temporarily_unavailable","audit_unavailable"]}',
+  DocJoinParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"have":{"type":["string"],"minLength":0,"maxLength":43692}},"required":["artifactId"]}',
+  DocJoinResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"writerId":{"type":["integer"],"minimum":0,"maximum":4294967295},"canWrite":{"type":["boolean"]},"head":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"parts":{"type":["integer"],"minimum":0,"maximum":512}},"required":["liveId","writerId","canWrite","head","parts"]}',
+  DocLeaveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"}},"required":["liveId"]}',
+  DocLiveId:
+    '{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}',
+  DocPartParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"part":{"type":["integer"],"minimum":0,"maximum":511}},"required":["liveId","part"]}',
+  DocPartResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"data":{"type":["string"],"minLength":0,"maxLength":43692}},"required":["data"]}',
+  DocPerson:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"DocPersonKind"},"name":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"person":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["kind","name"]}',
+  DocPersonKind: '{"type":["string"],"enum":["person","agent","invited","guest"]}',
+  DocPresence:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"writerId":{"type":["integer"],"minimum":0,"maximum":4294967295},"by":{"$ref":"DocPerson"},"here":{"type":["boolean"]},"data":{"type":["string"],"minLength":0,"maxLength":1368}},"required":["liveId","writerId","by","here"]}',
+  DocPresenceParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"liveId":{"$ref":"DocLiveId"},"data":{"type":["string"],"minLength":0,"maxLength":1368}},"required":["liveId","data"]}',
   ElicitationForwardingSupport:
     '{"type":["string"],"enum":["unknown","unsupported","supported_with_correlated_round_trip"]}',
   EmptyResult:
@@ -2488,6 +2859,20 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"start":{"type":["integer"],"minimum":1},"end":{"type":["integer"],"minimum":1}},"required":["start","end"]}',
   FileRef:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ChangesPath"},"lines":{"$ref":"FileLines"}},"required":["path"]}',
+  FolderChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folder":{"$ref":"ArtifactFolder"}},"required":["requestId","folder"]}',
+  FolderCreateParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"},"place":{"$ref":"ArtifactPlace"}},"required":["requestId","name","place"]}',
+  FolderDeleteParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderId":{"$ref":"ArtifactFolderId"}},"required":["requestId","folderId"]}',
+  FolderListParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"cursor":{"$ref":"ListCursor"}},"required":[]}',
+  FolderListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"folders":{"type":["array"],"maxItems":50,"items":{"$ref":"ArtifactFolder"}},"next":{"$ref":"ListCursor"}},"required":["folders"]}',
+  FolderMoveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderId":{"$ref":"ArtifactFolderId"},"place":{"$ref":"ArtifactPlace"}},"required":["requestId","folderId","place"]}',
+  FolderRenameParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folderId":{"$ref":"ArtifactFolderId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255,"pattern":"^[^\\\\u0000-\\\\u001f\\\\u007f/]+$"}},"required":["requestId","folderId","expectedChange","name"]}',
   GatewayEpoch:
     '{"type":["string"],"pattern":"^[0-9a-f]{32}$","minLength":32,"maxLength":32,"x-utf8MaxBytes":32}',
   GithubAccount:
@@ -2750,8 +3135,14 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["issue"],"properties":{"issue":{"$ref":"Issue"}}}',
   IssuedCredentialResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"credential":{"$ref":"ProductCredentialMetadata"},"secret":{"type":["string"],"minLength":1,"maxLength":16384}},"required":["credential","secret"]}',
+  LibraryChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"applied":{"type":["boolean"]}},"required":["requestId","applied"]}',
+  LibraryErrorCode:
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","artifact_not_found","folder_not_found","project_not_found","conversation_not_found","stale_change","folder_cycle","library_limit_reached","links_full","subscription_capacity","subscription_duplicate","unknown_subscription","request_conflict","attachment_not_found","attachment_cleanup_unavailable","library_storage_unavailable","library_audit_unavailable"]}',
   LinkedFile:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096,"pattern":"^(?:/(?!\\\\.{1,2}(?:/|$))[^/\\\\u0000-\\\\u001f\\\\u007f\\\\u0080-\\\\u009f]+)+$"}},"required":["path"]}',
+  ListCursor:
+    '{"type":["string"],"minLength":1,"maxLength":512,"pattern":"^[A-Za-z0-9_-]+$"}',
   McpAppReference:
     '{"type":["object"],"additionalProperties":false,"properties":{"executionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"toolId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"instanceId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["executionId","toolId","instanceId"]}',
   McpAuthorizationPhase:
@@ -2976,6 +3367,112 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["requestId","to"],"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"channelId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"to":{"$ref":"WorkOwner"},"profileId":{"type":["string"],"pattern":"^pf_[a-z2-7]{10}$","minLength":13,"maxLength":13}}}',
   OwnerTransferResult:
     '{"type":["object"],"additionalProperties":false,"required":["from","to","conversations"],"properties":{"from":{"$ref":"WorkOwner"},"to":{"$ref":"WorkOwner"},"conversations":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+  Page: '{"type":["object"],"additionalProperties":false,"properties":{"summary":{"$ref":"PageSummary"},"options":{"$ref":"PageOptions"},"live":{"$ref":"PageLive"},"badge":{"type":["boolean"]},"serverUnlock":{"type":["boolean"]},"draft":{"$ref":"PageDraft"}},"required":["summary","options","live","badge"]}',
+  PageAccess: '{"type":["string"],"enum":["public","private"]}',
+  PageAnyoneRole: '{"type":["string"],"enum":["edit","comment","view"]}',
+  PageArtifactResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"release":{"$ref":"CloudReleaseId"}},"required":["requestId","artifactId","version","release"]}',
+  PageChangeResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"page":{"$ref":"Page"}},"required":["requestId","page"]}',
+  PageChangedDetails:
+    '{"type":["object"],"additionalProperties":false,"properties":{"seen":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"release":{"$ref":"CloudReleaseId"},"by":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["seen","change"]}',
+  PageCheckOutParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"}},"required":["requestId","pageId"]}',
+  PageCloseDraftParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"release":{"$ref":"CloudReleaseId"}},"required":["requestId","pageId","release"]}',
+  PageCopyParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"url":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024,"pattern":"^https://[^\\\\s\\"\\\\\\\\<>\\\\u0000-\\\\u001f\\\\u007f]+$"},"place":{"$ref":"ArtifactPlace"}},"required":["requestId","url","place"]}',
+  PageDeleteParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["requestId","pageId","expectedChange"]}',
+  PageDeleteResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"}},"required":["requestId","pageId"]}',
+  PageDraft:
+    '{"type":["object"],"additionalProperties":false,"properties":{"release":{"$ref":"CloudReleaseId"},"url":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024,"pattern":"^https://[^\\\\s\\"\\\\\\\\<>\\\\u0000-\\\\u001f\\\\u007f]+$"},"artifactId":{"$ref":"ArtifactId"},"artifactVersion":{"$ref":"ArtifactVersion"},"by":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["release","url","by","at"]}',
+  PageErrorCode:
+    '{"type":["string"],"enum":["not_available_yet","invalid_request","vault_locked","nessa_cloud_not_configured","nessa_cloud_not_connected","nessa_cloud_upstream_unavailable","account_key_missing","username_needed","artifact_not_found","folder_not_found","project_not_found","library_limit_reached","version_cap","unpublished_versions","page_not_found","release_not_found","save_not_found","person_not_found","draft_not_found","stale_change","address_taken","not_publishable","copies_off","page_too_large","page_limit_reached","publishing_paused","page_stopped","not_live","not_allowed","already_published","already_invited","not_confirmed","publish_unconfirmed","request_conflict","page_storage_unavailable","page_audit_unavailable"]}',
+  PageFindParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"}},"required":["artifactId"]}',
+  PageFindResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"page":{"$ref":"Page"}},"required":["artifactId"]}',
+  PageFirst:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":30,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"access":{"$ref":"PageAccess"},"options":{"$ref":"PageOptions"},"together":{"type":["boolean"]},"anyone":{"$ref":"PageAnyoneRole"}},"required":["access","options","together"]}',
+  PageInviteParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"email":{"type":["string"],"minLength":3,"maxLength":320,"x-utf8MaxBytes":320,"pattern":"^[^\\\\s@\\\\u0000-\\\\u001f\\\\u007f]{1,64}@[^\\\\s@\\\\u0000-\\\\u001f\\\\u007f]{1,255}$"},"role":{"$ref":"PageInviteRole"}},"required":["requestId","pageId","email","role"]}',
+  PageInviteRole: '{"type":["string"],"enum":["build","edit","comment","view"]}',
+  PageKind: '{"type":["string"],"enum":["app","doc"]}',
+  PageListParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"ListCursor"}},"required":[]}',
+  PageListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pages":{"type":["array"],"maxItems":50,"items":{"$ref":"PageSummary"}},"next":{"$ref":"ListCursor"}},"required":["pages"]}',
+  PageLive:
+    '{"type":["object"],"additionalProperties":false,"properties":{"together":{"type":["boolean"]},"anyone":{"$ref":"PageAnyoneRole"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["together","change"]}',
+  PageOptions:
+    '{"type":["object"],"additionalProperties":false,"properties":{"copies":{"type":["boolean"]},"searchable":{"type":["boolean"]}},"required":["copies","searchable"]}',
+  PagePeopleParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"$ref":"CloudPageId"},"cursor":{"$ref":"ListCursor"}},"required":["pageId"]}',
+  PagePeopleResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"people":{"type":["array"],"maxItems":50,"items":{"$ref":"PagePerson"}},"next":{"$ref":"ListCursor"}},"required":["people"]}',
+  PagePerson:
+    '{"type":["object"],"additionalProperties":false,"properties":{"personId":{"$ref":"PagePersonId"},"name":{"type":["string"],"minLength":1,"maxLength":320,"x-utf8MaxBytes":320},"email":{"type":["string"],"minLength":1,"maxLength":320,"x-utf8MaxBytes":320},"role":{"$ref":"PageRole"},"state":{"$ref":"PagePersonState"},"here":{"type":["boolean"]},"checkCode":{"type":["string"],"minLength":4,"maxLength":16,"pattern":"^[0-9 ]+$"},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["personId","name","role","state","here","change"]}',
+  PagePersonId:
+    '{"type":["string"],"minLength":39,"maxLength":39,"pattern":"^member_[0-9a-f]{32}$"}',
+  PagePersonResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"person":{"$ref":"PagePerson"}},"required":["requestId","person"]}',
+  PagePersonState: '{"type":["string"],"enum":["joined","invited","waiting_for_key"]}',
+  PagePublishDraftParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"replaces":{"$ref":"CloudReleaseId"}},"required":["requestId","pageId","artifactId","version"]}',
+  PagePublishParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"note":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"first":{"$ref":"PageFirst"},"pageId":{"$ref":"CloudPageId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["requestId","artifactId","version"]}',
+  PageReadParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"$ref":"CloudPageId"}},"required":["pageId"]}',
+  PageRelease:
+    '{"type":["object"],"additionalProperties":false,"properties":{"release":{"$ref":"CloudReleaseId"},"artifactVersion":{"$ref":"ArtifactVersion"},"note":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"by":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastLiveAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"live":{"type":["boolean"]}},"required":["release","by","at","live"]}',
+  PageReleasesParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"$ref":"CloudPageId"},"cursor":{"$ref":"ListCursor"}},"required":["pageId"]}',
+  PageReleasesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"releases":{"type":["array"],"maxItems":50,"items":{"$ref":"PageRelease"}},"next":{"$ref":"ListCursor"}},"required":["releases"]}',
+  PageRemovePersonParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"personId":{"$ref":"PagePersonId"},"expectedPersonChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["requestId","pageId","personId","expectedPersonChange"]}',
+  PageRemovePersonResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"personId":{"$ref":"PagePersonId"}},"required":["requestId","personId"]}',
+  PageRestoreParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"release":{"$ref":"CloudReleaseId"}},"required":["requestId","pageId","expectedChange","release"]}',
+  PageRestoreSaveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"saveId":{"$ref":"PageSaveId"},"expectedLiveChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["requestId","pageId","saveId","expectedLiveChange"]}',
+  PageRestoreSaveResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"replaced":{"$ref":"PageSave"},"page":{"$ref":"Page"}},"required":["requestId","page"]}',
+  PageResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"page":{"$ref":"Page"}},"required":["page"]}',
+  PageRole: '{"type":["string"],"enum":["owner","build","edit","comment","view"]}',
+  PageSave:
+    '{"type":["object"],"additionalProperties":false,"properties":{"saveId":{"$ref":"PageSaveId"},"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"by":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200}},"required":["saveId","at"]}',
+  PageSaveId:
+    '{"type":["string"],"minLength":37,"maxLength":37,"pattern":"^save_[0-9a-f]{32}$"}',
+  PageSavesParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"$ref":"CloudPageId"},"cursor":{"$ref":"ListCursor"}},"required":["pageId"]}',
+  PageSavesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"saves":{"type":["array"],"maxItems":50,"items":{"$ref":"PageSave"}},"next":{"$ref":"ListCursor"}},"required":["saves"]}',
+  PageSetAccessParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"access":{"$ref":"PageAccess"},"name":{"type":["string"],"minLength":1,"maxLength":30,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"}},"required":["requestId","pageId","expectedChange","access"]}',
+  PageSetLiveParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"expectedLiveChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"together":{"type":["boolean"]},"anyone":{"$ref":"PageAnyoneRole"}},"required":["requestId","pageId","expectedLiveChange","together"]}',
+  PageSetOptionsParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"options":{"$ref":"PageOptions"}},"required":["requestId","pageId","expectedChange","options"]}',
+  PageSetRoleParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"personId":{"$ref":"PagePersonId"},"expectedPersonChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"role":{"$ref":"PageInviteRole"}},"required":["requestId","pageId","personId","expectedPersonChange","role"]}',
+  PageSetServerUnlockParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"on":{"type":["boolean"]},"confirmed":{"type":["boolean"]}},"required":["requestId","pageId","on","confirmed"]}',
+  PageState: '{"type":["string"],"enum":["unpublished","live","down","stopped"]}',
+  PageSummary:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"$ref":"CloudPageId"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"PageKind"},"title":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"url":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024,"pattern":"^https://[^\\\\s\\"\\\\\\\\<>\\\\u0000-\\\\u001f\\\\u007f]+$"},"state":{"$ref":"PageState"},"access":{"$ref":"PageAccess"},"role":{"$ref":"PageRole"},"release":{"$ref":"CloudReleaseId"},"artifactVersion":{"$ref":"ArtifactVersion"},"publishedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"change":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"seen":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["pageId","kind","title","url","state","access","role","change","seen"]}',
+  PageTakeDownParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"pageId":{"$ref":"CloudPageId"},"expectedChange":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["requestId","pageId","expectedChange"]}',
+  PageVisitDay:
+    '{"type":["object"],"additionalProperties":false,"properties":{"day":{"type":["string"],"minLength":10,"maxLength":10,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},"visits":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["day","visits"]}',
+  PageVisitsParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"$ref":"CloudPageId"},"cursor":{"$ref":"ListCursor"}},"required":["pageId"]}',
+  PageVisitsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"days":{"type":["array"],"maxItems":50,"items":{"$ref":"PageVisitDay"}},"next":{"$ref":"ListCursor"}},"required":["days"]}',
   PairingActivationStop: '{"type":["string"],"enum":["retryable","permanent"]}',
   PairingApproveParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"invitationId":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":16,"minItems":16},"deviceKey":{"type":["array"],"items":{"type":["integer"],"minimum":0,"maximum":255},"maxItems":32,"minItems":32}},"required":["invitationId","deviceKey"]}',
@@ -3122,7 +3619,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":364}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":428}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',
