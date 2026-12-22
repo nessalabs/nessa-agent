@@ -18,6 +18,7 @@ const labels: Readonly<Record<ShareLabel, string>> = {
 export interface ShareActionProps {
   readonly artifact: ArtifactRef
   readonly name: string
+  readonly onLeave: () => void
 }
 
 export function ShareAction(props: ShareActionProps) {
@@ -29,6 +30,7 @@ function PublishAction({
   source,
   artifact,
   name,
+  onLeave,
 }: ShareActionProps & { source: PublishSource }) {
   const sharing = useSharing(source, { artifact })
   const [open, setOpen] = useState(false)
@@ -59,7 +61,13 @@ function PublishAction({
         {labels[label]}
       </Button>
       {open ? (
-        <ShareBox source={source} sharing={sharing} name={name} onClose={close} />
+        <ShareBox
+          source={source}
+          sharing={sharing}
+          name={name}
+          onClose={close}
+          onLeave={onLeave}
+        />
       ) : null}
     </>
   )

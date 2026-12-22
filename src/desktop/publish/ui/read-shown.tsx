@@ -1,13 +1,26 @@
 import type { ReactNode } from "react"
 import { refusalOf } from "../../cloud"
+import type { CloudRefusal } from "../../cloud/model/refusal"
 import type { Shown } from "../../teams/model/team-reads"
 import { refusalWords } from "./refusal-words"
 import "./publish.css"
 
+const unanswered: readonly CloudRefusal["kind"][] = [
+  "unanswered",
+  "malformed",
+  "unavailable",
+]
+
+function failedWords(refusal: CloudRefusal): string {
+  return unanswered.includes(refusal.kind)
+    ? "Nessa Cloud didn’t answer."
+    : refusalWords(refusal)
+}
+
 export function ReadFailed({ error, retry }: { error: unknown; retry: () => void }) {
   return (
     <div className="publish-problem" role="status">
-      <span>{refusalWords(refusalOf(error))}</span>
+      <span>{failedWords(refusalOf(error))}</span>
       <button type="button" className="publish-text" onClick={retry}>
         Try again
       </button>

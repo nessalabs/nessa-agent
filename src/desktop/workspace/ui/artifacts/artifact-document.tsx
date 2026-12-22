@@ -33,7 +33,7 @@ import { useSaveHeldFile } from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
-import { sendMessage } from "../../adapters/store/commands"
+import { closeView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { threadAsksShown } from "../../model/artifact-thread-asks"
@@ -443,6 +443,7 @@ export function ArtifactDocument({
         <ShareAction
           artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
           name={title}
+          onLeave={() => dispatch(closeView())}
         />
       ) : null}
       {file && text !== undefined ? (

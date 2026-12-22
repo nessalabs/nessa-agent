@@ -45,12 +45,14 @@ interface Scene {
   readonly key?: "none" | "locked" | "asking" | "asked" | "servers"
   readonly keeping?: boolean
   readonly asleep?: boolean
+  readonly notesPrivate?: boolean
   readonly notesCopy?: Exclude<CopyState, "off">
 }
 
 const live: Scene = {}
 const unpublished: Scene = { trip: "unpublished" }
 const ready: Scene = { trip: "ready" }
+const privateNotes: Scene = { notesPrivate: true }
 const noCopies: Scene = { keeping: false, key: "none" }
 
 const scenes = {
@@ -65,7 +67,7 @@ const scenes = {
   "people-list": live,
   "people-history": live,
   "doc-live": live,
-  "doc-share": live,
+  "doc-share": privateNotes,
   "build-builders": { draft: true, trip: "ready" },
   "build-draft": { draft: true, trip: "ready" },
   "build-merge": { trip: "clash" },
@@ -76,7 +78,7 @@ const scenes = {
   "page-general": live,
   "page-delete": live,
   "page-visits": live,
-  "page-doc": live,
+  "page-doc": privateNotes,
   "library-all": live,
   "library-published": live,
   "library-synced": live,
@@ -264,21 +266,7 @@ function publishedPages(scene: Scene, now: number): readonly HeldPage[] {
   const trip = scene.trip ?? "live"
   return [
     ...(trip === "unpublished" ? [] : [tripPage(scene, now)]),
-    plainPage(
-      tripArtifacts.notes,
-      "Lisbon notes",
-      "doc",
-      "lisbon-notes",
-      now - 2 * hour,
-      [
-        owner,
-        person("Maya", "edit"),
-        person("Tom", "comment"),
-        person("Priya", "edit"),
-        person("Ken", "comment"),
-        person("Rita", "view"),
-      ],
-    ),
+    notesPage(scene, now),
     plainPage(tripArtifacts.sprint, "Sprint board", "app", "sprint-board", now - day, [
       owner,
       person("Maya", "edit", { here: false }),
@@ -320,6 +308,33 @@ function publishedPages(scene: Scene, now: number): readonly HeldPage[] {
         ]
       : []),
   ]
+}
+
+function notesPage(scene: Scene, now: number): HeldPage {
+  const held = plainPage(
+    tripArtifacts.notes,
+    "Lisbon notes",
+    "doc",
+    "lisbon-notes",
+    now - 2 * hour,
+    [
+      owner,
+      person("Maya", "edit"),
+      person("Tom", "comment"),
+      person("Priya", "edit"),
+      person("Ken", "comment"),
+      person("Rita", "view"),
+    ],
+  )
+  return scene.notesPrivate
+    ? {
+        ...held,
+        page: {
+          ...held.page,
+          ...privateAt("https://nessa.page/p/k7x2m9qp4t3w#lisbon-notes"),
+        },
+      }
+    : held
 }
 
 function plainPage(
@@ -395,7 +410,9 @@ function tripPage(scene: Scene, now: number): HeldPage {
       state: scene.trip === "down" ? "down" : "live",
       change: 6,
       yourRole: scene.building ? "build" : "owner",
-      ...(scene.tripPrivate ? privatePage : {}),
+      ...(scene.tripPrivate
+        ? privateAt("https://nessa.page/p/k3v9x2m7#trip-planner")
+        : {}),
       ...(scene.draft ? { draft } : {}),
     },
     releases: [
@@ -479,12 +496,12 @@ function tripPeople(scene: Scene): readonly PagePerson[] {
   ]
 }
 
-const privatePage: Partial<HeldPage["page"]> = {
+const privateAt = (url: string): Partial<HeldPage["page"]> => ({
   access: "private",
-  url: "https://nessa.page/p/k3v9x2m7#trip-planner",
+  url,
   together: { on: true, change: 1 },
   serversCanRead: false,
-}
+})
 
 function tripClash(scene: Scene, now: number, mine: ReadyVersion): PageClash {
   return {

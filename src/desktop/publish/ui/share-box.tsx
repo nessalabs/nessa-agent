@@ -17,11 +17,13 @@ export function ShareBox({
   sharing,
   name,
   onClose,
+  onLeave,
 }: {
   source: PublishSource
   sharing: Sharing
   name: string
   onClose: () => void
+  onLeave?: () => void
 }) {
   const sidebar = useSidebarView()
   const [asked, setAsked] = useState<PageAccess | null>(null)
@@ -96,6 +98,7 @@ export function ShareBox({
             ? {
                 onSettings: () => {
                   close()
+                  onLeave?.()
                   sidebar.dispatch({ type: "showLibrary", page: page.pageId })
                 },
               }
