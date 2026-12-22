@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readdirSync } from "node:fs"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
-import { startStandInCloud } from "../stand-in-cloud.ts"
+import { cloudUser, startStandInCloud } from "../stand-in-cloud.ts"
 
 export default story(
   {
@@ -54,6 +54,11 @@ export default story(
       await popup.waitForLoadState("domcontentloaded")
       const popupText = await popup.locator("body").innerText()
       assert.match(popupText, /Nessa is connected to Nessa Cloud/)
+      const kept = new URL(popup.url()).searchParams.get("bundle") ?? ""
+      assert.ok(kept.length > 0)
+      const readable = Buffer.from(kept, "base64url").toString("latin1")
+      for (const said of ["eval-octo", cloudUser, cloud.accountToken()])
+        assert.ok(!readable.includes(said), "the browser's address says who signed in")
       await popup.close()
 
       assert.deepEqual(cloud.providers, ["google"])

@@ -35,6 +35,8 @@ import {
   type InMemorySource,
 } from "./workspace/sample"
 import type { CloudSources } from "./cloud"
+import type { LiveDocs } from "./live-docs"
+import { sampleDocs, sampleDocScene } from "./live-docs/adapters/in-memory/sample-docs"
 import type { FolderSource } from "./library"
 import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-folders"
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
@@ -76,6 +78,7 @@ export interface SampleParts {
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
   readonly cloud?: CloudSources
+  readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
 }
 
@@ -85,12 +88,14 @@ export const sampleWorkspace = sampleWorkspaceFor("")
 
 export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const scene = sampleCloudScene(search)
-  return (timers) => sampleParts(timers, scene)
+  const docs = sampleDocScene(search)
+  return (timers) => sampleParts(timers, scene, docs)
 }
 
 function sampleParts(
   { now, elapsed, after }: SampleTimers,
   scene: ReturnType<typeof sampleCloudScene>,
+  docs: ReturnType<typeof sampleDocScene>,
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
@@ -135,6 +140,14 @@ function sampleParts(
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
     artifacts,
+    ...(docs
+      ? {
+          liveDocs: sampleDocs(docs, {
+            after,
+            textOf: ({ artifactId }) => artifacts.text(artifactId),
+          }),
+        }
+      : {}),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],

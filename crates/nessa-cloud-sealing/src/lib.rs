@@ -16,8 +16,9 @@ pub use bound::{bound, Field};
 pub use check_code::check_code;
 pub use content::{open_content, seal_content, CONTENT_OVERHEAD};
 pub use locks::{
-    can_be_locked_for, lock_account_secret, lock_artifact_key, open_account_secret,
-    open_artifact_key, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
+    can_be_locked_for, lock_account_secret, lock_artifact_key, lock_sign_in, open_account_secret,
+    open_artifact_key, open_sign_in, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
+    SignInLock,
 };
 pub use secrets::{
     AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret, SigningSecret,

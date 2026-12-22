@@ -1295,12 +1295,13 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
             &self,
             redirect_uri: &str,
             state: &str,
+            sealing: &str,
             provider: Option<SignInProvider>,
         ) -> String {
             let suffix = provider
                 .map(|item| format!("&provider={}", item.as_str()))
                 .unwrap_or_default();
-            format!("https://cloud.nessalabs.ai/desktop/enroll?redirect_uri={redirect_uri}&state={state}{suffix}")
+            format!("https://cloud.nessalabs.ai/desktop/enroll?redirect_uri={redirect_uri}&state={state}&sealing={sealing}{suffix}")
         }
     }
 
@@ -1308,7 +1309,7 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     impl CloudTokenVerifier for RejectingVerifier {
         fn verify_callback_bundle(
             &self,
-            _encoded_bundle: &str,
+            _answer: &[u8],
             _expected_gateway: GatewayPublicKey,
             _now_seconds: u64,
         ) -> Result<VerifiedCloudConnection, BundleProblem> {

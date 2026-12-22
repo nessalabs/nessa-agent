@@ -22,10 +22,10 @@ model:
   config: tla/services/desktop/workspace/PlacesScreen.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T19:06:14.082Z
+  date: 2026-12-22T20:48:12.954Z
   config: tla/services/desktop/workspace/PlacesScreen.cfg
-  modelDigest: 69df510dd72c4ab7641640194e00308bfd32afe799b83de114b41ba74422d04c
-  states: 1501
+  modelDigest: 00491bb47305548a05bf51844469a2dce24bc494e6df75a976df5842d9890dca
+  states: 1609
   held:
     - TypeOK
     - NothingHiddenUnderPage
@@ -70,6 +70,7 @@ stateDiagram-v2
     PageSettings --> Tasks: work brought in front
     Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
     Shared --> Shared: the same
+    Library --> Library: the same, or the chat behind it deleted elsewhere
 ```
 
 ## Who owns what
@@ -93,8 +94,13 @@ see it.
 
 ## What does not
 
-The page is not made of the window's columns, so changing them leaves it
-where it is:
+The chat in front going away by itself: deleted from another client, or no
+longer listed. The window falls back to another chat or a new one under the
+page, and nobody asked for that one (`chatInFrontWent`). Work brought in front
+after it still turns back.
+
+The page is not made of the window's columns either, so changing them leaves
+it where it is:
 
 - the sidebar's button or key, dragging its edge, and the window's width
   folding it;
@@ -137,8 +143,8 @@ when the page opens holds whatever the columns do after.
 
 - `NothingHiddenUnderPage`: while a page shows, nothing new was brought in
   front since it opened.
-- `ColumnsKeepScreen`: a column change, a declined key or a key that only
-  asks never changes the screen.
+- `ColumnsKeepScreen`: a column change, a declined key, a key that only
+  asks or the chat in front going away never changes the screen.
 - `NoColumnControlsOnPage`: a page offers no right panel or session list
   controls.
 - `PageOwnsTheWindow`: on a page the sidebar can be reached and the right

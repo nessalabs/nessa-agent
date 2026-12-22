@@ -1,6 +1,5 @@
-use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
+use crate::world::{by, id, settle, signed_in, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, CopyKeys, LockProblem};
-use nessa_copies::domain::Item;
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 use std::time::Duration;
@@ -257,7 +256,8 @@ async fn a_question_asked_before_another_account_signs_in_changes_nothing() {
     assert_eq!(on.await.unwrap(), Err(ChangeProblem::NotConnected));
     assert_eq!(out.await.unwrap(), Err(ChangeProblem::NotConnected));
     assert!(world.store.standings().await.unwrap().is_empty());
-    assert_eq!(world.store.item(ME, "a").await.unwrap(), Item::new("a"));
+    let kept = world.store.item(&id(ME), &id("a")).await.unwrap();
+    assert!(!kept.left_out && kept.item.is_empty());
 }
 
 #[tokio::test]
@@ -332,4 +332,23 @@ async fn a_stop_done_meanwhile_is_not_asked_again() {
     assert_eq!(world.cloud.faults.calls() - before, 2);
     settle(&copies).await;
     assert!(world.cloud.is_open(DESK));
+}
+
+#[tokio::test(start_paused = true)]
+async fn copies_stay_shut_while_the_key_work_of_a_sign_out_ends() {
+    let world = World::new();
+    let copies = Arc::new(turn_on(&world).await);
+    world.keys.last_work_lasts(Duration::from_secs(5));
+    let leaving = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.departing(&signed_in(ME, DESK), by()).await }
+    });
+    a_moment().await;
+    assert!(!world.cloud.is_open(DESK));
+    copies.sign_in_changed();
+    let early = copies.set(by(), "early", true).await;
+    assert_eq!(early, Err(ChangeProblem::NotConnected));
+    leaving.await.unwrap();
+    world.signs_in(&copies, Some(signed_in(ME, DESK)));
+    copies.set(by(), "again", true).await.unwrap();
 }

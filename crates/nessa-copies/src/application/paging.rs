@@ -1,7 +1,6 @@
 use crate::domain::CloudProblem;
 
 pub(super) const MOST_SHELF_PAGES: usize = 100;
-pub(super) const MOST_COPY_PAGES: usize = 2_000;
 
 pub(super) struct Pages {
     after: Option<String>,

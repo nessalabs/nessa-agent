@@ -1,22 +1,20 @@
 mod both_sides;
 mod control;
-mod door;
-mod follower;
-mod halt;
+mod copies;
+mod engine;
 mod lock_again;
 mod opening;
 mod paging;
 mod ports;
 mod reading;
-mod removing;
 mod sealing;
-mod sending;
-mod standing;
 mod status;
 
 pub use control::ChangeProblem;
-pub use follower::{Copies, Turn};
+pub use copies::Copies;
+pub use engine::{asked_what, cause_text, CopyHost, KeptCopies};
 pub use lock_again::{CopyLocked, LockProblem};
+pub use nessa_sync::publishing::application::Turn;
 pub use ports::{
     CopiesStore, CopyClock, CopyKey, CopyKeys, CopyPorts, CopyService, CopySource, NewPart,
     OwnedArtifact, SignIns, Signature, SourceArtifact, SourceVersion, Unsigned,

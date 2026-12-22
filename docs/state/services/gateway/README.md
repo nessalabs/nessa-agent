@@ -83,8 +83,6 @@ models link back to the source that owns those decisions.
 - [Announce a paired gateway on the local network](peer-discovery.md)
 - [Reach a gateway through a tunnel](tunnel-connectivity.md)
 - [Pair a device through current receiver holding](device-pairing.md)
-- [Keep a copy in Nessa Cloud](copy-follower.md)
-- [Turning copies on and off](copy-standing.md)
 - [Pair a phone introduced by its Nessa Cloud account](account-introduced-phone.md)
 - [Tell the owner which phones are waiting](pairing-waiting.md)
 - [Answer a store outage as a wait, not a sign-out](admission-answers.md)

@@ -23,6 +23,7 @@ import type { PendingComment } from "../../model/artifact-comment-pending"
 export interface CommentDraft {
   readonly quote?: string
   readonly anchor?: ArtifactAnchor
+  readonly version?: number
   readonly ask?: boolean
   readonly thread?: string
 }
@@ -30,6 +31,7 @@ export interface CommentDraft {
 export interface CommentPost {
   readonly text: string
   readonly anchor?: ArtifactAnchor
+  readonly version?: number
   readonly quote?: string
   readonly ask: boolean
   readonly replyTo?: string
@@ -129,6 +131,7 @@ export function CommentsRail({
       ask,
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
+      ...(context?.version !== undefined && !replyTo ? { version: context.version } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
     })
     setSending(false)
