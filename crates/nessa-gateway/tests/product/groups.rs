@@ -129,6 +129,7 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
         channels: nothing(),
         issues: nothing(),
         profiles: nothing(),
+        artifacts: nothing(),
     }
 }
 

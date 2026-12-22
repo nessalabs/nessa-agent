@@ -7,6 +7,7 @@ import {
   SandboxedDocumentFrame,
   pageCall,
   pageListening,
+  pageActivated,
   pagePressed,
   pageFocused,
   pageKey,
@@ -38,6 +39,7 @@ function recorder() {
   const link: FrameBridgeLink = {
     opened: () => said.push("opened"),
     listening: () => said.push("listening"),
+    pressed: () => said.push("pressed"),
     heard: (...call) => heard.push(call),
     left: () => said.push("left"),
   }
@@ -187,6 +189,22 @@ describe("a press in the page (APPPANE-003)", () => {
     expect(presses).toBe(0)
     say(pressed)
     expect(presses).toBe(1)
+  })
+
+  it("[APPTAB-002|unit|one-ask-per-press] tells the bridge of a press or a key only on Nessa's own proof", () => {
+    const { link, said } = recorder()
+    render(link)
+    const params = { proof: proofGiven() }
+    said.length = 0
+    for (const method of [pagePressed, pageActivated]) {
+      say({ jsonrpc: "2.0", method })
+      say({ jsonrpc: "2.0", method, params: { proof: "guessed" } })
+      say({ jsonrpc: "2.0", method, params }, window)
+    }
+    expect(said).toEqual([])
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    say({ jsonrpc: "2.0", method: pageActivated, params })
+    expect(said).toEqual(["pressed", "pressed"])
   })
 
   it("[APPPANE-003|test|the-windows-key-leaves-the-page] hands the window its one key only while its own frame has the keyboard", () => {

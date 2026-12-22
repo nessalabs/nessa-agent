@@ -115,7 +115,10 @@ impl AccountKeys {
             owner: &record.owner,
             key: &record.key.key,
         };
-        let keeps = self.world.keys_seen.keep_the_newer(key, seen_of(record));
+        let keeps = self
+            .world
+            .keys_seen
+            .keep_the_newer(line.generation, key, seen_of(record));
         line.store(keeps).await
     }
 
@@ -159,7 +162,9 @@ impl AccountKeys {
             owner,
             key,
         };
-        here.line.store(self.world.keys_seen.newest(key)).await
+        here.line
+            .store(self.world.keys_seen.newest(here.line.generation, key))
+            .await
     }
 
     async fn newest_record(

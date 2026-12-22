@@ -108,6 +108,7 @@ models link back to the source that owns those decisions.
 - [Keep and replace the account key](account-key-keeping.md) (proposed)
 - [Turn server access on and off](account-key-choices.md) (proposed)
 - [Whose key an artifact key is locked for](account-key-people.md) (proposed)
+- [When the gateway works on the account key](account-key-upkeep.md) (proposed)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
 - [Settle a model change before an agent opens](model-change-settle.md)
 - [Call a gateway method from the CLI or MCP](call-a-method-from-the-cli-or-mcp.md)

@@ -23,9 +23,9 @@ use crate::nessa_cloud::{
     application::{
         AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent,
         CloudAuditRecord, CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery,
-        CloudCaller, CloudConnectionStore, CloudEndCause, CloudError, CloudSignInView,
-        CloudStatusView, CloudTokenVerifier, NessaCloudConnections, PendingCloudCallback,
-        StoreError,
+        CloudCaller, CloudConnectionStore, CloudConnectionWatcher, CloudEndCause, CloudError,
+        CloudSignInView, CloudStatusView, CloudTokenVerifier, NessaCloudConnections,
+        PendingCloudCallback, StoreError,
     },
     domain::{
         CloudAccount, CloudProblem, CloudTier, ConnectEnd, GatewayPublicKey, IssuerPublicKey,
@@ -773,6 +773,18 @@ async fn spec_ncloud_002_vault_locked_mid_attempt_refused() {
     assert_eq!(connections.status().await.unwrap(), CloudStatusView::Locked);
 }
 
+struct SavedWhenTold {
+    store: Arc<MemoryStore>,
+    saved: StdMutex<Vec<bool>>,
+}
+
+impl CloudConnectionWatcher for SavedWhenTold {
+    fn connection_changed(&self) {
+        let is_saved = !self.store.entries.lock().unwrap().is_empty();
+        self.saved.lock().unwrap().push(is_saved);
+    }
+}
+
 #[tokio::test]
 async fn spec_ncloud_002_audit_failure_rolls_back_save() {
     let (issuer, issuer_pk) = issuer_pair();
@@ -794,6 +806,13 @@ async fn spec_ncloud_002_audit_failure_rolls_back_save() {
         audit,
         clock,
     );
+
+    let told = Arc::new(SavedWhenTold {
+        store: store.clone(),
+        saved: StdMutex::default(),
+    });
+    let watcher: Arc<dyn CloudConnectionWatcher> = told.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
 
     let started = connections
         .start_sign_in(sample_caller("alice"), Some(SignInProvider::Github))
@@ -824,6 +843,7 @@ async fn spec_ncloud_002_audit_failure_rolls_back_save() {
     assert_eq!(rx.await.unwrap(), CloudCallbackPage::Failed);
 
     assert!(store.load(9).await.unwrap().is_none());
+    assert_eq!(told.saved.lock().unwrap().last(), Some(&false));
     assert_eq!(
         connections.status().await.unwrap(),
         CloudStatusView::Disconnected {
