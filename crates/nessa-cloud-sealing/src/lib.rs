@@ -22,7 +22,7 @@ pub use statements::{
     account_key_statement, artifact_key_statement, copy_statement, next_account_key_statement,
     CopyStatement,
 };
-pub use text::{from_text, from_text_32, to_text};
+pub use text::{digest_bytes, from_text, from_text_32, to_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SealingProblem {

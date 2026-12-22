@@ -2499,6 +2499,11 @@ export const screens = [
     await page.locator(".library-title").click({ button: "right" })
     await page.getByRole("menuitem").first().waitFor()
   }),
+  libraryActions("copy-box", async (page) => {
+    await page.locator("[data-library-add]").click()
+    await page.getByRole("menuitem", { name: "Copy from a link…" }).click()
+    await page.getByRole("textbox", { name: "Link to the app" }).waitFor()
+  }),
   libraryActions("naming", async (page) => {
     await page.locator(FOLDER).first().focus()
     await page.keyboard.press("F2")
