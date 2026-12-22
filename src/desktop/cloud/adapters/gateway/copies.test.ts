@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { CopiesErrorCode, NessaRpcError } from "@nessa/client"
+import { CopiesErrorCode, NessaRpcError, copiesBounds } from "@nessa/client"
 import { createCopiesApi } from "../../../../../packages/nessa-client/src/presentation/copies-api"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
 import type { CopiesChange } from "../../model/copies"
@@ -169,18 +169,20 @@ partContract<CopiesChange>("the gateway's copies", (): PartWorld<CopiesChange> =
 })
 
 describe("the gateway's copies", () => {
-  it("[CLOUDUI-014|test|whole-lists] reads every computer, and asks for states a hundred at a time", async () => {
+  it("[CLOUDUI-014|test|whole-lists] reads every computer, and asks for states as many at a time as the gateway takes", async () => {
     const gateway = scriptedGateway(150)
     const copies = copiesOf(gateway)
     expect((await copies.standing()).computers).toHaveLength(60)
-    const refs = Array.from({ length: 160 }, (_, index) => ref(index))
+    const refs = Array.from({ length: copiesBounds.foundAtOnce + 60 }, (_, index) =>
+      ref(index),
+    )
     const states = await copies.statesOf(refs)
     expect(states.size).toBe(150)
     expect(states.get(artifactRefKey(ref(149)))).toBe("copied")
     const batches = gateway.asked
       .filter(({ method }) => method === "copies.find")
       .map(({ params }) => (params["artifactIds"] as string[]).length)
-    expect(batches).toEqual([100, 60])
+    expect(batches).toEqual([copiesBounds.foundAtOnce, 60])
   })
 
   it("[CLOUDUI-014|test|each-on-its-own-computer] asks each artifact's own computer, and one without the cloud says off", async () => {

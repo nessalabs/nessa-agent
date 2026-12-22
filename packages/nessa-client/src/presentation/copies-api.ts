@@ -14,7 +14,7 @@ import {
   type CopiesSetParams,
   type CopiesStatus,
 } from "../generated/product.js"
-import { NessaAnswerShapeError } from "../protocol/product-shape.js"
+import { NessaAnswerShapeError, productShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type CopiesApi = {
@@ -39,6 +39,18 @@ export class NessaCopiesError extends Error {
     this.refusal = refusal
     this.isMalformed = cause instanceof NessaAnswerShapeError
   }
+}
+
+function mostFoundAtOnce(): number {
+  const most = productShape("CopiesFindParams")?.properties?.artifactIds?.maxItems
+  if (most === undefined) throw new Error("The schema gives copies.find no limit")
+  return most
+}
+
+export const copiesBounds = {
+  get foundAtOnce() {
+    return mostFoundAtOnce()
+  },
 }
 
 export function createCopiesApi(port: RpcRequester): CopiesApi {

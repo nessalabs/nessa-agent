@@ -1,6 +1,7 @@
 import {
   CopiesErrorCode,
   NessaCopiesError,
+  copiesBounds,
   type ArtifactCopyState,
   type CopiesApi,
   type CopyComputer as ComputerWithCopies,
@@ -34,7 +35,6 @@ export interface GatewayCopiesPorts {
 
 export const askedAgainMs = { moving: 5_000, resting: cloudChangesMs }
 type Pace = keyof typeof askedAgainMs
-const foundAtOnce = 100
 
 export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
   const followers = new Set<() => void>()
@@ -201,6 +201,7 @@ async function statesAt(
   const keyOf = (artifactId: string) => artifactRefKey({ gatewayId, artifactId })
   try {
     const api = await connect()
+    const { foundAtOnce } = copiesBounds
     const batches: Promise<{ artifactId: string; state: ArtifactCopyState }[]>[] = []
     for (let from = 0; from < artifactIds.length; from += foundAtOnce) {
       const asked = api.find(artifactIds.slice(from, from + foundAtOnce))
