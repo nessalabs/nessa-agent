@@ -4542,9 +4542,12 @@ name = "nessa-docs"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-artifacts",
+ "nessa-auth",
  "nessa-conversation",
  "nessa-docs-core",
  "nessa-local-storage",
+ "nessa-sdk",
  "nessa-sql",
  "nessa-timer",
  "tempfile",
@@ -4659,6 +4662,8 @@ dependencies = [
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
+ "nessa-docs",
+ "nessa-docs-core",
  "nessa-enterprise",
  "nessa-gateway-endpoint",
  "nessa-host-core",

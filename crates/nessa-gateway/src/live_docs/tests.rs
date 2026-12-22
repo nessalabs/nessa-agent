@@ -1,0 +1,395 @@
+use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, MAX_UNREAD_BYTES, PIECE_BYTES};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
+use nessa_auth::application::ports::PortFuture;
+use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
+use nessa_docs::application::{
+    AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, Piece,
+};
+use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId, RequestId, WriterId};
+use nessa_docs::infrastructure::YrsMerge;
+use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
+use nessa_docs_core::edits::{Splice, TextEdit};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+const DOC: &str = "doc-1";
+
+struct World {
+    docs: Arc<LiveDocs>,
+    versions: MemoryVersions,
+    access: MemoryAccess,
+}
+
+fn world(text: &str) -> World {
+    let versions = MemoryVersions::new(200);
+    versions.publish(&DocId::new(DOC), text);
+    let access = MemoryAccess::default();
+    for name in ["ana", "ben"] {
+        access.allow(
+            &DocId::new(DOC),
+            &PersonId::new(name),
+            Some(AccessAsk::Write),
+        );
+    }
+    let ports = DocPorts {
+        merge: Arc::new(YrsMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(versions.clone()),
+        access: Arc::new(access.clone()),
+        clock: Arc::new(ManualClock::default()),
+        document_bytes: 1 << 20,
+    };
+    World {
+        docs: Arc::new(LiveDocs::new(ports)),
+        versions,
+        access,
+    }
+}
+
+impl World {
+    fn connect(&self, name: &str) -> (DocDesk, DocSignals) {
+        self.connect_with(name, None)
+    }
+
+    fn connect_with(
+        &self,
+        name: &str,
+        people: Option<Arc<dyn PersonAdmin>>,
+    ) -> (DocDesk, DocSignals) {
+        DocHub::new(self.docs.clone(), people).connect(DocOwner {
+            organization: OrganizationId::new("org").unwrap(),
+            principal: PrincipalId::new(name).unwrap(),
+            surface: "desktop".into(),
+        })
+    }
+
+    async fn window(&self, name: &str) -> Window {
+        let (desk, signals) = self.connect(name);
+        let joined = desk.join(DOC, None).await.unwrap();
+        let mut copy = YrsMerge.open(WriterId::new(joined.writer)).unwrap();
+        let parts = (0..joined.parts).flat_map(|part| {
+            let read = desk.part(&joined.live_id, part).unwrap();
+            read.unwrap()
+        });
+        copy.merge(&parts.collect::<Vec<u8>>()).unwrap();
+        Window {
+            desk,
+            signals,
+            live_id: joined.live_id,
+            copy,
+            pending: Vec::new(),
+        }
+    }
+}
+
+struct Window {
+    desk: DocDesk,
+    signals: DocSignals,
+    live_id: String,
+    copy: Box<dyn MergedDoc>,
+    pending: Vec<u8>,
+}
+
+impl Window {
+    async fn told(&mut self) -> (&'static str, Value) {
+        let signal = self.signals.recv().await.unwrap();
+        assert_eq!(signal.payload["liveId"], self.live_id.as_str());
+        (signal.name, signal.payload)
+    }
+
+    async fn changed(&mut self) -> Value {
+        loop {
+            let (name, payload) = self.told().await;
+            if name != "doc.changed" {
+                continue;
+            }
+            let data = payload["data"].as_str().unwrap();
+            let data = STANDARD.decode(data).unwrap();
+            assert!(data.len() <= PIECE_BYTES);
+            self.pending.extend(data);
+            if payload.get("more").is_none() {
+                self.copy.merge(&std::mem::take(&mut self.pending)).unwrap();
+                return payload;
+            }
+        }
+    }
+
+    async fn types(&mut self, at: usize, text: &str) -> Option<u64> {
+        let splice = Splice {
+            at,
+            delete: 0,
+            insert: text.into(),
+        };
+        let change = self.copy.splice(&[splice]).unwrap().unwrap();
+        let count = change.len().div_ceil(PIECE_BYTES);
+        let mut seq = None;
+        for (at, data) in change.chunks(PIECE_BYTES).enumerate() {
+            let piece = Piece {
+                at: u32::try_from(at).unwrap(),
+                data,
+                more: at + 1 < count,
+            };
+            seq = self.desk.change(&self.live_id, piece).await.unwrap();
+        }
+        seq
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_two_windows_and_an_agent() {
+    let long = "é".repeat(2 * PIECE_BYTES);
+    let world = world(&long);
+    let mut ana = world.window("ana").await;
+    let mut ben = world.window("ben").await;
+    let (name, here) = ana.told().await;
+    assert_eq!((name, &here["here"]), ("doc.presence", &Value::Bool(true)));
+    assert_eq!(here["by"]["person"], "ben");
+    assert_eq!(here["by"]["name"], "Someone");
+
+    let pasted = "p".repeat(3 * PIECE_BYTES);
+    let seq = ana.types(0, &pasted).await;
+    let seen = ben.changed().await;
+    assert_eq!(
+        (seen["seq"].as_u64(), &seen["by"]["kind"]),
+        (seq, &"person".into())
+    );
+    let edit = AgentEdit {
+        author: Author {
+            kind: AuthorKind::Agent {
+                lease: "lease".into(),
+                turn: None,
+            },
+            person: PersonId::new("ana"),
+            surface: "agent".into(),
+        },
+        request: RequestId::new("r1"),
+        edits: vec![TextEdit {
+            old: format!("p{long}"),
+            new: "!".into(),
+        }],
+    };
+    world.docs.edit(&DocId::new(DOC), &edit).await.unwrap();
+    for window in [&mut ana, &mut ben] {
+        let seen = window.changed().await;
+        assert_eq!(seen["by"]["kind"], "agent");
+        assert_eq!(window.copy.text(), format!("{}!", &pasted[1..]));
+    }
+    ben.types(0, "x").await;
+    ana.changed().await;
+    assert_eq!(ana.copy.text(), ben.copy.text());
+    assert_eq!(ben.desk.done(&ben.live_id).await, Ok(4));
+    let newest = world.versions.texts(&DocId::new(DOC)).pop();
+    assert_eq!(newest, Some(ana.copy.text()));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_part_is_read_once() {
+    let world = world("text");
+    let (desk, _signals) = world.connect("ana");
+    let joined = desk.join(DOC, None).await.unwrap();
+    assert_eq!((joined.parts, joined.can_write), (1, true));
+    assert_eq!(desk.part(&joined.live_id, 1), Ok(None));
+    assert!(matches!(desk.part(&joined.live_id, 0), Ok(Some(_))));
+    assert_eq!(desk.part(&joined.live_id, 0), Ok(None));
+    assert_eq!(desk.part("another", 0), Err(DocRefusal::Ended));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_another_connections_live_id() {
+    let world = world("text");
+    let ana = world.window("ana").await;
+    let ben = world.window("ben").await;
+    let ended = Err(DocRefusal::Ended);
+    assert_eq!(ben.desk.presence(&ana.live_id, vec![1]).await, ended);
+    assert_eq!(ben.desk.done(&ana.live_id).await.map(|_| ()), ended);
+    ben.desk.leave(&ana.live_id).await;
+    assert_eq!(ana.desk.presence(&ana.live_id, vec![1]).await, Ok(()));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_told_why_it_ended() {
+    let world = world("text");
+    let mut ana = world.window("ana").await;
+    let mut ben = world.window("ben").await;
+    let doc = DocId::new(DOC);
+    world.access.allow(&doc, &PersonId::new("ben"), None);
+    let person = PersonId::new("ben");
+    world.docs.access_changed(Some(&doc), Some(&person)).await;
+    loop {
+        let (name, payload) = ben.told().await;
+        if name == "doc.ended" {
+            assert_eq!(payload["reason"], "access_ended");
+            break;
+        }
+    }
+    let ended = Err(DocRefusal::Ended);
+    assert_eq!(ben.desk.presence(&ben.live_id, vec![1]).await, ended);
+    ana.told().await;
+    let (name, left) = ana.told().await;
+    assert_eq!((name, &left["here"]), ("doc.presence", &Value::Bool(false)));
+    world.docs.removed(&doc).await.unwrap();
+    let (name, payload) = ana.told().await;
+    assert_eq!((name, &payload["reason"]), ("doc.ended", &"removed".into()));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_closed_connection_leaves() {
+    let world = world("text");
+    let mut ana = world.window("ana").await;
+    let ben = world.window("ben").await;
+    ana.told().await;
+    drop(ben);
+    let (name, left) = ana.told().await;
+    assert_eq!((name, &left["here"]), ("doc.presence", &Value::Bool(false)));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_documents_on_one_connection() {
+    let world = world("text");
+    let (desk, _signals) = world.connect("ana");
+    let mut joined = Vec::new();
+    for _ in 0..MAX_JOINED {
+        joined.push(desk.join(DOC, None).await.unwrap().live_id);
+    }
+    assert_eq!(desk.join(DOC, None).await, Err(DocRefusal::Full));
+    desk.leave(&joined[0]).await;
+    assert!(desk.join(DOC, None).await.is_ok());
+}
+
+#[derive(Default)]
+struct FirstAskFails(AtomicUsize);
+
+impl PersonAdmin for FirstAskFails {
+    fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        people: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        let ask = self.0.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            if ask == 0 {
+                return Err(PersonAdminError::Unavailable);
+            }
+            let named = |person: &PrincipalId| (person.clone(), PersonName::new("Ben B").unwrap());
+            Ok(people.iter().map(named).collect())
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_name_that_could_not_be_read() {
+    let world = world("one");
+    let people = Arc::new(FirstAskFails::default());
+    let (ana, mut signals) = world.connect_with("ana", Some(people.clone()));
+    let joined = ana.join(DOC, None).await.unwrap();
+    ana.part(&joined.live_id, 0).unwrap();
+    let mut ben = world.window("ben").await;
+    let here = signals.recv().await.unwrap().payload;
+    assert_eq!(here["by"]["name"], "Someone");
+    for at in 0..2 {
+        ben.types(at, "x").await;
+        let changed = signals.recv().await.unwrap().payload;
+        assert_eq!(changed["by"]["name"], "Ben B");
+    }
+    assert_eq!(people.0.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_told_only_after_reading() {
+    let world = world("one");
+    let (ana, mut signals) = world.connect("ana");
+    let joined = ana.join(DOC, None).await.unwrap();
+    let mut ben = world.window("ben").await;
+    ben.types(0, "x").await;
+    for _ in 0..64 {
+        tokio::task::yield_now().await;
+    }
+    assert!(signals.try_recv().is_err());
+    ana.part(&joined.live_id, 0).unwrap();
+    assert_eq!(signals.recv().await.unwrap().name, "doc.presence");
+    assert_eq!(signals.recv().await.unwrap().name, "doc.changed");
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_unread_documents_on_one_connection() {
+    let world = world(&"d".repeat(1 << 20));
+    let (desk, _signals) = world.connect("ana");
+    let mut joined = Vec::new();
+    while let Ok(one) = desk.join(DOC, None).await {
+        joined.push(one);
+    }
+    assert_eq!(joined.len(), MAX_UNREAD_BYTES / (1 << 20) - 1);
+    for part in 0..joined[0].parts {
+        desk.part(&joined[0].live_id, part).unwrap();
+    }
+    assert!(desk.join(DOC, None).await.is_ok());
+    assert_eq!(desk.join(DOC, None).await, Err(DocRefusal::Full));
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_nothing_more_once_access_ends() {
+    let world = world(&"d".repeat(2 * PIECE_BYTES));
+    let doc = DocId::new(DOC);
+    let ben = PersonId::new("ben");
+    let (unread, mut told) = world.connect("ben");
+    let first = unread.join(DOC, None).await.unwrap().live_id;
+    let (reading, mut pieces) = world.connect("ben");
+    let second = reading.join(DOC, None).await.unwrap().live_id;
+    reading.part(&second, 0).unwrap();
+    let mut ana = world.window("ana").await;
+    ana.types(0, &"p".repeat(28 * PIECE_BYTES)).await;
+    while pieces.recv().await.unwrap().name != "doc.changed" {}
+    world.access.allow(&doc, &ben, None);
+    world.docs.access_changed(Some(&doc), Some(&ben)).await;
+    assert_eq!(reading.part(&second, 1), Err(DocRefusal::Ended));
+    assert_eq!(told.recv().await.unwrap().name, "doc.ended");
+    assert_eq!(unread.part(&first, 0), Err(DocRefusal::Ended));
+    let mut more = 0;
+    while pieces.recv().await.unwrap().name != "doc.ended" {
+        more += 1;
+    }
+    assert!(more < 20, "{more}");
+}
+
+#[derive(Default)]
+struct Renamed(std::sync::Mutex<String>);
+
+impl PersonAdmin for Renamed {
+    fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        people: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        let name = PersonName::new(self.0.lock().unwrap().as_str()).unwrap();
+        let named = people.iter().map(|person| (person.clone(), name.clone()));
+        let named = named.collect();
+        Box::pin(async move { Ok(named) })
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_new_name_on_the_next_join() {
+    let world = world("one");
+    let people = Arc::new(Renamed("Ben".to_owned().into()));
+    let (ana, mut signals) = world.connect_with("ana", Some(people.clone()));
+    let joined = ana.join(DOC, None).await.unwrap();
+    ana.part(&joined.live_id, 0).unwrap();
+    let mut windows = Vec::new();
+    for name in ["Ben", "Benedict"] {
+        *people.0.lock().unwrap() = name.into();
+        windows.push(world.window("ben").await);
+        let here = signals.recv().await.unwrap().payload;
+        assert_eq!(here["by"]["name"], name);
+    }
+}

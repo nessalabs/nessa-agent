@@ -1,4 +1,4 @@
-use crate::world::{all_agree, edit, merges, sqlite_log, World};
+use crate::world::{all_agree, edit, merges, sqlite_log, whole, World};
 use nessa_docs::application::LiveDocs;
 use nessa_docs::domain::DocRefusal;
 use nessa_docs::infrastructure::YrsMerge;
@@ -14,8 +14,8 @@ async fn two_people_and_an_agent(mut world: World) {
     assert_eq!(world.agent("r1", &[("Ship", "Test and ship")]).await, Ok(2));
     world.send(&ben, &from_ben).await.unwrap();
     world.send(&ana, &from_ana).await.unwrap();
-    let head = world.send(&ana, &from_ana).await.unwrap();
-    assert_eq!(world.send(&ana, &from_ana).await, Ok(head));
+    let again = world.live.change(ana.live(), whole(&from_ana)).await;
+    assert_eq!(again, Ok(None));
     let text = all_agree(&world, &mut [&mut ana, &mut ben]).await;
     assert_eq!(text, "# Plan for spring\n\nTest and ship it\n");
     world.live = Arc::new(LiveDocs::new(world.ports.clone()));
