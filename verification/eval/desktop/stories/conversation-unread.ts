@@ -46,6 +46,7 @@ const SESSION_READY = {
     "server.health",
     "workspace.publish",
     "channel.list",
+    "apps.installed",
     "terminal.list",
     "remote.list",
     "voice.status",
@@ -162,6 +163,10 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
       }
       if (frame.method === "channel.list") {
         send({ ok: true, payload: { channels: [], complete: true } })
+        return
+      }
+      if (frame.method === "apps.installed") {
+        send({ ok: true, payload: { apps: [] } })
         return
       }
       if (frame.method === "conversation.subscribeList") {

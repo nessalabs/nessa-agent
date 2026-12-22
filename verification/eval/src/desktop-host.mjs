@@ -33,7 +33,6 @@ export function gatewayHost({
   const runningApps = new Set()
   const appCredentials = new Map()
   const appAsks = new Map()
-  const approvedApps = new Map()
   const appGrants = new Map()
   window.__fakeHostAppGrantChanges = []
   window.__fakeHostAppCredentials = []
@@ -116,11 +115,7 @@ export function gatewayHost({
     const asks = [...(manifest.desktop ?? []), ...(manifest.server ? ["localCode"] : [])]
     appAsks.set(args.appId, asks)
     const kept = appGrants.get(args.appId)
-    const approved = approvedApps.get(args.appId)
-    if (approved?.digest === args.digest) {
-      approvedApps.delete(args.appId)
-      appGrants.set(args.appId, { digest: args.digest, granted: [...approved.accepted] })
-    } else if (kept?.digest !== args.digest)
+    if (kept?.digest !== args.digest)
       appGrants.set(args.appId, { digest: args.digest, granted: [] })
     window.__fakeHostAppPlaced.push({ appId: args.appId, digest: args.digest })
     return true
@@ -273,10 +268,10 @@ export function gatewayHost({
           digest: args.digest,
           accepted: [...args.accepted],
         })
-        approvedApps.set(args.appId, {
-          digest: args.digest,
-          accepted: [...args.accepted],
-        })
+        runningApps.delete(args.appId)
+        placeApp(args)
+        appGrants.set(args.appId, { digest: args.digest, granted: [...args.accepted] })
+        appsChanged()
         return Promise.resolve(null)
       }
       if (command === "installed_app_place")

@@ -119,9 +119,7 @@ function PublishedFileGroup({
         </button>
       ) : null}
       <div id={rows} className="nessa-file-group-body" inert={!shown}>
-        <ul
-          className={`m-0 flex list-none flex-col p-0${several ? " border-t border-border" : ""}`}
-        >
+        <ul className="m-0 flex list-none flex-col p-0">
           {entries.map(({ file, key }) => (
             <li
               key={key}

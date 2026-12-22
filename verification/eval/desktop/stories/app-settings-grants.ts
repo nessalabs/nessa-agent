@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { installPackage } from "../apps.ts"
 import { grantSwitches, hostWindow, switchedOn } from "../pages/apps.ts"
 
@@ -8,8 +8,8 @@ export default story(
   {
     rule: "APPGRANT-003",
     scenario: "settings-switches-follow-asks",
-    needs: ["world.local", "world.window.chromium", "world.window.host"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()

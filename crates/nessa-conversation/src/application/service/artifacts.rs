@@ -433,8 +433,10 @@ impl ConversationService {
                 .save_retained_lease_records()
                 .await
                 .map_err(ConversationError::Storage)?;
+            self.summarize_saved(&id, name.as_str()).await;
             return Ok(recorded);
         }
+        let listed_as = name.clone();
         let outcome = async {
             attachments
                 .keep_written(WrittenFile {
@@ -495,6 +497,7 @@ impl ConversationService {
             tracing::warn!(conversation = %id, ?error, "a refused app file was not let go of");
         }
         let recorded = outcome?;
+        self.summarize_saved(&id, listed_as.as_str()).await;
         self.inner.live_changes.publish(&id);
         Ok(recorded)
     }

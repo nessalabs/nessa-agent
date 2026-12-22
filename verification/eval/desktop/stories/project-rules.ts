@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat } from "../../turns/pages/chat.ts"
 import { STEP_MS, waitForTurn } from "../../turns/turns.ts"
 
@@ -183,8 +183,12 @@ export default story(
       await scoped.waitFor({ state: "visible", timeout: STEP_MS })
       const rulesListText = await scoped.locator("[data-decisions-rules]").innerText()
       assert.ok(rulesListText.includes(ruleText))
-      const tilesText = await scoped.locator("[data-decisions-tiles]").innerText()
-      assert.match(tilesText, /Rules\s*1/)
+      await waitFor(
+        () => scoped.locator("[data-decisions-tiles]").innerText(),
+        (tiles) => /Rules\s*1/.test(tiles),
+        abort,
+        "the project's tiles to count its one rule",
+      )
 
       const beforeFrames = (await codex.frames()).length
       await codex.queueTurn({
