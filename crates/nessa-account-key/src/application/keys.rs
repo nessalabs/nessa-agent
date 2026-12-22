@@ -111,7 +111,8 @@ pub(super) struct Open {
 }
 
 enum Sent {
-    Stored(Option<In>),
+    Stored(Box<In>),
+    StoredWithoutUs,
     Changed,
 }
 
@@ -606,7 +607,8 @@ impl AccountKeys {
                     version: request.public_key.version,
                     halves: keys.halves(),
                 };
-                self.accept(open, trusted, record).await.map(Sent::Stored)
+                let found = self.accept(open, trusted, record).await?;
+                Ok(found.map_or(Sent::StoredWithoutUs, |found| Sent::Stored(Box::new(found))))
             }
             Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => Ok(Sent::Changed),
             Err(problem) => Err(problem),
@@ -624,8 +626,10 @@ impl AccountKeys {
             let Some(draft) = decide(&now)? else {
                 return Ok(now);
             };
-            if let Sent::Stored(stored) = self.send(on, open, draft, &now.secret).await? {
-                return stored.ok_or(AccountKeyProblem::Missing);
+            match self.send(on, open, draft, &now.secret).await? {
+                Sent::Stored(stored) => return Ok(*stored),
+                Sent::StoredWithoutUs => return Err(AccountKeyProblem::Missing),
+                Sent::Changed => {}
             }
         }
         Err(KeyServiceProblem::Unavailable.into())
@@ -685,7 +689,7 @@ impl AccountKeys {
                     sent => sent?,
                 }
             };
-            if matches!(sent, Sent::Stored(_)) {
+            if !matches!(sent, Sent::Changed) {
                 return Ok(());
             }
         }
@@ -729,7 +733,7 @@ impl AccountKeys {
                 &code.half,
             )?;
             match self.send(&on, &mut open, draft, &secret).await? {
-                Sent::Stored(Some(made)) => {
+                Sent::Stored(made) => {
                     open.kept.settled = Some(Settled {
                         version: made.version(),
                         server_access: made.has_servers(),
@@ -772,7 +776,7 @@ impl AccountKeys {
                 let secret = opened_with_code(&record, &line.session.account, &code)?;
                 let draft = with_device(&*self.world.entropy, &record, &secret, &mine, Vec::new())?;
                 let sent = self.send(&on, &mut open, draft, &secret).await?;
-                if matches!(sent, Sent::Stored(Some(_))) {
+                if matches!(sent, Sent::Stored(_)) {
                     return Ok(());
                 }
             }
