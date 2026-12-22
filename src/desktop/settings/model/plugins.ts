@@ -503,10 +503,10 @@ export function pluginsViewAfter(
             ...(view.adding === undefined ? {} : { adding: view.adding }),
             focus: { kind: "card", id: view.opened },
           }
-    case "gone":
-      return view.opened === undefined
-        ? view
-        : { focus: { kind: "card", id: view.opened, onlyIfLost: true } }
+    case "gone": {
+      const id = view.opened ?? (view.focus?.kind === "card" ? view.focus.id : undefined)
+      return id === undefined ? view : { focus: { kind: "card", id, onlyIfLost: true } }
+    }
     case "left":
       return view.opened === undefined ? view : {}
   }

@@ -46,13 +46,6 @@ export function useAppCatalogue(): AppCatalogue {
     unaskedCatalogue,
   )
   const asks = useRef(0)
-  const here = useRef(false)
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
   useEffect(() => {
     if (!gateway || listing.kind === "reading") return
     asks.current += 1
@@ -84,15 +77,15 @@ export function useAppCatalogue(): AppCatalogue {
               if (!(cause instanceof GatewayReplacedError)) refresh()
               throw cause
             })
-          if (!gateway || !here.current) return
-          if (!(await setUp(gateway, pkg, review))) return
-          if (!appSignsIn(review) || !(await appMayRun(appId))) return
-          await handAppCredential(from, appId, pkg, review.digest, requestId).catch(
-            (cause: unknown) => {
-              if (cause instanceof GatewayReplacedError) throw cause
-              throw new AppNotPlacedError(appId, cause)
-            },
-          )
+          if (!gateway || !(await setUp(gateway, pkg, review))) return
+          if (!appSignsIn(review)) return
+          try {
+            if (await appMayRun(appId))
+              await handAppCredential(from, appId, pkg, review.digest, requestId)
+          } catch (cause) {
+            if (cause instanceof GatewayReplacedError) throw cause
+            throw new AppNotPlacedError(appId, cause)
+          }
         },
         (cause) => addRefusalWords(cause, name),
       ),

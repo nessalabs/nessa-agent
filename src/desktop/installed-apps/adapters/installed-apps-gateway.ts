@@ -184,22 +184,26 @@ export type AppChangeGateway = Pick<
   | "issueCredential"
   | "revokeCredentials"
   | "stop"
->
+> & { readonly ensureLive: () => void }
 
 export function whileLive(
   gateway: InstalledAppsGateway,
   live: () => boolean,
 ): AppChangeGateway {
+  const ensureLive = () => {
+    if (!live()) throw new GatewayReplacedError()
+  }
   const checked = async <T>(answer: Promise<T>): Promise<T> => {
     const settled = await answer.then(
       (value) => ({ value }),
       (cause: unknown) => ({ cause }),
     )
-    if (!live()) throw new GatewayReplacedError()
+    ensureLive()
     if ("cause" in settled) throw settled.cause
     return settled.value
   }
   return {
+    ensureLive,
     read: (...args) => checked(gateway.read(...args)),
     catalogueRead: (...args) => checked(gateway.catalogueRead(...args)),
     uninstall: (...args) => checked(gateway.uninstall(...args)),

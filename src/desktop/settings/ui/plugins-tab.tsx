@@ -177,7 +177,11 @@ export function PluginsTab() {
     if (shown === undefined || shown.id === said?.card) dismiss()
     dispatch(event)
   }
-  const gone = view.opened !== undefined && shown === undefined
+  const cardLeft =
+    view.opened === undefined &&
+    view.focus?.kind === "card" &&
+    shownPlugin(listing, view.focus.id) === undefined
+  const gone = cardLeft || (view.opened !== undefined && shown === undefined)
   const added = addedPlugin(listing, view.opened ?? view.adding)?.id
   useEffect(() => {
     if (added !== undefined) dispatch({ kind: "added", id: added })

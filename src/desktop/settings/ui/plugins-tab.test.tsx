@@ -1308,3 +1308,117 @@ it("[PLUGIN-019|test|one-change-at-a-time] counts an add as the change that runs
   expect(hostWindow.openInstalledApp).toHaveBeenCalledTimes(1)
   expect(refusals()).toEqual([])
 })
+
+const notFinished =
+  "Student workspace is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again."
+
+it("[PLUGIN-019|test|one-change-at-a-time] says it when this computer could not tell whether an added app may run", async () => {
+  const gateway = offeringServer(() => Promise.reject(new Error("closed")))
+  await drawCatalogue(gateway)
+  await pressAdd(studentId)
+  hostWindow.installedAppGrants.mockRejectedValue(new Error("no host"))
+  await answer("accept")
+  await settle()
+  hostWindow.installedAppGrants.mockResolvedValue({ requested: [], granted: [] })
+  expect(gateway.issueCredential).not.toHaveBeenCalled()
+  expect(refusals()).toEqual([notFinished])
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] opens the setup sheet of an add whose person left Plugins and came back", async () => {
+  const reading = held<CheckedAppPackage>()
+  const gateway = offering([studentEntry], { catalogueRead: reading.promise })
+  await drawCatalogue(gateway)
+  await askAdd(studentId)
+  await visitElsewhere(gateway)
+  expect(openButton(studentId)?.textContent).toContain("Adding…")
+  await act(async () => reading.answer(packageOf(studentEntry)))
+  await vi.waitFor(async () => {
+    await settle()
+    expect(sheet()).not.toBeNull()
+  })
+  await answer("accept")
+  await settle()
+  expect(installedCards()).toEqual(["app:student-workspace"])
+})
+
+it("[PLUGIN-019|test|replaced-gateway-changes-nothing] places no app a replaced gateway installed late, and opens none it was placing", async () => {
+  const installing = held<InstalledApp>()
+  await drawCatalogue(offering([studentEntry], { install: vi.fn(installing.promise) }))
+  await pressAdd(studentId)
+  await answer("accept")
+  await drawCatalogue(installedStudent(studentRead))
+  await act(async () => installing.answer(student as InstalledApp))
+  await settle()
+  expect(hostWindow.acceptAppSetup).not.toHaveBeenCalled()
+
+  const placing = held<undefined>()
+  hostWindow.placeInstalledApp.mockImplementationOnce(placing.promise)
+  await open("app:student-workspace")
+  await act(async () => openApp()?.click())
+  await settle()
+  expect(hostWindow.placeInstalledApp).toHaveBeenCalledTimes(1)
+  await drawCatalogue(installedStudent())
+  await act(async () => placing.answer(undefined))
+  await settle()
+  expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-019|test|uninstall-asks-first] gives the focus of a card that left after Back to the search", async () => {
+  const uninstalling = held<void>()
+  const gateway = installedStudent({ uninstall: vi.fn(uninstalling.promise) })
+  await drawCatalogue(gateway)
+  await settle()
+  await uninstallStudent()
+  await act(async () => back())
+  expect(document.activeElement).toBe(openButton("app:student-workspace"))
+  vi.mocked(gateway.installed).mockResolvedValue([])
+  await act(async () => uninstalling.answer(undefined))
+  await settle()
+  expect(installedCards()).toEqual([])
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Search plugins")
+})
+
+it("[PLUGIN-019|test|app-page-settles-it] reads the apps again on coming back, and again when a change started while they were read", async () => {
+  const gateway = installedStudent(studentRead)
+  await drawCatalogue(gateway)
+  await settle()
+  vi.mocked(gateway.installed).mockResolvedValue([])
+  await visitElsewhere(gateway)
+  expect(installedCards()).toEqual([])
+
+  vi.mocked(gateway.installed).mockResolvedValue([
+    { ...student, views: [wholeAppView] } as InstalledApp,
+  ])
+  await visitElsewhere(gateway)
+  const stale = held<readonly InstalledApp[]>()
+  vi.mocked(gateway.installed).mockImplementationOnce(stale.promise)
+  await act(async () => root.render(<Catalogued gateway={gateway} elsewhere />))
+  await drawCatalogue(gateway)
+  await open("app:student-workspace")
+  await act(async () => openApp()?.click())
+  const asked = vi.mocked(gateway.installed).mock.calls.length
+  await act(async () => stale.answer([]))
+  await settle()
+  expect(gateway.installed).toHaveBeenCalledTimes(asked + 1)
+  expect(host.querySelector(studentPage)).not.toBeNull()
+})
+
+it("[PLUGIN-018|test|catalogue-leaves-out-installed] forgets a refused add once the plugin is installed", async () => {
+  const gateway = offering([studentEntry], {
+    catalogueRead: () =>
+      Promise.reject(new NessaRpcError("app_already_installed", "", undefined)),
+  })
+  await drawCatalogue(gateway)
+  await askAdd(studentId)
+  await settle()
+  expect(refusals()).toHaveLength(1)
+  vi.mocked(gateway.catalogue).mockResolvedValue([])
+  vi.mocked(gateway.installed).mockResolvedValue([student as InstalledApp])
+  await visitElsewhere(gateway)
+  expect(refusals()).toEqual([])
+  vi.mocked(gateway.catalogue).mockResolvedValue([studentEntry])
+  vi.mocked(gateway.installed).mockResolvedValue([])
+  await visitElsewhere(gateway)
+  expect(openButton(studentId)).not.toBeNull()
+  expect(refusals()).toEqual([])
+})
