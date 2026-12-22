@@ -334,6 +334,44 @@ async fn spec_pagepub_011_live_settings_have_their_own_change_number() {
 }
 
 #[tokio::test]
+async fn spec_pagepub_020_only_someone_who_can_read_it_opens_a_page_to_more_people() {
+    let fixture = fixture();
+    let view = fixture.published("planner", PageAccess::Private).await;
+    let live = |request: &str, view: &PageView| ChangeAsk {
+        change: view.live.as_ref().unwrap().revision,
+        ..ask(request, view)
+    };
+    let refused = Err(PageProblem::ArtifactNotFound);
+    let open = LiveSettings {
+        together: true,
+        anyone: None,
+    };
+    let other = another_admin();
+    let pages = &fixture.pages;
+    let on = live("request_on", &view);
+    assert_eq!(pages.set_live(&other, &on, open).await, refused);
+    let down = pages.take_down(&other, &ask("request_down", &view)).await;
+    let down = down.unwrap();
+    let opened = SetAccess {
+        ask: ask("request_open", &down),
+        access: public("trip"),
+    };
+    assert_eq!(pages.set_access(&other, &opened).await, refused);
+    assert_eq!(pages.set_access(&other, &opened).await, refused);
+    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+
+    let on = live("request_mine", &down);
+    let on = pages.set_live(&caller(), &on, open).await.unwrap();
+    assert!(on.live.as_ref().unwrap().together);
+    let off = LiveSettings {
+        together: false,
+        anyone: None,
+    };
+    let off = pages.set_live(&other, &live("request_off", &on), off).await;
+    assert!(!off.unwrap().live.unwrap().together);
+}
+
+#[tokio::test]
 async fn spec_pagepub_012_an_answer_from_before_a_change_never_has_the_higher_number() {
     let mut fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;

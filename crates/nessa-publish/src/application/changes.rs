@@ -299,14 +299,16 @@ impl Pages {
         settings: LiveSettings,
     ) -> Result<PageView, PageProblem> {
         let session = self.session_to_change().await?;
-        let (_turn, _) = self.turn_of_page(&session, &ask.page).await?;
+        let (_turn, page) = self.turn_of_page(&session, &ask.page).await?;
         let act = PageAct::SetLive {
             together: settings.together,
             anyone: settings.anyone,
         };
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
-        let ended = self.set_live_in_turn(&session, ask, settings).await;
+        let ended = self
+            .set_live_in_turn(caller, &session, ask, settings, page)
+            .await;
         self.world.shared.live_changed(&ask.page);
         self.ended(&acting, ended, |live| After {
             change: Some(live.revision),
@@ -318,14 +320,23 @@ impl Pages {
 
     async fn set_live_in_turn(
         &self,
+        caller: &Caller,
         session: &Session,
         ask: &ChangeAsk,
         settings: LiveSettings,
+        page: Option<PageRecord>,
     ) -> Result<nessa_cloud_contract::LivePage, PageProblem> {
         let wanted = (settings.together, settings.anyone);
-        let record = self
-            .claim(&ask.request, ask.fresh(session, "setLive", wanted))
-            .await?;
+        let fresh = ask.fresh(session, "setLive", wanted);
+        let record = match self.held(&ask.request, &fresh).await? {
+            Some(held) => held,
+            None => {
+                if settings.together || settings.anyone.is_some() {
+                    self.can_open(caller, page.as_ref()).await?;
+                }
+                self.claim(&ask.request, fresh).await?
+            }
+        };
         let call = LiveSettingsRequest {
             request_id: request_id(&ask.request, "live"),
             revision: ask.change,
@@ -626,10 +637,25 @@ impl Pages {
         if self.world.shared.stays(page, &live) {
             return Err(PageProblem::SharedContentStays);
         }
+        if wanted == Mode::Public {
+            self.can_open(caller, Some(record)).await?;
+        }
         let version = self.live_version(caller, session, page, record).await?;
         self.world.shared.ready(record).await?;
         self.can_lock(caller, session, wanted).await?;
         Ok(version)
+    }
+
+    async fn can_open(
+        &self,
+        caller: &Caller,
+        record: Option<&PageRecord>,
+    ) -> Result<(), PageProblem> {
+        let Some(record) = record else {
+            return Ok(());
+        };
+        let title = self.world.artifacts.title(caller, &record.artifact);
+        title.await?.map(drop).ok_or(PageProblem::ArtifactNotFound)
     }
 
     async fn live_version(
