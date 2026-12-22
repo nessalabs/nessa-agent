@@ -3,6 +3,7 @@ import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
 import type { PageClash } from "../../model/clash"
 import type {
   ContentCopy,
+  PageAccess,
   PageDraft,
   PageRelease,
   PublishedPage,
@@ -73,8 +74,13 @@ export function checkMayChange(
     refuse({ kind: "changed_since" })
   if ("overClash" in change && change.overClash !== held.clash?.change)
     refuse({ kind: "changed_since" })
+  if (change.kind === "merge") checkAccessSeen(held, change.access)
   if ("overTogether" in change && change.overTogether !== held.page.together.change)
     refuse({ kind: "changed_since" })
+}
+
+export function checkAccessSeen({ page }: HeldPage, seen: PageAccess): void {
+  if (seen !== page.access) refuse({ kind: "changed_since" })
 }
 
 function waitsForMerge({ clash }: HeldPage, version: number | undefined): boolean {

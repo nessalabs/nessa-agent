@@ -130,7 +130,9 @@ and the screens do not depend on how:
   `merge` is refused with `changed_since` over an older one. An adapter makes
   it from the live release, the version waiting to be merged and the run of the
   chat that merges.
-- **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. The same
+- **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. A
+  checkout, for `merge` too, sends the `access` that the change carries, which
+  is what the screen showed, and never one read again at the press. The same
   request answers with the same artifact and version however often it is sent.
 - **Who published first.** `clash` names both people by id as well as by name, so
   their pictures match the ones in the list of people.
