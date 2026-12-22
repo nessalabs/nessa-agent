@@ -311,3 +311,17 @@ fn spec_livedoc_012_edits_from_real_yjs() {
         assert_eq!(copy.text(), text, "run {run}");
     }
 }
+
+#[test]
+fn spec_livedoc_012_deleted_words_are_not_in_a_saved_copy() {
+    let mut doc = YrsMerge.open(WriterId::new(1)).unwrap();
+    let typed = doc.splice(&splice(0, 0, "keep secret keep")).unwrap();
+    doc.splice(&splice(4, 7, "")).unwrap();
+    let holds = |bytes: &[u8]| bytes.windows(6).any(|part| part == b"secret");
+    assert!(holds(&typed.unwrap()));
+    let copy = doc.lacking(None).unwrap();
+    assert!(!holds(&copy));
+    let mut server = YrsMerge.open(WriterId::new(2)).unwrap();
+    server.merge(&copy).unwrap();
+    assert_eq!(server.text(), "keep keep");
+}

@@ -65,7 +65,7 @@ Sources:
 - **LIVEDOC-011**: Deleting the artifact ends the session for everyone, and neither a late write nor a restart brings its text back.
   Required scenarios: deleted-while-open, deleted-while-closed
 - **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs. Yrs ends with the text that real Yjs windows end with.
-  Required scenarios: log-contract, merge-contract, edits-from-real-yjs
+  Required scenarios: log-contract, merge-contract, edits-from-real-yjs, deleted-words-are-not-in-a-saved-copy
 
 ## Cost
 
