@@ -21,6 +21,7 @@ import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
 import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { peekOf } from "../../model/overview/peek"
+import { PublishAskFacts } from "../transcript/publish-ask-card"
 import { shownWhole } from "../../model/transcript"
 import { sessionTime } from "../../model/time-labels"
 import { agentName, agentOf, modelName, nowLine } from "../../model/workspace-index"
@@ -28,7 +29,8 @@ import { AgentTile } from "../chrome/agent-tile"
 import { StatusGlyph } from "../chrome/status-glyph"
 import { failureCopy, readFailureCopy } from "../failure-copy"
 import {
-  answerTips,
+  answerNamesOf,
+  answerTipsOf,
   ApprovalActions,
   ApprovalCommand,
   approvalReason,
@@ -208,10 +210,14 @@ export const SessionPeek = memo(function SessionPeek({
             <p className="agents-peek-reason">
               <Saying said={approvalReason(approval)} />
             </p>
-            <ApprovalCommand
-              command={approval.command}
-              name={approval.origin.kind === "app" ? approval.origin.tool : undefined}
-            />
+            {approval.publish ? (
+              <PublishAskFacts ask={approval.publish} />
+            ) : (
+              <ApprovalCommand
+                command={approval.command}
+                name={approval.origin.kind === "app" ? approval.origin.tool : undefined}
+              />
+            )}
             {refused ? (
               <p className="agents-peek-failure" role="status">
                 {failureCopy(refused)}
@@ -225,15 +231,16 @@ export const SessionPeek = memo(function SessionPeek({
             ) : (
               <ApprovalActions
                 options={approval.options}
+                names={answerNamesOf(approval)}
                 disabled={!answerable}
                 tips={{
-                  deny: tooltip(answerTips[approval.ask].deny, {
+                  deny: tooltip(answerTipsOf(approval).deny, {
                     shortcut: labelOf(overviewKeys, "deny"),
                   }),
                   always: tooltip("Allow it now, and whenever it’s asked again", {
                     shortcut: labelOf(overviewKeys, "always"),
                   }),
-                  once: tooltip(answerTips[approval.ask].once, {
+                  once: tooltip(answerTipsOf(approval).once, {
                     shortcut: labelOf(overviewKeys, "once"),
                   }),
                 }}

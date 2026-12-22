@@ -58,6 +58,7 @@ import {
   sessionOf,
   type LibraryArtifact,
 } from "../../library"
+import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
 import { hasHome, homeOf, spaceOf } from "../model/space"
 import { BrowserTab } from "./browser-tab"
@@ -365,7 +366,9 @@ function LibrarySurface({
       <LibraryHost.Provider value={host}>
         <SurfaceBoundary place="inline">
           <Suspense fallback={null}>
-            <libraryPage.Surface />
+            <LibraryPlace>
+              <libraryPage.Surface />
+            </LibraryPlace>
           </Suspense>
         </SurfaceBoundary>
       </LibraryHost.Provider>

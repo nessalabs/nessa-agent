@@ -21,9 +21,14 @@ import {
   selectChannels,
   selectReadableGateways,
 } from "../../workspace/adapters/store/selectors"
+import type { PageLink } from "../../publish/model/page"
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
-import { browsingProjects, type LibraryTab } from "../model/library-place"
+import {
+  browsingProjects,
+  type LibraryPlace,
+  type LibraryTab,
+} from "../model/library-place"
 import { useCopyFromLink } from "./copy-from-link"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
 import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
@@ -67,8 +72,17 @@ export function useTypedQuery(
   return [typed, setTyped]
 }
 
-export function useRowActions(refresh: () => void, leave: () => void): RowActions {
+export function useRowActions(
+  refresh: () => void,
+  leave: () => void,
+  place?: Pick<LibraryPlace, "tab" | "where">,
+): RowActions {
   const dispatch = useWorkspaceDispatch()
+  const show = useSidebarView()?.dispatch
+  const from = useMemo(
+    () => (place ? { tab: place.tab, where: place.where } : {}),
+    [place],
+  )
   const { openTab } = useContext(LibraryHost)
   return useMemo(
     () => ({
@@ -86,8 +100,17 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
         leave()
       },
       deleted: refresh,
+      ...(show
+        ? {
+            pageSettings: ({ pageId }: PageLink) =>
+              show({
+                type: "showLibrary",
+                at: { page: pageId, ...from },
+              }),
+          }
+        : {}),
     }),
-    [dispatch, openTab, refresh, leave],
+    [dispatch, openTab, refresh, leave, show, from],
   )
 }
 
@@ -127,7 +150,7 @@ export function LibraryPage() {
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
   )
-  const actions = useRowActions(refresh, leave)
+  const actions = useRowActions(refresh, leave, place)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
   const copying = useCopyFromLink(shelf, () => {

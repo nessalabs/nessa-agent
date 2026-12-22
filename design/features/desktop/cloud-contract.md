@@ -71,15 +71,15 @@ stateDiagram-v2
 - **CLOUDUI-002** [property]: A change that was done stays open on the screen until a read asked after it is answered, so the old state is never shown as the result.
   Required scenarios: an-early-read-is-caught, told-of-changes, settled-by-reading, changed-elsewhere, deleted, reads-again-when-told
 - **CLOUDUI-003**: An answer to another change, to an earlier read, or to a screen that closed changes nothing.
-  Required scenarios: another-changes-answer-is-caught, reopened-screen, closed-and-opened
+  Required scenarios: another-changes-answer-is-caught, reopened-screen, closed-and-opened, opened-twice
 - **CLOUDUI-004**: Every refusal says its kind. A lost or unreadable answer and an outage may have happened; a refused first send changed nothing. A refused retry leaves the first send open, because the retry may have been refused before anyone looked at its id.
   Required scenarios: typed-refusal, malformed-answer, a-refused-retry-is-caught, an-outage-is-caught, reads-after-a-refusal
 - **CLOUDUI-005**: Each stand-in can be fine, slow, offline, absent, malformed, lost, in an outage or refused, and keeps the port checks that a gateway adapter must keep.
   Required scenarios: slow-answer, window-weather
 - **CLOUDUI-006**: The sample window opens with `?cloud=<state>` on every cloud state of the mock, and with `&cloudWeather=<weather>` on every weather. An unknown name is refused, and a window that names none has no cloud parts.
   Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
-- **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them.
-  Required scenarios: going-private, going-public, other-mode, paused-mode, private-stays-private, servers-read
+- **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
+  Required scenarios: shared-content, going-private, going-public, other-mode, paused-mode, private-stays-private, servers-read
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`. A page taken down still counts until it is deleted.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
@@ -161,6 +161,13 @@ and the screens do not depend on how:
   the port promises that the version people see is up again when the change is
   done, also when the page was taken down before. The gateway publishes it again
   as part of the change.
+- **An app with shared content.** The gateway does not move what people added to
+  the other mode yet, so the page says `accessFixed: "shared_content"` and a
+  change is refused as `shared_content_stays`.
+- **A page taken down.** `releaseId` and `liveVersion` stay on the release people
+  saw last, so a screen can bring back exactly that one with `make_live`.
+- **What an address may be.** A page carries the same `address` an offer does,
+  so going public suggests a name without a second question.
 - **Another address for a public page.** The cloud names an address when a page
   is first public or goes public again, and has no command that moves a public
   page. The port has none either.

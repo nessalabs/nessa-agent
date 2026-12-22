@@ -60,6 +60,12 @@ describe("the copies stand-in", () => {
       copied: 1,
       onlyHere: 1,
     })
+    await copies.change("press-0", {
+      kind: "keep_one",
+      artifact: ref("artifact-9"),
+      on: true,
+    })
+    expect(await states()).toEqual(["copied", "only_here", "waiting", "copied"])
     await copies.change("press-1", { kind: "keep_all", on: false })
     expect(await states()).toEqual(["off", "off", "off", "off"])
     expect(await copies.standing()).toMatchObject({ state: "off", copied: 0 })

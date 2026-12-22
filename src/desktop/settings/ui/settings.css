@@ -557,7 +557,7 @@
   display: contents;
 }
 
-.settings-environment {
+.settings-environment.choice-menu[data-tone="quiet"][data-align="end"] {
   max-width: 240px;
   margin-right: -11px;
 }
@@ -1938,43 +1938,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 .settings-channel-placement {
   display: flex;
   flex-direction: column;
-}
-
-/* A row's choice in a menu (`ChoiceMenu`): the choice, then a chevron. */
-.choice-menu {
-  gap: 6px;
-  min-width: 112px;
-  justify-content: space-between;
-  font-size: var(--desktop-text-body);
-}
-
-.choice-menu .choice-menu-value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.choice-menu > svg {
-  flex: none;
-  color: var(--desktop-muted, currentColor);
-}
-
-.choice-menu[data-tone="quiet"] {
-  min-width: 0;
-  margin-inline-start: -8px;
-  padding-inline: 8px;
-  color: var(--desktop-muted);
-}
-
-.choice-menu[data-tone="quiet"][data-state="open"] {
-  color: var(--foreground);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .choice-menu[data-tone="quiet"]:hover {
-    color: var(--foreground);
-  }
 }
 
 .settings-installed-app-actions {
