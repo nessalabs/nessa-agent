@@ -7,7 +7,7 @@ parent: gateway
 summary: A whole document replaces the live text only while that is still the
   text its writer read; typing in the way is made a version first, so whoever is
   refused can read it.
-sourceRevision: "6da98170dd0c1973898e051f82945f9c5d5ca667"
+sourceRevision: "78b20be54aea906d040fe5e81d04371a14d04321"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs/src/application/host.rs
