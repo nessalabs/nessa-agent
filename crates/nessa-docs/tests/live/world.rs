@@ -148,7 +148,7 @@ impl World {
 
     pub async fn send(&self, window: &Window, change: &[u8]) -> Result<u64, DocRefusal> {
         let saved = self.live.change(window.live(), whole(change)).await;
-        saved.map(Option::unwrap)
+        saved.map(Option::unwrap_or_default)
     }
 
     pub async fn types(&self, window: &mut Window, after: &str, text: &str) -> u64 {

@@ -2,6 +2,9 @@ pub const MAX_CONNECTIONS: usize = 64;
 pub const MAX_WAITING_EVENTS: usize = 256;
 pub const MAX_PRESENCE_BYTES: usize = 1024;
 pub const CHANGE_PER_DOCUMENT: usize = 2;
+pub const STATE_PER_DOCUMENT: usize = 2;
+pub const STATE_PER_CHANGE: usize = 4;
+pub const SPLICE_STATE_BYTES: usize = 128;
 pub const COPY_AFTER_CHANGES: u64 = 512;
 pub const COPY_AFTER_BYTES: u64 = 1024 * 1024;
 
@@ -17,6 +20,14 @@ pub fn fits(document_bytes: usize, added_bytes: usize, limit: usize) -> bool {
     document_bytes
         .checked_add(added_bytes)
         .is_some_and(|total| total <= limit)
+}
+
+pub fn state_growth(change_bytes: usize) -> usize {
+    change_bytes.saturating_mul(STATE_PER_CHANGE)
+}
+
+pub fn state_fits(state_bytes: usize, document_bytes: usize) -> bool {
+    state_bytes <= document_bytes.saturating_mul(STATE_PER_DOCUMENT)
 }
 
 pub fn adds_only_as<W: Copy, P: PartialEq>(

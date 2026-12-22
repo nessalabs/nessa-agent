@@ -83,7 +83,9 @@ the next event finds that and ends the session with `reload`.
 A window reaches a session through its socket's desk
 (`crates/nessa-gateway/src/live_docs`). The desk gives each join its own live
 id, good only on that socket, and leaves every document when the socket
-closes. Who is there is not in the model.
+closes. Who is there is not in the
+model. Neither are sizes: a change that would make the text, or the text with
+its editing history, too large is refused before it is merged.
 
 ## Rules the model checks
 

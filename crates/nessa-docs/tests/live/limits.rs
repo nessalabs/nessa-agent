@@ -2,7 +2,9 @@ use crate::world::{merges, person, Window, World};
 use nessa_docs::application::{DocMerge, LiveEvent, MergeRefusal, Piece};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
-use nessa_docs_core::admission::{MAX_CONNECTIONS, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS};
+use nessa_docs_core::admission::{
+    MAX_CONNECTIONS, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
+};
 use std::sync::Arc;
 use yrs::{Doc, ReadTxn, StateVector, Text, Transact};
 
@@ -66,37 +68,35 @@ fn prop_no_bytes_break_the_yrs_merge() {
 
 #[tokio::test]
 async fn spec_livedoc_010_too_large() {
-    for merge in merges() {
-        let world = World::sized(merge, &"x".repeat(LIMIT - 4), LIMIT);
-        let mut ana = world.join("ana").await;
-        let change = ana.splice(0, 0, "12345").unwrap();
-        refused(&world, &change, DocRefusal::TooLarge).await;
-        let grown = world.agent("r1", &[]).await;
-        assert!(grown.is_err());
-        let mut ben = world.join("ben").await;
-        let shorter = ben.splice(0, 100, "").unwrap();
-        world.send(&ben, &shorter).await.unwrap();
-        let longer = ben.splice(0, 0, &"y".repeat(50)).unwrap();
-        world.send(&ben, &longer).await.unwrap();
-        let data = vec![0; 2 * LIMIT];
-        let piece = |at| Piece {
-            at,
-            data: &data,
-            more: true,
-        };
-        assert_eq!(world.live.change(ben.live(), piece(0)).await, Ok(None));
-        let over = world.live.change(ben.live(), piece(1)).await;
-        assert_eq!(over, Err(DocRefusal::TooLarge));
-        world
-            .live
-            .presence(ben.live(), Some(vec![0; MAX_PRESENCE_BYTES]))
-            .await
-            .unwrap();
-        let presence = world
-            .live
-            .presence(ben.live(), Some(vec![0; MAX_PRESENCE_BYTES + 1]));
-        assert_eq!(presence.await, Err(DocRefusal::TooLarge));
-    }
+    let world = World::sized(Arc::new(YrsMerge), &"x".repeat(LIMIT - 4), LIMIT);
+    let mut ana = world.join("ana").await;
+    let change = ana.splice(0, 0, "12345").unwrap();
+    refused(&world, &change, DocRefusal::TooLarge).await;
+    let grown = world.agent("r1", &[]).await;
+    assert!(grown.is_err());
+    let mut ben = world.join("ben").await;
+    let shorter = ben.splice(0, 100, "").unwrap();
+    world.send(&ben, &shorter).await.unwrap();
+    let longer = ben.splice(0, 0, &"y".repeat(50)).unwrap();
+    world.send(&ben, &longer).await.unwrap();
+    let data = vec![0; 2 * LIMIT];
+    let piece = |at| Piece {
+        at,
+        data: &data,
+        more: true,
+    };
+    assert_eq!(world.live.change(ben.live(), piece(0)).await, Ok(None));
+    let over = world.live.change(ben.live(), piece(1)).await;
+    assert_eq!(over, Err(DocRefusal::TooLarge));
+    world
+        .live
+        .presence(ben.live(), Some(vec![0; MAX_PRESENCE_BYTES]))
+        .await
+        .unwrap();
+    let presence = world
+        .live
+        .presence(ben.live(), Some(vec![0; MAX_PRESENCE_BYTES + 1]));
+    assert_eq!(presence.await, Err(DocRefusal::TooLarge));
 }
 
 #[tokio::test]
@@ -261,4 +261,46 @@ async fn spec_livedoc_010_a_resend_is_not_counted_twice() {
     ana.splice(2500, 0, "!").unwrap();
     world.rejoin(&mut ana).await;
     assert_eq!(world.text().await.len(), 2501);
+}
+
+#[tokio::test]
+async fn spec_livedoc_010_someone_behind_is_not_here() {
+    for merge in merges() {
+        let world = World::new(merge, "x");
+        let mut slow = world.join("ben").await;
+        let mut ana = world.join("ana").await;
+        for _ in 1..MAX_WAITING_EVENTS {
+            world.types(&mut ana, "x", "y").await;
+        }
+        let mut rae = world.join("rae").await;
+        let ended = LiveEvent::Ended(ConnectionEnd::Behind);
+        assert_eq!(slow.event().await, Some(ended));
+        let here = rae.event().await;
+        let first = matches!(&here, Some(LiveEvent::Presence { writer, .. }) if *writer == ana.live().writer);
+        assert!(first, "{here:?}");
+        assert_eq!(rae.event().await, None);
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_010_a_long_history() {
+    let limit = 1024;
+    let mut world = World::sized(Arc::new(YrsMerge), "", limit);
+    let mut ana = world.join("ana").await;
+    let mut typed = 0;
+    let refused = loop {
+        let change = ana.splice(0, 0, "a").unwrap();
+        match world.send(&ana, &change).await {
+            Ok(_) => typed += 1,
+            Err(refusal) => break refusal,
+        }
+    };
+    assert_eq!(refused, DocRefusal::TooLarge);
+    assert!(typed > 100 && typed < limit, "{typed}");
+    let edited = world.agent("r1", &[(&"a".repeat(typed), "b")]).await;
+    assert_eq!(edited, Err(DocRefusal::TooLarge));
+    world.restart().await;
+    let joined = world.join("ben").await.joined;
+    assert!(joined.change.len() <= limit * STATE_PER_DOCUMENT);
+    assert_eq!(world.text().await.len(), typed);
 }

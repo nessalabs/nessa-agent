@@ -1,4 +1,4 @@
-use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, PIECE_BYTES};
+use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, MAX_UNREAD_BYTES, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
@@ -299,4 +299,36 @@ async fn spec_livedoc_014_a_name_that_could_not_be_read() {
         assert_eq!(changed["by"]["name"], "Ben B");
     }
     assert_eq!(people.0.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_told_only_after_reading() {
+    let world = world("one");
+    let (ana, mut signals) = world.connect("ana");
+    let joined = ana.join(DOC, None).await.unwrap();
+    let mut ben = world.window("ben").await;
+    ben.types(0, "x").await;
+    for _ in 0..64 {
+        tokio::task::yield_now().await;
+    }
+    assert!(signals.try_recv().is_err());
+    ana.part(&joined.live_id, 0).unwrap();
+    assert_eq!(signals.recv().await.unwrap().name, "doc.presence");
+    assert_eq!(signals.recv().await.unwrap().name, "doc.changed");
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_unread_documents_on_one_connection() {
+    let world = world(&"d".repeat(1 << 20));
+    let (desk, _signals) = world.connect("ana");
+    let mut joined = Vec::new();
+    while let Ok(one) = desk.join(DOC, None).await {
+        joined.push(one);
+    }
+    assert_eq!(joined.len(), MAX_UNREAD_BYTES / (1 << 20) - 1);
+    for part in 0..joined[0].parts {
+        desk.part(&joined[0].live_id, part).unwrap();
+    }
+    assert!(desk.join(DOC, None).await.is_ok());
+    assert_eq!(desk.join(DOC, None).await, Err(DocRefusal::Full));
 }

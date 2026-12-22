@@ -121,3 +121,29 @@ async fn spec_livedoc_014_over_the_socket() {
     let ended = answer(&mut one, "doc.presence", ended).await;
     assert_eq!(ended["error"]["code"], "live_ended");
 }
+
+#[tokio::test]
+async fn spec_livedoc_014_a_long_change_leaves_room_for_requests() {
+    let (docs, signals) = mpsc::channel(16);
+    let (lane, mut sent) = mpsc::channel(16);
+    let forward = tokio::spawn(forward_doc_signals(signals, lane));
+    for piece in 0..8 {
+        let payload = json!({ "piece": piece });
+        let name = "doc.changed";
+        docs.send(crate::live_docs::DocSignal { name, payload }).await.unwrap();
+    }
+    for waiting in [2, 1] {
+        for _ in 0..64 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(sent.len(), waiting);
+        let first = sent.recv().await.unwrap();
+        if waiting == 1 {
+            drop(first);
+            break;
+        }
+        std::mem::forget(first);
+    }
+    assert!(sent.recv().await.is_some());
+    forward.abort();
+}

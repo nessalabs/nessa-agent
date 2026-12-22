@@ -1322,8 +1322,6 @@ async fn serve_authenticated<S>(
     // loop, on its own slot (#979).
     let mut close: Option<SessionCloseReason> = None;
     let (refusal_send, refusal_receive) = mpsc::channel(REFUSAL_LANE);
-    // Room for every ordinary slot's response and every app call's, which
-    // share it: a full queue closes the socket.
     let (ordinary_send, ordinary_receive) = mpsc::channel(limits.ordinary_lane());
     let (record_send, record_receive) = mpsc::channel(RECORD_LANE);
     let mut writer = tokio::spawn(write_authenticated(
@@ -1437,7 +1435,7 @@ async fn serve_authenticated<S>(
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
-        let forward = forward_doc_signals(signals, ordinary_send.clone(), ordinary_slots.clone());
+        let forward = forward_doc_signals(signals, ordinary_send.clone());
         (desk, tokio::spawn(forward))
     });
     let (docs, docs_task) = docs.unzip();
@@ -2252,8 +2250,8 @@ async fn forward_rule_changes(
 async fn forward_doc_signals(
     mut signals: crate::live_docs::DocSignals,
     send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
 ) {
+    let slots = Arc::new(Semaphore::new(crate::live_docs::DOC_EVENT_SLOTS));
     while let Some(crate::live_docs::DocSignal { name, payload }) = signals.recv().await {
         let Ok(permit) = slots.clone().acquire_owned().await else {
             break;

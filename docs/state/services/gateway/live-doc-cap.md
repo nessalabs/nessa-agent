@@ -50,6 +50,11 @@ for, and the last one that is in a version. Someone else's newer version
 replaces the live text only when everything typed is in a version. With no
 versions left, typing goes on in the live text, and who typed is kept.
 
+No storage left ends the same way as no versions left: the version goes back to
+being unversioned. The store is asked again five minutes later if someone is
+still writing, and once when the last writer leaves after new typing, so a full
+store is not asked on every tick.
+
 ## Rules the model checks
 
 | Rule | Meaning |

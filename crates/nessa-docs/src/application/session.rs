@@ -8,9 +8,10 @@ use crate::domain::{
     Author, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
 };
 use nessa_docs_core::admission::{
-    adds_only_as, copy_is_due, fits, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
+    adds_only_as, copy_is_due, fits, state_fits, state_growth, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
+    SPLICE_STATE_BYTES,
 };
-use nessa_docs_core::edits::{locate, replacement};
+use nessa_docs_core::edits::{locate, replacement, Splice};
 use nessa_docs_core::saved_log::{
     EndReason, LogWrite, OwedVersion, SavedLog, StepRefusal, VersionBy,
 };
@@ -44,6 +45,8 @@ pub(super) struct Session {
     holders: HashMap<WriterId, PersonId>,
     connections: BTreeMap<WriterId, Connection>,
     text_bytes: usize,
+    state_bytes: usize,
+    without_room: bool,
     log_changes: u64,
     log_bytes: u64,
 }
@@ -138,6 +141,8 @@ impl Session {
             holders: HashMap::new(),
             connections: BTreeMap::new(),
             text_bytes: 0,
+            state_bytes: 0,
+            without_room: false,
             log_changes: 0,
             log_bytes: 0,
         };
@@ -180,6 +185,7 @@ impl Session {
         self.unversioned.retain(|written| written.seq > versioned);
         self.start_timer();
         self.text_bytes = self.merged.text().len();
+        self.state_bytes = self.merged.lacking(None)?.len();
         Ok(())
     }
 
@@ -200,6 +206,7 @@ impl Session {
             return Err(DocRefusal::TooLarge);
         }
         let splice = replacement(&self.merged.text(), &text);
+        self.make_state_room(splice.as_slice())?;
         let Some(write) = self.log.take_version(splice.is_some())? else {
             return Ok(());
         };
@@ -300,10 +307,10 @@ impl Session {
         let writer = writer.map_err(|error| self.fail(&error))?;
         self.holders.insert(writer, author.person.clone());
         let (connection, events) = Connection::open(author, writer, can_write);
+        self.tell(&connection.here(), None);
         for other in self.connections.values() {
             connection.send(other.here());
         }
-        self.tell(&connection.here(), None);
         self.connections.insert(writer, connection);
         Ok(Joined {
             writer,
@@ -352,7 +359,11 @@ impl Session {
         connection.pieces.add(piece, self.ports.document_bytes)
     }
 
-    pub(super) async fn change(&mut self, id: WriterId, change: &[u8]) -> Result<u64, DocRefusal> {
+    pub(super) async fn change(
+        &mut self,
+        id: WriterId,
+        change: &[u8],
+    ) -> Result<Option<u64>, DocRefusal> {
         let author = self.writer(id).await?;
         let inspected = self.merged.inspect(change);
         let inspected = inspected.map_err(|refusal| self.refuse(refusal))?;
@@ -366,14 +377,14 @@ impl Session {
         self.make_room(change, inspected.added_bytes)?;
         let delta = self.merged.merge(change);
         let Some(delta) = delta.map_err(|refusal| self.refuse(refusal))? else {
-            return Ok(self.log.head());
+            return Ok(None);
         };
         let write = self.log.change()?;
         let saved = self.save(write, Some(delta.clone()), Some(author.clone()), None, None);
         let at_ms = saved.await?;
         self.typed(write.head, &author, at_ms);
         self.show(write.head, delta, &author, Some(id));
-        Ok(write.head)
+        Ok(Some(write.head))
     }
 
     async fn may_add_as(&mut self, person: &PersonId, writer: WriterId) -> Result<(), DocRefusal> {
@@ -393,25 +404,44 @@ impl Session {
 
     fn make_room(&mut self, change: &[u8], added: usize) -> Result<(), DocRefusal> {
         let limit = self.ports.document_bytes;
-        if fits(self.text_bytes, added, limit) {
+        let state = self.state_bytes.saturating_add(state_growth(change.len()));
+        if fits(self.text_bytes, added, limit) && state_fits(state, limit) {
             self.text_bytes += added;
+            self.state_bytes = state;
             return Ok(());
         }
         self.text_bytes = self.merged.text().len();
         let after = self.bytes_after(change);
-        let after = after.map_err(|refusal| self.refuse(refusal))?;
-        if after > self.text_bytes && !fits(0, after, limit) {
+        let (text, state) = after.map_err(|refusal| self.refuse(refusal))?;
+        if (text > self.text_bytes && !fits(0, text, limit)) || !state_fits(state, limit) {
             return Err(DocRefusal::TooLarge);
         }
-        self.text_bytes = after;
+        self.text_bytes = text;
+        self.state_bytes = state;
         Ok(())
     }
 
-    fn bytes_after(&self, change: &[u8]) -> Result<usize, MergeRefusal> {
+    fn bytes_after(&self, change: &[u8]) -> Result<(usize, usize), MergeRefusal> {
         let mut trial = self.ports.merge.open(self.writer)?;
         trial.merge(&self.merged.lacking(None)?)?;
         trial.merge(change)?;
-        Ok(trial.text().len())
+        Ok((trial.text().len(), trial.lacking(None)?.len()))
+    }
+
+    fn make_state_room(&mut self, splices: &[Splice]) -> Result<(), DocRefusal> {
+        let limit = self.ports.document_bytes;
+        let inserted: usize = splices.iter().map(|splice| splice.insert.len()).sum();
+        let growth = inserted + splices.len() * SPLICE_STATE_BYTES;
+        if !state_fits(self.state_bytes.saturating_add(growth), limit) {
+            let state = self.merged.lacking(None);
+            self.state_bytes = state.map_err(|refusal| self.refuse(refusal))?.len();
+        }
+        let after = self.state_bytes.saturating_add(growth);
+        if !state_fits(after, limit) {
+            return Err(DocRefusal::TooLarge);
+        }
+        self.state_bytes = after;
+        Ok(())
     }
 
     async fn save(
@@ -446,6 +476,7 @@ impl Session {
 
     fn typed(&mut self, seq: u64, author: &Author, at_ms: u64) {
         self.timer.changed(at_ms);
+        self.without_room = false;
         self.unversioned.push(Written {
             seq,
             at_ms,
@@ -504,7 +535,8 @@ impl Session {
         let owed = owed.into_iter().flat_map(|owed| owed.written);
         let later = std::mem::take(&mut self.unversioned);
         self.unversioned = owed.chain(later).collect();
-        self.start_timer();
+        self.timer = VersionTimer::since(Some(self.ports.clock.now_ms()));
+        self.without_room = true;
         Ok(())
     }
 
@@ -592,6 +624,7 @@ impl Session {
         let texts = [before.as_str(), located.text.as_str()];
         let typed = usize::from(!self.log.has_unversioned());
         self.room_for_versions(&texts[typed..]).await?;
+        self.make_state_room(&located.splices)?;
         let write = self.log.agent_edit()?;
         let delta = self.merged.splice(&located.splices);
         let delta = delta.map_err(|refusal| self.refuse(refusal))?;
@@ -753,8 +786,8 @@ impl Session {
         }
         self.sweep();
         let due = self.timer.is_due(self.ports.clock.now_ms());
-        let mut capped = false;
-        if due || !self.has_writers() {
+        let mut capped = self.without_room;
+        if due || (!self.has_writers() && !self.without_room) {
             if let Err(refusal) = self.version_typing().await {
                 tracing::warn!(doc = %self.doc, ?refusal, "a version was not made");
                 capped = refusal == DocRefusal::VersionCap;

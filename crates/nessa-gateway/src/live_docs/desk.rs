@@ -10,6 +10,8 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 pub const MAX_JOINED: usize = 32;
+pub const DOC_EVENT_SLOTS: usize = 2;
+pub const MAX_UNREAD_BYTES: usize = 32 * 1024 * 1024;
 const SIGNAL_LANE: usize = 16;
 const AGENT: &str = "Agent";
 const SOMEONE: &str = "Someone";
@@ -140,7 +142,7 @@ impl Forward {
                     None
                 }
             };
-            for signal in signals(&self.live_id, event, by.as_ref()) {
+            for signal in signals(&self.live_id, event, by) {
                 if self.send.send(signal).await.is_err() {
                     return;
                 }
@@ -176,7 +178,9 @@ impl DocDesk {
         let live = joined.live.clone();
         let fits = {
             let mut opened = self.opened.lock();
-            let fits = opened.len() < MAX_JOINED;
+            let unread: usize = opened.values().map(|open| open.state.len()).sum();
+            let fits = opened.len() < MAX_JOINED
+                && unread.saturating_add(joined.change.len()) <= MAX_UNREAD_BYTES;
             if fits {
                 let open = Open {
                     live: joined.live,
