@@ -58,11 +58,11 @@ stateDiagram-v2
 - **VAULTSCREEN-004**: The hint and the button ask for 4 characters where the key store answers and for 15 elsewhere.
   Required scenarios: minimum-by-computer
 - **VAULTSCREEN-005**: After too many wrong passwords the dialog counts the wait down and takes a password again when it ends. The recovery code can be used during the wait.
-  Required scenarios: wait-counts-down, code-during-wait, no-fingerprint-during-wait
+  Required scenarios: wait-counts-down, code-during-wait, no-fingerprint-during-wait, wait-survives-a-look-at-the-code
 - **VAULTSCREEN-006**: The recovery code opens the vault from the unlock dialog. When this computer's key is gone the dialog goes straight to the code. The person is then asked for a new password, and may do that later.
-  Required scenarios: unlock-with-code, key-missing, new-password-later
+  Required scenarios: unlock-with-code, key-missing, new-password-later, new-password-lost
 - **VAULTSCREEN-007**: Settings shows whether a recovery code is set and since when, and makes a new one. It says that the old one stops working.
-  Required scenarios: code-row, replaces-code, set-while-changing, one-code-at-setup
+  Required scenarios: code-row, replaces-code, set-while-changing, one-code-at-setup, password-before-code
 - **VAULTSCREEN-008**: The native app and the browser offer the same steps and give the same refusals.
   Required scenarios: native-operations, native-lost-confirmation, native-one-at-a-time, gateway-operations
 - **VAULTSCREEN-009**: In a real window against a real gateway, a person sets four digits, keeps the code, waits after five wrong passwords, gets back in with the code and sets four new digits.

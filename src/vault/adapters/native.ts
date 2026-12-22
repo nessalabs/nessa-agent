@@ -19,8 +19,6 @@ let commanding: Promise<unknown> | undefined
 /** Native windows share the host's retained child, across onboarding/reloads. */
 export const nativeVault: VaultSource = {
   status: () => {
-    // React mount replay and focus can ask together. Only this secret-free read
-    // is coalesced; setup/unlock/lock are never queued or replayed.
     if (!statusRead)
       statusRead = call("status")
         .then(standing)

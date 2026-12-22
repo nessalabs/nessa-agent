@@ -234,7 +234,7 @@ it("[VAULTSCREEN-007|test|replaces-code] says the old code stops working", async
   vault.state = "unlocked"
   await open(vault)
   await press("Make a new code")
-  expect(text()).toContain("Your old code stops opening this vault")
+  expect(text()).toContain("your old code stops opening this vault")
 })
 
 it("[VAULTSCREEN-002|test|lost-confirmation] tells an open vault to keep both codes and a new one to make another", async () => {
@@ -331,4 +331,59 @@ it("[VAULTSCREEN-005|test|no-fingerprint-during-wait] does not ask for a fingerp
   await press("Use a secret")
   expect(unlock).not.toHaveBeenCalled()
   expect(button("Use recovery code").disabled).toBe(false)
+})
+
+it("[VAULTSCREEN-005|test|wait-survives-a-look-at-the-code] keeps counting while the code form is open", async () => {
+  vi.useFakeTimers()
+  const vault = new PretendVault("4821", 1)
+  vault.retryAfterSeconds = 60
+  await open(vault)
+  await press("Use a secret")
+  await act(async () => vi.advanceTimersByTime(10_000))
+  await press("Use recovery code")
+  await act(async () => vi.advanceTimersByTime(20_000))
+  await press("Use password")
+  expect(text()).toContain("Try again in 0:30")
+  await press("Use recovery code")
+  await act(async () => vi.advanceTimersByTime(30_000))
+  await press("Use password")
+  expect(inputs()[0].disabled).toBe(false)
+})
+
+it("[VAULTSCREEN-006|test|new-password-lost] does not call the vault open once a change got no answer", async () => {
+  const vault = new PretendVault("4821", 1)
+  await open(vault)
+  await press("Use a secret")
+  await press("Use recovery code")
+  await type(pretendCode)
+  await press("Unlock")
+  const answers = vault.status
+  vault.changePassphrase = async () => {
+    vault.state = "locked"
+    vault.status = async () => {
+      throw new VaultRefusal("vault_unavailable")
+    }
+    throw new VaultRefusal("vault_change_not_confirmed")
+  }
+  await choose("7315")
+  await press("Set password")
+  expect(text()).not.toContain("Your vault is open")
+  expect(text()).toContain("The change was not confirmed")
+  vault.status = answers
+  await press("Try again")
+  expect(text()).toContain("Enter your password")
+  await press("Later")
+  expect(opened).toHaveBeenCalledExactlyOnceWith(false)
+})
+
+it("[VAULTSCREEN-007|test|password-before-code] asks for a new password first after the code opened the vault", async () => {
+  const vault = new PretendVault("4821", 1)
+  vault.state = "unlocked"
+  vault.makeRecoveryCode = async () => {
+    throw new VaultRefusal("vault_password_change_needed")
+  }
+  await open(vault)
+  await press("Make a new code")
+  expect(text()).toContain("Set a new password first")
+  expect(text()).not.toContain("15")
 })

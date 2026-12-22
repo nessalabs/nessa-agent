@@ -52,7 +52,7 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
     <>
       <span className="vault-code-row">
         {standing ? (
-          <span className="vault-hint" data-recovery-code-set={setAt !== undefined}>
+          <span className="settings-value" data-recovery-code-set={setAt !== undefined}>
             {setAt === undefined ? "Not set" : `Set ${setOn.format(setAt)}`}
           </span>
         ) : null}
@@ -77,7 +77,12 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
           }}
         >
           <div className="vault-dialog" data-vault-code={step?.kind}>
-            <RecoveryCodeSteps step={step} steps={steps} onCancel={close} />
+            <RecoveryCodeSteps
+              step={step}
+              steps={steps}
+              hasCode={replaces}
+              onCancel={close}
+            />
           </div>
         </Dialog>
       ) : null}

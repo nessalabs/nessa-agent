@@ -42,6 +42,8 @@ export function VaultDialog({
 }) {
   const held = useRef<{ password: string; remember: boolean }>(undefined)
   const needsCode = view.kind === "setup" && view.needsCode === true
+  const standing = "standing" in view ? view.standing : undefined
+  const wait = useSecondsLeft(standing?.retryAfterSeconds ?? 0, standing)
   const busy = "busy" in view && view.busy
   useEffect(() => {
     if (!needsCode && !busy) held.current = undefined
@@ -78,7 +80,7 @@ export function VaultDialog({
           view.way === "code" ? (
             <CodeForm view={view} actions={actions} />
           ) : (
-            <UnlockForm view={view} actions={actions} />
+            <UnlockForm view={view} wait={wait} actions={actions} />
           )
         ) : needsCode ? (
           <RecoveryCodeSteps
@@ -176,12 +178,19 @@ function SetupForm({
   )
 }
 
-function UnlockForm({ view, actions }: { view: Of<"unlock">; actions: Actions }) {
+function UnlockForm({
+  view,
+  wait,
+  actions,
+}: {
+  view: Of<"unlock">
+  wait: number
+  actions: Actions
+}) {
   const id = useId()
   const [password, setPassword] = useState("")
   const [remember, setRemember] = useState(true)
   const { biometric, busy, standing } = view
-  const wait = useSecondsLeft(standing.retryAfterSeconds, standing)
   const waiting = wait > 0
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -215,7 +224,7 @@ function UnlockForm({ view, actions }: { view: Of<"unlock">; actions: Actions })
       />
       <p id={`${id}-hint`} className="vault-hint">
         {waiting
-          ? "Each wrong password after that doubles the wait."
+          ? "Each wrong password after this wait doubles it."
           : "Unlock once until Nessa quits."}
       </p>
       {waiting ? (

@@ -21,7 +21,6 @@ interface Open {
   readonly standing: VaultStatus
   readonly busy: boolean
   readonly failure?: VaultFailure
-  /** Touch ID on this device: offered when available, used when saved. */
   readonly biometric?: BiometricStatus
 }
 type OpenDialog = Extract<VaultDialog, Open>
@@ -95,8 +94,6 @@ export class VaultController {
         this.publish({ kind: "unavailable", failure: reason(cause) })
     }
   }
-  /** A code being saved, a code being typed or a new password is not started
-   * over because the person looked at another window. */
   refreshPending = () => {
     const { view } = this
     if (!this.pending || (isOpen(view) && view.busy)) return
@@ -204,7 +201,10 @@ export class VaultController {
     try {
       standing = await this.source.status()
     } catch {
-      /* The original refusal remains useful if status is unavailable. */
+      if (trying.kind === "new-password") {
+        if (current()) this.publish({ kind: "unavailable", failure })
+        return
+      }
     }
     const biometric =
       trying.kind === "unlock" && trying.fingerprint

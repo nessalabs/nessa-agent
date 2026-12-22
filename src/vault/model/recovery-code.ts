@@ -52,14 +52,7 @@ export function codeReducer<Failure>(
     case "refused":
       if (step.kind === "making") return to({ kind: "failed", failure: event.failure })
       if (step.kind !== "confirming") return state
-      switch (event.means) {
-        case "mistyped":
-          return to({ kind: "typing", code: step.code, failure: event.failure })
-        case "gone":
-          return to({ kind: "failed", failure: event.failure })
-        case "unsure":
-          return to({ kind: "unsure", failure: event.failure })
-      }
+      return to(refusedStep(step.code, event.means, event.failure))
     case "saved":
       return step.kind === "shown" ? to({ kind: "typing", code: step.code }) : state
     case "show_again":
@@ -70,5 +63,20 @@ export function codeReducer<Failure>(
       return step.kind === "failed" || step.kind === "unsure"
         ? makingCode(attempt + 1)
         : state
+  }
+}
+
+function refusedStep<Failure>(
+  code: string,
+  means: Refused,
+  failure: Failure,
+): CodeStep<Failure> {
+  switch (means) {
+    case "mistyped":
+      return { kind: "typing", code, failure }
+    case "gone":
+      return { kind: "failed", failure }
+    case "unsure":
+      return { kind: "unsure", failure }
   }
 }

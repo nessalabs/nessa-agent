@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-export function useSecondsLeft(seconds: number, read: object): number {
+export function useSecondsLeft(seconds: number, read: object | undefined): number {
   const [left, setLeft] = useState({ read, seconds })
   if (left.read !== read) setLeft({ read, seconds })
   const counting = left.seconds > 0

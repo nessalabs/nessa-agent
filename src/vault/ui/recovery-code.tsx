@@ -51,7 +51,7 @@ export function codeStepAbout(step: CodeStep | undefined, replaces = false) {
   switch (step?.kind) {
     case "shown":
       return `If you forget your password or lose this computer, only this code opens your vault. Nessa can’t show it again.${
-        replaces ? " Your old code stops opening this vault." : ""
+        replaces ? " Once you confirm it, your old code stops opening this vault." : ""
       }`
     case "typing":
     case "confirming":
@@ -65,6 +65,7 @@ export function codeStepAbout(step: CodeStep | undefined, replaces = false) {
 function refusalCopy(
   step: { readonly kind: CodeStep["kind"]; readonly failure: VaultFailure },
   settingUp: boolean,
+  hasCode: boolean,
 ): string {
   if (step.kind === "unsure" && settingUp)
     return "Nessa couldn’t confirm that code, so it isn’t in use. Make another one."
@@ -73,6 +74,10 @@ function refusalCopy(
       return "That’s not the code Nessa just showed you. Check it, or show it again."
     case "vault_recovery_code_needed":
       return "Nessa no longer has that code, so it isn’t in use. Make another one."
+    case "vault_password_change_needed":
+      return hasCode
+        ? "Set a new password first, then make a new code."
+        : vaultFailureCopy[step.failure]
     default:
       return vaultFailureCopy[step.failure]
   }
@@ -86,11 +91,13 @@ export function RecoveryCodeSteps({
   step,
   steps,
   settingUp = false,
+  hasCode = false,
   onCancel,
 }: {
   step: CodeStep | undefined
   steps: Steps
   settingUp?: boolean
+  hasCode?: boolean
   onCancel: () => void
 }) {
   switch (step?.kind) {
@@ -101,7 +108,7 @@ export function RecoveryCodeSteps({
     case "unsure":
       return (
         <>
-          <p role="alert">{refusalCopy(step, settingUp)}</p>
+          <p role="alert">{refusalCopy(step, settingUp, hasCode)}</p>
           <div className="vault-actions">
             <Button variant="ghost" onClick={onCancel}>
               Close
@@ -189,7 +196,7 @@ function TypedCode({
       </p>
       {step.kind === "typing" && step.failure ? (
         <p role="alert">
-          {refusalCopy({ kind: step.kind, failure: step.failure }, false)}
+          {refusalCopy({ kind: step.kind, failure: step.failure }, false, false)}
         </p>
       ) : null}
       <div className="vault-actions">

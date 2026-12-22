@@ -4,7 +4,10 @@
 coalesced dialog request and fences asynchronous reads against a later submit or
 mount. The controller retains no password. `adapters/native.ts` uses the native
 app's retained pipe connection; `adapters/gateway.ts` uses the browser's existing
-authenticated SDK connection. Only readonly native status reads coalesce.
+authenticated SDK connection. Native status reads share one
+answer, because a mount replay and the window's focus can ask together. The app's pipe takes one
+call at a time, so a read waits for the running command and a command for the running
+read; two commands never queue, and none is sent twice.
 
 `ui/provider.tsx` composes the dialog for onboarding and desktop protected-use
 requests. `ui/dialog.tsx` owns transient password inputs, confirmation and optional
