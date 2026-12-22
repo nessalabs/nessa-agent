@@ -104,13 +104,14 @@ changes since the last saved copy.
 - [x] `core` `nessa-docs-core`: versions owed with Kani proofs, finding an agent's
   edits, when a version is due, limits.
 - [x] `shell` `nessa-docs`: the ports `DocLog`, `DocVersions`,
-  `DocAccess` and `DocClock`, a stand-in for each, the session and its service.
+  `DocAccess` and `DocClock`, a stand-in for each, `DocMerge`, the session and its
+  service.
 - [x] `engine` The log, its one writer, the connections and the Yrs merge are
   `nessa_sync::shared_log` of
   [the sync engine](https://github.com/nessalabs/sync-engine/blob/main/docs/design/publishing-and-shared-logs.md).
-  `application/host.rs` puts `DocLog` and `DocAccess` under it, and the session
+  `application/host.rs` puts `DocLog`, `DocAccess` and `DocMerge` under it, and the session
   here keeps only what the engine doesn't know: versions and agent edits.
-- [x] `adapters` The SQL log on `nessa-sql`.
+- [x] `adapters` The SQL log on `nessa-sql`, and `DocMerge` on the engine's Yrs merge.
 - [x] `methods` The `doc.*` handlers, one desk for each connection.
 - [x] `composed` Versions in the real artifact store, access from its owner by
   the access policy, and the gateway opens it all beside the store.
