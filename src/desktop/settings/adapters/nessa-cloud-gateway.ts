@@ -84,7 +84,7 @@ const refusals: Record<NessaCloudErrorCode, string> = {
     "Nessa could not open a local sign-in callback on this Mac.",
 }
 
-export function tierLabel(tier: NessaCloudTier): string {
+export function tierLabel(tier: `${NessaCloudTier}`): string {
   return Object.hasOwn(tierLabels, tier) ? tierLabels[tier] : "Free"
 }
 
@@ -120,6 +120,7 @@ export function nessaCloudDetail(
   status: NessaCloudStatus | undefined,
   unread: boolean,
   defaultDetail: string,
+  plan?: string | null,
 ): string {
   if (unread) return defaultDetail
   if (status === undefined) return "Checking…"
@@ -132,7 +133,10 @@ export function nessaCloudDetail(
       : "Finish signing in in your browser."
   }
   if (status.state === "connected" && status.account) {
-    return `Connected as ${accountLabel(status.account)} · ${tierLabel(status.account.tier)}`
+    const shown = plan === undefined ? tierLabel(status.account.tier) : plan
+    return ["Connected as " + accountLabel(status.account), shown]
+      .filter((each) => each !== null)
+      .join(" · ")
   }
   return defaultDetail
 }

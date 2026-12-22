@@ -1,0 +1,244 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { UsageMeter } from "@nessa-ui/react/usage-meter"
+import {
+  refusalOf,
+  useCloudSources,
+  useHeld,
+  type CloudUsage,
+  type CopiesChange,
+  type CopiesStanding,
+} from "../../cloud"
+import { ReadFailure, type Shown } from "../../teams"
+import { useVaultUnlock } from "../../../vault"
+import {
+  accountCloudView,
+  accountRefused,
+  type AccountCloudView,
+  type Heard,
+  type SyncView,
+  type UsageView,
+} from "../model/account-cloud"
+import { usageFigures, usageLabels, type UsageFigureId } from "../model/cloud-usage"
+import { ItemRow, RowAction, Toggle } from "./settings-controls"
+import "./cloud-usage.css"
+
+export interface AccountCloud extends AccountCloudView {
+  readonly readAgain: () => void
+  readonly changeAgain: () => void
+  readonly turnSync: (on: boolean) => void
+}
+
+export function useAccountCloud(
+  accountId: string | undefined,
+  onAccountRefused: () => void,
+): AccountCloud {
+  const { usage, copies } = useCloudSources()
+  const ensure = useVaultUnlock()
+  const [opening, setOpening] = useState(false)
+  const [asked, setAsked] = useState<readonly unknown[]>([])
+  const key = accountId ?? ""
+  const connected = accountId !== undefined
+  const { read } = useHeld<CloudUsage | null>(key, {
+    read: async () => (connected && usage ? usage.usage() : null),
+    ...(usage ? { follow: (changed) => usage.follow(changed) } : {}),
+  })
+  const outdated = useRef<() => boolean>(() => false)
+  const sync = useHeld<CopiesStanding | null, CopiesChange>(key, {
+    read: async () => (connected && copies ? copies.standing() : null),
+    ...(copies
+      ? {
+          change: (id, next) => copies.change(id, next),
+          follow: (changed) =>
+            copies.follow(() => {
+              if (!outdated.current()) changed()
+            }),
+        }
+      : {}),
+  })
+  const { change } = sync
+  outdated.current = () => {
+    if (change.kind !== "refused") return false
+    sync.dismiss()
+    return true
+  }
+
+  const usageError = failedRead(read)?.error
+  const syncError = failedRead(sync.read)?.error
+  useEffect(() => {
+    if ([usageError, syncError].some((each) => each && accountRefused(refusalOf(each))))
+      onAccountRefused()
+  }, [usageError, syncError, onAccountRefused])
+
+  const afterUnlock = async (then: () => void) => {
+    setOpening(true)
+    try {
+      if (await ensure()) then()
+    } finally {
+      setOpening(false)
+    }
+  }
+  const askBoth = () => {
+    setAsked([usageError, syncError])
+    failedRead(read)?.retry()
+    if (!outdated.current()) failedRead(sync.read)?.retry()
+  }
+  const locked = [usageError, syncError].some(
+    (each) => each !== undefined && refusalOf(each).kind === "locked",
+  )
+  return {
+    ...accountCloudView({
+      usage: connected && usage ? heard(read, asked) : undefined,
+      standing: connected && copies ? heard(sync.read, asked) : undefined,
+      change,
+      opening,
+    }),
+    readAgain: () => (locked ? void afterUnlock(askBoth) : askBoth()),
+    changeAgain: () =>
+      void afterUnlock(() => {
+        setAsked([usageError, syncError])
+        failedRead(read)?.retry()
+        sync.retry()
+      }),
+    turnSync: (on) => void afterUnlock(() => sync.send({ kind: "keep_all", on })),
+  }
+}
+
+function failedRead(read: Shown<unknown>) {
+  if (read.kind === "failed") return read
+  return read.kind === "read" ? read.stale : undefined
+}
+
+function heard<T>(read: Shown<T | null>, asked: readonly unknown[]): Heard<T> {
+  const failed = failedRead(read)
+  return {
+    value: read.kind === "read" ? (read.value ?? undefined) : undefined,
+    refusal: failed && refusalOf(failed.error),
+    asking: failed !== undefined && asked.includes(failed.error),
+  }
+}
+
+const waiting: readonly UsageFigureId[] = ["published", "live", "synced"]
+const blank = () => "\u00a0"
+
+export function CloudUsageMeters({
+  view: { usage, reading, line },
+  readAgain,
+}: {
+  view: UsageView
+  readAgain: () => void
+}) {
+  return (
+    <KeepsFocus className="cloud-usage-place" shows={line ? "again" : "figures"}>
+      {usage || reading ? (
+        <div
+          className="cloud-usage"
+          data-cloud-usage={usage ? "read" : "reading"}
+          aria-busy={usage ? undefined : true}
+        >
+          {usage ? usageFigures(usage).map(drawFigure) : waiting.map(drawPlace)}
+        </div>
+      ) : null}
+      {line ? (
+        <div className="cloud-usage-unread">
+          <ReadFailure flush text={line} retry={readAgain} />
+        </div>
+      ) : null}
+    </KeepsFocus>
+  )
+}
+
+function drawFigure(figure: ReturnType<typeof usageFigures>[number]) {
+  const { id, label, used, limit, usedText, limitText, unit, full } = figure
+  return (
+    <UsageMeter
+      key={id}
+      data-usage-figure={id}
+      label={label}
+      used={used}
+      limit={limit}
+      formatValue={() => usedText}
+      formatLimit={() => `of ${limitText}`}
+      {...(unit ? { unit } : {})}
+      {...(full ? { tone: "bad" as const } : {})}
+    />
+  )
+}
+
+function drawPlace(id: UsageFigureId) {
+  return (
+    <UsageMeter
+      key={id}
+      aria-hidden="true"
+      label={usageLabels[id]}
+      used={0}
+      limit={1}
+      formatValue={blank}
+      formatLimit={blank}
+    />
+  )
+}
+
+export function CloudSyncRow({
+  view: { text, again, on, resting },
+  account: { readAgain, changeAgain, turnSync },
+}: {
+  view: SyncView
+  account: AccountCloud
+}) {
+  return (
+    <ItemRow
+      data-setting="cloud-sync"
+      label="Sync my artifacts"
+      detail={
+        <span role="status">
+          {text ?? "Encrypted, so you can read them while this computer is off."}
+        </span>
+      }
+      control={
+        <KeepsFocus
+          className="cloud-sync-control"
+          shows={again ?? (on === undefined ? "nothing" : "switch")}
+        >
+          {again ? (
+            <RowAction onClick={again === "change" ? changeAgain : readAgain}>
+              Try again
+            </RowAction>
+          ) : on === undefined ? null : (
+            <Toggle checked={on} busy={resting} onChange={turnSync} />
+          )}
+        </KeepsFocus>
+      }
+    />
+  )
+}
+
+function KeepsFocus({
+  shows,
+  className,
+  children,
+}: {
+  shows: string
+  className: string
+  children: ReactNode
+}) {
+  const place = useRef<HTMLDivElement>(null)
+  const held = useRef(false)
+  useLayoutEffect(() => {
+    const at = document.activeElement
+    if (!held.current || (at !== null && at !== document.body && at !== place.current))
+      return
+    const next = place.current?.querySelector("button") ?? place.current
+    next?.focus()
+  }, [shows])
+  return (
+    <div
+      ref={place}
+      className={className}
+      tabIndex={-1}
+      onFocus={() => (held.current = true)}
+      onBlur={() => (held.current = false)}
+    >
+      {children}
+    </div>
+  )
+}

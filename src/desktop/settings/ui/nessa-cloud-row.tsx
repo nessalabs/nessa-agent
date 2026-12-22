@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import {
   NessaCloudAccountError,
   type NessaCloudProvider,
@@ -11,9 +11,17 @@ import {
   nessaCloudDirectoryText,
   nessaCloudErrorText,
   nessaCloudSignInFailureText,
+  tierLabel,
   type NessaCloudGateway,
 } from "../adapters/nessa-cloud-gateway"
+import { planText } from "../model/cloud-usage"
 import { setting } from "../model/settings-catalogue"
+import {
+  CloudSyncRow,
+  CloudUsageMeters,
+  useAccountCloud,
+  type AccountCloud,
+} from "./cloud-usage"
 import { NessaCloudSignInDialog } from "./nessa-cloud-sign-in-dialog"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { NessaCloudContext } from "./settings-wiring"
@@ -32,6 +40,7 @@ export interface NessaCloudConnection {
   readonly reopen: () => void
   readonly disconnect: () => Promise<void>
   readonly unlock: () => Promise<void>
+  readonly reread: () => void
 }
 
 export function useNessaCloudConnection(
@@ -44,6 +53,9 @@ export function useNessaCloudConnection(
   const actions = useRef(0)
   const acting = useRef(false)
   const reading = useRef(false)
+  const wanted = useRef(false)
+  const readError = useRef(false)
+  const lastState = useRef<NessaCloudStatus["state"]>(undefined)
   const mounted = useRef(true)
   const prevGatewayRef = useRef(gateway)
   const activeGatewayRef = useRef(gateway)
@@ -74,6 +86,7 @@ export function useNessaCloudConnection(
     acting.current = false
     reading.current = false
     setBusy(false)
+    lastState.current = undefined
     setStatus(undefined)
     setError("")
     setReadFailed(false)
@@ -89,6 +102,7 @@ export function useNessaCloudConnection(
     readNow.current = () => {
       if (acting.current || reading.current) return
       reading.current = true
+      wanted.current = false
       const revision = ++reads.current
       setReadFailed(false)
       void gateway
@@ -96,6 +110,8 @@ export function useNessaCloudConnection(
         .then((value) => {
           if (!current || revision !== reads.current) return
           reading.current = false
+          const moved = lastState.current !== value.state
+          lastState.current = value.state
           setStatus((before) => {
             if (before?.state !== value.state) heard.current?.(value)
             return value
@@ -103,15 +119,19 @@ export function useNessaCloudConnection(
           if (value.signIn?.state === "failed") {
             setError(nessaCloudSignInFailureText(value.signIn.cause))
           } else if (value.state === "connected") {
-            setError("")
+            if (moved || readError.current) setError("")
+            readError.current = false
             setDialogOpen(false)
           }
+          if (wanted.current) readNow.current()
         })
         .catch(() => {
           if (!current || revision !== reads.current) return
           reading.current = false
           setReadFailed(true)
+          readError.current = true
           setError("Nessa Cloud status could not be read.")
+          if (wanted.current) readNow.current()
         })
     }
     reads.current += 1
@@ -134,6 +154,7 @@ export function useNessaCloudConnection(
 
   const answered = (owner: NessaCloudGateway, value: NessaCloudStatus): boolean => {
     if (!mounted.current || activeGatewayRef.current !== owner) return false
+    lastState.current = value.state
     setStatus(value)
     heard.current?.(value)
     if (value.state === "connected") {
@@ -150,9 +171,11 @@ export function useNessaCloudConnection(
     if (!startedGateway || acting.current) return
     const actionId = ++actions.current
     acting.current = true
+    wanted.current ||= reading.current
     reading.current = false
     reads.current += 1
     setBusy(true)
+    readError.current = false
     setError("")
     try {
       if (!(await ensure())) return
@@ -179,6 +202,7 @@ export function useNessaCloudConnection(
         acting.current = false
         if (mounted.current && activeGatewayRef.current === startedGateway) {
           setBusy(false)
+          if (wanted.current) readNow.current()
         }
       }
     }
@@ -234,6 +258,11 @@ export function useNessaCloudConnection(
     }
   }
 
+  const reread = useCallback(() => {
+    wanted.current = true
+    readNow.current()
+  }, [])
+
   return {
     gateway,
     status,
@@ -248,6 +277,7 @@ export function useNessaCloudConnection(
     reopen,
     disconnect,
     unlock,
+    reread,
   }
 }
 
@@ -261,12 +291,14 @@ export function NessaCloudRow({
   const cloud = useNessaCloudConnection(onChange)
   const { gateway, status, unread, busy, error } = cloud
   const connected = status?.state === "connected"
+  const accountId = connected ? status.account?.userId : undefined
+  const account = useAccountCloud(accountId, cloud.reread)
   const locked = status?.state === "locked"
   const waiting = status?.signIn?.state === "waiting"
   const detail =
     !cloud.dialogOpen && error
       ? error
-      : nessaCloudDetail(status, unread, entry.detail ?? "")
+      : nessaCloudDetail(status, unread, entry.detail ?? "", planLine(account))
   const directory = nessaCloudDirectoryText(status)
 
   return (
@@ -328,7 +360,11 @@ export function NessaCloudRow({
             {directory}
           </p>
         ) : undefined}
+        {account.usage ? (
+          <CloudUsageMeters view={account.usage} readAgain={account.readAgain} />
+        ) : undefined}
       </ItemRow>
+      {account.sync ? <CloudSyncRow view={account.sync} account={account} /> : null}
 
       <NessaCloudSignInDialog
         open={cloud.dialogOpen}
@@ -344,4 +380,10 @@ export function NessaCloudRow({
       />
     </>
   )
+}
+
+function planLine({ usage }: AccountCloud): string | null | undefined {
+  if (usage === undefined) return undefined
+  const value = usage.usage
+  return value ? planText(value, tierLabel(value.tier)) : null
 }
