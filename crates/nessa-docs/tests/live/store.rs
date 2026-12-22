@@ -142,8 +142,9 @@ async fn versions_contract(versions: &dyn DocVersions, doc: &DocId, cap: u32) {
         let newest = versions.newest(doc).await.unwrap();
         (newest.version, newest.text)
     };
+    let left = || async { versions.left(doc).await.unwrap().versions };
     assert_eq!(newest().await, (1, "é one".into()));
-    assert_eq!(versions.left(doc).await, Ok(cap - 1));
+    assert_eq!(left().await, cap - 1);
     assert_eq!(typed(3, 1, "two").await, Ok(2));
     assert_eq!(typed(3, 1, "two").await, Ok(2));
     let edited = new_version(4, 2, "three", VersionBy::Agent, agent("ana"));
@@ -159,7 +160,7 @@ async fn versions_contract(versions: &dyn DocVersions, doc: &DocId, cap: u32) {
         let text = made.to_string();
         assert_eq!(typed(u64::from(made) + 6, made - 1, &text).await, Ok(made));
     }
-    assert_eq!(versions.left(doc).await, Ok(0));
+    assert_eq!(left().await, 0);
     assert_eq!(typed(900, cap, "over").await, Err(VersionRefusal::Capped));
     assert_eq!(typed(901, cap, &cap.to_string()).await, Ok(cap));
 }
@@ -167,7 +168,7 @@ async fn versions_contract(versions: &dyn DocVersions, doc: &DocId, cap: u32) {
 async fn is_gone(versions: &dyn DocVersions, doc: &DocId) {
     let gone = Err(VersionRefusal::Gone);
     assert_eq!(versions.newest(doc).await.map(|_| 0), gone);
-    assert_eq!(versions.left(doc).await, gone);
+    assert_eq!(versions.left(doc).await.map(|_| 0), gone);
     let version = new_version(990, 1, "x", VersionBy::People, person("ana"));
     assert_eq!(versions.record(doc, version).await, gone);
 }

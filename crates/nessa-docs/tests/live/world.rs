@@ -1,15 +1,19 @@
+use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_docs::application::{
     AccessAsk, AgentEdit, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId,
     MergedDoc, Piece,
 };
 use nessa_docs::domain::{
-    Author, AuthorKind, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
 };
 use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
-use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge};
+use nessa_docs::stand_ins::{
+    Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge,
+};
 use nessa_docs_core::edits::{Splice, TextEdit};
 use nessa_sql::{Epoch, SqlStore};
 use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 pub const CAP: usize = 8;
 pub const LIMIT: usize = 64 * 1024;
@@ -18,11 +22,26 @@ pub fn merges() -> [Arc<dyn DocMerge>; 2] {
     [Arc::new(YrsMerge), Arc::new(PlainMerge)]
 }
 
+pub fn fails_after(faults: &Faults, calls: usize) {
+    for _ in 0..calls {
+        faults.push(Fault::Slow(Arc::new(Semaphore::new(1))));
+    }
+    faults.push(Fault::Offline);
+}
+
 pub fn person(name: &str) -> Author {
     Author {
         kind: AuthorKind::Person,
         person: PersonId::new(name),
         surface: "desktop".into(),
+    }
+}
+
+pub fn calls(author: Author) -> Caller {
+    Caller {
+        author,
+        organization: OrganizationId::new("org").unwrap(),
+        app: AppNamespace::DEFAULT,
     }
 }
 
@@ -45,6 +64,7 @@ pub fn sqlite_log() -> (tempfile::TempDir, SqlDocLog) {
     (dir, SqlDocLog::new(store.unwrap()))
 }
 
+#[derive(Clone)]
 pub struct World {
     pub doc: DocId,
     pub log: MemoryDocLog,
@@ -126,12 +146,15 @@ impl World {
     }
 
     pub async fn try_join(&self, name: &str) -> Result<Window, DocRefusal> {
-        let joined = self.live.join(&self.doc, person(name), None).await?;
+        let joined = self.live.join(&self.doc, calls(person(name)), None).await?;
         Ok(self.window(name, joined))
     }
 
     pub async fn carrier(&self) -> Window {
-        let joined = self.live.join_unseen(&self.doc, person("ana"), None).await;
+        let joined = self
+            .live
+            .join_unseen(&self.doc, calls(person("ana")), None)
+            .await;
         self.window("ana", joined.unwrap())
     }
 
@@ -147,8 +170,8 @@ impl World {
 
     pub async fn rejoin(&self, window: &mut Window) {
         let state = window.copy.state();
-        let author = person(&window.name);
-        let joined = self.live.join(&self.doc, author, Some(&state)).await;
+        let caller = calls(person(&window.name));
+        let joined = self.live.join(&self.doc, caller, Some(&state)).await;
         window.joined = joined.unwrap();
         window.copy.merge(&window.joined.change).unwrap();
         let mine = window.copy.lacking(None).unwrap();
@@ -188,7 +211,7 @@ pub fn edit(request: &str, edits: &[(&str, &str)]) -> AgentEdit {
         new: new.to_string(),
     });
     AgentEdit {
-        author: agent("ana"),
+        caller: calls(agent("ana")),
         request: RequestId::new(request),
         edits: edits.collect(),
     }

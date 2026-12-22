@@ -23,6 +23,7 @@ pub(super) fn owner(session: &AuthenticatedSession) -> DocOwner {
     DocOwner {
         organization: context.organization_id().clone(),
         principal: context.principal_id().clone(),
+        app: context.app_namespace().clone(),
         surface: context.credential_id().as_str().to_owned(),
     }
 }

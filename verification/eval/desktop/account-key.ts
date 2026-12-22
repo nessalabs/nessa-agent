@@ -83,9 +83,87 @@ async function opensHere(page: Page, abort: AbortSignal) {
   await rowSays(page, "Nessa can’t read them", abort)
 }
 
-export async function accountKeyInWindow(
+async function makesKeySlowly(page: Page, abort: AbortSignal) {
+  const sync = page.getByRole("switch", { name: "Sync my artifacts" })
+  await sync.waitFor({ timeout: STEP_MS })
+  await page.evaluate(() => {
+    const seen = () => {
+      if (document.querySelector('[data-slot="dialog"]')) document.title = "asked"
+      requestAnimationFrame(seen)
+    }
+    seen()
+  })
+  await sync.click()
+  await waitFor(
+    () => sync.isChecked(),
+    (on) => on,
+    within(abort),
+    "syncing on after slow answers",
+  )
+  assert.notEqual(await page.title(), "asked", "nothing to ask, no dialog")
+}
+
+async function makesKeyForSync(page: Page, abort: AbortSignal) {
+  const sync = page.getByRole("switch", { name: "Sync my artifacts" })
+  await sync.waitFor({ timeout: STEP_MS })
+  assert.equal(await page.locator(ROW).count(), 0, "no key yet")
+  await sync.click()
+  await page.locator('[data-vault-code="shown"]').waitFor({ timeout: STEP_MS })
+  await press(page, "Cancel")
+  await noDialog(page, abort)
+  assert.equal(await sync.isChecked(), false, "no code, no syncing")
+  await waitFor(
+    () => sync.evaluate((each) => each === document.activeElement),
+    (back) => back,
+    within(abort),
+    "the keyboard back on the switch",
+  )
+  await sync.click()
+  const code = await page.locator("[data-recovery-code]").innerText({ timeout: STEP_MS })
+  await press(page, "I’ve saved it")
+  await page.getByRole("dialog").getByRole("textbox").fill(code)
+  await press(page, "Confirm")
+  await noDialog(page, abort)
+  await waitFor(
+    () => sync.isChecked(),
+    (on) => on,
+    within(abort),
+    "syncing on",
+  )
+  await rowSays(page, "Nessa can’t read them", abort)
+}
+
+type InWindow = Pick<CheckContext, "people" | "abort">
+
+export const makingKeyInWindow = (engine: WindowEngine, context: InWindow) =>
+  inPreview(engine, context, async (page, show) => {
+    await show("library-offer&vault=no-code")
+    await makesKeyForSync(page, context.abort)
+    await show("library-offer&cloudWeather=slow")
+    await makesKeySlowly(page, context.abort)
+  })
+
+export const accountKeyInWindow = (engine: WindowEngine, context: InWindow) =>
+  inPreview(engine, context, async (page, show) => {
+    const { abort } = context
+    await show("library-approve")
+    await approves(page, abort)
+    await letsServersIn(page, abort)
+    await show("library-approve&vault=locked")
+    await unlocksAbove(page, abort)
+    await show("library-new-computer")
+    await opensHere(page, abort)
+    await page.setViewportSize({ width: NARROW_PX, height: 900 })
+    const spill = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    assert.ok(spill <= 0, `the page is ${spill}px too wide at ${NARROW_PX}`)
+  })
+
+async function inPreview(
   engine: WindowEngine,
-  { people, abort }: Pick<CheckContext, "people" | "abort">,
+  { people, abort }: InWindow,
+  check: (page: Page, show: (cloud: string) => Promise<unknown>) => Promise<void>,
 ) {
   const preview = await startPreviewServer(abort)
   try {
@@ -100,19 +178,7 @@ export async function accountKeyInWindow(
         page.on("pageerror", (error) => errors.push(error.message))
         const show = (cloud: string) =>
           page.goto(new URL(PREVIEW + cloud, preview.url).href, { timeout: 45_000 })
-        await show("library-approve")
-        await approves(page, abort)
-        await letsServersIn(page, abort)
-        await show("library-approve&vault=locked")
-        await unlocksAbove(page, abort)
-        await show("library-new-computer")
-        await opensHere(page, abort)
-        await page.setViewportSize({ width: NARROW_PX, height: 900 })
-        const spill = await page.evaluate(
-          () =>
-            document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        )
-        assert.ok(spill <= 0, `the page is ${spill}px too wide at ${NARROW_PX}`)
+        await check(page, show)
         assert.deepEqual(errors, [], "no uncaught page errors")
       } finally {
         await context.close()

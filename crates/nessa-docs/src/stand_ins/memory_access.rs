@@ -1,6 +1,6 @@
 use super::{Fault, Faults};
 use crate::application::{AccessAsk, DocAccess, DocClock};
-use crate::domain::{DocId, PersonId};
+use crate::domain::{Caller, DocId, PersonId};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,14 +25,14 @@ impl MemoryAccess {
 
 #[async_trait]
 impl DocAccess for MemoryAccess {
-    async fn may(&self, doc: &DocId, person: &PersonId, ask: AccessAsk) -> Option<bool> {
+    async fn may(&self, doc: &DocId, caller: &Caller, ask: AccessAsk) -> Option<bool> {
         if let Some(Fault::Offline | Fault::AnswerLost | Fault::Malformed) =
             self.faults.take().await
         {
             return None;
         }
         let allowed = self.allowed.lock().unwrap_or_else(PoisonError::into_inner);
-        let most = allowed.get(&(doc.clone(), person.clone()));
+        let most = allowed.get(&(doc.clone(), caller.author.person.clone()));
         Some(most.is_some_and(|most| *most == AccessAsk::Write || ask == AccessAsk::Read))
     }
 }

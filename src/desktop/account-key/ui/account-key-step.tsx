@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { Dialog } from "@nessa-ui/react/dialog"
+import { useVaultUnlock, VaultRecoveryCodeDialog } from "../../../vault"
+import { useCloudSources, type CloudRefusal } from "../../cloud"
+import { DialogAlert } from "../../ui/dialog-alert"
+import {
+  makingText,
+  makingView,
+  newMaking,
+  type AccountKeyStepEnd,
+} from "../model/making"
+import type { HeardStanding } from "../model/who-can-unlock"
+import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { OpenHere } from "./open-here-dialog"
+
+interface StepProps {
+  readonly account: string
+  readonly onEnd: (end: AccountKeyStepEnd) => void
+}
+
+export function AccountKeyStep({ account, onEnd }: StepProps) {
+  const { accountKey } = useCloudSources()
+  const latest = useRef(onEnd)
+  latest.current = onEnd
+  const ended = useRef(false)
+  const end = useCallback((how: AccountKeyStepEnd) => {
+    if (ended.current) return
+    ended.current = true
+    latest.current(how)
+  }, [])
+  useEffect(returnsFocus, [])
+  return accountKey ? (
+    <Unlocking account={account} onEnd={end} />
+  ) : (
+    <Problem refusal={{ kind: "not_available" }} onEnd={end} busy={false} />
+  )
+}
+
+function returnsFocus() {
+  const from = document.activeElement
+  return () => {
+    setTimeout(() => {
+      const { ownerDocument: page } = from ?? {}
+      if (from instanceof HTMLElement && page?.activeElement === page?.body) from.focus()
+    })
+  }
+}
+
+function Unlocking({ account, onEnd }: StepProps) {
+  const ensure = useVaultUnlock()
+  const [unlocked, setUnlocked] = useState(false)
+  useEffect(() => {
+    let live = true
+    void ensure().then((opened) => {
+      if (!live) return
+      if (opened) setUnlocked(true)
+      else onEnd({ kind: "cancelled" })
+    })
+    return () => {
+      live = false
+    }
+  }, [ensure, onEnd])
+  return unlocked ? <Making account={account} onEnd={onEnd} /> : null
+}
+
+function Making({ account, onEnd }: StepProps) {
+  const { vaultHere } = useCloudSources()
+  const [session, setSession] = useState(newMaking)
+  const [told, setTold] = useState<CloudRefusal>()
+  const [askedOver, setAskedOver] = useState<HeardStanding>()
+  const opensHere = useRef(false)
+  const controls = useAccountKey(account, {
+    onStillLocked: () => {
+      if (!opensHere.current) onEnd({ kind: "cancelled" })
+    },
+  })
+  const { heard, change, opening, send, retry, readAgain, dismiss } = controls
+  const view = makingView(heard, change, session, {
+    opening,
+    vaultHere: vaultHere?.() ?? false,
+  })
+  const refusal = view.kind === "problem" ? view.refusal : undefined
+  if (refusal && told?.kind !== refusal.kind) setTold(refusal)
+  if (view.kind === "make_code" && session.code === "unasked")
+    setSession({ ...session, code: "asked" })
+  opensHere.current = view.kind === "open_here"
+
+  const create = useRef(() => {})
+  create.current = () => send({ kind: "create" })
+  const sends = view.kind === "send"
+  useEffect(() => {
+    if (!sends) return
+    setSession((now) => ({ ...now, sent: true }))
+    create.current()
+  }, [sends])
+  const ready = view.kind === "ready"
+  useEffect(() => {
+    if (ready) onEnd({ kind: "ready" })
+  }, [ready, onEnd])
+
+  const cancel = () => onEnd({ kind: "cancelled" })
+  if (view.kind === "open_here")
+    return <OpenHere controls={withoutCreate(controls)} onClose={cancel} />
+  if (view.kind === "make_code")
+    return (
+      <VaultRecoveryCodeDialog
+        onConfirmed={() => {
+          setTold(undefined)
+          setSession({ sent: true, code: "made" })
+          create.current()
+        }}
+        onCancel={cancel}
+      />
+    )
+  if (ready || told === undefined) return null
+  const again = view.kind === "problem" ? view.again : undefined
+  const rereading = again === "read" && askedOver === heard
+  const read = () => {
+    if (change.kind === "refused") {
+      dismiss()
+      setSession((now) => ({ ...now, sent: false }))
+    }
+    readAgain()
+  }
+  const tryAgain = (act: () => void) => () => {
+    setAskedOver(heard)
+    act()
+  }
+  const actions = { read, retry, send: () => create.current() }
+  return (
+    <Problem
+      refusal={told}
+      onEnd={onEnd}
+      busy={refusal === undefined || rereading}
+      onAgain={again && !rereading ? tryAgain(actions[again]) : undefined}
+    />
+  )
+}
+
+function withoutCreate(controls: AccountKeyControls): AccountKeyControls {
+  const { change } = controls
+  return change.kind !== "none" && change.change.kind === "create"
+    ? { ...controls, change: { kind: "none" } }
+    : controls
+}
+
+function Problem({
+  refusal,
+  busy,
+  onAgain,
+  onEnd,
+}: {
+  refusal: CloudRefusal
+  busy: boolean
+  onAgain?: (() => void) | undefined
+  onEnd: (end: AccountKeyStepEnd) => void
+}) {
+  const close = () => onEnd({ kind: "failed", refusal })
+  return (
+    <Dialog
+      open
+      size="sm"
+      title="Nessa couldn’t make your key"
+      description="You need one before anything is synced or shared privately."
+      data-account-key-step=""
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+      footer={
+        <>
+          <Button variant="outline" onClick={close}>
+            Close
+          </Button>
+          {onAgain || busy ? (
+            <Button aria-disabled={busy} onClick={onAgain}>
+              {busy ? "Trying again…" : "Try again"}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <div className="account-key-dialog">
+        <DialogAlert>{makingText(refusal)}</DialogAlert>
+      </div>
+    </Dialog>
+  )
+}

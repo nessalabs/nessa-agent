@@ -109,7 +109,7 @@ export interface InMemoryAccountKey extends AccountKeySource {
 export function inMemoryAccountKey(
   seed: AccountKeyStanding,
   ports: StandInPorts,
-  vaultHasCode = true,
+  vaultHasCode: () => boolean = () => true,
 ): InMemoryAccountKey {
   let standing = seed
   let made = 0
@@ -135,7 +135,7 @@ export function inMemoryAccountKey(
     return () => stops.forEach((stop) => stop())
   }
   const part = standIn<AccountKeyChange>(ports, (change) => {
-    if (change.kind === "create" && !vaultHasCode) refuse("recovery_code_missing")
+    if (change.kind === "create" && !vaultHasCode()) refuse("recovery_code_missing")
     made += 1
     standing = step(current(), change, ports.now(), `asked-${made}`)
     if (change.kind === "ask_devices") endInTime()
