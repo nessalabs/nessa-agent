@@ -113,6 +113,7 @@ pub struct ProductRouteState {
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
+    pub live_docs: Option<crate::live_docs::DocHub>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
     pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
     #[cfg(test)]
@@ -340,6 +341,7 @@ pub struct AccountRoutes {
         Option<Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>>,
     pub nessa_cloud_hooks:
         Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
+    pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
     pub apps: Option<Arc<crate::installed_apps::application::InstalledApps>>,
@@ -494,6 +496,7 @@ impl ProductRouteState {
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
             terminals: TerminalRoutes::default(),
+            live_docs: None,
             issues: None,
             provider_probe: None,
             github_provider: None,
@@ -562,6 +565,11 @@ impl ProductRouteState {
     ) -> Self {
         self.terminals.hub = Some(hub);
         self.terminals.host = Some(host);
+        self
+    }
+
+    pub fn with_live_docs(mut self, hub: crate::live_docs::DocHub) -> Self {
+        self.live_docs = Some(hub);
         self
     }
 
@@ -982,6 +990,14 @@ impl ProductRouteState {
         hooks: Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>,
     ) -> Self {
         self.accounts.nessa_cloud_hooks = Some(hooks);
+        self
+    }
+
+    pub fn with_nessa_cloud_usage(
+        mut self,
+        usage: Arc<crate::nessa_cloud::usage::CloudUsageReader>,
+    ) -> Self {
+        self.accounts.nessa_cloud_usage = Some(usage);
         self
     }
 

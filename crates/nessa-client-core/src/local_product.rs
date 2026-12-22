@@ -398,21 +398,17 @@ impl LocalProduct {
         }
         match self.request_once(method, params, wait) {
             Ok(Reply::Payload(payload)) => Ok(payload),
-            Ok(Reply::Refused(code)) => {
-                if passphrase_change_unconfirmed(method, true, preserved_code(&code)) {
+            Ok(Reply::Refused(code)) => match lost_answer(method, preserved_code(&code)) {
+                Some(lost) => {
                     self.retire();
-                    Err(unconfirmed_change())
-                } else {
-                    Err(ExchangeError::Refused { code })
+                    Err(ExchangeError::Session(LocalProductError::Vault(lost)))
                 }
-            }
-            Err(error) => {
-                if passphrase_change_unconfirmed(method, true, preserved_error(&error)) {
-                    Err(unconfirmed_change())
-                } else {
-                    Err(ExchangeError::Session(error))
-                }
-            }
+                None => Err(ExchangeError::Refused { code }),
+            },
+            Err(error) => Err(ExchangeError::Session(
+                lost_answer(method, preserved_error(&error))
+                    .map_or(error, LocalProductError::Vault),
+            )),
         }
     }
     /// This connection will not be read again. Idempotent.
@@ -548,40 +544,38 @@ fn preserved_code(code: &str) -> bool {
     preserved_error(&refusal(code))
 }
 
-fn unconfirmed_change() -> ExchangeError {
-    ExchangeError::Session(LocalProductError::Vault(
-        VaultErrorCode::VaultChangeNotConfirmed,
-    ))
-}
-
-/// The passphrase-change settlement, one decision for every caller.
+/// The settlement of a change that may not be sent twice, one decision for every
+/// caller.
 ///
 /// A decoded status confirms the change. So does a vault, unauthorized,
 /// temporarily unavailable or forbidden refusal: those are the handler's or
 /// admission's answer, and admission answers before the handler runs. Any other failure after
 /// the request was sent is unconfirmed. The caller then retires the connection
-/// and reports `vault_change_not_confirmed`.
-fn passphrase_change_unconfirmed(method: &str, failed: bool, preserved: bool) -> bool {
-    method == "vault.changePassphrase" && failed && !preserved
+/// and reports the code returned here.
+fn lost_answer(method: &str, answered: bool) -> Option<VaultErrorCode> {
+    match method {
+        _ if answered => None,
+        "vault.changePassphrase" => Some(VaultErrorCode::VaultChangeNotConfirmed),
+        "vault.confirmRecoveryCode" => Some(VaultErrorCode::VaultRecoveryCodeNotConfirmed),
+        _ => None,
+    }
 }
 
 /// A recognized response preserves the gateway's publication/audit fact. Any
 /// unrecognized or missing answer after sending a change is an uncertain
-/// mutation. [`passphrase_change_unconfirmed`] is that decision.
+/// mutation. [`lost_answer`] is that decision.
 fn after_dispatch<T>(
     method: &str,
     result: Result<T, LocalProductError>,
     retire: impl FnOnce(),
 ) -> Result<T, LocalProductError> {
-    if let Err(error) = &result {
-        if passphrase_change_unconfirmed(method, true, preserved_error(error)) {
+    result.map_err(|error| match lost_answer(method, preserved_error(&error)) {
+        Some(lost) => {
             retire();
-            return Err(LocalProductError::Vault(
-                VaultErrorCode::VaultChangeNotConfirmed,
-            ));
+            LocalProductError::Vault(lost)
         }
-    }
-    result
+        None => error,
+    })
 }
 
 fn decode<T: DeserializeOwned>(value: Value) -> Result<T, LocalProductError> {

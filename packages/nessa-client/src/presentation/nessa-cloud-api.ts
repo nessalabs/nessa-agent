@@ -1,8 +1,10 @@
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RpcRequester } from "../application/session-port.js"
 import {
+  CloudUsageErrorCode,
   NessaCloudErrorCode,
   ProductMethod,
+  type CloudUsage,
   type NessaCloudProvider,
   type NessaCloudSignInParams,
   type NessaCloudSignInState,
@@ -19,6 +21,7 @@ export type NessaCloudApi = {
   cancelSignIn(): Promise<NessaCloudStatus>
   /** Forget the saved Nessa Cloud connection from the encrypted vault. */
   disconnect(): Promise<NessaCloudStatus>
+  usage(): Promise<CloudUsage>
 }
 
 function validSignIn(signIn: NessaCloudSignInState): boolean {
@@ -63,6 +66,22 @@ export class NessaCloudAccountError extends Error {
   }
 }
 
+export class NessaCloudUsageError extends Error {
+  readonly refusal: CloudUsageErrorCode | undefined
+
+  constructor(cause: unknown) {
+    const code = cause instanceof NessaRpcError ? cause.code : undefined
+    const refusal = Object.values(CloudUsageErrorCode).find((entry) => entry === code)
+    super(
+      refusal
+        ? `Nessa Cloud usage refused (${refusal})`
+        : "Nessa Cloud usage unavailable",
+    )
+    this.name = "NessaCloudUsageError"
+    this.refusal = refusal
+  }
+}
+
 export function createNessaCloudApi(port: RpcRequester): NessaCloudApi {
   const session = checkedRequests(port)
   const call = async <T>(
@@ -85,5 +104,12 @@ export function createNessaCloudApi(port: RpcRequester): NessaCloudApi {
     },
     cancelSignIn: () => call(ProductMethod.NessaCloudCancelSignIn, {}, decodeStatus),
     disconnect: () => call(ProductMethod.NessaCloudDisconnect, {}, decodeStatus),
+    usage: async () => {
+      try {
+        return (await session.request(ProductMethod.NessaCloudUsage, {})) as CloudUsage
+      } catch (cause) {
+        throw new NessaCloudUsageError(cause)
+      }
+    },
   }
 }

@@ -125,12 +125,14 @@ export function buildingAwaits(building: Building, change: PageChange): boolean 
   const { page } = building
   switch (change.kind) {
     case "update": {
-      const step = clashStep(building)
-      return step.kind === "merged" && isSamePress(step.publish, change)
+      const step = updateStep(building)
+      return step.kind === "ready" && isSamePress(step.publish, change)
     }
     case "make_live": {
       const step = draftStep(page)
-      return step.kind === "open" && isSamePress(step.publish, change)
+      return page.draft?.releaseId === change.releaseId
+        ? step.kind === "open" && isSamePress(step.publish, change)
+        : page.change <= change.over
     }
     case "publish_draft":
       return isSamePress(nextDraft(page), change)
@@ -141,8 +143,25 @@ export function buildingAwaits(building: Building, change: PageChange): boolean 
       return "merge" in step && isSamePress(step.merge, change)
     }
     default:
+      return true
+  }
+}
+
+export function isBuilding({ kind }: PageChange): boolean {
+  switch (kind) {
+    case "update":
+    case "make_live":
+    case "publish_draft":
+    case "close_draft":
+    case "merge":
+      return true
+    default:
       return false
   }
+}
+
+export function isAboutPeople({ kind }: PageChange): boolean {
+  return kind === "invite" || kind === "set_role" || kind === "remove_person"
 }
 
 export function hasInvited(
@@ -165,7 +184,7 @@ export function peopleAwait(people: readonly PagePerson[], change: PageChange): 
           personId === change.personId && at === change.overPerson,
       )
     default:
-      return false
+      return true
   }
 }
 

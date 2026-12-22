@@ -31,7 +31,7 @@ export function NoteWords({
   isRetriedBelow: boolean
 }) {
   if (!note) return null
-  const { about, words, again } = note
+  const { about, words, again, aside } = note
   return (
     <>
       {words}
@@ -40,6 +40,14 @@ export function NoteWords({
           {" "}
           <button type="button" className="building-again" onClick={again}>
             Try again
+          </button>
+        </>
+      ) : null}
+      {aside ? (
+        <>
+          {" "}
+          <button type="button" className="building-again" onClick={aside}>
+            See what’s there now
           </button>
         </>
       ) : null}

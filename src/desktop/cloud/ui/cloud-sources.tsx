@@ -44,6 +44,18 @@ export function CloudProvider({
   return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>
 }
 
+export function CloudSourcesOf({
+  sources,
+  children,
+}: {
+  sources: CloudSources | undefined
+  children: ReactNode
+}) {
+  const outer = useContext(CloudContext)
+  const value = useMemo(() => (sources ? { ...outer, sources } : outer), [outer, sources])
+  return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>
+}
+
 export function useCloudSources(): CloudSources {
   return useContext(CloudContext).sources
 }

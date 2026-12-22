@@ -28,6 +28,7 @@ import { SessionList } from "../session-list/session-list"
 import { ShareDialogHost } from "../share/share-dialog-host"
 import { ChannelSettingsHost } from "../channel-settings/channel-settings"
 import { ChatViews } from "../chat-views/chat-views"
+import type { RegionCommands } from "../../adapters/store/region-commands"
 import { panelLanding, type LinkLanding } from "../../adapters/store/link-commands"
 import { LinkPreviewHost } from "../link-preview/link-preview-host"
 import { useLinkClicks } from "../link-preview/use-link-clicks"
@@ -56,7 +57,7 @@ import "./layouts.css"
  * width until the person drags it and the limits it is held to, and whether
  * a session list stands beside it.
  */
-export interface SidebarRegion {
+export interface SidebarRegion extends RegionCommands {
   readonly sidebar: {
     readonly variant: "channels" | "tree"
     readonly defaultWidth: number
@@ -75,7 +76,6 @@ export interface SidebarRegion {
   readonly showAgents?: () => UnknownAction
   readonly titlebarNewSession?: boolean
   readonly titlebarExtra?: ComponentType
-  readonly newItem?: () => UnknownAction
   readonly activeChannel?: (state: unknown) => string | undefined
   readonly links?: LinkLanding
 }

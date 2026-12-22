@@ -10906,7 +10906,7 @@ export interface FolderChangeResult {
 }
 /** One doc joined on one connection. It ends with doc.leave, with doc.ended, or when the connection closes. */
 export type DocLiveId = string
-/** Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may. temporarily_unavailable: the doc could not be read or saved, and nothing was changed. audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may, or there is no storage left for another; what was typed stays in the doc. temporarily_unavailable: the doc could not be read or saved, and nothing was changed. audit_unavailable: the change's record could not be written, so it was not made. */
 export const DocErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -11974,9 +11974,8 @@ export interface AccountKeyUnlocksResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. Show no numbers rather than old ones as new. */
+/** Why the account's usage could not be read. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here, or Nessa Cloud no longer takes its sign-in; sign in again. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer, its answer could not be read, or the account changed while it was asked. Show no numbers rather than old ones as new. */
 export const CloudUsageErrorCode = {
-  NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
@@ -11994,6 +11993,8 @@ export interface CloudUsageAmount {
 }
 /** What the account uses and may use, as Nessa Cloud says it now. The app keeps no limit of its own. */
 export interface CloudUsage {
+  /** The Nessa Cloud account these numbers belong to, as nessaCloud.status names it. */
+  account: string
   /** The account's plan. */
   tier: NessaCloudTier
   /** paused: Nessa stopped new publishes for this account. */

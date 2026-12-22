@@ -157,7 +157,7 @@ export default story(
         true,
         "Touch ID checkbox must be ticked by default",
       )
-      await dialog.getByLabel("Passphrase", { exact: true }).fill(VAULT_PHRASE)
+      await dialog.getByLabel("Password", { exact: true }).fill(VAULT_PHRASE)
       await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => dialog.count(),
@@ -223,7 +223,7 @@ export default story(
         abort,
         "Touch ID remember checkbox to return after fingerprints changed",
       )
-      await dialog.getByLabel("Passphrase", { exact: true }).fill(VAULT_PHRASE)
+      await dialog.getByLabel("Password", { exact: true }).fill(VAULT_PHRASE)
       await dialog.getByRole("button", { name: "Unlock", exact: true }).click()
       await waitFor(
         () => dialog.count(),

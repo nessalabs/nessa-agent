@@ -8,25 +8,37 @@ import { SharingNote, isBusy, isMoving } from "./change-note"
 import { linkText } from "./link-address"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
-import { useSharing } from "./use-sharing"
+import { useSharing, type Sharing } from "./use-sharing"
 import "./publish.css"
 
 export function PageGlyph({ kind }: { kind: PageKind }) {
   return <ArtifactGlyph kind={kind === "app" ? "page" : "document"} />
 }
 
-export function DeletePage({
+interface DeleteProps {
+  readonly pageId: string
+  readonly onClose: () => void
+  readonly onDeleted: () => void
+}
+
+export function DeleteAnyPage({
   source,
+  ...props
+}: DeleteProps & { source: PublishSource }) {
+  const sharing = useSharing(source, { pageId: props.pageId })
+  return <DeletePage sharing={sharing} {...props} />
+}
+
+export function DeletePage({
+  sharing,
   pageId,
-  onClose,
+  onClose: onLeave,
   onDeleted,
-}: {
-  source: PublishSource
-  pageId: string
-  onClose: () => void
-  onDeleted: () => void
-}) {
-  const sharing = useSharing(source, { pageId })
+}: DeleteProps & { sharing: Sharing }) {
+  const onClose = () => {
+    sharing.dismiss()
+    onLeave()
+  }
   const { read } = sharing
   const gone = read.kind === "failed" && refusalOf(read.error).kind === "gone"
   useEffect(() => {

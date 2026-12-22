@@ -410,6 +410,30 @@ describe("the Share box", () => {
     expect(maybe("button", "Publish draft")).toBeUndefined()
   })
 
+  it("[PAGEUI-005|test|settled-anywhere] a draft that went live without an answer leaves the box free", async () => {
+    window_ = shareWindow("build-draft")
+    await window_.show(
+      <ArtifactSharing artifact={trip}>
+        <ShareAction name="Trip planner" onLeave={() => {}} />
+        <ArtifactDraft />
+      </ArtifactSharing>,
+    )
+    await vi.waitFor(() => expect(named("button", "Publish draft")).toBeDefined())
+    const { change } = window_.source
+    window_.replace({
+      change: async (id, asked) => {
+        await change(id, asked)
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    await press("button", "Publish draft")
+    expect(maybe("button", "Publish draft")).toBeUndefined()
+    await press("button", "Share")
+    expect(said()).toContain("is live")
+    expect(maybe("button", "Try again")).toBeUndefined()
+    expect(isOff("switch", "Let others make their own copy")).toBe(false)
+  })
+
   it("[PAGEUI-006|test|merged-over-stale-ready] publishes the merged version", async () => {
     await opened("build-merged")
     await press("button", "Update")

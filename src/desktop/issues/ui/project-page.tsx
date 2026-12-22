@@ -28,9 +28,10 @@ import {
 } from "../../workspace/adapters/store/selectors"
 import { type ProjectTab, leadTab, shownFront } from "../model/project-tabs"
 import { pagesOf, stripTabs } from "../model/page-panes"
-import { closeTab } from "../adapters/store/project-tabs-commands"
+import { closeTab, openArtifactTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
+  selectLibraryOpening,
   selectProjectTabs,
   shownTab as shownTabOf,
 } from "../adapters/store/issues-store"
@@ -40,15 +41,25 @@ import { useFollowProject } from "./issues-context"
 import { ProjectChats } from "./project-chats"
 import { ProjectHistory } from "./project-history"
 import { NewTab } from "./new-tab"
+import { LibraryNewTab } from "./library-new-tab"
+import { ChatBubble } from "./chat-bubble"
 import { canPark, frontParked, heldBrowsers, parkingIn } from "../model/parked-tabs"
 import { panesOf } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { closePane } from "../../workspace/adapters/store/commands"
 import { type TabCommand, type TabSurface, closeKeys, keysFor } from "./tab-keys"
 import { type TabPages, stepTabPages } from "../model/tab-pages"
-import { loadProjectArtifacts } from "../../library"
+import {
+  fileOf,
+  LibraryHost,
+  loadLibraryPage,
+  loadProjectArtifacts,
+  sessionOf,
+  type LibraryArtifact,
+} from "../../library"
+import { LibraryPlace } from "../../publish"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
-import { hasHome, spaceOf } from "../model/space"
+import { hasHome, homeOf, spaceOf } from "../model/space"
 import { BrowserTab } from "./browser-tab"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, useHeldPages } from "./strip-shown"
@@ -57,6 +68,8 @@ import { TabStrip } from "./tab-strip"
 import "./project-page.css"
 
 const projectArtifacts = lazySurface("Artifacts", loadProjectArtifacts)
+const libraryPage = lazySurface("Library", loadLibraryPage)
+const artifactTab = lazySurface("Artifact", () => import("./artifact-tab"))
 
 function surfaceOf(page: HTMLElement | null): TabSurface {
   return page?.closest("[data-surface]")?.getAttribute("data-surface") === "browser"
@@ -66,6 +79,7 @@ function surfaceOf(page: HTMLElement | null): TabSurface {
 
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
   const homeless = !hasHome(project)
+  const library = homeOf(project) === "library"
   useFollowProject(spaceOf(project).kind === "project" ? project : null)
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
   const allParked = useIssuesSelector((root) => root.issues.places.parking)
@@ -132,6 +146,16 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     [],
   )
+  const openArtifact = useCallback(
+    (row: LibraryArtifact) =>
+      dispatch(
+        openArtifactTab(project, {
+          sessionId: sessionOf(row),
+          file: fileOf(row),
+        }) as never,
+      ),
+    [dispatch, project],
+  )
   const page = useRef<HTMLDivElement>(null)
   const [tabSurface, setTabSurface] = useState<TabSurface>("window")
   useLayoutEffect(() => setTabSurface(surfaceOf(page.current)), [])
@@ -185,6 +209,18 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
+  const chatShown = front?.kind === "artifact" && front.chat.shown
+  useEffect(() => {
+    if (!library) return
+    const frame = requestAnimationFrame(() => {
+      const focused = document.activeElement
+      if (focused && focused !== document.body && !focused.closest("[hidden]")) return
+      page.current
+        ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        ?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [library, shownId, chatShown])
   return (
     <div
       ref={page}
@@ -209,6 +245,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             for (const controls of addresses.current.values()) controls.prepareCover?.()
           }}
           closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
+          tools={
+            front?.kind === "artifact" ? <ChatBubble space={project} tab={front} /> : null
+          }
         />
       )}
       <div
@@ -218,10 +257,26 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         aria-labelledby={parked ? undefined : tabId(project, shownId)}
         aria-label={parked ? "Parked" : undefined}
       >
-        {front === null && homeless ? (
+        {library ? (
+          <LibrarySurface hidden={front !== null} onOpen={openArtifact} />
+        ) : null}
+        {front === null && library ? null : front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
         ) : holdsPanes(front) ? (
           <div className="project-chat">{panes}</div>
+        ) : front.kind === "artifact" ? (
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <artifactTab.Surface
+                key={front.id}
+                space={bodyProject}
+                tab={front}
+                panes={panes}
+              />
+            </Suspense>
+          </SurfaceBoundary>
+        ) : front.kind === "new" && library ? (
+          <LibraryNewTab key={front.id} space={project} tab={front.id} />
         ) : front.kind === "new" ? (
           <NewTab
             key={front.id}
@@ -232,6 +287,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           />
         ) : front.kind === "chats" ? (
           <ProjectChats project={bodyProject} peek={front.peek} panes={panes} />
+        ) : front.kind === "artifacts" && library ? (
+          <LibrarySurface key="artifacts" hidden={false} onOpen={openArtifact} />
         ) : front.kind === "artifacts" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>
@@ -283,6 +340,38 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           ) : null,
         )}
       </div>
+    </div>
+  )
+}
+
+function LibrarySurface({
+  hidden,
+  onOpen,
+}: {
+  hidden: boolean
+  onOpen: (row: LibraryArtifact) => void
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const opening = useWorkspaceSelector(selectLibraryOpening) ?? undefined
+  const openingTaken = useCallback(
+    () => void dispatch(issuesActions.libraryOpeningTaken()),
+    [dispatch],
+  )
+  const host = useMemo(
+    () => ({ openTab: onOpen, shown: !hidden, opening, openingTaken }),
+    [onOpen, hidden, opening, openingTaken],
+  )
+  return (
+    <div className="library-home" hidden={hidden}>
+      <LibraryHost.Provider value={host}>
+        <SurfaceBoundary place="inline">
+          <Suspense fallback={null}>
+            <LibraryPlace>
+              <libraryPage.Surface />
+            </LibraryPlace>
+          </Suspense>
+        </SurfaceBoundary>
+      </LibraryHost.Provider>
     </div>
   )
 }

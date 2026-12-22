@@ -6,6 +6,7 @@
 //! second default. Fixed limits (a socket's record slot, the request frame)
 //! stay with their owners and are not fields here.
 use crate::conversation::infrastructure::READ_WORK_BUDGET;
+use crate::live_docs::DOC_EVENT_SLOTS;
 use crate::timer::clock;
 use std::time::Duration;
 
@@ -239,10 +240,8 @@ impl OperationalLimits {
     pub fn app_calls_per_mount(self) -> usize {
         self.app_calls_per_socket - 1
     }
-    /// Room for every ordinary slot's response and every app call's, which
-    /// share the ordinary lane.
     pub fn ordinary_lane(self) -> usize {
-        self.ordinary_slots + self.app_calls_per_socket
+        self.ordinary_slots + self.app_calls_per_socket + DOC_EVENT_SLOTS
     }
     /// The control lane holds one frame per control slot.
     pub fn control_lane(self) -> usize {
@@ -333,7 +332,7 @@ mod tests {
         assert_eq!(limits.control_slots(), 4);
         assert_eq!(limits.app_calls_per_socket(), 4);
         assert_eq!(limits.app_calls_per_mount(), 3);
-        assert_eq!(limits.ordinary_lane(), 20);
+        assert_eq!(limits.ordinary_lane(), 22);
         assert_eq!(limits.control_lane(), 4);
         assert_eq!(limits.live_conversations(), 65_536);
         assert_eq!(limits.agent_idle(), Some(Duration::from_secs(120)));

@@ -1,4 +1,5 @@
 import type { CloudLimit, CloudRefusal } from "../../cloud/model/refusal"
+import type { PageChange } from "../model/page-change"
 
 const limits: Readonly<Record<CloudLimit, string>> = {
   published_pages: "You’ve published as many pages as your plan allows.",
@@ -58,4 +59,28 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "recovery_code_missing":
       return "Save your recovery code first."
   }
+}
+
+const lostThings: Readonly<Record<PageChange["kind"], string>> = {
+  publish: "publishing it",
+  update: "the update",
+  make_live: "the version change",
+  make_public: "making it public",
+  make_private: "making it private",
+  set_options: "a changed rule",
+  set_together: "a changed rule",
+  let_servers_read: "a changed rule",
+  take_down: "taking it down",
+  delete: "deleting the page",
+  go_back_to_content: "going back to an earlier copy",
+  invite: "an invite",
+  set_role: "a changed role",
+  remove_person: "removing someone",
+  publish_draft: "the draft",
+  close_draft: "closing the draft",
+  merge: "the merge",
+}
+
+export function lostWords({ kind }: PageChange): string {
+  return `Nessa Cloud didn’t answer, so ${lostThings[kind]} may have gone through.`
 }

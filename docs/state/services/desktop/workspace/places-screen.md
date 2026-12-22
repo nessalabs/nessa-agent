@@ -45,7 +45,9 @@ layout's own sidebar, the session list, the chats and the right panel.
 for now) in the sidebar and the chosen place's page beside it. nessa's mark
 at the sidebar's foot flips between them. [Shared with you](shared-with-you.md)
 and the [Library](library-feed.md) are pages like a place's, shown beside the
-Tasks sidebar; opening an artifact from the Library brings its chat in front. The Library also
+Tasks sidebar; opening an artifact from the Library brings its chat in front. In the Issues
+layout the Library is a [Space with tabs](project-tabs.md#the-librarys-tabs)
+instead, and the artifact opens there. The Library also
 holds one [published page's settings](../../../../../design/features/desktop/share.md):
 the same screen with a `page` named in the opening its state carries, so the Library row and its
 breadcrumb lead back to the whole list. The model has one Library state for both,

@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
+import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   initialSidebarView,
   type SidebarViewState,
 } from "../../workspace/model/sidebar-view"
+import { CloudRefused } from "../../cloud/model/refusal"
 import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
 import { shareWindow, type ShareWindow } from "../testing/share-window"
-import { isOff, maybe, nameOf, pick, press, said } from "../testing/share-window"
+import { isOff, maybe, nameOf, pick, press, said, type } from "../testing/share-window"
+import { LibraryHost } from "../../library/library-host"
+import type { LibraryOpening } from "../../library/open-library"
 import { LibraryPlace } from "./library-place"
 
 const tripPage = "page-trip-planner"
@@ -154,8 +158,7 @@ describe("a page's settings", () => {
     await opened("page-delete")
     await press("button", "Delete…")
     expect(said()).toContain("Your own copy stays in your Library.")
-    await window_.close()
-    await opened("page-delete")
+    await press("button", "Cancel")
     const { page } = window_.source
     window_.replace({
       page: async (pageId) => {
@@ -163,8 +166,118 @@ describe("a page's settings", () => {
         return rest
       },
     })
+    const { change: over } = await page("page-trip-planner")
+    await act(async () =>
+      window_.source.change("elsewhere", {
+        kind: "set_options",
+        pageId: "page-trip-planner",
+        over,
+        options: { copies: true, searchable: false },
+      }),
+    )
     await press("button", "Delete…")
     expect(said()).toContain("There is no copy of it on this computer.")
     expect(said()).not.toContain("Your own copy stays")
+  })
+
+  it("[PAGEUI-005|test|one-read] keeps one read of the page and one lost press for every part of it", async () => {
+    await opened("build-draft")
+    const reads = vi.spyOn(window_.source, "page")
+    window_.setWeather({ kind: "lost" })
+    await press("switch", "Let others make their own copy")
+    window_.setWeather({ kind: "offline" })
+    expect(isOff("button", "Delete…")).toBe(true)
+    await press("tab", "Builders")
+    expect(said().match(/Try again/g)).toHaveLength(1)
+    expect(isOff("button", "Close draft")).toBe(true)
+    window_.setWeather({ kind: "fine" })
+    reads.mockClear()
+    await press("button", "Try again")
+    expect(new Set(window_.sent.map(({ id }) => id)).size).toBe(1)
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(isOff("button", "Close draft")).toBe(false)
+    await press("tab", "General")
+    reads.mockClear()
+    await press("button", "Delete…")
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it("[PAGEUI-005|test|put-aside] a cancelled delete is not offered again anywhere", async () => {
+    await opened("build-draft")
+    await press("button", "Delete…")
+    window_.replace({
+      change: async () => {
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    await press("button", "Delete")
+    expect(said()).toContain("deleting the page may have gone through")
+    await press("button", "Cancel")
+    expect(maybe("button", "Try again")).toBeUndefined()
+    await press("tab", "Builders")
+    expect(maybe("button", "Try again")).toBeUndefined()
+  })
+
+  it("[PAGEUI-005|test|put-aside] a lost press named on another tab can be put aside there", async () => {
+    await opened("build-draft")
+    window_.replace({
+      change: async () => {
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    })
+    await press("switch", "Let others make their own copy")
+    await press("tab", "Builders")
+    expect(said()).toContain("so a changed rule may have gone through")
+    expect(isOff("button", "Close draft")).toBe(true)
+    await press("button", "See what’s there now")
+    expect(isOff("button", "Close draft")).toBe(false)
+    expect(said()).not.toContain("may have gone through")
+  })
+
+  it("[PAGEUI-005|test|refusal-stays-behind] a refused invite is not said over a merge", async () => {
+    await opened("build-merge")
+    await press("tab", "Builders")
+    window_.replace({
+      change: async () => {
+        throw new CloudRefused({ kind: "paused" })
+      },
+    })
+    await type("Invite a builder by email", "ana@example.com")
+    await press("button", "Invite")
+    expect(said()).toContain("Publishing is paused")
+    await press("button", "Merge…")
+    expect(said()).toContain("published first")
+    expect(said()).not.toContain("Publishing is paused")
+  })
+
+  it("[PAGEUI-008|test|settings-in-tabs] opens and leads back where the Library is a tab", async () => {
+    window_ = shareWindow("page-general")
+    let opening: LibraryOpening | undefined = { tab: "recents", page: tripPage }
+    const dispatch = vi.fn()
+    const show = () =>
+      window_.show(
+        <SidebarViewProvider value={{ state: initialSidebarView, dispatch }}>
+          <LibraryHost.Provider
+            value={{
+              openTab: () => {},
+              shown: true,
+              opening,
+              openingTaken: () => (opening = undefined),
+            }}
+          >
+            <LibraryPlace>The whole Library</LibraryPlace>
+          </LibraryHost.Provider>
+        </SidebarViewProvider>,
+      )
+    await show()
+    await show()
+    expect(opening).toBeUndefined()
+    expect(said()).toContain("trip-planner-sam.nessa.page")
+    await press("button", "Library")
+    expect(dispatch).toHaveBeenCalledWith({ type: "showLibrary", at: { tab: "recents" } })
+    opening = { tab: "recents" }
+    await show()
+    expect(said()).toContain("The whole Library")
+    expect(opening).toEqual({ tab: "recents" })
   })
 })

@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: Someone else can take a document's last version while one is owed; the
   typing it was for goes back to being in no version, and stays in the text.
-sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+sourceRevision: "bfb30266b279ce499827758682717bf76c3d5fc0"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
@@ -49,6 +49,11 @@ stateDiagram-v2
 for, and the last one that is in a version. Someone else's newer version
 replaces the live text only when everything typed is in a version. With no
 versions left, typing goes on in the live text, and who typed is kept.
+
+No storage left ends the same way as no versions left: the version goes back to
+being unversioned. The store is asked again five minutes later if someone is
+still able to write, and once when the last writer leaves, so a full
+store is not asked on every tick.
 
 ## Rules the model checks
 

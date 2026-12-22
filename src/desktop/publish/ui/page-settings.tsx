@@ -59,7 +59,10 @@ function Settings({
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
   const settled = useCallback(() => setMerging(false), [])
-  const merge = useCallback(() => setMerging(true), [])
+  const merge = () => {
+    dropRefusal(sharing)
+    setMerging(true)
+  }
   const answered = useCallback(() => setAsked(null), [])
   const { read } = sharing
   const value = read.kind === "read" ? read.value : undefined
@@ -120,7 +123,13 @@ function Settings({
           </Tabs>
           <div className="publish-page-body">
             {shownTab === "general" ? (
-              <General {...live} onDelete={() => setDeleting(true)} />
+              <General
+                {...live}
+                onDelete={() => {
+                  dropRefusal(sharing)
+                  setDeleting(true)
+                }}
+              />
             ) : null}
             {shownTab === "people" ? (
               live.page.kind === "app" ? (
@@ -137,6 +146,7 @@ function Settings({
             ) : null}
             {shownTab === "builders" ? (
               <PageBuilders
+                sharing={sharing}
                 page={live.page}
                 onMerge={merge}
                 onOpenLink={openInBrowser(hasNativeHost())}
@@ -145,7 +155,12 @@ function Settings({
             ) : null}
           </div>
           {merging ? (
-            <PageClash page={live.page} onClose={settled} onSettled={settled} />
+            <PageClash
+              sharing={sharing}
+              name={live.page.name}
+              onClose={settled}
+              onSettled={settled}
+            />
           ) : null}
           {asked === "public" ? (
             <GoPublic sharing={sharing} page={live.page} onDone={answered} />
@@ -166,7 +181,7 @@ function Settings({
       )}
       {deleting ? (
         <DeletePage
-          source={source}
+          sharing={sharing}
           pageId={pageId}
           onClose={() => setDeleting(false)}
           onDeleted={onBack}
@@ -240,7 +255,7 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
       <SharingNote sharing={sharing} />
       <div className="publish-row publish-delete-row">
         <span className="publish-row-name">Delete this page</span>
-        <Button variant="destructive" size="28" onClick={onDelete}>
+        <Button variant="destructive" size="28" disabled={busy} onClick={onDelete}>
           Delete…
         </Button>
       </div>

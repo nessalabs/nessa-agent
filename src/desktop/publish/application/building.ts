@@ -1,18 +1,9 @@
 import type { BringFrom, Brought } from "../model/bring"
-import type { Building } from "../model/building"
 import type { PageClash } from "../model/clash"
 import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { everyRow } from "./every-row"
 import type { PublishSource } from "./ports"
-
-export async function readBuilding(
-  source: Pick<PublishSource, "page" | "clash">,
-  pageId: string,
-): Promise<Building> {
-  const page = await source.page(pageId)
-  return { page, clash: await readClash(source, page) }
-}
 
 export function readClash(
   source: Pick<PublishSource, "clash">,

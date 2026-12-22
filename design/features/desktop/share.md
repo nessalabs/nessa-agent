@@ -29,6 +29,11 @@ published, where, and for whom, before anything leaves the computer.
 
 - The Share box holds one read: the artifact's standing, the page's people and
   whether two versions clash. It holds one change at a time.
+- A page opened in one place has one read and one open press at a time. The version
+  list and the earlier copies read their own change number with their rows, so
+  that a press is made over what the list showed. The box, its settings, the
+  Builders tab, the merge and the delete question all take them from whoever opened
+  them.
 - The toolbar button, the box and the strip above an open draft share one read of
   the standing.
 - "Going private" is one press that may take several changes: one for each person
@@ -71,14 +76,14 @@ stateDiagram-v2
   Required scenarios: question-ends-with-page, private-elsewhere, private-elsewhere-is-caught, removing-for-nothing-is-caught, shared-content-stays, every-order-to-private, private-first-is-caught, going-on-after-a-refusal-is-caught, going-on-after-put-aside-is-caught, make-private
 - **PAGEUI-004**: Going public asks for the address and says that anyone with the link can open it. Nothing changes until the person agrees.
   Required scenarios: make-public, asked-first
-- **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The rules, people and versions of a page share one press, whatever tab it was made on. The building pieces hold their own, and each change names the state it was made over. When the page cannot be read again, the screen says so.
-  Required scenarios: own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, anyone-role-pressed, refused-goes-back, lost-offers-again
+- **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The rules, people and versions of a page share one press, whatever tab it was made on. A lost press that is shown away from where it was made says what it was, can always be put aside, and is forgotten once the page shows how it ended. Closing a question puts its press aside. Each change names the state it was made over. When the page cannot be read again, the screen says so.
+  Required scenarios: one-read, put-aside, settled-anywhere, refusal-stays-behind, own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, anyone-role-pressed, refused-goes-back, lost-offers-again
 - **PAGEUI-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first, and only the merged version is offered after it. An open draft shows above the app.
   Required scenarios: merged-over-stale-ready, down-with-newer, clash-first, draft-above-app, ready-version, updated
 - **PAGEUI-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost. It promises a copy only when there is one on this computer.
   Required scenarios: only-copy, delete-asks, delete-done, delete-other-artifact
 - **PAGEUI-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. Its lists are whole, and a list that repeats itself is refused. A page that is gone says so.
-  Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place
+  Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place, settings-in-tabs
 - **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
   Required scenarios: ask-in-agents, ask-card, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes
 

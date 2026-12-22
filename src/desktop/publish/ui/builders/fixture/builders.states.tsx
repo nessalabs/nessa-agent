@@ -2,6 +2,7 @@ import { matrix, page, type Feature, type State } from "@nessalabs/lightbox"
 import type { ReactNode } from "react"
 import { CloudRefused } from "../../../../cloud/model/refusal"
 import type { PublishedPage } from "../../../model/page"
+import type { Sharing } from "../../use-sharing"
 import { Scene, type SourceChange } from "./scene"
 import { DraftBar, PageBuilders } from ".."
 
@@ -16,7 +17,7 @@ const nothing = () => {}
 
 const state = (
   cloud: string,
-  screen: (page: PublishedPage) => ReactNode,
+  screen: (page: PublishedPage, sharing: Sharing) => ReactNode,
   change?: SourceChange,
 ): State => ({
   render: () => (
@@ -25,9 +26,10 @@ const state = (
     </Scene>
   ),
 })
-const builders = (page: PublishedPage) => (
+const builders = (page: PublishedPage, sharing: Sharing) => (
   <div className="publish-page" style={{ maxWidth: 640 }}>
     <PageBuilders
+      sharing={sharing}
       page={page}
       onMerge={nothing}
       onOpenLink={nothing}
@@ -35,7 +37,9 @@ const builders = (page: PublishedPage) => (
     />
   </div>
 )
-const strip = (page: PublishedPage) => <DraftBar page={page} onMerge={nothing} />
+const strip = (_: PublishedPage, sharing: Sharing) => (
+  <DraftBar sharing={sharing} onMerge={nothing} />
+)
 
 export const Builders = state("build-builders", builders)
 export const BuildersOneInvited = {

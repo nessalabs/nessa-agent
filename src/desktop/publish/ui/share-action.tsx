@@ -7,7 +7,7 @@ import { shareLabel, type ShareLabel } from "../model/share"
 import { ShareBoxSurface } from "./share-box-surface"
 import { ReturnFocus } from "./return-focus"
 import { useSharedArtifact } from "./artifact-sharing"
-import type { Sharing } from "./use-sharing"
+import { dropRefusal, type Sharing } from "./use-sharing"
 import "./share-action.css"
 
 const labels: Readonly<Record<ShareLabel, string>> = {
@@ -66,7 +66,10 @@ function PublishAction({
         className="publish-action"
         data-artifact-action="publish"
         aria-label={labels[label]}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          dropRefusal(sharing)
+          setOpen(true)
+        }}
       >
         <Share />
         <span>{labels[label]}</span>

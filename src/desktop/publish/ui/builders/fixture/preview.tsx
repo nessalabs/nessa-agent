@@ -8,6 +8,7 @@ import "../../../../styles.css"
 import { CloudRefused } from "../../../../cloud/model/refusal"
 import { CopyPage, DraftBar, PageBuilders, PageClash } from ".."
 import type { PublishedPage } from "../../../model/page"
+import type { Sharing } from "../../use-sharing"
 import { Scene, type SourceChange } from "./scene"
 
 const nothing = () => {}
@@ -30,13 +31,14 @@ const named = <T,>(table: Record<string, T>, name: string | null): T | undefined
 
 const answer = named(answers, query.get("answer"))
 
-const changes = (page: PublishedPage) => (
-  <PageClash page={page} onClose={nothing} onSettled={nothing} />
+const changes = (page: PublishedPage, sharing: Sharing) => (
+  <PageClash sharing={sharing} name={page.name} onClose={nothing} onSettled={nothing} />
 )
-const screens: Record<string, (page: PublishedPage) => ReactNode> = {
-  builders: (page) => (
+const screens: Record<string, (page: PublishedPage, sharing: Sharing) => ReactNode> = {
+  builders: (page, sharing) => (
     <main className="publish-page" style={{ maxWidth: 640, padding: 24 }}>
       <PageBuilders
+        sharing={sharing}
         page={page}
         onMerge={nothing}
         onOpenLink={nothing}
@@ -44,7 +46,7 @@ const screens: Record<string, (page: PublishedPage) => ReactNode> = {
       />
     </main>
   ),
-  draft: (page) => <DraftBar page={page} onMerge={nothing} />,
+  draft: (_, sharing) => <DraftBar sharing={sharing} onMerge={nothing} />,
   copy: () => (
     <CopyPage
       {...(query.has("link") ? { url: link } : {})}
