@@ -7,6 +7,7 @@ import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-
 import type { PublishSource } from "../../application/ports"
 import {
   nameFault,
+  tidyAddressName,
   type PageSummary,
   type PublishedPage,
   type PublishOffer,
@@ -52,8 +53,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     made += 1
     return `${kind}-made-${made}`
   }
-  const count = () =>
-    [...pages.values()].filter(({ page }) => page.state === "live").length
+  const count = () => pages.size
   const stopped = (): PublishStop | undefined => {
     if (seed.stopped) return seed.stopped
     return seed.mostPages !== null && count() >= seed.mostPages
@@ -88,7 +88,8 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     usedUrls.set(url, pageId)
     return url
   }
-  const privateUrl = () => `https://nessa.page/p/${newId("private")}`
+  const privateUrl = (name: string) =>
+    `https://nessa.page/p/${newId("private")}#${tidyAddressName(name).replace(/^-|-$/g, "")}`
   const freeName = (suggested: string) => {
     let name = suggested
     for (let next = 2; usedUrls.has(urlOf(name)); next += 1) name = `${suggested}-${next}`
@@ -110,16 +111,16 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     if (pageFor(change.artifact)) refuse({ kind: "not_allowed" })
     const pageId = newId("page")
     const url =
-      change.to.access === "public" ? publicUrl(change.to.name, pageId) : privateUrl()
+      change.to.access === "public"
+        ? publicUrl(change.to.name, pageId)
+        : privateUrl(offer.name)
     const first = firstPage(pageId, url, offer, change, seed.you, ports.now())
     pages.set(first.page.pageId, first)
   }
   const checkMayPublish = ({ page }: HeldPage, change: PageChange) => {
     if (!["update", "make_live", "publish_draft"].includes(change.kind)) return
     if (page.state === "stopped") refuse({ kind: "page_stopped" })
-    const stop =
-      page.state === "down" && change.kind !== "publish_draft" ? stopped() : seed.stopped
-    if (stop) refuse(stop)
+    if (seed.stopped) refuse(seed.stopped)
   }
   const finishMerge = (pageId: string) =>
     ports.after(mergeTakes, () => {

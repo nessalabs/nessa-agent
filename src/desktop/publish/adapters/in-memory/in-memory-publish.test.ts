@@ -50,16 +50,14 @@ describe("the publishing stand-in", () => {
       pageId: first.pageId,
       over: first.change,
     })
-    await source.change("press-3", publish)
-    const back = await refusalFrom(
-      source.change("press-4", {
-        kind: "update",
-        pageId: first.pageId,
-        version: 1,
-        over: first.change + 1,
-      }),
-    )
-    expect(back).toEqual(stopped)
+    expect(await refusalFrom(source.change("press-3", publish))).toEqual(stopped)
+    const { pageId } = first
+    const over = first.change + 1
+    await source.change("press-4", { kind: "update", pageId, version: 1, over })
+    expect((await source.page(pageId)).state).toBe("live")
+    await source.change("press-5", { kind: "delete", pageId, over: over + 1 })
+    await source.change("press-6", publish)
+    expect((await source.standing(trip)).kind).toBe("page")
   })
 
   it("[CLOUDUI-010|test|two-versions] an update waits until both changes are together", async () => {

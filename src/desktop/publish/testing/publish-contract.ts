@@ -164,6 +164,7 @@ export function publishContract(
       await change(world, { kind: "make_private" })
       const page = await pageOf(world)
       expect(page).toMatchObject({ access: "private", serversCanRead: false })
+      expect(page.url).toMatch(/^https:\/\/nessa\.page\/p\/[^#]+#[a-z0-9-]+$/)
       expect(page.together.anyone).toBeUndefined()
       expect(page.options.searchable).toBe(false)
       expect(page.url).not.toBe(live.url)

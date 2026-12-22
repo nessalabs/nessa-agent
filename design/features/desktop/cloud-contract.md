@@ -79,7 +79,7 @@ stateDiagram-v2
   Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
 - **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them.
   Required scenarios: going-private, going-public, other-mode, private-stays-private, servers-read
-- **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`.
+- **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`. A page taken down still counts until it is deleted.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
   Required scenarios: copy-states, every-page, locked-copies, one-place, published-among
@@ -145,6 +145,11 @@ and the screens do not depend on how:
   removes every version. The person asked for the same page in the other mode, so
   the port promises that the version people see is up again when the change is
   done. The gateway publishes it again as part of the change.
+- **Another address for a public page.** The cloud names an address when a page
+  is first public or goes public again, and has no command that moves a public
+  page. The port has none either.
+- **A private link.** `url` is the whole link, with the page's name after `#`.
+  The gateway adds that part, and no server is sent it.
 - **The name rule.** `nameFault` helps while the person types. The cloud's
   `PageName` owns the rule and refuses a name whatever the desktop thinks.
 - **Closing a screen.** It forgets a press that is still open. The next screen

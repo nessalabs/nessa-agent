@@ -30,7 +30,7 @@ export interface PageTools {
   readonly now: number
   readonly newId: (kind: string) => string
   readonly publicUrl: (name: string) => string
-  readonly privateUrl: () => string
+  readonly privateUrl: (name: string) => string
 }
 
 export type KeptPageChange = Exclude<PageChange, { kind: "publish" | "delete" }>
@@ -168,7 +168,7 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         page: {
           ...moved.page,
           access: "private",
-          url: tools.privateUrl(),
+          url: tools.privateUrl(page.name),
           options: { ...page.options, searchable: false },
           together: { on, change: at + 1 },
           serversCanRead: false,

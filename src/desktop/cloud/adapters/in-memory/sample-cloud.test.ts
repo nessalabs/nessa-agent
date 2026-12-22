@@ -92,9 +92,7 @@ describe("the sample window's cloud", () => {
       await cloud.copies.standing()
       await cloud.accountKey.standing()
       const { publishedPages } = await cloud.usage.usage()
-      expect(publishedPages.used).toBe(
-        pages.filter((each) => each.state === "live").length,
-      )
+      expect(publishedPages.used).toBe(pages.length)
     },
   )
 
