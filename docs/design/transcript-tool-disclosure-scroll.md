@@ -17,7 +17,9 @@ The waterfall and the untimed list are the same `ToolTrace`. A call with no
 `startedAtMs` has no bar, and a run with none drops the time column
 (`spanOf` in the kit's `tool-trace.tsx`). The sample run used for the
 evidence omitted those times, so it drew the untimed list. The hold listens
-for that trace's header, call row, and folded-earlier row. The sample run
+for that trace's header, call row, and folded-earlier row, and for a control
+on a message's caption (`CaptionDisclosure`), which opens a long message or
+its retries. The sample run
 now has times, and the check requires the axis and the bars.
 
 The resize follow is the `ResizeObserver` in
@@ -31,7 +33,8 @@ has the same anchoring, so it uses the same hold.
 
 `following` means the reader is at the end (within the scroller's threshold).
 `reading` means they are not. `free` means no tool disclosure is in motion.
-`held` means one is: a tool line, a call row, or the folded-earlier row.
+`held` means one is: a tool line, a call row, the folded-earlier row, or a
+message caption's control.
 
 | Follow | Hold | Content grows or shrinks | What scroll does |
 | --- | --- | --- | --- |
