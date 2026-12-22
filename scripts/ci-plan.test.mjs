@@ -462,6 +462,23 @@ test("manifests are read for members and every kind of path dependency", () => {
   )
 })
 
+test("the release packaging is built here only when the packaging changes", () => {
+  for (const path of [
+    "scripts/desktop/prepare-runtime.mjs",
+    "scripts/desktop/host-bundle.mjs",
+    "scripts/terminal/ghostty.sh",
+    "src-tauri/tauri.conf.json",
+    "crates/nessa-sdk/harnesses/claude-acp/package.json",
+    "Cargo.lock",
+  ])
+    assert.equal(plan(path).packaging, true, path)
+  for (const path of ["crates/nessa-server/src/a.rs", "src/desktop/a.tsx"])
+    assert.equal(plan(path).packaging, false, path)
+  assert.equal(planChange([], null, { event: "push" }).packaging, false)
+  assert.equal(planChange([], null, { event: "merge_group" }).packaging, false)
+  assert.equal(planChange([], null, { event: "schedule" }).packaging, true)
+})
+
 test("the GitHub output spells every answer, the package list as cargo takes it", () => {
   const output = githubOutput(plan("crates/nessa-server/src/a.rs"))
   assert.equal(
@@ -474,6 +491,7 @@ test("the GitHub output spells every answer, the package list as cargo takes it"
       "platform_tests=false",
       "full=true",
       "matrix=true",
+      "packaging=false",
       "stress=false",
       'stress_shards=["none"]',
       "",

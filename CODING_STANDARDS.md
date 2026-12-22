@@ -1187,9 +1187,9 @@ worked example.
 
 The `state-models` job runs `scripts/spec-scope.mjs` and
 `scripts/spec-evidence.sh` on diff-affected feature files, `*_proofs.rs` crates,
-and state pages. A failed Kani proof fails `Every check passed` (it is not
-advisory), but a merge does not wait for it. A
-feature that predates its feature file needs one only when it changes.
+and state pages. Kani proofs and models are a required cached CI check (not
+advisory); their negative controls run on the schedule and when a model changes.
+A feature that predates its feature file needs one only when it changes.
 
 ## Adding a check to CI
 
@@ -1197,9 +1197,11 @@ feature that predates its feature file needs one only when it changes.
 most of its time is `rustc`. Every new check is paid on every push (and across
 three runners if placed in the platform steps).
 
-- **Merges wait for the short jobs only.** `required-checks` names the jobs that
-  finish within half an hour; `every-check` names all of them. A new job
-  joins `every-check`, and `required-checks` only if it stays that short.
+- **A check blocks a merge when it can find a break in what we ship.**
+  `required-checks` names those jobs, and `every-check` names all of them. A
+  slow check is split or narrowed to the changes that reach it, not dropped.
+- **Do not repeat the release build.** Work `release.yml` already does runs here
+  only when the change is to that work.
 - **One failure hides nothing.** A step that does not need the step before it
   runs under `!cancelled()`.
 - **Reuse existing jobs.** Add Linux-only or platform-independent checks to

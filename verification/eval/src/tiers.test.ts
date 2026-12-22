@@ -183,9 +183,11 @@ describe("tier matrix", () => {
     assert.match(step, /--changed-from "origin\/\$\{GITHUB_BASE_REF:-main\}"/)
     assert.match(step, /--out "\$STRESS_EVIDENCE\/eval-pr"/)
     assert.match(job, /Fetch the base branch for the eval pr tier/)
-    assert.match(job, /^conversation-checks:\n/)
+    assert.match(job, /^evals:\n/)
     assert.doesNotMatch(job.split("\n    steps:")[0], /outputs\.stress\b/)
-    assert.doesNotMatch(step, /matrix\.shard/)
+    const shards = /^ {8}shard: \[([\d, ]+)\]$/m.exec(job)?.[1].split(", ")
+    assert.deepEqual(shards, ["1", "2", "3", "4"])
+    assert.ok(step.includes(`--shard "\${{ matrix.shard }}/${shards?.length}"`))
   })
 
   test("every tier a ci.json declares has a trigger, and every eval.yml schedule runs a tier", () => {
@@ -228,7 +230,7 @@ describe("tier matrix", () => {
       "utf8",
     )
     const checks = localAuth.slice(
-      localAuth.indexOf("\n  conversation-checks:\n"),
+      localAuth.indexOf("\n  evals:\n"),
       localAuth.indexOf("- name: Run the eval pr tier"),
     )
     assert.match(checks, /uses: \.\/\.github\/actions\/eval-world/)

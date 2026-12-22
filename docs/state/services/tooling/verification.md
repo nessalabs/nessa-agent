@@ -177,28 +177,36 @@ each entry on top of the newest `main` (and the entries ahead of it) and runs
 `local-auth.yml` on that exact commit as a `merge_group` event. Only a commit
 that passed lands.
 
-The one check a merge waits for is `Required checks passed`. It names only the
-jobs that finish within half an hour: workflow lint, `gateway-contract`,
-`frontend`, the Linux tests (`linux-tests`), SDK coverage, and `live-world`,
-which starts a real gateway and window once. The model checks, the evaluation
-tier, the native Linux desktop, and the Windows and macOS legs also run on the
-pull request, but nothing waits for them. `Every check passed` reports on all
-of them together, and a failure there on `main` is fixed or reverted first.
+The one check a merge waits for is `Required checks passed`. It names every
+job that can find a break in what we ship: workflow lint, `gateway-contract`,
+`frontend`, the Linux and macOS tests, SDK coverage, one live gateway and
+window (`live-world`), the evaluation tier (`evals`, in four parts),
+`conversation-checks`, the native Linux window, and the state models and Kani
+proofs. `Every check passed` adds the jobs a merge does not wait for: the
+Windows jobs, because no release is built for Windows, and `model-controls`,
+which breaks each model on purpose to test its check. A failure there on `main`
+is fixed or reverted first.
+
+Work that another build already does is not repeated on every change:
+
+| Work | Who does it | When `local-auth.yml` does it too |
+| --- | --- | --- |
+| The optimized desktop runtime and the macOS release-profile compile | `release.yml`, for every release | The change touches packaging (`packaging` in `scripts/ci-plan.mjs`), or the run is scheduled. The native window otherwise runs on a debug build of the same files (`NESSA_RUNTIME_PROFILE=dev`) |
+| Negative controls and advisory rule evidence | the six-hourly run | A state page or the model scripts changed |
 
 The queue run checks what combining can break, not what the pull request
 already proved. `scripts/ci-plan.mjs` gives a `merge_group` event its own plan:
 every crate is linted (`cargo clippy` with `-D warnings` in the
 `gateway-contract` job), the frontend job runs what `pnpm frontend:check`
 runs, as separate steps (format, lint, protocol and generated-file checks, type
-checks, unit tests, build), and the state models and workflow lint run as
-always. `linux-tests` runs every
-crate's tests, and `live-world` starts the product. The Windows and macOS legs
-are skipped (`matrix=false`), because the merge does not wait for them. A break
-that only one platform's compiler sees therefore shows on the push to `main`;
-it was the second most common way two clean pull requests broke `main`
-together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The
-long behaviour suites (scripted and chaos, the native desktop job, the
-Windows server suites and SDK coverage) say `false` and are skipped there too.
+checks, unit tests, build), and workflow lint runs as always. `state-models`
+checks what the entry changed since the queue's base. `linux-tests` runs every
+crate's tests, `live-world` starts the product, and `macos-tests` lints every
+crate and runs its smoke and platform checks without the shared Rust suite
+(`platform_tests=false`). The Windows legs are skipped (`matrix=false`), because
+the merge does not wait for them. The long behaviour suites (the evaluation
+tier, scripted and chaos, the native desktop job and SDK coverage) say `false`
+and are skipped there too.
 They ran on the pull request and run again on the push to `main`. The
 conversation stress check runs on neither (below). `scripts/ci-result.mjs` accepts those skips only when the plan output
 says `false`, and its tests try every combination of skipped jobs for a queue

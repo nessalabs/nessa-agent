@@ -122,6 +122,9 @@ export const FILES_API_LIMIT = 3000
 
 export const STRESS_SHARDS = 4
 
+const PACKAGING =
+  /^(scripts\/desktop\/(prepare|materialize-bin-links|precompress-web|runtime-|release-|build|bundle-|host-bundle|host-runtime|panel-bundle|elf-|verify-)|scripts\/terminal\/|src-tauri\/(tauri[^/]*\.json|build\.rs|Cargo\.toml)$|crates\/nessa-sdk\/harnesses\/|\.github\/workflows\/(local-auth|release|host-bundle)\.yml$)/
+
 export const STRESS_EVENTS = ["schedule", "workflow_dispatch"]
 
 export function stressShards(count) {
@@ -295,6 +298,7 @@ function planScope(files, graph, event) {
     platformTests: true,
     full: true,
     matrix: true,
+    packaging: event !== "push",
     reasons: [reason],
   })
   const paths = files.flatMap((file) =>
@@ -309,6 +313,7 @@ function planScope(files, graph, event) {
       platformTests: false,
       full: false,
       matrix: false,
+      packaging: false,
       reasons: ["merge_group runs the checks a merge waits for on the newest main"],
     }
   if (event === "superseded")
@@ -320,6 +325,7 @@ function planScope(files, graph, event) {
       platformTests: false,
       full: false,
       matrix: false,
+      packaging: false,
       reasons: ["a newer commit on the branch has a run that checks this one too"],
     }
   if (event !== "pull_request") return everything(`${event} runs everything`)
@@ -392,6 +398,7 @@ function planScope(files, graph, event) {
     platformTests: rust && platformTests,
     full: true,
     matrix: true,
+    packaging: paths.some((path) => PACKAGING.test(path)),
     reasons,
   }
 }
@@ -427,6 +434,7 @@ export function githubOutput(plan) {
     `platform_tests=${plan.platformTests}`,
     `full=${plan.full}`,
     `matrix=${plan.matrix}`,
+    `packaging=${plan.packaging}`,
     `stress=${plan.stressShards.length > 0}`,
     `stress_shards=${JSON.stringify(plan.stressShards.length > 0 ? plan.stressShards : ["none"])}`,
     "",

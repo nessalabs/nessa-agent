@@ -22,11 +22,16 @@ function needs(code, jobs, plan = {}) {
 
 const REQUIRED = [
   "changes",
+  "conversation-checks",
+  "evals",
   "frontend",
   "gateway-contract",
+  "linux-desktop",
   "linux-tests",
   "live-world",
+  "macos-tests",
   "sdk-domain-coverage",
+  "state-models",
   "workflows",
 ]
 const AGGREGATES = ["required-checks", "every-check"]
@@ -37,6 +42,8 @@ const compileJobs = {
   frontend: "success",
   "live-world": "success",
   "linux-tests": "success",
+  "macos-tests": "success",
+  evals: "success",
   "linux-desktop": "success",
   "local-auth": "success",
   "windows-server-tests": "success",
@@ -144,7 +151,7 @@ function neededJobs(block) {
   return [...block.text.matchAll(/^\s+- ([a-z0-9-]+)\r?$/gm)].map((match) => match[1])
 }
 
-test("a merge waits for the short jobs and never for a slow one", () => {
+test("a merge waits for every job that can find a break in what we ship", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
@@ -154,9 +161,31 @@ test("a merge waits for the short jobs and never for a slow one", () => {
   assert.match(required.text, /always\(\) && !cancelled\(\)/)
   assert.match(required.text, /node scripts\/ci-result\.mjs/)
   assert.deepEqual(neededJobs(required).toSorted(), REQUIRED)
+  const others = jobBlocks(workflow)
+    .map((block) => block.id)
+    .filter((id) => !AGGREGATES.includes(id) && !REQUIRED.includes(id))
+  assert.deepEqual(others.toSorted(), [
+    "local-auth",
+    "model-controls",
+    "windows-server-tests",
+  ])
 })
 
-test("the Linux tests run the platform legs' own steps", () => {
+test("the tests of the model checks may be skipped only when no model changed", () => {
+  const run = (controls, result) =>
+    evaluateChecks({
+      ...needs("true", compileJobs),
+      "state-models": { result: "success", outputs: { controls } },
+      "model-controls": { result },
+    }).ok
+  assert.equal(run("false", "skipped"), true)
+  assert.equal(run("true", "skipped"), false)
+  assert.equal(run(undefined, "skipped"), false)
+  assert.equal(run("false", "failure"), false)
+  assert.equal(run("true", "success"), true)
+})
+
+test("Linux and macOS run the platform legs' own steps", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
@@ -164,11 +193,13 @@ test("the Linux tests run the platform legs' own steps", () => {
   const blocks = jobBlocks(workflow)
   const text = (id) => blocks.find((block) => block.id === id).text
   assert.match(text("local-auth"), /^ {4}steps: &platform-steps\r?$/m)
-  assert.match(text("linux-tests"), /^ {4}steps: \*platform-steps\r?$/m)
-  assert.match(
-    text("linux-tests"),
-    /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' \}\}/,
-  )
+  for (const id of ["linux-tests", "macos-tests"]) {
+    assert.match(text(id), /^ {4}steps: \*platform-steps\r?$/m)
+    assert.match(
+      text(id),
+      /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' \}\}/,
+    )
+  }
 })
 
 test("a failed step does not hide the checks after it", () => {
@@ -199,6 +230,13 @@ test("a failed step does not hide the checks after it", () => {
       "id: fixture-builds",
       "name: Keep the evidence of a failed run",
     ],
+    evals: [
+      "uses",
+      "id: gateway-build",
+      "id: fixture-builds",
+      "name: Keep the evidence of a failed run",
+    ],
+    "model-controls": ["uses", "name: Build the checker"],
   }
   for (const [id, allowed] of Object.entries(setup)) {
     const { text } = jobBlocks(workflow).find((block) => block.id === id)
@@ -249,6 +287,7 @@ test("the full aggregate names every other job, and only the unguarded jobs alwa
 
   const unguarded = blocks
     .filter((block) => !AGGREGATES.includes(block.id))
+    .filter((block) => block.id !== "model-controls")
     .filter((block) => !block.text.includes("needs.changes.outputs.code"))
     .map((block) => block.id)
   assert.deepEqual(unguarded.toSorted(), [...ALWAYS_RUN].toSorted())
@@ -315,12 +354,20 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     const matrix = local.match(/matrix:\s+os: \[([^\]]+)\]/)
     assert.ok(matrix)
     const runners = matrix[1].split(",").map((runner) => runner.trim())
-    assert.equal(runners.length, 2)
-    assert.match(runners[0], /^windows-latest$/)
-    assert.match(runners[1], /^macos-latest$/)
-    for (const [index, runner] of runners.entries()) {
-      const partition = index === 0 ? "remaining" : "all"
-      assert.ok(local.includes(`- os: ${runner}\n            partition: ${partition}`))
+    assert.deepEqual(runners, ["windows-latest"])
+    assert.match(local, /^ {8}partition: \[remaining\]\r?$/m)
+    for (const [id, runner] of [
+      ["linux-tests", "ubuntu-22.04"],
+      ["macos-tests", "macos-latest"],
+    ]) {
+      const leg = blocks.find((block) => block.id === id).text
+      assert.match(
+        leg,
+        new RegExp(
+          `os: \\[${runner.replace(".", "\\.")}\\]\\r?\\n {8}partition: \\[all\\]`,
+        ),
+        id,
+      )
     }
     assert.match(server, /runs-on: windows-latest/)
     for (const block of [local, server]) {
@@ -351,7 +398,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     // The release-profile compile uses the Mac the matrix already has.
     assert.match(
       local,
-      /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
+      /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' && needs\.changes\.outputs\.packaging != 'false' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' && needs\.changes\.outputs\.packaging != 'false' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
     assert.equal(checkout.match(/runs-on: macos-latest/g), null)
     // Windows test files go to the workspace drive in every Windows job.
@@ -455,6 +502,7 @@ test("a merge queue entry passes with only the long suites and the platform legs
   )
   assert.deepEqual(skippable.toSorted(), [
     "conversation-checks",
+    "evals",
     "linux-desktop",
     "local-auth",
     "sdk-domain-coverage",
@@ -528,6 +576,8 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     frontend: skipped,
     "live-world": skipped,
     "linux-tests": skipped,
+    "macos-tests": skipped,
+    evals: skipped,
     "local-auth": skipped,
     "conversation-checks": skipped,
     "linux-desktop": skipped,

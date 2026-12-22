@@ -42,7 +42,7 @@ test("workflow installs go through the shared pnpm action", () => {
   )
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
   assert.match(evalWorld, /uses: \.\/\.github\/actions\/pnpm-install\n/)
-  assert.equal(localAuth.match(/uses: \.\/\.github\/actions\/eval-world/g)?.length, 2)
+  assert.equal(localAuth.match(/uses: \.\/\.github\/actions\/eval-world/g)?.length, 3)
   const stack = localSteps.find((step) =>
     step.startsWith("name: Install the Nessa stack's own dependencies"),
   )
@@ -78,7 +78,7 @@ test("desktop performance is manual, Mac-only, and keeps the existing budget", (
   )
   assert.match(
     workflow,
-    /NESSA_DESKTOP_PERFORMANCE: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\['desktop-performance'\] && matrix\.os == 'macos-latest' \}\}/,
+    /NESSA_DESKTOP_PERFORMANCE: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\['desktop-performance'\] \}\}/,
   )
   for (const name of [
     "Install optional desktop measurement dependencies",
@@ -94,4 +94,9 @@ test("desktop performance is manual, Mac-only, and keeps the existing budget", (
     assert.equal(step.includes("continue-on-error:"), false, name)
   }
   assert.match(workflow, /pnpm eval --only PERFBUDGET-001/)
+  assert.equal(workflow.match(/NESSA_DESKTOP_PERFORMANCE: /g)?.length, 1)
+  assert.ok(
+    workflow.indexOf("NESSA_DESKTOP_PERFORMANCE: ") >
+      workflow.indexOf("\n  macos-tests:"),
+  )
 })

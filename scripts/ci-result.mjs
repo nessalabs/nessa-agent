@@ -28,7 +28,17 @@ export const PLANNED_SKIPS = {
   "sdk-domain-coverage": "sdk",
   "conversation-checks": "full",
   "linux-desktop": "full",
+  evals: "full",
   "local-auth": "matrix",
+}
+
+/** The job that says `controls=false` when no model changed. */
+const CONTROLS = { job: "model-controls", decidedBy: "state-models" }
+
+function skippedControls(job, needs) {
+  if (job !== CONTROLS.job || !Object.hasOwn(needs, CONTROLS.decidedBy)) return false
+  const decided = needs[CONTROLS.decidedBy]
+  return jobResult(decided) === "success" && decided.outputs?.controls === "false"
 }
 
 function failure(job, result, reason) {
@@ -91,6 +101,7 @@ export function evaluateChecks(needs) {
       Object.hasOwn(outputs, plannedOutput) &&
       outputs[plannedOutput] === "false"
     if (!documentationOnly && result === "skipped" && planned) continue
+    if (result === "skipped" && skippedControls(job, needs)) continue
     failures.push(
       failure(
         job,

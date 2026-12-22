@@ -191,7 +191,7 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
     workflow.match(
       /uses: \.\/\.github\/actions\/eval-world\r?\n\s+with:\r?\n\s+rust-cache: \$\{\{ github\.event\.inputs\.rust-cache \|\| 'restore' \}\}/g,
     )?.length,
-    2,
+    3,
   )
   assert.match(
     evalWorld,
@@ -205,7 +205,7 @@ test("the Linux desktop job uniquely owns direct runtime assembly", () => {
   assert.equal(workflow.match(/run: node scripts\/desktop\/prepare\.mjs/g)?.length, 1)
   assert.match(
     workflow,
-    /name: Assemble the Linux desktop runtime\s+run: node scripts\/desktop\/prepare\.mjs/,
+    /name: Assemble the Linux desktop runtime\s+env:\s+NESSA_RUNTIME_PROFILE: \$\{\{ needs\.changes\.outputs\.packaging != 'false' && 'release' \|\| 'dev' \}\}\s+run: node scripts\/desktop\/prepare\.mjs/,
   )
   // The release assembles the runtime only inside the bundle build, through
   // the config's beforeBuildCommand, so what it verifies is what it packaged.
@@ -252,7 +252,7 @@ test("native Linux verification matches the release distribution and retains smo
     assert.ok(matrix, "the test matrix declares its platforms")
     assert.deepEqual(
       matrix[1].split(",").map((name) => name.trim()),
-      ["windows-latest", "macos-latest"],
+      ["windows-latest"],
     )
     const linuxTests = jobs.find(([name]) => name === "linux-tests")?.[1]
     assert.ok(linuxTests, "the Linux tests have a job")
@@ -708,14 +708,17 @@ test("apt installs and every CI job are bounded", () => {
       changes: 10,
       "gateway-contract": 45,
       frontend: 60,
-      "conversation-checks": 130,
+      "conversation-checks": 100,
+      evals: 140,
       "linux-desktop": 120,
       "live-world": 75,
       "local-auth": 140,
       "linux-tests": 140,
+      "macos-tests": 140,
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
-      "state-models": 90,
+      "state-models": 45,
+      "model-controls": 90,
       "required-checks": 10,
       "every-check": 15,
     },
@@ -1231,7 +1234,15 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
   assert.match(evalWorld, browsers)
   assert.doesNotMatch(checks, browsers)
   assert.match(checks, /needs: changes\r?\n/)
-  assert.match(checks, /run: cargo build -p nessa-client-core --example read_only_sync/)
+  for (const job of [checks, jobs.evals])
+    assert.match(
+      job,
+      /- id: fixture-builds\r?\n\s+uses: \.\/\.github\/actions\/eval-fixtures\r?\n/,
+    )
+  assert.match(
+    readFileSync(".github/actions/eval-fixtures/action.yml", "utf8"),
+    /cargo build -p nessa-client-core --example read_only_sync/,
+  )
   assert.doesNotMatch(checks, /pnpm test:e2e:stress -- /)
   for (const check of ["--only GHACCT-001", "pnpm test:e2e:chaos"])
     assert.equal(workflow.split(check).length - 1, 1, check)

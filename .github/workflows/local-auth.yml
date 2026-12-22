@@ -116,6 +116,7 @@ jobs:
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
       full: ${{ steps.decide.outputs.full }}
       matrix: ${{ steps.decide.outputs.matrix }}
+      packaging: ${{ steps.decide.outputs.packaging }}
       stress: ${{ steps.decide.outputs.stress }}
       stress_shards: ${{ steps.decide.outputs.stress_shards }}
     steps:
@@ -527,6 +528,76 @@ jobs:
         env:
           NESSA_EVAL_LIVE: required
         run: node --test verification/eval/src/live.test.ts
+  # The evaluation suite's pr tier, in four parts that each get a runner. In
+  # one job it ran out of its time budget: 95 of the 113 failures of run
+  # 50966122957 were checks it had no time left for.
+  evals:
+    name: Evaluation suite (${{ matrix.shard }} of 4)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    # 45 minutes for a slow browser mirror, a cold gateway build, and the 67
+    # that bound the checks.
+    timeout-minutes: 140
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
+    steps:
+      - uses: actions/checkout@v4
+      - id: gateway-build
+        uses: ./.github/actions/eval-world
+        with:
+          rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
+          eval-binary: true
+          save-cache: "false"
+      - id: fixture-builds
+        uses: ./.github/actions/eval-fixtures
+      # The eval pr tier runs the areas a pull request reaches (each area's
+      # reach.json) and reports the rest as not reached; a push runs them all.
+      # Each shard has the areas' whole budgets, so the suite no longer runs out
+      # of time and fails the checks it had not reached.
+      # Its bound is the areas' pr budgets plus the headroom in
+      # verification/eval/src/tiers.ts; tiers.test.ts holds it there.
+      - name: Fetch the base branch for the eval pr tier
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: ./.github/actions/fetch-base
+      - name: Run the eval pr tier
+        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed=()
+          if [ "$EVENT" = pull_request ]; then
+            changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
+          fi
+          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/4" --out "$STRESS_EVIDENCE/eval-pr"
+        env:
+          EVENT: ${{ github.event_name }}
+          NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+        timeout-minutes: 67
+      - name: Keep the evidence of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evals-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.STRESS_EVIDENCE }}
+          if-no-files-found: ignore
+          retention-days: 7
   # The checks that used to run after the stress check in its job: the
   # scripted gateway checks, the browser checks, the focused WebKit stress
   # steps and the conversation chaos check. Same gateway build, same browsers.
@@ -537,9 +608,8 @@ jobs:
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
-    # combined job, plus a cold gateway build, and the eval pr tier is
-    # bounded at 67. 45 + 16 + 67 is 128, so 130.
-    timeout-minutes: 130
+    # combined job, plus a cold gateway build.
+    timeout-minutes: 100
     services:
       postgres:
         image: postgres:16
@@ -562,31 +632,7 @@ jobs:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
           eval-binary: true
       - id: fixture-builds
-        run: |
-          # The local sandbox host and runner (enterprise sandbox eval stories).
-          cargo build -p nessa-sandbox --features contract-tests --bins
-          cargo build -p nessa-sandbox-runner --bins
-          # The key service a replica pair seals its secrets with (stress fixture enterpriseOrg).
-          cargo build -p nessa-kms-aws --features fake --bins
-          # The CloudFormation stand-in (stress fixture awsAccount).
-          cargo build -p nessa-aws-setup --features fake --bins
-          # The Postgres tenancy race helper (TENANCY-003).
-          cargo build -p nessa-postgres --example tenancy_chaos
-      # The peer step enrolls through this example. It is not the gateway
-      # build chaos waits on.
-      - name: Build the peer example
-        if: ${{ !cancelled() }}
-        run: cargo build -p nessa-client-core --example read_only_sync
-      - name: Build the app server example
-        if: ${{ !cancelled() }}
-        run: cargo build -p nessa-app-package --example app_server
-      # The hostedSignIn step signs the phone's Rust path in through this example.
-      - name: Build the hosted phone example
-        if: ${{ !cancelled() }}
-        run: cargo build -p nessa-device-client --example hosted_phone
-      - name: Build the account launch tests
-        if: ${{ !cancelled() }}
-        run: cargo test -p nessa-server --lib --no-run
+        uses: ./.github/actions/eval-fixtures
       # The enterprise authority store suite runs on memory, SQLite and the
       # job's Postgres service.
       - name: Enterprise authority on the memory, SQLite and Postgres stores
@@ -596,27 +642,6 @@ jobs:
         run: |
           cargo clippy -p nessa-enterprise --all-targets -- -D warnings
           cargo test -p nessa-enterprise
-      # The eval pr tier runs the areas a pull request reaches (each area's
-      # reach.json) and reports the rest as not reached; a push runs them all.
-      # Its bound is the areas' pr budgets plus the headroom in
-      # verification/eval/src/tiers.ts; tiers.test.ts holds it there.
-      - name: Fetch the base branch for the eval pr tier
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        uses: ./.github/actions/fetch-base
-      - name: Run the eval pr tier
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          changed=()
-          if [ "$EVENT" = pull_request ]; then
-            changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
-          fi
-          node verification/eval/src/run.ts --tier pr "${changed[@]}" --out "$STRESS_EVIDENCE/eval-pr"
-        env:
-          EVENT: ${{ github.event_name }}
-          NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
-        timeout-minutes: 67
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
@@ -813,7 +838,12 @@ jobs:
           eval "$ghostty"
           : "${PTY_RUNTIME_GHOSTTY_SOURCE:?}"
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
+      # The release build optimizes this runtime, about 25 minutes, and
+      # release.yml does that for every release. Here it is a debug build of the
+      # same files, unless the change is to the packaging itself.
       - name: Assemble the Linux desktop runtime
+        env:
+          NESSA_RUNTIME_PROFILE: ${{ needs.changes.outputs.packaging != 'false' && 'release' || 'dev' }}
         run: node scripts/desktop/prepare.mjs
       # This is the one platform where Tauri has a native WebDriver for the
       # WebKit host. It drives the real embedded executable through a message
@@ -854,22 +884,10 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.matrix != 'false' }}
     strategy:
       fail-fast: false
-      # `linux-tests` below runs these same steps on Linux.
-      # The macOS leg stays on macos-latest (Apple Silicon). Runs 42072698358
-      # and 42079903038 cancelled it with no steps: "The job was not acquired
-      # by Runner of type hosted even after multiple attempts", while a
-      # separate release-profile job on the same label did get a runner. That
-      # job's steps now run at the end of this leg, so one run asks the arm64
-      # pool for one runner. macos-15-intel was tried on c4563c958 and is not
-      # a substitute: 55 tests failed there, backup promotion with Retained
-      # and Rename.
+      # `linux-tests` and `macos-tests` below run these same steps.
       matrix:
-        os: [windows-latest, macos-latest]
-        include:
-          - os: windows-latest
-            partition: remaining
-          - os: macos-latest
-            partition: all
+        os: [windows-latest]
+        partition: [remaining]
     runs-on: ${{ matrix.os }}
     # The apt step can run 65 minutes and the Rust tests can run to their own
     # 60 (#366). On the 21 green Ubuntu legs of 2026-10-07, every other step
@@ -877,8 +895,6 @@ jobs:
     # so 140 minutes lets both step bounds finish before the job does.
     # Windows, which does not install these packages, took at most 27.9.
     timeout-minutes: 140
-    env:
-      NESSA_DESKTOP_PERFORMANCE: ${{ github.event_name == 'workflow_dispatch' && inputs['desktop-performance'] && matrix.os == 'macos-latest' }}
     steps: &platform-steps
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-crypto
@@ -1142,10 +1158,10 @@ jobs:
       # they use the Mac this leg already has, after its tests, and take about
       # two and a half minutes of it.
       - name: Build the frontend the desktop app embeds
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && needs.changes.outputs.packaging != 'false' }}
         run: pnpm build
       - name: Check the desktop app compiles in release profile
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && needs.changes.outputs.packaging != 'false' }}
         run: cargo check -p nessa-app --release --all-targets
 
   # The Linux run of the steps above, in a job of its own so the required check
@@ -1162,6 +1178,24 @@ jobs:
         partition: [all]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 140
+    steps: *platform-steps
+
+  # A merge waits for this one: macOS is what most people run, and it has
+  # failed tests that passed on Linux. It stays on macos-latest (Apple
+  # Silicon). macos-15-intel was tried on c4563c958 and is not a substitute:
+  # 55 tests failed there, backup promotion with Retained and Rename.
+  macos-tests:
+    name: local-auth (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    strategy:
+      matrix:
+        os: [macos-latest]
+        partition: [all]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 140
+    env:
+      NESSA_DESKTOP_PERFORMANCE: ${{ github.event_name == 'workflow_dispatch' && inputs['desktop-performance'] }}
     steps: *platform-steps
 
   # Linux used to run this after runtime assembly on the matrix leg: about nine
@@ -1215,12 +1249,13 @@ jobs:
   # Nessa Docs is the checker, pinned to one commit; it downloads its own
   # pinned, checksummed TLC and Java (`--install`).
   state-models:
-    name: State models and negative controls
+    name: State models and proofs
     runs-on: ubuntu-latest
-    # Full runs now check 150+ models (~5.5m), 2,089 negative controls (~42m),
-    # and the 12m advisory rule evidence step (~60m total). Ninety minutes
-    # bounds a full run with room for a cold checker download.
-    timeout-minutes: 90
+    # A full run checks 150+ models in about six minutes; the proofs are
+    # bounded at ten, and a cold checker or verifier download fits in the rest.
+    timeout-minutes: 45
+    outputs:
+      controls: ${{ steps.scope.outputs.models }}
     permissions:
       contents: read
       pull-requests: read
@@ -1231,7 +1266,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           NUMBER: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.before || github.event.merge_group.base_sha }}
         # A push to main runs these on the pull request's rule: every model
         # only when the commits it pushed touch a state page or the model
         # scripts, and rule evidence (with the controls of the bound models)
@@ -1246,7 +1281,7 @@ jobs:
               gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/files" \
                 --jq '.[] | .filename, (.previous_filename // empty)' > changed.txt
               ;;
-            push)
+            push | merge_group)
               if [ -z "${BEFORE//0/}" ]; then
                 node scripts/spec-scope.mjs --all >> "$GITHUB_OUTPUT"
                 exit 0
@@ -1289,14 +1324,6 @@ jobs:
         env:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
         run: node scripts/state-docs/check.mjs --models --install > models.json || { cat models.json; exit 1; }
-      - name: Run the negative controls
-        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
-        env:
-          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
-          PROBE_ARGS: ${{ steps.scope.outputs.probes }}
-        run: |
-          read -ra probe_args <<< "$PROBE_ARGS"
-          node scripts/state-docs/probe-models.mjs --install "${probe_args[@]}" > probes.json || { cat probes.json; exit 1; }
       - name: Replay TLA+ simulation traces against implementations
         if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
         env:
@@ -1322,26 +1349,6 @@ jobs:
           KANI_CRATES: ${{ steps.scope.outputs.kani_crates }}
           EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
         run: scripts/spec-evidence.sh
-      - uses: Swatinem/rust-cache@v2
-        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' && github.event.inputs.rust-cache != 'cold' }}
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@v2
-        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
-        continue-on-error: true
-        timeout-minutes: 3
-        with:
-          tool: cargo-nextest
-      - name: Rule evidence (advisory)
-        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
-        continue-on-error: true
-        timeout-minutes: 12
-        env:
-          REVISION: ${{ github.sha }}
-          PROBES: probes.json
-          SKIP_KANI: "1"
-          EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
-        run: scripts/spec-evidence.sh
       - name: Keep the rule evidence for the rule coverage page
         if: ${{ !cancelled() && (steps.scope.outputs.evidence == 'true' || steps.scope.outputs.kani_crates != '') }}
         continue-on-error: true
@@ -1352,13 +1359,77 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Breaks every model on purpose to show that its check notices, and runs the
+  # advisory rule evidence. That tests the checks, not the app, and takes about
+  # fifty minutes, so it runs on the schedule and when a model changes.
+  model-controls:
+    name: Negative controls and rule evidence
+    needs: [changes, state-models]
+    if: ${{ !cancelled() && needs.state-models.outputs.controls != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: nessalabs/nessa-docs
+          ref: 81825fe626f856c4b72ef42052e7b828c85ad079
+          path: .nessa-docs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the checker
+        working-directory: .nessa-docs
+        run: npm ci && npm run build:server
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: rule-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-evidence
+      - name: Run the negative controls
+        if: ${{ !cancelled() }}
+        env:
+          NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
+        run: |
+          node scripts/state-docs/probe-models.mjs --install --registered > probes.json || { cat probes.json; exit 1; }
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ !cancelled() && github.event.inputs.rust-cache != 'cold' }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          tool: cargo-nextest
+      - name: Rule evidence (advisory)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          REVISION: ${{ github.sha }}
+          PROBES: probes.json
+          SKIP_KANI: "1"
+          EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
+        run: scripts/spec-evidence.sh
+      - name: Keep the rule evidence for the rule coverage page
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rule-controls-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rule-evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job an aggregate names has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.
   #
-  # `required-checks` is the one check a merge waits for. It names only
-  # jobs that finish within half an hour, so waiting for it is practical. The slower jobs run on the
-  # same commit and again on `main`; `every-check` reports on all of them.
+  # `required-checks` is the one check a merge waits for: everything that can
+  # find a break in what we ship. `every-check` adds what cannot: Windows, which
+  # has no release, and the tests of the model checks themselves.
   required-checks:
     name: Required checks passed
     needs:
@@ -1369,6 +1440,11 @@ jobs:
       - live-world
       - linux-tests
       - sdk-domain-coverage
+      - macos-tests
+      - evals
+      - conversation-checks
+      - linux-desktop
+      - state-models
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1391,11 +1467,14 @@ jobs:
       - live-world
       - linux-tests
       - sdk-domain-coverage
+      - macos-tests
+      - evals
       - conversation-checks
       - linux-desktop
+      - state-models
+      - model-controls
       - local-auth
       - windows-server-tests
-      - state-models
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     # The verdict took at most 0.2 minutes in that sample; the rule coverage
@@ -1420,7 +1499,8 @@ jobs:
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
         continue-on-error: true
         with:
-          name: rule-evidence-${{ github.run_attempt }}
+          pattern: rule-*-${{ github.run_attempt }}
+          merge-multiple: true
           path: ${{ runner.temp }}/rule-evidence
       - uses: actions/download-artifact@v4
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
