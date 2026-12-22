@@ -36,16 +36,15 @@ use std::thread;
 use std::time::Duration;
 
 use nessa_app_package::{
-    read_package_folder, verify_inline_package, AppCredentialRecord, AppDesktopPolicyEvaluator,
-    CedarAppDesktopPolicy, DesktopAction, DesktopDecision, DesktopFacts, DesktopGrants,
-    DesktopRequest, InlineAsset, InlinePackage, PackageManifest, ServerRuntime, VerifiedPackage,
+    verify_inline_package, AppCredentialRecord, AppDesktopPolicyEvaluator, CedarAppDesktopPolicy,
+    DesktopAction, DesktopDecision, DesktopFacts, DesktopGrants, DesktopRequest, InlineAsset,
+    InlinePackage, PackageManifest, ServerRuntime, VerifiedPackage,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::app_grant_audit::FileGrantAudit;
 use crate::app_launchers::AppLaunchers;
-use crate::channel_paths::choose_folder;
 use crate::composition::HostDependencies;
 use crate::desktop_window::DESKTOP_WINDOW;
 use crate::host;
@@ -800,7 +799,7 @@ pub fn native_installed_apps(
     Some(apps)
 }
 
-fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == DESKTOP_WINDOW {
         Ok(())
     } else {
@@ -828,35 +827,6 @@ pub async fn installed_app_accept(
         apps.accept(&app_id, package, &digest, &accepted)
     })
     .await
-}
-
-#[tauri::command]
-pub async fn installed_app_from_folder(
-    window: WebviewWindow,
-) -> Result<Option<HandedPackage>, String> {
-    only_desktop(&window)?;
-    let Some(folder) = choose_folder(window.app_handle(), "Choose the app's folder").await? else {
-        return Ok(None);
-    };
-    tauri::async_runtime::spawn_blocking(move || read_package_folder(&folder))
-        .await
-        .map_err(|error| format!("could not finish: {error}"))?
-        .map(|package| Some(handed(package)))
-        .map_err(|refusal| refusal.code().to_owned())
-}
-
-fn handed(package: InlinePackage) -> HandedPackage {
-    HandedPackage {
-        manifest: package.manifest_base64,
-        assets: package
-            .assets
-            .into_iter()
-            .map(|asset| HandedAsset {
-                path: asset.path,
-                bytes: asset.bytes_base64,
-            })
-            .collect(),
-    }
 }
 
 /// The action Cedar is asked for each request.

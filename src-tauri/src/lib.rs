@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod agent_credentials;
+mod app_folder;
 mod app_grant_audit;
 mod app_launchers;
 pub mod app_link;
@@ -165,7 +166,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             call_pill::call_pill_read,
             call_pill::call_pill_press,
             call_pill::call_pill_drag,
-            installed_apps::installed_app_from_folder,
+            app_folder::installed_app_from_folder,
             installed_apps::installed_app_accept,
             installed_apps::installed_app_place,
             installed_apps::installed_app_credential,

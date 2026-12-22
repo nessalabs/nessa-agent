@@ -595,7 +595,8 @@ Cores, bounds and reused parts, before code.
   (`nessa-app-package/src/infrastructure/folder.rs`) reads the manifest and
   then the paths `PackageManifest::declared` lists, O(b) in the bytes read,
   bounded by the package limits; the `installed_app_from_folder` host command
-  shares the folder dialog with channels (`choose_folder`,
+  (`src-tauri/src/app_folder.rs`) gets the dialog and the reader through the
+  `AppFolders` port and shares the folder dialog with channels (`choose_folder`,
   `src-tauri/src/channel_paths.rs`). `useAppFolder` states the change over
   the one `run` and hands the package to `setUp` or `update`. It adds no
   state: `app-changes.ts` gains the `folder` and `permission` changes, whose
@@ -1044,7 +1045,8 @@ Checks that have landed:
 - PLUGIN-021 (`folder-through-setup-sheet`, `folder-updates-installed`,
   `folder-refusal-said`, `folder-unfinished-said`,
   `replaced-gateway-changes-nothing`):
-  `crates/nessa-app-package/tests/package_folder.rs` (whole folders byte for
+  `src-tauri/src/app_folder.rs` (cancelled, dialog failed, refused, read, on a
+  stand-in port); `crates/nessa-app-package/tests/package_folder.rs` (whole folders byte for
   byte, a link out of the folder, each refusal); `plugins-tab.test.tsx`; and
   the eval story `verification/eval/desktop/stories/app-from-folder.ts`.
 - PLUGIN-017 (`server-names-its-workspace`): `plugins.test.ts` and
