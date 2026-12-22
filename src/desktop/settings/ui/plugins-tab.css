@@ -85,6 +85,10 @@
   color: var(--destructive);
 }
 
+.settings-plugins-note[data-plugins-refused] {
+  color: var(--destructive);
+}
+
 .settings-plugin-card > .settings-plugins-note {
   flex-basis: 100%;
   margin: 0 0 8px;

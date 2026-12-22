@@ -8,6 +8,7 @@ use nessa_app_package::{
     shipped_version, verify_inline_package, AppPlace, AppVersionPolicyEvaluator, DesktopRequest,
     InlinePackage, InlineRefusal, PackageManifest, RequestedCapability, ServerRuntime, TeamRules,
     VerifiedPackage, VersionAction, VersionDecision, VersionFacts, MAX_APPROVED_VERSIONS,
+    MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_apps_core::catalogue::{offered, Candidate};
 use nessa_apps_core::generation::Generation;
@@ -15,8 +16,7 @@ use nessa_apps_core::setup::{
     next_effect, recorded_after, SetupEffect, SetupFacts, SetupRefusal, SetupStep,
 };
 use nessa_apps_core::shipped::{
-    MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_PACKAGE_VERSION_BYTES,
-    MAX_SHIPPED_VERSIONS, SHIPPED,
+    MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED,
 };
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::update::{
@@ -105,7 +105,7 @@ impl CatalogueEntry {
         Self {
             app_id: "a".repeat(MAX_EXTENSION_APP_ID_BYTES),
             name: "a".repeat(MAX_SHIPPED_NAME_BYTES),
-            package_version: "1".repeat(MAX_SHIPPED_PACKAGE_VERSION_BYTES),
+            package_version: "1".repeat(MAX_PACKAGE_VERSION_BYTES),
             digest: "0".repeat(64),
             description: Some("a".repeat(MAX_SHIPPED_DESCRIPTION_BYTES)),
             trust: VersionTrust::MadeByNessa,

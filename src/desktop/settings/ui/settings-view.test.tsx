@@ -685,4 +685,29 @@ describe("the app setup sheet", () => {
       await expect(asked).resolves.toBe(false)
       expect(sheet()).toBeNull()
     })
+
+  it("[PLUGIN-004|test|sheet-every-step] gives focus back to what opened it after it moved to Settings and back", async () => {
+    const gateway = {
+      installed: async () => [],
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+    await drawn(gateway)
+    const button = document.createElement("button")
+    document.body.append(button)
+    button.focus()
+    const { asked } = await asking("setUp", gateway)
+    await act(async () => setOpen(true))
+    await settled()
+    await act(async () => setOpen(false))
+    await settled()
+    expect(sheet()?.contains(document.activeElement)).toBe(true)
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>("[data-setup-cancel]")?.click(),
+    )
+    await expect(asked).resolves.toBe(false)
+    await vi.waitFor(async () => {
+      await settled()
+      expect(document.activeElement).toBe(button)
+    })
+    button.remove()
+  })
 })

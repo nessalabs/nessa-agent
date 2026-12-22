@@ -1425,7 +1425,7 @@ mod credentials {
 mod catalogue {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use nessa_apps_core::shipped::{MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_PACKAGE_VERSION_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED};
+    use nessa_apps_core::shipped::{MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED};
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
     async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
@@ -1824,7 +1824,7 @@ mod catalogue {
         let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
         assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
         assert_eq!(bound("description"), MAX_SHIPPED_DESCRIPTION_BYTES);
-        assert_eq!(bound("packageVersion"), MAX_SHIPPED_PACKAGE_VERSION_BYTES);
+        assert_eq!(bound("packageVersion"), nessa_app_package::MAX_PACKAGE_VERSION_BYTES);
         let another = bound("appId") + bound("name") + bound("description") + bound("packageVersion");
         assert!(
             text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another

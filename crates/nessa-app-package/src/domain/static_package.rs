@@ -12,6 +12,7 @@ pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_FILES: usize = 128;
 /// Maximum byte length of a relative asset path.
 pub const MAX_PATH_BYTES: usize = 240;
+pub const MAX_PACKAGE_VERSION_BYTES: usize = 128;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
 const MAX_REQUESTED_CAPABILITIES: usize = 12;
@@ -344,7 +345,9 @@ pub(crate) fn validate_declarations(
     input: ManifestDeclarations,
     json: Vec<u8>,
 ) -> Result<PackageManifest, PackageError> {
-    if input.package_version.trim().is_empty() {
+    if input.package_version.trim().is_empty()
+        || input.package_version.len() > MAX_PACKAGE_VERSION_BYTES
+    {
         return Err(PackageError::InvalidPackageVersion);
     }
     if input.assets.len() > MAX_FILES {

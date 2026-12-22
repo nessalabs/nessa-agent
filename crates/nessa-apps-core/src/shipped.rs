@@ -16,7 +16,6 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[ShippedVersion {
 
 pub const MAX_SHIPPED_VERSIONS: usize = 8;
 pub const MAX_SHIPPED_NAME_BYTES: usize = 64;
-pub const MAX_SHIPPED_PACKAGE_VERSION_BYTES: usize = 128;
 pub const MAX_SHIPPED_DESCRIPTION_BYTES: usize = 256;
 
 const _: () = assert!(SHIPPED.len() <= MAX_SHIPPED_VERSIONS);

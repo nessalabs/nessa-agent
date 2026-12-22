@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use nessa_app_package::{
     parse_manifest, verify_package, AppPlace, AssetIntegrityError, DesktopRequest, PackageError,
-    RequestedCapability, ServerRuntime, MAX_FILES, MAX_MANIFEST_BYTES,
+    RequestedCapability, ServerRuntime, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use serde_json::{json, Value};
@@ -187,6 +187,20 @@ fn applies_the_byte_ceiling_to_the_manifest_and_not_to_held_assets() {
     assert_eq!(
         parse_manifest(vec![b' '; MAX_MANIFEST_BYTES + 1]).unwrap_err(),
         PackageError::ManifestTooLarge
+    );
+}
+
+#[test]
+fn spec_plugin_018_a_package_version_longer_than_the_answer_holds_is_refused() {
+    let versioned = |length: usize| {
+        let mut input = manifest(vec![declaration("index.html", b"abc")]);
+        input["packageVersion"] = json!("1".repeat(length));
+        verify_package(encoded(&input), held())
+    };
+    assert!(versioned(MAX_PACKAGE_VERSION_BYTES).is_ok());
+    assert_eq!(
+        versioned(MAX_PACKAGE_VERSION_BYTES + 1).unwrap_err(),
+        PackageError::InvalidPackageVersion
     );
 }
 
