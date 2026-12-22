@@ -29,8 +29,8 @@ use crate::conversation::application::{
     WindowAnswer, WindowCommand, WindowControlVia, WindowSlot, WindowTarget,
 };
 use crate::conversation::domain::{
-    OpenPlace, PaneContent, WidgetRef, WindowAction, WindowArrangement, WindowColumn, WindowPane,
-    WindowPanel, WindowRefusal, WindowShowing, WindowSide, WindowView, WorkspaceWindow,
+    AppViewRef, OpenPlace, PaneContent, WidgetRef, WindowAction, WindowArrangement, WindowColumn,
+    WindowPane, WindowPanel, WindowRefusal, WindowShowing, WindowSide, WindowView, WorkspaceWindow,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -43,6 +43,7 @@ use nessa_protocol::product::generated::{
     WorkspaceWidget, WorkspaceWindow as WireWindow,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_types::app_identity::{AppViewId, ExtensionAppId};
 
 /// The schema's own bound on `revision`: the largest whole number a
 /// JavaScript client holds exactly.
@@ -342,14 +343,19 @@ fn panel(wire: WorkspacePanel) -> Result<WindowPanel, WindowRefusal> {
 
 /// A pane's item names exactly what its kind says it shows.
 fn content(item: WorkspacePaneItem) -> Result<PaneContent, WindowRefusal> {
-    match (item.kind, item.conversation_id, item.widget) {
-        (WorkspacePaneKind::Conversation, Some(id), None) => ConversationId::new(&id)
+    match (item.kind, item.conversation_id, item.widget, item.app) {
+        (WorkspacePaneKind::Conversation, Some(id), None, None) => ConversationId::new(&id)
             .map(PaneContent::Conversation)
             .map_err(|_| WindowRefusal::Shape),
-        (WorkspacePaneKind::Draft, None, None) => Ok(PaneContent::Draft),
-        (WorkspacePaneKind::Terminal, None, None) => Ok(PaneContent::Terminal),
-        (WorkspacePaneKind::Widget, None, Some(widget)) => {
+        (WorkspacePaneKind::Draft, None, None, None) => Ok(PaneContent::Draft),
+        (WorkspacePaneKind::Terminal, None, None, None) => Ok(PaneContent::Terminal),
+        (WorkspacePaneKind::Widget, None, Some(widget), None) => {
             Ok(PaneContent::Widget(widget_ref(widget)?))
+        }
+        (WorkspacePaneKind::App, None, None, Some(shown)) => {
+            let app = ExtensionAppId::new(shown.app_id).map_err(|_| WindowRefusal::Shape)?;
+            let view = AppViewId::new(shown.view).map_err(|_| WindowRefusal::Shape)?;
+            Ok(PaneContent::App(AppViewRef::new(app, view)))
         }
         _ => Err(WindowRefusal::Shape),
     }

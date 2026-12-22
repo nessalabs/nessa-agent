@@ -4201,6 +4201,45 @@ pub struct AppPackage {
     pub manifest: String,
     pub assets: Vec<AppPackageAsset>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppViewPlace {
+    #[serde(rename = "sidebar")]
+    Sidebar,
+    #[serde(rename = "pane")]
+    Pane,
+}
+impl AppViewPlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+            Self::Pane => "pane",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppViewOpens {
+    #[serde(rename = "here")]
+    Here,
+    #[serde(rename = "beside")]
+    Beside,
+}
+impl AppViewOpens {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Here => "here",
+            Self::Beside => "beside",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppView {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub places: Vec<AppViewPlace>,
+    pub opens: AppViewOpens,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppReview {
@@ -4216,8 +4255,7 @@ pub struct AppReview {
     pub trust: AppTrust,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AppSource>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub place: Option<String>,
+    pub views: Vec<AppView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4383,6 +4421,7 @@ pub struct InstalledApp {
     pub digest: AppDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AppSource>,
+    pub views: Vec<AppView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7293,6 +7332,8 @@ pub enum WorkspacePaneKind {
     Widget,
     #[serde(rename = "terminal")]
     Terminal,
+    #[serde(rename = "app")]
+    App,
 }
 impl WorkspacePaneKind {
     pub fn as_str(self) -> &'static str {
@@ -7301,8 +7342,15 @@ impl WorkspacePaneKind {
             Self::Draft => "draft",
             Self::Widget => "widget",
             Self::Terminal => "terminal",
+            Self::App => "app",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceAppView {
+    pub app_id: String,
+    pub view: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7312,6 +7360,8 @@ pub struct WorkspacePaneItem {
     pub conversation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<WorkspaceWidget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<WorkspaceAppView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

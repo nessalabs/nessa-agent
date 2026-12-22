@@ -1169,9 +1169,16 @@ mod tests {
         runtime.spawn(async move { asking.admit(&acme()).await });
         runtime.block_on(reading.notified());
         runtime.shutdown_background();
-        std::thread::sleep(std::time::Duration::from_millis(600));
-        assert!(host.inner.table.try_lock().is_ok());
-        assert_eq!(host.slot(&acme()), Some(Slot::Idle));
+        let freed = (0..1_000).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            host.inner.table.try_lock().is_ok_and(|table| {
+                table
+                    .entries
+                    .get(&acme())
+                    .is_some_and(|entry| entry.slot == Slot::Idle)
+            })
+        });
+        assert!(freed, "the cancelled request still holds the host");
     }
 
     struct Scripted {

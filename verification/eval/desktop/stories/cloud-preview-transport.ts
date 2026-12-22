@@ -103,14 +103,24 @@ export default story(
       await openBrowser.click()
 
       const bar = page.locator(ADDRESS_BAR).first()
-      await waitFor(
-        () => bar.count(),
-        (count) => count === 1,
-        abort,
-        "browser tab address bar to render",
-      )
-      await bar.click()
       const field = page.locator(ADDRESS_FIELD).first()
+      await waitFor(
+        () => field.evaluateAll(([input]) => input === document.activeElement),
+        (focused) => focused,
+        abort,
+        "browser tab to open with the caret in its address",
+      )
+      await waitFor(
+        () => page.getByRole("menu").count(),
+        (count) => count === 0,
+        abort,
+        "Pane Actions menu to close",
+      )
+      assert.equal(
+        await field.count(),
+        1,
+        "closing the menu left the address being edited",
+      )
       await field.fill(previewUrl)
       await field.press("Enter")
       await waitFor(

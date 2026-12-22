@@ -4,6 +4,7 @@ use nessa_types::agents::standard::{
     MAX_TEXT_BYTES,
 };
 use nessa_types::agents::{AgentId, StandardAcpEntry};
+use nessa_types::hidden_text::hidden_character;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -126,21 +127,7 @@ fn launch_text(value: &str) -> bool {
 fn text(value: &str) -> bool {
     !value.trim().is_empty()
         && value.len() <= MAX_TEXT_BYTES
-        && !value.chars().any(|character| {
-            character.is_control()
-                || matches!(
-                    character,
-                    '\u{00ad}'
-                        | '\u{061c}'
-                        | '\u{180e}'
-                        | '\u{200b}'..='\u{200f}'
-                        | '\u{2028}'..='\u{202e}'
-                        | '\u{2060}'..='\u{206f}'
-                        | '\u{fe00}'..='\u{fe0f}'
-                        | '\u{feff}'
-                        | '\u{e0000}'..='\u{e0fff}'
-                )
-        })
+        && !value.chars().any(hidden_character)
 }
 
 fn basename(value: &str) -> bool {

@@ -9,6 +9,7 @@ use serde::{
 use sha2::{Digest, Sha256};
 
 use crate::domain::static_package::{self, AssetDeclaration, ManifestDeclarations};
+use crate::domain::view::ViewDeclaration;
 use crate::{PackageError, PackageManifest, ServerRuntime, VerifiedPackage, MAX_MANIFEST_BYTES};
 
 #[derive(Deserialize, Serialize)]
@@ -27,7 +28,7 @@ struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     desktop: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    place: Option<String>,
+    views: Option<Vec<Object<View>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
     assets: Vec<Object<Asset>>,
@@ -46,6 +47,16 @@ struct Asset {
     path: String,
     size_bytes: u64,
     sha256: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct View {
+    id: String,
+    title: String,
+    places: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    opens: Option<String>,
 }
 
 // Serde's derived struct visitor also accepts positional sequences. Only the
@@ -154,7 +165,7 @@ fn scaffold(
                 .collect(),
         },
         desktop: None,
-        place: None,
+        views: None,
         source: None,
         assets: files
             .iter()
@@ -236,7 +247,17 @@ pub fn parse_manifest(manifest: Vec<u8>) -> Result<PackageManifest, PackageError
                 .map(|Object(server)| (server.entry, server.runtime)),
             requested_capabilities: input.requested_capabilities,
             desktop: input.desktop.unwrap_or_default(),
-            place: input.place,
+            views: input.views.map(|views| {
+                views
+                    .into_iter()
+                    .map(|Object(view)| ViewDeclaration {
+                        id: view.id,
+                        title: view.title,
+                        places: view.places,
+                        opens: view.opens,
+                    })
+                    .collect()
+            }),
             source: input.source,
             assets: declarations,
         },

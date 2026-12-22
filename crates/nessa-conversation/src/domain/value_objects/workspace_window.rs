@@ -17,6 +17,7 @@
 //! published here. A pane's place is said in words a person uses ("left",
 //! "top right") by [`WorkspaceWindow::places`], one rule for every reader.
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_types::app_identity::{AppViewId, ExtensionAppId};
 
 /// The most columns, and the most panes in one column, a window may publish:
 /// past what any screen draws readably, so a larger one is not a window.
@@ -73,6 +74,24 @@ impl WidgetRef {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppViewRef {
+    app: ExtensionAppId,
+    view: AppViewId,
+}
+
+impl AppViewRef {
+    pub fn new(app: ExtensionAppId, view: AppViewId) -> Self {
+        Self { app, view }
+    }
+    pub fn app(&self) -> &str {
+        self.app.as_str()
+    }
+    pub fn view(&self) -> &str {
+        self.view.as_str()
+    }
+}
+
 /// What fills the window's content region.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WindowShowing {
@@ -104,6 +123,7 @@ pub enum PaneContent {
     /// One of the person's terminals. It names nothing: an agent never reads
     /// a terminal, only that a pane shows one.
     Terminal,
+    App(AppViewRef),
 }
 
 impl PaneContent {
@@ -113,6 +133,7 @@ impl PaneContent {
             Self::Draft => "draft",
             Self::Widget(_) => "widget",
             Self::Terminal => "terminal",
+            Self::App(_) => "app",
         }
     }
 }

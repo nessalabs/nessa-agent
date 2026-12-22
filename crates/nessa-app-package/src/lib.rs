@@ -20,8 +20,11 @@ pub use domain::desktop::{
     MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
 pub use domain::static_package::{
-    AppPlace, AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime,
-    VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
+    AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,
+    MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
+};
+pub use domain::view::{
+    AppView, ViewOpens, ViewPlace, DEFAULT_VIEW_ID, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
 pub use infrastructure::desktop_call::parse_call;

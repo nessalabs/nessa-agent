@@ -10,12 +10,14 @@ export type FaceKind =
   | { readonly kind: "terminal" }
   | { readonly kind: "draft" }
   | { readonly kind: "newTab" }
+  | { readonly kind: "app"; readonly name: string }
   | { readonly kind: "site"; readonly icon: string | null }
   | { readonly kind: "project"; readonly id: string; readonly name: string }
 
 export function faceKey(face: FaceKind): string {
   if (face.kind === "agent") return `agent:${face.agent}`
   if (face.kind === "project") return `project:${face.id}`
+  if (face.kind === "app") return `app:${face.name}`
   if (face.kind === "site") return `site:${face.icon ?? ""}`
   return face.kind
 }
@@ -70,7 +72,7 @@ export const AppFace = memo(function AppFace({
         {face.name.slice(0, 1).toUpperCase()}
       </span>
     )
-  if (face.kind === "project") {
+  if (face.kind === "project" || face.kind === "app") {
     if (icon)
       return (
         <span

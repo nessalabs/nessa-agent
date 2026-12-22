@@ -107,7 +107,10 @@ export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
       digestOf: sampleArtifactDigest,
     }),
     terminals: inMemoryTerminals({ now }),
-    installedApps: sampleInstalledApps(),
+    installedApps: sampleInstalledApps({
+      installed: ["student-workspace", "lab-notes"],
+      pinned: ["student-workspace"],
+    }),
   }
 }
 export { seedParkingMock } from "./issues/fixture/parking-mock"

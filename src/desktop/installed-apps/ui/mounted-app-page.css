@@ -31,3 +31,9 @@
   min-height: 0;
   background: var(--background);
 }
+
+.mounted-app-page[data-place="pane"],
+.mounted-app-page[data-place="pane"]
+  :is(.mounted-app-body, .mounted-app-state, .mounted-app-frame) {
+  background: transparent;
+}

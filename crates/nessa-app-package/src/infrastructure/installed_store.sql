@@ -94,4 +94,4 @@ CREATE TABLE team_block_ended (
     PRIMARY KEY (organization_id, principal_id, request_id, app_id)
 ) STRICT;
 
-PRAGMA user_version = 6;
+PRAGMA user_version = 7;

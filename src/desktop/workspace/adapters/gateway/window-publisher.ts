@@ -203,6 +203,8 @@ function wireItem(item: ShownItem): WorkspacePaneItem {
       return { kind: "draft" }
     case "terminal":
       return { kind: "terminal" }
+    case "app":
+      return { kind: "app", app: { appId: item.app.appId, view: item.app.view } }
     case "widget":
       return {
         kind: "widget",

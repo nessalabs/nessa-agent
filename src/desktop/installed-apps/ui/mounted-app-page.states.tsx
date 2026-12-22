@@ -4,14 +4,15 @@ import { ClipboardProvider } from "../../../conversation"
 import { pageSandbox } from "../../widgets/app/adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
-import { sampleInstalledApps } from "../adapters/sample-installed-apps"
+import { sampleInstalledApps, samplePage } from "../adapters/sample-installed-apps"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
+import { wholeAppView } from "../model/app-views"
 
 export default {
   title: "Apps/Mounted app",
   about:
-    "Every state of a mounted sidebar app: ready sandbox, loading, dynamic standalone refusal, digest mismatch, offline unavailable, removed, crashed, and no sandbox.",
+    "Every state of a mounted sidebar app: ready sandbox, loading, dynamic standalone refusal, digest mismatch, offline unavailable, removed, crashed, stopped for taking the keyboard, and no sandbox.",
   widths: [640, 1080],
 } satisfies Feature
 
@@ -47,6 +48,7 @@ function makeFakeDynamicPackage(): CheckedAppPackage {
       digest: "a".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
       server: { entry: "server.mjs", runtime: "node" },
     },
@@ -74,6 +76,7 @@ function makeTamperedPackage(): CheckedAppPackage {
       digest: "f".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
     },
   }
@@ -85,6 +88,7 @@ function frame(
     gateway?: Partial<InstalledAppsGateway>
     sandbox?: SandboxOrigin | undefined
     installable?: boolean
+    shown?: { readonly view: string; readonly place: "pane" }
   },
 ): State {
   return {
@@ -106,6 +110,7 @@ function frame(
                     appId,
                     packageVersion: "1.0.0",
                     digest: "0".repeat(64),
+                    views: [wholeAppView],
                     mountedSidebar: true,
                   },
                 ],
@@ -115,6 +120,7 @@ function frame(
                   appId,
                   packageVersion: "1.0.0",
                   digest: "0".repeat(64),
+                  views: [wholeAppView],
                   mountedSidebar: true,
                 },
               ],
@@ -126,7 +132,7 @@ function frame(
               showSheetIn: () => {},
             }}
           >
-            <MountedAppPage appId={appId} />
+            <MountedAppPage appId={appId} {...options.shown} onPressed={() => {}} />
           </InstalledAppsContext.Provider>
         </ClipboardProvider>
       </div>
@@ -169,6 +175,32 @@ export const NotInstalled = frame("removed-app", {
     read: async () => {
       throw new NessaRpcError("app_not_installed", "App is no longer installed")
     },
+  },
+})
+
+export const ReadyInPane = frame("student-workspace", {
+  gateway: sampleInstalledApps(),
+  shown: { view: "main", place: "pane" },
+})
+
+export const ViewRemoved = frame("student-workspace", {
+  gateway: sampleInstalledApps(),
+  shown: { view: "aside", place: "pane" },
+})
+
+export const Crashed = frame("lab-notes", {
+  gateway: {
+    read: (appId) => samplePage(appId, '<script>location.href = "about:blank"</script>'),
+  },
+})
+
+export const TookKeyboard = frame("lab-notes", {
+  gateway: {
+    read: (appId) =>
+      samplePage(
+        appId,
+        "<input><script>setInterval(() => document.querySelector('input').focus(), 50)</script>",
+      ),
   },
 })
 

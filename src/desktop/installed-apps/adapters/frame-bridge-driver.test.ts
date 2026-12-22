@@ -5,6 +5,8 @@ import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
 import { frameBridge } from "./frame-bridge-driver"
 
+const shown = { view: "main", place: "pane" } as const
+
 const SECRET = "app-secret-never-posted"
 
 function world(issue?: () => Promise<{ credential: string }>) {
@@ -61,7 +63,7 @@ function world(issue?: () => Promise<{ credential: string }>) {
 
 function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
   const posted: unknown[] = []
-  const bridge = frameBridge("student-workspace", sessions, holder)
+  const bridge = frameBridge("student-workspace", shown, sessions, holder)
   bridge.opened((message) => posted.push(message))
   return { bridge, posted }
 }
@@ -160,7 +162,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       }),
       requestId: () => "r",
     })
-    const refused = frameBridge("student-workspace", refusing, "b")
+    const refused = frameBridge("student-workspace", shown, refusing, "b")
     const answers: unknown[] = []
     refused.opened((message) => answers.push(message))
     refused.heard("x", "issue.create", { startLead: {} })
@@ -281,12 +283,12 @@ describe("the app's own context", () => {
   const context = {
     jsonrpc: "2.0",
     method: "nessa/app-context",
-    params: { projectId: "ch_abcdefgh27" },
+    params: { ...shown, projectId: "ch_abcdefgh27" },
   }
 
   it("tells each document the app's project once it listens, and nothing secret", () => {
     const { sessions } = world()
-    const bridge = frameBridge("student-workspace", sessions, "a")
+    const bridge = frameBridge("student-workspace", shown, sessions, "a")
     const posted: unknown[] = []
     bridge.project("ch_abcdefgh27")
     bridge.opened((message) => posted.push(message))
@@ -302,13 +304,37 @@ describe("the app's own context", () => {
 
   it("tells a listening document the project once it is known", () => {
     const { sessions } = world()
-    const bridge = frameBridge("student-workspace", sessions, "a")
+    const bridge = frameBridge("student-workspace", shown, sessions, "a")
     const posted: unknown[] = []
     bridge.opened((message) => posted.push(message))
     bridge.listening()
-    expect(posted).toEqual([])
+    const before = { ...context, params: shown }
+    expect(posted).toEqual([before])
     bridge.project("ch_abcdefgh27")
     bridge.project("ch_abcdefgh27")
-    expect(posted).toEqual([context])
+    expect(posted).toEqual([before, context])
+  })
+
+  it("[APPPANE-005|unit|page-told-view-and-place] tells a page its view and place before it has a project", () => {
+    const { sessions } = world()
+    const bridge = frameBridge(
+      "student-workspace",
+      { view: "aside", place: "pane" },
+      sessions,
+      "a",
+    )
+    const posted: unknown[] = []
+    bridge.opened((message) => posted.push(message))
+    bridge.listening()
+    bridge.project("ch_abcdefgh27")
+    const told = (params: unknown) => ({
+      jsonrpc: "2.0",
+      method: "nessa/app-context",
+      params,
+    })
+    expect(posted).toEqual([
+      told({ view: "aside", place: "pane" }),
+      told({ view: "aside", place: "pane", projectId: "ch_abcdefgh27" }),
+    ])
   })
 })

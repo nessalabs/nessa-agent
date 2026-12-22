@@ -80,6 +80,7 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
 
 export { followWorkspace, loadWorkspace } from "./index-commands"
 export { unpublishOutput } from "./output-commands"
+export { openAppView } from "./app-commands"
 export { artifactPorts, openArtifact } from "./artifact-commands"
 export {
   closeTerminal,

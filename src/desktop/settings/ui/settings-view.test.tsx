@@ -17,6 +17,7 @@ import {
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
+import { wholeAppView } from "../../installed-apps/model/app-views"
 
 const platform = vi.hoisted(() => ({ mac: true }))
 vi.mock("../../adapters/platform", () => ({
@@ -615,6 +616,7 @@ describe("the app setup sheet", () => {
       digest: "c".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
     },
   }

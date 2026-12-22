@@ -117,7 +117,8 @@ trust tag, and the app then shows under Installed.
   choices are a new install's), and keeping the sheet's sidebar switch on
   an update (the person moves the app in Settings).
 - Placement reuses today's slots (`docs/design/mounted-apps.md`): the
-  manifest asks for `"place": "sidebar"` or none, and the existing `set_mounted`
+  manifest's `views` say whether one belongs in the sidebar
+  ([APPPANE-001](../desktop/app-panes.md)), and the existing `set_mounted`
   path records what the person accepted. Every app's own project is listed
   under Projects, so "seen in projects" needs no slot.
 - The project takes an id derived from the install id, so a retried step
@@ -175,13 +176,13 @@ trust tag, and the app then shows under Installed.
   code (or `app_unavailable`, `app_session_closed`, `invalid_request`,
   `too_many_requests`) as
   its `message` and `data.code`. The window tells each document the app's
-  own project, from `apps.installed`, as `nessa/app-context` `{projectId}`,
+  own project, from `apps.installed`, as `nessa/app-context` `{projectId, view, place}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
   once its listener is in place, and again whenever the project changes: the
   sandbox proxy relays to the frame as soon as it makes it, before the
   document's script runs, so a context sent with the document would be lost
-  (`model/frame-bridge.ts`, `AListeningDocumentKnowsItsProject`). The relay is `@nessa/client`'s
+  (`model/frame-bridge.ts`, `AListeningDocumentKnowsItsContext`). The relay is `@nessa/client`'s
   `appRelay.call` on the app's session, the answer checked against the
   method's declared result: the window keeps no list of methods an app may
   call, so `APP_METHODS` and Cedar stay the only ones.
@@ -413,7 +414,7 @@ trust tag, and the app then shows under Installed.
   A teardown, for a block or an uninstall, is marked before it erases anything, and the mark goes only with the installed row: an app half removed gets no credential, setup step, update or admission even after the block is lifted, until uninstalling it (or a new block) finishes. The row's removal and the outcome it still owes the audit are one write; an outcome whose record could not be kept is recorded when the gateway next starts, or before the app is installed, uninstalled or its source ruled on again, once, with its own cause and initiator.
   A block or unblock is one request by one admin: once finished, asking it again answers what it ended and changes nothing; before it finishes, asking again finishes it only while the rule it set still stands. One another change has replaced since, or whose id was used for another domain or answer, is refused (`app_request_conflict`), so no retry undoes a later rule. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the block's record, and its answer, names every app the request ended, over all its tries, and a failed one the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source, blocked-app-admitted-nothing, half-removed-stays-refused, retried-block-answered, removal-outcome-kept, approval-needs-source
-- **PLUGIN-007**: An app may ask for the sidebar top row (`"place": "sidebar"`); the sheet shows it, accepting sets the existing mount, and the person can move it later.
+- **PLUGIN-007**: An app may ask for the sidebar top row (a view whose `places` lists `sidebar`, APPPANE-001); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
 - **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
@@ -656,7 +657,8 @@ Checks that have landed:
 - PLUGIN-014: `spec_plugin_014_*` in `tests/product/socket/installed_apps.rs`
   (a permission change is requested with before and after, then changed
   with the generation, or recorded failed with whether the store changed).
-- PLUGIN-007: `spec_plugin_007_*` in `crates/nessa-app-package/tests/static_package.rs`.
+- PLUGIN-007: `spec_apppane_001_*` in `crates/nessa-app-package/tests/static_package.rs`,
+  `[PLUGIN-007|unit|place-accepted]` in `src/desktop/installed-apps/model/setup-sheet.test.ts`.
 - PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`
   (a step of a replaced install is refused) and `tests/installed_apps/mod.rs`
   (each step is recorded under its install before the store keeps it; a

@@ -43,11 +43,13 @@ import {
   type PaneRoom,
 } from "../../../split-panes/model/pane-sizing"
 import {
+  appItem,
   paneItemKey,
   roomProbeKey,
   pageItem,
   sessionItem,
   terminalItem,
+  type AppViewRef,
   type PaneItem,
   type PaneItemKey,
 } from "../../model/pane-item"
@@ -75,6 +77,7 @@ import {
  */
 function showable(state: WorkspaceState, item: PaneItem): boolean {
   if (item.kind === "widget") return false
+  if (item.kind === "app") return true
   if (item.kind === "page") return true
   if (item.kind === "terminal") return Object.hasOwn(state.terminals, item.terminalId)
   return (
@@ -192,6 +195,27 @@ export function openTerminalBeside(
     room,
     replace,
   })
+}
+
+export function openApp(
+  state: WorkspaceState,
+  { app, pane }: { app: AppViewRef; pane?: PaneKey },
+): WorkspaceState {
+  return openItem(state, { item: appItem(app), pane })
+}
+
+export function openAppBeside(
+  state: WorkspaceState,
+  {
+    app,
+    target,
+    room,
+  }: { app: AppViewRef; target?: PaneKey; room: PaneRoom | undefined },
+): WorkspaceState {
+  const item = appItem(app)
+  return state.panes
+    ? openItemBeside(state, { item, target, room })
+    : openItem(state, { item })
 }
 
 export function openPage(
@@ -513,6 +537,7 @@ function homeAfterLast(
       : undefined
     return draftHome(state, { channelId: listed?.channelId ?? state.view.channelId })
   }
+  if (item?.kind === "app") return draftHome(state, { channelId: state.view.channelId })
   const session = item?.kind === "session" ? sessionOf(state, item.sessionId) : undefined
   if (!session) return undefined
   return draftHome(state, {

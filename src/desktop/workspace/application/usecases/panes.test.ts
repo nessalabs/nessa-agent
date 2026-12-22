@@ -26,6 +26,8 @@ import {
   focusPane,
   movePane,
   nudgePane,
+  openApp,
+  openAppBeside,
   openBeside,
   openSession,
   resizePanes,
@@ -143,6 +145,54 @@ describe("opening beside", () => {
     expect(paneCount(replaced.panes!)).toBe(paneLimits.maxPanes)
     expect(shownBy(focusedPane(replaced.panes!))).toBe("e")
     expect(panesOf(replaced.panes!).map(shownBy)).not.toContain("d")
+  })
+})
+
+describe("an app's view in a pane", () => {
+  const notes = { appId: "notes", view: "main" }
+  const aside = { appId: "notes", view: "aside" }
+
+  it("[APPPANE-002|unit|view-opens-here] takes the focused pane's place", () => {
+    const state = openApp(loaded(), { app: notes })
+    expect(drawn(state)).toEqual([["app notes/main"]])
+  })
+
+  it("[APPPANE-002|unit|view-opens-beside] opens beside where there is room, in place where not, and alone in an empty window", () => {
+    expect(drawn(openAppBeside(loaded(), { app: aside, room: roomy }))).toEqual([
+      ["a"],
+      ["app notes/aside"],
+    ])
+    expect(
+      drawn(
+        openAppBeside(loaded(), {
+          app: aside,
+          room: { width: 300, height: 200, spare: 0 },
+        }),
+      ),
+    ).toEqual([["app notes/aside"]])
+    expect(
+      drawn(openAppBeside({ ...loaded(), panes: null }, { app: aside, room: roomy })),
+    ).toEqual([["app notes/aside"]])
+  })
+
+  it("[APPPANE-002|unit|view-shown-once] focuses a view already shown, and holds two views of one app apart", () => {
+    const beside = openAppBeside(loaded(), { app: notes, room: roomy })
+    const away = focusPane(beside, keyOf(beside, "a"))
+    const again = openApp(away, { app: notes })
+    expect(drawn(again)).toEqual([["a"], ["app notes/main"]])
+    expect(shownBy(focusedPane(again.panes!))).toBe("app notes/main")
+    expect(drawn(openAppBeside(again, { app: aside, room: roomy }))).toEqual([
+      ["a"],
+      ["app notes/main"],
+      ["app notes/aside"],
+    ])
+  })
+
+  it("[APPPANE-004|unit|app-gone-in-pane] closes to a new session's home when it is the last pane", () => {
+    const state = openApp(loaded(), { app: notes })
+    const pane = focusedPane(state.panes!).key
+    expect(canClosePane(state, pane)).toBe(true)
+    expect(drawn(closePane(state, { pane, draftId: "home" }))).toEqual([["home"]])
   })
 })
 

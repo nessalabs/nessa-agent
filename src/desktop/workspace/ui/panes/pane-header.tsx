@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
+  useAfterMenuCloses,
 } from "../../../ui/menu"
 import type { PaneKey } from "../../../split-panes/model/pane-layout"
 import { AgentTile } from "../chrome/agent-tile"
@@ -76,8 +77,9 @@ export const PaneHeader = memo(function PaneHeader({
   // session's home is its own greeting alone, but beside other panes every
   // pane says what it is, so it reads "New session".
   const shown = session !== undefined ? titleShown : multi
+  const menu = useAfterMenuCloses()
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={menu.onOpenChange}>
       <ContextMenuTrigger asChild>
         <PaneHeaderFrame
           pane={pane}
@@ -117,7 +119,7 @@ export const PaneHeader = memo(function PaneHeader({
                 />
               ) : null}
               {own ? (
-                <DropdownMenu>
+                <DropdownMenu onOpenChange={menu.onOpenChange}>
                   <DropdownMenuTrigger asChild>
                     <IconButton
                       icon="moreHorizontal"
@@ -125,12 +127,16 @@ export const PaneHeader = memo(function PaneHeader({
                       draggable={false}
                     />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" sideOffset={6}>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    onCloseAutoFocus={menu.onCloseAutoFocus}
+                  >
                     <PaneMenuItems
                       pane={pane}
                       sessionId={sessionId}
                       moves={false}
-                      openBrowser={openBrowser}
+                      openBrowser={openBrowser && menu.choose(openBrowser)}
                       onChooseHeaderPicture={choosePicture}
                     />
                   </DropdownMenuContent>
@@ -142,12 +148,12 @@ export const PaneHeader = memo(function PaneHeader({
         />
       </ContextMenuTrigger>
       {own ? (
-        <ContextMenuContent>
+        <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
           <PaneMenuItems
             pane={pane}
             sessionId={sessionId}
             moves
-            openBrowser={openBrowser}
+            openBrowser={openBrowser && menu.choose(openBrowser)}
             onChooseHeaderPicture={choosePicture}
           />
         </ContextMenuContent>

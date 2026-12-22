@@ -6,7 +6,7 @@ import {
 } from "../../../workspace/adapters/store/selectors"
 import { paneIds, paneShowingItem } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
-import { paneItemKey, terminalItem } from "../../../workspace/model/pane-item"
+import { appItem, paneItemKey, terminalItem } from "../../../workspace/model/pane-item"
 import type { TerminalEntry } from "../../../workspace/model/terminal"
 import {
   fakeSource,
@@ -220,7 +220,7 @@ describe("project tabs against random runs", () => {
         const here = shown.kind === "project" ? shown.project : project
         const tabs = tabsOf(store.getState().issues.places, here).tabs
         const some = tabs.length ? tabs[pick(tabs.length)]?.id : undefined
-        const move = pick(28)
+        const move = pick(30)
         const name = `seed ${seed} step ${step} move ${move}`
         if (move === 0) store.dispatch(showProject(project))
         else if (move === 1) store.dispatch(showLead(project))
@@ -291,6 +291,26 @@ describe("project tabs against random runs", () => {
           const key = keys[pick(Math.max(1, keys.length))]
           if (key !== undefined && keys.length > 1)
             store.dispatch(workspaceActions.paneClosed({ pane: key }))
+        } else if (move === 28 || move === 29) {
+          const app = { appId: "notes", view: ["main", "aside"][pick(2)] as string }
+          store.dispatch(
+            move === 28
+              ? workspaceActions.openApp({
+                  app,
+                  room: { width: 1400, height: 900, spare: 240 },
+                  draftId: "d",
+                })
+              : workspaceActions.openedAppBeside({
+                  app,
+                  room: { width: 1400, height: 900, spare: 240 },
+                  draftId: "d",
+                }),
+          )
+          const panes = store.getState().workspace.panes
+          expect(
+            panes && paneShowingItem(panes, appItem(app)),
+            `${name}: the opened view is in no pane`,
+          ).toBeTruthy()
         } else if (move >= 22) movePages(store, here, pick, move)
         check(store, name)
       }
@@ -568,6 +588,46 @@ describe("project tabs against random runs", () => {
     expect(paneShowingItem(panesAfterChat, terminalItem(first.id))).toBeDefined()
     expect(paneIds(panesAfterChat)).toContain("b")
     check(store, "chat opened beside terminal")
+  })
+
+  it("[APPPANE-002|unit|view-in-project-tab] keeps a view opened beside a chat in that tab, and one opened in place beside the coordinator", async () => {
+    const store = await start()
+    const app = { appId: "notes", view: "main" }
+    const shownView = () =>
+      paneShowingItem(store.getState().workspace.panes!, appItem(app)) !== undefined
+    store.dispatch(showProject("desktop"))
+    store.dispatch(showLead("desktop"))
+    store.dispatch(
+      workspaceActions.openedAppBeside({
+        app,
+        room: { width: 1400, height: 900, spare: 240 },
+        draftId: "d",
+      }),
+    )
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "desktop",
+    })
+    expect(paneIds(store.getState().workspace.panes)).toContain(lead("desktop"))
+    expect(shownView()).toBe(true)
+
+    store.dispatch(showProject("gateway"))
+    store.dispatch(showLead("gateway"))
+    expect(shownView()).toBe(false)
+    store.dispatch(showProject("desktop"))
+    expect(shownView()).toBe(true)
+
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("gateway"))
+    fromNewTab(store, "gateway", { kind: "tasks" })
+    store.dispatch(workspaceActions.openApp({ app, room, draftId: "d" }))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "gateway",
+    })
+    expect(paneIds(store.getState().workspace.panes)).toContain(lead("gateway"))
+    expect(shownView()).toBe(true)
+    check(store, "app opened from a tab with no pane")
   })
 
   it("keeps a tab's split when another way of changing the front tab opens a browser", async () => {

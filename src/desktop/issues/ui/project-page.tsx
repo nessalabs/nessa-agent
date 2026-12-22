@@ -91,6 +91,9 @@ import {
   heldBrowsers,
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
+import { appName } from "../../installed-apps/model/app-name"
+import { viewTitle } from "../../installed-apps/model/app-views"
+import { usePaneViews } from "../../workspace/ui/app-content"
 import { pageItem, paneItemKey, paneItemOf } from "../../workspace/model/pane-item"
 import { closePane, focusPane } from "../../workspace/adapters/store/commands"
 import { headerBar } from "../../workspace/ui/panes/header-bar"
@@ -1153,6 +1156,7 @@ function faceOf(
     const agent = terminalAgentOf(terminal)
     return agent ? { kind: "agent", agent } : { kind: "terminal" }
   }
+  if (parsed?.kind === "app") return { kind: "app", name: appName(parsed.app.appId) }
   if (parsed?.kind === "page") {
     const url = pageTabOf(root.issues.places, parsed.pageId)?.url ?? ""
     return { kind: "site", icon: URL.canParse(url) ? browserFavicons.peek(url) : null }
@@ -1273,6 +1277,7 @@ function TabPanesMenu({
 }) {
   const dispatch = useWorkspaceDispatch()
   const [query, setQuery] = useState("")
+  const views = usePaneViews()
   const rows = useWorkspaceSelector(
     (root) =>
       panesOf(layout).map((pane) => {
@@ -1304,6 +1309,13 @@ function TabPanesMenu({
             detail: "Terminal",
           }
         }
+        if (item?.kind === "app")
+          return {
+            key: pane.key,
+            item: pane.item,
+            title: viewTitle(views, item.app),
+            detail: "App",
+          }
         const places = (root as unknown as WithIssues).issues.places
         const page = item?.kind === "page" ? pageTabOf(places, item.pageId) : null
         const host = page ? hostOf(page.url) : null
@@ -1448,11 +1460,13 @@ export function TabButton({
   const paneCount = layout ? panesOf(layout).length : 0
   const stackIcon = useRef<HTMLButtonElement>(null)
   const [panesAt, setPanesAt] = useState<DOMRect | null>(null)
+  const views = usePaneViews()
   const focusedTitle = useWorkspaceSelector((root) => {
     if (!layout || paneCount < 2) return null
     const pane = panesOf(layout).find((each) => each.key === layout.focused)
     const item = pane ? paneItemOf(pane.item) : null
     if (item?.kind === "terminal") return "Terminal"
+    if (item?.kind === "app") return viewTitle(views, item.app)
     if (item?.kind === "page") {
       const page = pageTabOf((root as unknown as WithIssues).issues.places, item.pageId)
       return page ? (page.title ?? hostOf(page.url) ?? "Browser") : null
