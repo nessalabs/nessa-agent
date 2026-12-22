@@ -38,6 +38,7 @@ export interface PageDraft {
   readonly by: string
   readonly at: number
   readonly url: string
+  readonly hasLive: boolean
 }
 
 export interface ReadyVersion {
