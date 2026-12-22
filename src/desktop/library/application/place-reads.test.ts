@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { artifactRefKey } from "../../cloud/model/artifact-ref"
 import type { CopyState, CopyStates } from "../../cloud/model/copies"
-import type { PublishedPages } from "../../publish/model/page"
-import { copyReads, readLivePages, statesAtOnce } from "./place-reads"
+import { placeReads, placesAtOnce } from "./place-reads"
 
 const refs = (count: number): readonly ArtifactRef[] =>
   Array.from({ length: count }, (_, at) => ({ gatewayId: "a", artifactId: `x${at}` }))
@@ -28,20 +27,20 @@ function source() {
 describe("reading where artifacts are", () => {
   it("[LIBACT-006|test|only-new-rows] asks for at most a hundred at once, and only what it does not know", async () => {
     const from = source()
-    let wanted = refs(statesAtOnce + 20)
-    const reads = copyReads(from, () => wanted)
+    let wanted = refs(placesAtOnce + 20)
+    const reads = placeReads(from.statesOf, () => wanted)
     const first = reads.read()
-    expect(from.asked.map((each) => each.length)).toEqual([statesAtOnce, 20])
+    expect(from.asked.map((each) => each.length)).toEqual([placesAtOnce, 20])
     from.answers.forEach((answer) => answer("copied"))
-    expect((await first).size).toBe(statesAtOnce + 20)
-    wanted = refs(statesAtOnce + 21)
+    expect((await first).size).toBe(placesAtOnce + 20)
+    wanted = refs(placesAtOnce + 21)
     void reads.read()
     expect(from.asked[2]).toHaveLength(1)
   })
 
   it("[LIBACT-006|test|late-answer-after-a-change] never keeps an answer asked before a change", async () => {
     const from = source()
-    const reads = copyReads(from, () => refs(1))
+    const reads = placeReads(from.statesOf, () => refs(1))
     const early = reads.read()
     reads.forget()
     from.answers[0]?.("only_here")
@@ -51,16 +50,17 @@ describe("reading where artifacts are", () => {
     expect([...(await late).values()]).toEqual(["copied"])
   })
 
-  it("[LIBACT-006|test|every-page] reads every page of published pages", async () => {
-    const page = (artifactId: string) => ({
-      state: "live",
-      artifact: { gatewayId: "a", artifactId },
-    })
-    const answers = [{ pages: [page("x")], next: "1" }, { pages: [page("y")] }]
-    const live = await readLivePages({
-      pages: (after) =>
-        Promise.resolve(answers[Number(after ?? 0)] as unknown as PublishedPages),
-    })
-    expect(live.size).toBe(2)
+  it("[LIBACT-006|test|asked-and-not-there] keeps that it asked, so nothing is asked twice", async () => {
+    let asked = 0
+    const reads = placeReads(
+      () => {
+        asked += 1
+        return Promise.resolve(new Map<string, CopyState>())
+      },
+      () => refs(1),
+    )
+    expect([...(await reads.read()).values()]).toEqual([null])
+    await reads.read()
+    expect(asked).toBe(1)
   })
 })

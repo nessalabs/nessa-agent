@@ -17,7 +17,7 @@ import {
 } from "../../ui/menu"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
-import type { PublishedPage } from "../../publish/model/page"
+import type { PageLink } from "../../publish/model/page"
 import { folderKey } from "../model/library-folders"
 import { sameFolder } from "../model/library-place"
 import { fileOf, sessionOf, type LibraryRow } from "../model/library-row"
@@ -29,7 +29,7 @@ export interface RowActions {
   readonly open: (row: LibraryRow) => void
   readonly goToChat: (row: LibraryRow) => void
   readonly deleted: () => void
-  readonly pageSettings?: (page: PublishedPage) => void
+  readonly pageSettings?: (page: PageLink) => void
 }
 
 const movesInline = 3

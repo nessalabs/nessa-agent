@@ -28,8 +28,8 @@ The agreed look is the "Library" states of the
 - A computer that cannot keep folders answers `not_available`. The window then
   offers no folders. Until the gateway part (G6) is merged, every real gateway
   is like that.
-- A row's place comes from two reads: the published pages, and the copy states.
-  Either can be missing or late.
+- A row's place comes from two reads: which of these artifacts are published, and
+  their copy states. Either can be missing or late, for all rows or for one.
 
 ```mermaid
 sequenceDiagram
@@ -77,8 +77,8 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, folders-by-pointer-and-keyboard
 - **LIBACT-005**: The line under a title says "Published" when the artifact is online, or "Only here" when syncing is on and this one is not synced. It says nothing when it is synced, when the Where filter already says so, when the state is not known, or when another person shared it. No icon says it.
   Required scenarios: one-word, shared-rows
-- **LIBACT-006**: Where lists published, synced or only-here artifacts. A place that was not read is never shown as an empty list. Copy states are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
-  Required scenarios: unknown-is-not-nothing, syncing-known, only-new-rows, late-answer-after-a-change, every-page, where-filter-and-one-menu
+- **LIBACT-006**: Where lists published, synced or only-here artifacts. A place that was not read is never shown as an empty list. Places are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
+  Required scenarios: unknown-is-not-nothing, syncing-known, only-new-rows, late-answer-after-a-change, asked-and-not-there, where-filter-and-one-menu
 - **LIBACT-007**: Right-click on a card and its ⋯ button offer the same actions, and only those its state allows.
   Required scenarios: menu-by-state, same-menu-by-right-click
 - **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen.
@@ -86,9 +86,8 @@ wrapped in `DropdownMenuItems`.
 
 ## Cost
 
-With r rows drawn, f folders and p published pages: a render is O(r + f), a
-card's menu is O(f), and reading pages is O(p) at open and when they change.
-Copy states cost O(new rows / 100) calls a page. Filtering by Where happens in
+With r rows drawn and f folders: a render is O(r + f) and a card's menu is O(f). Each of the
+two place reads costs O(new rows / 100) calls a page. Filtering by Where happens in
 the window, so a rare place can read the whole listing, a page at a time.
 
 ## Alternatives

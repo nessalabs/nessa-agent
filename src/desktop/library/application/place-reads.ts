@@ -1,22 +1,18 @@
-import type { CopiesSource } from "../../cloud/application/ports"
 import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
-import type { CopyState, CopyStates } from "../../cloud/model/copies"
-import type { PublishSource } from "../../publish/application/ports"
-import type { PublishedPage } from "../../publish/model/page"
-import { livePages, type LivePages } from "../model/library-where"
+import type { Answered } from "../model/library-where"
 
-export const statesAtOnce = 100
+export const placesAtOnce = 100
 
-export interface CopyReads {
-  readonly read: () => Promise<CopyStates>
+export interface PlaceReads<V> {
+  readonly read: () => Promise<Answered<V>>
   readonly forget: () => void
 }
 
-export function copyReads(
-  source: Pick<CopiesSource, "statesOf">,
+export function placeReads<V>(
+  ask: (artifacts: readonly ArtifactRef[]) => Promise<ReadonlyMap<string, V>>,
   wanted: () => readonly ArtifactRef[],
-): CopyReads {
-  let known = new Map<string, CopyState>()
+): PlaceReads<V> {
+  let known = new Map<string, V | null>()
   return {
     forget: () => {
       known = new Map()
@@ -24,25 +20,17 @@ export function copyReads(
     read: async () => {
       const into = known
       const missing = wanted().filter((each) => !into.has(artifactRefKey(each)))
-      const asks: Promise<CopyStates>[] = []
-      for (let from = 0; from < missing.length; from += statesAtOnce)
-        asks.push(source.statesOf(missing.slice(from, from + statesAtOnce)))
-      for (const states of await Promise.all(asks))
-        for (const [key, state] of states) into.set(key, state)
+      const batches: (readonly ArtifactRef[])[] = []
+      for (let from = 0; from < missing.length; from += placesAtOnce)
+        batches.push(missing.slice(from, from + placesAtOnce))
+      const answers = await Promise.all(batches.map(ask))
+      batches.forEach((batch, at) => {
+        for (const each of batch) {
+          const key = artifactRefKey(each)
+          into.set(key, answers[at]?.get(key) ?? null)
+        }
+      })
       return new Map(into)
     },
   }
-}
-
-export async function readLivePages(
-  source: Pick<PublishSource, "pages">,
-): Promise<LivePages> {
-  const pages: PublishedPage[] = []
-  let after: string | undefined
-  do {
-    const answer = await source.pages(after)
-    pages.push(...answer.pages)
-    after = answer.next
-  } while (after !== undefined)
-  return livePages(pages)
 }

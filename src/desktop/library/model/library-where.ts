@@ -3,17 +3,16 @@ import {
   placeOfArtifact,
   type ArtifactPlace,
   type CopyState,
-  type CopyStates,
 } from "../../cloud/model/copies"
-import type { PublishedPage } from "../../publish/model/page"
+import type { PageLink } from "../../publish/model/page"
 import type { LibraryWhere } from "./library-place"
 import type { LibraryRow } from "./library-row"
 
-export type LivePages = ReadonlyMap<string, PublishedPage>
+export type Answered<V> = ReadonlyMap<string, V | null>
 
 export interface PlacesKnown {
-  readonly pages: LivePages | undefined
-  readonly copies: CopyStates | undefined
+  readonly pages: Answered<PageLink> | undefined
+  readonly copies: Answered<CopyState> | undefined
 }
 
 type Owned = Pick<LibraryRow, "gatewayId" | "artifactId" | "reach">
@@ -27,35 +26,31 @@ export const whereNames: Readonly<Record<LibraryWhere, string>> = {
 
 export const whereChoices = Object.keys(whereNames) as readonly LibraryWhere[]
 
-export function livePages(pages: readonly PublishedPage[]): LivePages {
-  return new Map(
-    pages.flatMap((page) =>
-      page.state === "live" && page.artifact
-        ? [[artifactRefKey(page.artifact), page] as const]
-        : [],
-    ),
-  )
-}
-
-export function pageOfRow(row: Owned, known: PlacesKnown): PublishedPage | undefined {
-  return row.reach === "share" ? undefined : known.pages?.get(artifactRefKey(row))
+export function pageOfRow(row: Owned, known: PlacesKnown): PageLink | undefined {
+  return row.reach === "share"
+    ? undefined
+    : (known.pages?.get(artifactRefKey(row)) ?? undefined)
 }
 
 export function copyOfRow(row: Owned, known: PlacesKnown): CopyState | undefined {
-  return row.reach === "share" ? undefined : known.copies?.get(artifactRefKey(row))
+  return row.reach === "share"
+    ? undefined
+    : (known.copies?.get(artifactRefKey(row)) ?? undefined)
 }
 
 export function placeOfRow(row: Owned, known: PlacesKnown): ArtifactPlace | undefined {
-  if (pageOfRow(row, known)) return "published"
-  const { pages, copies } = known
-  if (pages === undefined || copies === undefined || copyOfRow(row, known) === undefined)
-    return undefined
-  return placeOfArtifact(row, new Set(), copies)
+  if (row.reach === "share") return undefined
+  const key = artifactRefKey(row)
+  const page = known.pages?.get(key)
+  if (page) return "published"
+  const copy = known.copies?.get(key)
+  if (page === undefined || !copy) return undefined
+  return placeOfArtifact(row, new Map(), new Map([[key, copy]]))
 }
 
 export function syncingOf(known: PlacesKnown): boolean | undefined {
-  if (known.copies === undefined || known.copies.size === 0) return undefined
-  return [...known.copies.values()].some((state) => state !== "off")
+  const states = [...(known.copies?.values() ?? [])].filter((state) => state !== null)
+  return states.length === 0 ? undefined : states.some((state) => state !== "off")
 }
 
 export function whereNote(

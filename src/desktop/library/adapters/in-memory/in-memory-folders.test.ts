@@ -21,6 +21,7 @@ partContract<FolderChange>("the folders stand-in", () => {
     read: part.folders,
     change: { kind: "create", gatewayId: "a", name: "New folder" },
     other: { kind: "rename", folder: f, name: "Trips" },
+    changeElsewhere: () => part.change("elsewhere-1", { kind: "delete", folder: f }),
   }
 })
 

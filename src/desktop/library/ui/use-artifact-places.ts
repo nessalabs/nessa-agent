@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { useCloudSources, useHeld } from "../../cloud"
 import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
-import type { CopiesChange, CopyStates } from "../../cloud/model/copies"
+import type { CopiesChange, CopyState } from "../../cloud/model/copies"
 import { maySend } from "../../cloud/model/held"
-import { copyReads, readLivePages } from "../application/place-reads"
-import type { LivePages, PlacesKnown } from "../model/library-where"
+import type { PageLink } from "../../publish/model/page"
+import { placeReads } from "../application/place-reads"
+import type { Answered, PlacesKnown } from "../model/library-where"
 import type { LibraryRow } from "../model/library-row"
 import { readFailure, useChangeFailure } from "./change-failure"
 
@@ -17,8 +18,7 @@ export interface ArtifactPlaces {
   readonly sync: (artifact: ArtifactRef, on: boolean) => void
 }
 
-const noPages: LivePages = new Map()
-const noStates: CopyStates = new Map()
+const nothing: Answered<never> = new Map()
 const titleOf = (change: CopiesChange) =>
   change.on ? "Couldn’t sync this artifact" : "Couldn’t stop syncing this artifact"
 
@@ -33,40 +33,57 @@ export function useArtifactPlaces(rows: readonly LibraryRow[]): ArtifactPlaces {
   )
   const wanted = useRef(refs)
   wanted.current = refs
-  const reads = useMemo(
-    () => (copies ? copyReads(copies, () => wanted.current) : undefined),
+  const pageReads = useMemo(
+    () =>
+      publish
+        ? placeReads<PageLink>(publish.publishedAmong, () => wanted.current)
+        : undefined,
+    [publish],
+  )
+  const copyReads = useMemo(
+    () =>
+      copies ? placeReads<CopyState>(copies.statesOf, () => wanted.current) : undefined,
     [copies],
   )
-  const pages = useHeld<LivePages>("library-pages", {
-    read: () => (publish ? readLivePages(publish) : Promise.resolve(noPages)),
-    ...(publish ? { follow: (changed) => publish.follow(changed) } : {}),
+  const pages = useHeld<Answered<PageLink>>("library-pages", {
+    read: () => (pageReads ? pageReads.read() : Promise.resolve(nothing)),
+    ...(publish && pageReads
+      ? {
+          follow: (changed) =>
+            publish.follow(() => {
+              pageReads.forget()
+              changed()
+            }),
+        }
+      : {}),
   })
-  const states = useHeld<CopyStates, CopiesChange>("library-copies", {
-    read: () => (reads ? reads.read() : Promise.resolve(noStates)),
-    ...(copies && reads
+  const states = useHeld<Answered<CopyState>, CopiesChange>("library-copies", {
+    read: () => (copyReads ? copyReads.read() : Promise.resolve(nothing)),
+    ...(copies && copyReads
       ? {
           change: async (requestId, change) => {
             try {
               await copies.change(requestId, change)
             } finally {
-              reads.forget()
+              copyReads.forget()
             }
           },
           follow: (changed) =>
             copies.follow(() => {
-              reads.forget()
+              copyReads.forget()
               changed()
             }),
         }
       : {}),
   })
   const { reread, send, dismiss } = states
+  const rereadPages = pages.reread
   const refsKey = refs.map(artifactRefKey).join("\n")
   useEffect(() => {
-    if (reads) reread()
-  }, [reads, reread, refsKey])
+    if (pageReads) rereadPages()
+    if (copyReads) reread()
+  }, [pageReads, rereadPages, copyReads, reread, refsKey])
   useChangeFailure("library:sync", states.change, titleOf, dismiss)
-  const rereadPages = pages.reread
   const retry = useCallback(() => {
     rereadPages()
     reread()

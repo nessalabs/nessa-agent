@@ -1,19 +1,19 @@
 import type { CopyState } from "../../cloud/model/copies"
-import type { PublishedPage } from "../../publish/model/page"
+import type { PageLink } from "../../publish/model/page"
 import type { FolderMoves, LibraryFolder } from "./library-folders"
 
 export type RowAction =
   | { readonly kind: "open" }
   | { readonly kind: "chat" }
   | { readonly kind: "copyLink"; readonly url: string }
-  | { readonly kind: "pageSettings"; readonly page: PublishedPage }
+  | { readonly kind: "pageSettings"; readonly page: PageLink }
   | { readonly kind: "sync"; readonly on: boolean }
   | { readonly kind: "setUpSyncing" }
   | { readonly kind: "moveTo"; readonly folders: readonly LibraryFolder[] }
   | { readonly kind: "moveOut"; readonly folder: LibraryFolder }
 
 export interface RowFacts {
-  readonly page: PublishedPage | undefined
+  readonly page: PageLink | undefined
   readonly copy: CopyState | undefined
   readonly moves: FolderMoves
   readonly pageSettings: boolean
