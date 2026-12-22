@@ -3,12 +3,9 @@ import { sharedBoard } from "../../issues/model/board-key"
 import type { ChatsSort } from "../../issues/model/project-chats"
 import { ChatsList } from "../../issues/ui/project-chats"
 import { IssuesView } from "../../issues/ui/issues-view"
-import {
-  placeTabLabel,
-  ProjectTabList,
-  TabButton,
-  useTabWidth,
-} from "../../issues/ui/project-page"
+import { TabButton } from "../../issues/ui/tab-button"
+import { placeTabLabel } from "../../issues/ui/tab-label"
+import { ProjectTabList, useTabWidth } from "../../issues/ui/tab-list"
 import "../../issues/ui/project-page.css"
 import { useWorkspaceSelector } from "../../workspace"
 import { LOCAL_GATEWAY_ID, qualifyEntityId } from "../../workspace/model/gateway-id"

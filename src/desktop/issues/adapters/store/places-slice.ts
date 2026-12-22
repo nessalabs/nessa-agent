@@ -5,6 +5,16 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
+import {
+  hasHome,
+  mayBecome,
+  mayOpen,
+  noAppOpenings,
+  spaceOf,
+  type AppOpening,
+  type AppOpenings,
+  type OpenKind,
+} from "../../model/space"
 import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
 
 export type IssuesShown =
@@ -21,6 +31,7 @@ export interface PlacesState {
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
+  readonly apps: AppOpenings
 }
 
 const initialState: PlacesState = {
@@ -30,6 +41,7 @@ const initialState: PlacesState = {
   creating: false,
   sorts: {},
   parking: noParking,
+  apps: noAppOpenings,
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -50,7 +62,7 @@ export function shownTab(state: PlacesState): ShownTab | null {
   const project = state.shown.project
   const parked = parkingModel.frontParked(parkingModel.parkingIn(state.parking, project))
   if (parked) return { project, key: parked.key, parked, tab: parked.tab }
-  const tab = tabsModel.shownFront(tabsOf(state, project), isGeneral(project))
+  const tab = tabsModel.shownFront(tabsOf(state, project), !hasHome(project))
   return {
     project,
     key: `${project}/${tab?.id ?? tabsModel.leadTab}`,
@@ -65,6 +77,17 @@ export function tabsOf(state: PlacesState, project: string): ProjectTabs {
     : noTabs
 }
 
+class OpeningRefused extends Error {}
+
+function unlessRefused(state: PlacesState, step: () => PlacesState): PlacesState {
+  try {
+    return step()
+  } catch (cause) {
+    if (cause instanceof OpeningRefused) return state
+    throw cause
+  }
+}
+
 function change(
   state: PlacesState,
   project: string,
@@ -73,6 +96,7 @@ function change(
 ): PlacesState {
   const before = tabsOf(state, project)
   const after = next(before)
+  if (!mayBecome(project, before, after, state.apps)) throw new OpeningRefused()
   const sameShown =
     state.shown.kind === shown.kind &&
     (shown.kind !== "project" ||
@@ -108,26 +132,28 @@ export function tabsMovedBetween(
 ): PlacesState {
   if (from === into || !Object.hasOwn(state.projects, from)) return state
   const source = tabsOf(state, from)
-  const moving = source.tabs.filter((tab) => ids.includes(tab.id))
-  if (moving.length === 0) return state
+  const asked = source.tabs.filter((tab) => ids.includes(tab.id))
+  if (asked.length === 0) return state
+  const moving = asked.filter((tab) => mayOpen(into, tab.kind, state.apps))
+  if (moving.length === 0) throw new OpeningRefused()
+  const landed = new Set(moving.map((tab) => tab.id))
   const target = tabsOf(state, into)
-  const kept = source.tabs.filter((tab) => !ids.includes(tab.id))
-  const front = ids.includes(source.front)
+  const kept = source.tabs.filter((tab) => !landed.has(tab.id))
+  const front = landed.has(source.front)
     ? source.front
     : (moving.at(-1)?.id ?? source.front)
   const left: ProjectTabs = {
     tabs: kept,
-    front: ids.includes(source.front)
+    front: landed.has(source.front)
       ? (kept.at(-1)?.id ?? tabsModel.leadTab)
       : source.front,
   }
   const projects: Record<string, ProjectTabs> = { ...state.projects }
   projects[from] = left
   projects[into] = {
-    tabs: [...target.tabs.filter((tab) => !ids.includes(tab.id)), ...moving],
+    tabs: [...target.tabs.filter((tab) => !landed.has(tab.id)), ...moving],
     front,
   }
-  const landed = new Set(moving.map((tab) => tab.id))
   return {
     ...state,
     shown: { kind: "project", project: into },
@@ -365,7 +391,7 @@ const placesSlice = createSlice({
       }
     },
     splitToTab: (state, { payload }: PayloadAction<FollowedTarget>) =>
-      followed(state, payload),
+      follow(state, payload),
     parkedShown: (state, { payload }: PayloadAction<{ key: string }>) => {
       const parking = parkingModel.showParked(state.parking, payload.key)
       return parking === state.parking ? state : { ...state, parking }
@@ -415,6 +441,10 @@ const placesSlice = createSlice({
         parking: parkingModel.unpark(state.parking, payload.key),
       }
     },
+    appOpeningsAnswered: (
+      state,
+      { payload }: PayloadAction<{ appId: string; opens: readonly AppOpening[] }>,
+    ) => ({ ...state, apps: { ...state.apps, [payload.appId]: payload.opens } }),
     pageDropped: (state, { payload }: PayloadAction<{ pageId: string }>) =>
       pageClosed(state, payload.pageId),
     browserPrivacy: (
@@ -444,15 +474,17 @@ const keepsParkedFront = new Set<string>([
   placesActions.taskTabOpened.type,
   placesActions.pageAdded.type,
   placesActions.pageDropped.type,
+  placesActions.appOpeningsAnswered.type,
 ])
 
-export const placesReducer: typeof placesSlice.reducer = (state, action) => {
-  const next = placesSlice.reducer(state, action)
-  if (keepsParkedFront.has(action.type) || !action.type.startsWith("issues/places/"))
-    return next
-  const parking = parkingModel.hideParked(next.parking)
-  return parking === next.parking ? next : { ...next, parking }
-}
+export const placesReducer: typeof placesSlice.reducer = (state, action) =>
+  unlessRefused(state ?? initialState, () => {
+    const next = placesSlice.reducer(state, action)
+    if (keepsParkedFront.has(action.type) || !action.type.startsWith("issues/places/"))
+      return next
+    const parking = parkingModel.hideParked(next.parking)
+    return parking === next.parking ? next : { ...next, parking }
+  })
 
 export type FollowedTarget =
   | {
@@ -529,7 +561,7 @@ export function frontsUnheld(state: PlacesState, held: HeldPages): PlacesState {
   if (held.size === 0) return state
   let projects = state.projects
   for (const [project, tabs] of Object.entries(state.projects)) {
-    const front = tabsModel.shownFront(tabs, isGeneral(project))
+    const front = tabsModel.shownFront(tabs, !hasHome(project))
     const holder = front ? held.get(front.id) : undefined
     if (front === null || holder === undefined) continue
     const holding = tabIdOf(holder)
@@ -547,6 +579,10 @@ export function frontsUnheld(state: PlacesState, held: HeldPages): PlacesState {
 }
 
 export function followed(state: PlacesState, at: FollowedTarget | null): PlacesState {
+  return unlessRefused(state, () => follow(state, at))
+}
+
+function follow(state: PlacesState, at: FollowedTarget | null): PlacesState {
   if (at === null)
     return state.shown.kind === "panes" ? state : { ...state, shown: { kind: "panes" } }
   const moved = shownTab(state)?.parked
@@ -652,7 +688,8 @@ export function projectsGone(
   channels: ReadonlySet<string>,
 ): PlacesState {
   const live = {
-    has: (project: string) => channels.has(project) || isGeneral(project),
+    has: (project: string) =>
+      channels.has(project) || spaceOf(project).kind !== "project",
   }
   const gone = [...Object.keys(state.projects), ...Object.keys(state.sorts)].filter(
     (project) => !live.has(project),
@@ -690,3 +727,9 @@ export const selectChatsSort = (
   state: { issues: { places: PlacesState } },
   project: string,
 ): ChatsSort => chatsSortOf(state.issues.places, project)
+
+export const selectMayOpen = (
+  state: { issues: { places: PlacesState } },
+  space: string,
+  kind: OpenKind,
+): boolean => mayOpen(space, kind, state.issues.places.apps)

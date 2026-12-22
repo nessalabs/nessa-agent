@@ -596,6 +596,21 @@ fn only_an_active_admin_who_manages_credentials_manages_agent_runtimes() {
     only_an_active_credential_admin("runtime.manage");
 }
 
+#[test]
+fn only_an_active_admin_who_manages_credentials_uses_the_nessa_cloud_account() {
+    for action in [
+        "page.read",
+        "page.publish",
+        "page.share",
+        "copies.read",
+        "copies.manage",
+        "accountKey.read",
+        "accountKey.manage",
+    ] {
+        only_an_active_credential_admin(action);
+    }
+}
+
 fn only_an_active_credential_admin(action: &str) {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
