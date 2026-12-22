@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react"
+import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
@@ -11,6 +12,12 @@ import {
   type SidebarView,
 } from "../../workspace/ui/chrome/sidebar-view"
 import { prepareMountedPackage } from "../model/mounted-package"
+import { loadWorkspace } from "../../workspace/adapters/store/commands"
+import { selectSession } from "../../workspace/adapters/store/selectors"
+import { fakeSource, testStore } from "../../workspace/testing"
+import { pageOpen } from "../../widgets/app/ui/sandboxed-document-frame"
+import { sandboxMethods } from "../../widgets/app/model/sandbox-methods"
+import type { AppSessions } from "../adapters/app-sessions"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
 import type { InstalledApp } from "@nessa/client"
@@ -319,6 +326,15 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     origin: "https://sandbox.invalid",
   }
 
+  let store = testStore(fakeSource())
+  const left = vi.fn()
+  const admitted = vi.fn<AppSessions["call"]>(async () => ({}))
+  const sessions: AppSessions = {
+    want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
+    release: () => {},
+    call: admitted,
+  }
+
   type Listing =
     | { readonly kind: "reading" }
     | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
@@ -351,7 +367,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             gateway: gateway as never,
             outsideKeys: undefined,
             sandbox,
-            appSessions: undefined,
+            appSessions: sessions,
             installable: true,
             requestId: () => "req-1",
             listing,
@@ -367,12 +383,111 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             showSheetIn: vi.fn(),
           }}
         >
-          <MountedAppPage appId={appId} {...shown} />
+          <SidebarViewProvider
+            value={{
+              state: { view: "app", place: "devices", shared: null, appId },
+              dispatch: left,
+            }}
+          >
+            <Provider store={store}>
+              <MountedAppPage appId={appId} {...shown} />
+            </Provider>
+          </SidebarViewProvider>
         </InstalledAppsContext.Provider>,
       )
     })
     await flush()
   }
+
+  it("[APPREF-001|test|window-opens-own-chat] shows the chat the gateway admits, and none it refuses", async () => {
+    store = testStore(fakeSource())
+    await store.dispatch(loadWorkspace())
+    const projectId = selectSession(store.getState(), "b")?.channelId
+    expect(projectId).toBeDefined()
+    const pkg = await buildStaticPackage("open-notes", { "index.html": "<p>notes</p>" })
+    const listing = (own: string | undefined): Listing => ({
+      kind: "ready",
+      apps: [
+        {
+          appId: "open-notes",
+          packageVersion: "1.0.0",
+          digest: pkg.review.digest,
+          views: [wholeAppView],
+          mountedSidebar: true,
+          setup: { projectId: own } as InstalledApp["setup"],
+        },
+      ],
+    })
+    const gateway = { read: vi.fn().mockResolvedValue(pkg) }
+    const loaded = async () => {
+      const frame = await vi.waitFor(() => {
+        const found = activeContainer?.querySelector("iframe")
+        if (!found) throw new Error("no frame yet")
+        return found
+      })
+      const answers: unknown[] = []
+      vi.spyOn(frame.contentWindow as Window, "postMessage").mockImplementation(
+        (message: unknown) => void answers.push(message),
+      )
+      const say = (data: unknown) =>
+        act(async () => {
+          window.dispatchEvent(
+            new MessageEvent("message", {
+              data,
+              source: frame.contentWindow,
+              origin: sandbox.origin,
+            }),
+          )
+        })
+      await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+      const ask = async (id: number, conversationId: string) => {
+        await say({
+          jsonrpc: "2.0",
+          id,
+          method: pageOpen,
+          params: { kind: "chat", conversationId },
+        })
+        return answers.at(-1)
+      }
+      return { frame, ask }
+    }
+    const shown = () => JSON.stringify(store.getState().workspace.panes)
+    const before = shown()
+    await mountPage("open-notes", gateway, listing(projectId))
+    admitted.mockRejectedValueOnce(new NessaRpcError("not_found", "", undefined))
+    const page = await loaded()
+    expect(await page.ask(1, "b")).toMatchObject({
+      id: 1,
+      error: { message: "not_focused" },
+    })
+    page.frame.focus()
+    expect(await page.ask(2, "b")).toMatchObject({
+      id: 2,
+      error: { message: "not_found" },
+    })
+    expect(admitted).toHaveBeenCalledWith("open-notes", "reference.open", {
+      kind: "chat",
+      conversationId: "b",
+    })
+    expect(shown()).toBe(before)
+    expect(left).not.toHaveBeenCalled()
+    expect(await page.ask(3, "b")).toEqual({ jsonrpc: "2.0", id: 3, result: {} })
+    expect(shown()).toContain('"s:b"')
+    expect(left).toHaveBeenCalledWith({ type: "workspaceMoved" })
+
+    left.mockClear()
+    const other = Object.keys(store.getState().workspace.sessions).find(
+      (id) => id !== "b" && selectSession(store.getState(), id)?.channelId === projectId,
+    )
+    if (other === undefined) throw new Error("no second chat in the project")
+    await renderPage("open-notes", gateway, listing(projectId), { place: "pane" })
+    const pane = await loaded()
+    pane.frame.focus()
+    expect(await pane.ask(4, other)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
+    expect(shown()).toContain('"s:b"')
+    expect(shown()).toContain(`"s:${other}"`)
+    expect(left).not.toHaveBeenCalled()
+  })
 
   it("reloads a mounted app when an update installs a new digest, and not otherwise", async () => {
     const first = await buildStaticPackage("update-notes", {

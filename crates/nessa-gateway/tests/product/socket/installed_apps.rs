@@ -1612,6 +1612,19 @@ mod catalogue {
         owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await
     }
 
+    #[tokio::test]
+    async fn spec_appref_001_a_persons_session_may_not_ask() {
+        let (state, session, _, _folder) = admin().await;
+        let asked = json!({
+            "kind": "chat",
+            "conversationId": "10000000-0000-4000-8000-000000000001",
+        });
+        assert_eq!(
+            code_of(call(&state, &session, "reference.open", asked).await),
+            "forbidden"
+        );
+    }
+
     async fn call(
         state: &ProductRouteState,
         session: &AuthenticatedSession,
@@ -1781,7 +1794,7 @@ mod catalogue {
                 ))
                 .collect::<Vec<_>>(),
             vec![
-                (SHIPPED[1].name, "0.1.0", "nessa"),
+                (SHIPPED[1].name, "0.2.0", "nessa"),
                 (SHIPPED[0].name, "0.1.0", "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
@@ -2721,6 +2734,83 @@ mod admission {
             )
             .await,
         )
+    }
+
+    const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
+    const NOT_ITS_CHAT: &str = "10000000-0000-4000-8000-000000000002";
+    const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
+
+    async fn with_two_chats(gateway: &Gateway) -> ProductRouteState {
+        use crate::conversation::application::{ConversationCaller, RequestedConversation};
+        use nessa_protocol::conversation::domain::ConversationId;
+
+        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
+        let chats = state.conversation.service.clone().unwrap();
+        for (chat, principal) in [(OWN_CHAT, None), (NOT_ITS_CHAT, Some("owner"))] {
+            let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+            let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
+            else {
+                panic!("the app signs in");
+            };
+            let own = app.app_identity().context().principal_id().clone();
+            chats
+                .create(
+                    ConversationId::new(chat).unwrap(),
+                    ConversationCaller {
+                        organization_id: OrganizationId::new("organization").unwrap(),
+                        principal_id: principal
+                            .map_or(own, |person| PrincipalId::new(person).unwrap()),
+                        surface_id: "test".into(),
+                        action_id: chat.into(),
+                        person: None,
+                    },
+                    RequestedConversation::default(),
+                )
+                .await
+                .unwrap();
+        }
+        state
+    }
+
+    #[tokio::test]
+    async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
+        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let state = with_two_chats(&gateway).await;
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        assert_eq!(ready["payload"]["methods"], json!(["reference.open"]));
+        let chat = |id: &str| json!({ "kind": "chat", "conversationId": id });
+        let own = asked_of(&mut peer, "own", "reference.open", chat(OWN_CHAT)).await;
+        assert_eq!(own["payload"], chat(OWN_CHAT), "{own}");
+        for (id, params, code) in [
+            ("persons", chat(NOT_ITS_CHAT), "not_found"),
+            ("none", chat(NO_CHAT), "not_found"),
+            ("shape", chat("x"), "invalid_request"),
+            (
+                "kind",
+                json!({ "kind": "file", "conversationId": OWN_CHAT }),
+                "invalid_request",
+            ),
+        ] {
+            let refused = asked_of(&mut peer, id, "reference.open", params).await;
+            assert_eq!(refused["error"]["code"], code, "{refused}");
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appref_001_an_app_without_tabs_has_nothing_opened() {
+        let gateway = with_an_app_that(AppCapability::Send).await;
+        let state = with_two_chats(&gateway).await;
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        let refused = asked_of(
+            &mut peer,
+            "own",
+            "reference.open",
+            json!({ "kind": "chat", "conversationId": OWN_CHAT }),
+        )
+        .await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["reference.open"]);
     }
 
     const PERSONS_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c11";

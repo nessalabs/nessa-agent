@@ -20,6 +20,7 @@ import type { AppViewPlace } from "../../workspace/model/app-view"
 import { appName } from "../model/app-name"
 import { sidebarView, wholeAppView } from "../model/app-views"
 import { useFrameBridge } from "./use-frame-bridge"
+import { useOpenReference } from "./use-open-reference"
 
 const switcherKey = pressOf(workspaceShortcuts, "switcher")
 const openExternalLink = openInBrowser(hasNativeHost())
@@ -65,6 +66,7 @@ export function MountedAppPage({
           ? undefined
           : { kind: "view_removed" }
   const bridge = useFrameBridge(appId, view, place)
+  const openReference = useOpenReference(place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
@@ -201,6 +203,7 @@ export function MountedAppPage({
             className="mounted-app-frame"
             injectHostTokens
             onOpenLink={(url) => void openExternalLink(url)}
+            onOpen={openReference}
             onSaveFile={({ filename, mime, content }) =>
               void saveFile(new Blob([content], { type: mime }), filename).catch(
                 () => undefined,
