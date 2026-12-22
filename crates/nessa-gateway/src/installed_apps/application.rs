@@ -2119,9 +2119,12 @@ impl InstalledApps {
         if let Some(owed) = self.ending(&app).await?.filter(|ending| ending.removed) {
             let asked = caller.asking(request_id);
             let same = same_request(&owed.by, &asked) && cause_of(&owed) == *cause;
+            if same {
+                lowered?;
+            }
             self.settle_removal(owed).await?;
             if same {
-                return lowered;
+                return Ok(());
             }
         }
         let held = {

@@ -936,7 +936,9 @@ Checks that have landed:
   install, update or uninstall records it first, and is refused when it can't
   be recorded) and
   `spec_plugin_005_an_uninstall_that_cannot_record_lowered_trust_still_stops_the_app`
-  (its conversations end and it stays installed); `setup-sheet.test.ts` (every
+  (its conversations end and it stays installed) and
+  `spec_plugin_005_an_app_is_not_removed_while_its_lowered_trust_is_owed`;
+  `setup-sheet.test.ts` (every
   reachable sheet state, an update sheet among them, offers no place;
   trust tags; an update sheet opens with what is off; a blocked update gives
   no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:
