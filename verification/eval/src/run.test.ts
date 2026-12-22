@@ -27,6 +27,7 @@ import {
   floorCases,
   lateCases,
   replacementCases,
+  requiredCases,
   tierFloors,
   inShard,
   main,
@@ -992,6 +993,26 @@ describe("what a tier requires, what an area replaced, and worlds that started l
       ),
       [],
     )
+  })
+
+  test("--require fails a run whose capability is absent, and adds nothing once it is present", () => {
+    const { require } = parseRunArgs(["--require", "world.window.native"])
+    assert.deepEqual(require, ["world.window.native"])
+    assert.deepEqual(
+      requiredCases(require, () => "DISPLAY is not set").map(({ result }) => result),
+      [
+        {
+          status: "failed",
+          message:
+            "this run requires world.window.native, which is absent: DISPLAY is not set",
+        },
+      ],
+    )
+    assert.deepEqual(
+      requiredCases(require, () => undefined),
+      [],
+    )
+    assert.throws(() => parseRunArgs(["--require", "world.window"]), /unknown capability/)
   })
 
   test("pnpm eval --tier pr fails by name when the gateway is missing", async () => {
