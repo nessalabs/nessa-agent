@@ -14,12 +14,9 @@ const control = (document, name, expectedRules, from, to, ...narrower) => ({
   mutate: (spec) => [[from, to], ...narrower].reduce(swap, spec),
 })
 
-// A broken model reaches more states than the checker takes, so these leave out
-// what the control does not need.
 const nothingFails = [" \\/ Lose \\/ Stop\n", "\n"]
 const oneChange = ["now \\in 1..MaxChanges", "now \\in 1..2"]
 const noOtherDevice = ["\\/ CompareElsewhere(p)", ""]
-// The checker can't name a broken PROPERTY, so NeverStuck has to notice.
 const withoutFairness = (rule, body) => [`${rule} == ${body}`, `${rule} == [][TRUE]_vars`]
 
 export const probes = [
@@ -141,7 +138,7 @@ export const probes = [
     keys,
     "Only give keys, and leave taking them back to the removal itself",
     ["NeverStuck"],
-    "ELSE IF p \\in has \\ may THEN [op |-> \"take\", who |-> p] ELSE Nothing",
+    'ELSE IF p \\in has \\ may THEN [op |-> "take", who |-> p] ELSE Nothing',
     "ELSE Nothing",
     withoutFairness("KeysFollowPeople", "<>[](has = may)"),
   ),

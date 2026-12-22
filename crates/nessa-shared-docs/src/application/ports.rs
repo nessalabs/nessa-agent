@@ -1,0 +1,99 @@
+use async_trait::async_trait;
+use nessa_account_key::application::KeySecret;
+use nessa_cloud_contract::{
+    KeyRef, LiveMessage, LiveMessageRequest, LivePage, Refusal, RoomKeyRequest, UploadedContent,
+};
+use nessa_cloud_sealing::Entropy;
+use nessa_docs::application::{DocMerge, LiveDocs};
+use nessa_docs::domain::Author;
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServiceProblem {
+    Unavailable,
+    Malformed,
+    SignInRequired,
+    Refused(Box<Refusal>),
+}
+
+pub type Answer<T> = Result<T, ServiceProblem>;
+
+pub struct RoomLine {
+    pub send: mpsc::Sender<LiveMessageRequest>,
+    pub receive: mpsc::Receiver<LiveMessage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewContent {
+    pub request: String,
+    pub revision: u64,
+    pub through: u64,
+    pub content: UploadedContent,
+    pub key: Option<KeyRef>,
+}
+
+#[async_trait]
+pub trait LiveService: Send + Sync {
+    async fn page(&self, page: &str) -> Answer<LivePage>;
+
+    async fn set_key(&self, room: &str, request: &RoomKeyRequest) -> Answer<LivePage>;
+
+    async fn upload(&self, room: &str, digest: &str, bytes: Vec<u8>) -> Answer<UploadedContent>;
+
+    async fn read(&self, room: &str, content: &UploadedContent) -> Answer<Vec<u8>>;
+
+    async fn replace(&self, room: &str, content: &NewContent) -> Answer<LivePage>;
+
+    async fn connect(&self, room: &str) -> Answer<RoomLine>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyProblem {
+    Later,
+    PersonChanged,
+    Refused,
+}
+
+#[async_trait]
+pub trait PageKeys: Send + Sync {
+    async fn key_for(&self, key: &str) -> Result<KeySecret, KeyProblem>;
+
+    async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem>;
+
+    async fn readers(&self, key: &str) -> Result<BTreeSet<String>, KeyProblem>;
+
+    async fn share(&self, key: &str, account: &str) -> Result<(), KeyProblem>;
+
+    async fn stop_sharing(&self, key: &str, account: &str) -> Result<(), KeyProblem>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotKnown;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JoinedPeople {
+    pub accounts: BTreeSet<String>,
+    pub still_invited: usize,
+}
+
+#[async_trait]
+pub trait PagePeople: Send + Sync {
+    async fn joined(&self, page: &str) -> Result<JoinedPeople, NotKnown>;
+}
+
+#[async_trait]
+pub trait LocalNames: Send + Sync {
+    async fn name_of(&self, author: &Author) -> Option<String>;
+}
+
+#[derive(Clone)]
+pub struct SharedDocPorts {
+    pub live: Arc<dyn LiveService>,
+    pub keys: Arc<dyn PageKeys>,
+    pub docs: Arc<LiveDocs>,
+    pub merge: Arc<dyn DocMerge>,
+    pub names: Arc<dyn LocalNames>,
+    pub entropy: Arc<dyn Entropy>,
+}

@@ -1,0 +1,214 @@
+use crate::outsider::{all_the_same, Outsider};
+use crate::world::{World, PAGE};
+use nessa_cloud_contract::{EndReason, LimitName, LiveRefusal, Mode, Refusal};
+use nessa_shared_docs::application::Carried;
+use nessa_shared_docs::domain::{
+    after_change_refusal, after_end, after_join_refusal, ChangeThen, Rest, Then,
+};
+use nessa_shared_docs::stand_ins::Fault;
+use nessa_timer::clock;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Semaphore;
+
+fn message() -> String {
+    String::new()
+}
+
+fn refusals() -> Vec<LiveRefusal> {
+    let message = message();
+    vec![
+        LiveRefusal::SlowDown {
+            message: message.clone(),
+            retry_after_seconds: 7,
+        },
+        LiveRefusal::TemporarilyUnavailable {
+            message: message.clone(),
+        },
+        LiveRefusal::TooManyOpen {
+            message: message.clone(),
+        },
+        LiveRefusal::SignInRequired {
+            message: message.clone(),
+        },
+        LiveRefusal::NotFound {
+            message: message.clone(),
+        },
+        LiveRefusal::Forbidden {
+            message: message.clone(),
+        },
+        LiveRefusal::InvalidRequest {
+            message: message.clone(),
+            field: None,
+        },
+        LiveRefusal::KeyReplaced { message, newest: 1 },
+    ]
+}
+
+async fn still_works(world: &World, zoe: &mut Outsider) {
+    zoe.stays(world).await;
+    world.carrying.look_again(Some(PAGE));
+    zoe.adds(" zoe").await;
+    let text = all_the_same(world, &mut [zoe]).await;
+    assert!(text.contains("one") && text.contains("zoe"), "{text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_every_end() {
+    for reason in [
+        EndReason::Replaced,
+        EndReason::Behind,
+        EndReason::Restarting,
+        EndReason::Moved,
+        EndReason::Updated,
+        EndReason::SignedOut,
+        EndReason::Removed,
+        EndReason::Stopped,
+        EndReason::Paused,
+    ] {
+        let world = World::shared(Mode::Private, "one").await;
+        let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+        world.live.end(&world.room, reason);
+        clock::sleep(Duration::from_millis(1)).await;
+        let wanted = match after_end(reason) {
+            Then::JoinAgain { .. } | Then::ReadPage => Carried::Away,
+            Then::SignIn => Carried::SignedOut,
+            Then::Rest(rest) => Carried::Resting(rest),
+        };
+        assert_eq!(world.status(), wanted, "{reason:?}");
+        still_works(&world, &mut zoe).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_every_join_refusal() {
+    for refusal in refusals() {
+        let world = World::new(Mode::Private, "one");
+        world.live.refuse_next_join(refusal.clone());
+        world.carrying.follow(world.shared.clone());
+        clock::sleep(Duration::from_millis(1)).await;
+        let wanted = match after_join_refusal(&refusal) {
+            Then::JoinAgain { .. } | Then::ReadPage => Carried::Away,
+            Then::SignIn => Carried::SignedOut,
+            Then::Rest(rest) => Carried::Resting(rest),
+        };
+        assert_eq!(world.status(), wanted, "{refusal:?}");
+        world.carrying.look_again(None);
+        world.in_step().await;
+        let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+        still_works(&world, &mut zoe).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_every_change_refusal() {
+    let mut refusals = refusals();
+    refusals.push(LiveRefusal::TooLarge {
+        message: message(),
+        allowed_bytes: 1,
+    });
+    refusals.push(LiveRefusal::RequestReused { message: message() });
+    for refusal in refusals {
+        let world = World::shared(Mode::Private, "one").await;
+        let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+        world.live.refuse_next_change(refusal.clone());
+        world.window().await.adds(&world, " two").await;
+        clock::sleep(Duration::from_millis(5)).await;
+        let rests = matches!(
+            after_change_refusal(&refusal),
+            ChangeThen::Leave(Then::SignIn)
+        );
+        assert_eq!(world.status() == Carried::SignedOut, rests, "{refusal:?}");
+        world.carrying.look_again(None);
+        assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_waits_as_long_as_it_was_told() {
+    let world = World::new(Mode::Private, "one");
+    world.live.refuse_next_join(LiveRefusal::SlowDown {
+        message: message(),
+        retry_after_seconds: 40,
+    });
+    let started = clock::now();
+    world.carrying.follow(world.shared.clone());
+    world.in_step().await;
+    let waited = (clock::now() - started).as_secs();
+    assert!((40..42).contains(&waited), "{waited}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_waits_grow() {
+    let world = World::new(Mode::Private, "one");
+    for _ in 0..8 {
+        world.live.fail_next(Fault::Offline);
+    }
+    let started = clock::now();
+    world.carrying.follow(world.shared.clone());
+    world.in_step().await;
+    let waited = (clock::now() - started).as_secs();
+    assert!((8..=200).contains(&waited), "{waited}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_limit_reached() {
+    let world = World::shared(Mode::Private, "one").await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    world.live.refuse_next_change(LiveRefusal::LimitReached {
+        message: message(),
+        limit: LimitName::LiveBytes,
+        allowed: 1,
+        used: 1,
+        asked: 1,
+        resets_at_ms: None,
+    });
+    world.window().await.adds(&world, " two").await;
+    world.becomes(Carried::Resting(Rest::LimitReached)).await;
+    world.carrying.look_again(None);
+    assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_011_service_absent_refusing_or_malformed() {
+    for fault in [
+        Fault::Offline,
+        Fault::Malformed,
+        Fault::SignedOut,
+        Fault::AnswerLost,
+        Fault::Refused(Refusal::NotFound { message: message() }),
+        Fault::Refused(Refusal::Forbidden { message: message() }),
+        Fault::Refused(Refusal::TemporarilyUnavailable { message: message() }),
+    ] {
+        for at in 0..4 {
+            let world = World::new(Mode::Private, "one");
+            for _ in 0..at {
+                world.live.fail_next(Fault::Passes);
+            }
+            world.live.fail_next(fault.clone());
+            world.carrying.follow(world.shared.clone());
+            clock::sleep(Duration::from_millis(5)).await;
+            assert_eq!(world.text().await, "one");
+            world.live.clear_faults();
+            world.carrying.look_again(None);
+            world.in_step().await;
+            let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+            still_works(&world, &mut zoe).await;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_011_service_slow() {
+    let world = World::shared(Mode::Private, "one").await;
+    let gate = Arc::new(Semaphore::new(0));
+    world.live.fail_next(Fault::Slow(gate.clone()));
+    world.live.cut(&world.room);
+    clock::sleep(Duration::from_secs(20)).await;
+    let mut ana = world.window().await;
+    ana.adds(&world, " two").await;
+    assert_eq!(world.text().await, "one two");
+    gate.add_permits(1);
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
+}

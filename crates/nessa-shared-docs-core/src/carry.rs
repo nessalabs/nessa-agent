@@ -150,16 +150,16 @@ impl Carry {
         true
     }
 
-    fn caught_up(&self) -> bool {
+    pub fn is_at_the_end(&self) -> bool {
         matches!(self.phase, Phase::Reading { head } if head == self.held)
     }
 
     pub fn may_make(&self) -> bool {
-        self.caught_up() && !self.unfit && self.ours == Ours::Nothing
+        self.is_at_the_end() && !self.unfit && self.ours == Ours::Nothing
     }
 
     pub fn must_send(&self) -> bool {
-        self.caught_up() && self.ours == Ours::Kept
+        self.is_at_the_end() && self.ours == Ours::Kept
     }
 
     pub fn made(&mut self) -> bool {
@@ -198,7 +198,7 @@ impl Carry {
     }
 
     pub fn must_replace(&self) -> Option<u64> {
-        (self.caught_up() && self.unfit).then_some(self.held)
+        (self.is_at_the_end() && self.unfit).then_some(self.held)
     }
 
     pub fn lost(&mut self) {
