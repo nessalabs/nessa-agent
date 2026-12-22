@@ -1,9 +1,11 @@
 use super::*;
 use crate::attachments::ConversationHolds;
+use crate::conversation_test_support::bind_memory_artifacts;
 use crate::infrastructure::LocalFolderFiles;
+use nessa_artifacts::application::{ArtifactStore, LinkedArtifact};
 use nessa_attachments::application::AttachmentLimits;
 use nessa_attachments::test_support::Fixture as Attachments;
-use nessa_sdk::application::agent_execution::sessions::published_files;
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use sha2::{Digest, Sha256};
 use std::fs;
 
@@ -15,16 +17,11 @@ struct Published {
     folder: tempfile::TempDir,
     source: ConversationId,
     metadata: Arc<LocalConversationStore>,
+    store: ArtifactStore,
     _data: tempfile::TempDir,
 }
 
 async fn published() -> Published {
-    published_with(None).await
-}
-
-async fn published_with(
-    listing: Option<Arc<crate::application::ArtifactListingIndex>>,
-) -> Published {
     let data = tempfile::tempdir().unwrap();
     let root = data.path().join("data");
     let folder = tempfile::tempdir().unwrap();
@@ -42,13 +39,7 @@ async fn published_with(
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: only(Arc::new(Provider::new(provider.clone()))),
-            storage: match &listing {
-                Some(index) => Arc::new(crate::application::ListingStorage::new(
-                    storage.clone(),
-                    index.clone(),
-                )),
-                None => storage.clone(),
-            },
+            storage: storage.clone(),
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
@@ -72,9 +63,7 @@ async fn published_with(
     )
     .unwrap();
     service.bind_folder_files(Arc::new(LocalFolderFiles));
-    if let Some(index) = listing {
-        service.bind_artifact_listing(index);
-    }
+    let store = bind_memory_artifacts(&service);
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
     let source = id();
@@ -90,6 +79,7 @@ async fn published_with(
         folder,
         source,
         metadata,
+        store,
         _data: data,
     }
 }
@@ -126,22 +116,31 @@ async fn client(fixture: &Published) -> Tools {
     }
 }
 
+async fn linked(fixture: &Published) -> Vec<LinkedArtifact> {
+    fixture.store.in_chat(fixture.source.clone()).await.unwrap()
+}
+
 async fn outputs(fixture: &Published) -> Vec<(String, String)> {
-    let live = fixture
-        .service
-        .resolve(&fixture.source, &caller("read"))
+    linked(fixture)
         .await
-        .unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
-    published_files(&snapshot.artifacts)
         .into_iter()
-        .map(|record| {
+        .map(|linked| {
             (
-                record.name.as_str().to_owned(),
-                record.file.digest().to_string(),
+                linked.artifact.name.as_str().to_owned(),
+                linked.artifact.newest.file.digest().to_string(),
             )
         })
         .collect()
+}
+
+async fn kept(fixture: &Published, artifact: &Value, version: u32) -> Vec<u8> {
+    let artifact = ArtifactId::parse(artifact.as_str().unwrap()).unwrap();
+    let (_, bytes) = fixture
+        .store
+        .read(artifact, version, 0, 1024)
+        .await
+        .unwrap();
+    bytes
 }
 
 fn digest(bytes: &[u8]) -> String {
@@ -173,7 +172,6 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
     assert_eq!(first["isError"], false, "{first}");
     assert_eq!(first["structuredContent"]["name"], "plan.txt");
     assert_eq!(first["structuredContent"]["mediaType"], "text/plain");
-    assert_eq!(first["structuredContent"]["kept"], "held");
     assert_eq!(first["structuredContent"]["digest"], digest(b"# Plan v1\n"));
     assert_eq!(
         outputs(&fixture).await,
@@ -190,7 +188,7 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
     let second = tools
         .call("publish_file", json!({"path": "out/plan.txt"}))
         .await;
-    assert_eq!(second["structuredContent"]["kept"], "held", "{second}");
+    assert_eq!(structured(&second)["version"], 2);
     assert_eq!(
         outputs(&fixture).await,
         [("plan.txt".to_owned(), digest(b"# Plan v2\n"))]
@@ -200,7 +198,7 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
     let third = tools
         .call("publish_file", json!({"path": "out/plan.txt"}))
         .await;
-    assert_eq!(third["structuredContent"]["kept"], "alreadyHeld", "{third}");
+    assert_eq!(structured(&third)["version"], 3);
     assert_eq!(
         outputs(&fixture).await,
         [("plan.txt".to_owned(), digest(b"# Plan v1\n"))]
@@ -230,15 +228,9 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
             ("Plan.md".to_owned(), digest(b"# Plan v1\n")),
         ]
     );
-    let held: Vec<_> = fixture
-        .attachments
-        .store
-        .held()
-        .into_iter()
-        .map(|hold| hold.stored().digest().to_string())
-        .collect();
-    assert!(held.contains(&digest(b"# Plan v1\n")));
-    assert!(held.contains(&digest(b"# Plan v2\n")));
+    let id = &structured(&first)["artifactId"];
+    assert_eq!(kept(&fixture, id, 1).await, b"# Plan v1\n");
+    assert_eq!(kept(&fixture, id, 2).await, b"# Plan v2\n");
     let _ = release.send(());
 }
 
@@ -282,7 +274,6 @@ async fn a_file_outside_the_folder_too_large_or_missing_is_refused_and_nothing_i
         .await;
     assert_eq!(refused(&bad_name), "invalid_name");
     assert!(outputs(&fixture).await.is_empty());
-    assert!(fixture.attachments.store.held().is_empty());
     let _ = release.send(());
 }
 
@@ -295,12 +286,11 @@ async fn a_publish_with_no_running_turn_is_not_admitted() {
     let answer = tools.call("publish_file", json!({"path": "ok.txt"})).await;
     assert_eq!(answer["isError"], true, "{answer}");
     assert!(outputs(&fixture).await.is_empty());
-    assert!(fixture.attachments.store.held().is_empty());
 }
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
+async fn a_deleted_output_is_gone_and_its_name_starts_a_new_artifact() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -309,32 +299,20 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
         .call("publish_file", json!({"path": "page.html"}))
         .await;
     assert_eq!(first["isError"], false, "{first}");
-    let artifact = nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(
-        first["structuredContent"]["artifactId"].as_str().unwrap(),
-    )
-    .unwrap();
-    let held = |fixture: &Published| {
-        fixture
-            .attachments
-            .store
-            .held()
-            .into_iter()
-            .any(|hold| hold.stored().digest().to_string() == digest(b"<p>one</p>"))
-    };
-    assert!(held(&fixture));
-
+    let artifact =
+        ArtifactId::parse(first["structuredContent"]["artifactId"].as_str().unwrap()).unwrap();
     fixture
         .service
         .unpublish(fixture.source.clone(), caller("write"), artifact)
         .await
         .unwrap();
     assert!(outputs(&fixture).await.is_empty());
-    assert!(!held(&fixture));
+    assert!(fixture.store.artifact(artifact).await.unwrap().is_none());
 
     let again = tools
         .call("publish_file", json!({"path": "page.html"}))
         .await;
-    assert_eq!(again["structuredContent"]["kept"], "held", "{again}");
+    assert_eq!(again["isError"], false, "{again}");
     assert_ne!(
         again["structuredContent"]["artifactId"], first["structuredContent"]["artifactId"],
         "a deleted artifact's id is never reused"
@@ -344,14 +322,7 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
         outputs(&fixture).await,
         [("page.html".to_owned(), digest(b"<p>one</p>"))]
     );
-    assert!(held(&fixture));
     fs::write(fixture.folder.path().join("page.html"), b"<p>two</p>").unwrap();
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"<p>one</p>",
-        "text/html",
-    );
     let next = tools
         .call(
             "publish_file",
@@ -378,19 +349,6 @@ async fn a_deleted_output_lets_go_of_its_bytes_and_can_be_published_again() {
     let _ = release.send(());
 }
 
-#[test]
-fn an_id_no_version_records_is_not_found_even_when_owed_releases_finished() {
-    use crate::application::service::unpublish::removal_answer;
-    use nessa_sdk::application::agent_execution::sessions::ArtifactRemoval;
-    assert!(removal_answer(Ok(ArtifactRemoval::Removed)).is_ok());
-    for outcome in [ArtifactRemoval::Released, ArtifactRemoval::NotFound] {
-        assert!(matches!(
-            removal_answer(Ok(outcome)),
-            Err(crate::application::ConversationError::ArtifactNotFound)
-        ));
-    }
-}
-
 fn structured(answer: &Value) -> &Value {
     assert_eq!(answer["isError"], false, "{answer}");
     &answer["structuredContent"]
@@ -410,12 +368,6 @@ async fn a_document_is_replaced_only_from_its_newest_version_and_by_saying_so() 
         .unwrap()
         .to_owned();
     assert_eq!(structured(&first)["version"], 1);
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"# Plan\n\nOne.\n",
-        "text/markdown",
-    );
 
     fs::write(&plan, b"# Plan\n\nTwo.\n").unwrap();
     let bare = tools.call("publish_file", json!({"path": "plan.md"})).await;
@@ -442,20 +394,8 @@ async fn a_document_is_replaced_only_from_its_newest_version_and_by_saying_so() 
         .await;
     assert_eq!(structured(&replaced)["artifactId"], id.as_str());
     assert_eq!(structured(&replaced)["version"], 2);
-    let live = fixture
-        .service
-        .resolve(&fixture.source, &caller("read"))
-        .await
-        .unwrap();
-    let snapshot = live.agent.session_manager().snapshot().await.unwrap();
-    let newest = snapshot.artifacts.last().unwrap();
+    let newest = linked(&fixture).await.remove(0).artifact.newest;
     assert_eq!(newest.replaced.as_ref().unwrap().overridden(), &[1]);
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"# Plan\n\nTwo.\n",
-        "text/markdown",
-    );
 
     fs::write(
         fixture.folder.path().join("draft.md"),
@@ -489,12 +429,6 @@ async fn an_edit_patches_the_newest_version_of_a_document() {
         .as_str()
         .unwrap()
         .to_owned();
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"# Plan\n\nOne.\n\nTwo.\n",
-        "text/markdown",
-    );
 
     let patched = tools
         .call(
@@ -509,12 +443,6 @@ async fn an_edit_patches_the_newest_version_of_a_document() {
             "plan.md".to_owned(),
             digest(b"# Plan\n\nOne.\n\nTwo, said the agent.\n")
         )]
-    );
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"# Plan\n\nOne.\n\nTwo, said the agent.\n",
-        "text/markdown",
     );
     let missing = tools
         .call(
@@ -570,10 +498,6 @@ async fn an_edit_that_grows_a_document_past_its_limit_is_refused() {
         .as_str()
         .unwrap()
         .to_owned();
-    fixture
-        .attachments
-        .held
-        .hold("org", &fixture.source.to_string(), &body, "text/markdown");
 
     let grown = tools
         .call(
@@ -594,9 +518,8 @@ async fn an_edit_that_grows_a_document_past_its_limit_is_refused() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() {
+async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     use crate::application::{ArtifactRevise, ConversationError};
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -613,6 +536,9 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
                 .upload(&conversation, bytes, "text/markdown")
                 .await;
             attachments.ownership.give(&conversation, "org", "person");
+            attachments
+                .held
+                .hold("org", &conversation, bytes, "text/markdown");
             stored
         }
     };
@@ -638,15 +564,26 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
         .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
         .await
         .unwrap();
-    assert_eq!((written.recorded.id, written.recorded.version), (id, 2));
+    assert_eq!((written.id, written.version), (id, 2));
     assert_eq!(written.change, 2);
     let again = fixture
         .service
         .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
         .await
         .unwrap();
-    assert_eq!(again, written);
-    assert!(held(&mine));
+    let answered = nessa_artifacts::application::Written {
+        added: false,
+        ..written.clone()
+    };
+    assert_eq!(again, answered);
+    assert!(
+        !held(&mine),
+        "the store keeps the bytes, the chat's upload goes"
+    );
+    assert_eq!(
+        fixture.store.read(id, 2, 0, 1024).await.unwrap().1,
+        b"# Plan\n\nmine\n"
+    );
 
     let late = upload(b"# Plan\n\nlate\n").await;
     assert!(held(&late));
@@ -659,7 +596,6 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
         "{stale:?}"
     );
     assert!(!held(&late));
-    assert!(held(&mine));
 
     let listing = fixture
         .service
@@ -699,7 +635,7 @@ async fn a_revise_answers_its_retry_once_and_a_refused_one_lets_its_upload_go() 
         .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
         .await
         .unwrap();
-    assert_eq!(after.recorded, written.recorded);
+    assert_eq!(after, answered);
     let _ = release.send(());
 }
 
@@ -718,10 +654,6 @@ async fn an_agent_reads_one_version_of_a_document_in_pages() {
         .as_str()
         .unwrap()
         .to_owned();
-    fixture
-        .attachments
-        .held
-        .hold("org", &fixture.source.to_string(), &body, "text/markdown");
 
     let page = tools.call("read_artifact", json!({"artifactId": id})).await;
     let page = structured(&page);
@@ -785,20 +717,7 @@ async fn an_agent_reads_one_version_of_a_document_in_pages() {
 async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     use crate::application::{CommentAsk, CommentReader};
     use nessa_artifacts::domain::{CommentAuthorKind, CommentText};
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
-    let comments = tempfile::tempdir().unwrap();
-    nessa_local_storage::create_directory(&comments.path().join("private")).unwrap();
-    fixture.service.bind_artifact_comments(Arc::new(
-        crate::infrastructure::artifact_comments::SqlArtifactComments::new(
-            nessa_sql::SqlStore::sqlite(
-                &comments.path().join("private/comments.sqlite3"),
-                crate::infrastructure::artifact_comments::SCHEMA,
-                nessa_sql::Epoch::new(1).unwrap(),
-            )
-            .unwrap(),
-        ),
-    ));
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
@@ -957,30 +876,12 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     );
 }
 
-fn bind_comments(fixture: &Published) -> tempfile::TempDir {
-    let comments = tempfile::tempdir().unwrap();
-    nessa_local_storage::create_directory(&comments.path().join("private")).unwrap();
-    fixture.service.bind_artifact_comments(Arc::new(
-        crate::infrastructure::artifact_comments::SqlArtifactComments::new(
-            nessa_sql::SqlStore::sqlite(
-                &comments.path().join("private/comments.sqlite3"),
-                crate::infrastructure::artifact_comments::SCHEMA,
-                nessa_sql::Epoch::new(1).unwrap(),
-            )
-            .unwrap(),
-        ),
-    ));
-    comments
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it() {
     use crate::application::CommentAsk;
     use nessa_artifacts::domain::CommentText;
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
-    let _comments = bind_comments(&fixture);
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
@@ -990,13 +891,6 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
         .unwrap()
         .to_owned();
     let artifact = ArtifactId::parse(&id).unwrap();
-    let hold = |bytes: &[u8]| {
-        fixture
-            .attachments
-            .held
-            .hold("org", &fixture.source.to_string(), bytes, "text/markdown")
-    };
-    hold(b"# Plan\n\nOne.\n");
     let thread = fixture
         .service
         .write_artifact_comment(
@@ -1023,18 +917,9 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
         )
         .await;
     assert_eq!(structured(&edited)["version"], 2);
-    let newest = || async {
-        let live = fixture
-            .service
-            .resolve(&fixture.source, &caller("read"))
-            .await
-            .unwrap();
-        let snapshot = live.agent.session_manager().snapshot().await.unwrap();
-        snapshot.artifacts.last().unwrap().clone()
-    };
-    assert_eq!(newest().await.version, 2);
+    let newest = || async { linked(&fixture).await.remove(0).artifact.newest };
+    assert_eq!(newest().await.number, 2);
     assert_eq!(newest().await.comment, Some(thread.as_artifact_id()));
-    hold(b"# Plan\n\nOne, and more.\n");
 
     let unknown = tools
         .call(
@@ -1043,7 +928,7 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
         )
         .await;
     assert_eq!(refused(&unknown), "comment_target_gone");
-    assert_eq!(newest().await.version, 2, "a refused edit records nothing");
+    assert_eq!(newest().await.number, 2, "a refused edit records nothing");
 
     fixture
         .service
@@ -1066,7 +951,6 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
         )
         .await;
     assert_eq!(structured(&after_resolve)["version"], 3);
-    hold(b"# Plan\n\nOne, and most.\n");
     let plain = tools
         .call(
             "edit_artifact",
@@ -1087,9 +971,7 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
 async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads() {
     use crate::application::{ArtifactsPage, CommentAsk};
     use nessa_artifacts::domain::CommentText;
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
-    let _comments = bind_comments(&fixture);
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     let empty = tools.call("list_artifacts", json!({})).await;
@@ -1164,7 +1046,6 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
 #[tokio::test]
 async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts() {
     use crate::application::SubmittedArtifact;
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     use nessa_sdk::domain::agent_execution::prompts::ArtifactShown;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
@@ -1175,12 +1056,6 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
         .as_str()
         .unwrap()
         .to_owned();
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"# Plan\n\nOne.\n",
-        "text/markdown",
-    );
     let patched = tools
         .call(
             "edit_artifact",
@@ -1290,9 +1165,7 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
 async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     use crate::application::{CommentAsk, ConversationError, SubmittedArtifact};
     use nessa_artifacts::domain::CommentText;
-    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
-    let _comments = bind_comments(&fixture);
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
@@ -1376,181 +1249,6 @@ async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     );
 }
 
-fn listed(path: &std::path::Path, conversation: &ConversationId) -> Vec<(String, i64, i64)> {
-    let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
-    let mut statement = connection
-        .prepare(
-            "SELECT name, version, seq FROM artifact_listing WHERE conversation = ?1 \
-             ORDER BY seq DESC",
-        )
-        .unwrap();
-    statement
-        .query_map([conversation.to_string()], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap()
-}
-
-#[tokio::test]
-async fn spec_library_001_a_publish_a_new_version_and_an_unpublish_reach_the_listing_through_the_drain(
-) {
-    use crate::application::{ArtifactListingIndex, ArtifactListingStore, Replaced};
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("data");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("artifact-listing.sqlite3");
-    let store = Arc::new(crate::infrastructure::LocalArtifactListing::open(&path).unwrap());
-    let index = ArtifactListingIndex::new(store.clone(), Box::new(|| false));
-    let fixture = published_with(Some(index.clone())).await;
-    let chat = fixture.source.to_string();
-    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
-    let mut tools = client(&fixture).await;
-
-    fs::write(fixture.folder.path().join("page.html"), b"<p>one</p>").unwrap();
-    let first = tools
-        .call("publish_file", json!({"path": "page.html"}))
-        .await;
-    assert_eq!(first["isError"], false, "{first}");
-    assert!(
-        store.owed_token(&chat).await.unwrap().is_some(),
-        "the publish marked its chat owed"
-    );
-    assert!(
-        listed(&path, &fixture.source).is_empty(),
-        "nothing is listed before the drain"
-    );
-    assert_eq!(
-        fixture.service.drain_listing(&index, &chat).await.unwrap(),
-        Replaced::Cleared
-    );
-    assert_eq!(
-        listed(&path, &fixture.source),
-        [("page.html".to_owned(), 1, 1)]
-    );
-    assert_eq!(store.owed_token(&chat).await.unwrap(), None);
-
-    assert_eq!(
-        fixture.service.drain_listing(&index, &chat).await.unwrap(),
-        Replaced::Cleared
-    );
-    assert_eq!(
-        listed(&path, &fixture.source),
-        [("page.html".to_owned(), 1, 1)]
-    );
-
-    fs::write(fixture.folder.path().join("notes.md"), b"# notes").unwrap();
-    let notes = tools
-        .call("publish_file", json!({"path": "notes.md"}))
-        .await;
-    assert_eq!(notes["isError"], false, "{notes}");
-    fs::write(fixture.folder.path().join("page.html"), b"<p>two</p>").unwrap();
-    fixture.attachments.held.hold(
-        "org",
-        &fixture.source.to_string(),
-        b"<p>one</p>",
-        "text/html",
-    );
-    let second = tools
-        .call(
-            "publish_file",
-            json!({
-                "path": "page.html",
-                "artifactId": first["structuredContent"]["artifactId"],
-                "baseVersion": 1,
-                "replace": true,
-            }),
-        )
-        .await;
-    assert_eq!(second["structuredContent"]["version"], 2, "{second}");
-    fixture.service.drain_listing(&index, &chat).await.unwrap();
-    assert_eq!(
-        listed(&path, &fixture.source),
-        [
-            ("page.html".to_owned(), 2, 3),
-            ("notes.md".to_owned(), 1, 2),
-        ],
-        "each changed head takes the next seq, in the order the snapshot published them"
-    );
-
-    let artifact = nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(
-        first["structuredContent"]["artifactId"].as_str().unwrap(),
-    )
-    .unwrap();
-    fixture
-        .service
-        .unpublish(fixture.source.clone(), caller("write"), artifact)
-        .await
-        .unwrap();
-    assert!(
-        store.owed_token(&chat).await.unwrap().is_some(),
-        "an unpublish marks owed"
-    );
-    fixture.service.drain_listing(&index, &chat).await.unwrap();
-    assert_eq!(
-        listed(&path, &fixture.source),
-        [("notes.md".to_owned(), 1, 2)],
-        "the unpublished artifact's row is gone and the unchanged one keeps its seq"
-    );
-    let _ = release.send(());
-}
-
-#[tokio::test]
-async fn spec_library_002_a_deferred_restore_marks_its_chat_owed_before_it_merges() {
-    use crate::application::{ArtifactListingIndex, ArtifactListingStore, OpenPreparation};
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("data");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("artifact-listing.sqlite3");
-    let store = Arc::new(crate::infrastructure::LocalArtifactListing::open(&path).unwrap());
-    let index = ArtifactListingIndex::new(store.clone(), Box::new(|| false));
-    let fixture = published_with(Some(index.clone())).await;
-    fixture.service.bind_artifact_listing(index.clone());
-    let chat = fixture.source.to_string();
-
-    struct Merge {
-        listing: std::path::PathBuf,
-        owed_when_merged: Arc<std::sync::Mutex<Option<Option<i64>>>>,
-    }
-    impl OpenPreparation for Merge {
-        fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError> {
-            let connection =
-                nessa_local_database::rusqlite::Connection::open(&self.listing).unwrap();
-            let token =
-                nessa_local_database::rusqlite::OptionalExtension::optional(connection.query_row(
-                    "SELECT token FROM artifact_owed WHERE conversation = ?1",
-                    [conversation_id],
-                    |row| row.get::<_, i64>(0),
-                ))
-                .unwrap();
-            *self.owed_when_merged.lock().unwrap() = Some(token);
-            Ok(())
-        }
-    }
-    let owed_when_merged = Arc::new(std::sync::Mutex::new(None));
-    fixture.service.set_open_preparation(Arc::new(Merge {
-        listing: path.clone(),
-        owed_when_merged: owed_when_merged.clone(),
-    }));
-    assert_eq!(store.owed_token(&chat).await.unwrap(), None);
-
-    fixture
-        .service
-        .run_open_preparation(&fixture.source)
-        .await
-        .unwrap();
-
-    assert!(
-        matches!(*owed_when_merged.lock().unwrap(), Some(Some(_))),
-        "the chat was owed before the merge wrote its history"
-    );
-    assert!(
-        store.owed_token(&chat).await.unwrap().is_some(),
-        "the mark stays until the drain lists what the merge brought"
-    );
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn transcript_tools_are_bound_to_the_calling_chat() {
@@ -1624,12 +1322,6 @@ async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_i
         fs::write(fixture.folder.path().join(name), text).unwrap();
         let sent = tools.call("publish_file", json!({"path": name})).await;
         assert_eq!(sent["isError"], false, "{sent}");
-        fixture.attachments.held.hold(
-            "org",
-            &fixture.source.to_string(),
-            text.as_bytes(),
-            "text/plain",
-        );
     }
     let _ = release.send(());
 

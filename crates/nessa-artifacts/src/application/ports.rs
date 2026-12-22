@@ -2,7 +2,7 @@ use super::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
     LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    Written,
+    WriteRequest, Written,
 };
 use crate::domain::{BlobName, CommentId, CommentRefusal, FoldedName, Refusal, RoomLeft};
 use async_trait::async_trait;
@@ -51,6 +51,13 @@ impl std::error::Error for RecordsError {}
 #[async_trait]
 pub trait ArtifactRecords: Send + Sync {
     async fn write(&self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError>;
+
+    async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, RecordsError>;
 
     async fn link(
         &self,

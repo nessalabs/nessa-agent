@@ -90,6 +90,7 @@ pub struct ConversationDeletion {
     surface: String,
     request: String,
     requested_at_ms: u64,
+    with_artifacts: bool,
     provider_session: ProviderSessionLink,
     provider_erasure: Option<ProviderSessionErasure>,
     erased: bool,
@@ -114,10 +115,23 @@ impl ConversationDeletion {
             surface,
             request,
             requested_at_ms,
+            with_artifacts: false,
             provider_session: ProviderSessionLink::Unread,
             provider_erasure: None,
             erased: false,
         })
+    }
+    /// This deletion, taking the artifacts made in the conversation too when
+    /// `with_artifacts`. Without this it keeps them.
+    pub fn with_artifacts(self, with_artifacts: bool) -> Self {
+        Self {
+            with_artifacts,
+            ..self
+        }
+    }
+    /// Whether it takes the artifacts made in the conversation too.
+    pub fn takes_artifacts(&self) -> bool {
+        self.with_artifacts
     }
     /// A deletion read back from storage, with however far it had got.
     ///
@@ -168,6 +182,12 @@ impl ConversationDeletion {
             && self.initiator == other.initiator
             && self.surface == other.surface
             && self.request == other.request
+    }
+    /// Whether `other` is this same decision asked again with another choice
+    /// for the conversation's artifacts, which is refused rather than taken
+    /// as either.
+    pub fn chose_otherwise(&self, other: &Self) -> bool {
+        self.is_same_decision(other) && self.with_artifacts != other.with_artifacts
     }
     /// This deletion, having read `session` from the conversation's history.
     /// A history that names none settles the provider session at once: there

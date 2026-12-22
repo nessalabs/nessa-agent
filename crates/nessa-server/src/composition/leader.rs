@@ -86,13 +86,6 @@ pub(crate) const SECRETS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::Secrets, path, error),
 };
 
-pub(crate) const ARTIFACT_COMMENTS: SqlStoreSpec = SqlStoreSpec {
-    name: "artifactcomments",
-    file: "artifact-comments.sqlite3",
-    schema: nessa_gateway::conversation::infrastructure::artifact_comments::SCHEMA,
-    opening: |path, error| opening_sql(crate::core::Dataset::ArtifactComments, path, error),
-};
-
 pub(crate) const ARTIFACTS: SqlStoreSpec = SqlStoreSpec {
     name: "artifacts",
     file: "artifacts.sqlite3",
@@ -133,13 +126,12 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 10] = [
+const SQL_STORES: [SqlStoreSpec; 9] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
     CONNECTOR_CREDENTIALS,
     SECRETS,
-    ARTIFACT_COMMENTS,
     ARTIFACTS,
     ENTERPRISE,
     ENTERPRISE_OF_ONE,

@@ -629,6 +629,32 @@ impl ArtifactRecords for MemoryRecords {
         self.state().write(write, file)
     }
 
+    async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, RecordsError> {
+        let state = self.state();
+        let kept = state
+            .receipts
+            .get(&Scope::Chat(conversation))
+            .into_iter()
+            .flatten()
+            .find(|kept| {
+                kept.principal == author.principal_id() && kept.request.id() == request.id()
+            });
+        match kept {
+            Some(kept) if kept.request.ask() != request.ask() => {
+                Err(RecordsError::Refused(Refusal::RequestConflict))
+            }
+            kept => Ok(kept.map(|kept| Written {
+                added: false,
+                ..kept.written.clone()
+            })),
+        }
+    }
+
     async fn link(
         &self,
         id: ArtifactId,

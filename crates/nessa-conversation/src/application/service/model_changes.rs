@@ -836,6 +836,7 @@ impl ConversationService {
         }
         view.title = self.title(id).await;
         view.sandbox = self.sandbox_view(id);
+        self.show_artifacts(id, &mut view).await?;
         self.check_view_access(id, caller).await?;
         if let Some(live) = live {
             let current = self.readable_slot(id).await?;

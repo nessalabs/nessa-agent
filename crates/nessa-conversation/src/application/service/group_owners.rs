@@ -319,12 +319,15 @@ impl ConversationService {
         to: &Owner,
         moving: &OwnerMoving,
     ) -> Result<bool, ConversationError> {
-        self.inner
+        let from = record.owner().clone();
+        self.move_artifacts(caller, record.id(), &from, to).await?;
+        let moved = self
+            .inner
             .metadata
             .transfer(
                 record.id(),
                 &OwnerTransfer {
-                    from: record.owner().clone(),
+                    from: from.clone(),
                     to: to.clone(),
                     initiator: caller.principal_id.clone(),
                     surface: caller.surface_id.clone(),
@@ -333,7 +336,11 @@ impl ConversationService {
                 },
                 moving,
             )
-            .await
+            .await?;
+        if !moved {
+            self.move_artifacts(caller, record.id(), to, &from).await?;
+        }
+        Ok(moved)
     }
 
     /// Whether `id` is no longer a live conversation of `owner`'s: never

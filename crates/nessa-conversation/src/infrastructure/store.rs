@@ -903,6 +903,7 @@ fn deletion_columns() -> Result<String, ConversationError> {
         acquisition::text("provider_session_id", ExecutionSessionId::MAX_BYTES, true),
         acquisition::text("provider_erasure", erasure_max, true),
         "erased".into(),
+        "with_artifacts".into(),
     ]
     .join(", "))
 }
@@ -960,6 +961,7 @@ fn read_deletion(
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
                     row.get::<_, bool>(8)?,
+                    row.get::<_, bool>(9)?,
                 ))
             },
         )
@@ -975,6 +977,7 @@ fn read_deletion(
         provider_session_id,
         provider_erasure,
         erased,
+        with_artifacts,
     )) = row
     else {
         return Ok(None);
@@ -999,7 +1002,8 @@ fn read_deletion(
         request,
         time(requested_at_ms).ok_or_else(refused)?,
     )
-    .map_err(|_| refused())?;
+    .map_err(|_| refused())?
+    .with_artifacts(with_artifacts);
     ConversationDeletion::restore(decision, provider_session, provider_erasure, erased)
         .map(Some)
         .map_err(contradicted)
@@ -1270,8 +1274,8 @@ fn write_deletion(
         .cached_execute(
             "INSERT INTO deletions (conversation_id, organization, initiator, surface, request,
                                     requested_at_ms, provider_session, provider_session_id,
-                                    provider_erasure, erased)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                    provider_erasure, erased, with_artifacts)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT (conversation_id) DO UPDATE SET
                  organization = excluded.organization,
                  initiator = excluded.initiator,
@@ -1281,7 +1285,8 @@ fn write_deletion(
                  provider_session = excluded.provider_session,
                  provider_session_id = excluded.provider_session_id,
                  provider_erasure = excluded.provider_erasure,
-                 erased = excluded.erased",
+                 erased = excluded.erased,
+                 with_artifacts = excluded.with_artifacts",
             params![
                 id.to_string(),
                 deletion.organization().as_str(),
@@ -1293,6 +1298,7 @@ fn write_deletion(
                 provider_session_id,
                 deletion.provider_erasure().map(erasure_name).transpose()?,
                 deletion.erased(),
+                deletion.takes_artifacts(),
             ],
         )
         .map(drop)

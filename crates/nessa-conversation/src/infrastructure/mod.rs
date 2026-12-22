@@ -101,7 +101,6 @@
 //! invalidations. Invalidation, open-row cancellation, and their audit share
 //! one transaction; `accept` checks the retained causal invalidation.
 pub mod agent_profiles;
-pub mod artifact_comments;
 pub mod owner_phone_policy;
 pub use owner_phone_policy::CedarOwnerPhonePolicyEvaluator;
 mod usage_limit_policy;
@@ -148,8 +147,6 @@ mod store_reset;
 #[cfg(any(test, feature = "test-support"))]
 pub use store::GrantWritePause;
 pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
-mod artifact_listing;
-pub use artifact_listing::LocalArtifactListing;
 mod thread_reports;
 pub use background_tasks::LocalBackgroundTasks;
 #[cfg(unix)]

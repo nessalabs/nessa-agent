@@ -1,31 +1,48 @@
 use super::artifact_comments::CommentReader;
-use super::publish_file::{
-    fresh_id, newest, unix_ms, MemoryChunks, PublishFileError, MAX_DOCUMENT_BYTES,
-};
+use super::publish_file::{fresh_id, unix_ms, PublishFileError, MAX_DOCUMENT_BYTES};
 use super::{load_conversation, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
-    ConversationError, HeldRange, RequestedConversation, WrittenFile,
+    ConversationError, HeldRange, HeldRangeError, RequestedConversation,
 };
-use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
-use nessa_artifacts::application::ArtifactStore;
-use nessa_artifacts::domain::CommentId;
-use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::commands::CreationFailure;
-use nessa_sdk::application::agent_execution::sessions::{
-    is_document, published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
-    ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
-    PublishedFile, WholeWriter,
+use crate::domain::{
+    ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, Conversation, ConversationDeletion,
 };
+use nessa_artifacts::{
+    application::{
+        Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
+        ChatArtifacts, LinkedArtifact, RecordsError, VersionAsk, VersionDraft, WriteRequest,
+        WriteTarget, Written,
+    },
+    domain::{CommentId, CommentRefusal, Refusal, WholeWriter},
+};
+use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_projection::projection::MAX_VIEW_ARTIFACTS;
+use nessa_protocol::conversation::{
+    domain::ConversationId,
+    view::{
+        ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
+        ConversationArtifactSource, ConversationArtifactSourceKind, ConversationView,
+    },
+};
+use nessa_sdk::application::agent_execution::{
+    commands::CreationFailure,
+    permissions::ActionContext,
+    sessions::{
+        is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile,
+        SessionManager, ShownArtifacts, StorageError, StorageFuture,
+    },
+};
+use nessa_sdk::domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown};
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::Digest;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactListing {
-    pub versions: Vec<ArtifactRecord>,
-    pub change: u64,
+    pub artifact: Artifact,
+    pub versions: Vec<ArtifactVersion>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,12 +89,6 @@ impl AppArtifactSave {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ArtifactWritten {
-    pub recorded: ArtifactRecorded,
-    pub change: u64,
-}
-
 #[derive(Debug)]
 pub enum EditArtifactError {
     Publish(PublishFileError),
@@ -106,32 +117,291 @@ fn app_save_request(action: &str) -> String {
     format!("artifact.save {hex}")
 }
 
-fn record_refusal(error: ArtifactRecordError) -> ConversationError {
+pub(in crate::application) fn store_error(error: ArtifactStoreError) -> ConversationError {
     match error {
-        ArtifactRecordError::NotFound => ConversationError::ArtifactNotFound,
-        ArtifactRecordError::Stale | ArtifactRecordError::Moved => ConversationError::StaleVersion,
-        ArtifactRecordError::ReplaceRequired => ConversationError::ReplaceRequired,
-        ArtifactRecordError::NotADocument => ConversationError::NotADocument,
-        ArtifactRecordError::VersionCap => ConversationError::VersionCap,
-        ArtifactRecordError::Quota => ConversationError::Quota,
-        ArtifactRecordError::Full => ConversationError::OutputsFull,
-        ArtifactRecordError::NotHeld => ConversationError::AttachmentNotFound,
-        ArtifactRecordError::Storage(error) => ConversationError::Storage(error),
-        ArtifactRecordError::NotLoaded
-        | ArtifactRecordError::IdTaken
-        | ArtifactRecordError::NotThisLease
-        | ArtifactRecordError::UnknownTurn
-        | ArtifactRecordError::PersonSource => ConversationError::Unavailable,
+        ArtifactStoreError::Size => ConversationError::InvalidInput,
+        ArtifactStoreError::NotFound => ConversationError::ArtifactNotFound,
+        ArtifactStoreError::Records(RecordsError::Refused(refusal)) => match refusal {
+            Refusal::ChatGone => ConversationError::Deleted,
+            Refusal::RequestConflict => ConversationError::IdempotencyConflict,
+            Refusal::NotFound => ConversationError::ArtifactNotFound,
+            Refusal::CommentGone => ConversationError::CommentTargetGone,
+            Refusal::Stale | Refusal::Moved => ConversationError::StaleVersion,
+            Refusal::ReplaceRequired => ConversationError::ReplaceRequired,
+            Refusal::NotADocument => ConversationError::NotADocument,
+            Refusal::VersionCap => ConversationError::VersionCap,
+            Refusal::Quota | Refusal::OwnerFull => ConversationError::Quota,
+            Refusal::LinksFull => ConversationError::OutputsFull,
+        },
+        ArtifactStoreError::Records(RecordsError::CommentRefused(refusal)) => match refusal {
+            CommentRefusal::ThreadsFull | CommentRefusal::RepliesFull => {
+                ConversationError::CommentsFull
+            }
+            CommentRefusal::RateLimited => ConversationError::CommentRateLimited,
+            CommentRefusal::ThreadGone => ConversationError::CommentTargetGone,
+        },
+        ArtifactStoreError::Records(RecordsError::Corrupt(detail)) => {
+            ConversationError::Storage(StorageError::Corrupt(detail))
+        }
+        ArtifactStoreError::Records(RecordsError::Deposed | RecordsError::Unavailable(_))
+        | ArtifactStoreError::Bytes(_) => ConversationError::Unavailable,
+    }
+}
+
+pub(super) fn made_by(record: &Conversation) -> ArtifactOwner {
+    ArtifactOwner {
+        owner: record.owner().clone(),
+        app: record.app_namespace().clone(),
+    }
+}
+
+pub(super) fn write_request(
+    id: &str,
+    ask: &serde_json::Value,
+) -> Result<WriteRequest, ConversationError> {
+    WriteRequest::new(id, ask.to_string().as_bytes()).ok_or(ConversationError::InvalidInput)
+}
+
+fn draft(media_type: MediaType, source: ArtifactSource, author: ActionContext) -> VersionDraft {
+    VersionDraft {
+        media_type,
+        source,
+        author,
+        contributors: Vec::new(),
+        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+    }
+}
+
+pub(in crate::application) struct BoundArtifacts {
+    store: ArtifactStore,
+    incarnation: String,
+}
+
+struct LinkedToChat {
+    store: ArtifactStore,
+    conversation: ConversationId,
+}
+
+impl ShownArtifacts for LinkedToChat {
+    fn shown<'a>(&'a self, ask: &'a ArtifactAsk) -> StorageFuture<'a, ArtifactShown> {
+        Box::pin(async move {
+            let id = ask.artifact();
+            let unread = |error: ArtifactStoreError| StorageError::Io(error.to_string());
+            let chats = self.store.chats(id).await.map_err(unread)?;
+            if !chats
+                .iter()
+                .any(|link| link.conversation == self.conversation)
+            {
+                return Ok(ArtifactShown::Removed);
+            }
+            let artifact = self.store.artifact(id).await.map_err(unread)?;
+            Ok(
+                artifact.map_or(ArtifactShown::Removed, |artifact| ArtifactShown::Listed {
+                    name: artifact.name.as_str().into(),
+                    media_type: artifact.newest.file.media_type().as_str().into(),
+                    newest: artifact.newest.number,
+                }),
+            )
+        })
+    }
+}
+
+pub fn artifact_view(artifact: &Artifact, version: &ArtifactVersion) -> ConversationArtifact {
+    let execution_id = match &version.source {
+        ArtifactSource::Lease { turn, .. } => turn.as_ref().map(|turn| turn.as_str().to_owned()),
+        ArtifactSource::Person | ArtifactSource::App { .. } => None,
+    };
+    let (kind, lease, app, actor) = match &version.source {
+        ArtifactSource::Lease { lease, .. } => (
+            ConversationArtifactSourceKind::Lease,
+            Some(lease.as_str().to_owned()),
+            None,
+            ConversationArtifactActorKind::Agent,
+        ),
+        ArtifactSource::Person => (
+            ConversationArtifactSourceKind::Person,
+            None,
+            None,
+            ConversationArtifactActorKind::Person,
+        ),
+        ArtifactSource::App { app } => (
+            ConversationArtifactSourceKind::App,
+            None,
+            Some(app.as_str().to_owned()),
+            ConversationArtifactActorKind::Person,
+        ),
+    };
+    ConversationArtifact {
+        artifact_id: artifact.id.to_string(),
+        version: version.number,
+        source: ConversationArtifactSource { kind, lease, app },
+        actor: ConversationArtifactActor {
+            kind: actor,
+            person: version.author.principal_id().into(),
+            surface: version.author.surface_id().into(),
+            person_name: None,
+            execution_id: match actor {
+                ConversationArtifactActorKind::Agent => execution_id.clone(),
+                ConversationArtifactActorKind::Person => None,
+            },
+        },
+        recorded_at: version.recorded_at_ms,
+        execution_id,
+        name: artifact.name.as_str().into(),
+        digest: version.file.digest().to_string(),
+        mime_type: version.file.media_type().as_str().into(),
+        size: version.file.size(),
+        comment_id: version.comment.map(|comment| comment.to_string()),
     }
 }
 
 impl ConversationService {
-    pub fn bind_artifacts(&self, store: ArtifactStore) {
-        let _ = self.inner.artifact_store.set(store);
+    pub fn bind_artifacts(&self, store: ArtifactStore, incarnation: String) {
+        let _ = self
+            .inner
+            .artifact_store
+            .set(BoundArtifacts { store, incarnation });
     }
 
     pub fn artifact_store(&self) -> Option<&ArtifactStore> {
-        self.inner.artifact_store.get()
+        self.inner.artifact_store.get().map(|bound| &bound.store)
+    }
+
+    pub(super) fn artifact_incarnation(&self) -> Option<&str> {
+        self.inner
+            .artifact_store
+            .get()
+            .map(|bound| bound.incarnation.as_str())
+    }
+
+    pub(super) fn artifacts(&self) -> Result<&ArtifactStore, ConversationError> {
+        self.artifact_store()
+            .ok_or(ConversationError::MethodUnavailable)
+    }
+
+    pub(super) fn bind_shown_artifacts(&self, id: &ConversationId, manager: &SessionManager) {
+        if let Some(store) = self.artifact_store() {
+            manager.bind_shown_artifacts(Arc::new(LinkedToChat {
+                store: store.clone(),
+                conversation: id.clone(),
+            }));
+        }
+    }
+
+    pub(super) async fn linked(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<LinkedArtifact>, ConversationError> {
+        match self.artifact_store() {
+            Some(store) => store.in_chat(id.clone()).await.map_err(store_error),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    pub(super) async fn show_artifacts(
+        &self,
+        id: &ConversationId,
+        view: &mut ConversationView,
+    ) -> Result<(), ConversationError> {
+        let mut linked = self.linked(id).await?;
+        view.artifacts_total = u32::try_from(linked.len()).unwrap_or(u32::MAX);
+        if linked.is_empty() {
+            view.artifacts = Vec::new();
+            return Ok(());
+        }
+        linked.sort_by_key(|each| each.artifact.newest.recorded_at_ms);
+        let shown = &linked[linked.len().saturating_sub(MAX_VIEW_ARTIFACTS)..];
+        let mut digest = sha2::Sha256::new();
+        digest.update(view.artifacts_total.to_be_bytes());
+        for each in shown {
+            digest.update(each.artifact.id.to_string().as_bytes());
+            digest.update(each.artifact.change.to_be_bytes());
+        }
+        view.revision = format!("{}:art:{:x}", view.revision, digest.finalize());
+        view.artifacts = shown
+            .iter()
+            .map(|each| artifact_view(&each.artifact, &each.artifact.newest))
+            .collect();
+        Ok(())
+    }
+
+    pub(super) async fn release_artifacts(
+        &self,
+        record: &Conversation,
+        deletion: &ConversationDeletion,
+        by: &ActionContext,
+    ) -> Result<(), ConversationError> {
+        let Some(store) = self.artifact_store() else {
+            return Ok(());
+        };
+        let artifacts = if deletion.takes_artifacts() {
+            ChatArtifacts::Delete
+        } else {
+            ChatArtifacts::Keep
+        };
+        store
+            .release_chat(
+                record.id().clone(),
+                made_by(record),
+                artifacts,
+                by.clone(),
+                deletion.requested_at_ms(),
+            )
+            .await
+            .map(drop)
+            .map_err(store_error)
+    }
+
+    pub(super) async fn move_artifacts(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+        from: &Owner,
+        to: &Owner,
+    ) -> Result<(), ConversationError> {
+        let Some(store) = self.artifact_store() else {
+            return Ok(());
+        };
+        store
+            .move_owner(
+                id.clone(),
+                from.clone(),
+                to.clone(),
+                caller.actor()?,
+                self.inner.clock.unix_milliseconds(),
+            )
+            .await
+            .map(drop)
+            .map_err(store_error)
+    }
+
+    pub(super) async fn linked_artifact(
+        &self,
+        id: &ConversationId,
+        artifact: ArtifactId,
+    ) -> Result<Artifact, ConversationError> {
+        let store = self.artifacts()?;
+        let chats = store.chats(artifact).await.map_err(store_error)?;
+        if !chats.iter().any(|link| &link.conversation == id) {
+            return Err(ConversationError::ArtifactNotFound);
+        }
+        store
+            .artifact(artifact)
+            .await
+            .map_err(store_error)?
+            .ok_or(ConversationError::ArtifactNotFound)
+    }
+
+    pub(super) async fn document_bytes(
+        &self,
+        artifact: ArtifactId,
+        version: u32,
+    ) -> Result<Vec<u8>, ConversationError> {
+        self.artifacts()?
+            .read(artifact, version, 0, MAX_DOCUMENT_BYTES)
+            .await
+            .map(|(_, bytes)| bytes)
+            .map_err(store_error)
     }
 
     pub async fn artifact_versions(
@@ -152,72 +422,51 @@ impl ConversationService {
                 caller.answerer(),
             )?;
         }
-        let records = self.listed_artifacts(id).await?;
-        let versions: Vec<ArtifactRecord> = records
-            .into_iter()
-            .filter(|record| &record.id == artifact)
-            .collect();
-        let newest_version = newest(&versions)
-            .map(|newest| newest.version)
-            .ok_or(ConversationError::ArtifactNotFound)?;
-        let change = artifact_change(newest_version, self.comment_changes(id, artifact).await?);
-        Ok(ArtifactListing { versions, change })
-    }
-
-    async fn comment_changes(
-        &self,
-        id: &ConversationId,
-        artifact: &ArtifactId,
-    ) -> Result<u64, ConversationError> {
-        Ok(self
-            .artifact_comment_changes(id)
-            .await?
-            .get(artifact)
-            .copied()
-            .unwrap_or(0))
+        let listed = self.linked_artifact(id, *artifact).await?;
+        let versions = self
+            .artifacts()?
+            .versions(*artifact)
+            .await
+            .map_err(store_error)?;
+        if versions.is_empty() {
+            return Err(ConversationError::ArtifactNotFound);
+        }
+        Ok(ArtifactListing {
+            artifact: listed,
+            versions,
+        })
     }
 
     pub async fn artifact_index(
         &self,
         id: &ConversationId,
     ) -> Result<Vec<ArtifactIndexEntry>, ConversationError> {
-        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
-            return Err(ConversationError::NotFound);
-        };
-        let records = committed
-            .snapshot()
-            .map(|snapshot| snapshot.artifacts.clone())
-            .unwrap_or_default();
-        let comments = self.artifact_comment_changes(id).await?;
-        Ok(published_files(&records)
+        Ok(self
+            .linked(id)
+            .await?
             .into_iter()
-            .map(|record| ArtifactIndexEntry {
-                artifact: record.id,
-                version: record.version,
-                change: artifact_change(
-                    record.version,
-                    comments.get(&record.id).copied().unwrap_or(0),
-                ),
+            .map(|linked| ArtifactIndexEntry {
+                artifact: linked.artifact.id,
+                version: linked.artifact.newest.number,
+                change: linked.artifact.change,
             })
             .collect())
     }
 
-    async fn listed_artifacts(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Vec<ArtifactRecord>, ConversationError> {
-        if let Some(live) = self.live(id).await {
-            if let Some(records) = live.agent.session_manager().artifact_records().await {
-                return Ok(records);
+    pub(super) async fn artifacts_changed(&self, artifact: ArtifactId) {
+        let Some(store) = self.artifact_store() else {
+            return;
+        };
+        match store.chats(artifact).await {
+            Ok(chats) => {
+                for link in chats {
+                    self.inner.live_changes.publish(&link.conversation);
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%artifact, %error, "chats showing a changed artifact were not told");
             }
         }
-        let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
-            return Err(ConversationError::NotFound);
-        };
-        Ok(committed
-            .snapshot()
-            .map(|snapshot| snapshot.artifacts.clone())
-            .unwrap_or_default())
     }
 
     pub async fn revise(
@@ -225,7 +474,7 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         ask: ArtifactRevise,
-    ) -> Result<ArtifactWritten, ConversationError> {
+    ) -> Result<Written, ConversationError> {
         let actor = caller.actor()?;
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
@@ -243,109 +492,98 @@ impl ConversationService {
             .clone()
             .ok_or(ConversationError::Unavailable)?;
         let owner = ConversationCaller::owner_of(&record, "revise", "revise")?.principal_id;
-        let live = self.resolve(&id, &caller).await?;
-        let _slot = self.inner.records.publishes().lock(&id).await;
-        let manager = live.agent.session_manager();
-        let versions = manager
-            .artifact_versions(&ask.artifact)
+        let digest =
+            Sha256Digest::parse(&ask.digest).map_err(|_| ConversationError::InvalidInput)?;
+        let request = write_request(
+            &caller.action_id,
+            &serde_json::json!([
+                "revise",
+                ask.artifact.to_string(),
+                ask.base_version,
+                digest.to_string(),
+                ask.replace
+            ]),
+        )?;
+        let answered = self
+            .artifacts()?
+            .answered(id.clone(), actor.clone(), request.clone())
             .await
-            .ok_or(ConversationError::Unavailable)?;
-        let receipt = manager
-            .artifact_receipt(caller.principal_id.as_str(), &caller.action_id)
-            .await;
-        let Some(listed) = newest(&versions) else {
-            return match receipt {
-                Some(recorded) => Ok(ArtifactWritten {
-                    recorded,
-                    change: artifact_change(
-                        recorded.version,
-                        self.comment_changes(&id, &recorded.id).await?,
-                    ),
-                }),
-                None => Err(ConversationError::ArtifactNotFound),
-            };
+            .map_err(store_error)?;
+        let listed = match (self.linked_artifact(&id, ask.artifact).await, answered) {
+            (Ok(listed), _) => listed,
+            (Err(ConversationError::ArtifactNotFound), Some(written)) => return Ok(written),
+            (Err(error), _) => return Err(error),
         };
-        let file = PublishedFile::new(
-            Sha256Digest::parse(&ask.digest).map_err(|_| ConversationError::InvalidInput)?,
-            listed.file.media_type().clone(),
-            ask.size,
-        )
-        .map_err(|_| ConversationError::InvalidInput)?;
+        let file = PublishedFile::new(digest, listed.newest.file.media_type().clone(), ask.size)
+            .map_err(|_| ConversationError::InvalidInput)?;
+        let live = self.resolve(&id, &caller).await?;
         let outcome = async {
-            if let Some(recorded) = receipt {
-                return Ok(recorded);
+            let store = self.artifacts()?;
+            let answered = store
+                .answered(id.clone(), actor.clone(), request.clone())
+                .await
+                .map_err(store_error)?;
+            if let Some(written) = answered {
+                return Ok(written);
             }
-            let read = |file: PublishedFile| HeldRange {
-                organization_id: caller.organization_id.clone(),
-                principal_id: owner.as_str().to_owned(),
-                conversation_id: id.clone(),
-                file,
-                offset: 0,
-                max_bytes: MAX_DOCUMENT_BYTES,
-            };
-            let base = versions.iter().find(|v| v.version == ask.base_version);
-            let replace = match base {
-                Some(base) if ask.replace && is_document(base.file.media_type()) => {
-                    if base.file.size() > MAX_DOCUMENT_BYTES as u64
-                        || file.size() > MAX_DOCUMENT_BYTES as u64
-                    {
-                        return Err(ConversationError::InvalidInput);
+            if !is_document(file.media_type()) {
+                return Err(ConversationError::NotADocument);
+            }
+            if file.size() > MAX_DOCUMENT_BYTES as u64 {
+                return Err(ConversationError::InvalidInput);
+            }
+            let content = attachments
+                .read_held_whole(HeldRange {
+                    organization_id: caller.organization_id.clone(),
+                    principal_id: owner.as_str().to_owned(),
+                    conversation_id: id.clone(),
+                    file: file.clone(),
+                    offset: 0,
+                    max_bytes: MAX_DOCUMENT_BYTES,
+                })
+                .await
+                .map_err(|error| match error {
+                    HeldRangeError::NotHeld => ConversationError::AttachmentNotFound,
+                    HeldRangeError::Busy | HeldRangeError::Unavailable => {
+                        ConversationError::Unavailable
                     }
-                    let before = attachments
-                        .read_held_whole(read(base.file.clone()))
-                        .await
-                        .map_err(|_| ConversationError::Unavailable)?;
-                    let after = attachments
-                        .read_held_whole(read(file.clone()))
-                        .await
-                        .map_err(|_| ConversationError::AttachmentNotFound)?;
-                    Some(ArtifactReplacement::between(&before, &after))
-                }
-                _ => None,
+                })?;
+            let replaced = if ask.replace {
+                self.replacement(&listed, ask.base_version, &content)
+                    .await?
+            } else {
+                None
             };
-            let name = listed.name.clone();
-            let held = {
-                let attachments = attachments.clone();
-                let organization = caller.organization_id.clone();
-                let id = id.clone();
-                let file = file.clone();
-                async move {
-                    attachments
-                        .publish_holds(&organization, &id, &file)
-                        .await
-                        .unwrap_or(false)
-                }
-            };
-            manager
-                .record_artifact(
-                    NewArtifact {
-                        source: ArtifactSource::Person,
-                        name,
-                        file: file.clone(),
-                        actor,
-                        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
-                        fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
-                        write: ArtifactWrite::Whole {
+            store
+                .write(
+                    content,
+                    ArtifactWrite {
+                        target: WriteTarget::Artifact {
                             id: ask.artifact,
+                            conversation: Some(id.clone()),
+                        },
+                        ask: VersionAsk::Whole {
                             base: ask.base_version,
                             by: WholeWriter::Person,
-                            replace,
+                            replaced,
                         },
-                        request: Some(caller.action_id.clone().into()),
+                        request: Some(request),
+                        version: draft(file.media_type().clone(), ArtifactSource::Person, actor),
                     },
-                    held,
                 )
                 .await
-                .map_err(record_refusal)
+                .map_err(store_error)
         }
         .await;
-        let released = manager
+        let released = live
+            .agent
+            .session_manager()
             .release_unnamed(&file, |file| {
                 let attachments = attachments.clone();
                 let release = AttachmentRelease {
                     organization_id: caller.organization_id.clone(),
                     conversation_id: id.clone(),
-                    cause: AttachmentReleaseCause::RevisionRefused,
+                    cause: AttachmentReleaseCause::RevisionSettled,
                     initiator_principal_id: caller.principal_id.clone(),
                     initiator_surface_id: caller.surface_id.clone(),
                     correlation_id: caller.action_id.clone(),
@@ -354,22 +592,25 @@ impl ConversationService {
             })
             .await;
         if let Some(Err(error)) = released {
-            tracing::warn!(conversation = %id, ?error, "a refused revision's upload was not let go of");
+            tracing::warn!(conversation = %id, ?error, "a revision's upload was not let go of");
         }
-        let recorded = outcome?;
-        self.inner.live_changes.publish(&id);
-        let newest_version = manager
-            .artifact_versions(&recorded.id)
-            .await
-            .and_then(|versions| newest(&versions).map(|newest| newest.version))
-            .unwrap_or(recorded.version);
-        Ok(ArtifactWritten {
-            recorded,
-            change: artifact_change(
-                newest_version,
-                self.comment_changes(&id, &recorded.id).await?,
-            ),
-        })
+        let written = outcome?;
+        self.artifacts_changed(written.id).await;
+        Ok(written)
+    }
+
+    pub(super) async fn replacement(
+        &self,
+        listed: &Artifact,
+        base: u32,
+        content: &[u8],
+    ) -> Result<Option<ArtifactReplacement>, ConversationError> {
+        if base == 0 || base > listed.newest.number || !is_document(listed.newest.file.media_type())
+        {
+            return Ok(None);
+        }
+        let before = self.document_bytes(listed.id, base).await?;
+        Ok(Some(ArtifactReplacement::between(&before, content)))
     }
 
     pub async fn save_for_app_in_chat(
@@ -379,8 +620,7 @@ impl ConversationService {
         requested: RequestedConversation,
         caller: ConversationCaller,
         save: AppArtifactSave,
-    ) -> Result<Result<ArtifactRecorded, ConversationError>, CreationFailure<ConversationError>>
-    {
+    ) -> Result<Result<Written, ConversationError>, CreationFailure<ConversationError>> {
         caller.actor().map_err(CreationFailure::Target)?;
         Ok(self
             .create_then_while_unfenced(
@@ -399,7 +639,7 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         save: AppArtifactSave,
-    ) -> Result<ArtifactRecorded, ConversationError> {
+    ) -> Result<Written, ConversationError> {
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -420,96 +660,44 @@ impl ConversationService {
         }
         let actor = person.actor()?;
         let (name, media_type) = save.checked()?;
-        let file = PublishedFile::new(
-            Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into()),
-            media_type,
-            save.content.len() as u64,
-        )
-        .map_err(|_| ConversationError::InvalidInput)?;
-        let attachments = self
-            .inner
-            .attachments
-            .clone()
-            .ok_or(ConversationError::Unavailable)?;
+        let digest = Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into());
+        let request = write_request(
+            &app_save_request(&caller.action_id),
+            &serde_json::json!([
+                "save",
+                save.app.as_str(),
+                name.as_str(),
+                media_type.as_str(),
+                digest.to_string()
+            ]),
+        )?;
         let live = self.resolve(&id, &caller).await?;
-        let _slot = self.inner.records.publishes().lock(&id).await;
-        let manager = live.agent.session_manager();
-        let request = app_save_request(&caller.action_id);
-        let receipt = manager
-            .artifact_receipt(person.principal_id.as_str(), &request)
-            .await;
-        if let Some(recorded) = receipt {
-            manager
-                .save_retained_lease_records()
-                .await
-                .map_err(ConversationError::Storage)?;
-            self.summarize_saved(&id, name.as_str()).await;
-            return Ok(recorded);
-        }
-        let listed_as = name.clone();
-        let outcome = async {
-            attachments
-                .keep_written(WrittenFile {
-                    organization_id: caller.organization_id.clone(),
-                    conversation_id: id.clone(),
-                    principal_id: person.principal_id.clone(),
-                    surface_id: caller.surface_id.clone(),
-                    request_id: caller.action_id.clone(),
-                    file: file.clone(),
-                    bytes: save.content,
-                })
-                .await?;
-            let held = {
-                let attachments = attachments.clone();
-                let organization = caller.organization_id.clone();
-                let id = id.clone();
-                let file = file.clone();
-                async move {
-                    attachments
-                        .publish_holds(&organization, &id, &file)
-                        .await
-                        .unwrap_or(false)
-                }
-            };
-            manager
-                .record_artifact(
-                    NewArtifact {
-                        source: ArtifactSource::App { app: save.app },
-                        name,
-                        file: file.clone(),
-                        actor,
-                        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+        let written = self
+            .artifacts()?
+            .write(
+                save.content,
+                ArtifactWrite {
+                    target: WriteTarget::Named {
+                        conversation: id.clone(),
+                        owner: made_by(&record),
+                        name: name.clone(),
                         fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
-                        write: ArtifactWrite::Publish,
-                        request: Some(request.clone().into()),
                     },
-                    held,
-                )
-                .await
-                .map_err(record_refusal)
-        }
-        .await;
-        let released = manager
-            .release_unnamed(&file, |file| {
-                let attachments = attachments.clone();
-                let release = AttachmentRelease {
-                    organization_id: caller.organization_id.clone(),
-                    conversation_id: id.clone(),
-                    cause: AttachmentReleaseCause::RevisionRefused,
-                    initiator_principal_id: caller.principal_id.clone(),
-                    initiator_surface_id: caller.surface_id.clone(),
-                    correlation_id: caller.action_id.clone(),
-                };
-                async move { attachments.release_file(release, &file).await }
-            })
-            .await;
-        if let Some(Err(error)) = released {
-            tracing::warn!(conversation = %id, ?error, "a refused app file was not let go of");
-        }
-        let recorded = outcome?;
-        self.summarize_saved(&id, listed_as.as_str()).await;
-        self.inner.live_changes.publish(&id);
-        Ok(recorded)
+                    ask: VersionAsk::Publish,
+                    request: Some(request),
+                    version: draft(media_type, ArtifactSource::App { app: save.app }, actor),
+                },
+            )
+            .await
+            .map_err(store_error)?;
+        live.agent
+            .session_manager()
+            .save_retained_lease_records()
+            .await
+            .map_err(ConversationError::Storage)?;
+        self.summarize_saved(&id, name.as_str()).await;
+        self.artifacts_changed(written.id).await;
+        Ok(written)
     }
 
     pub async fn edit_artifact(
@@ -518,28 +706,40 @@ impl ConversationService {
         artifact: ArtifactId,
         edits: Vec<ArtifactEdit>,
         thread: Option<CommentId>,
-    ) -> Result<ArtifactRecorded, EditArtifactError> {
+    ) -> Result<Written, EditArtifactError> {
         let publish = EditArtifactError::Publish;
+        let of_store = |error| publish(PublishFileError::of_store(error));
+        let of_service = |error| publish(PublishFileError::of_service(error));
         let live = self
             .live(&source.source)
             .await
             .ok_or(publish(PublishFileError::LeaseEnded))?;
+        let actor = Self::agent_actor(&source).map_err(publish)?;
+        let changes: Vec<_> = edits.iter().map(|edit| [&edit.old, &edit.new]).collect();
+        let request = write_request(
+            &source.caller.action_id,
+            &serde_json::json!([
+                "edit",
+                artifact.to_string(),
+                changes,
+                thread.map(|thread| thread.to_string())
+            ]),
+        )
+        .map_err(of_service)?;
+        let store = self.artifacts().map_err(of_service)?;
         let _slot = self.inner.records.publishes().lock(&source.source).await;
-        let manager = live.agent.session_manager();
-        if let Some(recorded) = manager
-            .artifact_receipt(
-                source.caller.principal_id.as_str(),
-                &source.caller.action_id,
-            )
+        if let Some(written) = store
+            .answered(source.source.clone(), actor.clone(), request.clone())
             .await
+            .map_err(of_store)?
         {
-            return Ok(recorded);
+            return Ok(written);
         }
-        let versions = manager
-            .artifact_versions(&artifact)
+        let newest = self
+            .linked_artifact(&source.source, artifact)
             .await
-            .ok_or(publish(PublishFileError::Unavailable))?;
-        let newest = newest(&versions).ok_or(publish(PublishFileError::NotFound))?;
+            .map_err(of_service)?
+            .newest;
         if !is_document(newest.file.media_type()) {
             return Err(publish(PublishFileError::NotADocument));
         }
@@ -547,45 +747,39 @@ impl ConversationService {
             return Err(EditArtifactError::TooLarge);
         }
         let text = self
-            .held_text(&source, &newest.file, MAX_DOCUMENT_BYTES)
+            .document_bytes(artifact, newest.number)
             .await
-            .map_err(publish)?;
+            .map_err(of_service)?;
         let changed = ArtifactEdits::apply(&text, &edits).map_err(EditArtifactError::Edit)?;
-        if changed.len() > MAX_DOCUMENT_BYTES {
+        if changed.is_empty() || changed.len() > MAX_DOCUMENT_BYTES {
             return Err(EditArtifactError::TooLarge);
         }
-        let file = PublishedFile::new(
-            Sha256Digest::from_bytes(sha2::Sha256::digest(&changed).into()),
-            newest.file.media_type().clone(),
-            changed.len() as u64,
-        )
-        .map_err(|_| EditArtifactError::TooLarge)?;
-        let record = NewArtifact {
-            source: ArtifactSource::Lease {
-                lease: source.lease.clone(),
-                turn: Some(source.execution.clone()),
-            },
-            name: newest.name.clone(),
-            file,
-            actor: Self::agent_actor(&source).map_err(publish)?,
-            recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
-            fresh: fresh_id().ok_or(publish(PublishFileError::Unavailable))?,
-            write: ArtifactWrite::Patch {
-                id: artifact,
-                from: newest.version,
-                comment: thread.map(CommentId::as_artifact_id),
-            },
-            request: Some(source.caller.action_id.clone().into()),
-        };
-        self.keep_version(
+        self.write_under_lease(
             &source,
-            live.clone(),
-            MemoryChunks::of(changed),
-            record,
-            thread,
+            &live,
+            changed,
+            ArtifactWrite {
+                target: WriteTarget::Artifact {
+                    id: artifact,
+                    conversation: Some(source.source.clone()),
+                },
+                ask: VersionAsk::Patch {
+                    from: newest.number,
+                    comment: thread.map(CommentId::as_artifact_id),
+                },
+                request: Some(request),
+                version: draft(
+                    newest.file.media_type().clone(),
+                    Self::agent_source(&source),
+                    actor,
+                ),
+            },
         )
         .await
-        .map(|kept| kept.recorded)
         .map_err(publish)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/conversation/artifact_view.rs"]
+mod tests;

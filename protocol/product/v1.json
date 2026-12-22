@@ -3307,7 +3307,7 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The chat the artifact is in."
+          "description": "A chat of the caller's that shows the artifact: the one it was made in while it still does. Absent when no chat they can read shows it, as after its chat was deleted."
         },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "name": {
@@ -3392,7 +3392,6 @@
         }
       },
       "required": [
-        "conversationId",
         "artifactId",
         "name",
         "mimeType",
@@ -9556,7 +9555,7 @@
     "ConversationDeleteParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again.",
+      "description": "Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. The artifacts made in it stay unless deleteArtifacts is true. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false, and the deciding request asked again with another deleteArtifacts is refused request_conflict; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -9571,6 +9570,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "deleteArtifacts": {
+          "type": "boolean",
+          "description": "Whether the artifacts of the conversation's owner that no other conversation shows are deleted with it. Absent is false: they stay in the Library."
         }
       },
       "required": ["conversationId", "requestId"]

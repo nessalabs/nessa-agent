@@ -2505,46 +2505,6 @@ async fn conversations(
         Some(sandboxes) => sandboxes.environments(environment),
         None => environment,
     };
-    let artifact_listing = if leader.is_local() {
-        let path = root.join("artifact-listing.sqlite3");
-        let store = Arc::new(
-            crate::conversation::infrastructure::LocalArtifactListing::open(&path).map_err(
-                |cause| RunError::opening(crate::core::Dataset::ArtifactListing, &path, cause),
-            )?,
-        );
-        let index = crate::conversation::application::ArtifactListingIndex::new(
-            store,
-            Box::new(|| nessa_eval_control::flag(nessa_eval_control::Flag::ArtifactDrainHeld)),
-        );
-        let conversations = metadata
-            .conversation_ids()
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        index
-            .seed(conversations)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        let deleted = metadata
-            .deleted_conversation_ids()
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        index
-            .owe_deleted(deleted)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        Some(index)
-    } else {
-        None
-    };
-    let conversation_storage: Arc<
-        dyn nessa_sdk::application::agent_execution::sessions::SessionStorage,
-    > = match &artifact_listing {
-        Some(index) => Arc::new(crate::conversation::application::ListingStorage::new(
-            storage.clone(),
-            index.clone(),
-        )),
-        None => storage.clone(),
-    };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
@@ -2554,7 +2514,7 @@ async fn conversations(
         )),
         agents: ConversationAgents::from_source(configured, selected, resolver.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
-        storage: conversation_storage,
+        storage: storage.clone(),
         metadata: metadata.clone(),
         creation_audit,
         mode_audit,
@@ -2607,9 +2567,6 @@ async fn conversations(
     };
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
-    if let Some(index) = artifact_listing {
-        service.bind_artifact_listing(index);
-    }
     service.bind_resource_shares(metadata.clone());
     service.bind_org_links(Arc::new(
         crate::conversation::infrastructure::PublishedOrgLinks::open(metadata.clone(), org_relay)
@@ -2714,14 +2671,7 @@ async fn conversations(
             })?,
     ));
     if let Some(store) = super::artifacts::open(leader, directory)? {
-        service.bind_artifacts(store);
-    }
-    if let Some(opened) = leader.sql(&super::leader::ARTIFACT_COMMENTS) {
-        service.bind_artifact_comments(Arc::new(
-            crate::conversation::infrastructure::artifact_comments::SqlArtifactComments::new(
-                opened.store,
-            ),
-        ));
+        service.bind_artifacts(store, leader.store_incarnation().to_string());
     }
     service.bind_usage_limit_preference_policy(Arc::new(
         crate::conversation::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(

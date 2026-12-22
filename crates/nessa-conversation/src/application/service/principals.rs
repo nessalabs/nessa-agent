@@ -24,6 +24,7 @@
 //! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{load_conversation, RequestedConversation};
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -462,7 +463,8 @@ impl ConversationService {
         closed.and(commands).and(asks)
     }
 
-    /// Delete every conversation of `caller`'s principal, as `caller`. One
+    /// Delete every conversation of `caller`'s principal, with the artifacts
+    /// made in it, as `caller`. One
     /// is done once its tombstone is written: from then on it is gone to
     /// every command, and what is left of its erasure is the service's own
     /// to finish ([`Self::finish_deletions`]). How many it deleted. Fence
@@ -482,7 +484,10 @@ impl ConversationService {
         };
         let mut deleted = 0;
         for id in owned {
-            match self.delete(id, caller.clone()).await {
+            match self
+                .delete_with(id, caller.clone(), ChatArtifacts::Delete)
+                .await
+            {
                 Ok(_) | Err(ConversationError::DeletionIncomplete(_)) => deleted += 1,
                 Err(ConversationError::NotFound | ConversationError::Deleted) => {}
                 Err(error) => return Err(error),

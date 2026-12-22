@@ -303,6 +303,18 @@ fn kept_answer(
     .transpose()
 }
 
+fn answered(kept: Receipt<Kept>) -> Result<Written, RecordsError> {
+    if !kept.same_ask {
+        return Err(RecordsError::Refused(Refusal::RequestConflict));
+    }
+    Ok(Written {
+        id: kept.answer.artifact,
+        version: kept.answer.version,
+        change: kept.answer.change,
+        added: false,
+    })
+}
+
 fn keep_answer(
     tx: &mut dyn Tx,
     scope: &str,
@@ -888,6 +900,21 @@ fn move_owner(
 impl ArtifactRecords for SqlArtifactRecords {
     async fn write(&self, asked: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
         self.write_with(move |tx| write(tx, &asked, &file)).await
+    }
+
+    async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, RecordsError> {
+        self.read_with(move |tx| {
+            let scope = chat_scope(&conversation);
+            kept_answer(tx, &scope, author.principal_id(), Some(&request))?
+                .map(answered)
+                .transpose()
+        })
+        .await
     }
 
     async fn link(

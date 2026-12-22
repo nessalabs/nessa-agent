@@ -78,6 +78,7 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf
 [dev-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }

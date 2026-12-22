@@ -157,17 +157,6 @@ mod catalogue;
 pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
-mod artifact_comments;
-mod artifact_listing;
-pub use artifact_comments::{
-    ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
-    RepliesRead,
-};
-pub use artifact_listing::{
-    ArtifactListingIndex, ArtifactListingStore, ChatFacets, FileFacet, KindsBound, ListedActor,
-    ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk,
-    WalkOrder, WalkedRow,
-};
 mod agent_tools;
 pub use agent_tools::{
     derived_id, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -222,8 +211,7 @@ mod ports;
 mod publish_file;
 pub use publish_file::{
     artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, FolderPath, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
-    PublishRefusal,
+    FolderFiles, FolderPath, PublishFuture,
 };
 mod provider_sessions;
 mod record_read;
@@ -354,7 +342,6 @@ pub use ports::{
     StoredRuleQuestion, StoredRuleSource, SubmittedArtifact, SubmittedFile, SubmittedImage,
     SubmittedMessage, SubmittedUpload, SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions,
     UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
-    WrittenFile,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -377,6 +364,11 @@ pub use resource_shares::{
 };
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
+pub use service::{
+    artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
+    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
+    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
+};
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
     DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
@@ -423,15 +415,10 @@ pub use service::{
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{
-    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
-    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
-    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
-};
-pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_KINDS_ARTIFACTS,
-    LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
+    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_FACETS,
+    LIBRARY_KINDS_ARTIFACTS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
     SHARE_READ,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};

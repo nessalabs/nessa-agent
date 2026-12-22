@@ -243,6 +243,18 @@ async fn spec_artstore_003_the_same_request_is_answered_once() {
         world.publish(1, "plan.txt", "two").await;
         let again = world.store.write(b"one".to_vec(), write()).await.unwrap();
         assert_eq!((again.id, again.version, again.added), (first.id, 1, false));
+        let kept = |request: &str, ask: &[u8]| {
+            let request = WriteRequest::new(request, ask).unwrap();
+            world.store.answered(chat(1), by("another action"), request)
+        };
+        let ask = write().request.unwrap();
+        let answer = world.store.answered(chat(1), by("another action"), ask);
+        assert_eq!(answer.await.unwrap(), Some(again));
+        assert_eq!(kept("r9", b"").await.unwrap(), None);
+        assert_eq!(
+            kept("r1", b"another ask").await,
+            Err(refused(Refusal::RequestConflict))
+        );
 
         let live = || asked(revise(first.id, 2), "live-7");
         let third = world.store.write(b"three".to_vec(), live()).await.unwrap();

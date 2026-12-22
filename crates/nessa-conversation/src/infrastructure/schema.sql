@@ -155,6 +155,7 @@ CREATE TABLE deletions (
     surface TEXT NOT NULL,
     request TEXT NOT NULL,
     requested_at_ms INTEGER NOT NULL,
+    with_artifacts INTEGER NOT NULL CHECK (with_artifacts IN (0, 1)),
     -- unread | absent | recorded | unknown; `provider_session_id` only with
     -- recorded.
     provider_session TEXT NOT NULL,
@@ -411,4 +412,4 @@ CREATE INDEX helper_notes_by_topic ON helper_notes (organization_id, project_id,
     WHERE topic_key IS NOT NULL;
 CREATE INDEX helper_notes_by_owner_note ON helper_notes (organization_id, owner_id, note_id);
 
-PRAGMA user_version = 25;
+PRAGMA user_version = 26;

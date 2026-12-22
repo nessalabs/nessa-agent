@@ -1,28 +1,38 @@
-use super::{ConversationError, ConversationFolder, ConversationService, LiveConversation};
-use crate::application::{
-    media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
-    PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+use super::artifacts::{made_by, store_error, write_request};
+use super::{
+    load_conversation, ConversationError, ConversationFolder, ConversationService, LiveConversation,
 };
-use nessa_artifacts::domain::CommentId;
+use crate::application::{
+    media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles,
+};
+use nessa_artifacts::{
+    application::{
+        ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk, VersionDraft, WriteTarget,
+        Written,
+    },
+    domain::{Refusal, WholeWriter},
+};
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
-    sessions::{
-        is_document, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
-        ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
-        PublishedFile, WholeWriter,
-    },
+    sessions::{ArtifactId, ArtifactName, ArtifactSource, LeaseWrite, PublishedFile},
 };
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
-use std::sync::{Arc, Mutex};
+use sha2::{Digest, Sha256};
+use std::{sync::Arc, time::Duration};
+
+pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
+
+pub const MAX_PUBLISHES: usize = 4;
+
+pub const PUBLISH_READ: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublishedFileAnswer {
-    pub artifact: ArtifactRecorded,
+    pub written: Written,
     pub name: String,
     pub digest: Sha256Digest,
     pub size: u64,
     pub media_type: MediaType,
-    pub kept: PublishKept,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +49,9 @@ pub enum PublishFileError {
     NoFolder,
     Folder(FolderFileRefusal),
     InvalidName,
-    Kept(PublishRefusal),
+    Changed,
+    Busy,
+    TimedOut,
     LeaseEnded,
     Full,
     VersionCap,
@@ -47,9 +59,7 @@ pub enum PublishFileError {
     Stale,
     ReplaceRequired,
     NotADocument,
-    Moved,
     Quota,
-    NotSaved,
     Unavailable,
     CommentTargetGone,
 }
@@ -57,17 +67,14 @@ pub enum PublishFileError {
 impl PublishFileError {
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Conversation(_) | Self::Unavailable | Self::Moved => "publish_unavailable",
+            Self::Conversation(_) | Self::Unavailable => "publish_unavailable",
             Self::Elsewhere => "elsewhere",
             Self::NoFolder => "no_folder",
             Self::Folder(refusal) => refusal.code(),
             Self::InvalidName => "invalid_name",
-            Self::Kept(PublishRefusal::Changed) => "changed",
-            Self::Kept(PublishRefusal::Unreadable) => "unreadable",
-            Self::Kept(PublishRefusal::Busy) => "busy",
-            Self::Kept(PublishRefusal::TimedOut) => "timed_out",
-            Self::Kept(PublishRefusal::NotRecorded) => "not_recorded",
-            Self::Kept(PublishRefusal::Unavailable) => "publish_unavailable",
+            Self::Changed => "changed",
+            Self::Busy => "busy",
+            Self::TimedOut => "timed_out",
             Self::LeaseEnded => "lease_ended",
             Self::Full => "outputs_full",
             Self::VersionCap => "version_cap",
@@ -76,27 +83,34 @@ impl PublishFileError {
             Self::ReplaceRequired => "replace_required",
             Self::NotADocument => "not_a_document",
             Self::Quota => "quota",
-            Self::NotSaved => "not_saved",
             Self::CommentTargetGone => "comment_target_gone",
         }
     }
 
-    fn of_record(error: ArtifactRecordError) -> Self {
+    pub(super) fn of_store(error: ArtifactStoreError) -> Self {
         match error {
-            ArtifactRecordError::Full => Self::Full,
-            ArtifactRecordError::VersionCap => Self::VersionCap,
-            ArtifactRecordError::NotFound => Self::NotFound,
-            ArtifactRecordError::Stale => Self::Stale,
-            ArtifactRecordError::ReplaceRequired => Self::ReplaceRequired,
-            ArtifactRecordError::NotADocument => Self::NotADocument,
-            ArtifactRecordError::Moved => Self::Moved,
-            ArtifactRecordError::Quota => Self::Quota,
-            ArtifactRecordError::IdTaken | ArtifactRecordError::NotLoaded => Self::Unavailable,
-            ArtifactRecordError::Storage(_) => Self::NotSaved,
-            ArtifactRecordError::NotThisLease
-            | ArtifactRecordError::UnknownTurn
-            | ArtifactRecordError::NotHeld
-            | ArtifactRecordError::PersonSource => Self::LeaseEnded,
+            ArtifactStoreError::Size => Self::Folder(FolderFileRefusal::TooLarge),
+            ArtifactStoreError::Records(RecordsError::Refused(Refusal::ChatGone)) => {
+                Self::LeaseEnded
+            }
+            error => Self::of_service(store_error(error)),
+        }
+    }
+
+    pub(super) fn of_service(error: ConversationError) -> Self {
+        match error {
+            ConversationError::ArtifactNotFound => Self::NotFound,
+            ConversationError::CommentTargetGone => Self::CommentTargetGone,
+            ConversationError::StaleVersion => Self::Stale,
+            ConversationError::ReplaceRequired => Self::ReplaceRequired,
+            ConversationError::NotADocument => Self::NotADocument,
+            ConversationError::VersionCap => Self::VersionCap,
+            ConversationError::Quota => Self::Quota,
+            ConversationError::OutputsFull => Self::Full,
+            ConversationError::Unavailable | ConversationError::MethodUnavailable => {
+                Self::Unavailable
+            }
+            error => Self::Conversation(error),
         }
     }
 }
@@ -113,24 +127,29 @@ pub(super) fn fresh_id() -> Option<ArtifactId> {
     Some(ArtifactId::from_bytes(fresh))
 }
 
-pub(super) struct MemoryChunks(Option<Vec<u8>>);
-
-impl MemoryChunks {
-    pub(super) fn of(bytes: Vec<u8>) -> Box<dyn FileChunks> {
-        Box::new(Self(Some(bytes)))
+async fn read_whole(
+    mut chunks: Box<dyn FileChunks>,
+    offered: &PublishedFile,
+) -> Result<Vec<u8>, PublishFileError> {
+    let size = usize::try_from(offered.size()).map_err(|_| PublishFileError::Changed)?;
+    let reading = async {
+        let mut content = Vec::with_capacity(size);
+        while let Some(chunk) = chunks.next().await.map_err(PublishFileError::Folder)? {
+            if content.len().saturating_add(chunk.len()) > size {
+                return Err(PublishFileError::Changed);
+            }
+            content.extend_from_slice(&chunk);
+        }
+        Ok(content)
+    };
+    let content = nessa_timer::clock::timeout(PUBLISH_READ, reading)
+        .await
+        .map_err(|_| PublishFileError::TimedOut)??;
+    let digest = Sha256Digest::from_bytes(Sha256::digest(&content).into());
+    if content.len() != size || &digest != offered.digest() {
+        return Err(PublishFileError::Changed);
     }
-}
-
-impl FileChunks for MemoryChunks {
-    fn next(&mut self) -> PublishFuture<'_, Option<Vec<u8>>, FolderFileRefusal> {
-        let chunk = self.0.take();
-        Box::pin(async move { Ok(chunk) })
-    }
-}
-
-pub(super) struct VersionKept {
-    pub recorded: ArtifactRecorded,
-    pub kept: PublishKept,
+    Ok(content)
 }
 
 impl ConversationService {
@@ -138,152 +157,43 @@ impl ConversationService {
         let _ = self.inner.folder_files.set(files);
     }
 
-    pub(super) async fn keep_version(
-        &self,
-        source: &AgentToolSource,
-        live: Arc<LiveConversation>,
-        chunks: Box<dyn FileChunks>,
-        record: NewArtifact,
-        thread: Option<CommentId>,
-    ) -> Result<VersionKept, PublishFileError> {
-        let threads = match thread {
-            Some(_) => Some(
-                self.comment_store()
-                    .map_err(|_| PublishFileError::Unavailable)?,
-            ),
-            None => None,
-        };
-        let thread_refusal: Arc<Mutex<Option<PublishFileError>>> = Arc::default();
-        let thread_refused = thread_refusal.clone();
-        let asked = match &record.write {
-            ArtifactWrite::Patch { id, .. } => Some(*id),
-            _ => None,
-        };
-        let attachments = self
-            .inner
-            .attachments
-            .clone()
-            .ok_or(PublishFileError::Unavailable)?;
-        let caller = source.caller.clone();
-        let refused: Arc<Mutex<Option<ArtifactRecordError>>> = Arc::default();
-        let refusal = refused.clone();
-        let identity: Arc<Mutex<Option<ArtifactRecorded>>> = Arc::default();
-        let identified = identity.clone();
-        let holder = attachments.clone();
-        let organization = caller.organization_id.clone();
-        let conversation = source.source.clone();
-        let file = record.file.clone();
-        let held_file = file.clone();
-        let recorded: PublishRecorded = Box::new(move || {
-            Box::pin(async move {
-                let held = async {
-                    if let (Some(store), Some(thread), Some(artifact)) =
-                        (threads.as_ref(), thread, asked.as_ref())
-                    {
-                        let refusal =
-                            match store.holds_thread(&conversation, artifact, thread).await {
-                                Ok(true) => None,
-                                Ok(false) => Some(PublishFileError::CommentTargetGone),
-                                Err(_) => Some(PublishFileError::Unavailable),
-                            };
-                        if let Some(refusal) = refusal {
-                            if let Ok(mut slot) = thread_refused.lock() {
-                                *slot = Some(refusal);
-                            }
-                            return false;
-                        }
-                    }
-                    holder
-                        .publish_holds(&organization, &conversation, &held_file)
-                        .await
-                        .unwrap_or(false)
-                };
-                match live
-                    .agent
-                    .session_manager()
-                    .record_artifact(record, held)
-                    .await
-                {
-                    Ok(recorded) => {
-                        if let Ok(mut slot) = identified.lock() {
-                            *slot = Some(recorded);
-                        }
-                        true
-                    }
-                    Err(error @ ArtifactRecordError::Storage(_)) => {
-                        if let Ok(mut slot) = refusal.lock() {
-                            *slot = Some(error);
-                        }
-                        true
-                    }
-                    Err(error) => {
-                        if let Ok(mut slot) = refusal.lock() {
-                            *slot = Some(error);
-                        }
-                        false
-                    }
-                }
-            })
-        });
-        let kept = attachments
-            .publish(PublishAsk {
-                organization_id: caller.organization_id.clone(),
-                conversation_id: source.source.clone(),
-                file,
-                principal_id: caller.principal_id.clone(),
-                surface_id: caller.surface_id.clone(),
-                action_id: caller.action_id.clone(),
-                lease: source.lease.clone(),
-                chunks,
-                recorded,
-            })
-            .await;
-        if let Some(refusal) = thread_refusal.lock().ok().and_then(|mut slot| slot.take()) {
-            return Err(refusal);
-        }
-        let record_refusal = refused.lock().ok().and_then(|mut slot| slot.take());
-        let recorded = identity.lock().ok().and_then(|mut slot| slot.take());
-        match (kept, record_refusal) {
-            (Ok(_), Some(ArtifactRecordError::Storage(_))) => {
-                self.inner.live_changes.publish(&source.source);
-                Err(PublishFileError::NotSaved)
-            }
-            (Ok(kept), _) => {
-                self.inner.live_changes.publish(&source.source);
-                let recorded = recorded.ok_or(PublishFileError::NotSaved)?;
-                Ok(VersionKept { recorded, kept })
-            }
-            (Err(_), Some(error)) => Err(PublishFileError::of_record(error)),
-            (Err(refusal), None) => Err(PublishFileError::Kept(refusal)),
+    pub(super) fn agent_source(source: &AgentToolSource) -> ArtifactSource {
+        ArtifactSource::Lease {
+            lease: source.lease.clone(),
+            turn: Some(source.execution.clone()),
         }
     }
 
-    pub(super) async fn held_text(
+    pub(super) fn lease_write(source: &AgentToolSource, actor: ActionContext) -> LeaseWrite {
+        LeaseWrite {
+            lease: source.lease.clone(),
+            turn: Some(source.execution.clone()),
+            actor,
+        }
+    }
+
+    pub(super) async fn write_under_lease(
         &self,
         source: &AgentToolSource,
-        file: &PublishedFile,
-        max_bytes: usize,
-    ) -> Result<Vec<u8>, PublishFileError> {
-        let attachments = self
-            .inner
-            .attachments
-            .clone()
-            .ok_or(PublishFileError::Unavailable)?;
-        let owner = self
-            .owner_principal(&source.source)
+        live: &LiveConversation,
+        content: Vec<u8>,
+        write: ArtifactWrite,
+    ) -> Result<Written, PublishFileError> {
+        let store = self.artifacts().map_err(PublishFileError::of_service)?;
+        let placed = store
+            .place(content)
             .await
-            .map_err(PublishFileError::Conversation)?;
-        attachments
-            .read_held_whole(HeldRange {
-                organization_id: source.caller.organization_id.clone(),
-                principal_id: owner.as_str().to_owned(),
-                conversation_id: source.source.clone(),
-                file: file.clone(),
-                offset: 0,
-                max_bytes,
-            })
+            .map_err(PublishFileError::of_store)?;
+        let lease = Self::lease_write(source, write.version.author.clone());
+        let written = live
+            .agent
+            .session_manager()
+            .while_lease_writes(&lease, placed.record(write))
             .await
-            .map_err(|_| PublishFileError::Unavailable)
+            .map_err(|_| PublishFileError::LeaseEnded)?
+            .map_err(PublishFileError::of_store)?;
+        self.artifacts_changed(written.id).await;
+        Ok(written)
     }
 
     pub(super) fn agent_actor(source: &AgentToolSource) -> Result<ActionContext, PublishFileError> {
@@ -326,114 +236,109 @@ impl ConversationService {
             .live(&source.source)
             .await
             .ok_or(PublishFileError::LeaseEnded)?;
+        let record = load_conversation(self.inner.metadata.as_ref(), &source.source)
+            .await
+            .map_err(PublishFileError::Conversation)?
+            .ok_or(PublishFileError::LeaseEnded)?;
         let _slot = self.inner.records.publishes().lock(&source.source).await;
+        let _room = self
+            .inner
+            .publishing
+            .try_acquire()
+            .map_err(|_| PublishFileError::Busy)?;
         let file = files
             .open(&folder, path)
             .await
             .map_err(PublishFileError::Folder)?;
-        let named = match &over {
-            Some(over) => live
-                .agent
-                .session_manager()
-                .artifact_versions(&over.artifact)
-                .await
-                .and_then(|versions| newest(&versions).map(|record| record.name.clone())),
-            None => None,
-        };
-        let name = match (named, requested_name) {
-            (Some(named), _) => named,
-            (None, Some(name)) => name,
-            (None, None) => {
-                ArtifactName::new(file.name.clone()).map_err(|_| PublishFileError::InvalidName)?
-            }
-        };
         let media = media_type_for(&file.name);
         let published = PublishedFile::new(file.digest, media.clone(), file.size)
             .map_err(|_| PublishFileError::Folder(FolderFileRefusal::TooLarge))?;
-        let mut chunks = file.chunks;
-        let write = match over {
-            None => ArtifactWrite::Publish,
+        if over.as_ref().is_some_and(|over| over.replace) && file.size > MAX_DOCUMENT_BYTES as u64 {
+            return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
+        }
+        let content = read_whole(file.chunks, &published).await?;
+        let (name, target, ask) = match over {
+            None => {
+                let name = match requested_name {
+                    Some(name) => name,
+                    None => ArtifactName::new(file.name.clone())
+                        .map_err(|_| PublishFileError::InvalidName)?,
+                };
+                let target = WriteTarget::Named {
+                    conversation: source.source.clone(),
+                    owner: made_by(&record),
+                    name: name.clone(),
+                    fresh: fresh_id().ok_or(PublishFileError::Unavailable)?,
+                };
+                (name, target, VersionAsk::Publish)
+            }
             Some(over) => {
-                let replace = if over.replace {
-                    if file.size > MAX_DOCUMENT_BYTES as u64 {
-                        return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
-                    }
-                    let mut bytes = Vec::new();
-                    while let Some(chunk) = chunks.next().await.map_err(PublishFileError::Folder)? {
-                        bytes.extend_from_slice(&chunk);
-                    }
-                    let base = self
-                        .version_bytes(&source, &live, &over.artifact, over.base_version)
-                        .await?;
-                    chunks = MemoryChunks::of(bytes.clone());
-                    base.map(|base| ArtifactReplacement::between(&base, &bytes))
+                let listed = self
+                    .linked_artifact(&source.source, over.artifact)
+                    .await
+                    .map_err(PublishFileError::of_service)?;
+                let replaced = if over.replace {
+                    self.replacement(&listed, over.base_version, &content)
+                        .await
+                        .map_err(PublishFileError::of_service)?
                 } else {
                     None
                 };
-                ArtifactWrite::Whole {
+                let target = WriteTarget::Artifact {
                     id: over.artifact,
+                    conversation: Some(source.source.clone()),
+                };
+                let ask = VersionAsk::Whole {
                     base: over.base_version,
                     by: WholeWriter::Agent,
-                    replace,
-                }
+                    replaced,
+                };
+                (listed.name, target, ask)
             }
         };
-        let record = NewArtifact {
-            source: ArtifactSource::Lease {
-                lease: source.lease.clone(),
-                turn: Some(source.execution.clone()),
-            },
-            name: name.clone(),
-            file: published,
-            actor: Self::agent_actor(&source)?,
-            recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
-            fresh: fresh_id().ok_or(PublishFileError::Unavailable)?,
-            write,
-            request: Some(source.caller.action_id.clone().into()),
+        let over = match (&target, &ask) {
+            (WriteTarget::Artifact { id, .. }, VersionAsk::Whole { base, replaced, .. }) => {
+                serde_json::json!([id.to_string(), base, replaced.is_some()])
+            }
+            _ => serde_json::Value::Null,
         };
-        let kept = self
-            .keep_version(&source, live, chunks, record, None)
+        let request = write_request(
+            &source.caller.action_id,
+            &serde_json::json!([
+                "publish",
+                name.as_str(),
+                media.as_str(),
+                file.digest.to_string(),
+                over
+            ]),
+        )
+        .map_err(PublishFileError::of_service)?;
+        let author = Self::agent_actor(&source)?;
+        let written = self
+            .write_under_lease(
+                &source,
+                &live,
+                content,
+                ArtifactWrite {
+                    target,
+                    ask,
+                    request: Some(request),
+                    version: VersionDraft {
+                        media_type: media.clone(),
+                        source: Self::agent_source(&source),
+                        author,
+                        contributors: Vec::new(),
+                        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+                    },
+                },
+            )
             .await?;
         Ok(PublishedFileAnswer {
-            artifact: kept.recorded,
+            written,
             name: name.as_str().to_owned(),
             digest: file.digest,
             size: file.size,
             media_type: media,
-            kept: kept.kept,
         })
     }
-
-    async fn version_bytes(
-        &self,
-        source: &AgentToolSource,
-        live: &LiveConversation,
-        artifact: &ArtifactId,
-        version: u32,
-    ) -> Result<Option<Vec<u8>>, PublishFileError> {
-        let versions = live
-            .agent
-            .session_manager()
-            .artifact_versions(artifact)
-            .await
-            .ok_or(PublishFileError::Unavailable)?;
-        let Some(base) = versions.iter().find(|record| record.version == version) else {
-            return Ok(None);
-        };
-        if !is_document(base.file.media_type()) {
-            return Ok(None);
-        }
-        if base.file.size() > MAX_DOCUMENT_BYTES as u64 {
-            return Err(PublishFileError::Folder(FolderFileRefusal::TooLarge));
-        }
-        self.held_text(source, &base.file, MAX_DOCUMENT_BYTES)
-            .await
-            .map(Some)
-    }
-}
-
-pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
-
-pub(super) fn newest(versions: &[ArtifactRecord]) -> Option<&ArtifactRecord> {
-    versions.iter().max_by_key(|record| record.version)
 }

@@ -7,7 +7,7 @@ use nessa_artifacts::{
 use std::{path::Path, sync::Arc};
 
 pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactStore>, RunError> {
-    let Some(records) = leader.sql(&ARTIFACTS).filter(|_| leader.is_local()) else {
+    let Some(records) = leader.sql(&ARTIFACTS) else {
         return Ok(None);
     };
     let root = directory

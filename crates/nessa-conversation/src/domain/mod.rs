@@ -11,12 +11,10 @@
 //! is [`CommandPolicy`]. What a share of it lets a paired party do is its
 //! [`ShareAccess`], whose Drive policy names the hosts its turns may run
 //! commands on.
-mod artifact_change;
 mod artifact_edits;
 mod background_task;
 mod browser_bridge;
 mod command_policy;
-pub use artifact_change::{artifact_change, artifact_removal_change};
 pub use artifact_edits::{ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
 pub use background_task::{
     BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskInitiator, TaskInputError,

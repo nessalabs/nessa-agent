@@ -627,12 +627,6 @@ impl CompositionRoot {
             }));
         }
         if let Some(service) = conversations.clone() {
-            scheduler.spawn(
-                "artifact_listing",
-                Box::pin(async move { service.run_artifact_listing().await }),
-            );
-        }
-        if let Some(service) = conversations.clone() {
             scheduler.spawn("finish_deletions", Box::pin(async move {
                 match service.finish_deletions().await {
                     Ok(left) if left.unfinished.is_empty() && left.unreadable == 0 => {}

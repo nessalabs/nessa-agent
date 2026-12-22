@@ -1859,10 +1859,8 @@ impl ConversationService {
                 Err(ConversationError::NotFound) if !asked_for_one => continue,
                 Err(error) => return Err(error),
             }
-            let records = self.committed_artifacts(&conversation).await?;
-            for artifact in
-                nessa_sdk::application::agent_execution::sessions::published_files(&records)
-            {
+            for linked in self.linked(&conversation).await? {
+                let artifact = linked.artifact;
                 if items.len() == MAX_ARTIFACTS_LISTED {
                     truncated = true;
                     break;
@@ -1871,9 +1869,9 @@ impl ConversationService {
                     "conversationId": conversation.to_string(),
                     "artifactId": artifact.id.to_string(),
                     "name": artifact.name.as_str(),
-                    "mediaType": artifact.file.media_type().as_str(),
-                    "version": artifact.version,
-                    "sizeBytes": artifact.file.size(),
+                    "mediaType": artifact.newest.file.media_type().as_str(),
+                    "version": artifact.newest.number,
+                    "sizeBytes": artifact.newest.file.size(),
                 }));
             }
         }
@@ -1889,51 +1887,27 @@ impl ConversationService {
         version: Option<u32>,
     ) -> Result<Value, ConversationError> {
         let (_record, binding) = self.resolve_helper_binding(source).await?;
-        let target_record = self
-            .helper_target(source, caller, &binding, &target, None)
+        self.helper_target(source, caller, &binding, &target, None)
             .await?;
-        let attachments = self
-            .inner
-            .attachments
-            .as_ref()
-            .ok_or(ConversationError::Unavailable)?;
         let parsed = nessa_sdk::domain::agent_execution::prompts::ArtifactId::parse(&artifact_id)
             .map_err(|_| ConversationError::InvalidInput)?;
-        let records = self.committed_artifacts(&target).await?;
-        let chosen = match version {
-            Some(ver) => records
-                .iter()
-                .find(|record| record.id == parsed && record.version == ver),
-            None => records
-                .iter()
-                .filter(|record| record.id == parsed)
-                .max_by_key(|record| record.version),
-        }
-        .ok_or(ConversationError::NotFound)?;
-        let owner_principal = match target_record.owner().subject() {
-            nessa_auth::domain::OwnerRef::Person(p) => p.as_str().to_owned(),
-            nessa_auth::domain::OwnerRef::Group(_) => caller.answerer().as_str().to_owned(),
-        };
-        let bytes = attachments
-            .read_held_up_to(crate::application::HeldRange {
-                organization_id: binding.organization_id.clone(),
-                principal_id: owner_principal,
-                conversation_id: target.clone(),
-                file: chosen.file.clone(),
-                offset: 0,
-                max_bytes: MAX_ARTIFACT_READ_BYTES + 1,
-            })
+        let artifact = self.linked_artifact(&target, parsed).await?;
+        let (chosen, bytes) = self
+            .artifacts()?
+            .read(
+                parsed,
+                version.unwrap_or(artifact.newest.number),
+                0,
+                MAX_ARTIFACT_READ_BYTES + 1,
+            )
             .await
-            .map_err(|error| match error {
-                crate::application::HeldRangeError::NotHeld => ConversationError::NotFound,
-                _ => ConversationError::Unavailable,
-            })?;
+            .map_err(super::artifacts::store_error)?;
         let (content, truncated) = text_within(&bytes, MAX_ARTIFACT_READ_BYTES);
         Ok(json!({
             "conversationId": target.to_string(),
             "artifactId": artifact_id,
-            "name": chosen.name.as_str(),
-            "version": chosen.version,
+            "name": artifact.name.as_str(),
+            "version": chosen.number,
             "content": content,
             "truncated": truncated,
         }))

@@ -1628,7 +1628,8 @@ pub struct ArtifactLibraryParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactLibraryRow {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub name: String,
     pub mime_type: String,
@@ -3597,6 +3598,8 @@ pub struct ConversationDecisionsResult {
 pub struct ConversationDeleteParams {
     pub conversation_id: String,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_artifacts: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationCapability {
