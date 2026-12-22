@@ -13,16 +13,14 @@ import {
   canToggle,
   initialLinkedDevicesState,
   linkedDevicesReducer,
-  linkingNoticeText,
   linkingShown,
-  noticeText,
-  sentences,
   type Enrollment,
   type LinkedDevicesEvent,
   type LinkedDevicesState,
   type NoticeKind,
   type Outcome,
 } from "./linked-devices"
+import { linkingNoticeText, noticeText, sentences } from "./linked-device-words"
 
 const invitation = "00112233445566778899aabbccddeeff"
 const other = "ffeeddccbbaa99887766554433221100"

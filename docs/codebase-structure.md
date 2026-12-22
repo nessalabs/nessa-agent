@@ -396,7 +396,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   JSON argument. The normal panel session supplies the pinned endpoint;
   only pairing methods reach the view. Its orderings are in
   [Same person](design/access-grants.md#desktop-human-reauthentication).
-  Linked devices (#462) is the same shape: `model/linked-devices.ts` and
+  Linked devices (#462) is the same shape: `model/linked-devices.ts` (its
+  sentences in `model/linked-device-words.ts`) and
   `model/device-key.ts`, `adapters/linked-devices-gateway.ts`, and
   `ui/linked-devices-tab.tsx`, which composes the UI kit's settings rows,
   switch, pairing code, fingerprint and orbs. See

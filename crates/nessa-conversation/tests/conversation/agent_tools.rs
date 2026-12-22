@@ -693,6 +693,13 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .as_str()
         .unwrap()
         .to_owned();
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while provider.executions.lock().unwrap().len() < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the worker's first turn started");
     let before_passive = provider.executions.lock().unwrap().clone();
     let passive = client.call("send_message",json!({"threadId":worker,"message":"context only","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(passive["isError"], false, "{passive}");

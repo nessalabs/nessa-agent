@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react"
+import { useContext, useEffect, useState } from "react"
 import {
   browserProfile,
   hasNativeHost,
@@ -15,6 +15,7 @@ import {
 import { customSearchTemplate } from "../../browser/browser-address"
 import { signOutOfAllSites } from "../../browser/browser-session"
 import { Choice, Group, ItemRow, RowAction } from "./settings-controls"
+import { CookieHelpersContext } from "./settings-wiring"
 
 type SignInLabel = "kept" | "none"
 
@@ -27,10 +28,6 @@ export const helperLabels: Record<CookieHelperState, string> = {
 export function helperReady(state: CookieHelperState): boolean {
   return state === "ready"
 }
-
-export const CookieHelpersContext = createContext<CookieHelpersSource | undefined>(
-  undefined,
-)
 
 export type CookieHelpers =
   | { readonly kind: "absent" }
