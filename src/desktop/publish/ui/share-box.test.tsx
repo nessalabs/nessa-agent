@@ -17,6 +17,7 @@ import {
   isOff,
   maybe,
   named,
+  nameOf,
   pick,
   press,
   said,
@@ -131,6 +132,64 @@ describe("the Share box", () => {
       expect.objectContaining({ kind: "publish", to: { access: "private" } }),
     ])
     expect(said()).toContain("nessa.page/p/")
+  })
+
+  const settle = async () => {
+    await act(async () => new Promise((done) => setTimeout(done)))
+    await window_.passTime()
+  }
+
+  it("[PAGEUI-010|test|publish-opens-the-key] opens the account key here before it publishes privately, and publishes once", async () => {
+    const yes = "Yes, it’s the same"
+    await opened("publish-new-computer")
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Publish")
+    await settle()
+    expect(isOff("button", "Publish")).toBe(true)
+    expect(changes()).toEqual([])
+    await press("button", "Ask my devices")
+    await settle()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(isOff("button", yes)).toBe(false)
+    })
+    await press("button", yes)
+    await settle()
+    await settle()
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "publish", to: { access: "private" } }),
+    ])
+    expect(said()).toContain("nessa.page/p/")
+  })
+
+  it("[PAGEUI-010|test|key-put-off] publishes nothing when the key is put off, and a public page never asks for it", async () => {
+    await opened("publish-new-computer")
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Publish")
+    await settle()
+    const [, step] = document.querySelectorAll<HTMLElement>("[role=dialog]")
+    await act(async () =>
+      [...(step?.querySelectorAll("button") ?? [])]
+        .find((each) => nameOf(each) === "Close")
+        ?.click(),
+    )
+    await settle()
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1)
+    expect(changes()).toEqual([])
+    expect(isOff("button", "Publish")).toBe(false)
+    await pick("Who can open it", "Anyone with the link")
+    await press("button", "Publish")
+    expect(changes()).toEqual([
+      expect.objectContaining({
+        kind: "publish",
+        to: expect.objectContaining({ access: "public" }),
+      }),
+    ])
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Make private")
+    await settle()
+    expect(maybe("button", "Ask my devices")).toBeDefined()
+    expect(changes()).toHaveLength(1)
   })
 
   it("[PAGEUI-002|test|address-faults] says what is wrong with an address and holds Publish", async () => {

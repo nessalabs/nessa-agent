@@ -3160,7 +3160,10 @@ charts are [carrying edits](state/services/gateway/shared-doc.md),
 | `crates/nessa-shared-docs/src/application/shared_docs.rs` | One carrier for each shared page: starting, stopping, settling after a switch |
 | `crates/nessa-shared-docs/src/application/carrier.rs` | One connection to a room: joining and everything it hears |
 | `crates/nessa-shared-docs/src/application/send.rs` | What goes to the room: changes, saved copies, replacements, cursors |
-| `crates/nessa-shared-docs/src/application/desk.rs` | The owner's seat in the live document, and the steps of a switch |
+| `crates/nessa-shared-docs/src/application/desk.rs` | The owner's seat in the live document, and how a document's room is filled after a switch |
+| `crates/nessa-shared-docs/src/application/page_side.rs` | What a document and an app do alike as the page's owner: its keys, the next step of a switch, reading and putting content |
+| `crates/nessa-shared-docs/src/application/app_mover.rs` | An app's page: reading the room before a switch and filling the new one |
+| `crates/nessa-shared-docs/src/infrastructure/app_moving.rs` | Running the app script's `movedCopy`, copied in `app-script/`, in QuickJS with limits |
 | `crates/nessa-shared-docs/src/application/key_keeper.rs` | Who has a page's key, one step at a time for each page |
 | `crates/nessa-shared-docs/src/application/follower.rs` | Follows the gateway's record of shared pages |
 | `crates/nessa-shared-docs/src/domain` | What each refusal and end asks for, and a key's name |

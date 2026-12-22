@@ -274,6 +274,7 @@ pub struct Caller {
     pub organization_id: String,
     pub principal_id: String,
     pub credential_id: String,
+    pub agent: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -378,4 +379,6 @@ pub struct AuditRecord {
 #[async_trait]
 pub trait AccountKeyAudit: Send + Sync {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable>;
+
+    async fn can_record(&self) -> Result<(), AuditUnavailable>;
 }

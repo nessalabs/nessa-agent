@@ -1,7 +1,10 @@
-use super::carrier::{until, Carried, Carrier, SharedDoc};
+use super::app_mover::{AppMover, SharedApp};
+use super::carrier::{until, wait_ms, Carried, Carrier, SharedDoc};
 use super::ports::SharedDocPorts;
 use super::rooms::Rooms;
 use crate::domain::{Rest, Then};
+use nessa_cloud_contract::Mode;
+use nessa_cloud_sealing::Entropy;
 use nessa_timer::clock;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,8 +33,62 @@ enum Ask {
     Settle(Settled),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shared {
+    Doc(SharedDoc),
+    App(SharedApp),
+}
+
+impl From<SharedDoc> for Shared {
+    fn from(doc: SharedDoc) -> Self {
+        Self::Doc(doc)
+    }
+}
+
+impl From<SharedApp> for Shared {
+    fn from(app: SharedApp) -> Self {
+        Self::App(app)
+    }
+}
+
+impl Shared {
+    pub fn page(&self) -> &str {
+        match self {
+            Self::Doc(doc) => &doc.page,
+            Self::App(app) => &app.page,
+        }
+    }
+
+    pub const fn mode(&self) -> Mode {
+        match self {
+            Self::Doc(doc) => doc.mode,
+            Self::App(app) => app.mode,
+        }
+    }
+}
+
+enum Worker {
+    Doc(Box<Carrier>),
+    App(Box<AppMover>),
+}
+
+impl Worker {
+    async fn turn(&mut self, settled: &mut Vec<Settled>, status: &watch::Sender<Carried>) -> Then {
+        match self {
+            Self::Doc(carrier) => carrier.turn(settled, status).await,
+            Self::App(mover) => mover.turn(settled, status).await,
+        }
+    }
+
+    fn left(&mut self) {
+        if let Self::Doc(carrier) = self {
+            carrier.left();
+        }
+    }
+}
+
 struct Running {
-    shared: SharedDoc,
+    shared: Shared,
     settled_at: u64,
     asks: mpsc::Sender<Ask>,
     status: watch::Receiver<Carried>,
@@ -65,16 +122,21 @@ impl SharedDocs {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn start(&self, shared: SharedDoc) -> Running {
+    fn start(&self, shared: Shared) -> Running {
         let (asks, asked) = mpsc::channel(8);
         let (told, status) = watch::channel(Carried::Away);
-        let carrier = Carrier::new(self.ports.clone(), shared.clone(), self.rooms.clone());
+        let (ports, rooms) = (self.ports.clone(), self.rooms.clone());
+        let entropy = self.ports.entropy.clone();
+        let worker = match shared.clone() {
+            Shared::Doc(doc) => Worker::Doc(Box::new(Carrier::new(ports, doc, rooms))),
+            Shared::App(app) => Worker::App(Box::new(AppMover::new(ports, app, rooms))),
+        };
         Running {
             shared,
             settled_at: 0,
             asks,
             status,
-            task: tokio::spawn(run(carrier, asked, told)),
+            task: tokio::spawn(run(worker, entropy, asked, told)),
         }
     }
 
@@ -86,18 +148,19 @@ impl SharedDocs {
         self.rooms.moved()
     }
 
-    fn place(&self, running: &mut HashMap<String, Running>, shared: SharedDoc) {
+    fn place(&self, running: &mut HashMap<String, Running>, shared: Shared) {
         if running
-            .get(&shared.page)
+            .get(shared.page())
             .is_none_or(|one| one.shared != shared)
         {
-            running.insert(shared.page.clone(), self.start(shared));
+            running.insert(shared.page().to_owned(), self.start(shared));
         }
     }
 
-    pub fn follow(&self, shared: SharedDoc, as_of: u64) {
+    pub fn follow(&self, shared: impl Into<Shared>, as_of: u64) {
+        let shared = shared.into();
         let mut running = self.running();
-        if !settled_after(&running, &shared.page, as_of) {
+        if !settled_after(&running, shared.page(), as_of) {
             self.place(&mut running, shared);
         }
     }
@@ -132,8 +195,9 @@ impl SharedDocs {
         self.ask(None, || Ask::JoinAgain);
     }
 
-    pub async fn settle(&self, shared: SharedDoc) -> Result<(), SettleProblem> {
-        let page = shared.page.clone();
+    pub async fn settle(&self, shared: impl Into<Shared>) -> Result<(), SettleProblem> {
+        let shared = shared.into();
+        let page = shared.page().to_owned();
         let asks = {
             let mut running = self.running();
             self.place(&mut running, shared);
@@ -160,14 +224,19 @@ fn settled_after(running: &HashMap<String, Running>, page: &str, as_of: u64) -> 
     running.get(page).is_some_and(|one| one.settled_at > as_of)
 }
 
-async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch::Sender<Carried>) {
+async fn run(
+    mut worker: Worker,
+    entropy: Arc<dyn Entropy>,
+    mut asks: mpsc::Receiver<Ask>,
+    status: watch::Sender<Carried>,
+) {
     let mut settle: Vec<Settled> = Vec::new();
     let mut failures = 0;
     let mut looks_again = false;
     loop {
         let started = clock::now();
         let ended = {
-            let turn = carrier.turn(&mut settle, &status);
+            let turn = worker.turn(&mut settle, &status);
             tokio::pin!(turn);
             loop {
                 tokio::select! {
@@ -181,7 +250,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
                 }
             }
         };
-        carrier.left();
+        worker.left();
         let then = match ended {
             Ok(then) => then,
             Err(asker) => {
@@ -212,7 +281,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
             Then::JoinAgain {
                 after_seconds: None,
             }
-            | Then::ReadPage => Duration::from_millis(carrier.wait_ms(failures.max(1) - 1)),
+            | Then::ReadPage => Duration::from_millis(wait_ms(&*entropy, failures.max(1) - 1)),
             Then::SignIn => SIGN_IN_WAIT,
             Then::Rest(_) => REST_WAIT,
         };

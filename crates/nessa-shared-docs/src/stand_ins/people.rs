@@ -1,4 +1,4 @@
-use crate::application::{JoinedPeople, NotKnown, PagePeople, SharedDoc, SharedPages};
+use crate::application::{JoinedPeople, NotKnown, PagePeople, Shared, SharedPages};
 use async_trait::async_trait;
 use std::sync::{Mutex, PoisonError};
 use tokio::sync::watch;
@@ -28,12 +28,12 @@ impl PagePeople for StandInPeople {
 
 #[derive(Default)]
 pub struct StandInPages {
-    list: Mutex<Option<Vec<SharedDoc>>>,
+    list: Mutex<Option<Vec<Shared>>>,
     changes: watch::Sender<u64>,
 }
 
 impl StandInPages {
-    pub fn set(&self, shared: Option<Vec<SharedDoc>>) {
+    pub fn set(&self, shared: Option<Vec<Shared>>) {
         *self.list.lock().unwrap_or_else(PoisonError::into_inner) = shared;
         self.changes.send_modify(|times| *times += 1);
     }
@@ -41,7 +41,7 @@ impl StandInPages {
 
 #[async_trait]
 impl SharedPages for StandInPages {
-    async fn shared(&self) -> Result<Vec<SharedDoc>, NotKnown> {
+    async fn shared(&self) -> Result<Vec<Shared>, NotKnown> {
         let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
         list.clone().ok_or(NotKnown)
     }

@@ -9,6 +9,7 @@ pub enum Rest {
     NotAllowed,
     NotFound,
     TooLarge,
+    NotMoved,
     Refused,
 }
 

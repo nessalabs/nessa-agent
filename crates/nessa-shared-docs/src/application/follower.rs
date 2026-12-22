@@ -1,7 +1,6 @@
-use super::carrier::SharedDoc;
 use super::key_keeper::KeyKeeper;
 use super::ports::{KeyProblem, NotKnown};
-use super::shared_docs::SharedDocs;
+use super::shared_docs::{Shared, SharedDocs};
 use async_trait::async_trait;
 use nessa_cloud_contract::Mode;
 use nessa_timer::clock;
@@ -20,7 +19,7 @@ const MOST_DOUBLINGS: u32 = 6;
 
 #[async_trait]
 pub trait SharedPages: Send + Sync {
-    async fn shared(&self) -> Result<Vec<SharedDoc>, NotKnown>;
+    async fn shared(&self) -> Result<Vec<Shared>, NotKnown>;
 
     fn changes(&self) -> watch::Receiver<u64>;
 }
@@ -171,18 +170,13 @@ impl Follower {
         }
     }
 
-    fn follow(
-        &self,
-        shared: Vec<SharedDoc>,
-        as_of: u64,
-        handing: &mut HashMap<String, HandingOut>,
-    ) {
-        let now: HashSet<String> = shared.iter().map(|one| one.page.clone()).collect();
+    fn follow(&self, shared: Vec<Shared>, as_of: u64, handing: &mut HashMap<String, HandingOut>) {
+        let now: HashSet<String> = shared.iter().map(|one| one.page().to_owned()).collect();
         self.docs.leave_others(&now, as_of);
         let private: HashSet<String> = shared
             .iter()
-            .filter(|one| one.mode == Mode::Private)
-            .map(|one| one.page.clone())
+            .filter(|one| one.mode() == Mode::Private)
+            .map(|one| one.page().to_owned())
             .collect();
         handing.retain(|page, _| private.contains(page));
         self.keeper.forget_others(&private);

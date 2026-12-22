@@ -27,12 +27,13 @@ Each check named `spec_pagepub_…` is in `crates/nessa-publish/tests/pages/`.
 | PAGEPUB-007 | Every change is recorded before it is sent and after it ends: who asked, whether an agent did, what, which change they decided on, what was there before, and how it ended. Without the first record nothing is sent. An agent's question and how it ended are recorded too, also when no card could be shown or the answer could not be checked. | `spec_pagepub_007_*`, also in `crates/nessa-gateway/tests/product/socket/publish.rs` |
 | PAGEPUB-008 | Going back puts an earlier release live, once, and only one that was live before. | `spec_pagepub_008_*` |
 | PAGEPUB-009 | Taking down, options and deleting answer as they really ended after a lost answer, and change nothing when decided on an old page, also when somebody else already made the same change. | `spec_pagepub_009_*` |
-| PAGEPUB-010 | Switching between public and private publishes the version people had again, once. What would stop the publish is checked before the page moves, and once it moved, no answer says that nothing changed. When another computer switched it, nothing is sent (`access_changed`) until the person says here which it should be. | `spec_pagepub_010_*` |
+| PAGEPUB-010 | Switching between public and private publishes the version people had again, once. What would stop the publish is checked before the page moves, also when the request is sent again, and once it moved, no answer says that nothing changed. When another computer switched it, nothing is sent (`access_changed`) until the person says here which it should be. | `spec_pagepub_010_*` |
 | PAGEPUB-011 | Live settings have their own change number. | `spec_pagepub_011_*` |
 | PAGEPUB-012 | Of two answers about a page, the one with the higher `seen` is the newer, also over a restart. An answer gets its number after the page was read, and a page that somebody was told something newer about meanwhile is read again. A repeated request shows the page as it is now. | `spec_pagepub_012_*` |
 | PAGEPUB-013 | An app with shared content can't be switched between public and private, because its content isn't moved yet. `accessFixed` says so before anyone presses, and `page.setAccess` refuses with `shared_content_stays` and changes nothing. | `spec_pagepub_013_*`; `access_and_live_settings_are_changed_on_the_page` |
 | PAGEPUB-014 | An agent publishes only through `publish_page`, and only after a person allows a card that names the artifact, version, access, address and the agent's note, and says when the page is taken down now. What is published is what the card showed: with another account signed in meanwhile, or another address, nothing is (`stale_change`). No answer, "Deny", or a turn that ended before the switch is saved publishes nothing, in every access mode. | `spec_pagepub_014_*` in `crates/nessa-conversation/tests/conversation/publish_page.rs`, `crates/nessa-publish/tests/pages/` and `crates/nessa-gateway/tests/product/socket/publish.rs`; evaluation story `publish-page-agent-asks-first` |
 | PAGEPUB-015 | The person who allows it must be allowed `page.publish` themselves, in the chat's organization, decided by Cedar when they answer. An agent can't change who may open a page that exists. | `spec_pagepub_015_*` in `crates/nessa-gateway/tests/product/socket/publish.rs` |
+| PAGEPUB-016 | A private page is locked with the one key of its room, which every computer of the person gets. The key is made by the account key of the account that publishes, and for nobody who signs in meanwhile. Its name comes from the room, so a page that gets a new room gets a new key. Before a page is moved, Nessa Cloud is asked whether the account key works here now; what was known before is not enough. Without the account key, with the vault locked, signed out, or with a history that can't be written, nothing is made, and the answer says which it was. The history of the key names the agent that asked. | `spec_pagepub_016_*` in `crates/nessa-gateway/tests/product/socket/account_key.rs`; evaluation story `publish-page-privately` |
 
 ## Assumptions
 
@@ -44,6 +45,13 @@ Each check named `spec_pagepub_…` is in `crates/nessa-publish/tests/pages/`.
 - Content written between the last look and the switch is not lost: Nessa pages
   keeps the old room for its owner for 7 days.
 
+- A room's key can only be made once the room exists, so a page that turns
+  private is down for that moment. If the key can't be had just then, the answer
+  is `publish_unconfirmed`, and the same request sent again finishes it. When something
+  else changed the page meanwhile, publishing it again is what brings it back.
+- A key that someone replaced answers `account_key_missing` here. What to do
+  about it is said by `accountKey.status`.
+
 ## Plan
 
 - Models: [`PagePublish`](../../../docs/state/services/gateway/page-publish.md)
@@ -54,9 +62,9 @@ Each check named `spec_pagepub_…` is in `crates/nessa-publish/tests/pages/`.
   pages that can refuse, go quiet, lose an answer or deliver late. The same
   tests run over the stand-in and the real client.
 - `crates/nessa-gateway/src/nessa_cloud/publish`: adapters to the signed-in
-  account, artifacts, the audit files and Cedar. `product/publish.rs`: the wire.
+  account, the account key, artifacts, the audit files and Cedar. `product/publish.rs`: the wire.
 - Work is O(bytes of the version) for a publish and O(rows of a page) for a
   list. One artifact's changes take turns; others don't wait for them.
 - Left to others: the card's words and look in the window, from `publish` on the
-  approval (D3; until then the window shows the tool's name and what it asked), keys for private pages (G3), moving shared content (G7),
+  approval (D3; until then the window shows the tool's name and what it asked), moving shared content (G7),
   people, drafts and copies (G8).

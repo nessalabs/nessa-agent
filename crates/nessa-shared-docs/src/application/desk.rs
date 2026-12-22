@@ -1,9 +1,10 @@
-use super::carrier::{Carrier, Desk, Kept, Stay, ANSWER_WAIT};
-use crate::domain::{key_for_room, Rest, Then};
-use nessa_cloud_contract::{LivePage, Mode, RoomKeyRequest};
+use super::carrier::{Carrier, Desk, Stay, ANSWER_WAIT};
+use super::page_side::Kept;
+use crate::domain::{Rest, Then};
+use nessa_cloud_contract::LivePage;
 use nessa_docs::application::{LiveEvent, Outside};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal};
-use nessa_shared_docs_core::switch::{next_step, Page as SwitchPage, Step};
+use nessa_shared_docs_core::switch::Step;
 use nessa_timer::clock;
 
 fn after_doc(refusal: DocRefusal) -> Then {
@@ -101,36 +102,18 @@ impl Carrier {
     ) -> Kept<(LivePage, Desk)> {
         let mut was_read = false;
         loop {
-            let step = next_step(SwitchPage {
-                is_private: self.shared.mode == Mode::Private,
-                has_key: self.has_newest_key(&page, was_read).await?,
-                waits: page.waits_for_content == Some(true),
-                was_read,
-            });
-            match step {
+            match self.side.next(&page, was_read).await? {
                 Step::ReadOld => {
                     if let Some(old) = &page.moved_from {
                         desk = self.read_to_the_end(old, desk).await?;
                     }
                     was_read = true;
                 }
-                Step::SetKey => page = self.set_key(&page).await?,
+                Step::SetKey => page = self.side.set_key(&page).await?,
                 Step::Fill => page = self.replace_content(&page, &mut desk, 0).await?,
                 Step::Open => return Ok((page, desk)),
             }
         }
-    }
-
-    async fn has_newest_key(&self, page: &LivePage, was_read: bool) -> Kept<bool> {
-        let Some(key) = &page.key else {
-            return Ok(false);
-        };
-        let wants_reading = page.waits_for_content == Some(true) && !was_read;
-        if wants_reading || self.shared.mode != Mode::Private {
-            return Ok(true);
-        }
-        let newest = self.ports.keys.key_for(&key_for_room(&page.room)).await?;
-        Ok(key.key != newest.key.key || key.version >= newest.key.version)
     }
 
     async fn read_to_the_end(&mut self, old: &str, desk: Desk) -> Kept<Desk> {
@@ -150,19 +133,5 @@ impl Carrier {
         }
         self.room = None;
         Ok(stay.desk)
-    }
-
-    async fn set_key(&mut self, page: &LivePage) -> Kept<LivePage> {
-        let key = self.ports.keys.key_for(&key_for_room(&page.room)).await?;
-        let request = RoomKeyRequest {
-            request_id: self.request()?,
-            revision: page.revision,
-            key: key.key,
-        };
-        let changed = self.ports.live.set_key(&page.room, &request).await?;
-        if changed.key.as_ref() != Some(&request.key) {
-            return Err(Then::AGAIN);
-        }
-        Ok(changed)
     }
 }

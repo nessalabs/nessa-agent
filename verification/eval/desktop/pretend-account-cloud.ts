@@ -43,7 +43,7 @@ function admission(gatewayKey: string, key: Key): string {
 export async function pretendAccountCloud(directory: string) {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519")
   const issuer = publicKey.export({ format: "der", type: "spki" }).subarray(-32)
-  const keys = new PretendKeyService()
+  const keys = new PretendKeyService(ACCOUNT)
   let accountToken = ""
   let origin = ""
   const cloud = createServer((req, res) => {

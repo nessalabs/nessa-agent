@@ -2267,6 +2267,56 @@
         "output": null
       },
       {
+        "kind": "check_signature",
+        "name": "made with the key",
+        "input": {
+          "statement": "nessa",
+          "by": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+          "signature": "Ms0TW0R_HCjdE9iOUvqwiPq6iexNhQNIHOd-YAK776csl_S710-Qln2JKQ-v7ocqAW3R1Y7rElXYvrCznXGtAA"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_signature",
+        "name": "with a first half anyone can make",
+        "input": {
+          "statement": "nessa",
+          "by": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+          "signature": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABbeaHWA5vLHevg1P3gQ6y4QIDBWlRJ694nox_agqK4CQ"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_signature",
+        "name": "by a key that fits any statement",
+        "input": {
+          "statement": "nessa",
+          "by": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "signature": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_signature",
+        "name": "by the same key with its unused bit set",
+        "input": {
+          "statement": "nessa",
+          "by": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA",
+          "signature": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_signature",
+        "name": "with a second half that is too large",
+        "input": {
+          "statement": "nessa",
+          "by": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+          "signature": "Ms0TW0R_HCjdE9iOUvqwiPq6iexNhQNIHOd-YAK776cZa-oY8rKi7lMmIbKN6GY_AW3R1Y7rElXYvrCznXGtEA"
+        },
+        "output": null
+      },
+      {
         "kind": "open_account_secret",
         "name": "on the first computer",
         "input": {
