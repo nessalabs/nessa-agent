@@ -4155,6 +4155,10 @@ name = "nessa-browser-policy-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-builders-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-catalog"
 version = "0.1.0"
 dependencies = [

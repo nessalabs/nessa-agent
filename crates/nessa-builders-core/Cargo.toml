@@ -1,0 +1,10 @@
+[package]
+name = "nessa-builders-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decisions for several people building one app: whether a version has the live release in it, and what taking the live one in or publishing a draft may do. No IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

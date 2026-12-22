@@ -35,6 +35,7 @@ import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as artifactIndex } from "./probes/artifact-index.mjs"
+import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
@@ -213,6 +214,7 @@ const probes = [
   ...namedFileNudge,
   ...artifactIndex,
   ...artifactRecents,
+  ...pageBuilders,
   ...chatDetails,
   ...chatImageView,
   ...dashboardTrace,
