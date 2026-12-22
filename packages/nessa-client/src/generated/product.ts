@@ -10469,6 +10469,1329 @@ export interface DirectoryTeamsResult {
   /** False when teams were left out because the answer would not fit one frame. */
   complete: boolean
 }
+/** Where the next page of a list starts. Opaque: pass back exactly what the previous page answered. One the owner cannot read any more is refused invalid_request, and the reader starts again from the first page. A page also ends, with next present, before its rows pass its answer's x-pageBytes. */
+export type ListCursor = string
+/** One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused. */
+export type ArtifactFolderId = string
+/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_not_found: the upload named is not held here, or no longer. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
+export const LibraryErrorCode = {
+  NotAvailableYet: "not_available_yet",
+  InvalidRequest: "invalid_request",
+  ArtifactNotFound: "artifact_not_found",
+  FolderNotFound: "folder_not_found",
+  ProjectNotFound: "project_not_found",
+  ConversationNotFound: "conversation_not_found",
+  StaleChange: "stale_change",
+  FolderCycle: "folder_cycle",
+  LibraryLimitReached: "library_limit_reached",
+  LinksFull: "links_full",
+  SubscriptionCapacity: "subscription_capacity",
+  SubscriptionDuplicate: "subscription_duplicate",
+  UnknownSubscription: "unknown_subscription",
+  RequestConflict: "request_conflict",
+  AttachmentNotFound: "attachment_not_found",
+  AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
+  LibraryStorageUnavailable: "library_storage_unavailable",
+  LibraryAuditUnavailable: "library_audit_unavailable",
+} as const
+export type LibraryErrorCode = (typeof LibraryErrorCode)[keyof typeof LibraryErrorCode]
+/** Where an artifact or folder is: in a folder, or at the top of a project, or, with neither, at the top of the Library outside any project. Naming both is refused invalid_request, since a folder is already in one place. */
+export interface ArtifactPlace {
+  /** The folder it is directly in. */
+  folderId?: ArtifactFolderId
+  /** The project whose top it is at. */
+  channelId?: string
+}
+/** An artifact's name and place after a change. */
+export interface ArtifactPlacement {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its name. */
+  name: string
+  /** Where it is. */
+  place: ArtifactPlace
+  /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
+  change: number
+}
+/** Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed. */
+export interface ArtifactCreateParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Its file name. */
+  name: string
+  /** Where to put it. */
+  place: ArtifactPlace
+  /** Its first version's bytes. */
+  upload?: ArtifactUpload
+}
+/** Rename an artifact. Its id, versions, comments and links stay. */
+export interface ArtifactRenameParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The artifact's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+  /** The new name. */
+  name: string
+}
+/** Put an artifact somewhere else. Two moves are ordered by the gateway, and the later one stands. */
+export interface ArtifactMoveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Where to put it. */
+  place: ArtifactPlace
+}
+/** Delete an artifact with all its versions and comments, whichever chats link to it. A published page of it stays until page.takeDown. */
+export interface ArtifactDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** Acknowledgement for a change that leaves nothing to show. */
+export interface LibraryChangeResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** True when this request made the change, or made it earlier; false when it was already so. */
+  applied: boolean
+}
+/** List the chats that link to an artifact and that the caller may read, the one that made it first. */
+export interface ArtifactChatsParams {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One chat that links to an artifact. */
+export interface ArtifactChat {
+  /** The chat. */
+  conversationId: string
+  /** Its title. Absent when none is on record. */
+  title?: string
+  /** Whether the artifact was made in it. */
+  made: boolean
+  /** When it was linked, in milliseconds since the Unix epoch. */
+  linkedAt: number
+}
+/** One page of the chats that link to an artifact. Empty when every one was deleted. */
+export interface ArtifactChatsResult {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** This page's chats. */
+  chats: ArtifactChat[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Link a chat to an artifact, so the chat's agent can read and edit it and Show chat opens that chat (artifact.link), or end that link (artifact.unlink). The artifact and the chat both stay. The artifact's owner only. */
+export interface ArtifactLinkParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The chat to link or unlink. */
+  conversationId: string
+}
+/** Follow one artifact by artifact.changed events on this connection, without following a chat. */
+export interface ArtifactSubscribeParams {
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** The subscription, and where the artifact stands as it starts. */
+export interface ArtifactSubscribeResult {
+  /** The subscription. */
+  subscriptionId: ConversationSubscriptionId
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
+  change: number
+}
+/** Stop following one artifact. */
+export interface ArtifactUnsubscribeParams {
+  /** The subscription. */
+  subscriptionId: ConversationSubscriptionId
+}
+/** One folder. */
+export interface ArtifactFolder {
+  /** The folder. */
+  folderId: ArtifactFolderId
+  /** Its name. */
+  name: string
+  /** Where it is. */
+  place: ArtifactPlace
+  /** The folder's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
+  change: number
+}
+/** List every folder in the Library outside projects, or in one project, at any depth. Each names the folder it is in. */
+export interface FolderListParams {
+  /** The project. Absent for the Library outside projects. */
+  channelId?: string
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of folders, in the order they were made. */
+export interface FolderListResult {
+  /** This page's folders. */
+  folders: ArtifactFolder[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Make a folder. */
+export interface FolderCreateParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Its name. */
+  name: string
+  /** Where to put it. */
+  place: ArtifactPlace
+}
+/** Rename a folder. */
+export interface FolderRenameParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The folder. */
+  folderId: ArtifactFolderId
+  /** The folder's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+  /** The new name. */
+  name: string
+}
+/** Put a folder, with everything in it, somewhere else. Two moves are ordered by the gateway, and the later one stands unless it would put a folder inside itself (folder_cycle). */
+export interface FolderMoveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The folder. */
+  folderId: ArtifactFolderId
+  /** Where to put it. */
+  place: ArtifactPlace
+}
+/** Delete a folder. What it held moves to where the folder was; no artifact is deleted. */
+export interface FolderDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The folder. */
+  folderId: ArtifactFolderId
+}
+/** The folder after a change. */
+export interface FolderChangeResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The folder. */
+  folder: ArtifactFolder
+}
+/** One doc joined on one connection. It ends with doc.leave, with doc.ended, or when the connection closes. */
+export type DocLiveId = string
+/** Why the gateway refused a live doc method. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found also answers for one the caller may not open. not_a_document: only Markdown documents can be edited live. read_only: the caller may read this doc and not change it. missing_changes: the change builds on others the gateway does not have; join again with what you have. invalid_change: the bytes are not a Yjs update of this doc. too_large: the doc would be larger than a document may be. live_full: as many docs, or people in one doc, are joined as the gateway keeps. live_ended: this connection holds no such joined doc; join again. version_cap: the artifact holds as many versions as it may. temporarily_unavailable: the doc could not be read or saved, and nothing was changed. audit_unavailable: the change's record could not be written, so it was not made. */
+export const DocErrorCode = {
+  NotAvailableYet: "not_available_yet",
+  InvalidRequest: "invalid_request",
+  ArtifactNotFound: "artifact_not_found",
+  NotADocument: "not_a_document",
+  ReadOnly: "read_only",
+  MissingChanges: "missing_changes",
+  InvalidChange: "invalid_change",
+  TooLarge: "too_large",
+  LiveFull: "live_full",
+  LiveEnded: "live_ended",
+  VersionCap: "version_cap",
+  TemporarilyUnavailable: "temporarily_unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type DocErrorCode = (typeof DocErrorCode)[keyof typeof DocErrorCode]
+/** Join a doc on this connection, to see it change and to change it. */
+export interface DocJoinParams {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The Yjs state vector of what the caller already holds, when it joins again; the state then carries only what is missing. */
+  have?: string
+}
+/** The joined doc. Read every part of its state with doc.part, then apply it whole. What changes meanwhile follows as doc.changed events. */
+export interface DocJoinResult {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** The number the caller writes as, minted for this join. The window uses it as its Yjs client id. */
+  writerId: number
+  /** Whether the caller may change the doc now. Cedar is asked again on every change. */
+  canWrite: boolean
+  /** How many changes the state holds. The next change, by anyone, has seq head + 1. */
+  head: number
+  /** How many parts the state has. */
+  parts: number
+}
+/** Read one part of the state doc.join answered, as it was at head. */
+export interface DocPartParams {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** Which part, from 0. */
+  part: number
+}
+/** One part of the state. */
+export interface DocPartResult {
+  /** The part, at most 32 KiB, standard base64 with padding. */
+  data: string
+}
+/** Send a Yjs update, or the next piece of one. Wait for each piece's answer before the next. A refusal of any piece discards the pieces kept, so the update starts again from piece 0. The whole update is answered once saved, and sending a whole update twice is harmless. */
+export interface DocChangeParams {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** At most 32 KiB of the update, standard base64 with padding. */
+  data: string
+  /** Which piece this is, from 0. 0 discards any unfinished update before it; any other number than the next is refused invalid_change. */
+  piece: number
+  /** True when the next one goes on with the same Yjs update. Absent when this ends it. */
+  more?: boolean
+}
+/** The change was saved, or the piece was kept. */
+export interface DocChangeResult {
+  /** The saved change's place in the doc. The sender gets no doc.changed for it and counts this as that place. Absent when a piece was kept and more follow, or when the doc already held the whole change. */
+  seq?: number
+}
+/** person: someone of this organization. agent: an agent working for one. invited: a Nessa user from elsewhere whom the owner added. guest: someone without an account. */
+export const DocPersonKind = {
+  Person: "person",
+  Agent: "agent",
+  Invited: "invited",
+  Guest: "guest",
+} as const
+export type DocPersonKind = (typeof DocPersonKind)[keyof typeof DocPersonKind]
+/** Who is in a doc. */
+export interface DocPerson {
+  /** What they are. */
+  kind: DocPersonKind
+  /** The name to show. */
+  name: string
+  /** The person, or whom the agent works for, by principal id. Absent for someone from elsewhere. */
+  person?: string
+}
+/** Say where the caller's cursor or selection is. The others see it now, and it is never stored. */
+export interface DocPresenceParams {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** At most 1 KiB, standard base64 with padding. */
+  data: string
+}
+/** Make a version of the doc as it is now, unless nothing changed since the newest one. */
+export interface DocDoneParams {
+  /** The joined doc. */
+  liveId: DocLiveId
+}
+/** The doc's newest version. */
+export interface DocDoneResult {
+  /** Its newest version. */
+  version: ArtifactVersion
+}
+/** Leave the doc on this connection. Changes already answered stay. */
+export interface DocLeaveParams {
+  /** The joined doc. */
+  liveId: DocLiveId
+}
+/** One change to a joined doc, or the next piece of one. The sender of a change gets its seq in the answer instead, and that answer may arrive after later changes. A seq still missing once every change sent was answered means joining again with what you have. */
+export interface DocChanged {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** The change's place in the doc, the same for every piece of it. */
+  seq: number
+  /** At most 32 KiB of the Yjs update, standard base64 with padding. */
+  data: string
+  /** True when the next one goes on with the same Yjs update. Absent when this ends it. */
+  more?: boolean
+  /** Who made it. */
+  by: DocPerson
+}
+/** Someone else in the doc: that they are here, where they are, or that they left. After a join one arrives for each person already here, then one for each who comes, moves or leaves. The caller is never told of itself. */
+export interface DocPresence {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** The number they write as. */
+  writerId: number
+  /** Who they are. */
+  by: DocPerson
+  /** False when they left. It is the last one for that writerId. */
+  here: boolean
+  /** Their cursor or selection, standard base64 with padding. Absent while they have none, or when they left. */
+  data?: string
+}
+/** Why a joined doc ended. access_ended: the caller may not open it any more. removed: the artifact was deleted. behind: this connection fell too far behind. reload: the gateway read the doc again from its store. After behind and reload, join again. */
+export const DocEndReason = {
+  AccessEnded: "access_ended",
+  Removed: "removed",
+  Behind: "behind",
+  Reload: "reload",
+} as const
+export type DocEndReason = (typeof DocEndReason)[keyof typeof DocEndReason]
+/** The joined doc's last event. Nothing of it follows. */
+export interface DocEnded {
+  /** The joined doc. */
+  liveId: DocLiveId
+  /** Why. */
+  reason: DocEndReason
+}
+/** One page on Nessa pages, as Nessa pages names it. It stays through every release, take-down and change of address. */
+export type CloudPageId = string
+/** One whole version of a page, as Nessa pages names it. */
+export type CloudReleaseId = string
+/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, so nothing was sent. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large and page_limit_reached: one of the plan's limits, on pages, publishes a day or saved content, does not allow it; nessaCloud.usage says what they are, and how much is left of pages and today's publishes. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
+export const PageErrorCode = {
+  NotAvailableYet: "not_available_yet",
+  InvalidRequest: "invalid_request",
+  VaultLocked: "vault_locked",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  AccountKeyMissing: "account_key_missing",
+  UsernameNeeded: "username_needed",
+  ArtifactNotFound: "artifact_not_found",
+  FolderNotFound: "folder_not_found",
+  ProjectNotFound: "project_not_found",
+  LibraryLimitReached: "library_limit_reached",
+  VersionCap: "version_cap",
+  UnpublishedVersions: "unpublished_versions",
+  PageNotFound: "page_not_found",
+  ReleaseNotFound: "release_not_found",
+  SaveNotFound: "save_not_found",
+  PersonNotFound: "person_not_found",
+  DraftNotFound: "draft_not_found",
+  StaleChange: "stale_change",
+  AddressTaken: "address_taken",
+  NotPublishable: "not_publishable",
+  CopiesOff: "copies_off",
+  PageTooLarge: "page_too_large",
+  PageLimitReached: "page_limit_reached",
+  PublishingPaused: "publishing_paused",
+  PageStopped: "page_stopped",
+  NotLive: "not_live",
+  NotAllowed: "not_allowed",
+  AlreadyPublished: "already_published",
+  AlreadyInvited: "already_invited",
+  NotConfirmed: "not_confirmed",
+  PublishUnconfirmed: "publish_unconfirmed",
+  RequestConflict: "request_conflict",
+  PageStorageUnavailable: "page_storage_unavailable",
+  PageAuditUnavailable: "page_audit_unavailable",
+} as const
+export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode]
+/** public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
+export const PageAccess = { Public: "public", Private: "private" } as const
+export type PageAccess = (typeof PageAccess)[keyof typeof PageAccess]
+/** app: HTML, served as a website at its own address. doc: a Markdown document. */
+export const PageKind = { App: "app", Doc: "doc" } as const
+export type PageKind = (typeof PageKind)[keyof typeof PageKind]
+/** What someone may do on a page, each including those after it. build: publish new releases. */
+export const PageRole = {
+  Owner: "owner",
+  Build: "build",
+  Edit: "edit",
+  Comment: "comment",
+  View: "view",
+} as const
+export type PageRole = (typeof PageRole)[keyof typeof PageRole]
+/** unpublished: it holds its address and nothing went live yet. live: the address opens it. down: it was taken down, and the address says so. stopped: Nessa stopped it. */
+export const PageState = {
+  Unpublished: "unpublished",
+  Live: "live",
+  Down: "down",
+  Stopped: "stopped",
+} as const
+export type PageState = (typeof PageState)[keyof typeof PageState]
+/** One page the account owns or builds. */
+export interface PageSummary {
+  /** The page. */
+  pageId: CloudPageId
+  /** The artifact here it was published from. Absent when this gateway holds none, such as a page published from another computer. */
+  artifactId?: ArtifactId
+  /** What it is. */
+  kind: PageKind
+  /** Its title: the artifact's name here, or its address when this gateway holds none. */
+  title: string
+  /** The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. */
+  url: string
+  /** Whether it opens. */
+  state: PageState
+  /** Who can open it. */
+  access: PageAccess
+  /** The account's own role. */
+  role: PageRole
+  /** The release people see. Present while state is live. */
+  release?: CloudReleaseId
+  /** The version of artifactId that release holds. Absent when it was not published from here, such as by another builder. */
+  artifactVersion?: ArtifactVersion
+  /** When that release went live. Present with release, in milliseconds since the Unix epoch. */
+  publishedAt?: number
+  /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
+  change: number
+  /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
+  seen: number
+}
+/** What the owner allows on a page. */
+export interface PageOptions {
+  /** Whether people may make their own copy of it. */
+  copies: boolean
+  /** Whether search engines may list it. True is refused invalid_request while private, and going private turns it off. */
+  searchable: boolean
+}
+/** What people who are not on the list may do on a public page. A public doc only has view. */
+export const PageAnyoneRole = { Edit: "edit", Comment: "comment", View: "view" } as const
+export type PageAnyoneRole = (typeof PageAnyoneRole)[keyof typeof PageAnyoneRole]
+/** How a page is used together. */
+export interface PageLive {
+  /** Whether people use it together, live. Off: only the owner is live on it. */
+  together: boolean
+  /** What people who are not on the list may do. Absent when nothing, and always while private. A page has one address, which is also its invite link. */
+  anyone?: PageAnyoneRole
+  /** Counts changes to these settings alone at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
+  change: number
+}
+/** One page as its owner and builders see it. */
+export interface Page {
+  /** What a list shows of it. */
+  summary: PageSummary
+  /** What the owner allows. */
+  options: PageOptions
+  /** How it is used together. */
+  live: PageLive
+  /** Whether Nessa pages shows Made with Nessa on it, by the owner's plan. */
+  badge: boolean
+  /** Whether Nessa's servers can unlock it. Absent while public, when there is nothing to unlock. */
+  serverUnlock?: boolean
+  /** The draft open for testing. Absent when there is none. */
+  draft?: PageDraft
+}
+/** One draft of a page, with test content of its own. */
+export interface PageDraft {
+  /** The release it shows. */
+  release: CloudReleaseId
+  /** Where builders and testers open it. */
+  url: string
+  /** The artifact here it was published from. Absent when it was not published from here. */
+  artifactId?: ArtifactId
+  /** The version it holds. Present with artifactId. */
+  artifactVersion?: ArtifactVersion
+  /** Who published it. */
+  by: string
+  /** When it was published, in milliseconds since the Unix epoch. */
+  at: number
+}
+/** List the pages the signed-in Nessa Cloud account owns or builds. */
+export interface PageListParams {
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of the list, the newest page first. */
+export interface PageListResult {
+  /** These pages. */
+  pages: PageSummary[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Find the page an artifact here was published as. */
+export interface PageFindParams {
+  /** The artifact. */
+  artifactId: ArtifactId
+}
+/** The artifact's page. Absent when it was never published, or its page was deleted. */
+export interface PageFindResult {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The page. */
+  page?: Page
+}
+/** Read one page. */
+export interface PageReadParams {
+  /** The page. */
+  pageId: CloudPageId
+}
+/** The page. */
+export interface PageResult {
+  /** The page as it is now. */
+  page: Page
+}
+/** The page after a change. */
+export interface PageChangeResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page as the change left it. */
+  page: Page
+}
+/** The page as it is after someone else changed it. */
+export interface PageChangedDetails {
+  /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
+  seen: number
+  /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
+  change: number
+  /** The release people see now. Absent when none is live. */
+  release?: CloudReleaseId
+  /** Who published that release. */
+  by?: string
+  /** When it went live, in milliseconds since the Unix epoch. */
+  at?: number
+}
+/** What a first release needs besides the artifact. */
+export interface PageFirst {
+  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away. */
+  name?: string
+  /** Who can open it. */
+  access: PageAccess
+  /** What the owner allows. */
+  options: PageOptions
+  /** Whether people use it together, live. */
+  together: boolean
+  /** What people who are not on the list may do. Refused invalid_request when private. */
+  anyone?: PageAnyoneRole
+}
+/** Publish one version of an artifact as a whole release that replaces the live one at once. Exactly one of first, for an artifact with no page, and pageId with expectedChange, for a page that exists; anything else is refused invalid_request. Only the named version goes out: earlier versions and comments stay here. */
+export interface PagePublishParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The version to publish. */
+  version: ArtifactVersion
+  /** What changed, shown in the page's releases here. */
+  note?: string
+  /** For the first release. */
+  first?: PageFirst
+  /** The page to update. */
+  pageId?: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange?: number
+}
+/** List a page's releases, the newest first. Nessa pages removes old ones in time. */
+export interface PageReleasesParams {
+  /** The page. */
+  pageId: CloudPageId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One release of a page. */
+export interface PageRelease {
+  /** The release. */
+  release: CloudReleaseId
+  /** The version it holds. Absent when it was not published from here. */
+  artifactVersion?: ArtifactVersion
+  /** What changed. Absent when nothing was said, or it was not published from here. */
+  note?: string
+  /** Who made it. */
+  by: string
+  /** When it was made, in milliseconds since the Unix epoch. */
+  at: number
+  /** When it last went live. Absent for one that never did, in milliseconds since the Unix epoch. */
+  lastLiveAt?: number
+  /** Whether it is the one people see. */
+  live: boolean
+}
+/** One page of releases. */
+export interface PageReleasesResult {
+  /** These releases. */
+  releases: PageRelease[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Make an earlier release the one people see, or bring a page that was taken down back with it. What people saved in the page stays. */
+export interface PageRestoreParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+  /** The release to show. */
+  release: CloudReleaseId
+}
+/** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
+export interface PageSetAccessParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+  /** Who can open it. */
+  access: PageAccess
+  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private. */
+  name?: string
+}
+/** Change what the owner allows on a page. */
+export interface PageSetOptionsParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+  /** All of them, as they should be. */
+  options: PageOptions
+}
+/** Change how a page is used together. It holds for everyone who has it open before this is answered. */
+export interface PageSetLiveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedLiveChange: number
+  /** Whether people use it together, live. */
+  together: boolean
+  /** What people who are not on the list may do. Absent for nothing. Refused invalid_request when private. */
+  anyone?: PageAnyoneRole
+}
+/** Let Nessa's servers unlock one private page, or stop it. The latest answer stands. Refused invalid_request while public. */
+export interface PageSetServerUnlockParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** Whether they may. */
+  on: boolean
+  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
+  confirmed: boolean
+}
+/** Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address. The owner only. */
+export interface PageTakeDownParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+}
+/** Delete a page for good, with everything people saved in it and all its releases. Its address is never used again. The artifact here stays. The owner only. */
+export interface PageDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
+}
+/** The page is gone. */
+export interface PageDeleteResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+}
+/** One person on one page's list, from their invite until they are removed. Inviting them again makes a new one. */
+export type PagePersonId = string
+/** joined: they can open it. invited: nobody has opened the page with this email yet. waiting_for_key: they have an account, and one of the owner's devices has yet to pass them the key. */
+export const PagePersonState = {
+  Joined: "joined",
+  Invited: "invited",
+  WaitingForKey: "waiting_for_key",
+} as const
+export type PagePersonState = (typeof PagePersonState)[keyof typeof PagePersonState]
+/** Someone on a page's list. People who open a public page without an invite are not on it. */
+export interface PagePerson {
+  /** Their place on it. */
+  personId: PagePersonId
+  /** Their name, or their email while there is none. */
+  name: string
+  /** The address they were invited by. Only the owner and builders see it. */
+  email?: string
+  /** What they may do. */
+  role: PageRole
+  /** Whether they can open it. */
+  state: PagePersonState
+  /** Whether they have it open now. */
+  here: boolean
+  /** The number both people can compare to know the key went to the right person. Absent for a public page. */
+  checkCode?: string
+  /** This person's own change number: only changes to their role or state count. Of two answers about them, the higher number is newer; whether they are here comes from the list read last. */
+  change: number
+}
+/** List who is on a page's list, the oldest invite first. */
+export interface PagePeopleParams {
+  /** The page. */
+  pageId: CloudPageId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of people. */
+export interface PagePeopleResult {
+  /** These people. */
+  people: PagePerson[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** What an invited person may do; there is one owner, and it is never given away here. */
+export const PageInviteRole = {
+  Build: "build",
+  Edit: "edit",
+  Comment: "comment",
+  View: "view",
+} as const
+export type PageInviteRole = (typeof PageInviteRole)[keyof typeof PageInviteRole]
+/** Invite someone by email. A Nessa user can open a private page once a device of the owner's has passed the key; anyone else is sent an invite to sign up first. The invitation never names a private page. The owner only. */
+export interface PageInviteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** Their email address. */
+  email: string
+  /** What they may do. */
+  role: PageInviteRole
+}
+/** Change what someone may do on a page. The owner only, and never the owner's own role. */
+export interface PageSetRoleParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** Whose role. */
+  personId: PagePersonId
+  /** PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedPersonChange: number
+  /** What they may do. */
+  role: PageInviteRole
+}
+/** Remove someone from a page's list. It is answered once it is closed for them. The owner only. */
+export interface PageRemovePersonParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** Who to remove. */
+  personId: PagePersonId
+  /** PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedPersonChange: number
+}
+/** The person after the change. */
+export interface PagePersonResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The person. */
+  person: PagePerson
+}
+/** They are no longer on the page. */
+export interface PageRemovePersonResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Who was removed. */
+  personId: PagePersonId
+}
+/** Make an artifact here from a page whose owner allows copies. It is a separate app with no saved content, and publishing it makes a new page. */
+export interface PageCopyParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page's link. Whatever follows # is dropped before the link is sent, recorded or logged. */
+  url: string
+  /** Where to put it. */
+  place: ArtifactPlace
+}
+/** Get a page's live release as an artifact here, to build on and publish back to the same page. An artifact already checked out here gets the release as a new version, unless it has versions that were never published (unpublished_versions). */
+export interface PageCheckOutParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+}
+/** The artifact made or updated from a page. */
+export interface PageArtifactResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its version that holds the page's release. */
+  version: ArtifactVersion
+  /** The release it came from. */
+  release: CloudReleaseId
+}
+/** Publish a version for builders and testers only, replacing the draft before it. The live page and what people saved in it are untouched. */
+export interface PagePublishDraftParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The version to try. */
+  version: ArtifactVersion
+  /** The draft it replaces, as the caller last read it; absent when none was open. Another draft opened since is refused stale_change. */
+  replaces?: CloudReleaseId
+}
+/** Close the draft and delete its test content. */
+export interface PageCloseDraftParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The draft to close. Another one opened since is left alone (draft_not_found). */
+  release: CloudReleaseId
+}
+/** One earlier copy of what people saved in a page. */
+export type PageSaveId = string
+/** List the earlier copies of what people saved in a page, the newest first. Releases are separate: they hold the app, not its content. */
+export interface PageSavesParams {
+  /** The page. */
+  pageId: CloudPageId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One earlier copy of a page's saved content. */
+export interface PageSave {
+  /** The copy. */
+  saveId: PageSaveId
+  /** When it was made, in milliseconds since the Unix epoch. */
+  at: number
+  /** Who put another copy back, which made this one. Absent for one Nessa pages made by itself. */
+  by?: string
+}
+/** One page of earlier copies. */
+export interface PageSavesResult {
+  /** These copies. */
+  saves: PageSave[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Put an earlier copy of a page's saved content back, for everyone. The content as it is now is saved as a new copy first. The release people see stays. The owner only. */
+export interface PageRestoreSaveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The copy to put back. */
+  saveId: PageSaveId
+  /** PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedLiveChange: number
+}
+/** The copy is back. */
+export interface PageRestoreSaveResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The copy made of the content it replaced, to put back in turn. Absent when the page held nothing. */
+  replaced?: PageSave
+  /** The page as the change left it, its live settings with their new change number. */
+  page: Page
+}
+/** Count a page's visits by day. It says nothing about who visited. */
+export interface PageVisitsParams {
+  /** The page. */
+  pageId: CloudPageId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One day's visits. */
+export interface PageVisitDay {
+  /** The day, in UTC. */
+  day: string
+  /** How many times the page was opened. */
+  visits: number
+}
+/** One page of days, the newest first. A day nobody visited is absent. */
+export interface PageVisitsResult {
+  /** These days. */
+  days: PageVisitDay[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made. */
+export const CopiesErrorCode = {
+  NotAvailableYet: "not_available_yet",
+  InvalidRequest: "invalid_request",
+  VaultLocked: "vault_locked",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  AccountKeyMissing: "account_key_missing",
+  ArtifactNotFound: "artifact_not_found",
+  ComputerNotFound: "computer_not_found",
+  CopyNotFound: "copy_not_found",
+  NotCopyable: "not_copyable",
+  RequestConflict: "request_conflict",
+  CopyUnreadable: "copy_unreadable",
+  CopiesStorageUnavailable: "copies_storage_unavailable",
+  CopiesAuditUnavailable: "copies_audit_unavailable",
+} as const
+export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
+/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
+export const CopiesState = {
+  Off: "off",
+  Starting: "starting",
+  Copying: "copying",
+  UpToDate: "up_to_date",
+  Waiting: "waiting",
+  Full: "full",
+  Stopping: "stopping",
+} as const
+export type CopiesState = (typeof CopiesState)[keyof typeof CopiesState]
+/** This computer's copies in Nessa Cloud. */
+export interface CopiesStatus {
+  /** Where copying stands. */
+  state: CopiesState
+  /** How many artifacts are still to send. */
+  waiting: number
+  /** How many artifacts have an up-to-date copy. */
+  copied: number
+  /** How many artifacts the person keeps only on this computer. */
+  onlyHere: number
+  /** How many artifacts can't be copied, such as one that is too large. */
+  failed: number
+  /** When a copy was last sent. Absent before the first, in milliseconds since the Unix epoch. */
+  lastCopiedAt?: number
+}
+/** Turn copies on or off for this computer. Off deletes this computer's copies from Nessa Cloud. */
+export interface CopiesSetParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether to keep copies. */
+  on: boolean
+}
+/** Keep one artifact only on this computer, or copy it again. Keeping it here deletes its copy. */
+export interface CopiesSetArtifactParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Whether to keep a copy of it. */
+  copy: boolean
+}
+/** Copying after the change. */
+export interface CopiesChangeResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Where copying stands. */
+  status: CopiesStatus
+}
+/** One of the account's computers, servers or phones, as Nessa Cloud names it. */
+export type CloudDeviceId = string
+/** One computer whose copies this account can read. */
+export interface CopyComputer {
+  /** The computer. */
+  computerId: CloudDeviceId
+  /** Its name. */
+  name: string
+  /** How many artifacts it has copied. */
+  copies: number
+  /** When it last sent a copy. Absent before the first, or when Nessa Cloud does not say, in milliseconds since the Unix epoch. */
+  lastCopiedAt?: number
+}
+/** List the account's other computers that keep copies. */
+export interface CopiesComputersParams {
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of computers. */
+export interface CopiesComputersResult {
+  /** These computers. */
+  computers: CopyComputer[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** One copied artifact. */
+export interface CopyRow {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its file name. */
+  name: string
+  /** Its media type. */
+  mimeType: string
+  /** Its kind. */
+  kind: ArtifactKind
+  /** Its length in bytes. */
+  size: number
+  /** The version copied, the newest one sent. */
+  version: ArtifactVersion
+  /** When that version was recorded, in milliseconds since the Unix epoch. */
+  recordedAt: number
+  /** When it was copied, in milliseconds since the Unix epoch. */
+  copiedAt: number
+}
+/** List what one computer has copied, the most recently changed first. It answers from Nessa Cloud, whether or not that computer is on. */
+export interface CopiesListParams {
+  /** The computer. */
+  computerId: CloudDeviceId
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of copies. */
+export interface CopiesListResult {
+  /** These copies. */
+  copies: CopyRow[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here. */
+export const ArtifactCopyState = {
+  Off: "off",
+  OnlyHere: "only_here",
+  Waiting: "waiting",
+  Copied: "copied",
+  Failed: "failed",
+  NotCopyable: "not_copyable",
+} as const
+export type ArtifactCopyState = (typeof ArtifactCopyState)[keyof typeof ArtifactCopyState]
+/** Whether one artifact has a copy. */
+export interface ArtifactCopy {
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Where its copy stands. */
+  state: ArtifactCopyState
+}
+/** Ask which of these artifacts have a copy, for the rows a list shows. */
+export interface CopiesFindParams {
+  /** The artifacts. */
+  artifactIds: ArtifactId[]
+}
+/** The artifacts asked about, in the order asked. An id that is missing is one the caller may not see. */
+export interface CopiesFindResult {
+  /** Their copies. */
+  copies: ArtifactCopy[]
+}
+/** One range of a copy, opened and checked by the gateway. */
+export interface CopiesReadResult {
+  /** The bytes from offset, at most 32 KiB, standard base64 with padding. Fewer than that means the copy's end. */
+  data: string
+}
+/** Read one range of a copy. The gateway opens each part with the account key and checks it, and answers copy_unreadable for one that was changed; the caller reads range by range up to the size. */
+export interface CopiesReadParams {
+  /** The computer. */
+  computerId: CloudDeviceId
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The version copied. */
+  version: ArtifactVersion
+  /** First byte wanted. */
+  offset: number
+}
+/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
+export const AccountKeyErrorCode = {
+  NotAvailableYet: "not_available_yet",
+  InvalidRequest: "invalid_request",
+  VaultLocked: "vault_locked",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  AccountKeyExists: "account_key_exists",
+  AccountKeyMissing: "account_key_missing",
+  ApprovalNotFound: "approval_not_found",
+  ApprovalNumberWrong: "approval_number_wrong",
+  RecoveryCodeMissing: "recovery_code_missing",
+  RecoveryCodeWrong: "recovery_code_wrong",
+  DeviceNotFound: "device_not_found",
+  LastDevice: "last_device",
+  NotConfirmed: "not_confirmed",
+  RequestConflict: "request_conflict",
+  AccountKeyStorageUnavailable: "account_key_storage_unavailable",
+  AccountKeyAuditUnavailable: "account_key_audit_unavailable",
+} as const
+export type AccountKeyErrorCode =
+  (typeof AccountKeyErrorCode)[keyof typeof AccountKeyErrorCode]
+/** none: the account has no key yet. missing: it has one, and this device does not hold it. waiting: this device asked for approval. ready: this device holds the key. changing: new keys are being made after server access was turned off. */
+export const AccountKeyState = {
+  None: "none",
+  Missing: "missing",
+  Waiting: "waiting",
+  Ready: "ready",
+  Changing: "changing",
+} as const
+export type AccountKeyState = (typeof AccountKeyState)[keyof typeof AccountKeyState]
+/** One device's request for the account key. */
+export type AccountApprovalId = string
+/** This device's own request for the key. */
+export interface AccountKeyRequest {
+  /** The request. */
+  approvalId: AccountApprovalId
+  /** The number both devices show. Absent until another device answered; then the person is asked here whether they match, and says so with accountKey.confirmRequest. */
+  number?: string
+  /** Whether the person said here that the numbers match. */
+  confirmed: boolean
+  /** When the request ends, in milliseconds since the Unix epoch. */
+  expiresAt: number
+}
+/** The account key, seen from this device. It never holds the key. */
+export interface AccountKeyStatus {
+  /** Where this device stands. */
+  state: AccountKeyState
+  /** Whether the account lets Nessa's servers unlock its things. False while state is none. */
+  serverAccess: boolean
+  /** Present while state is waiting. */
+  request?: AccountKeyRequest
+}
+/** One change to the account key that names nothing else. */
+export interface AccountKeyRequestParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+}
+/** The account key after the change. */
+export interface AccountKeyChangeResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Where this device stands. */
+  status: AccountKeyStatus
+}
+/** Get the account key on this device with the vault's recovery code, one code per person. The code alone opens it, so a computer whose vault was only just set up can call this. */
+export interface AccountKeyRecoverParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The code. Case, spaces and dashes do not matter. */
+  recoveryCode: string
+}
+/** computer: a person's computer. server: a server the person runs; whoever hosts it could reach what is on it. phone: a phone. */
+export const AccountDeviceKind = {
+  Computer: "computer",
+  Server: "server",
+  Phone: "phone",
+} as const
+export type AccountDeviceKind = (typeof AccountDeviceKind)[keyof typeof AccountDeviceKind]
+/** A device asking for the account key. */
+export interface AccountApproval {
+  /** The request. */
+  approvalId: AccountApprovalId
+  /** The device's name, as it gave it. */
+  deviceName: string
+  /** What it is. */
+  kind: AccountDeviceKind
+  /** The number that device shows too. The person checks that they match. */
+  number: string
+  /** When it asked, in milliseconds since the Unix epoch. */
+  askedAt: number
+  /** When the request ends, in milliseconds since the Unix epoch. */
+  expiresAt: number
+}
+/** List the devices asking for the account key. */
+export interface AccountKeyApprovalsParams {
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of requests, the oldest first. A request is listed once its number can be shown. */
+export interface AccountKeyApprovalsResult {
+  /** These requests. */
+  approvals: AccountApproval[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Pass the account key to a device. It names the number this window showed, so a request that changed meanwhile is not approved. */
+export interface AccountKeyApproveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The request. */
+  approvalId: AccountApprovalId
+  /** The number the person saw match. */
+  number: string
+}
+/** Say on the device asking for the key that its number matches the approving device's. The key is taken only after both devices said so, so a dishonest server can't pass one of its own. */
+export interface AccountKeyConfirmParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** This device's request. */
+  approvalId: AccountApprovalId
+  /** The number the person saw match. */
+  number: string
+}
+/** Refuse a device's request for the account key. */
+export interface AccountKeyDenyParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The request. */
+  approvalId: AccountApprovalId
+}
+/** One device that holds the account key. */
+export interface AccountDevice {
+  /** The device. */
+  deviceId: CloudDeviceId
+  /** Its name. */
+  name: string
+  /** What it is. */
+  kind: AccountDeviceKind
+  /** Whether it is this one. */
+  thisDevice: boolean
+  /** When it got the key. Absent when Nessa Cloud does not say, in milliseconds since the Unix epoch. */
+  addedAt?: number
+}
+/** List the devices that hold the account key. */
+export interface AccountKeyDevicesParams {
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of devices, the oldest first. */
+export interface AccountKeyDevicesResult {
+  /** These devices. */
+  devices: AccountDevice[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Stop a device from getting the account key again. What it already read can't be taken back. */
+export interface AccountKeyRemoveDeviceParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The device. */
+  deviceId: CloudDeviceId
+}
+/** Let Nessa's servers unlock the account's things, or stop it. Stopping makes new keys and deletes the servers' copies. */
+export interface AccountKeySetServerAccessParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether they may. */
+  on: boolean
+  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
+  confirmed: boolean
+}
+/** One time Nessa's servers unlocked something, or tried to. */
+export interface AccountKeyUnlock {
+  /** When, in milliseconds since the Unix epoch. */
+  at: number
+  /** What it was, by its name when this device can read it. */
+  what: string
+  /** The task it was for. */
+  task: string
+  /** False when it was refused. */
+  allowed: boolean
+}
+/** List when Nessa's servers unlocked the account's things. */
+export interface AccountKeyUnlocksParams {
+  /** The previous page's next; absent for the first page. */
+  cursor?: ListCursor
+}
+/** One page of unlocks, the newest first. */
+export interface AccountKeyUnlocksResult {
+  /** These unlocks. */
+  unlocks: AccountKeyUnlock[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ListCursor
+}
+/** Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud did not answer. A change may have been made; the same request again finds out and never makes it twice. Show no numbers rather than old ones as new. */
+export const CloudUsageErrorCode = {
+  NotAvailableYet: "not_available_yet",
+  InvalidRequest: "invalid_request",
+  VaultLocked: "vault_locked",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+} as const
+export type CloudUsageErrorCode =
+  (typeof CloudUsageErrorCode)[keyof typeof CloudUsageErrorCode]
+/** How much of one limit is used. */
+export interface CloudUsageAmount {
+  /** How much is used. */
+  used: number
+  /** The most the account may use now. Absent when there is no limit. Used can be above it after a limit was lowered; nothing is deleted. */
+  limit?: number
+}
+/** What the account uses and may use, as Nessa Cloud says it now. The app keeps no limit of its own. */
+export interface CloudUsage {
+  /** The account's plan. */
+  tier: NessaCloudTier
+  /** paused: Nessa stopped new publishes for this account. */
+  publishing: "allowed" | "paused"
+  /** Published apps and docs. */
+  pages: CloudUsageAmount
+  /** Seconds people used the account's apps together this month. */
+  liveSeconds: CloudUsageAmount
+  /** Bytes of copies kept. */
+  copiedBytes: CloudUsageAmount
+  /** Releases and drafts published today, in UTC. */
+  publishesToday: CloudUsageAmount
+  /** The most people may save in one page, in bytes. */
+  liveBytes: number
+  /** The largest one page may be, in bytes. */
+  pageBytes: number
+  /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */
+  readAt: number
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -10545,7 +11868,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 364,
+  maxReadyMethods: 428,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -11150,6 +12473,70 @@ export const ProductMethod = {
   NessaCloudHooksQuota: "nessaCloudHooks.quota",
   NessaCloudHooksDeadLetters: "nessaCloudHooks.deadLetters",
   NessaCloudHooksDismissDeadLetter: "nessaCloudHooks.dismissDeadLetter",
+  ArtifactCreate: "artifact.create",
+  ArtifactRename: "artifact.rename",
+  ArtifactMove: "artifact.move",
+  ArtifactDelete: "artifact.delete",
+  ArtifactChats: "artifact.chats",
+  ArtifactLink: "artifact.link",
+  ArtifactUnlink: "artifact.unlink",
+  ArtifactSubscribe: "artifact.subscribe",
+  ArtifactUnsubscribe: "artifact.unsubscribe",
+  FolderList: "folder.list",
+  FolderCreate: "folder.create",
+  FolderRename: "folder.rename",
+  FolderMove: "folder.move",
+  FolderDelete: "folder.delete",
+  DocJoin: "doc.join",
+  DocPart: "doc.part",
+  DocChange: "doc.change",
+  DocPresence: "doc.presence",
+  DocDone: "doc.done",
+  DocLeave: "doc.leave",
+  PageList: "page.list",
+  PageFind: "page.find",
+  PageRead: "page.read",
+  PageReleases: "page.releases",
+  PageSaves: "page.saves",
+  PageVisits: "page.visits",
+  PagePublish: "page.publish",
+  PageRestore: "page.restore",
+  PageRestoreSave: "page.restoreSave",
+  PageSetAccess: "page.setAccess",
+  PageSetOptions: "page.setOptions",
+  PageSetLive: "page.setLive",
+  PageSetServerUnlock: "page.setServerUnlock",
+  PageTakeDown: "page.takeDown",
+  PageDelete: "page.delete",
+  PageInvite: "page.invite",
+  PageSetRole: "page.setRole",
+  PageRemovePerson: "page.removePerson",
+  PagePublishDraft: "page.publishDraft",
+  PageCloseDraft: "page.closeDraft",
+  PagePeople: "page.people",
+  PageCopy: "page.copy",
+  PageCheckOut: "page.checkOut",
+  CopiesStatus: "copies.status",
+  CopiesSet: "copies.set",
+  CopiesSetArtifact: "copies.setArtifact",
+  CopiesComputers: "copies.computers",
+  CopiesList: "copies.list",
+  CopiesFind: "copies.find",
+  CopiesRead: "copies.read",
+  AccountKeyStatus: "accountKey.status",
+  AccountKeyCreate: "accountKey.create",
+  AccountKeyRequestApproval: "accountKey.requestApproval",
+  AccountKeyConfirmRequest: "accountKey.confirmRequest",
+  AccountKeyCancelRequest: "accountKey.cancelRequest",
+  AccountKeyApprovals: "accountKey.approvals",
+  AccountKeyApprove: "accountKey.approve",
+  AccountKeyDeny: "accountKey.deny",
+  AccountKeyRecover: "accountKey.recover",
+  AccountKeyDevices: "accountKey.devices",
+  AccountKeyRemoveDevice: "accountKey.removeDevice",
+  AccountKeySetServerAccess: "accountKey.setServerAccess",
+  AccountKeyUnlocks: "accountKey.unlocks",
+  NessaCloudUsage: "nessaCloud.usage",
 } as const
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
@@ -11173,6 +12560,9 @@ export const ProductEvent = {
   TerminalOutput: "terminal.output",
   TerminalListed: "terminal.listed",
   RuleChanged: "rule.changed",
+  DocChanged: "doc.changed",
+  DocPresence: "doc.presence",
+  DocEnded: "doc.ended",
 } as const
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
@@ -11540,6 +12930,70 @@ export const productReadyMethods = [
   "nessaCloudHooks.quota",
   "nessaCloudHooks.deadLetters",
   "nessaCloudHooks.dismissDeadLetter",
+  "artifact.create",
+  "artifact.rename",
+  "artifact.move",
+  "artifact.delete",
+  "artifact.chats",
+  "artifact.link",
+  "artifact.unlink",
+  "artifact.subscribe",
+  "artifact.unsubscribe",
+  "folder.list",
+  "folder.create",
+  "folder.rename",
+  "folder.move",
+  "folder.delete",
+  "doc.join",
+  "doc.part",
+  "doc.change",
+  "doc.presence",
+  "doc.done",
+  "doc.leave",
+  "page.list",
+  "page.find",
+  "page.read",
+  "page.releases",
+  "page.saves",
+  "page.visits",
+  "page.publish",
+  "page.restore",
+  "page.restoreSave",
+  "page.setAccess",
+  "page.setOptions",
+  "page.setLive",
+  "page.setServerUnlock",
+  "page.takeDown",
+  "page.delete",
+  "page.invite",
+  "page.setRole",
+  "page.removePerson",
+  "page.publishDraft",
+  "page.closeDraft",
+  "page.people",
+  "page.copy",
+  "page.checkOut",
+  "copies.status",
+  "copies.set",
+  "copies.setArtifact",
+  "copies.computers",
+  "copies.list",
+  "copies.find",
+  "copies.read",
+  "accountKey.status",
+  "accountKey.create",
+  "accountKey.requestApproval",
+  "accountKey.confirmRequest",
+  "accountKey.cancelRequest",
+  "accountKey.approvals",
+  "accountKey.approve",
+  "accountKey.deny",
+  "accountKey.recover",
+  "accountKey.devices",
+  "accountKey.removeDevice",
+  "accountKey.setServerAccess",
+  "accountKey.unlocks",
+  "nessaCloud.usage",
 ] as const
 /** The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or auth.session. Writing to a conversation — an answer, an upload, an app's calls — asks for conversation.write; reading its records or catalogue asks for conversation.read; running a configured server, or enrolling a device, asks for credential.manage. */
 export const productMethodGrants = {
@@ -11908,4 +13362,68 @@ export const productMethodGrants = {
   "nessaCloudHooks.quota": "credential.manage",
   "nessaCloudHooks.deadLetters": "credential.manage",
   "nessaCloudHooks.dismissDeadLetter": "credential.manage",
+  "artifact.create": "conversation.write",
+  "artifact.rename": "conversation.write",
+  "artifact.move": "conversation.write",
+  "artifact.delete": "conversation.write",
+  "artifact.chats": "conversation.read",
+  "artifact.link": "conversation.write",
+  "artifact.unlink": "conversation.write",
+  "artifact.subscribe": "conversation.read",
+  "artifact.unsubscribe": "conversation.read",
+  "folder.list": "conversation.read",
+  "folder.create": "conversation.write",
+  "folder.rename": "conversation.write",
+  "folder.move": "conversation.write",
+  "folder.delete": "conversation.write",
+  "doc.join": "conversation.read",
+  "doc.part": "conversation.read",
+  "doc.change": "conversation.write",
+  "doc.presence": "conversation.read",
+  "doc.done": "conversation.write",
+  "doc.leave": "conversation.read",
+  "page.list": "page.read",
+  "page.find": "page.read",
+  "page.read": "page.read",
+  "page.releases": "page.read",
+  "page.saves": "page.read",
+  "page.visits": "page.read",
+  "page.publish": "page.publish",
+  "page.restore": "page.publish",
+  "page.restoreSave": "page.publish",
+  "page.setAccess": "page.share",
+  "page.setOptions": "page.share",
+  "page.setLive": "page.share",
+  "page.setServerUnlock": "page.share",
+  "page.takeDown": "page.publish",
+  "page.delete": "page.publish",
+  "page.invite": "page.share",
+  "page.setRole": "page.share",
+  "page.removePerson": "page.share",
+  "page.publishDraft": "page.publish",
+  "page.closeDraft": "page.publish",
+  "page.people": "page.read",
+  "page.copy": "page.publish",
+  "page.checkOut": "page.publish",
+  "copies.status": "copies.read",
+  "copies.set": "copies.manage",
+  "copies.setArtifact": "copies.manage",
+  "copies.computers": "copies.read",
+  "copies.list": "copies.read",
+  "copies.find": "copies.read",
+  "copies.read": "copies.read",
+  "accountKey.status": "accountKey.read",
+  "accountKey.create": "accountKey.manage",
+  "accountKey.requestApproval": "accountKey.manage",
+  "accountKey.confirmRequest": "accountKey.manage",
+  "accountKey.cancelRequest": "accountKey.manage",
+  "accountKey.approvals": "accountKey.read",
+  "accountKey.approve": "accountKey.manage",
+  "accountKey.deny": "accountKey.manage",
+  "accountKey.recover": "accountKey.manage",
+  "accountKey.devices": "accountKey.read",
+  "accountKey.removeDevice": "accountKey.manage",
+  "accountKey.setServerAccess": "accountKey.manage",
+  "accountKey.unlocks": "accountKey.read",
+  "nessaCloud.usage": "credential.manage",
 } as const
