@@ -1,9 +1,8 @@
-use super::follower::{Copies, PAGE};
-use super::ItemsAfter;
+use super::both_sides::Sides;
+use super::follower::Copies;
 use crate::domain::{AccountStanding, SourceProblem, StoreProblem};
 use nessa_copies_core::artifact::{CopyFact, There, Trouble};
 use nessa_copies_core::standing::Phase;
-use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopiesState {
@@ -107,33 +106,23 @@ impl Copies {
         let mut leaving = false;
         let mut after: Option<String> = None;
         loop {
-            let owned = self
-                .ports
-                .source
-                .owned(&standing.person, after.as_deref(), PAGE)
+            let page = self
+                .both_sides::<StatusProblem>(&standing, after.as_deref(), None)
                 .await?;
-            let last = owned.last().map(|one| one.artifact.clone());
-            let through = last.filter(|_| owned.len() >= PAGE);
-            let range = ItemsAfter {
-                after: after.as_deref(),
-                through: through.as_deref(),
-            };
-            let items = self.ports.store.items(&standing.account, range).await?;
-            let mut items: HashMap<String, _> = items
-                .into_iter()
-                .map(|item| (item.artifact.clone(), item))
-                .collect();
-            for one in owned {
-                let item = items.remove(&one.artifact);
+            for Sides { change, item } in page.sides.into_values() {
+                let Some(change) = change else {
+                    leaving |= item.is_some_and(|item| item.fact.there != There::No);
+                    continue;
+                };
                 if item.as_ref().is_some_and(|item| item.left_out) {
                     leaving |= item.is_some_and(|item| item.fact.there != There::No);
                     status.only_here += 1;
                     continue;
                 }
                 let fact = item.map(|item| item.fact).unwrap_or_default();
-                let tried = Some(Trouble::Full { change: one.change });
-                full |= fact.trouble == tried && fact.says != Some(one.change);
-                match state_of(&fact, one.change) {
+                let tried = Some(Trouble::Full { change });
+                full |= fact.trouble == tried && fact.says != Some(change);
+                match state_of(&fact, change) {
                     ArtifactCopyState::Copied => status.copied += 1,
                     ArtifactCopyState::Failed | ArtifactCopyState::NotCopyable => {
                         status.failed += 1;
@@ -143,11 +132,10 @@ impl Copies {
                     | ArtifactCopyState::OnlyHere => status.waiting += 1,
                 }
             }
-            leaving |= items.values().any(|item| item.fact.there != There::No);
-            if through.is_none() {
+            if page.next.is_none() {
                 break;
             }
-            after = through;
+            after = page.next;
         }
         if status.state == CopiesState::UpToDate {
             status.state = if self.waiting().is_some() {

@@ -3,8 +3,8 @@ use super::follower::Copies;
 use super::halt::{Halt, Waiting};
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
-    By, ByPerson, Cause, CopyNote, CopyRequest, FactsChange, KeyProblem, SignedIn, SourceProblem,
-    StoreProblem,
+    By, ByPerson, Cause, CopyNote, CopyRequest, FactsChange, KeyProblem, Refused, SignedIn,
+    SourceProblem, StoreProblem,
 };
 use nessa_copies_core::standing::Phase;
 use std::time::Duration;
@@ -91,6 +91,27 @@ impl From<StatusProblem> for ChangeProblem {
     }
 }
 
+impl ChangeProblem {
+    fn cause(self) -> &'static str {
+        match self {
+            Self::VaultLocked => "vault_locked",
+            Self::NotConnected => "not_connected",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::CloudUnavailable => "cloud_unavailable",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::RequestReused => "request_conflict",
+            Self::StorageUnavailable => "storage_unavailable",
+        }
+    }
+}
+
+struct Asked<'a> {
+    by: &'a ByPerson,
+    request: &'a str,
+    artifact: Option<&'a str>,
+    what: &'static str,
+}
+
 struct Nudge<'a> {
     copies: &'a Copies,
     drops_work: bool,
@@ -112,27 +133,15 @@ impl Copies {
         request: &str,
         on: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
-        let pass = self.door.pass()?;
-        let nudge = Nudge {
-            copies: self,
-            drops_work: !on,
+        let asked = Asked {
+            by: &by,
+            request,
+            artifact: None,
+            what: if on { "on" } else { "off" },
         };
-        let signed_in = self.signed_in().await?;
-        self.write_sign_outs().await?;
-        let request = CopyRequest {
-            principal: by.principal.clone(),
-            request: request.to_owned(),
-            what: format!("{} {}", signed_in.account, if on { "on" } else { "off" }),
-        };
-        if !self.ports.store.was_asked(&request).await? {
-            if on {
-                self.ports.keys.ready().await?;
-                self.finish_stopping(&signed_in).await?;
-            }
-            self.decide(pass, &signed_in, by, request, on).await?;
-        }
-        drop(nudge);
-        Ok(self.status().await?)
+        let mut account = None;
+        let answer = self.turn(&asked, on, &mut account).await;
+        self.answered(&asked, account, answer).await
     }
 
     pub async fn set_artifact(
@@ -142,29 +151,106 @@ impl Copies {
         artifact: &str,
         copy: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
+        let asked = Asked {
+            by: &by,
+            request,
+            artifact: Some(artifact),
+            what: if copy { "copy" } else { "leave_out" },
+        };
+        let mut account = None;
+        let answer = self.include(&asked, artifact, copy, &mut account).await;
+        self.answered(&asked, account, answer).await
+    }
+
+    async fn answered(
+        &self,
+        asked: &Asked<'_>,
+        account: Option<String>,
+        answer: Result<(), ChangeProblem>,
+    ) -> Result<CopiesStatus, ChangeProblem> {
+        let Err(problem) = answer else {
+            return Ok(self.status().await?);
+        };
+        let refused = Refused {
+            account,
+            artifact: asked.artifact.map(str::to_owned),
+            asked: Some(asked.what),
+            note: self.note(
+                By::Person(asked.by.clone()),
+                Cause::Refused(problem.cause()),
+            ),
+        };
+        if let Err(unwritten) = self.ports.store.refused(refused).await {
+            tracing::warn!(
+                ?unwritten,
+                ?problem,
+                "cloud copies: a refusal was not recorded"
+            );
+        }
+        Err(problem)
+    }
+
+    async fn turn(
+        &self,
+        asked: &Asked<'_>,
+        on: bool,
+        account: &mut Option<String>,
+    ) -> Result<(), ChangeProblem> {
+        let pass = self.door.pass()?;
+        let _nudge = Nudge {
+            copies: self,
+            drops_work: !on,
+        };
+        let signed_in = self.signed_in().await?;
+        *account = Some(signed_in.account.clone());
+        self.write_sign_outs().await?;
+        let request = CopyRequest {
+            principal: asked.by.principal.clone(),
+            request: asked.request.to_owned(),
+            what: format!("{} {}", signed_in.account, asked.what),
+        };
+        if self.ports.store.was_asked(&request).await? {
+            return Ok(());
+        }
+        if on {
+            self.ports.keys.ready().await?;
+            self.finish_stopping(&signed_in).await?;
+        }
+        self.decide(pass, &signed_in, asked.by.clone(), request, on)
+            .await
+    }
+
+    async fn include(
+        &self,
+        asked: &Asked<'_>,
+        artifact: &str,
+        copy: bool,
+        account: &mut Option<String>,
+    ) -> Result<(), ChangeProblem> {
         let pass = self.door.pass()?;
         let signed_in = self.signed_in().await?;
-        let what = if copy { "copy" } else { "leave_out" };
+        *account = Some(signed_in.account.clone());
         let request = CopyRequest {
-            principal: by.principal.clone(),
-            request: request.to_owned(),
-            what: format!("{} {artifact} {what}", signed_in.account),
+            principal: asked.by.principal.clone(),
+            request: asked.request.to_owned(),
+            what: format!("{} {artifact} {}", signed_in.account, asked.what),
         };
-        if !self.ports.store.was_asked(&request).await? {
-            self.ports
-                .source
-                .change_of(&by.principal, artifact)
-                .await?
-                .ok_or(ChangeProblem::ArtifactNotFound)?;
-            let _deciding = self.door.decide(pass).await?;
-            let note = self.note(By::Person(by), Cause::Asked);
-            self.ports
-                .store
-                .leave_out(&signed_in.account, artifact, !copy, note, request)
-                .await?;
-            self.artifacts_changed();
+        if self.ports.store.was_asked(&request).await? {
+            return Ok(());
         }
-        Ok(self.status().await?)
+        self.ports
+            .source
+            .change_of(&asked.by.principal, artifact)
+            .await?
+            .ok_or(ChangeProblem::ArtifactNotFound)?;
+        let _deciding = self.door.decide(pass).await?;
+        let note = self.note(By::Person(asked.by.clone()), Cause::Asked);
+        self.ports
+            .store
+            .leave_out(&signed_in.account, artifact, !copy, note, request)
+            .await?;
+        self.artifacts_changed();
+        Ok(())
     }
 
     pub async fn departing(&self, signed_in: &SignedIn, by: ByPerson) {

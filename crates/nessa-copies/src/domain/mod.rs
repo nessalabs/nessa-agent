@@ -5,7 +5,7 @@ mod signed_in;
 
 pub use facts::{
     AccountStanding, By, ByPerson, Cause, CopyEvent, CopyNote, CopyRequest, FactsChange, Item,
-    StandingChange,
+    Refused, StandingChange,
 };
 pub use place::Place;
 pub use problems::{CloudProblem, KeyProblem, SourceProblem, StoreProblem};

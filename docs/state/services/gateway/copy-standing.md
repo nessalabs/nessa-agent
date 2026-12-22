@@ -96,7 +96,9 @@ turning on and one stop from another device are recorded. A wider
 run by hand on 2026-12-22 with three sign-ins, turning on twice, turning off once,
 one failure and one stop held every rule over 111,325 states.
 In code, `leaving` is `application/door.rs`: every step of `Work` but the stop,
-and every change a person makes, goes through it.
+and every change a person makes, goes through it. A change asked for before the
+sign-in changed is refused, so `TurnOn` and `TurnOff` always mean the account that
+is signed in.
 Repeating a start the cloud has forgotten needs one failure more than the
 recorded run; by hand it broke `StoppedElsewhereStays`.
 

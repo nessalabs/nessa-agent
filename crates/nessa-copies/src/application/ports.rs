@@ -1,6 +1,6 @@
 use crate::domain::{
     AccountStanding, CloudProblem, CopyEvent, CopyNote, CopyRequest, Item, KeyProblem, Place,
-    SignedIn, SourceProblem, StandingChange, StoreProblem,
+    Refused, SignedIn, SourceProblem, StandingChange, StoreProblem,
 };
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -188,12 +188,6 @@ pub trait CopySource: Send + Sync {
     ) -> Result<Vec<u8>, SourceProblem>;
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct ItemsAfter<'a> {
-    pub after: Option<&'a str>,
-    pub through: Option<&'a str>,
-}
-
 #[async_trait]
 pub trait CopiesStore: Send + Sync {
     async fn standings(&self) -> Result<Vec<AccountStanding>, StoreProblem>;
@@ -207,7 +201,12 @@ pub trait CopiesStore: Send + Sync {
 
     async fn item(&self, account: &str, artifact: &str) -> Result<Item, StoreProblem>;
 
-    async fn items(&self, account: &str, range: ItemsAfter<'_>) -> Result<Vec<Item>, StoreProblem>;
+    async fn items(
+        &self,
+        account: &str,
+        after: Option<&str>,
+        most: usize,
+    ) -> Result<Vec<Item>, StoreProblem>;
 
     async fn write_item(
         &self,
@@ -227,7 +226,7 @@ pub trait CopiesStore: Send + Sync {
         request: CopyRequest,
     ) -> Result<(), StoreProblem>;
 
-    async fn record(&self, account: &str, note: CopyNote) -> Result<(), StoreProblem>;
+    async fn refused(&self, refused: Refused) -> Result<(), StoreProblem>;
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem>;
 

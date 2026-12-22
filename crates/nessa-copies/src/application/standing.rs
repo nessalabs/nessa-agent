@@ -3,8 +3,8 @@ use super::follower::Copies;
 use super::halt::Halt;
 use super::paging::{Pages, MOST_SHELF_PAGES};
 use crate::domain::{
-    AccountStanding, By, Cause, CloudProblem, CopyNote, CopyRequest, FactsChange, SignedIn,
-    StandingChange,
+    AccountStanding, By, Cause, CloudProblem, CopyNote, CopyRequest, FactsChange, Refused,
+    SignedIn, StandingChange,
 };
 use nessa_copies_core::standing::{LastStart, Phase, Standing, StandingStep};
 
@@ -114,7 +114,13 @@ impl Copies {
             return Ok(());
         }
         let note = self.note(By::Gateway, Cause::Refused(cause));
-        self.ports.store.record(&standing.account, note).await?;
+        let refused = Refused {
+            account: Some(standing.account.clone()),
+            artifact: None,
+            asked: None,
+            note,
+        };
+        self.ports.store.refused(refused).await?;
         self.memory().stop_failed = Some(failed);
         Ok(())
     }

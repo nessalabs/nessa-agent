@@ -1,6 +1,6 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::{ChangeProblem, CopiesState};
-use nessa_copies::domain::{By, KeyProblem};
+use nessa_copies::domain::{By, CopyEvent, KeyProblem};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 
@@ -68,6 +68,56 @@ async fn turning_on_says_what_is_missing() {
     world.sign_ins.set(Err(KeyProblem::VaultLocked));
     let answer = copies.set(by(), "r", true).await;
     assert_eq!(answer, Err(ChangeProblem::VaultLocked));
+}
+
+#[tokio::test]
+async fn a_refused_change_is_recorded_with_who_asked_for_what() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = world.copies();
+    world.keys.answer_with(Some(KeyProblem::Missing));
+    copies.set(by(), "r1", true).await.unwrap_err();
+    world.keys.answer_with(None);
+    let missing = copies.set_artifact(by(), "r2", "nothing", false).await;
+    missing.unwrap_err();
+    copies.set_artifact(by(), "r3", "a", false).await.unwrap();
+    copies.set(by(), "r3", false).await.unwrap_err();
+    world.sign_ins.set(Ok(None));
+    copies.set(by(), "r4", false).await.unwrap_err();
+    world.sign_ins.set(Err(KeyProblem::VaultLocked));
+    copies
+        .set_artifact(by(), "r5", "a", true)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        world.causes().await,
+        [
+            "copies: off -> off (account_key_missing)",
+            "nothing: included -> included (artifact_not_found)",
+            "a: included -> left_out (asked)",
+            "copies: off -> off (request_conflict)",
+            "copies: unknown -> unknown (not_connected)",
+            "a: unknown -> unknown (vault_locked)",
+        ]
+    );
+    let events = world.events().await;
+    let said: Vec<_> = events
+        .iter()
+        .map(|event| (event.account.as_deref(), event.asked.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (Some(ME), Some("on")),
+            (Some(ME), Some("leave_out")),
+            (Some(ME), None),
+            (Some(ME), Some("off")),
+            (None, Some("off")),
+            (None, Some("copy")),
+        ]
+    );
+    let is_mine = |event: &CopyEvent| event.principal.as_deref() == Some(PERSON);
+    assert!(events.iter().all(is_mine));
 }
 
 #[tokio::test]

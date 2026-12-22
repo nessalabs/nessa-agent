@@ -1,5 +1,6 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
-use nessa_copies::application::{ChangeProblem, CopiesState, CopyKeys, LockProblem};
+use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, CopyKeys, LockProblem};
+use nessa_copies::domain::Item;
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 use std::time::Duration;
@@ -207,7 +208,12 @@ async fn a_question_from_during_the_sign_out_changes_nothing_after_it() {
     assert_eq!(included.await.unwrap(), Err(ChangeProblem::NotConnected));
     settle(&copies).await;
     assert!(!world.cloud.is_open(DESK));
-    assert_eq!(world.causes().await.len(), events + 3);
+    let (refused, changed): (Vec<_>, Vec<_>) = world
+        .events()
+        .await
+        .into_iter()
+        .partition(|event| event.asked.is_some());
+    assert_eq!((changed.len(), refused.len()), (events + 3, 3));
 }
 
 #[tokio::test(start_paused = true)]
@@ -229,6 +235,29 @@ async fn including_an_artifact_asked_before_the_sign_out_changes_nothing_after_i
     copies.set(by(), "on-again", true).await.unwrap();
     settle(&copies).await;
     assert_eq!(world.cloud.copies_held(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_asked_before_another_account_signs_in_changes_nothing() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = Arc::new(world.copies());
+    world.keys.faults.break_next(1, SLOW);
+    world.source.faults.break_next(1, SLOW);
+    let on = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.set(by(), "on", true).await }
+    });
+    let out = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.set_artifact(by(), "out", "a", false).await }
+    });
+    a_moment().await;
+    world.signs_in(&copies, Some(signed_in("acct_other", DESK)));
+    assert_eq!(on.await.unwrap(), Err(ChangeProblem::NotConnected));
+    assert_eq!(out.await.unwrap(), Err(ChangeProblem::NotConnected));
+    assert!(world.store.standings().await.unwrap().is_empty());
+    assert_eq!(world.store.item(ME, "a").await.unwrap(), Item::new("a"));
 }
 
 #[tokio::test(start_paused = true)]

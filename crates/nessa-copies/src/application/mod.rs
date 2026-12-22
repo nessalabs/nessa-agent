@@ -1,3 +1,4 @@
+mod both_sides;
 mod control;
 mod door;
 mod follower;
@@ -17,8 +18,8 @@ pub use control::ChangeProblem;
 pub use follower::{Copies, Turn};
 pub use lock_again::{CopyLocked, LockProblem};
 pub use ports::{
-    CopiesStore, CopyClock, CopyKey, CopyKeys, CopyPorts, CopyService, CopySource, ItemsAfter,
-    NewPart, OwnedArtifact, SignIns, Signature, SourceArtifact, SourceVersion, Unsigned,
+    CopiesStore, CopyClock, CopyKey, CopyKeys, CopyPorts, CopyService, CopySource, NewPart,
+    OwnedArtifact, SignIns, Signature, SourceArtifact, SourceVersion, Unsigned,
 };
 pub use reading::{CopyComputer, CopyReader, CopyRow, CopyRows, ReadProblem, MOST_READ_BYTES};
 pub use sealing::{contents_digest, digest_of};

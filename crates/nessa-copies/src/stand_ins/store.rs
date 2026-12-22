@@ -1,15 +1,18 @@
 use super::{Fault, Faults};
-use crate::application::{CopiesStore, ItemsAfter};
+use crate::application::CopiesStore;
 use crate::domain::{
-    AccountStanding, CopyEvent, CopyNote, CopyRequest, Item, Place, StandingChange, StoreProblem,
+    AccountStanding, CopyEvent, CopyNote, CopyRequest, Item, Place, Refused, StandingChange,
+    StoreProblem,
 };
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct FaultyStore<Store> {
     pub faults: Faults,
     pub store: Store,
+    pub largest_page: AtomicUsize,
 }
 
 impl<Store: CopiesStore> FaultyStore<Store> {
@@ -54,8 +57,15 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
         self.call(self.store.item(account, artifact)).await
     }
 
-    async fn items(&self, account: &str, range: ItemsAfter<'_>) -> Result<Vec<Item>, StoreProblem> {
-        self.call(self.store.items(account, range)).await
+    async fn items(
+        &self,
+        account: &str,
+        after: Option<&str>,
+        most: usize,
+    ) -> Result<Vec<Item>, StoreProblem> {
+        let page = self.call(self.store.items(account, after, most)).await?;
+        self.largest_page.fetch_max(page.len(), Ordering::Relaxed);
+        Ok(page)
     }
 
     async fn write_item(
@@ -92,8 +102,8 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
         self.call(self.store.saw(place, revision)).await
     }
 
-    async fn record(&self, account: &str, note: CopyNote) -> Result<(), StoreProblem> {
-        self.call(self.store.record(account, note)).await
+    async fn refused(&self, refused: Refused) -> Result<(), StoreProblem> {
+        self.call(self.store.refused(refused)).await
     }
 
     async fn seen(&self, place: &Place) -> Result<Option<u64>, StoreProblem> {

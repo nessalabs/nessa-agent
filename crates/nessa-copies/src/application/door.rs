@@ -6,7 +6,7 @@ use tokio::sync::{watch, Mutex, MutexGuard};
 struct Sign {
     departures: u32,
     waits_for_sign_in: bool,
-    shuts: u64,
+    sign_in_changes: u64,
     interruptions: u64,
 }
 
@@ -50,7 +50,7 @@ impl Door {
         self.sign.send_modify(|sign| {
             sign.departures += 1;
             sign.waits_for_sign_in = true;
-            sign.shuts += 1;
+            sign.sign_in_changes += 1;
         });
         Departure(self)
     }
@@ -60,6 +60,7 @@ impl Door {
             if sign.departures == 0 {
                 sign.waits_for_sign_in = false;
             }
+            sign.sign_in_changes += 1;
             sign.interruptions += 1;
         });
     }
@@ -73,7 +74,7 @@ impl Door {
         if sign.is_shut() {
             return Err(Halt::Leaving);
         }
-        Ok(Pass(sign.shuts))
+        Ok(Pass(sign.sign_in_changes))
     }
 
     pub(super) async fn turn(&self) -> Turn<'_> {
@@ -85,7 +86,7 @@ impl Door {
     pub(super) async fn decide(&self, pass: Pass) -> Result<Turn<'_>, Halt> {
         let held = self.deciding.lock().await;
         let sign = *self.sign.borrow();
-        if sign.is_shut() || sign.shuts != pass.0 {
+        if sign.is_shut() || sign.sign_in_changes != pass.0 {
             return Err(Halt::Leaving);
         }
         Ok(Turn { _held: held })

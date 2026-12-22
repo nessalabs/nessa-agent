@@ -1,18 +1,18 @@
+use super::both_sides::PAGE;
 use super::door::Door;
 use super::halt::{Halt, Waiting};
 use super::paging::{Pages, MOST_COPY_PAGES};
 use super::sealing::new_id;
-use super::{CopyPorts, ItemsAfter};
+use super::CopyPorts;
 use crate::domain::{AccountStanding, By, Cause, CopyNote, FactsChange, Item, Place, SignedIn};
 use nessa_copies_core::artifact::{CopyStep, There, Trouble};
 use nessa_copies_core::standing::StandingStep;
 use nessa_copies_core::waits::Waits;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::Notify;
 
-pub(super) const PAGE: usize = 200;
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 const COMPARE_AGAIN_MS: u64 = 6 * 60 * 60 * 1000;
 const MOST_STANDING_STEPS: usize = 8;
@@ -285,37 +285,12 @@ impl Copies {
     ) -> Result<(), Halt> {
         let mut after = after.map(str::to_owned);
         loop {
-            let mut owned = self
-                .ports
-                .source
-                .owned(&standing.person, after.as_deref(), PAGE)
+            let page = self
+                .both_sides::<Halt>(standing, after.as_deref(), last)
                 .await?;
-            let is_full = owned.len() >= PAGE;
-            owned.retain(|one| last.is_none_or(|last| one.artifact.as_str() <= last));
-            let through = if is_full && owned.len() >= PAGE {
-                owned.last().map(|one| one.artifact.clone())
-            } else {
-                None
-            };
-            let range = ItemsAfter {
-                after: after.as_deref(),
-                through: through.as_deref().or(last),
-            };
-            let mut both: BTreeMap<String, (Option<u64>, Item)> = self
-                .ports
-                .store
-                .items(&standing.account, range)
-                .await?
-                .into_iter()
-                .map(|item| (item.artifact.clone(), (None, item)))
-                .collect();
-            for one in owned {
-                both.entry(one.artifact)
-                    .or_insert_with_key(|artifact| (None, Item::new(artifact)))
-                    .0 = Some(one.change);
-            }
-            for (artifact, (change, item)) in both {
-                if item.next(change) == CopyStep::Rest {
+            for (artifact, one) in page.sides {
+                let item = one.item.unwrap_or_else(|| Item::new(&artifact));
+                if item.next(one.change) == CopyStep::Rest {
                     continue;
                 }
                 let done = self.one(signed_in, standing, run, &artifact).await;
@@ -324,10 +299,10 @@ impl Copies {
                     return Err(halt);
                 }
             }
-            if through.is_none() {
+            if page.next.is_none() {
                 return Ok(());
             }
-            after = through;
+            after = page.next;
         }
     }
 
@@ -424,19 +399,25 @@ impl Copies {
         let seen = store
             .newest_seen(&signed_in.account, &signed_in.gateway)
             .await?;
-        let everything = ItemsAfter {
-            after: None,
-            through: None,
-        };
-        for item in store.items(&signed_in.account, everything).await? {
-            let newest = seen.get(&item.artifact).copied().unwrap_or_default();
-            let there = in_cloud.remove(&item.artifact);
-            let fact = item
-                .fact
-                .compared(there.is_some_and(|revision| revision >= newest));
-            if fact != item.fact {
-                let item = Item { fact, ..item };
-                self.keep(&signed_in.account, run, &item).await?;
+        let mut after: Option<String> = None;
+        loop {
+            let account = &signed_in.account;
+            let items = store.items(account, after.as_deref(), PAGE).await?;
+            let last = items.last().filter(|_| items.len() >= PAGE);
+            after = last.map(|item| item.artifact.clone());
+            for item in items {
+                let newest = seen.get(&item.artifact).copied().unwrap_or_default();
+                let there = in_cloud.remove(&item.artifact);
+                let fact = item
+                    .fact
+                    .compared(there.is_some_and(|revision| revision >= newest));
+                if fact != item.fact {
+                    let item = Item { fact, ..item };
+                    self.keep(account, run, &item).await?;
+                }
+            }
+            if after.is_none() {
+                break;
             }
         }
         for artifact in in_cloud.into_keys() {

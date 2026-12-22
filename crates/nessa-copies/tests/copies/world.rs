@@ -1,13 +1,14 @@
 use nessa_copies::application::{
     ArtifactCopyState, Copies, CopiesStore, CopyPorts, CopyReader, Turn,
 };
-use nessa_copies::domain::{ByPerson, SignedIn};
+use nessa_copies::domain::{ByPerson, CopyEvent, SignedIn};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::{
     Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
     StandInSignIns,
 };
 use nessa_sql::{Epoch, SqlStore};
+use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -66,6 +67,7 @@ impl World {
         let store = Arc::new(FaultyStore {
             faults: Faults::default(),
             store: sql,
+            largest_page: AtomicUsize::default(),
         });
         let sign_ins = Arc::new(StandInSignIns::new(Some(signed_in(ME, gateway))));
         let clock = Arc::new(ManualClock::at(1_000));
@@ -119,9 +121,13 @@ impl World {
         found.first().map(|one| one.1)
     }
 
+    pub async fn events(&self) -> Vec<CopyEvent> {
+        self.store.store.events(ME).await.unwrap()
+    }
+
     pub async fn causes(&self) -> Vec<String> {
-        let events = self.store.store.events(ME).await.unwrap();
-        events
+        self.events()
+            .await
             .into_iter()
             .map(|event| {
                 let what = event.artifact.unwrap_or_else(|| "copies".into());

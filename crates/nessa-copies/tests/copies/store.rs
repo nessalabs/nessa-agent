@@ -1,8 +1,8 @@
 use crate::world::{by, sqlite};
-use nessa_copies::application::{CopiesStore, ItemsAfter};
+use nessa_copies::application::CopiesStore;
 use nessa_copies::domain::{
-    AccountStanding, By, Cause, CopyNote, CopyRequest, FactsChange, Item, Place, StandingChange,
-    StoreProblem,
+    AccountStanding, By, Cause, CopyNote, CopyRequest, FactsChange, Item, Place, Refused,
+    StandingChange, StoreProblem,
 };
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies_core::artifact::Trouble;
@@ -67,16 +67,15 @@ async fn items_are_kept_in_order(store: &SqlCopies) {
         item.fact = item.fact.before_saving().saved(4);
         store.write_item(ME, 3, &item, Some(9), None).await.unwrap();
     }
-    let names = |after, through| async move {
-        let range = ItemsAfter { after, through };
-        let items = store.items(ME, range).await.unwrap();
+    let names = |after, most| async move {
+        let items = store.items(ME, after, most).await.unwrap();
         items
             .iter()
             .map(|one| one.artifact.clone())
             .collect::<String>()
     };
-    assert_eq!(names(None, None).await, "Cabd");
-    assert_eq!(names(Some("C"), Some("b")).await, "ab");
+    assert_eq!(names(None, 9).await, "Cabd");
+    assert_eq!(names(Some("C"), 2).await, "ab");
     let other_run = store.write_item(ME, 4, &Item::new("a"), None, None).await;
     assert_eq!(other_run, Err(StoreProblem::Moved));
     let mut failed = store.item(ME, "a").await.unwrap();
@@ -141,10 +140,14 @@ async fn what_was_seen_only_goes_up_until_it_is_made_here(store: &SqlCopies) {
 }
 
 async fn a_failed_stop_is_recorded(store: &SqlCopies) {
-    let nobody = store.record(ME, note()).await;
-    assert_eq!(nobody, Err(StoreProblem::Moved));
     is_on(store).await;
-    store.record(ME, note()).await.unwrap();
+    let refused = Refused {
+        account: Some(ME.into()),
+        artifact: None,
+        asked: None,
+        note: note(),
+    };
+    store.refused(refused).await.unwrap();
     let event = store.events(ME).await.unwrap().remove(1);
     assert_eq!((event.before.as_str(), event.after.as_str()), ("on", "on"));
 }

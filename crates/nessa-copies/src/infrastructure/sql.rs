@@ -1,6 +1,6 @@
-use crate::application::{CopiesStore, ItemsAfter};
+use crate::application::CopiesStore;
 use crate::domain::{
-    AccountStanding, By, CopyEvent, CopyNote, CopyRequest, FactsChange, Item, Place,
+    AccountStanding, By, CopyEvent, CopyNote, CopyRequest, FactsChange, Item, Place, Refused,
     StandingChange, StoreProblem,
 };
 use async_trait::async_trait;
@@ -53,8 +53,9 @@ CREATE TABLE seen(
     PRIMARY KEY(owner, gateway, artifact));
 CREATE TABLE events(
     seq INTEGER PRIMARY KEY,
-    account TEXT NOT NULL,
+    account TEXT,
     artifact TEXT,
+    asked TEXT,
     was TEXT NOT NULL,
     became TEXT NOT NULL,
     cause TEXT NOT NULL,
@@ -99,8 +100,9 @@ CREATE TABLE seen(
     PRIMARY KEY(owner, gateway, artifact));
 CREATE TABLE events(
     seq bigint PRIMARY KEY,
-    account text NOT NULL,
+    account text,
     artifact text,
+    asked text,
     was text NOT NULL,
     became text NOT NULL,
     cause text NOT NULL,
@@ -219,9 +221,18 @@ fn fact_text(fact: &CopyFact) -> &'static str {
     }
 }
 
+fn left_out_text(left_out: bool) -> &'static str {
+    if left_out {
+        "left_out"
+    } else {
+        "included"
+    }
+}
+
 struct Became<'a> {
-    account: &'a str,
+    account: Option<&'a str>,
     artifact: Option<&'a str>,
+    asked: Option<&'a str>,
     was: &'a str,
     became: &'a str,
 }
@@ -232,12 +243,13 @@ fn record(tx: &mut dyn Tx, what: Became<'_>, note: &CopyNote) -> Result<(), Fail
         By::Gateway => None,
     };
     tx.execute(
-        "INSERT INTO events(seq, account, artifact, was, became, cause,
+        "INSERT INTO events(seq, account, artifact, asked, was, became, cause,
              organization, principal, credential, at)
-         VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM events), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM events), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             what.account,
             what.artifact,
+            what.asked,
             what.was,
             what.became,
             note.cause.text(),
@@ -343,8 +355,9 @@ fn change_standing(tx: &mut dyn Tx, change: &StandingChange) -> Result<AccountSt
         return Ok(after);
     }
     let what = Became {
-        account: &to.account,
+        account: Some(&to.account),
         artifact: None,
+        asked: None,
         was,
         became: phase,
     };
@@ -462,26 +475,23 @@ impl CopiesStore for SqlCopies {
             .await
     }
 
-    async fn items(&self, account: &str, range: ItemsAfter<'_>) -> Result<Vec<Item>, StoreProblem> {
+    async fn items(
+        &self,
+        account: &str,
+        after: Option<&str>,
+        most: usize,
+    ) -> Result<Vec<Item>, StoreProblem> {
         let account = account.to_owned();
-        let after = range.after.unwrap_or_default().to_owned();
-        let through = range.through.map(str::to_owned);
+        let after = after.unwrap_or_default().to_owned();
         self.run(move |store| {
             store.read(|tx| {
-                let columns = format!("SELECT {ITEM_COLUMNS} FROM items");
-                let rows = match through {
-                    Some(through) => tx.query(
-                        &format!(
-                            "{columns} WHERE account = ? AND artifact > ? AND artifact <= ?
-                             ORDER BY artifact"
-                        ),
-                        params![account, after, through],
-                    )?,
-                    None => tx.query(
-                        &format!("{columns} WHERE account = ? AND artifact > ? ORDER BY artifact"),
-                        params![account, after],
-                    )?,
-                };
+                let rows = tx.query(
+                    &format!(
+                        "SELECT {ITEM_COLUMNS} FROM items WHERE account = ? AND artifact > ?
+                         ORDER BY artifact LIMIT ?"
+                    ),
+                    params![account, after, most as u64],
+                )?;
                 rows.iter().map(read_item).collect()
             })
         })
@@ -515,8 +525,9 @@ impl CopiesStore for SqlCopies {
                 put_item(tx, &account, &item)?;
                 let Some(note) = note else { return Ok(()) };
                 let what = Became {
-                    account: &account,
+                    account: Some(&account),
                     artifact: Some(&item.artifact),
+                    asked: None,
                     was: fact_text(&before.fact),
                     became: fact_text(&item.fact),
                 };
@@ -545,12 +556,12 @@ impl CopiesStore for SqlCopies {
                 if before.left_out == left_out {
                     return Ok(());
                 }
-                let text = |left_out| if left_out { "left_out" } else { "included" };
                 let what = Became {
-                    account: &account,
+                    account: Some(&account),
                     artifact: Some(&artifact),
-                    was: text(before.left_out),
-                    became: text(left_out),
+                    asked: None,
+                    was: left_out_text(before.left_out),
+                    became: left_out_text(left_out),
                 };
                 record(tx, what, &note)?;
                 put_item(tx, &account, &Item { left_out, ..before })
@@ -559,22 +570,31 @@ impl CopiesStore for SqlCopies {
         .await
     }
 
-    async fn record(&self, account: &str, note: CopyNote) -> Result<(), StoreProblem> {
-        let account = account.to_owned();
+    async fn refused(&self, refused: Refused) -> Result<(), StoreProblem> {
         self.run(move |store| {
             store.write(|tx| {
-                let row = tx.query_opt(
-                    "SELECT phase FROM standings WHERE account = ?",
-                    params![account],
-                )?;
-                let phase: String = row.ok_or(MOVED)?.get(0)?;
-                let what = Became {
-                    account: &account,
-                    artifact: None,
-                    was: &phase,
-                    became: &phase,
+                let (account, artifact) = (refused.account.as_deref(), refused.artifact.as_deref());
+                let was = match (account, artifact) {
+                    (None, _) => "unknown".to_owned(),
+                    (Some(account), Some(artifact)) => {
+                        left_out_text(find_item(tx, account, artifact)?.left_out).to_owned()
+                    }
+                    (Some(account), None) => {
+                        let row = tx.query_opt(
+                            "SELECT phase FROM standings WHERE account = ?",
+                            params![account],
+                        )?;
+                        row.map_or_else(|| Ok("off".to_owned()), |row| row.get(0))?
+                    }
                 };
-                record(tx, what, &note)
+                let what = Became {
+                    account,
+                    artifact,
+                    asked: refused.asked,
+                    was: &was,
+                    became: &was,
+                };
+                record(tx, what, &refused.note)
             })
         })
         .await
@@ -665,8 +685,8 @@ impl CopiesStore for SqlCopies {
         self.run(move |store| {
             store.read(|tx| {
                 let rows = tx.query(
-                    "SELECT account, artifact, was, became, cause, principal, at
-                     FROM events WHERE account = ? ORDER BY seq",
+                    "SELECT account, artifact, was, became, cause, principal, at, asked
+                     FROM events WHERE account = ? OR account IS NULL ORDER BY seq",
                     params![account],
                 )?;
                 rows.iter()
@@ -679,6 +699,7 @@ impl CopiesStore for SqlCopies {
                             cause: row.get(4)?,
                             principal: row.get(5)?,
                             at_ms: row.get(6)?,
+                            asked: row.get(7)?,
                         })
                     })
                     .collect()

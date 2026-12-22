@@ -88,13 +88,22 @@ pub struct CopyNote {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyEvent {
-    pub account: String,
+    pub account: Option<String>,
     pub artifact: Option<String>,
+    pub asked: Option<String>,
     pub before: String,
     pub after: String,
     pub cause: String,
     pub principal: Option<String>,
     pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub account: Option<String>,
+    pub artifact: Option<String>,
+    pub asked: Option<&'static str>,
+    pub note: CopyNote,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
