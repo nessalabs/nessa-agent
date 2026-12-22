@@ -29,7 +29,8 @@ published, where, and for whom, before anything leaves the computer.
 
 - The Share box holds one read: the artifact's standing, the page's people and
   whether two versions clash. It holds one change at a time.
-- The toolbar button and the box read the same standing.
+- The toolbar button, the box and the strip above an open draft share one read of
+  the standing.
 - "Going private" is one press that may take several changes: one for each person
   the owner leaves out, then the page itself.
 
@@ -71,7 +72,7 @@ stateDiagram-v2
 - **PAGEUI-004**: Going public asks for the address and says that anyone with the link can open it. Nothing changes until the person agrees.
   Required scenarios: make-public, asked-first
 - **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The rules, people and versions of a page share one press, whatever tab it was made on. The building pieces hold their own, and each change names the state it was made over. When the page cannot be read again, the screen says so.
-  Required scenarios: own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, refused-goes-back, lost-offers-again
+  Required scenarios: own-press-stays-own, one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, anyone-role-pressed, refused-goes-back, lost-offers-again
 - **PAGEUI-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first, and only the merged version is offered after it. An open draft shows above the app.
   Required scenarios: merged-over-stale-ready, down-with-newer, clash-first, draft-above-app, ready-version, updated
 - **PAGEUI-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost. It promises a copy only when there is one on this computer.

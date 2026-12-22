@@ -67,7 +67,7 @@ import {
   pendingStillShown,
   type PendingComment,
 } from "../../model/artifact-comment-pending"
-import { ArtifactDraft, ShareAction } from "../../../publish"
+import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish"
 import { useCloudSources } from "../../../cloud"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
@@ -412,7 +412,6 @@ export function ArtifactDocument({
   )
 
   const visibleComments = comments ?? []
-  const shared = { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }
   const actions = (
     <>
       {commentsOffered ? (
@@ -441,11 +440,7 @@ export function ArtifactDocument({
         </IconAction>
       ) : null}
       {file && !gone ? (
-        <ShareAction
-          artifact={shared}
-          name={title}
-          onLeave={() => dispatch(closeView())}
-        />
+        <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
       {file && text !== undefined ? (
         <ShareMenu
@@ -606,7 +601,9 @@ export function ArtifactDocument({
     </div>
   )
   return (
-    <>
+    <ArtifactSharing
+      artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
+    >
       {children({
         title,
         kind,
@@ -614,7 +611,7 @@ export function ArtifactDocument({
         actions,
         body: (
           <div className="artifact-pane">
-            {kind === "page" && !gone ? <ArtifactDraft artifact={shared} /> : null}
+            {kind === "page" && !gone ? <ArtifactDraft /> : null}
             {body}
           </div>
         ),
@@ -622,7 +619,7 @@ export function ArtifactDocument({
         note,
         onEscape,
       })}
-    </>
+    </ArtifactSharing>
   )
 }
 
