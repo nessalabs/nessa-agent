@@ -3552,6 +3552,39 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         written
     );
 
+    crate::application::ConversationSummaries::erase(fixture.metadata.as_ref(), &chat)
+        .await
+        .unwrap();
+    for title in ["Cells study sheet.md", "Renamed"] {
+        assert_eq!(
+            fixture
+                .service
+                .save_for_app(
+                    chat.clone(),
+                    caller(app.as_str(), "save-1"),
+                    save("person", b"# Cells\n"),
+                )
+                .await
+                .unwrap(),
+            written
+        );
+        let listed = fixture
+            .service
+            .list(caller("person", "list-again"), false)
+            .await
+            .unwrap();
+        assert_eq!(listed.conversations[0].title.as_deref(), Some(title));
+        fixture
+            .service
+            .rename(
+                chat.clone(),
+                caller("person", "rename"),
+                nessa_protocol::conversation::domain::ConversationTitle::new("Renamed").unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+
     let other = PrincipalId::new("app:person:other").unwrap();
     assert!(fixture
         .service

@@ -685,7 +685,7 @@ Checks that have landed:
   `verification/eval/desktop/stories/app-frame-save-study-sheet.ts` (Save as
   study sheet on the mounted page saves one artifact in the app's own
   project, unasked, reading as source app and the person as actor, version
-  1). It runs in CI only, like every eval story here.
+  1, and the Library opens it). It runs in CI only, like every eval story here.
 - PLUGIN-010 (`library-filters-by-app`, `library-app-menu-offers-apps-that-exist`):
   `spec_plugin_010_library_filters_by_app` in
   `crates/nessa-conversation/tests/conversation/artifact_library.rs` through
@@ -817,9 +817,10 @@ Checks that have landed:
   nothing more, Update sends the reviewed digest and what was left off;
   an update on its check shows no sheet and keeps the computer's grants);
   `apps-api.test.ts`; and the eval story
-  `verification/eval/desktop/stories/app-update-asks-again.ts` (a team
-  version asking nothing new installs, a wider one asks and installs on the
-  person's yes, a version the team did not approve asks with what is off).
+  `verification/eval/desktop/stories/app-update-asks-again.ts` (a page's
+  update asks on the sheet and installs on the person's yes, with or without
+  the team's approval; through the gateway, an update asks with what is off,
+  and what was off stays off once it installs).
   It runs in CI only, like every eval story here.
 
 - PLUGIN-017: `plugins.test.ts` (`check-reachable` over every mix of the
