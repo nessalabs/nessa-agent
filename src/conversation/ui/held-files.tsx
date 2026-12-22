@@ -162,6 +162,10 @@ export function useSaveHeldFile(
   return { saving, save: held && conversationId ? save : undefined }
 }
 
+export function useSaveBytes(): HeldFileSaver | undefined {
+  return React.useContext(HeldFilesContext)?.save
+}
+
 /** What a person is told about a held file that could not be read back. */
 export function heldFileFailureText(reason: HeldFileFailure): string {
   return {

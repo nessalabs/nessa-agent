@@ -1,4 +1,5 @@
 import type { CloudSources } from "./cloud"
+import { gatewayLiveDocs, type DocClient } from "./live-docs"
 import {
   gatewayAccountKey,
   pageShown,
@@ -727,6 +728,14 @@ export function createDesktopDependencies(
         after,
       })
     : undefined
+  const liveDocs = source
+    ? gatewayLiveDocs({
+        client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+        after,
+        retryMs: defaultGatewayTiming.retryMs,
+        merge: async (updates) => (await import("yjs")).mergeUpdates(updates),
+      })
+    : samples?.liveDocs
   const installedApps = source
     ? installedAppsGateway(() => source.connected())
     : samples?.installedApps
@@ -824,6 +833,7 @@ export function createDesktopDependencies(
         ? { artifactChanges: sampleArtifacts }
         : {}),
     ...(artifactDrafts ? { artifactDrafts } : {}),
+    ...(liveDocs ? { liveDocs } : {}),
     ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,
     activeWorkspace,
@@ -1057,7 +1067,8 @@ type WindowGatewayClient = {
 } & GatewayClient &
   DevicesClient &
   VoiceClient &
-  GithubClient & {
+  GithubClient &
+  DocClient & {
     readonly vault: VaultApi
     readonly copies: CopiesApi
     readonly boat: BoatApi

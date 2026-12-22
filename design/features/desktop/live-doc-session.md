@@ -12,9 +12,8 @@ something can't be saved, they are told.
 - Saurav, 2026-12-22 08:04Z: the Nessa Cloud build, with live documents.
 - [Live documents](../gateway/live-docs.md) owns the gateway's end: saving,
   merging, versions and who may read or write. This page owns the window's end.
-- The live editor (nessa_ui PR 218) reads `DocSession` and is not merged. This
-  part needs nothing from it, and nothing in the window opens a live document
-  until the editor is mounted.
+- The live editor in nessa_ui reads `DocSession`.
+  [The document view](live-doc-view.md) owns when it is shown.
 
 ## Observations
 
@@ -25,8 +24,8 @@ something can't be saved, they are told.
 - An answer can arrive after changes that others made later, or before changes
   that others made earlier.
 - Sending a Yjs update twice is harmless.
-- The merge of several updates into one is given to the session, because the
-  window has no Yjs of its own.
+- The merge of several updates into one is given to the session. The window
+  loads Yjs for it only when it is needed, with the editor.
 
 ```mermaid
 stateDiagram-v2
@@ -140,5 +139,4 @@ both or two refusals. A fault is a lost connection or answer, a failed save, a
 restart or the document being deleted. Each search ends by itself, and six planted mistakes must each be caught.
 `adapters/gateway/doc-session.test.ts` runs the session against
 `testing/docs-room.ts`, a gateway in memory that can refuse, fail or lose an
-answer. The evaluation story comes with the editor, because until then no one
-can open a live document in the window.
+answer. [The document view](live-doc-view.md) has the evaluation story.

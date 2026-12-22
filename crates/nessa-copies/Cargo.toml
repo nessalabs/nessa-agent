@@ -11,6 +11,7 @@ nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-copies-core = { path = "../nessa-copies-core" }
 nessa-sql = { path = "../nessa-sql" }
+nessa-sync = { workspace = true, features = ["publishing"] }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
@@ -30,6 +31,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "test-util"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 
 [lints]
 workspace = true

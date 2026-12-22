@@ -3,6 +3,7 @@ import type {
   ArtifactDrafts,
   ArtifactSource,
 } from "../../application/ports"
+import type { LiveDocs } from "../../../live-docs"
 import type { SandboxOrigin } from "../../../widgets/app/application/ports"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { WorkspaceCommand } from "./commands"
@@ -12,6 +13,7 @@ export interface ArtifactPorts {
   readonly source: ArtifactSource | undefined
   readonly changes: ArtifactChanges | undefined
   readonly drafts: ArtifactDrafts | undefined
+  readonly liveDocs: LiveDocs | undefined
   readonly sandbox: SandboxOrigin | undefined
   readonly newId: () => string
 }
@@ -20,11 +22,12 @@ export function artifactPorts(): WorkspaceCommand<ArtifactPorts> {
   return (
     _dispatch,
     _getState,
-    { artifacts, artifactChanges, artifactDrafts, pageSandbox, newId },
+    { artifacts, artifactChanges, artifactDrafts, liveDocs, pageSandbox, newId },
   ) => ({
     source: artifacts,
     changes: artifactChanges,
     drafts: artifactDrafts,
+    liveDocs,
     sandbox: pageSandbox,
     newId,
   })

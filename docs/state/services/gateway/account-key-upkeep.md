@@ -79,7 +79,7 @@ When someone else signs in, their first run starts at once, and the end of a
 run for the person before changes nothing.
 
 The loop also tells work that waits for the key, such as the
-[copies](copy-follower.md). It looks at the vault every 5 seconds. When the vault
+[copies](../../../../design/features/gateway/cloud-copies.md). It looks at the vault every 5 seconds. When the vault
 is locked, or someone else is there, it says that nobody has the key. The next
 run says again which version is here.
 

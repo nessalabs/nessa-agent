@@ -59,6 +59,7 @@ interface Held {
 
 export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
   bytes(digest: string): string | undefined
+  text(artifactId: string): string | undefined
   publish(key: ArtifactKey, text: string, by: "person" | "agent"): number
   unpublish(key: ArtifactKey): void
 }
@@ -226,6 +227,7 @@ export function inMemoryArtifacts({
           if (entry.version.digest === digest) return entry.text
       return undefined
     },
+    text: (artifactId) => held.get(artifactId)?.versions.at(-1)?.text,
     publish,
     unpublish(key) {
       const found = find(key)
