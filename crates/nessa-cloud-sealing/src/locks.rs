@@ -12,18 +12,19 @@ use nessa_cloud_contract::KeyRef;
 use zeroize::Zeroizing;
 
 use crate::{
-    bound, from_text, secrets::fill, to_text, AccountSecret, ArtifactSecret, Field, SealingProblem,
+    bound, from_text, to_text, AccountSecret, ArtifactSecret, Entropy, Field, SealingProblem,
     SealingSecret,
 };
 
 const KEY_LOCK: &[u8] = b"nessa-key-lock/v1";
 const SENT_BYTES: usize = 32;
 
-struct System {
+struct Drawn<'a> {
+    entropy: &'a dyn Entropy,
     failed: bool,
 }
 
-impl TryRng for System {
+impl TryRng for Drawn<'_> {
     type Error = Infallible;
 
     fn try_next_u32(&mut self) -> Result<u32, Infallible> {
@@ -39,27 +40,35 @@ impl TryRng for System {
     }
 
     fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Infallible> {
-        self.failed |= fill(bytes).is_err();
+        self.failed |= self.entropy.fill(bytes).is_err();
         Ok(())
     }
 }
 
-impl TryCryptoRng for System {}
+impl TryCryptoRng for Drawn<'_> {}
 
-fn lock(plain: &[u8; 32], sealing: &[u8; 32], additional: &[u8]) -> Result<String, SealingProblem> {
+fn lock(
+    entropy: &dyn Entropy,
+    plain: &[u8; 32],
+    sealing: &[u8; 32],
+    additional: &[u8],
+) -> Result<String, SealingProblem> {
     let to = <X25519HkdfSha256 as Kem>::PublicKey::from_bytes(sealing)
         .map_err(|_| SealingProblem::UnusableKey)?;
-    let mut system = System { failed: false };
+    let mut drawn = Drawn {
+        entropy,
+        failed: false,
+    };
     let (sent, locked) = single_shot_seal_with_rng::<AesGcm256, HkdfSha256, X25519HkdfSha256>(
         &OpModeS::Base,
         &to,
         KEY_LOCK,
         plain,
         additional,
-        &mut system,
+        &mut drawn,
     )
     .map_err(|_| SealingProblem::UnusableKey)?;
-    if system.failed {
+    if drawn.failed {
         return Err(SealingProblem::NoRandomness);
     }
     let mut out = sent.to_bytes().to_vec();
@@ -127,11 +136,12 @@ impl AccountSecretLock<'_> {
 }
 
 pub fn lock_account_secret(
+    entropy: &dyn Entropy,
     secret: &AccountSecret,
     lock_for: AccountSecretLock<'_>,
     sealing: &[u8; 32],
 ) -> Result<String, SealingProblem> {
-    lock(secret.expose(), sealing, &lock_for.additional())
+    lock(entropy, secret.expose(), sealing, &lock_for.additional())
 }
 
 pub fn open_account_secret(
@@ -164,11 +174,12 @@ impl ArtifactKeyLock<'_> {
 }
 
 pub fn lock_artifact_key(
+    entropy: &dyn Entropy,
     secret: &ArtifactSecret,
     lock_for: ArtifactKeyLock<'_>,
     sealing: &[u8; 32],
 ) -> Result<String, SealingProblem> {
-    lock(secret.expose(), sealing, &lock_for.additional())
+    lock(entropy, secret.expose(), sealing, &lock_for.additional())
 }
 
 pub fn open_artifact_key(

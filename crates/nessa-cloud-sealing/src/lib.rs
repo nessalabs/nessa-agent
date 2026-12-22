@@ -17,7 +17,7 @@ pub use locks::{
     lock_account_secret, lock_artifact_key, open_account_secret, open_artifact_key,
     AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
 };
-pub use secrets::{AccountSecret, ApprovalNonce, ArtifactSecret, SealingSecret};
+pub use secrets::{AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret};
 pub use statements::{
     account_key_statement, artifact_key_statement, copy_statement, next_account_key_statement,
     CopyStatement,

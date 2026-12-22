@@ -6,7 +6,7 @@ It has no storage, no network and no rules about who may do what.
 
 | File | Holds | Library |
 |---|---|---|
-| `src/secrets.rs` | The four kinds of 32 secret bytes. They are wiped from memory and never printed | `zeroize`, `getrandom` |
+| `src/secrets.rs` | The four kinds of 32 secret bytes. They are wiped from memory and never printed | `zeroize` |
 | `src/account.rs` | The lock pair and signing pair made from an account secret | `ring`, `ed25519-dalek`, `hpke` |
 | `src/locks.rs` | Locking an account secret or an artifact's key to somebody's public half | `hpke` (RFC 9180) |
 | `src/content.rs` | Sealing and opening an artifact's parts | `ring` (AES-256-GCM) |
@@ -19,6 +19,8 @@ account, the version and the holder are part of it.
 
 The contract also has a lock made from a long password. Nothing makes or opens one
 yet, so it is not here. Its signature is still read, because a record may hold one.
+
+Random bytes come from the caller's `Entropy`, and nothing is made when it fails.
 
 The recovery code's key pair is not here either: the vault owns the code and
 everything made from it. This crate takes only its public half, or its private half

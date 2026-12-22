@@ -2,7 +2,7 @@ use nessa_cloud_contract::KeyRef;
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use zeroize::Zeroizing;
 
-use crate::{bound, secrets::fill, ArtifactSecret, Field, SealingProblem};
+use crate::{bound, ArtifactSecret, Entropy, Field, SealingProblem};
 
 pub const CONTENT_OVERHEAD: usize = NONCE_LEN + 16;
 
@@ -13,12 +13,13 @@ fn cipher(key: &[u8; 32]) -> Result<LessSafeKey, SealingProblem> {
 }
 
 pub(crate) fn encrypt(
+    entropy: &dyn Entropy,
     key: &[u8; 32],
     additional: &[u8],
     plain: &[u8],
 ) -> Result<Vec<u8>, SealingProblem> {
     let mut nonce = [0u8; NONCE_LEN];
-    fill(&mut nonce)?;
+    entropy.fill(&mut nonce)?;
     let mut out = Vec::with_capacity(plain.len() + CONTENT_OVERHEAD);
     out.extend_from_slice(&nonce);
     out.extend_from_slice(plain);
@@ -65,12 +66,13 @@ fn additional(key: &KeyRef, fields: &[Field<'_>]) -> Vec<u8> {
 }
 
 pub fn seal_content(
+    entropy: &dyn Entropy,
     secret: &ArtifactSecret,
     key: &KeyRef,
     fields: &[Field<'_>],
     plain: &[u8],
 ) -> Result<Vec<u8>, SealingProblem> {
-    encrypt(secret.expose(), &additional(key, fields), plain)
+    encrypt(entropy, secret.expose(), &additional(key, fields), plain)
 }
 
 pub fn open_content(

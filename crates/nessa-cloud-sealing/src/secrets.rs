@@ -4,8 +4,8 @@ use zeroize::Zeroizing;
 
 use crate::SealingProblem;
 
-pub(crate) fn fill(bytes: &mut [u8]) -> Result<(), SealingProblem> {
-    getrandom::fill(bytes).map_err(|_| SealingProblem::NoRandomness)
+pub trait Entropy: Send + Sync {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem>;
 }
 
 macro_rules! secret {
@@ -14,9 +14,9 @@ macro_rules! secret {
         pub struct $name(Zeroizing<[u8; 32]>);
 
         impl $name {
-            pub fn random() -> Result<Self, SealingProblem> {
+            pub fn random(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
                 let mut bytes = Zeroizing::new([0u8; 32]);
-                fill(bytes.as_mut())?;
+                entropy.fill(bytes.as_mut())?;
                 Ok(Self(bytes))
             }
 

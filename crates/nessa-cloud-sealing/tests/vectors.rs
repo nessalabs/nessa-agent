@@ -8,11 +8,27 @@ use nessa_cloud_sealing::{
     next_account_key_statement, open_account_secret, open_artifact_key, open_content, public_half,
     seal_content, signed_by, to_text, AccountKeys, AccountSecret, AccountSecretFor,
     AccountSecretLock, Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking,
-    CopyStatement, Field, Halves, SealingProblem, SealingSecret, CONTENT_OVERHEAD,
+    CopyStatement, Entropy, Field, Halves, SealingProblem, SealingSecret, CONTENT_OVERHEAD,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use zeroize::Zeroizing;
+
+struct System;
+
+impl Entropy for System {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem> {
+        getrandom::fill(bytes).map_err(|_| SealingProblem::NoRandomness)
+    }
+}
+
+struct Dry;
+
+impl Entropy for Dry {
+    fn fill(&self, _: &mut [u8]) -> Result<(), SealingProblem> {
+        Err(SealingProblem::NoRandomness)
+    }
+}
 
 const CHECKED: [(&str, &str); 17] = [
     ("makes", "bound"),
@@ -211,11 +227,11 @@ fn account_secrets_open_only_for_whom_they_were_locked() {
 
 #[test]
 fn what_this_locks_opens_again_and_never_looks_the_same() {
-    let mine = SealingSecret::random().unwrap();
+    let mine = SealingSecret::random(&System).unwrap();
     let half = public_half(&mine).unwrap();
     for (name, input, _) in cases("makes", "lock_account_secret") {
         let secret = account_secret(&input["secret"]);
-        let locked = lock_account_secret(&secret, account_lock(&input), &half).unwrap();
+        let locked = lock_account_secret(&System, &secret, account_lock(&input), &half).unwrap();
         assert_eq!(
             open_account_secret(&mine, account_lock(&input), &locked)
                 .unwrap()
@@ -224,14 +240,15 @@ fn what_this_locks_opens_again_and_never_looks_the_same() {
             "{name}"
         );
         assert_ne!(
-            lock_account_secret(&secret, account_lock(&input), &half).unwrap(),
+            lock_account_secret(&System, &secret, account_lock(&input), &half).unwrap(),
             locked
         );
     }
     for (name, input, _) in cases("makes", "lock_artifact_key") {
         let key: KeyRef = read(&input["key"]);
         let secret = artifact_secret(&input["secret"]);
-        let locked = lock_artifact_key(&secret, artifact_lock(&input, &key), &half).unwrap();
+        let locked =
+            lock_artifact_key(&System, &secret, artifact_lock(&input, &key), &half).unwrap();
         assert_eq!(
             open_artifact_key(&mine, artifact_lock(&input, &key), &locked)
                 .unwrap()
@@ -244,14 +261,14 @@ fn what_this_locks_opens_again_and_never_looks_the_same() {
 
 #[test]
 fn a_public_key_everybody_knows_the_secret_of_is_refused() {
-    let secret = AccountSecret::random().unwrap();
+    let secret = AccountSecret::random(&System).unwrap();
     let lock = AccountSecretLock {
         account: "user_ana",
         version: 1,
         holder: AccountSecretFor::Recovery,
     };
     assert_eq!(
-        lock_account_secret(&secret, lock, &[0; 32]).unwrap_err(),
+        lock_account_secret(&System, &secret, lock, &[0; 32]).unwrap_err(),
         SealingProblem::UnusableKey
     );
 }
@@ -279,7 +296,7 @@ fn content_opens_only_as_what_it_was_sealed_as() {
         let secret = artifact_secret(&input["secret"]);
         let plain = text(&input["plain"]).as_bytes();
         let fields = fields(&input["fields"]);
-        let sealed = seal_content(&secret, &key_ref(&input), &fields, plain).unwrap();
+        let sealed = seal_content(&System, &secret, &key_ref(&input), &fields, plain).unwrap();
         assert_eq!(sealed.len(), plain.len() + CONTENT_OVERHEAD);
         assert_eq!(
             *open_content(&secret, &key_ref(&input), &fields, &sealed).unwrap(),
@@ -446,7 +463,7 @@ fn a_second_spelling_and_a_secret_in_a_log_are_refused() {
     assert_eq!(from_text("QUJ"), Err(SealingProblem::Malformed));
     assert_eq!(from_text("QQ=="), Err(SealingProblem::Malformed));
     assert_eq!(from_text_32("QUJD"), Err(SealingProblem::Malformed));
-    let secret = AccountSecret::random().unwrap();
+    let secret = AccountSecret::random(&System).unwrap();
     assert_eq!(format!("{secret:?}"), "AccountSecret(..)");
 }
 
@@ -454,18 +471,18 @@ fn a_second_spelling_and_a_secret_in_a_log_are_refused() {
 fn every_secret_and_every_seal_is_new() {
     macro_rules! differs {
         ($($secret:ident),+) => {$({
-            let (one, other) = ($secret::random().unwrap(), $secret::random().unwrap());
+            let (one, other) = ($secret::random(&System).unwrap(), $secret::random(&System).unwrap());
             assert_ne!(one.expose(), other.expose());
             assert_ne!(one.expose(), &[0; 32]);
         })+};
     }
     differs!(AccountSecret, ArtifactSecret, SealingSecret, ApprovalNonce);
-    let secret = ArtifactSecret::random().unwrap();
+    let secret = ArtifactSecret::random(&System).unwrap();
     let key = KeyRef {
         key: "key_1".to_owned(),
         version: 1,
     };
-    let seal = || seal_content(&secret, &key, &[], b"same").unwrap();
+    let seal = || seal_content(&System, &secret, &key, &[], b"same").unwrap();
     let (one, other) = (seal(), seal());
     assert_ne!(one[..12], other[..12]);
     assert_ne!(one[12..], other[12..]);
@@ -473,16 +490,23 @@ fn every_secret_and_every_seal_is_new() {
 
 #[test]
 fn a_cut_or_swapped_answer_is_refused_and_never_crashes() {
-    let mine = SealingSecret::random().unwrap();
+    let mine = SealingSecret::random(&System).unwrap();
     let lock = AccountSecretLock {
         account: "user_ana",
         version: 1,
         holder: AccountSecretFor::Recovery,
     };
     let half = public_half(&mine).unwrap();
-    let whole =
-        from_text(&lock_account_secret(&AccountSecret::random().unwrap(), lock, &half).unwrap())
-            .unwrap();
+    let whole = from_text(
+        &lock_account_secret(
+            &System,
+            &AccountSecret::random(&System).unwrap(),
+            lock,
+            &half,
+        )
+        .unwrap(),
+    )
+    .unwrap();
     for length in 0..whole.len() {
         let problem = open_account_secret(&mine, lock, &to_text(&whole[..length])).unwrap_err();
         let expected = if length < 32 {
@@ -492,12 +516,12 @@ fn a_cut_or_swapped_answer_is_refused_and_never_crashes() {
         };
         assert_eq!(problem, expected, "{length}");
     }
-    let secret = ArtifactSecret::random().unwrap();
+    let secret = ArtifactSecret::random(&System).unwrap();
     let key = KeyRef {
         key: "key_1".to_owned(),
         version: 1,
     };
-    let sealed = seal_content(&secret, &key, &[], b"").unwrap();
+    let sealed = seal_content(&System, &secret, &key, &[], b"").unwrap();
     for length in 0..sealed.len() {
         assert!(open_content(&secret, &key, &[], &sealed[..length]).is_err());
     }
@@ -516,7 +540,7 @@ fn a_key_that_signs_everything_signs_nothing() {
     let mut signature = [0u8; 64];
     signature[0] = 1;
     assert!(!signed_by(&key, b"anything", &signature));
-    let keys = AccountKeys::of(&AccountSecret::random().unwrap()).unwrap();
+    let keys = AccountKeys::of(&AccountSecret::random(&System).unwrap()).unwrap();
     assert!(!signed_by(
         &keys.halves().signing,
         b"x",
@@ -534,4 +558,40 @@ fn an_unshown_nonce_stays_out_of_logs() {
         nonce: &nonce,
     };
     assert!(!format!("{asking:?}").contains("7, 7"));
+}
+
+#[test]
+fn nothing_is_made_without_randomness() {
+    let secret = AccountSecret::random(&System).unwrap();
+    let half = public_half(&SealingSecret::random(&System).unwrap()).unwrap();
+    let key = KeyRef {
+        key: "key_1".to_owned(),
+        version: 1,
+    };
+    let artifact = ArtifactSecret::random(&System).unwrap();
+    let account_lock = AccountSecretLock {
+        account: "user_ana",
+        version: 1,
+        holder: AccountSecretFor::Recovery,
+    };
+    let artifact_lock = ArtifactKeyLock {
+        key: &key,
+        owner: "user_ana",
+        account: "user_ana",
+        account_key_version: 1,
+    };
+    let refused = Some(SealingProblem::NoRandomness);
+    assert_eq!(AccountSecret::random(&Dry).err(), refused);
+    assert_eq!(
+        lock_account_secret(&Dry, &secret, account_lock, &half).err(),
+        refused
+    );
+    assert_eq!(
+        lock_artifact_key(&Dry, &artifact, artifact_lock, &half).err(),
+        refused
+    );
+    assert_eq!(
+        seal_content(&Dry, &artifact, &key, &[], b"x").err(),
+        refused
+    );
 }
