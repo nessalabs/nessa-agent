@@ -36,7 +36,8 @@ Sources:
   shows outside the project's tabs.
 - A plugin made before `views` said `place`. The gateway's store converts what
   is installed once: `sidebar` becomes one view, `main`, that both places can
-  show. Converting changes the package's digest, so a team approval of such a
+  show, or an app too near the manifest size limit to name one keeps the single
+  view a pane can show. Converting changes the package's digest, so a team approval of such a
   version is dropped and its install becomes a local one, each recorded.
 - A page proves a press with a secret only Nessa's own script in the page
   holds, sent by a path the page cannot reach, so a page cannot claim one. The

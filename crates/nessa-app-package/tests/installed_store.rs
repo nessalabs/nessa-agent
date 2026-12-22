@@ -1271,6 +1271,12 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
     let untouched = String::from_utf8(plain.manifest().json().to_vec()).unwrap();
     let (sidebar, contents) = placed("pinned", json!("sidebar"));
     let (nowhere, _) = placed("nowhere", serde_json::Value::Null);
+    let (full, _) = placed("full", json!("sidebar"));
+    let mut full = serde_json::from_str::<serde_json::Value>(&full).unwrap();
+    let room = nessa_app_package::MAX_MANIFEST_BYTES - full.to_string().len();
+    full["packageVersion"] = json!(format!("1.0.0{}", "0".repeat(room)));
+    let full = full.to_string();
+    assert_eq!(full.len(), nessa_app_package::MAX_MANIFEST_BYTES);
     let script = b"export {}".to_vec();
     let (program, _) = placed("program", json!("sidebar"));
     let mut program = serde_json::from_str::<serde_json::Value>(&program).unwrap();
@@ -1286,6 +1292,7 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
         ("nowhere", "local", &nowhere),
         ("plain", "team", &untouched),
         ("program", "local", &program),
+        ("full", "local", &full),
     ] {
         connection
             .execute(
@@ -1348,9 +1355,9 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
     let app = |id: &str| ExtensionAppId::new(id).unwrap();
     let listed = store.inventory().unwrap();
     let ids: Vec<_> = listed.iter().map(|each| each.app_id().as_str()).collect();
-    assert_eq!(ids, ["nowhere", "pinned", "plain", "program"]);
-    assert!(listed[3].views().is_empty());
-    let pinned = &listed[1];
+    assert_eq!(ids, ["full", "nowhere", "pinned", "plain", "program"]);
+    assert!(listed[4].views().is_empty());
+    let pinned = &listed[2];
     assert!(pinned.mounted_sidebar());
     assert_eq!(pinned.views().len(), 1);
     assert_eq!(pinned.views()[0].title(), Some("pinned"));
@@ -1358,8 +1365,10 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
         pinned.views()[0].places(),
         [ViewPlace::Sidebar, ViewPlace::Pane]
     );
+    assert_eq!(listed[1].views()[0].places(), [ViewPlace::Pane]);
     assert_eq!(listed[0].views()[0].places(), [ViewPlace::Pane]);
-    assert_eq!(listed[2].digest(), plain.digest());
+    assert!(store.load(&app("full")).unwrap().is_some());
+    assert_eq!(listed[3].digest(), plain.digest());
     assert!(store.load(&app("pinned")).unwrap().is_some());
 
     assert_eq!(

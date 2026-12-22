@@ -208,17 +208,24 @@ UPDATE installed_app_setup SET trust = 'local'
     WHERE app_id IN
         (SELECT app_id FROM installed_trust_lowered WHERE store_version = 7);
 
-UPDATE installed_apps
-    SET manifest = CAST(
-        CASE WHEN json_extract(CAST(manifest AS TEXT), '$.place') = 'sidebar'
-                AND json_extract(CAST(manifest AS TEXT), '$.server') IS NULL
-            THEN json_set(json_remove(CAST(manifest AS TEXT), '$.place'), '$.views',
-                json_array(json_object('id', 'main', 'title', substr(app_id, 1, 40),
-                    'places', json_array('sidebar', 'pane'))))
-            ELSE json_remove(CAST(manifest AS TEXT), '$.place') END
-        AS BLOB)
+WITH placed AS (
+    SELECT app_id, json_remove(CAST(manifest AS TEXT), '$.place') AS bare,
+           CASE WHEN json_extract(CAST(manifest AS TEXT), '$.place') = 'sidebar'
+                   AND json_extract(CAST(manifest AS TEXT), '$.server') IS NULL
+               THEN json_set(json_remove(CAST(manifest AS TEXT), '$.place'), '$.views',
+                   json_array(json_object('id', 'main', 'title', substr(app_id, 1, 40),
+                       'places', json_array('sidebar', 'pane')))) END AS viewed
+    FROM installed_apps
     WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
-        THEN json_type(CAST(manifest AS TEXT), '$.place') IS NOT NULL ELSE 0 END;
+        THEN json_type(CAST(manifest AS TEXT), '$.place') IS NOT NULL ELSE 0 END
+)
+UPDATE installed_apps
+    SET manifest = (
+        SELECT CAST(
+            CASE WHEN length(CAST(viewed AS BLOB)) <= 65536 THEN viewed ELSE bare END
+            AS BLOB)
+        FROM placed WHERE placed.app_id = installed_apps.app_id)
+    WHERE app_id IN (SELECT app_id FROM placed);
 
 PRAGMA user_version = 7;",
     ),
