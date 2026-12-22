@@ -1,0 +1,75 @@
+export type AppChange = "add" | "open" | "stop" | "pin" | "grant" | "uninstall"
+
+export interface AppChangeAsked {
+  readonly appId: string
+  readonly change: AppChange
+  readonly digest?: string
+}
+
+export interface AppRefusal {
+  readonly words: string
+  readonly installed: boolean
+}
+
+export interface AppChanges {
+  readonly asked: number
+  readonly ended: number
+  readonly running?: AppChangeAsked & { readonly seq: number }
+  readonly refused?: AppChangeAsked & AppRefusal
+}
+
+export type AppChangesEvent =
+  | ({ readonly type: "ask" } & AppChangeAsked)
+  | { readonly type: "ended"; readonly seq: number; readonly refused?: AppRefusal }
+  | { readonly type: "dismiss" }
+  | { readonly type: "replaced" }
+
+export const noAppChanges: AppChanges = { asked: 0, ended: 0 }
+
+function askedOf({ appId, change, digest }: AppChangeAsked): AppChangeAsked {
+  return { appId, change, ...(digest === undefined ? {} : { digest }) }
+}
+
+export function appChangesAfter(state: AppChanges, event: AppChangesEvent): AppChanges {
+  const { asked, ended, running, refused } = state
+  switch (event.type) {
+    case "ask": {
+      if (running !== undefined) return state
+      const seq = asked + 1
+      return {
+        asked: seq,
+        ended,
+        running: { seq, ...askedOf(event) },
+      }
+    }
+    case "ended":
+      if (running?.seq !== event.seq) return state
+      return {
+        asked,
+        ended: ended + 1,
+        ...(event.refused === undefined
+          ? {}
+          : { refused: { ...askedOf(running), ...event.refused } }),
+      }
+    case "dismiss":
+      if (refused === undefined) return state
+      return { asked, ended, ...(running === undefined ? {} : { running }) }
+    case "replaced":
+      if (running === undefined && refused === undefined) return state
+      return { asked, ended: running === undefined ? ended : ended + 1 }
+  }
+}
+
+export function runningChange(state: AppChanges, appId: string): AppChange | undefined {
+  return state.running?.appId === appId ? state.running.change : undefined
+}
+
+export function chatsLine(app: {
+  readonly conversations?: number
+  readonly running?: number
+}): string | undefined {
+  const kept = app.conversations ?? 0
+  if (kept === 0) return undefined
+  const words = kept === 1 ? "1 chat" : `${kept} chats`
+  return app.running ? `${words}, ${app.running} running` : words
+}

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { libraryRows } from "./library.ts"
-import { openAppsSettings, settledApps } from "./pages/apps.ts"
+import { openAppPage, settledApps, switchedOn } from "./pages/apps.ts"
 
 type Engine = "chromium" | "webkit"
 
@@ -80,17 +80,19 @@ export async function mountedAppSidebar(
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
 
-  await openAppsSettings(page, abort)
-  const pinButton = page.locator('[data-installed-app-mount="student-workspace"]')
-  await pinButton.waitFor()
-  assert.equal((await pinButton.textContent())?.trim(), "Pin")
-  await pinButton.click()
-  await settledApps(page, abort, "Pin student-workspace")
+  await openAppPage(page, abort, "student-workspace")
+  const pinned = page.locator(
+    '[data-installed-app-mount="student-workspace"] [role="switch"]',
+  )
+  await pinned.waitFor()
+  assert.equal(await switchedOn(pinned), false)
+  await pinned.click()
+  await settledApps(page, abort, "Show student-workspace in the sidebar")
   await waitFor(
-    async () => (await pinButton.textContent())?.trim(),
-    (text) => text === "Unpin",
+    () => switchedOn(pinned),
+    (on) => on,
     abort,
-    `${engine}: Pin button to flip to Unpin`,
+    `${engine}: Show in the sidebar to turn on`,
   )
   await closeSettings(page, abort)
 

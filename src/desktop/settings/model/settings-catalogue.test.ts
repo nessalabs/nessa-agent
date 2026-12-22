@@ -116,6 +116,7 @@ describe("the settings catalogue", () => {
       "mode",
       "experimental",
       "mock-agents",
+      "outside-apps",
       "setup",
     ])
     expect(settingsTab("experimental")).toMatchObject({

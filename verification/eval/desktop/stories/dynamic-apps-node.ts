@@ -1,9 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { createApp, hostWindow } from "../pages/apps.ts"
-
-const CREATE_APP_KIND = '[data-setting="create-app"] [data-create-app-kind]'
+import { gateway, mock, story } from "../../src/index.ts"
+import { addApp, hostWindow, offerApp } from "../pages/apps.ts"
 
 export default story(
   {
@@ -14,38 +12,14 @@ export default story(
   },
   async ({ people, abort }) => {
     const client = await people.owner.app()
+    const appId = "eval-dynamic-node-app"
+    const offered = await offerApp(client, appId, "node")
     const { window: windowHandle, host } = await hostWindow(people.owner, abort)
     const { page } = windowHandle
-    const appId = "eval-dynamic-node-app"
 
     try {
-      const kindControl = page.locator(CREATE_APP_KIND)
-      await waitFor(
-        () => kindControl.count(),
-        (count) => count >= 1,
-        abort,
-        "create-app runtime selector to render",
-      )
-      const select = kindControl.locator("select").first()
-      if ((await select.count()) > 0) {
-        await select.selectOption("node")
-      } else {
-        await kindControl.first().click()
-        const option = page.getByRole("menuitemradio", { name: /node/i }).first()
-        await waitFor(
-          () => option.count(),
-          (count) => count === 1,
-          abort,
-          "Node runtime menuitemradio option to open",
-        )
-        await option.click()
-      }
-
-      const digest = await createApp(page, host, appId, true, abort)
-      assert.ok(
-        digest.length > 0,
-        "host install confirmation must include package digest",
-      )
+      const digest = await addApp(page, host, appId, offered, true, abort)
+      assert.equal(digest, offered, "the host is told the offered package's digest")
 
       const read = await client.apps.read(appId)
       assert.equal(read.review.server?.runtime, "node")
