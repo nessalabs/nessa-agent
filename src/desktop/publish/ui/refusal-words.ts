@@ -62,6 +62,8 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "This can’t be changed right now for an app with shared content."
     case "wrong_code":
       return "That isn’t the right code."
+    case "recovery_code_needed":
+      return "This takes your recovery code."
     case "recovery_code_missing":
       return "Save your recovery code first."
   }

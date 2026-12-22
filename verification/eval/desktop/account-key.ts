@@ -159,6 +159,32 @@ async function switchesWithoutTheOldCode(page: Page, abort: AbortSignal) {
   assert.equal(await page.locator('[data-setting="new-recovery-code"]').count(), 0)
 }
 
+async function removesOne(page: Page, abort: AbortSignal) {
+  const computers = page.locator("[data-account-key-computer]")
+  await press(page, "See all…")
+  await computers.first().waitFor({ timeout: STEP_MS })
+  assert.equal(await computers.count(), 3)
+  assert.equal(
+    await computers.first().getAttribute("data-account-key-computer"),
+    "here",
+    "this computer comes first",
+  )
+  await press(page, "Remove Mac mini")
+  await page.getByRole("dialog").getByRole("textbox").fill("7KQM-0000")
+  await press(page, "Remove")
+  await page.getByRole("alert").waitFor({ timeout: STEP_MS })
+  await page.getByRole("dialog").getByRole("textbox").fill("7KQM-4TXD-91RA-VH3E")
+  await page.keyboard.press("Enter")
+  await waitFor(
+    () => computers.count(),
+    (count) => count === 2,
+    within(abort),
+    "one computer fewer",
+  )
+  await press(page, "Done")
+  await noDialog(page, abort)
+}
+
 type InWindow = Pick<CheckContext, "people" | "abort">
 
 export const makingKeyInWindow = (engine: WindowEngine, context: InWindow) =>
@@ -175,6 +201,12 @@ export const replacingInWindow = (engine: WindowEngine, context: InWindow) =>
     await saysItWasThem(page, context.abort)
     await show("key-new-code")
     await switchesWithoutTheOldCode(page, context.abort)
+  })
+
+export const removingInWindow = (engine: WindowEngine, context: InWindow) =>
+  inPreview(engine, context, async (page, show) => {
+    await show("limits-usage")
+    await removesOne(page, context.abort)
   })
 
 export const accountKeyInWindow = (engine: WindowEngine, context: InWindow) =>

@@ -661,9 +661,11 @@ async fn spec_acctkey_023_a_device_turned_away_after_a_failed_yes_stays_out() {
         .turn_away(order(laptop.keys()), &approval)
         .await;
     assert_eq!(away, Err(AccountKeyProblem::RecoveryCodeNeeded));
+    let listed = laptop.keys().devices(&order(laptop.keys())).await.unwrap();
+    let coming = listed.iter().find(|one| !one.this).unwrap();
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
+        .remove_device(order(laptop.keys()), &coming.device, Some("code 1"))
         .await
         .unwrap();
     phone.directory.tell(Lie::AccountKey(Box::new(held)));

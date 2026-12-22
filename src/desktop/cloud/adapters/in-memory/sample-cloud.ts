@@ -14,7 +14,7 @@ import type { PagePerson } from "../../../publish/model/people"
 import type { VisitDay } from "../../../publish/model/visits"
 import { tripArtifacts } from "../../../workspace/sample"
 import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
-import type { AccountKeyStanding } from "../../model/account-key"
+import type { AccountKeyStanding, KeyDevice } from "../../model/account-key"
 import type { ArtifactRef } from "../../model/artifact-ref"
 import type { CopyState } from "../../model/copies"
 import type { CloudSources } from "../../ui/cloud-sources"
@@ -53,6 +53,11 @@ interface Scene {
   readonly notesPrivate?: boolean
   readonly notesCopy?: Exclude<CopyState, "off">
 }
+
+const otherDevices: readonly KeyDevice[] = [
+  { deviceId: asleepComputer, name: "Mac mini", kind: "computer", here: false },
+  { deviceId: "studio", name: "build-server", kind: "server", here: false },
+]
 
 const live: Scene = {}
 const unpublished: Scene = { trip: "unpublished" }
@@ -178,7 +183,12 @@ export function sampleCloud(
     },
     ports,
   )
-  const key = inMemoryAccountKey(accountKey(scene, now), ports, vaultHasCode)
+  const key = inMemoryAccountKey(
+    accountKey(scene, now),
+    ports,
+    vaultHasCode,
+    otherDevices,
+  )
   const copies = inMemoryCopies(
     {
       keeping: scene.keeping ?? true,
