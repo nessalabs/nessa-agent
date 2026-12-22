@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { PretendNessaCloud } from "../../desktop/pretend-nessa-cloud.ts"
+import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
 
 const PASSPHRASE = "eval cloud copies vault passphrase"
 
@@ -23,8 +23,8 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const cloud = await PretendNessaCloud.open("user_eval_copies")
-    const config = cloud.config(world.server.directory)
+    const cloud = await startPersonalCloud()
+    const config = cloud.writeConfig(world.server.directory)
     const restarted = async () => {
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
       return people.owner.client()

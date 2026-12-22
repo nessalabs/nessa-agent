@@ -174,7 +174,6 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
             json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001"}),
         ),
         ("accountKey.unlocks", json!({})),
-        ("nessaCloud.usage", json!({})),
     ]
 }
 

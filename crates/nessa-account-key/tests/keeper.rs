@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, AccountKeys, Change, ChangeProblem, DeviceView, Order, Session, Sessions,
-    SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
+    AccountKeeper, AccountKeys, Change, ChangeProblem, DeviceView, Order, Outcome, Session,
+    Sessions, SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
@@ -439,6 +439,47 @@ async fn spec_keyrun_006_a_request_whose_end_was_not_heard_can_be_sent_again() {
     restarted.asks("off", sets(false)).await.unwrap();
     let access = restarted.status().await.unwrap().server_access;
     assert_eq!(access, Some(false));
+}
+
+fn operations_without_an_end(device: &Device) -> Vec<String> {
+    let records = device.audit.records.lock().unwrap();
+    let ended = |id: &str| {
+        let mut others = records.iter().filter(|one| one.operation_id == id);
+        others.any(|one| one.outcome != Outcome::Requested)
+    };
+    let mut open: Vec<_> = records.iter().map(|one| one.operation_id.clone()).collect();
+    open.retain(|id| !ended(id));
+    open
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_008_an_end_the_history_could_not_take_is_written_later() {
+    let laptop = Cloud::new().first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    let on = || Change::SetServerAccess {
+        on: true,
+        confirmed: true,
+    };
+    let unwritten = Err(AccountKeyProblem::AuditUnavailable.into());
+    laptop.audit.loses_next_end.store(true, Ordering::SeqCst);
+    assert_eq!(gateway.asks("on", on()).await, unwritten);
+    let saves = laptop.directory.saves_sent();
+    assert_eq!(operations_without_an_end(&laptop).len(), 1);
+    laptop.audit.full.store(true, Ordering::SeqCst);
+    assert_eq!(gateway.asks("on", on()).await, unwritten);
+    laptop.audit.full.store(false, Ordering::SeqCst);
+    assert!(gateway.asks("on", on()).await.is_ok());
+    assert_eq!(laptop.directory.saves_sent(), saves);
+    assert!(operations_without_an_end(&laptop).is_empty());
+    let written = laptop.audit.outcomes().len();
+    assert!(gateway.asks("on", on()).await.is_ok());
+    assert_eq!(laptop.audit.outcomes().len(), written);
+    laptop.audit.loses_next_end.store(true, Ordering::SeqCst);
+    assert_eq!(gateway.asks("on again", on()).await, unwritten);
+    assert_eq!(operations_without_an_end(&laptop).len(), 1);
+    gateway.runs();
+    seconds(20).await;
+    assert!(operations_without_an_end(&laptop).is_empty());
 }
 
 #[tokio::test]

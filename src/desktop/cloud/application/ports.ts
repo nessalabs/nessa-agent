@@ -27,6 +27,6 @@ export interface AccountKeySource extends CloudPart<AccountKeyChange> {
 }
 
 export interface UsageSource {
-  usage(): Promise<CloudUsage>
+  usage(accountId: string): Promise<CloudUsage>
   follow(changed: () => void): () => void
 }

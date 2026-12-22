@@ -12,6 +12,7 @@ pub mod copies;
 pub mod directory;
 pub mod domain;
 pub mod infrastructure;
+pub mod usage;
 pub mod webhooks;
 
 #[cfg(test)]
@@ -33,3 +34,7 @@ mod directory_tests;
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/phone_introduction.rs"]
 mod phone_introduction_tests;
+
+#[cfg(test)]
+#[path = "../../tests/nessa_cloud/usage.rs"]
+pub(crate) mod usage_tests;

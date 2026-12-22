@@ -93,6 +93,7 @@ pub struct AccountKeys {
     ready: Arc<Ready>,
     pauses: Arc<Pauses>,
     replaced: watch::Sender<u64>,
+    unwritten: Mutex<Vec<AuditRecord>>,
 }
 
 pub(super) fn hold<Value>(held: &std::sync::Mutex<Value>) -> std::sync::MutexGuard<'_, Value> {
@@ -170,6 +171,7 @@ impl AccountKeys {
             ready: Arc::new(Ready::new()),
             pauses: Arc::new(Pauses::new()),
             replaced: watch::Sender::new(0),
+            unwritten: Mutex::default(),
         }
     }
 
@@ -336,6 +338,19 @@ impl AccountKeys {
             .await
     }
 
+    pub(super) async fn writes_every_end(&self) -> Result<(), AccountKeyProblem> {
+        let mut unwritten = self.unwritten.lock().await;
+        while let Some(record) = unwritten.first() {
+            self.world
+                .audit
+                .record(record)
+                .await
+                .map_err(|_| AccountKeyProblem::AuditUnavailable)?;
+            unwritten.remove(0);
+        }
+        Ok(())
+    }
+
     pub(super) async fn audited<Value>(
         &self,
         line: &Line,
@@ -344,6 +359,7 @@ impl AccountKeys {
         work: impl AsyncFnOnce(Recorded) -> Result<Value, AccountKeyProblem>,
     ) -> Result<Value, AccountKeyProblem> {
         let By { initiator, reached } = by.into();
+        self.writes_every_end().await?;
         let mut record = AuditRecord {
             operation_id: new_id(&*self.world.entropy, "operation_")?,
             account: line.session.account.clone(),
@@ -367,12 +383,11 @@ impl AccountKeys {
                 cause: problem.cause(),
             },
         };
-        let recorded = self.world.audit.record(&record).await;
+        self.unwritten.lock().await.push(record);
+        let recorded = self.writes_every_end().await;
         line.still()?;
-        match (recorded, &result) {
-            (Err(_), Ok(_)) => Err(AccountKeyProblem::AuditUnavailable),
-            _ => result,
-        }
+        let done = result?;
+        recorded.map(|()| done)
     }
 
     pub(super) async fn leads_to(

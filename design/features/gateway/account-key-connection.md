@@ -30,8 +30,8 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   Required scenarios: the-same-request-makes-one-change, a-request-sent-twice-changes-the-key-once, a-request-whose-end-was-not-heard-can-be-sent-again, an-approval-that-was-carried-out-is-not-called-missing, a-refused-request-does-not-succeed-through-another-device
 - **KEYRUN-007**: Nessa's servers are let in only when the person confirmed it in that request.
   Required scenarios: servers-are-let-in-only-when-the-person-said-yes, servers-open-things-only-after-the-person-confirmed
-- **KEYRUN-008**: Each change is on record on disk before it is sent and after it ended, with who started it, on which device, for what, and how it ended. No record holds a key, a code or a token.
-  Required scenarios: the-history-names-who-did-what-and-holds-no-secret
+- **KEYRUN-008**: Each change is on record on disk before it is sent and after it ended, with who started it, on which device, for what, and how it ended. When the end can't be written, the change is not reported as done and nothing new starts until it is. No record holds a key, a code or a token.
+  Required scenarios: the-history-names-who-did-what-and-holds-no-secret, an-end-the-history-could-not-take-is-written-later
 - **KEYRUN-009**: A device's name comes from the device directory, and only when that device signed it. A directory that is slow, down or silent holds a list up for 3 seconds at most, and the device is then shown by the end of its id.
   Required scenarios: names-never-hold-up-the-list-and-are-asked-for-sparingly, only-names-the-device-signed-are-shown
 - **KEYRUN-010**: A list is answered in pages of 50, and reading them all gives each row once. Devices come in the order they were let in. When the device a page ended with is removed meanwhile, the list starts over.
@@ -57,6 +57,8 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
 
 ## Known limits
 
+- An end that couldn't be written is kept until the gateway stops. After a
+  crash the history shows that change as asked for, with no end.
 - Shared docs aren't connected yet. Until they are, nobody loses access to a key
   that is replaced.
 - `accountKey.unlocks` answers `not_available_yet` until the unlock service runs.

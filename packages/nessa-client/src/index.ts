@@ -896,7 +896,10 @@ export { NessaAccountKeyError } from "./presentation/account-key-api.js"
 export type { CopiesApi } from "./presentation/copies-api.js"
 export { NessaCopiesError } from "./presentation/copies-api.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
-export { NessaCloudAccountError } from "./presentation/nessa-cloud-api.js"
+export {
+  NessaCloudAccountError,
+  NessaCloudUsageError,
+} from "./presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "./presentation/nessa-cloud-hooks-api.js"
 export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
 export {
@@ -915,6 +918,7 @@ export {
   type CopiesStatus,
   type CopyComputer,
   type CopyRow,
+  CloudUsageErrorCode,
   NessaCloudDeadLetterReason,
   NessaCloudErrorCode,
   NessaCloudHookProvider,
@@ -923,6 +927,8 @@ export {
   NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
+  type CloudUsage as NessaCloudUsage,
+  type CloudUsageAmount as NessaCloudUsageAmount,
   type NessaCloudAccount,
   type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,

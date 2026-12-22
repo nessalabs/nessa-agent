@@ -897,10 +897,10 @@ async fn every_call_can_run_on_any_thread() {
     may_move(&keys.ask_to_be_let_in(order(keys)));
     may_move(&keys.confirm_number(order(keys), &id, &id));
     may_move(&keys.stop_asking(order(keys)));
-    may_move(&keys.approvals(&order(&keys)));
+    may_move(&keys.approvals(&order(keys)));
     may_move(&keys.let_in(order(keys), &id, &id));
     may_move(&keys.turn_away(order(keys), &id));
-    may_move(&keys.devices(&order(&keys)));
+    may_move(&keys.devices(&order(keys)));
     may_move(&keys.remove_device(order(keys), &id));
     may_move(&keys.set_server_access(order(keys), true));
     may_move(&keys.artifact_key_for(order_by(keys, Initiator::Upkeep), &id, KeyUse::Page));
