@@ -38,8 +38,12 @@ fn code(refusal: DocRefusal) -> DocErrorCode {
         DocRefusal::TooLarge => DocErrorCode::TooLarge,
         DocRefusal::Full => DocErrorCode::LiveFull,
         DocRefusal::Ended => DocErrorCode::LiveEnded,
-        DocRefusal::VersionCap | DocRefusal::SavedWithoutVersion => DocErrorCode::VersionCap,
-        DocRefusal::Edit(_) => DocErrorCode::InvalidRequest,
+        DocRefusal::NoRoom(_) | DocRefusal::SavedWithoutVersion => DocErrorCode::VersionCap,
+        DocRefusal::Edit(_)
+        | DocRefusal::Stale
+        | DocRefusal::ReplaceRequired
+        | DocRefusal::RequestConflict
+        | DocRefusal::ThreadGone => DocErrorCode::InvalidRequest,
         DocRefusal::Unavailable => DocErrorCode::TemporarilyUnavailable,
     }
 }

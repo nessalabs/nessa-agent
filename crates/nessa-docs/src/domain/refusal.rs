@@ -1,6 +1,12 @@
 use nessa_docs_core::edits::EditRefusal;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NoRoom {
+    Versions,
+    Storage,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DocRefusal {
     NotFound,
     NotADocument,
@@ -10,8 +16,12 @@ pub enum DocRefusal {
     TooLarge,
     Full,
     Ended,
-    VersionCap,
+    NoRoom(NoRoom),
     SavedWithoutVersion,
+    Stale,
+    ReplaceRequired,
+    RequestConflict,
+    ThreadGone,
     Edit(EditRefusal),
     Unavailable,
 }

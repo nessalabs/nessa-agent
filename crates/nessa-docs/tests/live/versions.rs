@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use nessa_docs::application::{
     DocMerge, DocVersions, LiveDocs, NewVersion, NewestVersion, VersionRefusal, VersionsLeft,
 };
-use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal};
+use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal, NoRoom, ThreadId};
 use nessa_docs::stand_ins::{Fault, MemoryVersions};
 use nessa_docs_core::saved_log::VersionBy;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
@@ -26,7 +26,7 @@ async fn spec_livedoc_008_done() {
         assert_eq!(world.versions.texts(&world.doc), ["one", "one two three"]);
         let made = world.versions.recorded(&world.doc);
         assert_eq!(made[0].contributors, [person("ana"), person("ben")]);
-        assert_eq!(made[0].by, VersionBy::People);
+        assert_eq!(made[0].by, VersionBy::Typing);
     }
 }
 
@@ -111,7 +111,7 @@ async fn spec_livedoc_008_people_first_then_agent() {
         let made = world.versions.recorded(&world.doc);
         assert_eq!(made[0].contributors, [person("ana")]);
         assert_eq!(made[1].contributors, [agent("ana")]);
-        assert_eq!(made[1].by, VersionBy::Agent);
+        assert_eq!(made[1].by, VersionBy::Edit);
     }
 }
 
@@ -140,12 +140,12 @@ async fn spec_livedoc_008_version_cap() {
         }
         let mut ana = world.join("ana").await;
         let refused = world.agent("last", &[("n7", "n8")]).await;
-        assert_eq!(refused, Err(DocRefusal::VersionCap));
+        assert_eq!(refused, Err(DocRefusal::NoRoom(NoRoom::Versions)));
         assert_eq!(world.text().await, "n7");
         world.types(&mut ana, "n7", " typed").await;
         assert_eq!(
             world.live.done(ana.live()).await,
-            Err(DocRefusal::VersionCap)
+            Err(DocRefusal::NoRoom(NoRoom::Versions))
         );
         assert_eq!(world.text().await, "n7 typed");
         world.live.leave(ana.live()).await;
@@ -235,7 +235,7 @@ async fn spec_livedoc_008_the_cap_reached_by_someone_else() {
         world.types(&mut ana, "n6", " typed").await;
         let (live, id) = (world.live.clone(), ana.live().clone());
         let done = async move { live.done(&id).await };
-        let capped = Err(DocRefusal::VersionCap);
+        let capped = Err(DocRefusal::NoRoom(NoRoom::Versions));
         assert_eq!(last_version_goes(&world, 1, done).await, capped);
         assert_eq!(world.live.done(ana.live()).await, capped);
         let mut ben = world.join("ben").await;
@@ -280,16 +280,16 @@ async fn spec_livedoc_008_an_edit_saved_without_a_version() {
         let (live, doc) = (world.live.clone(), world.doc.clone());
         let ask = || edit("r1", &[("n6", "n6 more")]);
         let asked = ask();
-        let call = async move { live.edit(&doc, &asked).await };
+        let call = async move { live.save(&doc, &asked).await };
         let saved = Err(DocRefusal::SavedWithoutVersion);
         assert_eq!(last_version_goes(&world, 2, call).await, saved);
-        assert_eq!(world.live.edit(&world.doc, &ask()).await, saved);
+        assert_eq!(world.live.save(&world.doc, &ask()).await, saved);
         ana.catch_up().await;
         assert_eq!(ana.text(), "n6 more");
         world.versions.raise_cap(CAP + 1);
         let version = u32::try_from(CAP).unwrap() + 1;
         assert_eq!(world.live.done(ana.live()).await, Ok(version));
-        assert_eq!(world.live.edit(&world.doc, &ask()).await, Ok(version));
+        assert_eq!(world.live.save(&world.doc, &ask()).await, Ok(version));
         assert_eq!(world.text().await, "n6 more");
     }
 }
@@ -302,7 +302,7 @@ async fn spec_livedoc_008_an_edit_that_changes_nothing_and_the_last_version() {
         world.types(&mut ana, "n6", " typed").await;
         let (live, doc) = (world.live.clone(), world.doc.clone());
         let asked = edit("r1", &[("n6", "n6")]);
-        let call = async move { live.edit(&doc, &asked).await };
+        let call = async move { live.save(&doc, &asked).await };
         let saved = Err(DocRefusal::SavedWithoutVersion);
         assert_eq!(last_version_goes(&world, 1, call).await, saved);
     }
@@ -366,9 +366,13 @@ impl DocVersions for StorageFull {
         Ok(VersionsLeft { bytes: 0, ..left })
     }
 
+    async fn has_thread(&self, doc: &DocId, thread: &ThreadId) -> Result<bool, VersionRefusal> {
+        self.versions.has_thread(doc, thread).await
+    }
+
     async fn record(&self, _: &DocId, _: NewVersion) -> Result<u32, VersionRefusal> {
         self.asked.fetch_add(1, Ordering::SeqCst);
-        Err(VersionRefusal::Capped)
+        Err(VersionRefusal::NoRoom(NoRoom::Versions))
     }
 }
 
@@ -406,7 +410,7 @@ async fn spec_livedoc_008_no_storage_left_is_asked_once() {
         assert_eq!(full.read.load(Ordering::SeqCst), read);
         assert_eq!(world.text().await, "one two!!!!");
         let refused = match says_so {
-            true => DocRefusal::VersionCap,
+            true => DocRefusal::NoRoom(NoRoom::Storage),
             false => DocRefusal::SavedWithoutVersion,
         };
         for _ in 0..2 {
@@ -425,7 +429,11 @@ async fn spec_livedoc_008_an_edit_without_storage_changes_nothing() {
         for left in [0, typed, typed + edited - 1] {
             world.versions.leave_bytes(left);
             let refused = world.agent("r1", &[("one", "1")]).await;
-            assert_eq!(refused, Err(DocRefusal::VersionCap), "{left} bytes left");
+            assert_eq!(
+                refused,
+                Err(DocRefusal::NoRoom(NoRoom::Storage)),
+                "{left} bytes left"
+            );
             assert_eq!(world.text().await, "one two");
             assert_eq!(world.versions.texts(&world.doc), ["one"]);
         }

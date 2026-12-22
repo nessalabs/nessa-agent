@@ -48,11 +48,11 @@ Sources, each quoted where a rule below rests on it:
 
 - **ARTIFACT-001**: The first publish of a name in a chat mints a random 128-bit artifact id; every later publish of that name there is its next version (1, 2, 3, at most 200); a name published after its artifact was deleted is a new artifact, and an id is never reused.
   Required scenarios: ids-and-versions
-- **ARTIFACT-002**: A retried write (the same request id, or the same tool call) is answered with its first answer before anything else is decided, and makes at most one version.
+- **ARTIFACT-002**: A retried write (the same request id, or the same tool call) is answered with its first answer before anything else is decided, and makes at most one version. A Markdown document's answers go with it when it is deleted.
   Required scenarios: retry-makes-one-version
-- **ARTIFACT-003**: The agent changes a document with `edit_artifact` patches applied to the newest version in order; each old text must occur exactly once (`edit_not_found`, `edit_ambiguous`), and a person's edit made before the patch is still there after it.
+- **ARTIFACT-003**: The agent changes a document with `edit_artifact` patches applied in order, to a Markdown document's live text ([LIVEDOC-017](../gateway/live-docs.md)) or an HTML page's newest version; each old text must occur exactly once (`edit_not_found`, `edit_ambiguous`), and a person's edit made before the patch is still there after it.
   Required scenarios: agent-patch-keeps-person-edit
-- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever type its file's extension gives it (PUBLISH-003), and it is audited as a replacement.
+- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever type its file's extension gives it (PUBLISH-003), except that a Markdown document stays Markdown (`not_a_document`), and it is audited as a replacement.
   Required scenarios: replacement-needs-replace
 - **ARTIFACT-005**: A person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version.
   Required scenarios: edit-done-new-version
