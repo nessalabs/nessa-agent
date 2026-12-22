@@ -121,7 +121,8 @@ it into a checkout and an ordinary message in the app's chat.
 The gateway never says that a merge finished: the clash is gone and a newer
 version is ready. A two-changes box that saw the merge running (`stepAfter`) then
 says that both changes are in. One opened later shows the version as any other
-that is ready.
+that is ready. The sample `build-merge-quiet` ends a merge the same way, so the
+window story runs both.
 
 ## Verification
 
