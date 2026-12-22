@@ -76,6 +76,7 @@ async fn an_approval_goes_asked_answered_shown_and_closed() {
                 account: &account(1),
                 device: &device(2),
                 sealing: &sealing,
+                signing: &support::half(6),
                 nonce: &nonce,
             }),
         };
@@ -97,6 +98,7 @@ async fn an_approval_goes_asked_answered_shown_and_closed() {
             revision: 2,
             shown: ApprovalShown {
                 sealing: to_text(&sealing),
+                signing: to_text(&support::half(6)),
                 nonce: to_text(nonce),
             },
         };
@@ -109,6 +111,7 @@ async fn an_approval_goes_asked_answered_shown_and_closed() {
             revision: 1,
             answer: ApprovalAnswer {
                 by,
+                signing: to_text(&support::half(7)),
                 nonce: to_text(&[5; 32]),
                 account_key: AccountKeyHalves {
                     version: 1,

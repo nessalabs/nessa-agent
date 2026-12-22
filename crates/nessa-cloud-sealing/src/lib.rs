@@ -3,24 +3,28 @@
 mod account;
 mod approval;
 mod bound;
+mod check_code;
 mod content;
 mod locks;
 mod secrets;
 mod statements;
 mod text;
 
-pub use account::{public_half, signed_by, AccountKeys, Halves};
+pub use account::{public_half, sign_as_device, signed_by, signing_half, AccountKeys, Halves};
 pub use approval::{approval_number, approval_promise, Answering, Asking};
 pub use bound::{bound, Field};
+pub use check_code::check_code;
 pub use content::{open_content, seal_content, CONTENT_OVERHEAD};
 pub use locks::{
     can_be_locked_for, lock_account_secret, lock_artifact_key, open_account_secret,
     open_artifact_key, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
 };
-pub use secrets::{AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret};
+pub use secrets::{
+    AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret, SigningSecret,
+};
 pub use statements::{
-    account_key_statement, artifact_key_statement, copy_statement, next_account_key_statement,
-    CopyStatement,
+    account_key_statement, artifact_key_statement, copy_statement, device_statement,
+    next_account_key_statement, CopyStatement, DeviceStatement,
 };
 pub use text::{digest_bytes, from_text, from_text_32, to_text};
 
