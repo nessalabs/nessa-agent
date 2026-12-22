@@ -15,7 +15,7 @@ use nessa_gateway::nessa_cloud::{
     account_key::{
         application::{KnownDevices, ThisDevice},
         infrastructure::{
-            CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersNotKnown, SignedDeviceNames,
+            CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames,
         },
     },
     application::{CloudConnectionWatcher, NessaCloudConnections},
@@ -37,13 +37,16 @@ pub(super) struct Inputs<'a> {
     pub(super) copies: Arc<dyn LockedCopies>,
 }
 
-pub(super) struct Composed {
+pub(super) struct AccountKey {
     pub(super) routes: Arc<AccountKeyRoutes>,
     pub(super) keys: Arc<AccountKeys>,
+    pub(super) readers: Arc<ReadersOnceKnown>,
     pub(super) signed_in: Arc<SignedIn>,
+    pub(super) access: Arc<SignedInAccess>,
+    pub(super) entropy: Arc<OsEntropy>,
 }
 
-pub(super) fn compose(inputs: Inputs<'_>) -> Option<Composed> {
+pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
     let Inputs {
         namespace,
         vault,
@@ -59,11 +62,11 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Composed> {
     })));
     let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    let access = SignedInAccess {
+    let access = Arc::new(SignedInAccess {
         base: config.pages_url.clone(),
         signed_in: signed_in.clone(),
-    };
-    let services = match HttpKeyServices::new(Arc::new(access)) {
+    });
+    let services = match HttpKeyServices::new(access.clone()) {
         Ok(services) => Arc::new(services),
         Err(problem) => {
             tracing::error!(
@@ -83,6 +86,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Composed> {
     let audit = conversation_root(namespace)
         .join("audit")
         .join("account-key");
+    let readers = Arc::new(ReadersOnceKnown::default());
     let keys = Arc::new(AccountKeys::new(World {
         sessions: signed_in.clone(),
         kept: store.clone(),
@@ -91,10 +95,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Composed> {
         codes: Arc::new(codes.clone()),
         services,
         copies,
-        readers: Arc::new(ReadersNotKnown),
+        readers: readers.clone(),
         audit: Arc::new(DurableAccountKeyAudit::new(audit, clock.clone())),
         clock: Arc::new(KeyClock(clock.clone())),
-        entropy,
+        entropy: entropy.clone(),
     }));
     let keeper = Arc::new(AccountKeeper::new(keys.clone(), signed_in.clone()));
     tokio::spawn(AccountKeeper::run(Arc::downgrade(&keeper)));
@@ -106,14 +110,16 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Composed> {
         machine: Arc::new(HostMachineName),
         platform: NessaCloudDirectory::platform(),
     };
-    let routes = Arc::new(AccountKeyRoutes {
-        keeper,
-        codes,
-        devices: Arc::new(KnownDevices::new(this, Arc::new(names), connections, clock)),
-    });
-    Some(Composed {
-        routes,
+    Some(AccountKey {
+        routes: Arc::new(AccountKeyRoutes {
+            keeper,
+            codes,
+            devices: Arc::new(KnownDevices::new(this, Arc::new(names), connections, clock)),
+        }),
         keys,
+        readers,
         signed_in,
+        access,
+        entropy,
     })
 }

@@ -1044,6 +1044,7 @@ pub(super) async fn product_state(
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
+    let mut shared_account = None;
     let copied_artifacts = nessa_cloud
         .as_ref()
         .map(|cloud| cloud.copied_artifacts.clone());
@@ -1052,7 +1053,8 @@ pub(super) async fn product_state(
             .with_nessa_cloud(nessa_cloud.connections)
             .with_nessa_cloud_hooks(nessa_cloud.webhooks);
         if let Some(account_key) = nessa_cloud.account_key {
-            product = product.with_account_key(account_key);
+            product = product.with_account_key(account_key.routes.clone());
+            shared_account = Some(account_key);
         }
         if let Some(copies) = nessa_cloud.copies {
             product = product.with_copies(copies);
@@ -1424,29 +1426,52 @@ pub(super) async fn product_state(
             let _ = hooks.list_hooks().await;
         }
         #[cfg(unix)]
-        if let Some(docs) = shared_service
-            .artifact_store()
-            .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()))
-        {
-            let people = product.accounts.people.clone();
-            product = product.with_live_docs(nessa_gateway::live_docs::DocHub::new(docs, people));
+        let mut shared_docs = None;
+        #[cfg(unix)]
+        if let Some(artifacts) = shared_service.artifact_store() {
+            if let Some(docs) = super::live_docs::open(leader, artifacts, access_policy.clone()) {
+                let people = product.accounts.people.clone();
+                let hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+                shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
+                    account,
+                    docs,
+                    names: Arc::new(hub.clone()),
+                    artifacts: artifacts.clone(),
+                });
+                product = product.with_live_docs(hub);
+            }
         }
+        #[cfg(not(unix))]
+        drop(shared_account);
         if let (Some(connections), Some(pages_url)) =
             (product.accounts.nessa_cloud.clone(), pages_url)
         {
             if let Some(pages) = super::pages::compose(
-                directory,
-                connections,
-                product.accounts.account_key.as_deref(),
-                pages_url,
-                shared_service.clone(),
-                attachments.1.clone(),
-                Approvers {
-                    audience: product.audience.clone(),
-                    gateway: product.gateway.clone(),
-                    access: product.access.clone(),
-                    policy: product.policy.clone(),
-                    clock: product.clock.clone(),
+                super::pages::Inputs {
+                    directory,
+                    connections,
+                    account_key: product.accounts.account_key.as_deref(),
+                    pages_url,
+                    conversations: shared_service.clone(),
+                    files: attachments.1.clone(),
+                    approvers: Approvers {
+                        audience: product.audience.clone(),
+                        gateway: product.gateway.clone(),
+                        access: product.access.clone(),
+                        policy: product.policy.clone(),
+                        clock: product.clock.clone(),
+                    },
+                },
+                |ledger| {
+                    #[cfg(unix)]
+                    if let Some(shared) =
+                        shared_docs.and_then(|inputs| super::shared_docs::start(inputs, ledger))
+                    {
+                        return shared;
+                    }
+                    #[cfg(not(unix))]
+                    drop(ledger);
+                    Arc::new(nessa_publish::application::AppsStay)
                 },
             ) {
                 product = product.with_pages(pages);

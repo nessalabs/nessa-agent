@@ -175,9 +175,9 @@ and the screens do not depend on how:
   the port promises that the version people see is up again when the change is
   done, also when the page was taken down before. The gateway publishes it again
   as part of the change.
-- **An app with shared content.** The gateway does not move what people added to
-  the other mode yet, so the page says `accessFixed: "shared_content"` and a
-  change is refused as `shared_content_stays`.
+- **An app with shared content.** The gateway moves what people added along to
+  the other mode. One that can't, because it could not start that part, says
+  `accessFixed: "shared_content"` and refuses a change as `shared_content_stays`.
 - **A page taken down.** `releaseId` and `liveVersion` stay on the release people
   saw last, so a screen can bring back exactly that one with `make_live`.
 - **What an address may be.** A page carries the same `address` an offer does,

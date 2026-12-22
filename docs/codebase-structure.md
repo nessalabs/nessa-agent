@@ -3163,6 +3163,8 @@ charts are [carrying edits](state/services/gateway/shared-doc.md),
 | `crates/nessa-shared-docs/src/domain` | What each refusal and end asks for, and a key's name |
 | `crates/nessa-shared-docs/src/infrastructure` | The live service over HTTP and a socket, and the account key |
 | `crates/nessa-shared-docs/src/stand_ins` | The live service and the other ports in memory, with faults a test can order |
+| `crates/nessa-gateway/src/nessa_cloud/shared_docs` | Which pages are followed, read from the publishing ledger and the artifact store, settling one for publishing, and `BuilderKeys` for the people who build together |
+| `crates/nessa-server/src/composition/shared_docs.rs` | Starting it, once the account key, the live documents and the ledger are there |
 
 ## Building one app together
 
