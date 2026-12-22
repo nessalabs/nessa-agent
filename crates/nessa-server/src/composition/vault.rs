@@ -1,10 +1,11 @@
-//! One vault before any provider is configured. No native store is opened here.
 use crate::product::VaultRoutes;
+use crate::secrets::{KeychainSecret, SecretStore};
 use crate::timer::clock;
+use crate::vault::infrastructure::SecretDeviceKeys;
 use nessa_vault::{
-    application::{Caller, Clock, ObservationClock, Session, Vault},
+    application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit, NoDeviceKeys, OsEntropy},
 };
 use std::{
     fmt,
@@ -12,7 +13,6 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Instant,
 };
 use zeroize::Zeroizing;
 
@@ -20,36 +20,56 @@ use zeroize::Zeroizing;
 /// passphrase, bounded so a misconfigured path cannot allocate unbounded RAM).
 const MAX_PASSPHRASE_FILE_BYTES: u64 = 4096;
 
-struct Monotonic(Instant);
+struct Monotonic(clock::Instant);
 impl Clock for Monotonic {
     fn seconds(&self) -> u64 {
-        nessa_timer::clock::os::now()
-            .saturating_duration_since(self.0)
-            .as_secs()
+        clock::now().saturating_duration_since(self.0).as_secs()
     }
 }
 pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
+    compose_with(namespace, device_keys(namespace))
+}
+fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<VaultRoutes> {
     let vault = Vault::new(
-        Arc::new(EncryptedFileVault::new(
-            namespace.join("vault"),
-            Arc::new(OsEntropy),
-        )),
+        Arc::new(
+            EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
+                .with_recovery(device_keys, Arc::new(WallClock)),
+        ),
         Arc::new(FileAudit::new(
             namespace.join("vault/audit"),
             Arc::new(WallClock),
         )),
-        Arc::new(Monotonic(clock::os::now())),
+        Arc::new(Monotonic(clock::now())),
     );
     Arc::new(VaultRoutes {
         vault,
+        key_store: Default::default(),
         migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
             namespace.to_path_buf(),
-            crate::secrets::KeychainSecret::new(namespace, "github-sign-in")
-                .map(|entry| Arc::new(entry) as Arc<dyn crate::secrets::SecretStore>),
-            crate::secrets::KeychainSecret::new(namespace, "github-inbox-key")
-                .map(|entry| Arc::new(entry) as Arc<dyn crate::secrets::SecretStore>),
+            KeychainSecret::new(namespace, "github-sign-in")
+                .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
+            KeychainSecret::new(namespace, "github-inbox-key")
+                .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
         )),
     })
+}
+
+fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {
+    match device_key_entry(namespace) {
+        Some(entry) => Arc::new(SecretDeviceKeys::new(entry)),
+        None => Arc::new(NoDeviceKeys),
+    }
+}
+
+#[cfg(feature = "eval")]
+fn device_key_entry(_: &Path) -> Option<Arc<dyn SecretStore>> {
+    super::eval_control::key_store_entry()
+}
+#[cfg(not(feature = "eval"))]
+fn device_key_entry(namespace: &Path) -> Option<Arc<dyn SecretStore>> {
+    KeychainSecret::new(namespace, "vault-device-key")
+        .ok()
+        .map(|entry| Arc::new(entry) as _)
 }
 
 /// Typed failures when bootstrapping the encrypted vault for headless startup.
@@ -186,6 +206,9 @@ pub(super) fn bootstrap_headless(
             let mut raw = source.read()?;
             let passphrase =
                 Passphrase::new(std::mem::take(&mut *raw)).map_err(HeadlessVaultError::Vault)?;
+            if !passphrase.is_long() {
+                return Err(HeadlessVaultError::Vault(VaultFailure::PassphrasePolicy));
+            }
             let after = vault
                 .create(&lease, passphrase, &[])
                 .map_err(HeadlessVaultError::Vault)?;
@@ -243,7 +266,7 @@ mod tests {
     #[test]
     fn bootstrap_headless_initializes_then_unlocks_and_locks_on_close_or_drop() {
         let dir = tempfile::tempdir().unwrap();
-        let routes = compose(dir.path());
+        let routes = compose_with(dir.path(), Arc::new(NoDeviceKeys));
 
         // Weak passphrase on first boot fails closed with policy error.
         let weak = FixedPassphrase(Ok("short".into()));

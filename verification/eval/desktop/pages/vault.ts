@@ -1,6 +1,12 @@
 import type { Page } from "playwright"
 import { waitFor } from "../../src/index.ts"
 
+export const vaultStatus = (state: "unconfigured" | "locked" | "unlocked") => ({
+  state,
+  shortPassword: false,
+  retryAfterSeconds: 0,
+})
+
 export const UNLOCK_DIALOG = '[data-vault-dialog="unlock"]'
 
 export async function putOffLaunchUnlock(page: Page, abort: AbortSignal): Promise<void> {

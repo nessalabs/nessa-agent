@@ -505,6 +505,7 @@ alone leaves them absent.
 | `fault.slowStore` | E3 | seeded delay at store statements |
 | `fault.flags` | E3 | runtime guard mutations |
 | `fault.loginShell` | E3 | a stand-in login shell the gateway captures from |
+| `fault.keyStore` | E3 | a stand-in key store (`key-store/`) for the key a short vault password needs |
 | `catalog.modelChoices` | E3 | model choices for agents that report none (`NESSA_EVAL_MODEL_CHOICES`) |
 | `catalog.agents` | E3 | catalog agents and their stand-in programs from the control folder (`catalog-agents.json`, `programs/`) |
 | `fault.partition` | E4 | cut a replica off Postgres |
@@ -640,7 +641,7 @@ what changed, and then writes what it applied to `seen/<process>.json`
 renaming it:
 
 ```json
-{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices","catalog-agents"],"clock":3,"faults":2,"refused":[]}
+{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices","catalog-agents","key-store"],"clock":3,"faults":2,"refused":[]}
 ```
 
 The world counts a process as up only once the file names the pid it started

@@ -17,6 +17,8 @@ does not unlock data. Setup strength consumes the published vault contract.
 host says it is available. The host keeps the passphrase (see the lifecycle page);
 the window only asks it to unlock, and passes `remember` with a typed unlock.
 
+`vault-preview.html` shows each dialog alone, for the `vault-*` coherence screens.
+
 Unit tests cover stale results, overlap and redacted refusals. The
 `vault-*.ts` stories in `verification/eval/desktop/stories/` drive the dialog in
 a browser with a stand-in vault, and `github-live-events.ts` there checks the
