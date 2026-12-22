@@ -344,13 +344,14 @@ pub use ports::{
     HeldRangeError, HelperConversationBinding, HelperNoteRulePointer, HelperNoteWrite,
     HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, HelperTurnKind,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
-    OwedHelperTurn, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome, ReopenReturnedAsk,
-    RuleQuestionResolution, RuntimeReadiness, SentFrom, StoredDecisionLogRow, StoredHelperNote,
-    StoredHelperNotes, StoredHelperQueue, StoredHelperSettings, StoredProjectRule,
-    StoredProjectRuleHistoryEntry, StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource,
-    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
-    SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
-    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk, WrittenFile,
+    OwedHelperTurn, OwedHelperTurns, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
+    ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, StoredDecisionLogRow,
+    StoredHelperNote, StoredHelperNotes, StoredHelperQueue, StoredHelperSettings,
+    StoredProjectRule, StoredProjectRuleHistoryEntry, StoredProjectRuleProposal,
+    StoredRuleQuestion, StoredRuleSource, SubmittedArtifact, SubmittedFile, SubmittedImage,
+    SubmittedMessage, SubmittedUpload, SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    WrittenFile,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -391,8 +392,8 @@ pub use service::{
     ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
     DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
     HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
-    HELPER_READ_PROJECT_CONTEXT_TOOL, PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL,
-    RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
+    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS, PROJECT_RULES_TOOL,
+    RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,

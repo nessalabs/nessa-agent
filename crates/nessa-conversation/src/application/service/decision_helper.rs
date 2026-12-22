@@ -2,12 +2,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_conversation_core::decision_explain::cut_utf8_prefix;
+use nessa_conversation_core::decision_explain::{cut_utf8_prefix, utf8_floor_boundary};
 use nessa_conversation_core::decision_helper::{
     apply_screening_verdict, initial_screening_state, next_helper_turn_step,
     sweep_screening_deadline, AskScreeningKind, HelperCapabilities, HelperTurnStep, ScreeningPhase,
     ScreeningVerdictKind, ScreeningVerdictResult, MAX_HELPER_NOTE_BYTES,
-    MAX_SCREENING_REASON_BYTES, MAX_WHY_YOU_BYTES, SCREENING_TIMEOUT_MS,
+    MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES, MAX_WHY_YOU_BYTES,
+    SCREENING_TIMEOUT_MS,
 };
 use nessa_conversation_core::project_rules::normalize_topic_key;
 use nessa_protocol::agents::AgentId;
@@ -17,12 +18,14 @@ use nessa_protocol::conversation::domain::{
 use nessa_protocol::conversation::view::{
     is_interaction_key, DecisionActor, OwnerAsk, OwnerAskKind, OwnerDecisionOutcome, HELPER_SURFACE,
 };
+use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Resumption};
 use serde_json::{json, Value};
 
 use super::agent_tools::AnswerState;
 use super::project_rules::{RuleChangeRequest, RuleConfirmedEvent};
+use super::shared_use::SharedRefusal;
 use super::{
     load_conversation, AgentBrief, ConversationCaller, ConversationError, ConversationService,
     Reach, SubmissionMode, SubmitFailure, SubmittedMessage, Writer,
@@ -34,7 +37,7 @@ use crate::application::access_policy::{
 use crate::application::drive_tools::checked_source;
 use crate::application::{
     DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperSettingsFlags,
-    HelperTurnKind, OwedHelperTurn, ReopenReturnedAsk, StoredHelperNote, StoredHelperQueue,
+    HelperTurnKind, OwedHelperTurn, Reader, ReopenReturnedAsk, StoredHelperNote, StoredHelperQueue,
     StoredRuleSource, SurfaceCause, SurfaceScreeningUpdate,
 };
 use crate::domain::{ChannelId, Conversation, ConversationRole, Creation};
@@ -52,14 +55,13 @@ const MOST_BETWEEN_SCREENING_LOOKS: Duration = Duration::from_secs(60);
 const SCREENING_READ_RETRY: Duration = Duration::from_secs(5);
 const MOST_BETWEEN_OWED_TURN_LOOKS: Duration = Duration::from_secs(300);
 const OWED_TURN_RETRY: Duration = Duration::from_secs(30);
+const HELPER_FAILURES_BEFORE_WAITING: usize = 3;
 const MAX_CONTEXT_THREADS: usize = 24;
 const MAX_ARTIFACTS_LISTED: usize = 64;
-const MAX_NOTE_SOURCE_BYTES: usize = 128;
 const MAX_MEMORY_FILE_BYTES: usize = 8 * 1024;
-const MAX_CHAT_READ_TURNS: usize = 20;
+pub const MAX_CHAT_READ_TURNS: usize = 20;
 const HELPER_CHAT_TURNS: usize = 12;
 const MAX_ARTIFACT_READ_BYTES: usize = 16 * 1024;
-const HELPER_CREATE_SURFACE: &str = "decision-helper";
 pub(super) const HELPER_CLEANUP_SURFACE: &str = "decision-helper-cleanup";
 const HELPER_RETURN_PREFIX: &str = "[Decision helper] ";
 
@@ -142,6 +144,19 @@ fn note_json(note: &StoredHelperNote) -> Value {
     })
 }
 
+const fn settled_by_helper(outcome: &OwnerDecisionOutcome) -> bool {
+    matches!(
+        outcome,
+        OwnerDecisionOutcome::Decided {
+            settled_by: DecisionActor::Helper,
+            ..
+        } | OwnerDecisionOutcome::Returned {
+            settled_by: DecisionActor::Helper,
+            ..
+        }
+    )
+}
+
 fn screen_action(ask_id: &str) -> String {
     format!("screen-{ask_id}")
 }
@@ -159,11 +174,16 @@ async fn read_within(folder: &Path, name: &str, most: usize) -> std::io::Result<
         .take(most as u64 + 1)
         .read_to_end(&mut bytes)
         .await?;
-    let text = String::from_utf8_lossy(&bytes);
-    Ok((
-        cut_utf8_prefix(&text, most).unwrap_or("").to_owned(),
-        bytes.len() > most,
-    ))
+    Ok(text_within(&bytes, most))
+}
+
+fn text_within(bytes: &[u8], most: usize) -> (String, bool) {
+    let read = utf8_floor_boundary(bytes, most);
+    let mut text = String::from_utf8_lossy(&bytes[..read]).into_owned();
+    let kept = utf8_floor_boundary(text.as_bytes(), most);
+    let cut = read < bytes.len() || kept < text.len();
+    text.truncate(kept);
+    (text, cut)
 }
 
 #[derive(Default)]
@@ -357,7 +377,18 @@ impl ConversationService {
         }
     }
 
-    async fn ensure_helper_conversation(
+    async fn helper_project_exists(&self, project_id: &str) -> Result<bool, ConversationError> {
+        if project_id == ChannelId::DEFAULT {
+            return Ok(true);
+        }
+        let Ok(project) = ChannelId::new(project_id) else {
+            return Ok(false);
+        };
+        let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
+        Ok(store.get(&project).await?.is_some())
+    }
+
+    pub(super) async fn ensure_helper_conversation(
         &self,
         organization: &OrganizationId,
         project_id: &str,
@@ -385,7 +416,7 @@ impl ConversationService {
                         let caller = ConversationCaller {
                             organization_id: organization.clone(),
                             principal_id: owner_id.clone(),
-                            surface_id: HELPER_CREATE_SURFACE.to_owned(),
+                            surface_id: HELPER_SURFACE.to_owned(),
                             action_id: format!("helper-sync-{}", new_interaction_key()),
                             person: None,
                         };
@@ -406,12 +437,15 @@ impl ConversationService {
                 }
             }
         }
+        if !self.helper_project_exists(project_id).await? {
+            return Err(ConversationError::ChannelNotFound);
+        }
         let now_ms = self.inner.clock.unix_milliseconds();
         let id = new_conversation_id()?;
         let creation = Creation::new(
             Owner::person(organization.clone(), owner_id.clone()),
             owner_id.clone(),
-            HELPER_CREATE_SURFACE.to_owned(),
+            HELPER_SURFACE.to_owned(),
             format!("helper-create-{project_id}"),
             now_ms,
         )
@@ -571,7 +605,42 @@ impl ConversationService {
              <untrusted_ask>\n{ask_payload}\n</untrusted_ask>\n\
              <untrusted_history>\n{context_payload}\n</untrusted_history>"
         );
-        self.submit_helper_turn(helper_id, caller, prompt).await
+        if !self
+            .still_screening(asking_conversation, &ask.ask_id)
+            .await?
+        {
+            return Ok(());
+        }
+        self.submit_helper_turn(helper_id, caller, prompt).await?;
+        let ended_without_the_helper = self
+            .inner
+            .summaries
+            .decision_by_ask(Some(asking_conversation), &ask.ask_id)
+            .await?
+            .is_none_or(|row| match row.outcome.as_ref() {
+                Some(outcome) => !settled_by_helper(outcome),
+                None => {
+                    row.shown_at_ms.is_some()
+                        && row.surface_cause.as_deref() != Some(SurfaceCause::Verdict.as_str())
+                }
+            });
+        if ended_without_the_helper {
+            self.stop_screen_turn(asking_conversation, ask);
+        }
+        Ok(())
+    }
+
+    async fn still_screening(
+        &self,
+        conversation: &ConversationId,
+        ask_id: &str,
+    ) -> Result<bool, ConversationError> {
+        Ok(self
+            .inner
+            .summaries
+            .decision_by_ask(Some(conversation), ask_id)
+            .await?
+            .is_some_and(|row| row.outcome.is_none() && row.shown_at_ms.is_none()))
     }
 
     async fn submit_helper_turn(
@@ -635,34 +704,34 @@ impl ConversationService {
             })
             .await?;
         if let Some(ask) = surfaced.as_ref() {
-            if !matches!(cause, SurfaceCause::Verdict | SurfaceCause::TurnEnded) {
+            if cause != SurfaceCause::Verdict {
                 tracing::info!(%conversation, ask = ask_id, cause = cause.as_str(), "a screening ask is shown without a verdict");
                 self.stop_screen_turn(conversation, ask);
             }
             self.inner.live_changes.publish(conversation);
             self.inner.auto_pick_wakeup.notify_one();
-            if let Ok(Some(record)) =
-                load_conversation(self.inner.metadata.as_ref(), conversation).await
-            {
-                let project_id = self
-                    .project_id_of(conversation)
-                    .await
-                    .unwrap_or_else(|_| ChannelId::DEFAULT.to_owned());
-                let owner_principal = match record.owner().subject() {
-                    nessa_auth::domain::OwnerRef::Person(p) => Some(p.clone()),
-                    nessa_auth::domain::OwnerRef::Group(_) => None,
-                };
-                self.broadcast_rule_change(
-                    record.organization(),
-                    &project_id,
-                    owner_principal,
-                    None,
-                    0,
-                )
-                .await;
+            if let Err(error) = self.announce_surfaced(conversation).await {
+                tracing::warn!(%conversation, ask = ask_id, ?error, "open Decisions pages were not told that an ask is shown");
             }
         }
         Ok(surfaced)
+    }
+
+    async fn announce_surfaced(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), conversation)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let project_id = self.project_id_of(conversation).await?;
+        let owner = match record.owner().subject() {
+            nessa_auth::domain::OwnerRef::Person(person) => Some(person.clone()),
+            nessa_auth::domain::OwnerRef::Group(_) => None,
+        };
+        self.broadcast_rule_change(record.organization(), &project_id, owner, None, 0)
+            .await;
+        Ok(())
     }
 
     pub(super) async fn surface_after_screen_turn(&self, helper: &ConversationId, turn: &str) {
@@ -716,17 +785,7 @@ impl ConversationService {
 
     pub(super) fn after_ask_settled(&self, conversation: &ConversationId, settled: &SettledAsk) {
         self.inner.owed_helper_turns_wakeup.notify_one();
-        let by_helper = matches!(
-            settled.outcome,
-            OwnerDecisionOutcome::Decided {
-                settled_by: DecisionActor::Helper,
-                ..
-            } | OwnerDecisionOutcome::Returned {
-                settled_by: DecisionActor::Helper,
-                ..
-            }
-        );
-        if settled.ask.shown_at_ms.is_none() && !by_helper {
+        if settled.ask.shown_at_ms.is_none() && !settled_by_helper(&settled.outcome) {
             self.stop_screen_turn(conversation, &settled.ask);
         }
     }
@@ -1125,7 +1184,10 @@ impl ConversationService {
                         RequestShape::default(),
                     )
                     .await
-                    .map_err(|_| ConversationError::NotFound)?;
+                    .map_err(|refusal| match refusal {
+                        SharedRefusal::Unavailable => ConversationError::Unavailable,
+                        _ => ConversationError::NotFound,
+                    })?;
                 let (submit_caller, initiation) = standing.opened(asked);
                 let text = format!("{HELPER_RETURN_PREFIX}{reason}");
                 let sent = self
@@ -1156,7 +1218,8 @@ impl ConversationService {
                     }
                     tracing::warn!(conversation = %row.conversation_id, ask = %row.ask.ask_id, "the helper's return is unconfirmed; the kept attempt settles it");
                 }
-                self.inner
+                if let Err(error) = self
+                    .inner
                     .summaries
                     .record_screening_prediction(
                         &row.conversation_id,
@@ -1164,20 +1227,19 @@ impl ConversationService {
                         screening_note.as_deref(),
                         prediction_json.as_deref(),
                     )
-                    .await?;
+                    .await
                 {
-                    {
-                        self.broadcast_rule_change(
-                            &binding.organization_id,
-                            &binding.project_id,
-                            Some(binding.owner_id.clone()),
-                            None,
-                            0,
-                        )
-                        .await;
-                        Ok(DecisionScreenOutcome::Returned)
-                    }
+                    tracing::warn!(conversation = %row.conversation_id, ask = %row.ask.ask_id, ?error, "the ask was returned but the helper's guess was not kept");
                 }
+                self.broadcast_rule_change(
+                    &binding.organization_id,
+                    &binding.project_id,
+                    Some(binding.owner_id.clone()),
+                    None,
+                    0,
+                )
+                .await;
+                Ok(DecisionScreenOutcome::Returned)
             }
         }
     }
@@ -1187,13 +1249,7 @@ impl ConversationService {
         conversation: &ConversationId,
         ask_id: &str,
     ) -> Result<DecisionScreenOutcome, ConversationError> {
-        let still_screening = self
-            .inner
-            .summaries
-            .decision_by_ask(Some(conversation), ask_id)
-            .await?
-            .is_some_and(|row| row.outcome.is_none() && row.shown_at_ms.is_none());
-        Ok(if still_screening {
+        Ok(if self.still_screening(conversation, ask_id).await? {
             DecisionScreenOutcome::NotAllowed
         } else {
             DecisionScreenOutcome::DroppedLate
@@ -1216,35 +1272,45 @@ impl ConversationService {
     }
 
     pub(crate) async fn dispatch_owed_helper_turns(&self) -> Duration {
-        let owed = match self.inner.summaries.owed_helper_turns().await {
-            Ok(owed) => owed,
-            Err(error) => {
-                tracing::warn!(?error, "owed helper turns could not be read");
-                return OWED_TURN_RETRY;
+        let mut wait = MOST_BETWEEN_OWED_TURN_LOOKS;
+        for kind in [HelperTurnKind::Learn, HelperTurnKind::Reason] {
+            if let Err(error) = self.dispatch_owed_of_kind(kind).await {
+                tracing::warn!(?kind, ?error, "helper turns are still owed and are retried");
+                wait = OWED_TURN_RETRY;
             }
-        };
-        let mut failed = 0_usize;
+        }
+        wait
+    }
+
+    async fn dispatch_owed_of_kind(&self, kind: HelperTurnKind) -> Result<(), ConversationError> {
+        let mut failures = std::collections::HashMap::<_, usize>::new();
         let mut last_failure = None;
-        for turn in owed {
-            if self.inner.retirement.get().is_some() {
-                break;
-            }
-            if let Err(error) = self.dispatch_owed_helper_turn(&turn).await {
-                failed += 1;
-                last_failure = Some(error);
-            }
-        }
-        match last_failure {
-            Some(error) => {
-                tracing::warn!(
-                    failed,
-                    ?error,
-                    "helper turns are still owed and are retried"
+        let mut after = Some(0);
+        while let Some(from) = after {
+            let page = self.inner.summaries.owed_helper_turns(kind, from).await?;
+            after = page.next;
+            for turn in page.turns {
+                if self.inner.retirement.get().is_some() {
+                    return Ok(());
+                }
+                let helper = (
+                    turn.row.organization_id.clone(),
+                    turn.row.project_id.clone(),
+                    turn.row.asked_of.clone(),
                 );
-                OWED_TURN_RETRY
+                if failures
+                    .get(&helper)
+                    .is_some_and(|failed| *failed >= HELPER_FAILURES_BEFORE_WAITING)
+                {
+                    continue;
+                }
+                if let Err(error) = self.dispatch_owed_helper_turn(&turn).await {
+                    *failures.entry(helper).or_default() += 1;
+                    last_failure = Some(error);
+                }
             }
-            None => MOST_BETWEEN_OWED_TURN_LOOKS,
         }
+        last_failure.map_or(Ok(()), Err)
     }
 
     async fn dispatch_owed_helper_turn(
@@ -1268,12 +1334,14 @@ impl ConversationService {
         let now_ms = self.inner.clock.unix_milliseconds();
         let helper_on = match person.as_ref() {
             Some(person) => {
-                self.inner
-                    .summaries
-                    .helper_settings(&organization, person, Some(&row.project_id))
-                    .await?
-                    .effective()
-                    .screen
+                self.helper_project_exists(&row.project_id).await?
+                    && self
+                        .inner
+                        .summaries
+                        .helper_settings(&organization, person, Some(&row.project_id))
+                        .await?
+                        .effective()
+                        .screen
             }
             None => false,
         };
@@ -1286,7 +1354,10 @@ impl ConversationService {
                 let (action_id, prompt) = owed_turn_prompt(turn)?;
                 let caller = helper_caller(&organization, &person, &action_id);
                 match self.submit_helper_turn(helper, caller, prompt).await {
-                    Ok(()) | Err(ConversationError::RequestConflict) => {}
+                    Ok(()) | Err(ConversationError::Agent(AgentError::SubmissionConflict)) => {}
+                    Err(ConversationError::Agent(AgentError::SubmissionUnresolved)) => {
+                        tracing::warn!(conversation = %row.conversation_id, ask = %row.ask.ask_id, kind = ?turn.kind, "a helper turn was kept but never confirmed; its id cannot be sent again, so it is closed");
+                    }
                     Err(error) => return Err(error),
                 }
             }
@@ -1493,7 +1564,6 @@ impl ConversationService {
         let mut resources: Vec<String> = Vec::new();
         let mut coordinator_id: Option<ConversationId> = None;
         let folder_path: Option<std::path::PathBuf>;
-        let mut thread_ids: Vec<ConversationId> = Vec::new();
 
         let store = self.channel_store();
         if binding.project_id == ChannelId::DEFAULT {
@@ -1524,8 +1594,8 @@ impl ConversationService {
                 .collect();
             coordinator_id = Some(channel.coordinator_id());
             folder_path = Some(channel.folder().path.as_path().to_path_buf());
-            thread_ids = store.conversations_in(&cid).await?;
         }
+        let (thread_ids, more_threads) = self.helper_threads(&binding).await?;
 
         let mut memory_files: Vec<Value> = Vec::new();
         if let Some(folder) = folder_path.as_ref() {
@@ -1549,7 +1619,7 @@ impl ConversationService {
         }
 
         let mut thread_summaries: Vec<Value> = Vec::new();
-        if thread_ids.len() > MAX_CONTEXT_THREADS {
+        if more_threads || thread_ids.len() > MAX_CONTEXT_THREADS {
             truncated.push("threads");
         }
         for thread in thread_ids.into_iter().take(MAX_CONTEXT_THREADS) {
@@ -1635,6 +1705,43 @@ impl ConversationService {
         }))
     }
 
+    async fn helper_threads(
+        &self,
+        binding: &HelperConversationBinding,
+    ) -> Result<(Vec<ConversationId>, bool), ConversationError> {
+        if binding.project_id != ChannelId::DEFAULT {
+            let project =
+                ChannelId::new(&binding.project_id).map_err(|_| ConversationError::NotFound)?;
+            let threads = self
+                .channel_store()
+                .ok_or(ConversationError::Unavailable)?
+                .conversations_in(&project)
+                .await?;
+            return Ok((threads, false));
+        }
+        let owner = Owner::person(binding.organization_id.clone(), binding.owner_id.clone());
+        let page = self
+            .inner
+            .listing
+            .list(
+                &owner,
+                false,
+                super::MAX_LISTED_CONVERSATIONS + 1,
+                &Reader::Owner,
+            )
+            .await?;
+        let more =
+            page.unreadable > 0 || page.conversations.len() > super::MAX_LISTED_CONVERSATIONS;
+        let mut listed: Vec<ConversationId> = page
+            .conversations
+            .into_iter()
+            .map(|listed| listed.conversation.id().clone())
+            .collect();
+        let elsewhere = self.listed_channels(listed.clone()).await?;
+        listed.retain(|id| !elsewhere.contains_key(id));
+        Ok((listed, more))
+    }
+
     async fn helper_notes_of(
         &self,
         binding: &HelperConversationBinding,
@@ -1699,7 +1806,7 @@ impl ConversationService {
         };
         Ok(ChatLines {
             turns,
-            more: page.omitted_turns > 0,
+            more: page.next.is_some() || page.omitted_turns > 0,
         })
     }
 
@@ -1733,19 +1840,11 @@ impl ConversationService {
         self.admit_helper_channel_action(source, caller, &binding, AccessAction::HelperContextRead)
             .await?;
         let asked_for_one = target.is_some();
-        let conversations = match target {
-            Some(conversation) => vec![conversation],
-            None if binding.project_id == ChannelId::DEFAULT => Vec::new(),
-            None => {
-                let project =
-                    ChannelId::new(&binding.project_id).map_err(|_| ConversationError::NotFound)?;
-                self.channel_store()
-                    .ok_or(ConversationError::Unavailable)?
-                    .conversations_in(&project)
-                    .await?
-            }
+        let (conversations, more) = match target {
+            Some(conversation) => (vec![conversation], false),
+            None => self.helper_threads(&binding).await?,
         };
-        let mut truncated = conversations.len() > MAX_CONTEXT_THREADS;
+        let mut truncated = more || conversations.len() > MAX_CONTEXT_THREADS;
         let mut items = Vec::new();
         for conversation in conversations.into_iter().take(MAX_CONTEXT_THREADS) {
             match self
@@ -1812,27 +1911,27 @@ impl ConversationService {
             nessa_auth::domain::OwnerRef::Group(_) => caller.answerer().as_str().to_owned(),
         };
         let bytes = attachments
-            .read_held_whole(crate::application::HeldRange {
+            .read_held_up_to(crate::application::HeldRange {
                 organization_id: binding.organization_id.clone(),
                 principal_id: owner_principal,
                 conversation_id: target.clone(),
                 file: chosen.file.clone(),
                 offset: 0,
-                max_bytes: MAX_ARTIFACT_READ_BYTES,
+                max_bytes: MAX_ARTIFACT_READ_BYTES + 1,
             })
             .await
-            .map_err(|_| ConversationError::Unavailable)?;
-        let text = String::from_utf8_lossy(&bytes);
-        let content = cut_utf8_prefix(&text, MAX_ARTIFACT_READ_BYTES)
-            .unwrap_or("")
-            .to_owned();
+            .map_err(|error| match error {
+                crate::application::HeldRangeError::NotHeld => ConversationError::NotFound,
+                _ => ConversationError::Unavailable,
+            })?;
+        let (content, truncated) = text_within(&bytes, MAX_ARTIFACT_READ_BYTES);
         Ok(json!({
             "conversationId": target.to_string(),
             "artifactId": artifact_id,
             "name": chosen.name.as_str(),
             "version": chosen.version,
             "content": content,
-            "truncated": chosen.file.size() > content.len() as u64,
+            "truncated": truncated,
         }))
     }
 
@@ -1887,7 +1986,7 @@ impl ConversationService {
                 let src = input
                     .source_label
                     .as_deref()
-                    .and_then(|s| cut_utf8_prefix(s, MAX_NOTE_SOURCE_BYTES))
+                    .and_then(|s| cut_utf8_prefix(s, MAX_HELPER_NOTE_SOURCE_BYTES))
                     .unwrap_or("Learned from your decisions")
                     .to_owned();
                 let topic_key = input

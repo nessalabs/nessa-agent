@@ -14,21 +14,24 @@ use crate::application::{
     HelperProposeRuleInput, PublishKept, PublishOver, TurnChain, TurnOrigin, TurnReading,
     ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
-    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_DIRECTORY_WRITE_BYTES,
-    MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL,
+    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
+    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
+    PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
     WindowView,
 };
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+use crate::mcp_servers::decision_helper_tools;
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
 use nessa_conversation_core::decision_helper::{
-    MAX_HELPER_NOTE_BYTES, MAX_SCREENING_REASON_BYTES, MAX_WHY_YOU_BYTES,
+    MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES,
+    MAX_WHY_YOU_BYTES,
 };
+use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::conversation::view::{
@@ -376,7 +379,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     "type": "object",
                     "properties": {
                         "conversationId": {"type": "string", "minLength": 36, "maxLength": 36},
-                        "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": MAX_CHAT_READ_TURNS},
                     },
                     "required": ["conversationId"],
                     "additionalProperties": false,
@@ -419,7 +422,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "action": {"type": "string", "enum": ["list", "upsert", "delete"]},
                         "noteId": {"type": "string", "minLength": 1, "maxLength": 64},
                         "text": {"type": "string", "minLength": 1, "maxLength": MAX_HELPER_NOTE_BYTES},
-                        "source": {"type": "string", "minLength": 1, "maxLength": 128},
+                        "source": {"type": "string", "minLength": 1, "maxLength": MAX_HELPER_NOTE_SOURCE_BYTES},
                         "topic": {"type": "string", "minLength": 1, "maxLength": 160},
                         "sourceAskId": {"type": "string", "minLength": 32, "maxLength": 32},
                     },
@@ -434,11 +437,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "text": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "text": {"type": "string", "minLength": 1, "maxLength": MAX_RULE_TEXT_BYTES},
                         "ruleId": {"type": "string", "minLength": 1, "maxLength": 64},
                         "baseRev": {"type": "integer", "minimum": 1},
                         "askId": {"type": "string", "minLength": 32, "maxLength": 32},
-                        "label": {"type": "string", "minLength": 1, "maxLength": 128},
+                        "label": {"type": "string", "minLength": 1, "maxLength": MAX_RULE_SOURCE_LABEL_BYTES},
                     },
                     "required": ["text"],
                     "additionalProperties": false,
@@ -1603,38 +1606,7 @@ async fn run(
             }))
         }
         DECISION_SCREEN_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct PredictionArgs {
-                option: u8,
-                #[serde(default)]
-                confidence: Option<f64>,
-            }
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct ScreenArgs {
-                ask_id: String,
-                verdict: String,
-                #[serde(default)]
-                stakes: Option<String>,
-                #[serde(default)]
-                why_you: Option<String>,
-                #[serde(default)]
-                return_reason: Option<String>,
-                #[serde(default)]
-                prediction: Option<PredictionArgs>,
-                #[serde(default)]
-                note: Option<String>,
-            }
-            let args: ScreenArgs = parse(arguments)?;
-            let verdict = match args.verdict.as_str() {
-                "surface" => {
-                    nessa_conversation_core::decision_helper::ScreeningVerdictKind::Surface
-                }
-                "return" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Return,
-                "answer" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Answer,
-                _ => return Err("invalid_request".to_owned()),
-            };
+            let args: decision_helper_tools::Screen = parse(arguments)?;
             let action = identity(&source, &call, "decision-screen");
             let source = service
                 .admit_agent_tool(
@@ -1656,8 +1628,8 @@ async fn run(
                     &source.caller(),
                     DecisionScreenInput {
                         ask_id: args.ask_id,
-                        verdict,
-                        stakes: args.stakes,
+                        verdict: args.verdict.kind(),
+                        stakes: args.stakes.map(|stakes| stakes.name().to_owned()),
                         why_you: args.why_you,
                         return_reason: args.return_reason,
                         prediction_option: args.prediction.as_ref().map(|p| p.option),
@@ -1680,13 +1652,7 @@ async fn run(
             })
         }
         HELPER_READ_PROJECT_CONTEXT_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct Args {
-                #[serde(default)]
-                asking_conversation_id: Option<String>,
-            }
-            let args: Args = parse(arguments)?;
+            let args: decision_helper_tools::ReadContext = parse(arguments)?;
             let asking_conv = args
                 .asking_conversation_id
                 .as_deref()
@@ -1713,14 +1679,7 @@ async fn run(
                 .map_err(code)
         }
         HELPER_READ_CHAT_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct Args {
-                conversation_id: String,
-                #[serde(default)]
-                limit: Option<usize>,
-            }
-            let args: Args = parse(arguments)?;
+            let args: decision_helper_tools::ReadChat = parse(arguments)?;
             let target = ConversationId::new(&args.conversation_id)
                 .map_err(|_| "invalid_request".to_owned())?;
             let action = identity(&source, &call, "helper-read-chat");
@@ -1744,13 +1703,7 @@ async fn run(
                 .map_err(code)
         }
         HELPER_LIST_PROJECT_ARTIFACTS_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct Args {
-                #[serde(default)]
-                conversation_id: Option<String>,
-            }
-            let args: Args = parse(arguments)?;
+            let args: decision_helper_tools::ListArtifacts = parse(arguments)?;
             let target = args
                 .conversation_id
                 .as_deref()
@@ -1777,15 +1730,7 @@ async fn run(
                 .map_err(code)
         }
         HELPER_READ_PROJECT_ARTIFACT_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct Args {
-                conversation_id: String,
-                artifact_id: String,
-                #[serde(default)]
-                version: Option<u32>,
-            }
-            let args: Args = parse(arguments)?;
+            let args: decision_helper_tools::ReadArtifact = parse(arguments)?;
             let target = ConversationId::new(&args.conversation_id)
                 .map_err(|_| "invalid_request".to_owned())?;
             let action = identity(&source, &call, "helper-read-project-artifact");
@@ -1815,22 +1760,7 @@ async fn run(
                 .map_err(code)
         }
         HELPER_NOTES_EDIT_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct Args {
-                action: String,
-                #[serde(default)]
-                note_id: Option<String>,
-                #[serde(default)]
-                text: Option<String>,
-                #[serde(default)]
-                source: Option<String>,
-                #[serde(default)]
-                topic: Option<String>,
-                #[serde(default)]
-                source_ask_id: Option<String>,
-            }
-            let args: Args = parse(arguments)?;
+            let args: decision_helper_tools::EditNotes = parse(arguments)?;
             let cmd = identity(&source, &call, "helper-notes-edit");
             let source = service
                 .admit_agent_tool(
@@ -1851,7 +1781,7 @@ async fn run(
                     source.conversation(),
                     &source.caller(),
                     HelperNotesEditInput {
-                        action: args.action,
+                        action: args.action.name().to_owned(),
                         note_id: args.note_id,
                         text: args.text,
                         source_label: args.source,
@@ -1863,20 +1793,7 @@ async fn run(
                 .map_err(code)
         }
         HELPER_PROPOSE_RULE_TOOL => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase", deny_unknown_fields)]
-            struct Args {
-                text: String,
-                #[serde(default)]
-                rule_id: Option<String>,
-                #[serde(default)]
-                base_rev: Option<u64>,
-                #[serde(default)]
-                ask_id: Option<String>,
-                #[serde(default)]
-                label: Option<String>,
-            }
-            let args: Args = parse(arguments)?;
+            let args: decision_helper_tools::ProposeRule = parse(arguments)?;
             let cmd = identity(&source, &call, "helper-propose-rule");
             let source = service
                 .admit_agent_tool(
@@ -3177,6 +3094,25 @@ mod tests {
                 "close_thread" => parse::<Close>(arguments).map(|_| ()),
                 "read_turn" => parse::<ReadTurn>(arguments).map(|_| ()),
                 "ask_owner" => parse::<Ask>(arguments).map(|_| ()),
+                "decision_screen" => parse::<decision_helper_tools::Screen>(arguments).map(|_| ()),
+                "helper_read_project_context" => {
+                    parse::<decision_helper_tools::ReadContext>(arguments).map(|_| ())
+                }
+                "helper_read_chat" => {
+                    parse::<decision_helper_tools::ReadChat>(arguments).map(|_| ())
+                }
+                "helper_list_project_artifacts" => {
+                    parse::<decision_helper_tools::ListArtifacts>(arguments).map(|_| ())
+                }
+                "helper_read_project_artifact" => {
+                    parse::<decision_helper_tools::ReadArtifact>(arguments).map(|_| ())
+                }
+                "helper_notes_edit" => {
+                    parse::<decision_helper_tools::EditNotes>(arguments).map(|_| ())
+                }
+                "helper_propose_rule" => {
+                    parse::<decision_helper_tools::ProposeRule>(arguments).map(|_| ())
+                }
                 "request_access" => parse::<RequestAccess>(arguments)?.kept().map(|_| ()),
                 "read_changes" => {
                     parse::<super::super::change_tools::ReadChanges>(arguments).map(|_| ())
@@ -3653,6 +3589,13 @@ mod tests {
                 "read_turn",
                 "ask_owner",
                 "project_rules",
+                "decision_screen",
+                "helper_read_project_context",
+                "helper_read_chat",
+                "helper_list_project_artifacts",
+                "helper_read_project_artifact",
+                "helper_notes_edit",
+                "helper_propose_rule",
                 "request_access",
                 "publish_file",
                 "directory_list",

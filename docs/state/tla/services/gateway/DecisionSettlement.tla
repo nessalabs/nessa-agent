@@ -11,8 +11,9 @@
 \* Access asks and rule questions (DirectAsks) are never screened and are
 \* shown immediately. Chat shows the question at once and a typed chat reply
 \* settles even while screening; late helper verdicts are dropped because the
-\* ask is no longer screening. Nobody else (pill, voice, auto-pick) acts on
-\* an unshown ask.
+\* ask is no longer screening. Neither the pill nor auto-pick acts on an
+\* unshown ask. A spoken answer is held to the pill's rule by the same policy
+\* and is not modelled apart from it.
 \*
 \* Settling is two steps under the chat's summary lock: bind (pending), then
 \* confirm (decided or returned, log written) or take back (back to waiting

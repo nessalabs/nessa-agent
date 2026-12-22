@@ -1237,12 +1237,12 @@ impl ConversationService {
                     Err(error) => return Err(error),
                 }
             }
-            for helper_conv in self
+            let helpers = self
                 .inner
                 .summaries
                 .channel_helpers_in_project(found.owner().organization(), id.as_str())
-                .await?
-            {
+                .await?;
+            for helper_conv in helpers.clone() {
                 let Some(record) =
                     super::load_conversation(self.inner.metadata.as_ref(), &helper_conv).await?
                 else {
@@ -1264,6 +1264,7 @@ impl ConversationService {
                     Err(error) => return Err(error),
                 }
             }
+            let creating = self.inner.helper_creation.lock().await;
             let moving = self.inner.owner_moves.moving().await;
             for placed in store.conversations_in(id).await? {
                 if super::load_conversation(self.inner.metadata.as_ref(), &placed)
@@ -1273,7 +1274,18 @@ impl ConversationService {
                     store.forget(&placed).await?;
                 }
             }
+            let helper_made_since = self
+                .inner
+                .summaries
+                .channel_helpers_in_project(found.owner().organization(), id.as_str())
+                .await?
+                .iter()
+                .any(|helper| !helpers.contains(helper));
+            if helper_made_since {
+                continue;
+            }
             let removed = store.remove(id).await?;
+            drop(creating);
             drop(moving);
             if removed {
                 let _ = self

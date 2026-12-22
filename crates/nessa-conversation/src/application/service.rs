@@ -20,7 +20,7 @@ pub use decision_helper::{
     DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
     DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
     HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
-    HELPER_READ_PROJECT_CONTEXT_TOOL,
+    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
 };
 mod decision_log;
 pub use decision_log::{

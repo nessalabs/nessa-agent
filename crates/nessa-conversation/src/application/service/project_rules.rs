@@ -5,7 +5,8 @@ use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
     can_open_rule_question, has_stale_rule_basis, normalize_topic_key, proposal_is_stale,
     resolve_rule_question_target, validate_cited_bases, BasisValidation, RuleBasisRef,
-    RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_TEXT_BYTES,
+    RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_SOURCE_LABEL_BYTES,
+    MAX_RULE_TEXT_BYTES,
 };
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary, SettledAsk};
 use nessa_protocol::conversation::view::{
@@ -201,7 +202,10 @@ fn default_source(source: Option<StoredRuleSource>) -> Result<StoredRuleSource, 
         return Err(ConversationError::InvalidInput);
     }
     let label = source.label.trim();
-    if label.is_empty() || label.len() > 128 || label.chars().any(char::is_control) {
+    if label.is_empty()
+        || label.len() > MAX_RULE_SOURCE_LABEL_BYTES
+        || label.chars().any(char::is_control)
+    {
         return Err(ConversationError::InvalidInput);
     }
     if let Some(ask_id) = source.ask_id.as_deref() {

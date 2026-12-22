@@ -28,7 +28,7 @@ use super::catalogue_changes::CatalogueChanges;
 use crate::application::{
     can_show_anyway, AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead,
     DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperSettingsChange,
-    HelperTurnKind, OwedHelperTurn, ProjectRuleWrite, ProjectRuleWriteOutcome, ReopenReturnedAsk,
+    HelperTurnKind, OwedHelperTurns, ProjectRuleWrite, ProjectRuleWriteOutcome, ReopenReturnedAsk,
     StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
     StoredHelperSettings, StoredProjectRule, StoredProjectRuleProposal, StoredRuleQuestion,
     SurfaceScreeningUpdate, WaitingAutoPick,
@@ -3232,8 +3232,12 @@ impl ConversationSummaries for LocalConversationStore {
             )
         })
     }
-    fn owed_helper_turns(&self) -> ConversationFuture<'_, Vec<OwedHelperTurn>> {
-        self.run(move |connection| decision_helper::owed_helper_turns(connection))
+    fn owed_helper_turns(
+        &self,
+        kind: HelperTurnKind,
+        after: i64,
+    ) -> ConversationFuture<'_, OwedHelperTurns> {
+        self.run(move |connection| decision_helper::owed_helper_turns(connection, kind, after))
     }
     fn close_helper_turn(
         &self,

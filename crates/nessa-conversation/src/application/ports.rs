@@ -928,7 +928,10 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, StoredHelperSettings> {
         Box::pin(async {
             Ok(StoredHelperSettings {
-                defaults: HelperSettingsFlags::default(),
+                defaults: HelperSettingsFlags {
+                    screen: false,
+                    ..HelperSettingsFlags::default()
+                },
                 own: None,
                 rev: 1,
             })
@@ -993,8 +996,12 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn owed_helper_turns(&self) -> ConversationFuture<'_, Vec<OwedHelperTurn>> {
-        Box::pin(async { Ok(Vec::new()) })
+    fn owed_helper_turns(
+        &self,
+        _kind: HelperTurnKind,
+        _after: i64,
+    ) -> ConversationFuture<'_, OwedHelperTurns> {
+        Box::pin(async { Ok(OwedHelperTurns::default()) })
     }
     fn close_helper_turn(
         &self,
@@ -1230,6 +1237,12 @@ pub enum HelperTurnKind {
 pub struct OwedHelperTurn {
     pub kind: HelperTurnKind,
     pub row: StoredDecisionLogRow,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct OwedHelperTurns {
+    pub turns: Vec<OwedHelperTurn>,
+    pub next: Option<i64>,
 }
 
 #[derive(Clone, Debug)]
@@ -1865,24 +1878,33 @@ pub trait ConversationAttachments: Send + Sync {
         &self,
         whole: HeldRange,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, HeldRangeError>> + Send + '_>> {
+        if whole.file.size() > whole.max_bytes as u64 {
+            return Box::pin(async { Err(HeldRangeError::Unavailable) });
+        }
+        self.read_held_up_to(whole)
+    }
+
+    fn read_held_up_to(
+        &self,
+        range: HeldRange,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, HeldRangeError>> + Send + '_>> {
         Box::pin(async move {
-            let size = whole.file.size();
-            if size > whole.max_bytes as u64 {
-                return Err(HeldRangeError::Unavailable);
-            }
-            let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-            let mut offset = whole.offset;
-            while offset < size {
-                let range = HeldRange {
-                    offset,
-                    max_bytes: usize::try_from(size - offset).unwrap_or(usize::MAX),
-                    ..whole.clone()
-                };
-                let read = self.read_held(range).await?;
+            let left = range.file.size().saturating_sub(range.offset);
+            let wanted = usize::try_from(left)
+                .unwrap_or(usize::MAX)
+                .min(range.max_bytes);
+            let mut bytes = Vec::with_capacity(wanted);
+            while bytes.len() < wanted {
+                let read = self
+                    .read_held(HeldRange {
+                        offset: range.offset + bytes.len() as u64,
+                        max_bytes: wanted - bytes.len(),
+                        ..range.clone()
+                    })
+                    .await?;
                 if read.is_empty() {
                     return Err(HeldRangeError::Unavailable);
                 }
-                offset += read.len() as u64;
                 bytes.extend_from_slice(&read);
             }
             Ok(bytes)

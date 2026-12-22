@@ -11,6 +11,9 @@ pub const MAX_HELPER_NOTES: usize = 64;
 /// Maximum UTF-8 byte length of a stored helper note.
 pub const MAX_HELPER_NOTE_BYTES: usize = 240;
 
+/// Maximum UTF-8 byte length of what a helper note says it was learned from.
+pub const MAX_HELPER_NOTE_SOURCE_BYTES: usize = 128;
+
 /// Maximum UTF-8 byte length of a helper return reason or screening note.
 pub const MAX_SCREENING_REASON_BYTES: usize = 240;
 

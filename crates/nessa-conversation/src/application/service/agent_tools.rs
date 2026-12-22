@@ -246,6 +246,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), conversation, &replaced);
             self.on_rule_question_settled(conversation, &project_id, &replaced, None)
                 .await;
+            self.after_ask_settled(conversation, &replaced);
         }
         self.inner.decision_traces.asked(
             &self.telemetry(),

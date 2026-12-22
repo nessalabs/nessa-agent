@@ -1,6 +1,8 @@
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
-use nessa_conversation_core::decision_helper::{MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES};
+use nessa_conversation_core::decision_helper::{
+    MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES,
+};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::OwnerAsk;
@@ -10,8 +12,8 @@ use nessa_auth::domain::Owner;
 
 use crate::application::{
     ConversationError, DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperTurnKind,
-    OwedHelperTurn, StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
-    SurfaceScreeningUpdate,
+    OwedHelperTurn, OwedHelperTurns, StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes,
+    StoredHelperQueue, SurfaceScreeningUpdate,
 };
 
 const MAX_OWED_TURNS_READ: usize = 32;
@@ -349,29 +351,32 @@ fn decision_rows(
 
 pub(super) fn owed_helper_turns(
     connection: &Connection,
-) -> Result<Vec<OwedHelperTurn>, ConversationError> {
-    let mut owed = Vec::new();
-    for (kind, since) in [
-        (HelperTurnKind::Learn, "settled_at_ms"),
-        (HelperTurnKind::Reason, "explained_at_ms"),
-    ] {
-        let (_, still_owed) = owed_where(kind);
-        let mut rows = decision_rows(
-            connection,
-            &format!(
-                "SELECT {DECISION_LOG_COLUMNS}
-                 FROM owner_decisions
-                 WHERE {still_owed}
-                   AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
-                 ORDER BY {since} DESC, rowid DESC
-                 LIMIT {MAX_OWED_TURNS_READ}"
-            ),
-            [],
-        )?;
-        rows.reverse();
-        owed.extend(rows.into_iter().map(|row| OwedHelperTurn { kind, row }));
+    kind: HelperTurnKind,
+    after: i64,
+) -> Result<OwedHelperTurns, ConversationError> {
+    let (_, still_owed) = owed_where(kind);
+    let sql = format!(
+        "SELECT {DECISION_LOG_COLUMNS}
+         FROM owner_decisions
+         WHERE rowid > ?1 AND {still_owed}
+           AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
+         ORDER BY rowid
+         LIMIT {MAX_OWED_TURNS_READ}"
+    );
+    let mut statement = connection.prepare_cached(&sql).map_err(failed)?;
+    let mut rows = statement.query([after]).map_err(failed)?;
+    let mut turns = Vec::new();
+    let mut read = 0;
+    let mut last = after;
+    while let Some(row) = rows.next().map_err(failed)? {
+        read += 1;
+        last = row.get(0).map_err(failed)?;
+        turns.extend(decode_decision_log_row(row)?.map(|row| OwedHelperTurn { kind, row }));
     }
-    Ok(owed)
+    Ok(OwedHelperTurns {
+        turns,
+        next: (read == MAX_OWED_TURNS_READ).then_some(last),
+    })
 }
 
 pub(super) fn close_helper_turn(
@@ -543,7 +548,7 @@ pub(super) fn upsert_helper_note(
     let text = cut_utf8_prefix(&write.text, MAX_HELPER_NOTE_BYTES)
         .ok_or(ConversationError::InvalidInput)?
         .to_owned();
-    let source = cut_utf8_prefix(&write.source, 128)
+    let source = cut_utf8_prefix(&write.source, MAX_HELPER_NOTE_SOURCE_BYTES)
         .ok_or(ConversationError::InvalidInput)?
         .to_owned();
     let tx = connection

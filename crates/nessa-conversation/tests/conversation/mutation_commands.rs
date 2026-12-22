@@ -2997,6 +2997,7 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
     question.auto_pick = Some(AutoPick::Allowed);
     question.asked_of = Some("person".into());
     question.asked_at_ms = 1000;
+    question.shown_at_ms = Some(1000);
     for choice in &mut question.choices {
         choice.undo = Some(AskUndo::Easy);
     }

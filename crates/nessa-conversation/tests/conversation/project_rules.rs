@@ -1183,6 +1183,18 @@ async fn spec_prul_006_auto_pick_refused_after_rule_change() {
         .rule
         .unwrap();
 
+    h.service
+        .set_helper_settings(
+            caller("org", "owner", "screen-off"),
+            None,
+            HelperSettingsChange::Set {
+                key: HelperSettingsKey::Screen,
+                value: false,
+            },
+            1,
+        )
+        .await
+        .unwrap();
     let ask_id = "d".repeat(32);
     let ask = sample_ask(
         &ask_id,
