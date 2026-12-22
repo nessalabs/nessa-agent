@@ -8,6 +8,7 @@ import {
   selectWindowWidget,
 } from "../../adapters/store/selectors"
 import { paneItemOf } from "../../model/pane-item"
+import { AppPane } from "./app-pane"
 import { EmptyWorkspace } from "./empty-state"
 import { Pane } from "./pane"
 import { TerminalPane } from "./terminal-pane"
@@ -62,6 +63,8 @@ const ShownPaneOf = memo(function ShownPaneOf({ placement, frame, multi }: Shown
         terminalId={held.terminalId}
       />
     )
+  if (held?.kind === "app")
+    return <AppPane placement={placement} frame={frame} multi={multi} app={held.app} />
   return (
     <Pane
       placement={placement}

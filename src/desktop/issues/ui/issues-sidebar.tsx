@@ -46,6 +46,8 @@ import { usePinnedProjects } from "./pinned-projects"
 import { sidebarProjects } from "../model/pinned-projects"
 import "./issues-sidebar.css"
 import { appName } from "../../installed-apps/model/app-name"
+import { sidebarView } from "../../installed-apps/model/app-views"
+import { OpenAppBeside } from "../../installed-apps/ui/open-app-beside"
 
 type Place = "tasks" | "projects" | { project: string }
 
@@ -182,6 +184,11 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                     sidebar.state.view === "app" && sidebar.state.appId === app.appId
                   }
                   count=""
+                  trailing={
+                    sidebarView(app)?.places.includes("pane") ? (
+                      <OpenAppBeside appId={app.appId} />
+                    ) : undefined
+                  }
                   onClick={() => sidebar.dispatch({ type: "showApp", appId: app.appId })}
                 />
               ))

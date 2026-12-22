@@ -45,6 +45,7 @@ export function shownBy(pane: Pane): string {
   if (!item) throw new Error(`a pane holds a key the codec did not write: ${pane.item}`)
   if (item.kind === "session") return item.sessionId
   if (item.kind === "terminal") return `terminal ${item.terminalId}`
+  if (item.kind === "app") return `app ${item.app.appId}/${item.app.view}`
   return `widget ${item.widget.plugin}/${item.widget.id}`
 }
 

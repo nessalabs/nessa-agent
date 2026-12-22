@@ -11,6 +11,7 @@
  * gateway's to say, read when an agent asks.
  */
 import type { WidgetRef } from "../../widgets/model/widget-ref"
+import type { AppViewRef } from "./pane-item"
 
 /** The layouts that draw the workspace's panes. */
 export type WindowArrangement = "columns" | "sidebar"
@@ -23,6 +24,7 @@ export type ShownItem =
   | { readonly kind: "widget"; readonly widget: WidgetRef }
   /** One of the person's terminals, named by nothing: agents never read one. */
   | { readonly kind: "terminal" }
+  | { readonly kind: "app"; readonly app: AppViewRef }
 
 export interface ShownPane {
   /** Its share of its column's height, in whole percent. */

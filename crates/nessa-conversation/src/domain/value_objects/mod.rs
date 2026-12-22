@@ -37,8 +37,8 @@ pub use share_access::{
 pub use tool_call::{ToolCall, ToolSource};
 pub use window_action::{OpenPlace, WindowAction, WindowActionSeverity, WindowSide, WindowView};
 pub use workspace_window::{
-    PaneContent, PanePlace, WidgetRef, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
-    WindowRefusal, WindowShowing, WorkspaceWindow, MAX_PANEL_TABS,
+    AppViewRef, PaneContent, PanePlace, WidgetRef, WindowArrangement, WindowColumn, WindowPane,
+    WindowPanel, WindowRefusal, WindowShowing, WorkspaceWindow, MAX_PANEL_TABS,
 };
 
 pub use project_icon::{

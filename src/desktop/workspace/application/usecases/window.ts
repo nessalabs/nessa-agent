@@ -12,6 +12,7 @@
  *                                         item: listed session ─▶ conversation
  *                                               draft ─▶ draft
  *                                               widget ─▶ widget
+ *                                               app ─▶ its app and view
  * ```
  */
 import { focusedPane } from "../../../split-panes/model/pane-layout"
@@ -107,6 +108,7 @@ function shownItem(state: WorkspaceState, key: string): ShownItem {
   if (item === null) return { kind: "draft" }
   if (item.kind === "widget") return { kind: "widget", widget: item.widget }
   if (item.kind === "terminal") return { kind: "terminal" }
+  if (item.kind === "app") return { kind: "app", app: item.app }
   // A draft stays one until the source lists it.
   if (draftOf(state, item.sessionId) && !sessionOf(state, item.sessionId))
     return { kind: "draft" }

@@ -11,6 +11,7 @@ import {
   type Channel,
   type SessionSummary,
 } from "./workspace-index"
+import type { AppViewEntry } from "./app-view"
 import { statusLabels } from "./session-groups"
 import type { TerminalEntry } from "./terminal"
 
@@ -61,6 +62,12 @@ export type SwitcherRow =
       readonly hits: readonly number[]
     }
   | {
+      readonly kind: "app"
+      readonly group: string
+      readonly entry: AppViewEntry
+      readonly hits: readonly number[]
+    }
+  | {
       readonly kind: "new"
       readonly group: string
       readonly channelId: string
@@ -77,6 +84,7 @@ export type SwitcherRow =
 const recentCount = 6
 const sessionMatchCount = 7
 const channelMatchCount = 4
+const appCaption = "Apps"
 
 /**
  * What the switcher offers for `query`. With nothing typed: a new session in
@@ -90,6 +98,7 @@ export function switcherRows({
   channels,
   channelId,
   terminals = null,
+  appViews = [],
 }: {
   query: string
   sessions: readonly SessionSummary[]
@@ -101,6 +110,7 @@ export function switcherRows({
    * only then. A Run's terminal belongs to its reply and is not listed.
    */
   terminals?: readonly TerminalEntry[] | null
+  appViews?: readonly AppViewEntry[]
 }): SwitcherRow[] {
   const shells = (terminals ?? []).filter((terminal) => terminal.kind === "shell")
   const channelName = (id: string) =>
@@ -136,6 +146,12 @@ export function switcherRows({
           terminal,
           hits: [],
         })),
+      ...appViews.slice(0, recentCount).map((entry): SwitcherRow => ({
+        kind: "app",
+        group: appCaption,
+        entry,
+        hits: [],
+      })),
     ]
   }
   const sessionMatches = sessions
@@ -167,6 +183,14 @@ export function switcherRows({
     .filter((entry) => entry.match !== null)
     .sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0))
     .slice(0, sessionMatchCount)
+  const appMatches = appViews
+    .map((entry) => {
+      const title = fuzzy(trimmed, entry.title)
+      return { entry, title, match: title ?? fuzzy(trimmed, entry.appName) }
+    })
+    .filter((each) => each.match !== null)
+    .sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0))
+    .slice(0, channelMatchCount)
   return [
     ...sessionMatches.map((match): SwitcherRow => ({
       kind: "session",
@@ -185,6 +209,12 @@ export function switcherRows({
       group: "Terminals",
       terminal: entry.terminal,
       hits: entry.match?.hits ?? [],
+    })),
+    ...appMatches.map((each): SwitcherRow => ({
+      kind: "app",
+      group: appCaption,
+      entry: each.entry,
+      hits: each.title?.hits ?? [],
     })),
     { kind: "new", group: "Start", channelId, text: trimmed },
   ]

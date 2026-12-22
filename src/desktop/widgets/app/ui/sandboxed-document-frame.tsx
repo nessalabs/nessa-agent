@@ -4,9 +4,12 @@ import { copyJson } from "../model/json-rpc"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../application/ports"
+import type { ChordEvent } from "../../../model/keyboard"
 
 export const pageOpenLink = "ui/open-link"
 export const pageSaveFile = "ui/save-file"
+export const pagePressed = "ui/pressed"
+export const pageKey = "ui/key"
 export const hostContextNotification = "nessa/host-context"
 export const pageCall = "nessa/call"
 export const pageListening = "nessa/ready"
@@ -112,7 +115,23 @@ if(url.protocol!=="https:"&&url.protocol!=="http:"&&url.protocol!=="mailto:")ret
 if(url.host==="page.invalid")return;
 event.preventDefault();
 parent.postMessage({jsonrpc:"2.0",method:"${pageOpenLink}",params:{url:url.href}},"*")
-},true)})()</script>`
+},true);
+function pressed(){parent.postMessage({jsonrpc:"2.0",method:"${pagePressed}"},"*")}
+document.addEventListener("pointerdown",pressed,true);
+window.addEventListener("focus",pressed)
+})()</script>`
+
+function keyScript(key: ChordEvent): string {
+  return `<script>(function(){
+var key=${JSON.stringify(key)};
+window.addEventListener("keydown",function(event){
+for(var part in key)if(event[part]!==key[part])return;
+event.preventDefault();
+event.stopImmediatePropagation();
+if(!event.repeat)parent.postMessage({jsonrpc:"2.0",method:"${pageKey}"},"*")
+},true)
+})()</script>`
+}
 
 function sanitizeCssValue(value: string): string {
   return value.replace(/[<>};]/g, "").trim()
@@ -160,11 +179,11 @@ export function sandboxedDocument(
     readonly theme: "light" | "dark"
     readonly tokens: Readonly<Record<string, string>>
   },
+  hostKey?: ChordEvent,
 ): string {
-  const prefix = hostTheme
-    ? hostTokensStyle(hostTheme.theme, hostTheme.tokens) + linkScript
-    : linkScript
-  return appDocument(prefix + html, noNetwork)
+  const tokens = hostTheme ? hostTokensStyle(hostTheme.theme, hostTheme.tokens) : ""
+  const keys = hostKey ? keyScript(hostKey) : ""
+  return appDocument(tokens + linkScript + keys + html, noNetwork)
 }
 
 export function openableLink(url: unknown): string | undefined {
@@ -195,6 +214,9 @@ export function SandboxedDocumentFrame({
   injectHostTokens = false,
   onOpenLink,
   onSaveFile,
+  onPressed,
+  hostKey,
+  onHostKey,
   onReady,
   onTimeout,
   onCrashed,
@@ -208,6 +230,9 @@ export function SandboxedDocumentFrame({
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
   onSaveFile?: (file: ExportableFile) => void
+  onPressed?: () => void
+  hostKey?: ChordEvent
+  onHostKey?: () => void
   onReady?: () => void
   onTimeout?: () => void
   onCrashed?: () => void
@@ -219,15 +244,28 @@ export function SandboxedDocumentFrame({
   const ready = useRef(false)
   const injectRef = useRef(injectHostTokens)
   injectRef.current = injectHostTokens
+  const hostKeyRef = useRef(hostKey)
+  hostKeyRef.current = hostKey
   const callbacks = useRef({
     onOpenLink,
     onSaveFile,
+    onPressed,
+    onHostKey,
     onReady,
     onTimeout,
     onCrashed,
     bridge,
   })
-  callbacks.current = { onOpenLink, onSaveFile, onReady, onTimeout, onCrashed, bridge }
+  callbacks.current = {
+    onOpenLink,
+    onSaveFile,
+    onPressed,
+    onHostKey,
+    onReady,
+    onTimeout,
+    onCrashed,
+    bridge,
+  }
   const poster = useRef<((message: unknown) => void) | undefined>(undefined)
   const listening = useRef(false)
 
@@ -269,7 +307,7 @@ export function SandboxedDocumentFrame({
             jsonrpc: "2.0",
             method: sandboxMethods.resourceReady,
             params: {
-              html: sandboxedDocument(html, hostTheme),
+              html: sandboxedDocument(html, hostTheme, hostKeyRef.current),
               policy: cspPolicy(noNetwork),
               allow: "",
               checkWithin: 10_000,
@@ -300,6 +338,10 @@ export function SandboxedDocumentFrame({
       ) {
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
+      } else if (message.method === pagePressed) {
+        if (view.document.activeElement === element) callbacks.current.onPressed?.()
+      } else if (message.method === pageKey) {
+        if (view.document.activeElement === element) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
         listening.current = true
         callbacks.current.bridge?.listening()

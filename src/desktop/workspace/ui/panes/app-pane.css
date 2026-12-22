@@ -1,0 +1,8 @@
+.workspace-app-pane-body {
+  outline: none;
+}
+
+.workspace-app-pane-owner {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}

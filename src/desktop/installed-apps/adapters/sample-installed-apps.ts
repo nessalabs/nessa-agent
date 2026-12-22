@@ -8,6 +8,7 @@ import {
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
+import { wholeAppView } from "../model/app-views"
 
 function utf8Base64(text: string): string {
   const bytes = new TextEncoder().encode(text)
@@ -70,6 +71,7 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
       digest,
       requestedCapabilities: parsed.requestedCapabilities,
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
     },
   }
@@ -103,6 +105,7 @@ export function sampleInstalledApps({
       appId,
       packageVersion: review.packageVersion,
       digest: review.digest,
+      views: review.views,
       ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
     }
   }

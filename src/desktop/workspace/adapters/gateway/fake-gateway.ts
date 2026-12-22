@@ -48,6 +48,7 @@ import type { SharingClient } from "./sharing-gateway"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
 import type { TerminalClient } from "./terminal-gateway"
+import { wholeAppView } from "../../../installed-apps/model/app-views"
 
 /**
  * The fake's client: the source's, sharing's conversation methods (which
@@ -1417,6 +1418,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
       digest: `fake-${appId}-${packageVersion}`.padEnd(64, "0"),
       requestedCapabilities: [],
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
     },
   })
@@ -1441,6 +1443,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
         appId: app.review.appId,
         packageVersion: app.review.packageVersion,
         digest: app.review.digest,
+        views: app.review.views,
       }
     },
     update: async (pkg, _requestId, approval) => {
@@ -1458,6 +1461,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
           appId: app.review.appId,
           packageVersion: app.review.packageVersion,
           digest: app.review.digest,
+          views: app.review.views,
         },
       }
     },
@@ -1467,6 +1471,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
           appId: review.appId,
           packageVersion: review.packageVersion,
           digest: review.digest,
+          views: review.views,
           ...(mounted.has(review.appId) ? { mountedSidebar: true as const } : {}),
           // A starter signs in to nothing, so it starts no chats.
           conversations: 0,
@@ -1487,6 +1492,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
         appId: app.review.appId,
         packageVersion: app.review.packageVersion,
         digest: app.review.digest,
+        views: app.review.views,
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
     },

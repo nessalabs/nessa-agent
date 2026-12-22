@@ -81,6 +81,7 @@ import {
   heldBrowsers,
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
+import { appName } from "../../installed-apps/model/app-name"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { agentForProvider } from "../../model/composer-options"
 import { agentChoice } from "../../../onboarding/model/onboarding"
@@ -1040,6 +1041,7 @@ function faceOf(
     const agent = terminalAgentOf(terminal)
     return agent ? { kind: "agent", agent } : { kind: "terminal" }
   }
+  if (parsed?.kind === "app") return { kind: "app", name: appName(parsed.app.appId) }
   if (parsed?.kind !== "session") return { kind: "draft" }
   const session = Object.hasOwn(workspace.sessions, parsed.sessionId)
     ? workspace.sessions[parsed.sessionId]
@@ -1187,6 +1189,13 @@ function TabPanesMenu({
             detail: "Terminal",
           }
         }
+        if (item?.kind === "app")
+          return {
+            key: pane.key,
+            item: pane.item,
+            title: appName(item.app.appId),
+            detail: "App",
+          }
         return { key: pane.key, item: pane.item, title: "Pane", detail: "" }
       }),
     shallowEqualRows,
@@ -1326,6 +1335,7 @@ export function TabButton({
     const pane = panesOf(layout).find((each) => each.key === layout.focused)
     const item = pane ? paneItemOf(pane.item) : null
     if (item?.kind === "terminal") return "Terminal"
+    if (item?.kind === "app") return appName(item.app.appId)
     if (item?.kind !== "session") return null
     return Object.hasOwn(root.workspace.sessions, item.sessionId)
       ? (root.workspace.sessions[item.sessionId]?.title ?? null)

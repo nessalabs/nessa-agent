@@ -7,6 +7,7 @@ import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import { sampleInstalledApps } from "../adapters/sample-installed-apps"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
+import { wholeAppView } from "../model/app-views"
 
 export default {
   title: "Apps/Mounted app",
@@ -47,6 +48,7 @@ function makeFakeDynamicPackage(): CheckedAppPackage {
       digest: "a".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
       server: { entry: "server.mjs", runtime: "node" },
     },
@@ -74,6 +76,7 @@ function makeTamperedPackage(): CheckedAppPackage {
       digest: "f".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      views: [wholeAppView],
       trust: "local",
     },
   }
@@ -106,6 +109,7 @@ function frame(
                     appId,
                     packageVersion: "1.0.0",
                     digest: "0".repeat(64),
+                    views: [wholeAppView],
                     mountedSidebar: true,
                   },
                 ],
@@ -115,6 +119,7 @@ function frame(
                   appId,
                   packageVersion: "1.0.0",
                   digest: "0".repeat(64),
+                  views: [wholeAppView],
                   mountedSidebar: true,
                 },
               ],

@@ -8,14 +8,20 @@ import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
 import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
+import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
+import { useWorkspaceFrame } from "../../workspace/ui/workspace-frame"
+import { pressOf } from "../../adapters/key-bindings"
 import { openStandaloneApp } from "../adapters/open-standalone-app"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { listedDigest, seeListedDigest, unseenVersion } from "../model/mounted-version"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
+import type { AppViewPlace } from "../../workspace/model/app-view"
 import { appName } from "../model/app-name"
+import { sidebarView, wholeAppView } from "../model/app-views"
 import { useFrameBridge } from "./use-frame-bridge"
 
+const switcherKey = pressOf(workspaceShortcuts, "switcher")
 const openExternalLink = openInBrowser(hasNativeHost())
 
 type MountPhase =
@@ -24,18 +30,44 @@ type MountPhase =
   | { readonly kind: "ready"; readonly html: string; readonly title: string }
   | { readonly kind: "dynamic_standalone_only" }
   | { readonly kind: "not_installed" }
+  | { readonly kind: "view_removed" }
   | { readonly kind: "unshowable"; readonly message: string; readonly details: string }
   | { readonly kind: "unavailable"; readonly message: string; readonly details: string }
   | { readonly kind: "crashed" }
 
-export function MountedAppPage({ appId }: { appId: string }) {
+export function MountedAppPage({
+  appId,
+  view: named,
+  place = "sidebar",
+  onPressed,
+}: {
+  appId: string
+  view?: string
+  place?: AppViewPlace
+  onPressed?: () => void
+}) {
   const { gateway, sandbox, installable, listing, requestId } =
     useContext(InstalledAppsContext)
   const sidebar = useSidebarView()
-  const bridge = useFrameBridge(appId)
-  const [phase, setPhase] = useState<MountPhase>(() =>
+  const { openSwitcher } = useWorkspaceFrame()
+  const listed =
+    listing.kind === "ready"
+      ? listing.apps.find((entry) => entry.appId === appId)
+      : undefined
+  const view = named ?? (listed && sidebarView(listed)?.id) ?? wholeAppView.id
+  const removed: MountPhase | undefined =
+    place !== "pane" || listing.kind !== "ready"
+      ? undefined
+      : listed === undefined
+        ? { kind: "not_installed" }
+        : listed.views.some((each) => each.id === view)
+          ? undefined
+          : { kind: "view_removed" }
+  const bridge = useFrameBridge(appId, view, place)
+  const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
+  const phase = removed ?? loaded
   const [reloadNonce, setReloadNonce] = useState(0)
   const [version, setVersion] = useState(() => unseenVersion(appId))
   const seenVersion = seeListedDigest(
@@ -60,14 +92,14 @@ export function MountedAppPage({ appId }: { appId: string }) {
   }, [appId])
 
   useEffect(() => {
-    if (listing.kind !== "ready") return
+    if (place !== "sidebar" || listing.kind !== "ready") return
     const stillPresent = listing.apps.some(
       (entry) => entry.appId === appId && entry.mountedSidebar === true,
     )
     if (!stillPresent) {
       sidebar?.dispatch({ type: "appRemoved", appId })
     }
-  }, [listing, appId, sidebar])
+  }, [listing, appId, sidebar, place])
 
   useEffect(() => {
     if (!sandbox) {
@@ -104,7 +136,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
           message:
             prepared.reason === "digest_mismatch"
               ? "This app failed package integrity verification."
-              : "This app cannot be displayed inside the sidebar sandbox.",
+              : "This app cannot be displayed inside Nessa.",
           details: prepared.reason,
         })
       })
@@ -119,7 +151,10 @@ export function MountedAppPage({ appId }: { appId: string }) {
             (cause instanceof Error && cause.message ? cause.message : "unavailable")
           setPhase({
             kind: "unavailable",
-            message: "Could not load this app right now. Your pin is kept.",
+            message:
+              place === "sidebar"
+                ? "Could not load this app right now. Your pin is kept."
+                : "Could not load this app right now.",
             details,
           })
         }
@@ -128,7 +163,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
     return () => {
       cancelled = true
     }
-  }, [appId, gateway, sandbox, reloadNonce, generation])
+  }, [appId, gateway, sandbox, reloadNonce, generation, place])
 
   const handleOpenStandalone = () => {
     if (!gateway || !installable || openingStandalone) return
@@ -147,7 +182,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
   }
 
   return (
-    <div className="mounted-app-page" data-mounted-app={appId}>
+    <div className="mounted-app-page" data-mounted-app={appId} data-place={place}>
       <div className="mounted-app-body">
         {phase.kind === "ready" && sandbox ? (
           <SandboxedDocumentFrame
@@ -163,6 +198,9 @@ export function MountedAppPage({ appId }: { appId: string }) {
                 () => undefined,
               )
             }
+            onPressed={onPressed}
+            hostKey={switcherKey}
+            onHostKey={() => openSwitcher("open")}
             onTimeout={() =>
               setPhase({
                 kind: "unshowable",
@@ -229,6 +267,18 @@ export function MountedAppPage({ appId }: { appId: string }) {
               title="App is no longer installed"
               description="This app was removed from the gateway."
               copy={<CopyErrorDetails details="app_not_installed" />}
+            />
+          </div>
+        ) : phase.kind === "view_removed" ? (
+          <div
+            className="mounted-app-state"
+            role="alert"
+            data-mounted-app-state="view_removed"
+          >
+            <FailureState
+              title="This page is no longer in the app"
+              description={`${appName(appId)} was updated and doesn’t have this page any more.`}
+              copy={<CopyErrorDetails details="app_view_removed" />}
             />
           </div>
         ) : phase.kind === "crashed" ? (

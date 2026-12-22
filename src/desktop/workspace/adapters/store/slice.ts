@@ -1,3 +1,4 @@
+import type { AppViewRef } from "../../model/pane-item"
 import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
 import type { PlaceSwitch } from "../../model/project-place"
@@ -143,6 +144,8 @@ const workspaceSlice = createSlice({
       panes.openSession(state, payload),
     openTerminal: (state, { payload }: Payload<{ terminalId: string; pane?: PaneKey }>) =>
       panes.openTerminal(state, payload),
+    openApp: (state, { payload }: Payload<{ app: AppViewRef; pane?: PaneKey }>) =>
+      panes.openApp(state, payload),
     terminalsListed: (
       state,
       { payload }: Payload<{ terminals: Readonly<Record<string, TerminalEntry>> }>,
@@ -224,6 +227,12 @@ const workspaceSlice = createSlice({
         replace?: boolean
       }>,
     ) => panes.openTerminalBeside(state, payload),
+    openedAppBeside: (
+      state,
+      {
+        payload,
+      }: Payload<{ app: AppViewRef; target?: PaneKey; room: PaneRoom | undefined }>,
+    ) => panes.openAppBeside(state, payload),
     sessionDropped: (
       state,
       {
@@ -810,8 +819,10 @@ const goesSomewhere: ReadonlySet<string> = new Set(
     workspaceActions.focusPane,
     workspaceActions.openSession,
     workspaceActions.openTerminal,
+    workspaceActions.openApp,
     workspaceActions.openedBeside,
     workspaceActions.openedTerminalBeside,
+    workspaceActions.openedAppBeside,
     workspaceActions.sessionDropped,
     workspaceActions.draftCreated,
     workspaceActions.widgetOpened,

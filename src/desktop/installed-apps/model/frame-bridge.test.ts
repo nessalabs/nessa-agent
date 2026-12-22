@@ -3,9 +3,11 @@ import { checkReachable } from "../../model/check-reachable"
 import {
   bridgeStep,
   openBridge,
+  type BridgeContext,
   type BridgeEffect,
   type BridgeEvent,
   type BridgeLimits,
+  type BridgeShown,
   type BridgeState,
 } from "./frame-bridge"
 
@@ -17,17 +19,18 @@ interface World {
   readonly sentAfterEnd: boolean
   readonly doubleAnswer: boolean
   readonly listened: boolean
-  readonly told: string | undefined
+  readonly told: BridgeContext | undefined
   readonly contextStray: boolean
 }
 
 const limits: BridgeLimits = { calls: 2, bytes: 45 }
+const shown: BridgeShown = { view: "main", place: "pane" }
 const large = { note: "0123456" }
 
 type Step = typeof bridgeStep
 
 const start: World = {
-  bridge: openBridge("student-workspace", limits),
+  bridge: openBridge("student-workspace", shown, limits),
   endedSeen: false,
   staleSent: false,
   strayPost: false,
@@ -123,7 +126,7 @@ function advance(step: Step) {
       !left &&
       (world.listened ||
         (event.type === "documentListening" && event.document === before.document))
-    const told = left ? undefined : (contexts.at(-1)?.projectId ?? world.told)
+    const told = left ? undefined : (contexts.at(-1)?.context ?? world.told)
     return {
       bridge,
       endedSeen:
@@ -185,11 +188,13 @@ const invariants = [
     check: (world: World) => !world.contextStray,
   },
   {
-    name: "AListeningDocumentKnowsItsProject",
+    name: "AListeningDocumentKnowsItsContext",
     check: (world: World) =>
       !world.listened ||
-      world.bridge.projectId === undefined ||
-      world.told === world.bridge.projectId,
+      (world.told !== undefined &&
+        world.told.view === shown.view &&
+        world.told.place === shown.place &&
+        world.told.projectId === world.bridge.projectId),
   },
 ]
 
@@ -204,7 +209,7 @@ function check(step: Step) {
   })
 }
 
-describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
+describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () => {
   it("holds every invariant in every reachable state", () => {
     const result = check(bridgeStep)
     expect(result.violation).toBeUndefined()
@@ -325,13 +330,19 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
         event.type === "project" && event.projectId !== undefined && !state.listening
           ? [
               { ...state, projectId: event.projectId },
-              [{ kind: "context", document: state.document, projectId: event.projectId }],
+              [
+                {
+                  kind: "context",
+                  document: state.document,
+                  context: { ...shown, projectId: event.projectId },
+                },
+              ],
             ]
           : bridgeStep(state, event),
     ],
     [
       "a document that says it listens is not answered",
-      "AListeningDocumentKnowsItsProject",
+      "AListeningDocumentKnowsItsContext",
       (state, event) =>
         event.type === "documentListening" && event.document === state.document
           ? [{ ...state, listening: true }, []]
@@ -346,7 +357,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
   })
 
   it("refuses a call that names no method and ignores one with no id", () => {
-    const [, refused] = bridgeStep(openBridge("a", limits), {
+    const [, refused] = bridgeStep(openBridge("a", shown, limits), {
       type: "frameCall",
       document: 0,
       id: "x",
@@ -362,7 +373,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
       },
     ])
     expect(
-      bridgeStep(openBridge("a", limits), {
+      bridgeStep(openBridge("a", shown, limits), {
         type: "frameCall",
         document: 0,
         id: {},
@@ -373,7 +384,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
   })
 
   it("counts a call's id and method against the held bytes", () => {
-    const [same, refused] = bridgeStep(openBridge("a", limits), {
+    const [same, refused] = bridgeStep(openBridge("a", shown, limits), {
       type: "frameCall",
       document: 0,
       id: "x".repeat(limits.bytes),
@@ -389,7 +400,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
         answer: { kind: "error", code: "too_many_requests" },
       },
     ])
-    const [alsoSame] = bridgeStep(openBridge("a", limits), {
+    const [alsoSame] = bridgeStep(openBridge("a", shown, limits), {
       type: "frameCall",
       document: 0,
       id: 1,
@@ -407,7 +418,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
       method: "issue.create",
       params,
     })
-    const [held] = bridgeStep(openBridge("a", limits), call(1, {}))
+    const [held] = bridgeStep(openBridge("a", shown, limits), call(1, {}))
     const [same, refused] = bridgeStep(held, call(2, large))
     expect(same).toBe(held)
     expect(refused).toEqual([

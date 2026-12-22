@@ -7,6 +7,8 @@ import {
   SandboxedDocumentFrame,
   pageCall,
   pageListening,
+  pagePressed,
+  pageKey,
   type FrameBridgeLink,
 } from "./sandboxed-document-frame"
 
@@ -148,5 +150,52 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     const second = recorder()
     render(second.link, () => {})
     expect(second.said).toEqual(["opened"])
+  })
+})
+
+describe("a press in the page (APPPANE-003)", () => {
+  it("[APPPANE-003|unit|press-focuses-pane] is heard only while the page holds the keyboard", () => {
+    let presses = 0
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onPressed={() => (presses += 1)}
+        />,
+      ),
+    )
+    const frame = container.querySelector("iframe")
+    const pressed = { jsonrpc: "2.0", method: pagePressed }
+    say(pressed)
+    expect(presses).toBe(0)
+    frame?.focus()
+    say(pressed, window)
+    expect(presses).toBe(0)
+    say(pressed)
+    expect(presses).toBe(1)
+  })
+
+  it("[APPPANE-003|test|the-windows-key-leaves-the-page] hands the window its one key only while its own frame has the keyboard", () => {
+    let keys = 0
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onHostKey={() => (keys += 1)}
+        />,
+      ),
+    )
+    const key = { jsonrpc: "2.0", method: pageKey }
+    say(key)
+    expect(keys).toBe(0)
+    container.querySelector("iframe")?.focus()
+    say(key, window)
+    expect(keys).toBe(0)
+    say(key)
+    expect(keys).toBe(1)
   })
 })

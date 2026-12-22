@@ -36,23 +36,26 @@ use crate::installed_apps::application::{
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime};
+use nessa_app_package::{
+    fits_inline, AppView, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime, ViewOpens,
+    ViewPlace,
+};
 use nessa_apps_core::source::AppSource;
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppDesktopRequest, AppPackage,
     AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer, AppTrust,
-    AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
-    AppsBlockSourceResult, AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode,
-    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
-    AppsIssueCredentialResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
-    AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsSetMountedParams,
-    AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams,
-    AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
-    AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
-    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, AppsUpdateParams,
-    AppsUpdateResult, InstalledApp,
+    AppView as WireAppView, AppViewOpens, AppViewPlace, AppsApproveVersionParams,
+    AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult,
+    AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode, AppsInstallParams,
+    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
+    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
+    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
+    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
+    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
+    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
+    AppsUninstallResult, AppsUpdateParams, AppsUpdateResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
@@ -235,7 +238,7 @@ pub(super) async fn dispatch(
                     &id,
                     &AppsUpdateResult {
                         request_id: params.request_id,
-                        review: wire_review(review),
+                        review: wire_review(*review),
                         app: Some(wire_app(app, None, Some(setup), setup_runs)),
                         turned_off: None,
                     },
@@ -820,9 +823,28 @@ fn wire_review(review: Review) -> AppReview {
             },
         }),
         desktop: review.desktop.into_iter().map(wire_desktop).collect(),
-        place: review.place.map(str::to_owned),
+        views: review.views.iter().map(wire_view).collect(),
         trust: wire_trust(review.trust),
         source: review.source,
+    }
+}
+
+fn wire_view(view: &AppView) -> WireAppView {
+    WireAppView {
+        id: view.id().to_owned(),
+        title: view.title().map(str::to_owned),
+        places: view
+            .places()
+            .iter()
+            .map(|place| match place {
+                ViewPlace::Sidebar => AppViewPlace::Sidebar,
+                ViewPlace::Pane => AppViewPlace::Pane,
+            })
+            .collect(),
+        opens: match view.opens() {
+            ViewOpens::Here => AppViewOpens::Here,
+            ViewOpens::Beside => AppViewOpens::Beside,
+        },
     }
 }
 
@@ -837,6 +859,7 @@ fn wire_app(
         package_version: app.package_version,
         digest: app.digest,
         source: app.source,
+        views: app.views.iter().map(wire_view).collect(),
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
         mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))

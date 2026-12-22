@@ -21,6 +21,7 @@ import { terminalAgentOf } from "../../model/terminal"
 import { switcherRows, type SwitcherRow } from "../../model/session-search"
 import { sessionTime } from "../../model/time-labels"
 import { AgentTile } from "../chrome/agent-tile"
+import { usePaneViews } from "../app-content"
 import { useTerminalSource } from "../terminals/terminal-source"
 import { ListRow } from "../../../ui/list-row"
 import { useWorkspaceFrame } from "../workspace-frame"
@@ -111,6 +112,7 @@ export function QuickSwitcher({
         : null,
     [terminalSource, terminalEntries, only],
   )
+  const appViews = usePaneViews()
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -146,6 +148,12 @@ export function QuickSwitcher({
           title: <Highlight text={row.terminal.title} hits={row.hits} />,
           meta: `#${channelName(row.terminal.channelId)} · Terminal`,
           trailing: sessionTime(row.terminal.startedAtMs, now),
+        }
+      case "app":
+        return {
+          leading: <DesktopIcon name="installApp" />,
+          title: <Highlight text={row.entry.title} hits={row.hits} />,
+          meta: row.entry.title === row.entry.appName ? "App" : row.entry.appName,
         }
       case "newTerminal":
         return {
@@ -195,8 +203,8 @@ export function QuickSwitcher({
   }
 
   const rows = useMemo(
-    () => switcherRows({ query, sessions, channels, channelId, terminals }),
-    [query, sessions, channels, channelId, terminals],
+    () => switcherRows({ query, sessions, channels, channelId, terminals, appViews }),
+    [query, sessions, channels, channelId, terminals, appViews],
   )
   const clamped = Math.min(active, rows.length - 1)
 
@@ -358,6 +366,7 @@ function rowKey(row: SwitcherRow): string {
   if (row.kind === "session") return `session-${row.session.id}`
   if (row.kind === "channel") return `channel-${row.channel.id}`
   if (row.kind === "terminal") return `terminal-${row.terminal.id}`
+  if (row.kind === "app") return `app-${row.entry.appId}/${row.entry.view}`
   if (row.kind === "newTerminal") return "new-terminal"
   return row.text ? "ask" : "new"
 }

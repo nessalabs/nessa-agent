@@ -27,6 +27,7 @@ import {
   type SetupAnswer,
   type SheetEvent,
 } from "../model/setup-sheet"
+import { asksForSidebar } from "../model/app-views"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import {
   AppNotPlacedError,
@@ -258,7 +259,11 @@ export function InstalledAppsProvider({
         }
         dispatchSheet(
           off === undefined
-            ? { ...opened, type: "open", place: review.place }
+            ? {
+                ...opened,
+                type: "open",
+                place: asksForSidebar(review.views) ? "sidebar" : undefined,
+              }
             : { ...opened, type: "openUpdate", off },
         )
       }),

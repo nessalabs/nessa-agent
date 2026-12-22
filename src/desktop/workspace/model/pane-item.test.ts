@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { generatedStrings } from "../../model/testing"
 import {
+  appItem,
   paneItemKey,
   paneItemOf,
   roomProbeKey,
@@ -16,6 +17,7 @@ const items: PaneItem[] = strings.flatMap((text, at) => [
   sessionItem(text),
   widgetItem({ plugin: text, id: strings[(at * 7 + 3) % strings.length] }),
   widgetItem({ plugin: strings[(at * 11 + 5) % strings.length], id: text }),
+  appItem({ appId: text, view: strings[(at * 13 + 1) % strings.length] }),
 ])
 /** One string per item value, for telling equal items from different ones. */
 const valueOf = (item: PaneItem) => JSON.stringify(item)
@@ -37,6 +39,12 @@ describe("a pane item's key", () => {
       "w:experiments:run%003A1",
     )
     expect(paneItemKey(widgetItem({ plugin: "", id: "" }))).toBe("w::")
+  })
+
+  it("[APPPANE-002|unit|view-pane-key] names an app's view by the app and the view", () => {
+    expect(paneItemKey(appItem({ appId: "notes", view: "aside" }))).toBe("a:notes:aside")
+    expect(paneItemOf("a:notes")).toBeNull()
+    expect(paneItemOf("a:notes:aside:more")).toBeNull()
   })
 
   it("keeps apart what the prototype's key let collide", () => {
@@ -76,6 +84,7 @@ describe("a pane item's key", () => {
       ...keys.map((key) => `${key}:`),
       ...keys.map((key) => key.toLowerCase()),
       ...strings.map((text) => `w:${text}`),
+      ...strings.map((text) => `a:${text}`),
       ...strings,
     ]
     let read = 0

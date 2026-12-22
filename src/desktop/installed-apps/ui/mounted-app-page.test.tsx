@@ -13,6 +13,8 @@ import {
 import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
+import type { InstalledApp } from "@nessa/client"
+import { wholeAppView } from "../model/app-views"
 
 const hostMocks = vi.hoisted(() => ({
   hasNativeHost: vi.fn(() => false),
@@ -103,6 +105,7 @@ async function buildStaticPackage(
       digest,
       requestedCapabilities: [],
       desktop: [],
+      views: server ? [] : [wholeAppView],
       trust: "local",
       ...(server ? { server } : {}),
     },
@@ -318,25 +321,29 @@ describe("MountedAppPage (MNTAPP-003)", () => {
 
   type Listing =
     | { readonly kind: "reading" }
-    | {
-        readonly kind: "ready"
-        readonly apps: readonly {
-          readonly appId: string
-          readonly packageVersion: string
-          readonly digest: string
-          readonly mountedSidebar?: boolean
-        }[]
-      }
+    | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
 
-  async function mountPage(appId: string, gateway: unknown, listing: Listing) {
+  type Shown = Partial<Parameters<typeof MountedAppPage>[0]>
+
+  async function mountPage(
+    appId: string,
+    gateway: unknown,
+    listing: Listing,
+    shown: Shown = {},
+  ) {
     activeContainer = document.createElement("div")
     document.body.appendChild(activeContainer)
     activeRoot = createRoot(activeContainer)
-    await renderPage(appId, gateway, listing)
+    await renderPage(appId, gateway, listing, shown)
     return activeContainer
   }
 
-  async function renderPage(appId: string, gateway: unknown, listing: Listing) {
+  async function renderPage(
+    appId: string,
+    gateway: unknown,
+    listing: Listing,
+    shown: Shown = {},
+  ) {
     await act(async () => {
       activeRoot?.render(
         <InstalledAppsContext.Provider
@@ -360,7 +367,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             showSheetIn: vi.fn(),
           }}
         >
-          <MountedAppPage appId={appId} />
+          <MountedAppPage appId={appId} {...shown} />
         </InstalledAppsContext.Provider>,
       )
     })
@@ -383,6 +390,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
           appId: "update-notes",
           packageVersion: "1.0.0",
           digest,
+          views: [wholeAppView],
           mountedSidebar: true,
         },
       ],
@@ -415,6 +423,46 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 
+  it("[APPPANE-004|unit|app-gone-in-pane] says in the pane that the app or its page is gone", async () => {
+    const pkg = await buildStaticPackage("pane-notes", { "index.html": "<h1>notes</h1>" })
+    const gateway = { read: vi.fn().mockResolvedValue(pkg) }
+    const listed = (views: InstalledApp["views"]): Listing => ({
+      kind: "ready",
+      apps: [
+        {
+          appId: "pane-notes",
+          packageVersion: "1.0.0",
+          digest: pkg.review.digest,
+          views,
+        },
+      ],
+    })
+    const pane = { view: "main", place: "pane" } as const
+    const container = await mountPage("pane-notes", gateway, listed([wholeAppView]), pane)
+    const state = () =>
+      container
+        .querySelector("[data-mounted-app-state]")
+        ?.getAttribute("data-mounted-app-state")
+    const frame = () => container.querySelector('[data-mounted-app-frame="pane-notes"]')
+    await vi.waitFor(() => expect(frame()).not.toBeNull())
+    expect(state()).toBeUndefined()
+
+    await renderPage(
+      "pane-notes",
+      gateway,
+      listed([{ ...wholeAppView, id: "home" }]),
+      pane,
+    )
+    expect(state()).toBe("view_removed")
+    expect(frame()).toBeNull()
+
+    await renderPage("pane-notes", gateway, { kind: "ready", apps: [] }, pane)
+    expect(state()).toBe("not_installed")
+
+    await renderPage("pane-notes", gateway, { kind: "reading" }, pane)
+    await vi.waitFor(() => expect(frame()).not.toBeNull())
+  })
+
   it("renders a single Open standalone action for dynamic apps and prepares missing credentials", async () => {
     vi.clearAllMocks()
     const basePkg = await buildStaticPackage(
@@ -441,6 +489,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             appId: "dynamic-app",
             packageVersion: "1.0.0",
             digest: "0".repeat(64),
+            views: [wholeAppView],
             mountedSidebar: true,
           },
         ],
@@ -551,7 +600,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       <SidebarViewProvider value={{ state, dispatch: vi.fn() }}>
         <PlaceContentProvider
           views={{ library: <div data-library-probe /> }}
-          appView={(id) => <Probe id={id} />}
+          appView={({ appId }) => <Probe id={appId} />}
           mountedAppIds={mountedAppIds}
         >
           <PlaceView />

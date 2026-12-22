@@ -3,3 +3,4 @@
 pub(super) mod asset_integrity;
 pub(super) mod desktop;
 pub(super) mod static_package;
+pub(super) mod view;

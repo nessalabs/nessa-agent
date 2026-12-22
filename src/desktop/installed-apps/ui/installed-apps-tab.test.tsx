@@ -18,6 +18,7 @@ import {
 } from "../adapters/installed-apps-gateway"
 import { InstalledAppsProvider } from "./installed-apps-context"
 import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
+import { wholeAppView } from "../model/app-views"
 
 const DIGEST = "a".repeat(64)
 
@@ -100,6 +101,7 @@ function checked(
       digest: "a".repeat(64),
       requestedCapabilities: server ? ["list", "read", "create", "send"] : [],
       desktop: [],
+      views: server ? [] : [wholeAppView],
       trust: "local",
       ...(server ? { server: { entry: "server/main.mjs", runtime: server } } : {}),
     },
@@ -128,7 +130,12 @@ function keeping() {
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       void pkg
       expect(digest).toBe("a".repeat(64))
-      const app = { appId: "notes", packageVersion: "1.0.0", digest: DIGEST }
+      const app = {
+        appId: "notes",
+        packageVersion: "1.0.0",
+        digest: DIGEST,
+        views: [wholeAppView],
+      }
       installed.set(app.appId, app)
       return app
     }),
@@ -139,7 +146,12 @@ function keeping() {
         approval?: AppUpdateApproval,
       ): Promise<AppUpdate> => {
         const review = { ...checked("notes", "1.1.0").review, ...updating.review }
-        const app = { appId: "notes", packageVersion: "1.1.0", digest: review.digest }
+        const app = {
+          appId: "notes",
+          packageVersion: "1.1.0",
+          digest: review.digest,
+          views: [wholeAppView],
+        }
         if (approval === undefined && !updating.onCheck)
           return { kind: "asked", review, turnedOff: updating.turnedOff }
         installed.set(app.appId, app)
@@ -158,6 +170,7 @@ function keeping() {
         appId,
         packageVersion: "1.0.0",
         digest: DIGEST,
+        views: [wholeAppView],
       }
       const updated = { ...current, mountedSidebar: sidebar }
       installed.set(appId, updated)
@@ -457,6 +470,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
     conversations: 3,
     running: 2,
   })
@@ -464,6 +478,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
     appId: "maps",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
     conversations: 0,
     running: 0,
   })
@@ -495,6 +510,7 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
     conversations: 1,
     running: 0,
   })
@@ -561,11 +577,13 @@ it("shows switches only for what an app asks for on this computer, and turns the
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   gateway.installed_.set("todo", {
     appId: "todo",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   let granted = ["notifications", "tray"]
   host.installedAppGrants.mockImplementation(async (appId: string) =>
@@ -602,6 +620,7 @@ it("says why a switch did not turn, and shows what the host holds after", async 
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   // The host took the grant away but could not keep its audit line.
   let granted = ["notifications"]
@@ -634,6 +653,7 @@ it("hands no credential to a program this computer has not let run, and asks bef
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   gateway.servers_.set("notes", "node")
   let granted: string[] = []
@@ -703,7 +723,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
       ...asking.review,
       requestedCapabilities: ["list", "readOthers"],
       desktop: ["notifications", "tray"],
-      place: "sidebar",
+      views: [{ ...wholeAppView, places: ["sidebar", "pane"] }],
     },
   })
   draw(gateway)
@@ -745,12 +765,14 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
     setup: { step: "row", trust: "local" },
   })
   gateway.installed_.set("maps", {
     appId: "maps",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
     setup: { step: "live", trust: "local" },
   })
   draw(gateway)
@@ -790,6 +812,7 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   updating.review = {
     requestedCapabilities: ["list", "send"],
@@ -851,6 +874,7 @@ it("installs a version on its check alone with no sheet, keeping this computer's
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   updating.onCheck = true
   updating.review = { desktop: ["notifications"], trust: "team", digest: "c".repeat(64) }
@@ -880,6 +904,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   updating.onCheck = true
   let releaseFirst: () => void = () => undefined
@@ -903,7 +928,12 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
     }
     return {
       kind: "updated",
-      app: { appId: "notes", packageVersion: "1.1.0", digest: review.digest },
+      app: {
+        appId: "notes",
+        packageVersion: "1.1.0",
+        digest: review.digest,
+        views: [wholeAppView],
+      },
       review,
     }
   })
@@ -930,6 +960,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a rep
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   const answering = gateway.update.getMockImplementation()
   if (!answering) throw new Error("the gateway has no update")
@@ -962,6 +993,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed 
     appId: "notes",
     packageVersion: "1.0.0",
     digest: DIGEST,
+    views: [wholeAppView],
   })
   updating.onCheck = true
   host.installedAppGrants.mockRejectedValue(new Error("disk"))

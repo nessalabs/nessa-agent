@@ -91,6 +91,42 @@ fn a_published_window_is_held_until_withdrawn() {
 }
 
 #[test]
+fn spec_apppane_006_an_apps_pane_is_its_app_and_view_and_nothing_else() {
+    let (windows, org, person) = owner();
+    let slot = windows.open(org.clone(), person.clone()).0;
+    let showing = |item: Value| {
+        let mut window = two_panes();
+        window["columns"][1]["panes"][0]["item"] = item;
+        frame(json!({ "windowId": WINDOW, "revision": 1, "window": window }))
+    };
+    for refused in [
+        json!({ "kind": "app" }),
+        json!({ "kind": "app", "app": { "appId": "nessa", "view": "main" } }),
+        json!({ "kind": "app", "app": { "appId": "notes", "view": "Main" } }),
+        json!({ "kind": "app", "app": { "appId": "notes" } }),
+        json!({ "kind": "draft", "app": { "appId": "notes", "view": "main" } }),
+        json!({ "kind": "app", "conversationId": ID,
+                "app": { "appId": "notes", "view": "main" } }),
+    ] {
+        assert_eq!(
+            code(publish(Some(&slot), showing(refused.clone()))),
+            "invalid_request",
+            "{refused}"
+        );
+    }
+    publish(
+        Some(&slot),
+        showing(json!({ "kind": "app", "app": { "appId": "notes", "view": "aside" } })),
+    );
+    let held = windows.of(&org, &person);
+    let places = held[0].window.places();
+    let PaneContent::App(shown) = places[1].pane.content() else {
+        panic!("an app's pane is held as one")
+    };
+    assert_eq!((shown.app(), shown.view()), ("notes", "aside"));
+}
+
+#[test]
 fn an_older_revision_changes_nothing() {
     let (windows, org, person) = owner();
     let slot = windows.open(org.clone(), person.clone()).0;

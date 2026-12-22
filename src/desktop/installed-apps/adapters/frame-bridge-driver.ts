@@ -8,6 +8,7 @@ import {
   retainedBytesLimit,
   type BridgeAnswer,
   type BridgeEvent,
+  type BridgeShown,
 } from "../model/frame-bridge"
 import { AppSessionClosed, type AppSessions } from "./app-sessions"
 
@@ -42,10 +43,11 @@ export function frameAnswer(id: string | number, answer: BridgeAnswer): unknown 
 
 export function frameBridge(
   appId: string,
+  shown: BridgeShown,
   sessions: AppSessions | undefined,
   holder: string,
 ): FrameBridge {
-  let state = openBridge(appId, { calls: pendingLimit, bytes: retainedBytesLimit })
+  let state = openBridge(appId, shown, { calls: pendingLimit, bytes: retainedBytesLimit })
   let post: ((message: unknown) => void) | undefined
   let ended = false
 
@@ -74,7 +76,7 @@ export function frameBridge(
             ? {
                 jsonrpc: "2.0",
                 method: appContextNotification,
-                params: { projectId: effect.projectId },
+                params: effect.context,
               }
             : frameAnswer(effect.id, effect.answer),
         )

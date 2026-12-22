@@ -85,9 +85,68 @@ impl ExtensionAppId {
     }
 }
 
+/// Maximum UTF-8 bytes in an app view identifier.
+pub const MAX_APP_VIEW_ID_BYTES: usize = 32;
+
+/// A candidate app view identifier was rejected.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidAppViewId;
+
+/// Validated identifier for one view of an extension app: lowercase ASCII
+/// `[a-z0-9][a-z0-9_-]*` up to [`MAX_APP_VIEW_ID_BYTES`] bytes.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct AppViewId(Box<str>);
+
+impl AppViewId {
+    /// Validate an app view identifier without normalizing it.
+    ///
+    /// # Errors
+    /// Returns [`InvalidAppViewId`] for empty, oversized, or disallowed text.
+    pub fn new(value: impl Into<String>) -> Result<Self, InvalidAppViewId> {
+        let value = value.into();
+        let bytes = value.as_bytes();
+        let starts = bytes
+            .first()
+            .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
+        let spelled = bytes.iter().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        });
+        if !starts || !spelled || bytes.len() > MAX_APP_VIEW_ID_BYTES {
+            return Err(InvalidAppViewId);
+        }
+        Ok(Self(value.into_boxed_str()))
+    }
+
+    /// Borrow the validated app view identifier.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_apppane_001_a_view_id_is_short_lowercase_ascii() {
+        let longest = "a".repeat(MAX_APP_VIEW_ID_BYTES);
+        for valid in ["home", "2up", "side-chat_1", longest.as_str()] {
+            assert_eq!(AppViewId::new(valid).unwrap().as_str(), valid);
+        }
+        let too_long = "a".repeat(MAX_APP_VIEW_ID_BYTES + 1);
+        for invalid in [
+            "",
+            "Home",
+            "-home",
+            "_home",
+            "ho me",
+            "ho:me",
+            "hé",
+            too_long.as_str(),
+        ] {
+            assert_eq!(AppViewId::new(invalid), Err(InvalidAppViewId), "{invalid}");
+        }
+    }
 
     #[test]
     fn extension_id_rejects_reserved_default_namespace() {

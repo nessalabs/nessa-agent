@@ -1,3 +1,5 @@
+import type { AppViewPlace } from "../../workspace/model/app-view"
+
 export type SessionPhase = "none" | "opening" | "open"
 
 export interface FrameCall {
@@ -15,8 +17,18 @@ export interface BridgeLimits {
 
 export const retainedBytesLimit = 8 * 1024 * 1024
 
+export interface BridgeShown {
+  readonly view: string
+  readonly place: AppViewPlace
+}
+
+export interface BridgeContext extends BridgeShown {
+  readonly projectId?: string
+}
+
 export interface BridgeState {
   readonly appId: string
+  readonly shown: BridgeShown
   readonly limits: BridgeLimits
   readonly document: number
   readonly session: SessionPhase
@@ -63,11 +75,20 @@ export type BridgeEffect =
       readonly id: string | number
       readonly answer: BridgeAnswer
     }
-  | { readonly kind: "context"; readonly document: number; readonly projectId: string }
+  | {
+      readonly kind: "context"
+      readonly document: number
+      readonly context: BridgeContext
+    }
 
-export function openBridge(appId: string, limits: BridgeLimits): BridgeState {
+export function openBridge(
+  appId: string,
+  shown: BridgeShown,
+  limits: BridgeLimits,
+): BridgeState {
   return {
     appId,
+    shown,
     limits,
     document: 0,
     session: "none",
@@ -117,9 +138,12 @@ function refuse(call: FrameCall, code: BridgeRefusal): BridgeEffect {
 }
 
 function contextFor(state: BridgeState): readonly BridgeEffect[] {
-  return state.listening && state.projectId !== undefined
-    ? [{ kind: "context", document: state.document, projectId: state.projectId }]
-    : []
+  if (!state.listening) return []
+  const context =
+    state.projectId === undefined
+      ? state.shown
+      : { ...state.shown, projectId: state.projectId }
+  return [{ kind: "context", document: state.document, context }]
 }
 
 function sameCall(left: FrameCall, right: FrameCall): boolean {

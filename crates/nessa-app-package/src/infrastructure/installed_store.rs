@@ -17,8 +17,8 @@ use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 
 use crate::application::version_policy::TeamRules;
 use crate::{
-    parse_manifest, PackageError, PackageManifest, VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES,
-    MAX_PATH_BYTES,
+    parse_manifest, AppView, PackageError, PackageManifest, VerifiedPackage, MAX_FILES,
+    MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 
 const SCHEMA: &str = include_str!("installed_store.sql");
@@ -222,6 +222,7 @@ pub struct InstalledApp {
     package_version: String,
     digest: String,
     source: Option<AppSource>,
+    views: Vec<AppView>,
     mounted_sidebar: bool,
 }
 
@@ -244,6 +245,10 @@ impl InstalledApp {
         self.source.as_ref()
     }
 
+    pub fn views(&self) -> &[AppView] {
+        &self.views
+    }
+
     pub fn mounted_sidebar(&self) -> bool {
         self.mounted_sidebar
     }
@@ -254,6 +259,7 @@ impl InstalledApp {
             package_version: manifest.package_version().to_owned(),
             digest: manifest.digest(),
             source: manifest.source().cloned(),
+            views: manifest.views().to_vec(),
             mounted_sidebar,
         }
     }

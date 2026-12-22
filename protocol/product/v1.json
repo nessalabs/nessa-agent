@@ -10637,6 +10637,51 @@
       },
       "required": ["manifest", "assets"]
     },
+    "AppViewPlace": {
+      "type": "string",
+      "enum": ["sidebar", "pane"],
+      "description": "A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals."
+    },
+    "AppViewOpens": {
+      "type": "string",
+      "enum": ["here", "beside"],
+      "description": "Where a view asks to open among the panes: in the focused pane's place, or beside it where there is room."
+    },
+    "AppView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page an app shows inside Nessa. A place is a request: the person decides where it goes.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The view's name within its app, which the page is told. main for an app that declares no views."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "What Nessa calls the view. Absent for an app that declares no views, which goes by the app's name."
+        },
+        "places": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/view.rs#ViewPlace",
+          "items": { "$ref": "#/$defs/AppViewPlace" },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "description": "Where the view can be shown, the preferred place first."
+        },
+        "opens": {
+          "$ref": "#/$defs/AppViewOpens",
+          "description": "Where the view asks to open among the panes."
+        }
+      },
+      "required": ["id", "places", "opens"]
+    },
     "AppReview": {
       "type": "object",
       "additionalProperties": false,
@@ -10705,10 +10750,12 @@
           "$ref": "#/$defs/AppSource",
           "description": "The domain the package says it comes from. Absent for a package that names none, which is a local app."
         },
-        "place": {
-          "type": "string",
-          "enum": ["sidebar"],
-          "description": "Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app."
+        "views": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/view.rs#MAX_VIEWS",
+          "items": { "$ref": "#/$defs/AppView" },
+          "maxItems": 4,
+          "description": "The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own."
         }
       },
       "required": [
@@ -10719,6 +10766,7 @@
         "digest",
         "requestedCapabilities",
         "desktop",
+        "views",
         "trust"
       ]
     },
@@ -10879,7 +10927,7 @@
         },
         "mountedSidebar": {
           "type": "boolean",
-          "description": "The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package whose place is sidebar. Absent pins nothing."
+          "description": "The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing."
         }
       },
       "required": ["requestId", "reviewedDigest"]
@@ -10936,6 +10984,13 @@
           "$ref": "#/$defs/AppSource",
           "description": "The domain the installed package says it comes from. Absent for a local app."
         },
+        "views": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/view.rs#MAX_VIEWS",
+          "items": { "$ref": "#/$defs/AppView" },
+          "maxItems": 4,
+          "description": "The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own."
+        },
         "conversations": {
           "type": "integer",
           "minimum": 0,
@@ -10955,7 +11010,7 @@
           "description": "Where its setup stands. Absent when it could not be read."
         }
       },
-      "required": ["appId", "packageVersion", "digest"]
+      "required": ["appId", "packageVersion", "digest", "views"]
     },
     "AppsSetMountedParams": {
       "type": "object",
@@ -17874,13 +17929,37 @@
     },
     "WorkspacePaneKind": {
       "type": "string",
-      "enum": ["conversation", "draft", "widget", "terminal"],
-      "description": "What a pane shows: a conversation, a draft (a new conversation the person has not started yet), a widget, or one of the person's terminals (named by nothing: agents never read a terminal). Other kinds, such as an open file, are added here."
+      "enum": ["conversation", "draft", "widget", "terminal", "app"],
+      "description": "What a pane shows: a conversation, a draft (a new conversation the person has not started yet), a widget, an installed app's view, or one of the person's terminals (named by nothing: agents never read a terminal). Other kinds, such as an open file, are added here."
+    },
+    "WorkspaceAppView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An installed app's view in a pane, by the app and the view's name there. What the page draws is not here.",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The view's name within its app."
+        }
+      },
+      "required": ["appId", "view"]
     },
     "WorkspacePaneItem": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What one pane shows. A conversation names its conversationId, a widget its widget, and a draft neither.",
+      "description": "What one pane shows. A conversation names its conversationId, a widget its widget, an app its app, and a draft or a terminal nothing.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/WorkspacePaneKind",
@@ -17896,6 +17975,10 @@
         "widget": {
           "$ref": "#/$defs/WorkspaceWidget",
           "description": "The widget, when kind is widget."
+        },
+        "app": {
+          "$ref": "#/$defs/WorkspaceAppView",
+          "description": "The app's view, when kind is app."
         }
       },
       "required": ["kind"]
