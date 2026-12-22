@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useReducer, useRef } from "react"
 import type { AppCatalogueEntry } from "@nessa/client"
 import {
   AppNotPlacedError,
+  GatewayReplacedError,
   addRefusalWords,
   catalogueUnreadWords,
   type InstalledAppsGateway,
@@ -13,7 +14,6 @@ import {
   type AppOffer,
   type CatalogueReading,
 } from "../model/app-catalogue"
-import { GatewayReplacedError } from "../adapters/while-live"
 import { appMayRun, appSignsIn, handAppCredential } from "../adapters/open-standalone-app"
 import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"

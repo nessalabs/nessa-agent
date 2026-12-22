@@ -1,10 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {
   AppNotPlacedError,
+  GatewayReplacedError,
   refusalWords,
+  whileLive,
+  type AppChangeGateway,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
-import { GatewayReplacedError, whileLive } from "../adapters/while-live"
 import {
   appChangesAfter,
   noAppChanges,
@@ -17,7 +19,7 @@ export interface AppChangesOwner {
   readonly state: AppChanges
   readonly run: (
     asked: AppChangeAsked,
-    work: (from: InstalledAppsGateway) => Promise<unknown>,
+    work: (from: AppChangeGateway) => Promise<unknown>,
     words?: (cause: unknown) => string,
   ) => Promise<void>
   readonly dismiss: () => void

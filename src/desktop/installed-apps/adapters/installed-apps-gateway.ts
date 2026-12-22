@@ -168,3 +168,43 @@ export function addRefusalWords(cause: unknown, name: string): string {
       return refusalWords(cause)
   }
 }
+
+export class GatewayReplacedError extends Error {
+  constructor() {
+    super("The gateway this change was made on has been replaced")
+    this.name = "GatewayReplacedError"
+  }
+}
+
+export type AppChangeGateway = Pick<
+  InstalledAppsGateway,
+  | "read"
+  | "catalogueRead"
+  | "uninstall"
+  | "issueCredential"
+  | "revokeCredentials"
+  | "stop"
+>
+
+export function whileLive(
+  gateway: InstalledAppsGateway,
+  live: () => boolean,
+): AppChangeGateway {
+  const checked = async <T>(answer: Promise<T>): Promise<T> => {
+    const settled = await answer.then(
+      (value) => ({ value }),
+      (cause: unknown) => ({ cause }),
+    )
+    if (!live()) throw new GatewayReplacedError()
+    if ("cause" in settled) throw settled.cause
+    return settled.value
+  }
+  return {
+    read: (...args) => checked(gateway.read(...args)),
+    catalogueRead: (...args) => checked(gateway.catalogueRead(...args)),
+    uninstall: (...args) => checked(gateway.uninstall(...args)),
+    issueCredential: (...args) => checked(gateway.issueCredential(...args)),
+    revokeCredentials: (...args) => checked(gateway.revokeCredentials(...args)),
+    stop: (...args) => checked(gateway.stop(...args)),
+  }
+}

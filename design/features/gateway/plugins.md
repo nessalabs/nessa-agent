@@ -570,7 +570,7 @@ Cores, bounds and reused parts, before code.
   `useAppChanges` states each change over it and `useAppCatalogue` states Add,
   which keeps no attempt of its own; `changeShown` in the settings model says
   which card or page a change is said on. A change's gateway is wrapped by
-  `whileLive` (`adapters/while-live.ts`): once the gateway is replaced its
+  `whileLive` (`adapters/installed-apps-gateway.ts`): once the gateway is replaced its
   answers throw, so no step after one runs. The gateway stays the one
   authority on what is installed and pinned (`InstalledAppsContext`, which
   draws a listing only for the gateway it was read from), the host on which

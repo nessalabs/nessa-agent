@@ -8,7 +8,7 @@ import {
   stopInstalledApp,
   type DesktopGrant,
 } from "../../../host"
-import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
+import type { AppChangeGateway } from "../adapters/installed-apps-gateway"
 import {
   appSignsIn,
   handAppCredential,
@@ -36,7 +36,7 @@ async function failureOf(work: Promise<unknown>): Promise<unknown> {
 }
 
 async function changeGrant(
-  gateway: InstalledAppsGateway,
+  gateway: AppChangeGateway,
   requestId: () => string,
   appId: string,
   request: DesktopGrant,
