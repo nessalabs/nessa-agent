@@ -116,6 +116,11 @@ impl Drop for PendingOpening<'_> {
         }
     }
 }
+struct Admitted<'a> {
+    generation: u64,
+    counted: Option<Tries>,
+    _pending: PendingOpening<'a>,
+}
 /// Receipt for an admitted passphrase change. Shared key state has been sealed;
 /// publication truth and audit availability remain independent facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,7 +275,8 @@ impl Vault {
             })
             .map_err(|_| Failure::AuditUnavailable)
     }
-    fn admit(&self, lease: &Lease, waits: bool) -> Result<(u64, PendingOpening<'_>), Failure> {
+    /// Which unlock this may publish over, and the count a password try starts from.
+    fn admit(&self, lease: &Lease, waits: bool) -> Result<Admitted<'_>, Failure> {
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
         }
@@ -283,14 +289,18 @@ impl Vault {
         {
             return Err(Failure::SessionOwned);
         }
-        if waits {
-            let counted = self.repository.tries()?;
+        let counted = waits.then(|| self.repository.tries()).transpose()?;
+        if let Some(counted) = counted {
             if state.wait.remaining(counted, self.clock.seconds()) > 0 {
                 return Err(Failure::Cooldown);
             }
         }
         state.pending = Some(Arc::downgrade(&lease.0));
-        Ok((state.generation, PendingOpening(&self.state)))
+        Ok(Admitted {
+            generation: state.generation,
+            counted,
+            _pending: PendingOpening(&self.state),
+        })
     }
     /// Publish a new encrypted repository and retain its key for this live owner.
     /// Existing storage is not replaced. Busy, ownership, policy, capacity and
@@ -459,22 +469,26 @@ impl Vault {
             RecoveryPublication::Unchanged(problem) => {
                 drop(state);
                 row(open, "unchanged")?;
-                Err(problem)
+                return Err(problem);
             }
             RecoveryPublication::Committed(key) => {
                 unlocked.key = key;
-                drop(state);
-                row(open, "committed").map_err(|_| Failure::RecoveryCodeNotConfirmed)
+                if row(open, "committed").is_ok() {
+                    return Ok(());
+                }
             }
-            // The held key may no longer open the file, and either code may.
-            RecoveryPublication::Uncertain => {
-                state.unlocked = None;
-                state.generation = state.generation.wrapping_add(1);
-                drop(state);
-                let _ = row((Status::Unlocked, Status::Locked), "not_confirmed");
-                Err(Failure::RecoveryCodeNotConfirmed)
-            }
+            RecoveryPublication::Uncertain => {}
         }
+        // The held key may no longer open the file, and either code may; or the
+        // change has no record. The vault locks, as the answer says.
+        Self::seal(&mut state);
+        drop(state);
+        let _ = row((Status::Unlocked, Status::Locked), "not_confirmed");
+        Err(Failure::RecoveryCodeNotConfirmed)
+    }
+    fn seal(state: &mut State) {
+        state.unlocked = None;
+        state.generation = state.generation.wrapping_add(1);
     }
     /// The vault's recovery lock, for the account key that has to follow it.
     pub fn recovery(&self) -> Result<Option<RecoveryLock>, Failure> {
@@ -603,7 +617,7 @@ impl Vault {
     ) -> Result<Status, Failure> {
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
         let guess = setup.is_none() && matches!(proof, Proof::Password(_));
-        let (generation, _pending) = self.admit(lease, guess)?;
+        let admitted = self.admit(lease, guess)?;
         let before = self.status()?;
         let action = match (&proof, &setup) {
             (_, Some(_)) => "setup",
@@ -622,7 +636,9 @@ impl Vault {
             (Proof::Password(passphrase), Some(Setup { entries, code })) => {
                 self.repository.create(passphrase, code.as_ref(), entries)
             }
-            (Proof::Password(passphrase), None) => self.guess(passphrase),
+            (Proof::Password(passphrase), None) => {
+                self.guess(passphrase, admitted.counted.unwrap_or_default())
+            }
             (Proof::Code(code), _) => self
                 .repository
                 .unlock_with_code(code)
@@ -656,7 +672,7 @@ impl Vault {
             )?;
             return Err(Failure::SessionClosed);
         }
-        if state.generation != generation {
+        if state.generation != admitted.generation {
             drop(state);
             self.evidence(
                 lease,
@@ -711,15 +727,24 @@ impl Vault {
         Ok(Status::Unlocked)
     }
     /// One counted try. The count goes up before the password is judged, and
-    /// only a judged wrong password leaves it there.
-    fn guess(&self, passphrase: &Passphrase) -> Result<VaultKey, Failure> {
+    /// only a judged wrong password leaves it there. A count that another process
+    /// moved since `admitted` may owe a wait, so nothing is tried.
+    fn guess(&self, passphrase: &Passphrase, admitted: Tries) -> Result<VaultKey, Failure> {
         let added = {
             let mut state = self.state()?;
             let added = self.repository.change_tries(TriesChange::Add)?;
             state.wait.counted = Some(added);
             added
         };
-        let judged = self.repository.unlock(passphrase);
+        let expected = Tries {
+            wrong: admitted.wrong.saturating_add(1),
+            ..admitted
+        };
+        let judged = if added == expected {
+            self.repository.unlock(passphrase)
+        } else {
+            Err(Failure::Busy)
+        };
         match &judged {
             Ok(_) => self.clear_tries(),
             Err(Failure::WrongPassphrase) => {
@@ -728,7 +753,12 @@ impl Vault {
             // Left counted when giving it back fails, which only waits longer.
             Err(_) => {
                 if let Ok(counted) = self.repository.change_tries(TriesChange::GiveBack(added)) {
-                    self.state()?.wait.counted = Some(counted);
+                    let mut state = self.state()?;
+                    if counted == admitted {
+                        state.wait.counted = Some(counted);
+                    } else {
+                        state.wait.start(counted, self.clock.seconds());
+                    }
                 }
             }
         }

@@ -5,10 +5,13 @@ pub fn eval_control(serving: bool) -> Result<Option<nessa_eval_control::Running>
     let folder = std::env::var_os("NESSA_EVAL_CONTROL")
         .map(std::path::PathBuf::from)
         .ok_or("an eval build serves only in an eval world: NESSA_EVAL_CONTROL is not set")?;
-    let process = std::env::var("NESSA_EVAL_PROCESS").unwrap_or_else(|_| "gateway".to_owned());
-    nessa_eval_control::start(&folder, &process)
+    nessa_eval_control::start(&folder, &process())
         .map(Some)
         .map_err(|error| error.to_string())
+}
+
+fn process() -> String {
+    std::env::var("NESSA_EVAL_PROCESS").unwrap_or_else(|_| "gateway".to_owned())
 }
 
 pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService) {
@@ -65,7 +68,6 @@ impl crate::secrets::SecretStore for KeyStoreEntry {
 }
 
 pub(super) fn key_store_entry() -> Option<std::sync::Arc<dyn crate::secrets::SecretStore>> {
-    let process = std::env::var("NESSA_EVAL_PROCESS").unwrap_or_else(|_| "gateway".to_owned());
     nessa_eval_control::key_store()
-        .map(|store| std::sync::Arc::new(KeyStoreEntry(store.join(process))) as _)
+        .map(|store| std::sync::Arc::new(KeyStoreEntry(store.join(process()))) as _)
 }

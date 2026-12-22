@@ -85,19 +85,9 @@ pub(super) async fn dispatch(
     let opens = operation.opens();
     let locks = matches!(operation, Operation::Lock);
     let routes = routes.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        run(&routes, &lease, operation).and_then(|done| match done {
-            Done::Made(code) => Ok(Reply::Code(VaultRecoveryCode {
-                code: code.written().to_string(),
-            })),
-            Done::Moved => routes
-                .vault
-                .standing()
-                .map(|standing| Reply::Status(status(&standing))),
-        })
-    })
-    .await
-    .unwrap_or(Err(Failure::Unavailable));
+    let result = tokio::task::spawn_blocking(move || run(&routes, &lease, operation))
+        .await
+        .unwrap_or(Err(Failure::Unavailable));
     let sealed = locks || matches!(result, Err(Failure::RecoveryCodeNotConfirmed));
     let cleanup = state
         .accounts
@@ -253,20 +243,30 @@ fn typed_code(params: Value) -> Result<RecoveryCode, &'static str> {
         serde_json::from_value(params).map_err(|_| "invalid_request")?;
     RecoveryCode::read(&Zeroizing::new(params.code)).map_err(code)
 }
-enum Done {
-    Moved,
-    Made(RecoveryCode),
-}
 enum Reply {
     Status(VaultStatus),
     Code(VaultRecoveryCode),
 }
-fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Done, Failure> {
+fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Reply, Failure> {
     let vault = &routes.vault;
+    let unread = match operation {
+        Operation::ConfirmCode(_) => Failure::RecoveryCodeNotConfirmed,
+        _ => Failure::Unavailable,
+    };
     let moved = match operation {
-        Operation::Status => return Ok(Done::Moved),
+        Operation::Status => {
+            return vault
+                .standing()
+                .map(|standing| Reply::Status(status(&standing)))
+        }
         Operation::Lock => vault.lock(lease),
-        Operation::MakeCode => return vault.make_recovery_code(lease).map(Done::Made),
+        Operation::MakeCode => {
+            return vault.make_recovery_code(lease).map(|code| {
+                Reply::Code(VaultRecoveryCode {
+                    code: code.written().to_string(),
+                })
+            })
+        }
         Operation::ConfirmCode(code) => vault.confirm_recovery_code(lease, &code),
         Operation::Setup(passphrase) => open(routes, lease, |snapshot| {
             if snapshot
@@ -283,7 +283,16 @@ fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Done
             open(routes, lease, |_| vault.unlock_with_code(lease, code))
         }
     };
-    moved.map(|_| Done::Moved)
+    moved?;
+    // What was done stands. When its answer can't be read, the vault is left locked,
+    // which is what the refusal means.
+    vault
+        .standing()
+        .map(|standing| Reply::Status(status(&standing)))
+        .map_err(|_| {
+            let _ = vault.lock(lease);
+            unread
+        })
 }
 fn open(
     routes: &VaultRoutes,

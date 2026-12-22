@@ -797,6 +797,108 @@ fn spec_vaultshort_014_new_code_not_confirmed() {
     computer.vault.unlock_with_code(&lease, made).unwrap();
 }
 
+/// Runs once, just after a chosen row was asked for.
+type Then = Box<dyn FnOnce() -> Result<(), Failure> + Send>;
+struct Meanwhile {
+    file: FileAudit,
+    then: std::sync::Mutex<Option<(&'static str, &'static str, Then)>>,
+}
+impl Audit for Meanwhile {
+    fn record(&self, record: &AuditRecord) -> Result<(), Failure> {
+        let then =
+            self.then.lock().unwrap().take_if(|(action, result, _)| {
+                (record.action, record.result) == (*action, *result)
+            });
+        match then {
+            Some((_, _, then)) => then(),
+            None => self.file.record(record),
+        }
+    }
+}
+/// A second process on this computer's vault.
+fn beside(
+    computer: &Computer,
+    action: &'static str,
+    result: &'static str,
+    then: Then,
+) -> Arc<Vault> {
+    let directory = computer.directory.path();
+    Vault::new(
+        Arc::new(
+            EncryptedFileVault::new(directory.join("vault"), Arc::new(OsEntropy))
+                .with_recovery(computer.keys.clone(), Arc::new(Wall)),
+        ),
+        Arc::new(Meanwhile {
+            file: FileAudit::new(directory.join("audit-beside"), Arc::new(Wall)),
+            then: std::sync::Mutex::new(Some((action, result, then))),
+        }),
+        computer.clock.clone(),
+    )
+}
+fn caller() -> Caller {
+    Caller {
+        principal: "owner".into(),
+        credential: "beside".into(),
+    }
+}
+
+#[test]
+fn spec_vaultshort_007_two_processes_owe_one_wait() {
+    let (computer, session, _) = Computer::set_up(SHORT);
+    computer.vault.lock(&session.lease()).unwrap();
+    for _ in 0..nessa_vault::contract::FAILED_ATTEMPTS - 1 {
+        assert_eq!(
+            computer.open(&session, OTHER_SHORT),
+            Err(Failure::WrongPassphrase)
+        );
+    }
+    let (first, lease) = (computer.vault.clone(), session.lease());
+    let second = beside(
+        &computer,
+        "unlock",
+        "requested",
+        Box::new(move || {
+            assert_eq!(
+                first.unlock(&lease, phrase(OTHER_SHORT)),
+                Err(Failure::WrongPassphrase)
+            );
+            Ok(())
+        }),
+    );
+    let beside = second.session("beside".into(), caller());
+    assert_eq!(
+        second.unlock(&beside.lease(), phrase(SHORT)),
+        Err(Failure::Busy)
+    );
+    assert_eq!(
+        second.unlock(&beside.lease(), phrase(SHORT)),
+        Err(Failure::Cooldown)
+    );
+    assert_eq!(second.standing().unwrap().retry_after_seconds, 30);
+}
+
+#[test]
+fn spec_vaultshort_014_a_code_change_without_a_record_locks_the_vault() {
+    let (computer, session, _) = Computer::set_up(SHORT);
+    computer.vault.lock(&session.lease()).unwrap();
+    let vault = beside(
+        &computer,
+        "recovery_code_changed",
+        "committed",
+        Box::new(|| Err(Failure::AuditUnavailable)),
+    );
+    let window = vault.session("beside".into(), caller());
+    let lease = window.lease();
+    vault.unlock(&lease, phrase(SHORT)).unwrap();
+    let made = vault.make_recovery_code(&lease).unwrap();
+    assert_eq!(
+        vault.confirm_recovery_code(&lease, &made),
+        Err(Failure::RecoveryCodeNotConfirmed)
+    );
+    assert_eq!(vault.status(), Ok(Status::Locked));
+    vault.unlock_with_code(&lease, made).unwrap();
+}
+
 struct NoEvidence(AtomicBool);
 impl Audit for NoEvidence {
     fn record(&self, _: &AuditRecord) -> Result<(), Failure> {

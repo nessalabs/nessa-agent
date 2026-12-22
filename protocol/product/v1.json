@@ -19211,7 +19211,7 @@
         "retryAfterSeconds": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 3600,
+          "maximum": 9007199254740991,
           "description": "Seconds until the gateway takes another password after wrong ones. A recovery code never waits."
         },
         "recoveryCodeSetAt": {
@@ -19259,8 +19259,8 @@
       "properties": {
         "code": {
           "type": "string",
-          "minLength": 34,
-          "maxLength": 34,
+          "minLength": 1,
+          "maxLength": 256,
           "description": "Seven groups of four letters and digits joined by dashes. Never logged or saved by the gateway."
         }
       },

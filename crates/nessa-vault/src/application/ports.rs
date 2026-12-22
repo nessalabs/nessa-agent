@@ -43,7 +43,7 @@ pub trait DeviceKeyStore: Send + Sync {
 }
 /// Wrong passwords counted for the vault. `cleared` tells one run of tries from
 /// the next, so a try from an earlier run is never given back to a later one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tries {
     pub wrong: u32,
     pub cleared: u64,

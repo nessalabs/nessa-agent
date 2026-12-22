@@ -15,6 +15,10 @@ model:
 ---
 # The account key follows the recovery code
 
+The vault's half is built: the lock, the mark, and taking the person's code. No
+cloud account key exists in the app yet, so nothing calls `use_persons_code` or
+`account_locked` until the change that adds it.
+
 ```mermaid
 stateDiagram-v2
     [*] --> NoCode

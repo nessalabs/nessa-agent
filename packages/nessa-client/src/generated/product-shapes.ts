@@ -3373,12 +3373,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   VaultPassphraseParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"passphrase":{"type":["string"]}},"required":["passphrase"]}',
   VaultRecoveryCode:
-    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":34,"maxLength":34}},"required":["code"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":256}},"required":["code"]}',
   VaultRecoveryCodeParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":256}},"required":["code"]}',
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
-    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":3600},"recoveryCodeSetAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
   VisitorStatementParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"toward":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"windowKey":{"type":["string"],"pattern":"^[0-9a-f]{64}$"}},"required":["toward","windowKey"]}',
   VisitorStatementResult:

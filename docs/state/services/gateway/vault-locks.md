@@ -46,7 +46,7 @@ stateDiagram-v2
 | Short password, a key is already saved | Use it. A saved key is never replaced, because a vault may need it. |
 | Opening with a short password, and the saved key is gone or another one | Refused: `vault_device_key_missing`, and not counted as a wrong password. The recovery code still opens the vault. |
 | A code is made but never typed back | It opens nothing and is forgotten when the vault locks or the connection closes. |
-| The write of a new code can't be confirmed | The vault locks and answers `vault_recovery_code_not_confirmed`. The person keeps both codes until one opens the vault. |
+| The write of a new code, or its audit record, can't be confirmed | The vault locks and answers `vault_recovery_code_not_confirmed`. The person keeps both codes until one opens the vault. |
 | A code is made in a vault from before recovery codes, with a password under 15 characters | Refused: `vault_password_change_needed`. That password would otherwise stay the only protection. |
 | Password changed, or a new code confirmed | The vault gets a new data key, so an old copy with its old password or old code can't open newer data. |
 | Another computer already has the person's code | This vault takes that code's public half instead of making its own, with a new data key. One person has one code. |

@@ -35,8 +35,9 @@ arguments, environment variables or files. UI dialogs use one reusable
 vault port and hold passphrase input only in transient component state. Onboarding
 sets up the vault; protected GitHub access requests an unlock when needed.
 Existing OS entries are read only for an explicit one-time verified migration;
-apart from the computer's key for a short password, normal setup and operation
-never access a keychain.
+apart from the computer's own vault key, normal setup and operation never access a
+keychain. That entry is read without a prompt whenever the app asks for the
+vault's status, to say whether a short password can be used here.
 An unavailable legacy key needed for existing ciphertext refuses migration and
 preserves source data. There is no silent reset or plaintext key-file fallback.
 
@@ -54,7 +55,7 @@ be the only thing protecting a copied file.
 | Order | The code is made, typed back, and only then locks anything. A short password needs a confirmed code. |
 | Retiring | A new password, a new code or another computer's code makes a new data key, so an old copy of the file with an old password opens only old data. |
 | Tries | One count for the vault, saved before each try when the vault needs the computer's key. Five wrong tries wait 30 seconds, doubling to an hour. A restart starts the current wait again. |
-| No key store | Only a password that opens the vault alone. Servers are unchanged. |
+| No key store | Only a password that opens the vault alone. A server whose key store does not answer keeps the 15-character floor. |
 
 Rejected: counting wrong tries on the server, because whoever runs the server
 could skip the count; a second layout for every vault, because servers and
@@ -377,9 +378,9 @@ isolation is introduced by these admission and allocation changes.
 
 ## Compatible local security hardening
 
-The new setup/change rule is distinct from bounded legacy unlock parsing. It
-requires fifteen original trimmed Unicode characters, checks a licensed public
-common-password snapshot and periodic repeated text through borrowed comparisons,
+The new setup/change rule is distinct from bounded legacy unlock parsing. It counts
+original trimmed Unicode characters ([which lengths need what](#short-passwords-and-the-recovery-code)),
+checks a licensed public common-password snapshot and periodic repeated text through borrowed comparisons,
 and keeps original input bytes for cryptography. It does not estimate guaranteed
 entropy or send input to a service. Existing twelve-character vaults remain usable.
 
@@ -390,24 +391,9 @@ entropy or send input to a service. Existing twelve-character vaults remain usab
 | Previously accepted weak vault unlock | Original input goes through existing KDF; new strength check is absent |
 | UI new setup vs existing unlock | Consume separate published floors; backend owns final strength decision |
 
-Failed attempts belong to the authenticated principal/credential tuple, not the
-connection lease. Keep one global KDF permit, 1,024 compact caller slots and at
-most 512 retained identity bytes per slot. Unknown callers at capacity receive
-Capacity; active penalties and verified-controller slots are not evicted. This
-protects known controllers but cannot promise unlimited new-identity admission.
-Restart clears budgets. Enough separately issued credentials can temporarily
-exclude an untracked controller, an explicit bounded-resource tradeoff.
-
-| Caller event/order | Required behavior |
-| --- | --- |
-| Caller A fails five times | A cools down; B's correct input remains eligible |
-| A reconnects under same authenticated tuple | Retain A's partial failures/cooldown |
-| Different credential under same principal | Independent device/controller budget |
-| A succeeds | Reset only A; preserve B's penalty |
-| Active KDF or caller table saturation | Busy or Capacity before further KDF; no penalty eviction |
-| Quiet unverified caller for full cooldown | Retire slot; retained successful-controller slot remains |
-| Wrong phrase followed by audit failure | Keep failure accounting; reconnect cannot shed it |
-| Monotonic clock saturates | Fail closed without overflow |
+Failed attempts belong to the vault, not to a caller: see
+[wrong passwords](../../state/services/gateway/vault-guesses.md). One global KDF
+permit still bounds the work.
 
 Linux process-local protection is composed before dispatch, runtime or key
 loading for every nessa invocation, including the native passphrase bridge.

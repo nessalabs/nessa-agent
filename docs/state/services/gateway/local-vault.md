@@ -110,8 +110,9 @@ access remains subject to the gateway's existing credential and Cedar checks.
 Existing GitHub credentials and inbox keys may need one final OS-store unlock for
 import. Nessa verifies encrypted receipts before deleting each old entry. Missing
 keys, unreadable data or failed retirement preserve the old ciphertext and refuse
-protected use. After a successful import, only a short password reads the OS
-credential store, for the computer's key.
+protected use. After a successful import, the only OS entry
+Nessa reads is this computer's own vault key. A status read asks for it without a
+prompt, to say whether a short password can be used here.
 
 Wrong passwords are counted for the whole vault, with waits that grow and, for a
 vault with a short password, survive a restart. [Counting wrong vault
