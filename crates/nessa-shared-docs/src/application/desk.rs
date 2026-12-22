@@ -22,7 +22,7 @@ impl Carrier {
         let joined = self
             .ports
             .docs
-            .join(&self.shared.doc, owner, have.as_deref())
+            .join_unseen(&self.shared.doc, owner, have.as_deref())
             .await
             .map_err(after_doc)?;
         if !joined.can_write {
@@ -79,7 +79,9 @@ impl Carrier {
     pub(super) async fn local(&mut self, stay: &mut Stay, event: Option<LiveEvent>) -> Kept<()> {
         match event {
             Some(LiveEvent::Changed { .. }) => stay.desk.has_news = true,
-            Some(LiveEvent::Presence { writer, by, data }) => {
+            Some(LiveEvent::Presence {
+                writer, by, data, ..
+            }) => {
                 self.keep_cursor(stay, writer, &by, data).await;
             }
             Some(LiveEvent::Ended(ConnectionEnd::AccessEnded | ConnectionEnd::Removed)) => {

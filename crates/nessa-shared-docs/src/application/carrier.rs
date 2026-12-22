@@ -84,11 +84,17 @@ pub(super) struct Carrier {
 
 pub(super) type Kept<T> = Result<T, Then>;
 
+const GUEST: &str = "nessa-guest:";
+
 pub(super) fn outside_person(person: &Person) -> PersonId {
     match person {
         Person::Account { account } => PersonId::new(format!("nessa-account:{account}")),
-        Person::Guest { guest } => PersonId::new(format!("nessa-guest:{guest}")),
+        Person::Guest { guest } => PersonId::new(format!("{GUEST}{guest}")),
     }
+}
+
+pub fn is_guest(person: &PersonId) -> bool {
+    person.as_str().starts_with(GUEST)
 }
 
 impl From<ServiceProblem> for Then {

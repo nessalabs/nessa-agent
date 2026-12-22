@@ -28,6 +28,7 @@ pub mod host_install;
 pub mod installed_apps;
 pub mod leader_relay;
 pub mod limits;
+pub mod live_docs;
 pub mod local_team;
 pub mod mcp_servers;
 pub mod nessa_cloud;

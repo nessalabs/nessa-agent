@@ -135,13 +135,32 @@ impl LiveDocs {
         author: Author,
         have: Option<&[u8]>,
     ) -> Result<JoinedDoc, DocRefusal> {
+        self.enter(doc, author, have, true).await
+    }
+
+    pub async fn join_unseen(
+        &self,
+        doc: &DocId,
+        author: Author,
+        have: Option<&[u8]>,
+    ) -> Result<JoinedDoc, DocRefusal> {
+        self.enter(doc, author, have, false).await
+    }
+
+    async fn enter(
+        &self,
+        doc: &DocId,
+        author: Author,
+        have: Option<&[u8]>,
+        is_seen: bool,
+    ) -> Result<JoinedDoc, DocRefusal> {
         if !self.may(doc, &author, AccessAsk::Read).await? {
             return Err(DocRefusal::NotFound);
         }
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
         let session = opened(&self.ports, doc, &mut session).await?;
-        let joined = session.join(author, have).await?;
+        let joined = session.join(author, have, is_seen).await?;
         Ok(JoinedDoc {
             live: LiveId {
                 doc: doc.clone(),
@@ -159,7 +178,7 @@ impl LiveDocs {
         let mut session = slot.session.lock().await;
         let session = joined(&mut session, live)?;
         match session.add_piece(live.writer, piece)? {
-            Some(change) => session.change(live.writer, &change).await.map(Some),
+            Some(change) => session.change(live.writer, &change).await,
             None => Ok(None),
         }
     }
@@ -169,7 +188,7 @@ impl LiveDocs {
         live: &LiveId,
         outside: &Outside,
         change: &[u8],
-    ) -> Result<u64, DocRefusal> {
+    ) -> Result<Option<u64>, DocRefusal> {
         let slot = self.slot_of(live)?;
         let mut session = slot.session.lock().await;
         let session = joined(&mut session, live)?;

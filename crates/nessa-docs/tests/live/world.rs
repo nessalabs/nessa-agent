@@ -29,7 +29,8 @@ pub fn person(name: &str) -> Author {
 pub fn agent(person: &str) -> Author {
     Author {
         kind: AuthorKind::Agent {
-            execution: "exec-1".into(),
+            lease: "lease-1".into(),
+            turn: Some("turn-1".into()),
         },
         person: PersonId::new(person),
         surface: "agent".into(),
@@ -73,7 +74,21 @@ impl World {
         log: Arc<dyn DocLog>,
         text: &str,
     ) -> Self {
-        let doc = DocId::new("doc-1");
+        Self::of(DocId::new("doc-1"), merge, memory, log, text)
+    }
+
+    pub fn called(doc: DocId, merge: Arc<dyn DocMerge>, text: &str) -> Self {
+        let log = MemoryDocLog::default();
+        Self::of(doc, merge, log.clone(), Arc::new(log), text)
+    }
+
+    fn of(
+        doc: DocId,
+        merge: Arc<dyn DocMerge>,
+        memory: MemoryDocLog,
+        log: Arc<dyn DocLog>,
+        text: &str,
+    ) -> Self {
         let versions = MemoryVersions::new(CAP);
         versions.publish(&doc, text);
         let access = MemoryAccess::default();
@@ -112,13 +127,22 @@ impl World {
 
     pub async fn try_join(&self, name: &str) -> Result<Window, DocRefusal> {
         let joined = self.live.join(&self.doc, person(name), None).await?;
+        Ok(self.window(name, joined))
+    }
+
+    pub async fn carrier(&self) -> Window {
+        let joined = self.live.join_unseen(&self.doc, person("ana"), None).await;
+        self.window("ana", joined.unwrap())
+    }
+
+    fn window(&self, name: &str, joined: JoinedDoc) -> Window {
         let mut copy = self.ports.merge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
-        Ok(Window {
+        Window {
             name: name.into(),
             copy,
             joined,
-        })
+        }
     }
 
     pub async fn rejoin(&self, window: &mut Window) {
@@ -133,7 +157,7 @@ impl World {
 
     pub async fn send(&self, window: &Window, change: &[u8]) -> Result<u64, DocRefusal> {
         let saved = self.live.change(window.live(), whole(change)).await;
-        saved.map(Option::unwrap)
+        saved.map(Option::unwrap_or_default)
     }
 
     pub async fn types(&self, window: &mut Window, after: &str, text: &str) -> u64 {

@@ -7,12 +7,13 @@ parent: gateway
 summary: One session per open document takes every change in turn and saves it
   before anyone else sees it, so everyone ends with the same text and nothing a
   person was told is saved is lost.
-sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+sourceRevision: "bfb30266b279ce499827758682717bf76c3d5fc0"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
+  - crates/nessa-gateway/src/live_docs/desk.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDoc.tla
@@ -72,11 +73,19 @@ stateDiagram-v2
 | Saved | Everyone connected is sent the change, and then its sender is answered. |
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
+| Someone joins or leaves | The others are told who, and the person joining is told of each person there. The connection that carries edits to and from people outside is not a person and is not shown; each person outside is shown while their cursor is. Where someone's cursor is is passed on and never saved. |
 | Access ends | The person's connection closes in the same step. A later change from it is refused. |
 | Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
 
 A caller that goes away while a write is out leaves the session in `Saving`;
 the next event finds that and ends the session with `reload`.
+
+A window reaches a session through its socket's desk
+(`crates/nessa-gateway/src/live_docs`). The desk gives each join its own live
+id, good only on that socket, and leaves every document when the socket
+closes. Who is there is not in the
+model. Neither are sizes: a change that would make the text, or the text with
+its editing history, too large is refused before it is merged.
 
 ## Rules the model checks
 

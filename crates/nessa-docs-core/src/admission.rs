@@ -5,6 +5,9 @@ pub const CHANGE_PER_DOCUMENT: usize = 2;
 pub const FIRST_OUTSIDE_WRITER: u32 = 1 << 31;
 pub const MAX_NEW_OUTSIDE_WRITERS: usize = 8;
 pub const MAX_OUTSIDE_SHOWN: usize = 256;
+pub const STATE_PER_DOCUMENT: usize = 2;
+pub const STATE_PER_CHANGE: usize = 16;
+pub const SPLICE_STATE_BYTES: usize = 128;
 pub const COPY_AFTER_CHANGES: u64 = 512;
 pub const COPY_AFTER_BYTES: u64 = 1024 * 1024;
 
@@ -20,6 +23,18 @@ pub fn fits(document_bytes: usize, added_bytes: usize, limit: usize) -> bool {
     document_bytes
         .checked_add(added_bytes)
         .is_some_and(|total| total <= limit)
+}
+
+pub fn state_growth(change_bytes: usize) -> usize {
+    change_bytes.saturating_mul(STATE_PER_CHANGE)
+}
+
+pub fn splice_growth(inserted_bytes: usize, splices: usize) -> usize {
+    inserted_bytes.saturating_add(splices.saturating_mul(SPLICE_STATE_BYTES))
+}
+
+pub fn state_fits(state_bytes: usize, document_bytes: usize) -> bool {
+    state_bytes <= document_bytes.saturating_mul(STATE_PER_DOCUMENT)
 }
 
 pub fn adds_only_as<W: Copy, P: PartialEq>(

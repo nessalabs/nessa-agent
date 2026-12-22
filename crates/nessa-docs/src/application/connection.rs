@@ -1,8 +1,8 @@
 use crate::domain::{Author, ConnectionEnd, DocRefusal, PersonId, WriterId};
 use nessa_docs_core::admission::{change_fits, MAX_WAITING_EVENTS};
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
-use tokio::sync::mpsc;
+use std::sync::Arc;
+use tokio::sync::{mpsc, watch};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LiveEvent {
@@ -14,6 +14,7 @@ pub enum LiveEvent {
     Presence {
         writer: WriterId,
         by: Author,
+        here: bool,
         data: Option<Vec<u8>>,
     },
     Ended(ConnectionEnd),
@@ -61,31 +62,33 @@ pub(super) struct Connection {
     pub(super) author: Author,
     pub(super) writer: WriterId,
     pub(super) can_write: bool,
-    pub(super) shows_presence: bool,
+    pub(super) presence: Option<Vec<u8>>,
+    pub(super) is_seen: bool,
     pub(super) outside: HashMap<WriterId, Author>,
     pub(super) pieces: Pieces,
     events: mpsc::Sender<LiveEvent>,
-    ended: Arc<OnceLock<ConnectionEnd>>,
+    ended: watch::Sender<Option<ConnectionEnd>>,
 }
 
 impl Connection {
     pub(super) fn open(author: Author, writer: WriterId, can_write: bool) -> (Self, LiveEvents) {
         let (sender, receiver) = mpsc::channel(MAX_WAITING_EVENTS);
-        let ended = Arc::new(OnceLock::new());
+        let (ended, end) = watch::channel(None);
         (
             Self {
                 author,
                 writer,
                 can_write,
-                shows_presence: false,
+                presence: None,
+                is_seen: true,
                 outside: HashMap::new(),
                 pieces: Pieces::default(),
                 events: sender,
-                ended: ended.clone(),
+                ended,
             },
             LiveEvents {
                 events: receiver,
-                ended,
+                end: LiveEnd(end),
                 told: false,
             },
         )
@@ -93,6 +96,15 @@ impl Connection {
 
     pub(super) fn person(&self) -> &PersonId {
         &self.author.person
+    }
+
+    pub(super) fn here(&self) -> LiveEvent {
+        LiveEvent::Presence {
+            writer: self.writer,
+            by: self.author.clone(),
+            here: true,
+            data: self.presence.clone(),
+        }
     }
 
     pub(super) fn send(&self, event: LiveEvent) -> bool {
@@ -110,30 +122,53 @@ impl Connection {
     }
 
     pub(super) fn end(self, reason: ConnectionEnd) {
-        self.ended.get_or_init(|| reason);
+        self.ended.send_replace(Some(reason));
     }
 }
 
 pub struct LiveEvents {
     events: mpsc::Receiver<LiveEvent>,
-    ended: Arc<OnceLock<ConnectionEnd>>,
+    end: LiveEnd,
     told: bool,
 }
 
+#[derive(Clone)]
+pub struct LiveEnd(watch::Receiver<Option<ConnectionEnd>>);
+
+impl LiveEnd {
+    pub fn is_over(&self) -> bool {
+        self.reason().is_some()
+    }
+
+    pub async fn wait(&mut self) {
+        let _ended_or_dropped = self.0.wait_for(Option::is_some).await;
+    }
+
+    fn reason(&self) -> Option<ConnectionEnd> {
+        let dropped = self.0.has_changed().is_err();
+        let reason = *self.0.borrow();
+        reason.or(dropped.then_some(ConnectionEnd::Reload))
+    }
+}
+
 impl LiveEvents {
+    pub fn end(&self) -> LiveEnd {
+        self.end.clone()
+    }
+
     pub async fn next(&mut self) -> Option<LiveEvent> {
         if self.told {
             return None;
         }
-        if self.ended.get().is_none() {
+        if !self.end.is_over() {
             if let Some(event) = self.events.recv().await {
-                if self.ended.get().is_none() {
+                if !self.end.is_over() {
                     return Some(event);
                 }
             }
         }
         self.told = true;
-        let reason = self.ended.get().copied().unwrap_or(ConnectionEnd::Reload);
+        let reason = self.end.reason().unwrap_or(ConnectionEnd::Reload);
         Some(LiveEvent::Ended(reason))
     }
 }

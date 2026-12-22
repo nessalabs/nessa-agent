@@ -30,7 +30,8 @@ CREATE TABLE changes(
     author_kind TEXT CHECK(author_kind IN ('person', 'agent', 'outside')),
     author_person TEXT,
     author_surface TEXT,
-    author_execution TEXT,
+    author_lease TEXT,
+    author_turn TEXT,
     at INTEGER NOT NULL,
     PRIMARY KEY(doc, seq));
 CREATE TABLE owed(
@@ -69,7 +70,8 @@ CREATE TABLE changes(
     author_kind text CHECK(author_kind IN ('person', 'agent', 'outside')),
     author_person text,
     author_surface text,
-    author_execution text,
+    author_lease text,
+    author_turn text,
     at bigint NOT NULL,
     PRIMARY KEY(doc, seq));
 CREATE TABLE owed(
@@ -175,37 +177,39 @@ fn hold(tx: &mut dyn Tx, doc: &str, session: SessionNumber) -> Result<(), Failur
     Ok(())
 }
 
-fn author_columns(author: Option<&Author>) -> [Option<String>; 4] {
+fn author_columns(author: Option<&Author>) -> [Option<String>; 5] {
     let Some(author) = author else {
-        return [None, None, None, None];
+        return [None, None, None, None, None];
     };
-    let (kind, execution) = match &author.kind {
-        AuthorKind::Person => ("person", None),
-        AuthorKind::Agent { execution } => ("agent", Some(execution.clone())),
-        AuthorKind::Outside => ("outside", None),
+    let (kind, lease, turn) = match &author.kind {
+        AuthorKind::Person => ("person", None, None),
+        AuthorKind::Agent { lease, turn } => ("agent", Some(lease.clone()), turn.clone()),
+        AuthorKind::Outside => ("outside", None, None),
     };
     [
         Some(kind.into()),
         Some(author.person.to_string()),
         Some(author.surface.clone()),
-        execution,
+        lease,
+        turn,
     ]
 }
 
 fn read_author(row: &Row, first: usize) -> Result<Option<Author>, Failure> {
-    let columns: [Option<String>; 4] = [
+    let columns: [Option<String>; 5] = [
         row.get(first)?,
         row.get(first + 1)?,
         row.get(first + 2)?,
         row.get(first + 3)?,
+        row.get(first + 4)?,
     ];
     let (kind, person, surface) = match columns {
-        [None, None, None, None] => return Ok(None),
-        [Some(kind), Some(person), Some(surface), execution] => {
-            let kind = match (kind.as_str(), execution) {
-                ("person", None) => AuthorKind::Person,
-                ("agent", Some(execution)) => AuthorKind::Agent { execution },
-                ("outside", None) => AuthorKind::Outside,
+        [None, None, None, None, None] => return Ok(None),
+        [Some(kind), Some(person), Some(surface), lease, turn] => {
+            let kind = match (kind.as_str(), lease, turn) {
+                ("person", None, None) => AuthorKind::Person,
+                ("agent", Some(lease), turn) => AuthorKind::Agent { lease, turn },
+                ("outside", None, None) => AuthorKind::Outside,
                 _ => return Err(corrupt("an author of no known kind")),
             };
             (kind, person, surface)
@@ -224,7 +228,7 @@ fn read_change(row: &Row) -> Result<SavedChange, Failure> {
         seq: row.get(0)?,
         change: row.get(1)?,
         author: read_author(row, 2)?,
-        at_ms: row.get(6)?,
+        at_ms: row.get(7)?,
     })
 }
 
@@ -245,10 +249,10 @@ fn read_owed(row: &Row) -> Result<OwedRecord, Failure> {
 }
 
 fn insert_change(tx: &mut dyn Tx, doc: &str, change: &SavedChange) -> Result<(), Failure> {
-    let [kind, person, surface, execution] = author_columns(change.author.as_ref());
+    let [kind, person, surface, lease, turn] = author_columns(change.author.as_ref());
     tx.execute(
         "INSERT INTO changes(doc, seq, data, author_kind, author_person, author_surface,
-             author_execution, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             author_lease, author_turn, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             doc,
             change.seq,
@@ -256,7 +260,8 @@ fn insert_change(tx: &mut dyn Tx, doc: &str, change: &SavedChange) -> Result<(),
             kind,
             person,
             surface,
-            execution,
+            lease,
+            turn,
             change.at_ms
         ],
     )?;
@@ -276,7 +281,8 @@ fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
         return Err(Failure(DocLogError::Gone));
     }
     let changes = tx.query(
-        "SELECT seq, data, author_kind, author_person, author_surface, author_execution, at
+        "SELECT seq, data, author_kind, author_person, author_surface, author_lease, author_turn,
+             at
          FROM changes WHERE doc = ? ORDER BY seq",
         params![doc],
     )?;

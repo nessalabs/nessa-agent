@@ -4,5 +4,6 @@ mod editing;
 mod failures;
 mod limits;
 mod outside;
+mod store;
 mod versions;
 mod world;

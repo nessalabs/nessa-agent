@@ -11,7 +11,7 @@ fn mia() -> Outside {
 }
 
 async fn typed(world: &World, writer: u32, text: &str) -> Vec<u8> {
-    let carrier = world.join("ana").await;
+    let carrier = world.carrier().await;
     let mut copy = world.ports.merge.open(WriterId::new(writer)).unwrap();
     copy.merge(&carrier.joined.change).unwrap();
     world.live.leave(carrier.live()).await;
@@ -28,7 +28,7 @@ async fn spec_shareddoc_006_outside_person_is_the_author() {
     for merge in merges() {
         let mut world = World::new(merge, "text");
         let change = typed(&world, FIRST_OUTSIDE, " mine").await;
-        let carrier = world.join("ana").await;
+        let carrier = world.carrier().await;
         let mut ben = world.join("ben").await;
         let live = &world.live;
         live.carry(carrier.live(), &mia(), &change).await.unwrap();
@@ -58,7 +58,7 @@ async fn spec_shareddoc_006_another_persons_number() {
     for merge in merges() {
         let world = World::new(merge, "text");
         let first = typed(&world, FIRST_OUTSIDE, " one").await;
-        let carrier = world.join("ana").await;
+        let carrier = world.carrier().await;
         let zoe = Outside::Person(PersonId::new("zoe"));
         let live = &world.live;
         live.carry(carrier.live(), &mia(), &first).await.unwrap();
@@ -81,12 +81,10 @@ async fn spec_shareddoc_006_another_persons_number() {
 #[tokio::test]
 async fn spec_shareddoc_006_a_refused_change_ties_no_number_to_anyone() {
     for merge in merges() {
-        let mut world = World::new(merge, "text");
-        world.ports.document_bytes = 32;
-        world.restart().await;
-        let long = typed(&world, FIRST_OUTSIDE, &"x".repeat(64)).await;
+        let world = World::sized(merge, "text", 512);
+        let long = typed(&world, FIRST_OUTSIDE, &"x".repeat(600)).await;
         let short = typed(&world, FIRST_OUTSIDE, " zoe").await;
-        let carrier = world.join("ana").await;
+        let carrier = world.carrier().await;
         let zoe = Outside::Person(PersonId::new("zoe"));
         let live = &world.live;
         let refused = live.carry(carrier.live(), &mia(), &long).await;
@@ -101,7 +99,7 @@ async fn spec_shareddoc_006_a_packed_copy_ties_no_number_to_anyone() {
     for merge in merges() {
         let world = World::new(merge, "text");
         let first = typed(&world, FIRST_OUTSIDE, " one").await;
-        let carrier = world.join("ana").await;
+        let carrier = world.carrier().await;
         let several = Outside::Several(PersonId::new("page"));
         let live = &world.live;
         live.carry(carrier.live(), &several, &first).await.unwrap();
@@ -129,7 +127,7 @@ async fn spec_shareddoc_006_owner_may_no_longer_edit() {
     for merge in merges() {
         let world = World::new(merge, "text");
         let change = typed(&world, FIRST_OUTSIDE, " mine").await;
-        let mut carrier = world.join("ana").await;
+        let mut carrier = world.carrier().await;
         let ana = PersonId::new("ana");
         world.access.allow(&world.doc, &ana, Some(AccessAsk::Read));
         let refused = world.live.carry(carrier.live(), &mia(), &change).await;
@@ -145,14 +143,14 @@ async fn spec_shareddoc_005_a_change_whose_save_failed_is_carried_again() {
         for fault in [Fault::Offline, Fault::AnswerLost] {
             let world = World::new(merge.clone(), "text");
             let change = typed(&world, FIRST_OUTSIDE, " mine").await;
-            let carrier = world.join("ana").await;
+            let carrier = world.carrier().await;
             for fault in [Fault::Slow(tokio::sync::Semaphore::new(1).into()), fault] {
                 world.log.faults.push(fault);
             }
             let failed = world.live.carry(carrier.live(), &mia(), &change).await;
             assert!(failed.is_err());
             world.log.faults.clear();
-            let carrier = world.join("ana").await;
+            let carrier = world.carrier().await;
             let live = &world.live;
             live.carry(carrier.live(), &mia(), &change).await.unwrap();
             assert_eq!(world.text().await, "text mine");
@@ -164,7 +162,7 @@ async fn spec_shareddoc_005_a_change_whose_save_failed_is_carried_again() {
 async fn spec_shareddoc_005_outside_cursors_are_shown_and_not_kept() {
     for merge in merges() {
         let world = World::new(merge, "text");
-        let carrier = world.join("ana").await;
+        let carrier = world.carrier().await;
         let mut ben = world.join("ben").await;
         let shown = |writer, data| OutsidePresence {
             person: PersonId::new("mia"),
@@ -174,19 +172,21 @@ async fn spec_shareddoc_005_outside_cursors_are_shown_and_not_kept() {
         let live = &world.live;
         let cursor = shown(FIRST_OUTSIDE, Some(vec![1]));
         live.show_outside(carrier.live(), cursor).await.unwrap();
-        let Some(LiveEvent::Presence { by, data, .. }) = ben.event().await else {
+        let Some(LiveEvent::Presence { by, here, data, .. }) = ben.event().await else {
             panic!("ben was not shown the cursor");
         };
-        assert_eq!((by.kind, data), (AuthorKind::Outside, Some(vec![1])));
+        assert_eq!((by.kind, here), (AuthorKind::Outside, true));
+        assert_eq!(data, Some(vec![1]));
         let inside = live.show_outside(carrier.live(), shown(5, None)).await;
         assert_eq!(inside, Err(DocRefusal::InvalidChange));
         let large = shown(FIRST_OUTSIDE, Some(vec![0; 1025]));
         let large = live.show_outside(carrier.live(), large).await;
         assert_eq!(large, Err(DocRefusal::TooLarge));
         live.leave(carrier.live()).await;
-        let Some(LiveEvent::Presence { writer, data, .. }) = ben.event().await else {
+        let Some(LiveEvent::Presence { writer, here, .. }) = ben.event().await else {
             panic!("the cursor stayed");
         };
-        assert_eq!((writer.get(), data), (FIRST_OUTSIDE, None));
+        assert_eq!((writer.get(), here), (FIRST_OUTSIDE, false));
+        assert_eq!(ben.event().await, None);
     }
 }

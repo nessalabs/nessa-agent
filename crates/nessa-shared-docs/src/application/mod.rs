@@ -10,7 +10,7 @@ mod send;
 mod shared_docs;
 mod signal;
 
-pub use carrier::{Carried, SharedDoc};
+pub use carrier::{is_guest, Carried, SharedDoc};
 pub use follower::{Follower, SharedPages};
 pub use key_keeper::{KeyKeeper, KeyTurn, KeysFollowed};
 pub use locked::{digest_of, open, seal, Bytes, Cover};
