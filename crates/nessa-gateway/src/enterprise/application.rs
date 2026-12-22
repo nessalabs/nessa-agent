@@ -368,7 +368,7 @@ impl ViewCache {
                 tls_root_override: held.tls_root_override.take(),
                 authority_origin: std::mem::replace(&mut held.authority_origin, authority_origin),
             };
-            held.before_switch = saved.view.clone().or(held.before_switch.take());
+            held.before_switch = saved.view.clone();
             held.provisional = false;
             Ok(saved)
         })

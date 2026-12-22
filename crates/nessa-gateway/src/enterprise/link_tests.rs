@@ -1110,7 +1110,11 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         Arc::new(StandingsDuringRead {
             inner: InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
             cache: solo.link.cache().clone(),
-            people: own_people.clone(),
+            people: own_people
+                .iter()
+                .cloned()
+                .chain([nessa_auth::domain::PrincipalId::new("never-listed").unwrap()])
+                .collect(),
             seen: standings_read.clone(),
         });
     let dest_apply: Arc<dyn AuthorityApply> =
@@ -1161,20 +1165,17 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         }
     );
     assert_eq!(join_target.seen.lock().unwrap().len(), 1);
+    use nessa_auth::application::ports::PersonStanding;
+    let mut kept = vec![(false, PersonStanding::Active); own_people.len()];
+    kept.push((false, PersonStanding::Unlisted));
     assert_eq!(
         *standings_read.lock().unwrap(),
-        vec![
-            (
-                false,
-                nessa_auth::application::ports::PersonStanding::Active
-            );
-            own_people.len()
-        ],
-        "people stay signed in between the join and the new enterprise's first view"
+        kept,
+        "each person keeps their standing between the join and the new enterprise's first view"
     );
     let joined_view = linked.link.cache().held().unwrap();
     for person in own_people {
-        use nessa_auth::application::ports::{PersonStanding, PersonStandings};
+        use nessa_auth::application::ports::PersonStandings;
         let expected = joined_view
             .person(&PersonId::new(person.as_str()).unwrap())
             .map_or(PersonStanding::Unlisted, |_| PersonStanding::Active);
