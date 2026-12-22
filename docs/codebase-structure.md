@@ -3127,6 +3127,32 @@ No server builds `PageBuilders` yet: that waits for the artifact store, the
 HTTP client of publishing and the private docs part. Until then the methods
 answer `not_available_yet`.
 
+## Cloud copies
+
+A computer's encrypted copies in Nessa Cloud are made, removed and read by
+[`nessa-copies`](../crates/nessa-copies/src/lib.rs). Its rules are
+[encrypted copies](../design/features/gateway/cloud-copies.md); its charts are
+[Keep a copy in Nessa Cloud](state/services/gateway/copy-follower.md) and
+[Turning copies on and off](state/services/gateway/copy-standing.md).
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-copies-core` | With no I/O: a computer's standing, one artifact's next step, the files that fit in a copy, and the waits |
+| `crates/nessa-copies/src/application/follower.rs` | The one loop that makes copies right, one artifact at a time |
+| `crates/nessa-copies/src/application/control.rs` | Turning copies on and off, leaving an artifact out, and stopping at sign-out |
+| `crates/nessa-copies/src/application/door.rs` | Whose turn it is, and that signing out lets only the stop through |
+| `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
+| `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
+| `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |
+| `crates/nessa-copies/src/application/ports.rs` | `CopyService`, `CopyKeys`, `CopySource`, `CopiesStore`, `SignIns` and `CopyClock` |
+| `crates/nessa-copies/src/application/sealing` | What a part and the details are sealed as |
+| `crates/nessa-copies/src/infrastructure` | The cloud over HTTP, the SQL store and the wall clock |
+| `crates/nessa-copies/src/stand_ins` | A cloud that keeps the contract's shelf, keys and artifacts in memory, with faults a test can order |
+
+What an artifact says stays with the artifact store and its keys with the account
+key; this crate only asks for them. Nothing constructs `Copies` in a gateway
+yet: that waits for both and for the `copies.*` methods.
+
 ## Issues
 
 [nessa-agent#1540](https://github.com/nessalabs/nessa-agent/issues/1540).
