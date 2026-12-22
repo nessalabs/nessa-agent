@@ -1,0 +1,64 @@
+# Spaces: one tab model for projects, the Library and apps
+
+## User intent
+
+Projects, the Library and apps work the same way: a home page, with tabs
+beside it for whatever is opened (Saurav, 2026-12-22: projects, Library and
+apps are one primitive; refactor the shared code rather than build it twice).
+In the code such a place is a **Space**. People still see the project's name,
+Library and the app's name.
+
+A Space says two things, and the tab model does the rest:
+
+| Space | Home | What may open in it |
+| --- | --- | --- |
+| Project | its lead chat | everything |
+| Loose tabs under Recents | none | everything but the Artifacts list, which goes to the Library |
+| Library | the Library page | artifacts, web pages and their history, chats |
+| App | the app itself | only what the policy engine allowed that app |
+
+Opening, closing, moving, parking and remembering tabs is one set of
+functions for all four (`src/desktop/issues/model/project-tabs.ts`), and
+which place may do what is one table (`src/desktop/issues/model/space.ts`).
+
+This change moves projects and loose tabs onto the model. The Library and
+apps keep the pages they have today, and nothing on screen changes. Showing
+the Library's tabs, and asking Cedar what an app may open, are later pieces.
+
+## State and events
+
+Each Space owns a list of tabs and one front. An app's Space also has the last
+answer to "what may this app open".
+
+| Event | Allowed here | Not allowed here |
+| --- | --- | --- |
+| Open a tab, or choose one in a New tab | the tab opens and comes to the front | the whole step is dropped: same tabs, same front, same place shown |
+| Bring forward a tab that is already open | it comes to the front | the same, since opening was decided when it opened |
+| Close the front tab | right neighbour, else left, else the home | the same |
+| Move a tab to another Space, or take one off the pill | it moves | it stays where it is |
+| A new answer for an app | the next opening uses it | open tabs stay |
+| No answer yet for an app | | nothing opens |
+
+A page that a person puts in a split follows its pane, as it does today. That
+is the person's act, so an app's allowance does not cover it.
+
+Every step is one synchronous change of the store, so there is no wait inside
+the model. Whoever asks Cedar about an app owns that wait, and hands over only
+the latest answer.
+
+## Requirements
+
+- **SPACE-001** [property]: Every Space names exactly one home and, for every kind of tab, whether it may open there. A project, a set of loose tabs, the Library and an app never share an id, and an app's id reads back as that app.
+- **SPACE-002** [property]: In every state reached by opening, choosing, closing and selecting tabs in each kind of Space, a tab that arrives is of a kind that Space allows, no tab is open twice, and the front is an open tab or the home.
+- **SPACE-003** [property]: A step that would open something a Space does not allow changes nothing: not its tabs, its front, the place shown, the parked tabs or the tab numbering.
+- **SPACE-004** [property]: An app opens nothing until an answer names it. After an answer it opens the kinds named, web page history whenever web pages are named, and a New tab whenever anything is named. A later answer replaces the earlier one and closes no tab.
+- **SPACE-005**: Projects and loose tabs behave as they did before they shared the model.
+  Required scenarios: existing-checks-unchanged
+  Check: `src/desktop/issues/adapters/store/project-tabs-root.test.ts`, `src/desktop/issues/adapters/store/places-parking.test.ts`, `src/desktop/issues/adapters/store/page-panes-root.test.ts` and PROJ-001 to PROJ-019 in [project places](project-places.md).
+
+## Cost
+
+Whether a kind may open is O(1) for a project, loose tabs and the Library, and
+O(k) for an app with k kinds allowed, where k is at most the number of tab
+kinds. Checking a step is O(t) for t tabs in that Space. Nothing is stored
+beyond one short list for each app that has an answer.

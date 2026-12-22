@@ -8,7 +8,8 @@ import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions, type PlacesState } from "./places-slice"
 import { leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
-import { generalSpaceOf, isGeneral } from "../../model/general-tabs"
+import { generalSpaceOf } from "../../model/general-tabs"
+import { spaceOf } from "../../model/space"
 import {
   defaultChannelOf,
   type WorkspaceState,
@@ -64,14 +65,18 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
 }
 
 export function channelOfPlace(workspace: WorkspaceState, project: string): string {
-  return isGeneral(project) ? defaultChannelOf(workspace) : project
+  return isProject(project) ? project : defaultChannelOf(workspace)
+}
+
+function isProject(space: string): boolean {
+  return spaceOf(space).kind === "project"
 }
 
 export function newChatTab(project: string): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     const channelId = channelOfPlace(getState().workspace, project)
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
-    if (!sessionId || !isGeneral(project)) return
+    if (!sessionId || isProject(project)) return
     dispatch(placesActions.newTabAdded({ project }))
     const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
       .places
@@ -89,7 +94,7 @@ function keepInGeneral(
   sessionId: string,
 ) {
   for (const [home, tabs] of Object.entries(places.projects)) {
-    if (isGeneral(home)) continue
+    if (!isProject(home)) continue
     const held = tabs.tabs.find(
       (each) => each.kind === "chat" && each.sessionId === sessionId,
     )
@@ -169,7 +174,7 @@ export function askInNewChat(
   closing?: string,
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
-    if (isGeneral(project) && closing) {
+    if (!isProject(project) && closing) {
       const channelId = channelOfPlace(getState().workspace, project)
       const sessionId = dispatch(newSession({ channelId, fresh: true }))
       if (!sessionId) return

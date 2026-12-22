@@ -11,10 +11,14 @@ summary: A project in the Tasks layout opens on its lead's chat and keeps a row
 sources:
   - docs/state/tla/services/desktop/workspace/ProjectTabs.tla
   - src/desktop/issues/model/project-tabs.ts
+  - src/desktop/issues/model/space.ts
   - src/desktop/issues/adapters/store/places-slice.ts
   - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/adapters/store/project-tabs-commands.ts
   - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
+  - src/desktop/issues/ui/tab-list.tsx
+  - src/desktop/issues/ui/tab-button.tsx
   - src/desktop/issues/ui/tab-keys.ts
   - src/desktop/issues/ui/new-tab.tsx
   - src/desktop/issues/model/new-tab.ts
@@ -68,11 +72,27 @@ front there. A double click always goes to the lead with the caret in its
 composer. Closing the front tab hands the front to its right neighbour, else
 its left, else the lead.
 
+## Spaces
+
+A project is one kind of **Space**: a home with tabs beside it. The others are
+the loose tabs under Recents (no home), the Library and an app. All four keep
+their tabs in the same slice and change them with the same functions.
+`model/space.ts` is the one table of what each Space's home is and which kinds
+of tab may open in it, and the slice asks it on every step that adds a tab. A
+step it refuses changes no tab, front or place. An app opens nothing until it
+has an answer, which the slice keeps in `apps`.
+
+Only projects and loose tabs show this way today. The Library and apps still
+draw their own page, chosen by the sidebar's view
+([places screen](places-screen.md)). The rules are in
+[Spaces](../../../../../design/features/issues/spaces.md).
+
 ## Who owns what
 
 | Fact | Owner | How the page reads it |
 | --- | --- | --- |
 | Which place shows (all tasks, a task page, a project, the panes) | Issues places slice (`shown`) | `selectIssuesShown` |
+| What a Space's home is, and what may open in it | `model/space.ts`; for an app, the last answer in the places slice (`apps`) | `homeOf`, `mayOpen` |
 | Each project's tabs and its front tab | Issues places slice (`projects`), changed only by `model/project-tabs.ts` | `selectProjectTabs` |
 | Whether the New task dialog is open | Issues places slice (`creating`) | `selectCreating` |
 | Which conversation is drawn in the panes | the workspace's focused pane | `selectInFront` |

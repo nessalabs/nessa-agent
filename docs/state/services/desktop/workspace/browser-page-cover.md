@@ -18,7 +18,9 @@ sources:
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-viewport.ts
   - src/desktop/browser/browser-menu.tsx
-  - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/browser-tab.tsx
+  - src/desktop/issues/ui/browser-tab-card.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/snapshot.rs
 diagramLinks: {}

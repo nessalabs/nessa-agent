@@ -42,7 +42,8 @@ import {
   type ProjectTab,
   type ProjectTabs,
 } from "../model/project-tabs"
-import { useStripShown, useTabLabel } from "./project-page"
+import { useStripShown } from "./strip-shown"
+import { useTabLabel } from "./tab-label"
 import { dragRow, type RowDrop } from "./recents-drag"
 
 type WithIssues = { issues: IssuesState }

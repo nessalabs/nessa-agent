@@ -5,6 +5,15 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
+import {
+  hasHome,
+  mayBecome,
+  mayOpen,
+  noAppOpenings,
+  spaceOf,
+  type AppOpening,
+  type AppOpenings,
+} from "../../model/space"
 import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
 
 export type IssuesShown =
@@ -21,6 +30,7 @@ export interface PlacesState {
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
+  readonly apps: AppOpenings
 }
 
 const initialState: PlacesState = {
@@ -30,6 +40,7 @@ const initialState: PlacesState = {
   creating: false,
   sorts: {},
   parking: noParking,
+  apps: noAppOpenings,
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -50,7 +61,7 @@ export function shownTab(state: PlacesState): ShownTab | null {
   const project = state.shown.project
   const parked = parkingModel.frontParked(parkingModel.parkingIn(state.parking, project))
   if (parked) return { project, key: parked.key, parked, tab: parked.tab }
-  const tab = tabsModel.shownFront(tabsOf(state, project), isGeneral(project))
+  const tab = tabsModel.shownFront(tabsOf(state, project), !hasHome(project))
   return {
     project,
     key: `${project}/${tab?.id ?? tabsModel.leadTab}`,
@@ -73,6 +84,7 @@ function change(
 ): PlacesState {
   const before = tabsOf(state, project)
   const after = next(before)
+  if (!mayBecome(project, before, after, state.apps)) return state
   const sameShown =
     state.shown.kind === shown.kind &&
     (shown.kind !== "project" ||
@@ -108,26 +120,28 @@ export function tabsMovedBetween(
 ): PlacesState {
   if (from === into || !Object.hasOwn(state.projects, from)) return state
   const source = tabsOf(state, from)
-  const moving = source.tabs.filter((tab) => ids.includes(tab.id))
+  const moving = source.tabs.filter(
+    (tab) => ids.includes(tab.id) && mayOpen(into, tab.kind, state.apps),
+  )
   if (moving.length === 0) return state
+  const landed = new Set(moving.map((tab) => tab.id))
   const target = tabsOf(state, into)
-  const kept = source.tabs.filter((tab) => !ids.includes(tab.id))
-  const front = ids.includes(source.front)
+  const kept = source.tabs.filter((tab) => !landed.has(tab.id))
+  const front = landed.has(source.front)
     ? source.front
     : (moving.at(-1)?.id ?? source.front)
   const left: ProjectTabs = {
     tabs: kept,
-    front: ids.includes(source.front)
+    front: landed.has(source.front)
       ? (kept.at(-1)?.id ?? tabsModel.leadTab)
       : source.front,
   }
   const projects: Record<string, ProjectTabs> = { ...state.projects }
   projects[from] = left
   projects[into] = {
-    tabs: [...target.tabs.filter((tab) => !ids.includes(tab.id)), ...moving],
+    tabs: [...target.tabs.filter((tab) => !landed.has(tab.id)), ...moving],
     front,
   }
-  const landed = new Set(moving.map((tab) => tab.id))
   return {
     ...state,
     shown: { kind: "project", project: into },
@@ -215,10 +229,10 @@ const placesSlice = createSlice({
       change(state, payload.project, (tabs) => tabsModel.close(tabs, payload.tab)),
     newTabAdded: (state, { payload }: PayloadAction<Project>) => {
       const opened = state.opened + 1
-      return {
-        ...change(state, payload.project, (tabs) => tabsModel.addNewTab(tabs, opened)),
-        opened,
-      }
+      const next = change(state, payload.project, (tabs) =>
+        tabsModel.addNewTab(tabs, opened),
+      )
+      return next === state ? state : { ...next, opened }
     },
     newTabTyped: (
       state,
@@ -310,7 +324,7 @@ const placesSlice = createSlice({
           tabsModel.addPage(tabs, payload.url, opened, payload.private, payload.origin),
         state.shown,
       )
-      return { ...next, opened }
+      return next === state ? state : { ...next, opened }
     },
     historyOpened: (state, { payload }: PayloadAction<Project>) =>
       Object.hasOwn(state.projects, payload.project)
@@ -406,6 +420,7 @@ const placesSlice = createSlice({
           ? at.project
           : payload.project
       const tab = at.tab
+      if (!mayOpen(home, tab.kind, state.apps)) return state
       return {
         ...change(state, home, (tabs) =>
           tabs.tabs.some((each) => each.id === tab.id)
@@ -415,6 +430,10 @@ const placesSlice = createSlice({
         parking: parkingModel.unpark(state.parking, payload.key),
       }
     },
+    appOpeningsAnswered: (
+      state,
+      { payload }: PayloadAction<{ appId: string; opens: readonly AppOpening[] }>,
+    ) => ({ ...state, apps: { ...state.apps, [payload.appId]: payload.opens } }),
     pageDropped: (state, { payload }: PayloadAction<{ pageId: string }>) =>
       pageClosed(state, payload.pageId),
     browserPrivacy: (
@@ -444,6 +463,7 @@ const keepsParkedFront = new Set<string>([
   placesActions.taskTabOpened.type,
   placesActions.pageAdded.type,
   placesActions.pageDropped.type,
+  placesActions.appOpeningsAnswered.type,
 ])
 
 export const placesReducer: typeof placesSlice.reducer = (state, action) => {
@@ -529,7 +549,7 @@ export function frontsUnheld(state: PlacesState, held: HeldPages): PlacesState {
   if (held.size === 0) return state
   let projects = state.projects
   for (const [project, tabs] of Object.entries(state.projects)) {
-    const front = tabsModel.shownFront(tabs, isGeneral(project))
+    const front = tabsModel.shownFront(tabs, !hasHome(project))
     const holder = front ? held.get(front.id) : undefined
     if (front === null || holder === undefined) continue
     const holding = tabIdOf(holder)
@@ -652,7 +672,8 @@ export function projectsGone(
   channels: ReadonlySet<string>,
 ): PlacesState {
   const live = {
-    has: (project: string) => channels.has(project) || isGeneral(project),
+    has: (project: string) =>
+      channels.has(project) || spaceOf(project).kind !== "project",
   }
   const gone = [...Object.keys(state.projects), ...Object.keys(state.sorts)].filter(
     (project) => !live.has(project),
