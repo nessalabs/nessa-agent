@@ -6480,6 +6480,15 @@ impl ConversationService {
         })
         .await;
     }
+    async fn summarize_saved(&self, id: &ConversationId, name: &str) {
+        let at_ms = self.inner.clock.unix_milliseconds();
+        self.change_summary(id, None, |previous| {
+            previous
+                .is_none()
+                .then(|| ConversationSummary::after_message(None, "", Some(name), at_ms))
+        })
+        .await;
+    }
     /// Replace a conversation's summary with what `change` makes of it.
     ///
     /// A summary is what a list shows, not what the conversation is, so

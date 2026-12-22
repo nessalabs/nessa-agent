@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
+import { motionSettled } from "../pages/motion.ts"
 
 const SETTINGS = ".settings"
 const SETTINGS_CATEGORY = ".settings-nav-item:not(.settings-result)"
@@ -50,9 +51,29 @@ async function showCategory(
         (headingSel) => document.querySelector(headingSel)?.textContent?.trim() ?? "",
         SETTINGS_HEADING,
       ),
-    (text) => text === category,
+    (text) => text === category || text.startsWith(`${category} in `),
     abort,
     `Settings heading to become ${category}`,
+  )
+  if (folded)
+    await waitFor(
+      () => page.locator(SETTINGS).getAttribute("data-sidebar"),
+      (sidebar) => sidebar === "closed",
+      abort,
+      "Settings sidebar to fold again",
+    )
+  await motionSettled(page, abort, `Settings page ${category} to stop moving`)
+}
+
+async function openSidebar(page: Page, abort: AbortSignal): Promise<void> {
+  const settings = page.locator(SETTINGS)
+  if ((await settings.getAttribute("data-sidebar")) === "closed")
+    await page.keyboard.press("ControlOrMeta+KeyB")
+  await waitFor(
+    async () => (await page.locator(SETTINGS_CATEGORY).first().boundingBox())?.x ?? -1,
+    (left) => left >= 0,
+    abort,
+    "Settings sidebar to be open",
   )
 }
 
@@ -301,6 +322,7 @@ export default story(
     }
 
     await page.setViewportSize({ width: 1000, height: 700 })
+    await openSidebar(page, abort)
     await showCategory(page, "Appearance", abort)
     await page.locator(SETTINGS_CATEGORY, { hasText: "Workspace" }).first().click()
     const normalAnimations = await page.evaluate(
@@ -325,22 +347,30 @@ export default story(
       abort,
       "search result setting to be marked",
     )
-    const landed = await page.evaluate(
-      ({ scrollSel, headingSel }) => {
-        const row = document.querySelector('[data-setting="drifting-light"]')
-        const scroller = document.querySelector(scrollSel)?.getBoundingClientRect()
-        const box = row?.getBoundingClientRect()
-        return {
-          heading: document.querySelector(headingSel)?.textContent?.trim() ?? "",
-          inView: Boolean(
-            box && scroller && box.top >= scroller.top && box.bottom <= scroller.bottom,
-          ),
-        }
-      },
-      { scrollSel: SETTINGS_SCROLL, headingSel: SETTINGS_HEADING },
+    const landed = await waitFor(
+      () =>
+        page.evaluate(
+          ({ scrollSel, headingSel }) => {
+            const row = document.querySelector('[data-setting="drifting-light"]')
+            const scroller = document.querySelector(scrollSel)?.getBoundingClientRect()
+            const box = row?.getBoundingClientRect()
+            return {
+              heading: document.querySelector(headingSel)?.textContent?.trim() ?? "",
+              inView: Boolean(
+                box &&
+                scroller &&
+                box.top >= scroller.top &&
+                box.bottom <= scroller.bottom,
+              ),
+            }
+          },
+          { scrollSel: SETTINGS_SCROLL, headingSel: SETTINGS_HEADING },
+        ),
+      ({ inView }) => inView,
+      abort,
+      "the found setting to be scrolled into view",
     )
     assert.equal(landed.heading, "Appearance")
-    assert.equal(landed.inView, true)
     await waitFor(
       () => page.locator(SETTINGS_FOUND).count(),
       (count) => count === 0,
@@ -390,6 +420,8 @@ export default story(
       .locator('[data-setting="tint-from-picture"] [role="switch"]')
       .first()
     await firstSwitch.focus()
+    await page.keyboard.press("Shift+Tab")
+    await page.keyboard.press("Tab")
     const switchRing = await page.evaluate(() => {
       const el = document.activeElement
       if (!el?.matches('[role="switch"]')) return null

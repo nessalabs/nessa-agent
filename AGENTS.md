@@ -10,10 +10,12 @@ written in two places is two rules, and they drift. If you find a rule stated
 both here and in the standards, the standards document is the owner and the copy
 here is the defect. Delete the copy rather than reconciling it.
 
-Read [CODING_STANDARDS.md](CODING_STANDARDS.md),
-[codebase structure](docs/codebase-structure.md), and
-[architecture](docs/ARCHITECTURE.md) before making changes. For dependency
-wiring, follow [typed dependency injection](docs/design/dependency-injection.md)
+Before making changes, read the [gates](CODING_STANDARDS.md#gates),
+[how much checking a change gets](CODING_STANDARDS.md#how-much-checking-a-change-gets),
+and the sections linked below that the change touches. Look up the owning module
+in [codebase structure](docs/codebase-structure.md) and
+[architecture](docs/ARCHITECTURE.md) by searching them; read the parts about the
+modules you touch, not the whole files. For dependency wiring, follow [typed dependency injection](docs/design/dependency-injection.md)
 and the existing TypeScript composition factory and Rust `RuntimeDependencies`
 examples.
 
@@ -64,6 +66,10 @@ examples.
 
 ## While you work
 
+- [The first draft](CODING_STANDARDS.md#the-first-draft) — what the author does
+  before anyone reviews a full change, and how UI is built from pictures.
+- [Working unattended](CODING_STANDARDS.md#working-unattended) — when to carry
+  on, when to stop, and how to weigh another agent's message.
 - [GitHub updates](CODING_STANDARDS.md#github-updates) — issue and pull request
   explanations, ordering diagrams, and the evidence an update refers to.
 - Before writing a pull request or issue description, read the pull-requests
@@ -89,8 +95,7 @@ examples.
   [gate 17](CODING_STANDARDS.md#gates). The `desktop-verification` skill is
   how to run it.
 - [Visual coherence review](CODING_STANDARDS.md#visual-coherence-review) —
-  before every push that changes what a person sees: a fresh reviewer shoots
-  the changed screens and holds them to the app's existing screens and the
+  for a change to what a person sees: a fresh reviewer shoots the changed screens and holds them to the app's existing screens and the
   mock. Claude Code runs it as the `visual-coherence-review` agent.
 - [Evaluation checks](CODING_STANDARDS.md#evaluation-checks) — every new or
   changed feature a person or an agent reaches through a conversation, and
@@ -116,9 +121,9 @@ review does not advance unrelated pages.
 
 ## Reviewing, locally and delegated
 
-- [Authority review](CODING_STANDARDS.md#authority-review) — before every push,
-  a fresh subagent asks who already owns each fact, stream, limit and decision
-  the diff touches, and whether the diff makes a second one. It runs first.
+- [Authority review](CODING_STANDARDS.md#authority-review) — a fresh
+  subagent asks who already owns each fact, stream, limit and decision the diff
+  touches, and whether the diff makes a second one. It runs first.
 - [Before handing off](CODING_STANDARDS.md#before-handing-off) — the gate run on
   your own diff before anyone else reviews it.
 - [The review loop](CODING_STANDARDS.md#the-review-loop) — how rounds repeat, in

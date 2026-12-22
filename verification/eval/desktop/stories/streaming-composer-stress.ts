@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { FRAME_BUDGET_MS, measureFrames, percentile } from "../pages/frame-budget.ts"
+import {
+  FRAME_BUDGET_MS,
+  LONG_TASK_BUDGET_MS,
+  measureFrames,
+  percentile,
+} from "../pages/frame-budget.ts"
 import { chatRow } from "../pages/rows.ts"
 
 const PANE = "[data-pane-key]"
@@ -10,7 +15,6 @@ const FIELD = 'textarea[aria-label="Message"]'
 const INITIAL_TURNS = 8
 const STREAM_CHUNKS = 40
 const TYPED_FOLLOW_UP = "follow up while streaming stays responsive"
-const LONG_TASK_BUDGET_MS = 250
 
 export default story(
   {

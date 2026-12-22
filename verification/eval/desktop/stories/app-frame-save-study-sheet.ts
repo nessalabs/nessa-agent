@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { story } from "../../src/index.ts"
 import { appWorld } from "../apps.ts"
 import { saveStudySheetInWindow } from "../mounted-app.ts"
+import { openLibrary } from "../pages/library.ts"
 
 export default story(
   {
@@ -33,6 +34,14 @@ export default story(
       "student-workspace",
       "PLUGIN-010: the Library row names the app",
     )
+    await openLibrary(opened.page)
+    await opened.page
+      .locator(`[data-library-card="${sheet.name}"] .library-card-open`)
+      .click()
+    await opened.page
+      .locator("[data-artifact-view]")
+      .getByRole("heading", { name: "CS 220 Systems & Algorithms: study sheet" })
+      .waitFor({ timeout: 15_000 })
     assert.deepEqual(opened.errors(), [])
   },
 )

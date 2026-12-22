@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { settled } from "../conversations.ts"
 import { chatRow } from "../pages/rows.ts"
 
 const TRANSCRIPT = ".workspace-transcript"
@@ -99,17 +100,7 @@ export default story(
       await client.conversation.submit(
         client.conversation.prepare(conversationId, prompt),
       )
-      await waitFor(
-        async () => {
-          const view = await client.conversation.read(conversationId)
-          return (
-            view.messages.length >= turn && view.messages.at(-1)?.status === "completed"
-          )
-        },
-        (done) => done,
-        abort,
-        `long chat turn ${turn} to complete`,
-      )
+      assert.equal(await settled(client, conversationId, prompt, abort), "completed")
     }
 
     const row = chatRow(page, conversationId).first()

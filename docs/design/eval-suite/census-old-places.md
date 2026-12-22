@@ -109,7 +109,6 @@ Instructions (must be rewritten to point at verification/eval/):
 | CODING_STANDARDS.md:138-145 | Gate 19: a feature is flexed in the conversation stress check; add a step |
 | CODING_STANDARDS.md:1256-1300 | "Conversation stress" section: `pnpm test:e2e:stress`, add `STRESS` phrase in `scripts/mcp-test-server/scenarios/stress.mjs` (1274), step file `vds/stress-steps/<kind>.mjs` (1276), `lib/stress-shared.mjs`/`stress-plan.mjs`/`stress-steps.mjs`/`stress-steps.test.mjs` (1281-1284), `NESSA_STRESS_ROUNDS` and the `conversation-stress` job (1294-1297) |
 | CODING_STANDARDS.md:1304-1322 | chaos: `pnpm test:e2e:chaos`, add a kind in `vds/lib/chaos-plan.mjs` |
-| CODING_STANDARDS.md "Old steps and chaos actions during the transition" | the stress-step and chaos-action how-to above, kept only while the [step gate](../eval-suite.md#two-rules-from-saurav) is open; the pull request that closes the gate deletes it |
 | CODING_STANDARDS.md:1352 | feature-file evidence names a conversation stress step |
 | CODING_STANDARDS.md:296,341 | visual coherence: `node vds/coherence.mjs`, `vds/lib/coherence.mjs` |
 | CODING_STANDARDS.md:1175-1178,1200,1207,1246-1248 | browser verification: script under `verification/`, `verification/desktop/CHECKLIST.md`, `pnpm test:e2e:scripted`, `lib/browser.mjs`, `covers.mjs`, `lib/see-through.mjs` |
