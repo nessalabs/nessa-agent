@@ -10,10 +10,7 @@ import {
   everySoOften,
   windowReturns,
 } from "./cloud/adapters/gateway/follow"
-import {
-  asPublishClient,
-  gatewayPublish,
-} from "./publish/adapters/gateway/gateway-publish"
+import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
 import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
@@ -713,11 +710,15 @@ export function createDesktopDependencies(
       )
     : sampleArtifacts
   const publish = source
-    ? gatewayPublish({
-        clientOf: async (gatewayId) => asPublishClient(await clientOf(gatewayId)),
-        chats: workspace,
-        now,
-        changes: [windowReturns(window), everySoOften(after, cloudChangesMs)],
+    ? publishWhenUsed(async () => {
+        const { asPublishClient, gatewayPublish } =
+          await import("./publish/adapters/gateway/gateway-publish")
+        return gatewayPublish({
+          clientOf: async (gatewayId) => asPublishClient(await clientOf(gatewayId)),
+          chats: workspace,
+          now,
+          changes: [windowReturns(window), everySoOften(after, cloudChangesMs)],
+        })
       })
     : undefined
   const artifactDrafts = artifacts
@@ -777,10 +778,13 @@ export function createDesktopDependencies(
     gatewaysOf: settingsGatewaysOf,
     chat: environmentChatSettings(environments, settingsGatewaysOf),
   }
+  const activeGateways = source
+    ? settingsGateways(activeWorkspaceClient)
+    : noSettingsGateways
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
-    ...(source ? settingsGateways(activeWorkspaceClient) : noSettingsGateways),
+    ...activeGateways,
     ownCloud: source ? settingsGatewaysOf(LOCAL_GATEWAY_ID).cloud : samples?.cloud,
     settingsEnvironments,
     agentDescriptionsOf,
@@ -929,7 +933,7 @@ export function createDesktopDependencies(
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    cloud: publish ? { publish } : samples?.cloud,
+    cloud: publish ? { ...activeGateways.cloud, publish } : samples?.cloud,
     libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??
