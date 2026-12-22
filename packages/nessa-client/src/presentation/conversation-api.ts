@@ -151,6 +151,10 @@ export type ConversationActionOptions = {
   /** Stable action attribution. Creation, message admission and the idempotent `releaseApp` control support same-ID retries; other controls require a fresh read and a new deliberate action. */
   requestId?: string
 }
+/** Whether a chat's deletion also deletes the artifacts of its owner that no other chat shows. Omitted, they stay in the Library. */
+export type ConversationDeleteOptions = ConversationActionOptions & {
+  deleteArtifacts?: boolean
+}
 /** Optional IDs and delivery mode, filled by the client preparation wrapper. */
 export type ConversationPrepareOptions = ConversationActionOptions & {
   expectedAskId?: string
@@ -545,7 +549,8 @@ export type ConversationApi = {
   /**
    * Delete a conversation permanently: the gateway stops it, asks its agent to
    * delete the agent's own session, records who deleted it, and erases its
-   * history, uploads and summary; audit evidence is kept. Every later command
+   * history, uploads and summary; audit evidence is kept, and so are the
+   * artifacts made in it unless `deleteArtifacts` is true. Every later command
    * on it rejects with `conversation_deleted` — except its owner deleting it
    * again, which resolves with `applied: true` for a repeat of the deciding
    * request (same caller, surface and `requestId`) and `applied: false`
@@ -561,7 +566,7 @@ export type ConversationApi = {
    */
   delete: (
     conversationId: string,
-    options?: ConversationActionOptions,
+    options?: ConversationDeleteOptions,
   ) => Promise<ConversationMutationResult>
   /**
    * Grant one paired device or peer gateway a capability set on one of the
@@ -998,7 +1003,7 @@ export function createConversationApi(
   function action(
     method: string,
     conversationId: string,
-    fields: Record<string, string>,
+    fields: Record<string, string | boolean>,
     options: ConversationActionOptions = {},
     permissionAnswer = false,
     deadline?: RequestDeadline,
@@ -1006,7 +1011,8 @@ export function createConversationApi(
     validConversationId(conversationId)
     const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
     for (const [name, value] of Object.entries(fields))
-      boundedText(value, name, name === "reason" ? 1024 : 256)
+      if (typeof value === "string")
+        boundedText(value, name, name === "reason" ? 1024 : 256)
     return mutate(
       method,
       { conversationId, requestId, ...fields },
@@ -1658,10 +1664,15 @@ export function createConversationApi(
         await session.request(ProductMethod.DecisionForgetNote, params),
       )
     },
-    delete: (id, options) =>
-      action(ProductMethod.ConversationDelete, id, {}, options, false, {
-        atLeastMs: conversationDeleteTimeoutMs,
-      }),
+    delete: (id, { deleteArtifacts, ...options } = {}) =>
+      action(
+        ProductMethod.ConversationDelete,
+        id,
+        deleteArtifacts === undefined ? {} : { deleteArtifacts },
+        options,
+        false,
+        { atLeastMs: conversationDeleteTimeoutMs },
+      ),
     share: (id, credentialId, capabilities, policy, options = {}) => {
       validConversationId(id)
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)

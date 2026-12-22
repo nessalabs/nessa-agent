@@ -24,7 +24,7 @@ use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
 use crate::providers::slots::MAX_PAGE_BYTES;
 use nessa_app_package::MAX_PAGE_RECORDS;
 use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
-use nessa_attachments::application::{AttachmentLimits, HeldReads};
+use nessa_attachments::application::HeldReads;
 use nessa_attachments::domain::Attachment;
 use nessa_docs_core::admission::{
     CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
@@ -288,19 +288,19 @@ fn catalogue() -> &'static [Limit] {
             id: "artifact.library_scan",
             tier: "fixed",
             owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/artifact_library.rs",
-            meaning: "the listing rows one artifact.library page reads, and the owed chats it admits to say whole; a page that reaches it may be short or empty with next set, and says whole false when more owed chats remain to admit",
+            meaning: "the artifacts one artifact.library page reads; a page that reaches it may be short or empty with next set",
         },
         Limit {
             id: "artifact.library_facets",
             tier: "fixed",
             owner: "LIBRARY_FACETS in crates/nessa-conversation/src/application/service/artifact_library.rs",
-            meaning: "the chats holding a listed artifact that matches the name query, readable or not, whose media types a first artifact.library page reads and admits to name kinds; past it the page names no kinds",
+            meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifact.library page reads and admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_artifacts",
             tier: "fixed",
             owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/artifact_library.rs",
-            meaning: "the listed artifacts of the whole gateway, whatever the name query matches, that a first artifact.library page may read to name kinds; a gateway listing more names no kinds, so a query that matches nothing reads at most this many",
+            meaning: "the artifacts of the whole gateway, whatever the name query matches, that a first artifact.library page may read to name kinds; a gateway holding more names no kinds, so a query that matches nothing reads at most this many",
         },
         Limit {
             id: "artifact.opened_mark_forward",

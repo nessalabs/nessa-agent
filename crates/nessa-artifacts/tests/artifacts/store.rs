@@ -158,6 +158,19 @@ async fn spec_artstore_002_a_sweep_removes_what_a_stop_left() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_014_a_version_whose_file_is_missing_says_so() {
+    for world in worlds() {
+        let written = world.publish(1, "plan.txt", "one").await;
+        world.bytes_faults.next(BytesFault::Absent);
+        assert!(matches!(
+            world.store.read(written.id, 1, 0, 16).await,
+            Err(ArtifactStoreError::Bytes(BytesError::Missing))
+        ));
+        assert_eq!(world.store.in_chat(chat(1)).await.unwrap().len(), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_002_a_sweep_spares_a_file_being_written() {
     for world in worlds() {
         let placed = world.store.place(b"one".to_vec()).await.unwrap();

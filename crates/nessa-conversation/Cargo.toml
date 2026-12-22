@@ -9,6 +9,7 @@ description = "Product conversations: the conversation service, its domain, and 
 [features]
 # Lets nessa-server's tests use the conversation fixtures these tests use.
 test-support = [
+    "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
     "nessa-device-pairing/test-support",
     "nessa-sdk/test-support",

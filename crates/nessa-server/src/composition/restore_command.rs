@@ -647,10 +647,6 @@ impl OpenPreparation for DeferredPreparation {
             Err(DeferredOpenFailure::Unavailable) => Err(ConversationError::Unavailable),
         }
     }
-
-    fn writes(&self, conversation_id: &str) -> bool {
-        self.0.may_write(conversation_id)
-    }
 }
 
 /// The opener startup installs, also fetched before any serving session opens.
@@ -716,10 +712,6 @@ impl GatewayDeferredOpen {
             Ok(false) => DeferredStep::Fetch,
             Err(_) => DeferredStep::Unknown,
         }
-    }
-
-    pub(crate) fn may_write(&self, conversation_id: &str) -> bool {
-        self.step(conversation_id) != DeferredStep::Nothing
     }
 }
 

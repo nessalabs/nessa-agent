@@ -22,9 +22,9 @@ model:
 modelCheck:
   sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
   checker: tlc-1.7.4
-  date: 2026-12-13T08:45:36.519Z
+  date: 2026-12-22T14:01:09.276Z
   config: tla/services/gateway/ArtifactEdits.cfg
-  modelDigest: 7ae3b7b97bd557950ac62c286f975663f12b128028b5b745c1b2c1f8da07d74f
+  modelDigest: bb28bba3e874d59037fef55fedbd10dc30e005a0a92a0c622195b45653462473
   states: 297
   held:
     - NewestKeepsAcceptedEdits

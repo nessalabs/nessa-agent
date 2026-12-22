@@ -65,9 +65,10 @@ here". Folders, that word and the **Where** filter are in the
 they decide what is drawn from this feed's rows, never what the feed asks,
 except that an open folder is asked by its id.
 
-The gateway's side is [Index a catalogue's artifacts for the
-Library](../gateway/artifact-index.md): each gateway pages its own listing by
-`seq`, and says `whole: false` while one of its chats is still owed.
+The gateway's side is [LIBRARY-005 and
+LIBRARY-006](../../../../../design/features/gateway/artifact-library.md): each
+gateway pages its own artifact store, and says `whole: false` when it could not
+tell whether the person may read one of the chats it met.
 
 ## One question, one list
 

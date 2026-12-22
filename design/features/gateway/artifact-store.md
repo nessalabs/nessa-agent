@@ -24,8 +24,9 @@ chat links to them.
   then the store.
 - A person's own writes need no chat.
 - Every gateway of one store sees one directory of files. Replicas of a shared
-  deployment do not, so there the store is not opened until `ArtifactBytes` has
-  a bucket adapter, which must come before the cut-over reaches them.
+  deployment do not, as with their attachments: after another one leads, a
+  version whose file it does not have is listed and says so when it is opened,
+  until `ArtifactBytes` has a bucket adapter.
 - A gateway whose artifact files or records cannot be opened does not start, as
   with its attachments: an artifact that seemed to be gone would be published
   again as another one.
@@ -72,7 +73,7 @@ chat links to them.
   everywhere. Taking it out of one chat only unlinks it.
 - **Comments belong to the artifact.** They live in the store's database and go
   with the artifact, not with a chat. Everyone who may read the artifact sees
-  them. ARTIFACT-011 changes with the cut-over.
+  them.
 - **The same bytes add no version**, whoever sends them. Before this, another
   turn publishing the same bytes added one.
 - **A write whose outcome is unknown keeps its file.** When the database does
@@ -111,10 +112,10 @@ chat links to them.
   Required scenarios: an-artifact-belongs-to-the-app-it-was-made-through, only-the-owner-in-its-app-reads-and-edits-an-artifact, kept-artifact-is-listed-and-opened-after-chat-deleted, a-share-reads-only-through-a-live-link, only-the-owner-links
 - **ARTSTORE-012**: When a chat gets a new owner, the artifacts made in it that had its old owner get the new one, in one transaction that can be repeated. Artifacts only linked to it keep theirs.
   Required scenarios: a-moved-chat-takes-the-artifacts-made-in-it, moving-twice-changes-nothing
-- **ARTSTORE-013**: Every way a chat is deleted names its choice. A person's deletion keeps artifacts unless they ticked otherwise. Erasing an app's data and deleting its project remove the artifacts of the owner erased, with or without a chat. A deletion asked again with another choice than the recorded one is refused with `request_conflict`.
-  Required scenarios: erasing-an-app-removes-its-artifacts, another-choice-is-refused
-- **ARTSTORE-014**: A backup carries the store's rows and files. After a restore, a version whose bytes are missing is listed and says so when it is opened, and a chat that is there again takes writes again.
-  Required scenarios: a-restored-artifact-opens, a-restored-chat-takes-writes
+- **ARTSTORE-013**: Every way a chat is deleted names its choice. A person's deletion keeps artifacts unless they ticked otherwise. Erasing an app's data and deleting its project remove the artifacts made in the chats they delete; those whose chat went earlier are still listed in the app's own Library until `methods` in the Plan. A deletion asked again with another choice than the recorded one is refused with `request_conflict`.
+  Required scenarios: a-chats-deletion-keeps-or-takes-its-artifacts-and-never-both
+- **ARTSTORE-014**: A backup carries the store's rows and not its files, as it carries which files a chat holds and not the files. After a restore, a version whose file is not there is listed and says so when it is opened. The rows and the chats of one backup are of one moment, so a chat that is there again takes writes again.
+  Required scenarios: a-restored-gateway-keeps-its-issues-channels-and-artifacts, a-version-whose-file-is-missing-says-so
 - **ARTSTORE-015** [provable]: One artifact holds at most 512 MiB and the artifacts of one person or group at most 64 GiB together, through every app, linked or not. A write from a chat is also refused when the artifacts made in that chat would hold more than 512 MiB; artifacts it only links to do not count. A write past a bound is refused and changes nothing. The owner's total is read without a lock, so writes at one moment can pass it by their own size, and a chat's new owner takes its artifacts even past it. How much room an artifact has left is asked with the same rule, for a writer that must know before it writes.
   Required scenarios: owner-bytes-full, every-app-of-an-owner-counts, chat-bytes-full, linked-artifacts-do-not-fill-a-chat, room-left-is-what-the-next-write-may-hold
   Proof: `proof_artstore_015`
@@ -170,27 +171,19 @@ chat is found by its digest, O(d log n) for the `d` versions that have it.
   private directory, sweeps it, and gives it to `ConversationService`. Cedar
   permits `artifact.read` and `artifact.edit` on an `Artifact`, so live
   documents can record versions before the cut-over.
-- [ ] `cut-over` In one pull request, because a half-moved artifact has two
-  owners: the agent's publish and edit, the person's revise and app saves;
-  the chat view's artifact rows and the notice that they changed; the nudge
-  about unpublished files; the holds a publish takes in `nessa-attachments`
-  (`ArtifactHolds`), whose bytes move to this store; the limits catalogue in
-  `crates/nessa-gateway/src/limits.rs`; reads by chat and digest (phone, shared chats,
-  visitors), which find a published file through the chat's link; comments and
-  their change numbers; the Library and Recents; chat deletion, owner transfer
-  and app erase; backup and restore. A write from a chat holds `OwnersSteady`
-  from reading the chat's owner until the store answered, so no transfer comes
-  between. A restored chat counts its deletions, so
-  that a second one is not answered with the first. The Library's cursor goes on naming the store it was read from
-  (LIBRARY-006), so that one from before a restore is refused. A transfer sends its
-  notices from the chat's artifacts, because its own answer is empty the second
-  time. The session's artifact records, the
-  comments database, the Library's own file and their state pages go away, and
-  LIBRARY-001, -002, -003, -005, -006, -008, -011 and ARTIFACT-001, -008,
-  -009, -010, -011, -018 are written again. ARTSTORE-011 to -014 hold from
-  here.
-- [ ] `methods` The artifact methods that need no chat, evaluation stories and
-  the stress scenario.
+- [x] `cut-over` In one pull request, because a half-moved artifact has two
+  owners: publishing, editing, revising and app saves; the chat view's artifacts
+  and the notice that they changed; reads by chat and digest; comments and their
+  change numbers; the Library and Recents; chat deletion, owner transfer and app
+  erase; the rows in a backup. A write from a chat holds `OwnersSteady` from
+  reading the chat's owner until the store answered, so no transfer comes
+  between. A transfer moves the artifacts before the chat, so a stop between
+  leaves them with the new owner, who is told again when it is repeated. The
+  session's artifact records, the comments database, the Library's own file and
+  their models are gone. A chat fetched for reading offline no longer says which
+  artifacts it shows, as that is not in its history.
+- [ ] `methods` The artifact methods that need no chat; erasing an app's data
+  reaches its artifacts whose chats were deleted before.
 
 ## Verification
 

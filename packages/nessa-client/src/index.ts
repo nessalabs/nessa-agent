@@ -275,6 +275,7 @@ export type {
   ConversationApi,
   ConversationActionOptions,
   ConversationCreateOptions,
+  ConversationDeleteOptions,
   ConversationListOptions,
   ConversationPrepareOptions,
   ConversationSubmitOptions,

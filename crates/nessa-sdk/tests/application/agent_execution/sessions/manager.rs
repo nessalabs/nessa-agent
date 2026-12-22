@@ -1883,7 +1883,7 @@ mod lease_writes {
                 .await;
             assert_eq!(refused, Err::<(), _>(refusal));
         }
-        manager
+        let _ = manager
             .record_lease(|_| (vec![ending()], ()))
             .await
             .unwrap();

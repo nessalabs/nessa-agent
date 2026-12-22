@@ -321,5 +321,5 @@ check those against a running gateway. It makes no progress claim.
 
 - [Publish a file to Outputs](attachments/publish-a-file-to-outputs.md): the
   publish the agent makes when nudged.
-- [Artifact ids and versions](artifact-versions.md): the records the check
-  reads.
+- [Keep an artifact's versions and their bytes together](artifact-store.md):
+  the store the check reads.

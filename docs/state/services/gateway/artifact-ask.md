@@ -30,11 +30,11 @@ model:
   spec: tla/services/gateway/ArtifactAsk.tla
   config: tla/services/gateway/ArtifactAsk.cfg
 modelCheck:
-  sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
+  sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
   checker: tlc-1.7.4
-  date: 2026-12-14T08:15:08.944Z
+  date: 2026-12-22T14:00:56.400Z
   config: tla/services/gateway/ArtifactAsk.cfg
-  modelDigest: 747e774c37fc0453d0d1c09d96d3050bf1f2eae1ea1450610338e94dc2aed2a9
+  modelDigest: 7833d8869e6d6e95767d2ed66a6900cf072e2019164bfb6e9a45fca70d2c33f4
   states: 426
   held:
     - AskedVersionShown

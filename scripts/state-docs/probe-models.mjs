@@ -25,18 +25,14 @@ import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
-import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
-import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
 import { probes as copyFollower } from "./probes/copy-follower.mjs"
 import { probes as liveDoc } from "./probes/live-doc.mjs"
-import { probes as artifactComments } from "./probes/artifact-comments.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
-import { probes as artifactIndex } from "./probes/artifact-index.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
@@ -212,18 +208,14 @@ const probes = [
   ...sdkPrivateStart,
   ...midTurnInput,
   ...publishFile,
-  ...outputUnpublish,
   ...artifactEdits,
-  ...artifactVersions,
   ...copyFollower,
   ...liveDoc,
-  ...artifactComments,
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,
   ...artifactThreadWorking,
   ...namedFileNudge,
-  ...artifactIndex,
   ...artifactRecents,
   ...artifactStore,
   ...chatDetails,

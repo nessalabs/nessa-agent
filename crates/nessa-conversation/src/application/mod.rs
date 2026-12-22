@@ -367,7 +367,7 @@ pub use service::TurnOutcomeWrite;
 pub use service::{
     artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
     EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
-    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
+    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
 };
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
