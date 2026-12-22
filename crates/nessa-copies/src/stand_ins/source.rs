@@ -10,6 +10,8 @@ struct Kept {
     person: String,
     artifact: SourceArtifact,
     contents: BTreeMap<u32, Vec<u8>>,
+    shared_with: Vec<String>,
+    is_unreadable: bool,
 }
 
 #[derive(Default)]
@@ -35,6 +37,8 @@ impl MemorySource {
                 comments: None,
             },
             contents: BTreeMap::new(),
+            shared_with: Vec::new(),
+            is_unreadable: false,
         });
         let number = one.artifact.oldest_first.len() as u32 + 1;
         one.artifact.change += 1;
@@ -60,6 +64,18 @@ impl MemorySource {
         if let Some(one) = self.lock().get_mut(artifact) {
             one.artifact.change += 1;
             one.person = person.to_owned();
+        }
+    }
+
+    pub fn share(&self, artifact: &str, person: &str) {
+        if let Some(one) = self.lock().get_mut(artifact) {
+            one.shared_with.push(person.to_owned());
+        }
+    }
+
+    pub fn make_readable(&self, artifact: &str, is_readable: bool) {
+        if let Some(one) = self.lock().get_mut(artifact) {
+            one.is_unreadable = !is_readable;
         }
     }
 
@@ -108,6 +124,14 @@ impl CopySource for MemorySource {
             .map(|one| one.artifact.change))
     }
 
+    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem> {
+        self.check().await?;
+        let is_theirs = |one: &Kept| {
+            one.person == person || one.shared_with.iter().any(|other| other == person)
+        };
+        Ok(self.lock().get(artifact).is_some_and(is_theirs))
+    }
+
     async fn artifact(
         &self,
         person: &str,
@@ -130,6 +154,9 @@ impl CopySource for MemorySource {
     ) -> Result<Vec<u8>, SourceProblem> {
         self.check().await?;
         let kept = self.lock();
+        if kept.get(artifact).is_some_and(|one| one.is_unreadable) {
+            return Err(SourceProblem::Unavailable("stand-in".into()));
+        }
         let bytes = kept
             .get(artifact)
             .and_then(|one| one.contents.get(&version))

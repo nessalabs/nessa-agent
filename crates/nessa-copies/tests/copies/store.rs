@@ -86,6 +86,14 @@ async fn items_are_kept_in_order(store: &SqlCopies) {
     assert_eq!(store.item(ME, "a").await.unwrap(), failed);
     let standing = store.standings().await.unwrap().remove(0);
     assert_eq!(standing.last_copied_at_ms, Some(9));
+    let standing = AccountStanding {
+        last_copied_at_ms: None,
+        ..standing
+    };
+    let rewritten = store.change_standing(change(standing, FactsChange::Keep, None));
+    rewritten.await.unwrap();
+    let standing = store.standings().await.unwrap().remove(0);
+    assert_eq!(standing.last_copied_at_ms, Some(9));
     let mut off = standing;
     off.standing = off.standing.turned_off().unwrap().stopped();
     let stopped = store.change_standing(change(off, FactsChange::ForgetCopies, None));
@@ -113,7 +121,7 @@ async fn leaving_out_survives_other_writes(store: &SqlCopies) {
     assert_eq!(store.events(ME).await.unwrap().len(), 3);
 }
 
-async fn what_was_seen_only_goes_up(store: &SqlCopies) {
+async fn what_was_seen_only_goes_up_until_it_is_made_here(store: &SqlCopies) {
     let place = Place {
         owner: ME.into(),
         gateway: "g".into(),
@@ -122,6 +130,20 @@ async fn what_was_seen_only_goes_up(store: &SqlCopies) {
     for (revision, answer) in [(2, true), (2, true), (1, false), (3, true), (2, false)] {
         assert_eq!(store.saw(&place, revision).await, Ok(answer));
     }
+    store.made(&place, 1).await.unwrap();
+    let seen = store.newest_seen(ME, "g").await.unwrap();
+    assert_eq!(seen, [("a".to_owned(), 1)].into());
+    assert_eq!(store.newest_seen(ME, "h").await.unwrap().len(), 0);
+    assert_eq!(store.saw(&place, 1).await, Ok(true));
+}
+
+async fn a_failed_stop_is_recorded(store: &SqlCopies) {
+    let nobody = store.record(ME, note()).await;
+    assert_eq!(nobody, Err(StoreProblem::Moved));
+    is_on(store).await;
+    store.record(ME, note()).await.unwrap();
+    let event = store.events(ME).await.unwrap().remove(1);
+    assert_eq!((event.before.as_str(), event.after.as_str()), ("on", "on"));
 }
 
 macro_rules! rules {
@@ -146,7 +168,8 @@ rules!(
     standings_change_once,
     items_are_kept_in_order,
     leaving_out_survives_other_writes,
-    what_was_seen_only_goes_up
+    what_was_seen_only_goes_up_until_it_is_made_here,
+    a_failed_stop_is_recorded
 );
 
 fn postgres() -> Option<nessa_postgres::BlockingDatabase> {

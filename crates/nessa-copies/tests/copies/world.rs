@@ -94,6 +94,16 @@ impl World {
         Copies::new(self.ports.clone())
     }
 
+    pub async fn signs_out(&self, copies: &Copies) {
+        copies.departing(&signed_in(ME, DESK), by()).await;
+        self.signs_in(copies, None);
+    }
+
+    pub fn signs_in(&self, copies: &Copies, as_who: Option<SignedIn>) {
+        self.sign_ins.set(Ok(as_who));
+        copies.sign_in_changed();
+    }
+
     pub fn reader(&self) -> CopyReader {
         CopyReader::new(self.ports.clone())
     }

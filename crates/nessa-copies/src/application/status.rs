@@ -1,6 +1,6 @@
 use super::follower::{Copies, PAGE};
 use super::ItemsAfter;
-use crate::domain::{AccountStanding, KeyProblem, SourceProblem, StoreProblem};
+use crate::domain::{AccountStanding, SourceProblem, StoreProblem};
 use nessa_copies_core::artifact::{CopyFact, There, Trouble};
 use nessa_copies_core::standing::Phase;
 use std::collections::HashMap;
@@ -71,19 +71,15 @@ fn state_of(fact: &CopyFact, change: u64) -> ArtifactCopyState {
     }
     match fact.trouble {
         Some(Trouble::Failed { change: tried }) if tried == change => ArtifactCopyState::Failed,
-        Some(Trouble::NotCopyable { change: tried }) if tried == change => {
-            ArtifactCopyState::NotCopyable
-        }
         _ => ArtifactCopyState::Waiting,
     }
 }
 
 impl Copies {
     async fn current_standing(&self) -> Result<Option<AccountStanding>, StatusProblem> {
-        let signed_in = match self.ports.sign_ins.current().await {
-            Ok(Some(signed_in)) => signed_in,
-            Ok(None) | Err(KeyProblem::NotSignedIn) => return Ok(None),
-            Err(_) => return Err(StatusProblem::VaultLocked),
+        let signed_in = self.ports.signed_in().await;
+        let Some(signed_in) = signed_in.map_err(|_| StatusProblem::VaultLocked)? else {
+            return Ok(None);
         };
         let standings = self.ports.store.standings().await?;
         Ok(standings
@@ -175,23 +171,36 @@ impl Copies {
         let standing = self.current_standing().await?;
         let mut found = Vec::with_capacity(artifacts.len());
         for artifact in artifacts {
-            let change = self.ports.source.change_of(person, artifact).await?;
-            let Some(change) = change else { continue };
+            if !self.ports.source.sees(person, artifact).await? {
+                continue;
+            }
             let state = match &standing {
                 Some(standing)
                     if matches!(standing.standing.phase, Phase::Starting | Phase::On) =>
                 {
-                    let item = self.ports.store.item(&standing.account, artifact).await?;
-                    if item.left_out {
-                        ArtifactCopyState::OnlyHere
-                    } else {
-                        state_of(&item.fact, change)
-                    }
+                    self.state_in(standing, artifact).await?
                 }
                 _ => ArtifactCopyState::Off,
             };
             found.push((artifact.clone(), state));
         }
         Ok(found)
+    }
+
+    async fn state_in(
+        &self,
+        standing: &AccountStanding,
+        artifact: &str,
+    ) -> Result<ArtifactCopyState, StatusProblem> {
+        let source = &self.ports.source;
+        let Some(change) = source.change_of(&standing.person, artifact).await? else {
+            return Ok(ArtifactCopyState::NotCopyable);
+        };
+        let item = self.ports.store.item(&standing.account, artifact).await?;
+        Ok(if item.left_out {
+            ArtifactCopyState::OnlyHere
+        } else {
+            state_of(&item.fact, change)
+        })
     }
 }

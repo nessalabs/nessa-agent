@@ -1,38 +1,86 @@
+use super::door::{Door, For};
 use super::halt::{Halt, Waiting};
+use super::paging::{Pages, MOST_COPY_PAGES};
 use super::sealing::new_id;
 use super::{CopyPorts, ItemsAfter};
 use crate::domain::{AccountStanding, By, Cause, CopyNote, FactsChange, Item, Place, SignedIn};
 use nessa_copies_core::artifact::{CopyStep, There, Trouble};
 use nessa_copies_core::standing::StandingStep;
 use nessa_copies_core::waits::Waits;
-use std::collections::{BTreeMap, HashSet};
-use std::future::Future;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tokio::sync::{watch, Mutex, Notify};
+use tokio::sync::Notify;
 
 pub(super) const PAGE: usize = 200;
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 const COMPARE_AGAIN_MS: u64 = 6 * 60 * 60 * 1000;
 const MOST_STANDING_STEPS: usize = 8;
+const MOST_FAILED_IN_A_ROW: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
     Rest(Duration),
+    Later(Duration),
     Wait(Duration),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Round {
+    Done,
+    SomeLeft,
+}
+
 #[derive(Default)]
-struct Memory {
+pub(super) struct Memory {
     waiting: Option<Waiting>,
     waits: Waits,
     compared: Option<(String, u64, u64)>,
+    start_after: Option<String>,
+    pub(super) stop_failed: Option<(String, u64)>,
+    pub(super) signed_out: Vec<(String, CopyNote)>,
+}
+
+#[derive(Default)]
+struct Tally {
+    some_left: bool,
+    went_well: bool,
+    failed_in_a_row: usize,
+    held_up: Option<Halt>,
+}
+
+impl Tally {
+    fn count(&mut self, done: Result<(), Halt>) -> Result<(), Halt> {
+        match done {
+            Ok(()) => {
+                self.went_well = true;
+                self.failed_in_a_row = 0;
+            }
+            Err(Halt::Again) => self.some_left = true,
+            Err(halt) if halt.may_be_one_artifact() => {
+                self.held_up = Some(halt);
+                self.failed_in_a_row += 1;
+                if self.failed_in_a_row == MOST_FAILED_IN_A_ROW {
+                    return Err(halt);
+                }
+            }
+            Err(halt) => return Err(halt),
+        }
+        Ok(())
+    }
+
+    fn round(self) -> Result<Round, Halt> {
+        match self.held_up {
+            Some(halt) if !self.went_well => Err(halt),
+            None if !self.some_left => Ok(Round::Done),
+            _ => Ok(Round::SomeLeft),
+        }
+    }
 }
 
 pub struct Copies {
     pub(super) ports: CopyPorts,
-    pub(super) turn: Mutex<()>,
-    leaving: watch::Sender<u64>,
+    pub(super) door: Door,
     changed: Notify,
     wake: Notify,
     memory: StdMutex<Memory>,
@@ -42,8 +90,7 @@ impl Copies {
     pub fn new(ports: CopyPorts) -> Self {
         Self {
             ports,
-            turn: Mutex::new(()),
-            leaving: watch::Sender::new(0),
+            door: Door::new(),
             changed: Notify::new(),
             wake: Notify::new(),
             memory: StdMutex::default(),
@@ -53,7 +100,7 @@ impl Copies {
     pub async fn run(&self) {
         loop {
             match self.work().await {
-                Turn::Rest(rest) => {
+                Turn::Rest(rest) | Turn::Later(rest) => {
                     tokio::select! {
                         () = self.changed.notified() => {}
                         () = self.wake.notified() => {}
@@ -75,31 +122,15 @@ impl Copies {
     }
 
     pub fn sign_in_changed(&self) {
-        self.interrupt();
-        self.wake.notify_one();
+        self.door.open();
+        self.wake();
     }
 
     pub(super) fn wake(&self) {
         self.wake.notify_one();
     }
 
-    pub(super) fn interrupt(&self) {
-        self.leaving.send_modify(|times| *times += 1);
-    }
-
-    pub(super) async fn until_interrupted<T>(
-        &self,
-        work: impl Future<Output = Result<T, Halt>>,
-    ) -> Result<T, Halt> {
-        let mut leaving = self.leaving.subscribe();
-        tokio::select! {
-            biased;
-            _ = leaving.changed() => Err(Halt::Interrupted),
-            done = work => done,
-        }
-    }
-
-    fn memory(&self) -> MutexGuard<'_, Memory> {
+    pub(super) fn memory(&self) -> MutexGuard<'_, Memory> {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -108,41 +139,49 @@ impl Copies {
     }
 
     pub async fn work(&self) -> Turn {
-        let done = self.until_interrupted(self.round()).await;
+        let done = self.door.until_interrupted(self.round()).await;
         let mut memory = self.memory();
+        memory.waiting = match done {
+            Err(Halt::Interrupted | Halt::Moved) => memory.waiting,
+            Err(Halt::Wait { on, .. }) => Some(on),
+            _ => None,
+        };
         match done {
-            Ok(()) => {
-                memory.waiting = None;
+            Ok(Round::Done) => {
                 memory.waits.went_well();
                 Turn::Rest(LOOK_AGAIN)
             }
+            Ok(Round::SomeLeft) => Turn::Later(memory.waits.failed()),
+            Err(Halt::Leaving) => Turn::Rest(LOOK_AGAIN),
             Err(Halt::Interrupted | Halt::Moved) => Turn::Rest(Duration::ZERO),
-            Err(Halt::Wait { on, at_least }) => {
-                memory.waiting = Some(on);
-                Turn::Wait(memory.waits.failed().max(at_least))
-            }
+            Err(Halt::Wait { at_least, .. }) => Turn::Wait(memory.waits.failed().max(at_least)),
             Err(Halt::Again | Halt::Full | Halt::CopiesStopped | Halt::Artifact(_)) => {
-                memory.waiting = None;
                 Turn::Wait(memory.waits.failed())
             }
         }
     }
 
-    async fn round(&self) -> Result<(), Halt> {
-        let signed_in = self.ports.sign_ins.current().await?;
+    async fn round(&self) -> Result<Round, Halt> {
+        self.write_sign_outs().await?;
+        let signed_in = self.ports.signed_in().await?;
         let mine = signed_in.as_ref().map(|one| one.account.as_str());
         for standing in self.ports.store.standings().await? {
             if mine != Some(standing.account.as_str()) {
-                self.leave_other_account(&standing).await?;
+                let cause = if mine.is_some() {
+                    Cause::OtherAccount
+                } else {
+                    Cause::NotSignedIn
+                };
+                self.leave_other_account(&standing, cause).await?;
             }
         }
         let Some(signed_in) = signed_in else {
-            return Ok(());
+            return Ok(Round::Done);
         };
         for _ in 0..MOST_STANDING_STEPS {
             let standing = self.standing_of(&signed_in.account).await?;
             match standing.standing.next(true, self.now_ms()) {
-                StandingStep::Rest => return Ok(()),
+                StandingStep::Rest => return Ok(Round::Done),
                 StandingStep::Follow { run } => {
                     match self.follow(&signed_in, &standing, run).await {
                         Err(Halt::CopiesStopped) => {
@@ -151,20 +190,27 @@ impl Copies {
                         done => return done,
                     }
                 }
-                step => self.stand(&signed_in, &standing, step).await?,
+                step => {
+                    let turn = self.door.turn(For::Work).await?;
+                    self.stand(&turn, &signed_in, &standing, step).await?;
+                }
             }
         }
         Err(Halt::Again)
     }
 
-    async fn leave_other_account(&self, standing: &AccountStanding) -> Result<(), Halt> {
+    async fn leave_other_account(
+        &self,
+        standing: &AccountStanding,
+        cause: Cause,
+    ) -> Result<(), Halt> {
         if standing.standing.next(false, self.now_ms()) != StandingStep::BecomeOwed {
             return Ok(());
         }
         let Some(owed) = standing.standing.turned_off() else {
             return Ok(());
         };
-        let note = self.note(By::Gateway, Cause::OtherAccount);
+        let note = self.note(By::Gateway, cause);
         self.change(standing, owed, FactsChange::Keep, note, None)
             .await?;
         Ok(())
@@ -199,25 +245,61 @@ impl Copies {
         signed_in: &SignedIn,
         standing: &AccountStanding,
         run: u64,
-    ) -> Result<(), Halt> {
+    ) -> Result<Round, Halt> {
         if self.should_compare(&standing.account, run) {
-            let _turn = self.turn.lock().await;
+            let _turn = self.door.turn(For::Work).await?;
             self.compare(signed_in, run).await?;
             self.memory().compared = Some((standing.account.clone(), run, self.now_ms()));
         }
-        let mut again = false;
-        let mut after: Option<String> = None;
+        let mut tally = Tally::default();
+        let first = self.memory().start_after.clone();
+        self.catch_up(
+            signed_in,
+            standing,
+            run,
+            (first.as_deref(), None),
+            &mut tally,
+        )
+        .await?;
+        if first.is_some() {
+            self.catch_up(
+                signed_in,
+                standing,
+                run,
+                (None, first.as_deref()),
+                &mut tally,
+            )
+            .await?;
+        }
+        self.memory().start_after = None;
+        tally.round()
+    }
+
+    async fn catch_up(
+        &self,
+        signed_in: &SignedIn,
+        standing: &AccountStanding,
+        run: u64,
+        (after, last): (Option<&str>, Option<&str>),
+        tally: &mut Tally,
+    ) -> Result<(), Halt> {
+        let mut after = after.map(str::to_owned);
         loop {
-            let owned = self
+            let mut owned = self
                 .ports
                 .source
                 .owned(&standing.person, after.as_deref(), PAGE)
                 .await?;
-            let last = owned.last().map(|one| one.artifact.clone());
-            let through = last.filter(|_| owned.len() >= PAGE);
+            let is_full = owned.len() >= PAGE;
+            owned.retain(|one| last.is_none_or(|last| one.artifact.as_str() <= last));
+            let through = if is_full && owned.len() >= PAGE {
+                owned.last().map(|one| one.artifact.clone())
+            } else {
+                None
+            };
             let range = ItemsAfter {
                 after: after.as_deref(),
-                through: through.as_deref(),
+                through: through.as_deref().or(last),
             };
             let mut both: BTreeMap<String, (Option<u64>, Item)> = self
                 .ports
@@ -233,24 +315,20 @@ impl Copies {
                     .0 = Some(one.change);
             }
             for (artifact, (change, item)) in both {
-                if item.fact.next(item.wanted(change)) == CopyStep::Rest {
+                if item.next(change) == CopyStep::Rest {
                     continue;
                 }
-                match self.one(signed_in, standing, run, &artifact).await {
-                    Ok(()) => {}
-                    Err(Halt::Again) => again = true,
-                    Err(halt) => return Err(halt),
+                let done = self.one(signed_in, standing, run, &artifact).await;
+                if let Err(halt) = tally.count(done) {
+                    self.memory().start_after = Some(artifact);
+                    return Err(halt);
                 }
             }
             if through.is_none() {
-                break;
+                return Ok(());
             }
             after = through;
         }
-        if again {
-            return Err(Halt::Again);
-        }
-        Ok(())
     }
 
     async fn one(
@@ -260,7 +338,7 @@ impl Copies {
         run: u64,
         artifact: &str,
     ) -> Result<(), Halt> {
-        let _turn = self.turn.lock().await;
+        let _turn = self.door.turn(For::Work).await?;
         let change = self
             .ports
             .source
@@ -268,7 +346,7 @@ impl Copies {
             .await?;
         let item = self.ports.store.item(&standing.account, artifact).await?;
         let wanted = item.wanted(change);
-        let done = match item.fact.next(wanted) {
+        let done = match item.next(change) {
             CopyStep::Rest => return Ok(()),
             CopyStep::Remove => self.remove(signed_in, run, &item).await,
             CopyStep::Save { trust_cloud } => {
@@ -318,46 +396,46 @@ impl Copies {
     }
 
     async fn compare(&self, signed_in: &SignedIn, run: u64) -> Result<(), Halt> {
-        let mut in_cloud = HashSet::new();
-        let mut after: Option<String> = None;
+        let whole = |problem| Halt::from(problem).whole_computer();
+        let mut in_cloud: HashMap<String, u64> = HashMap::new();
+        let mut pages = Pages::at_most(MOST_COPY_PAGES);
         loop {
             let page = self
                 .ports
                 .service
-                .copies(signed_in, Some(&signed_in.gateway), after.as_deref())
+                .copies(signed_in, Some(&signed_in.gateway), pages.after())
                 .await
-                .map_err(|problem| Halt::from(problem).whole_computer())?;
+                .map_err(whole)?;
             in_cloud.extend(
                 page.items
                     .into_iter()
                     .filter(|one| one.gateway == signed_in.gateway)
-                    .map(|one| one.artifact),
+                    .map(|one| (one.artifact, one.revision)),
             );
-            if page.next.is_none() {
+            if !pages.has_more(page.next).map_err(whole)? {
                 break;
             }
-            if page.next == after {
-                return Err(Halt::wait(Waiting::Cloud));
-            }
-            after = page.next;
         }
+        let store = &self.ports.store;
+        let seen = store
+            .newest_seen(&signed_in.account, &signed_in.gateway)
+            .await?;
         let everything = ItemsAfter {
             after: None,
             through: None,
         };
-        let known = self
-            .ports
-            .store
-            .items(&signed_in.account, everything)
-            .await?;
-        for item in known {
-            let fact = item.fact.compared(in_cloud.remove(&item.artifact));
+        for item in store.items(&signed_in.account, everything).await? {
+            let newest = seen.get(&item.artifact).copied().unwrap_or_default();
+            let there = in_cloud.remove(&item.artifact);
+            let fact = item
+                .fact
+                .compared(there.is_some_and(|revision| revision >= newest));
             if fact != item.fact {
                 let item = Item { fact, ..item };
                 self.keep(&signed_in.account, run, &item).await?;
             }
         }
-        for artifact in in_cloud {
+        for artifact in in_cloud.into_keys() {
             let mut item = Item::new(&artifact);
             item.fact.there = There::Maybe;
             self.keep(&signed_in.account, run, &item).await?;

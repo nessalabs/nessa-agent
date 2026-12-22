@@ -48,6 +48,7 @@ WorksFor(a) == who = a
 AnsweredBefore(m) == m.run <= shelf[m.who].start
 MustLearnStart(a) == ~ask[a].known
 MayRepeat(a) == ~ask[a].old
+MayDecide == ~leaving
 
 NewStart(a) == [ask EXCEPT ![a] = [id |-> @.id + 1, known |-> FALSE, old |-> FALSE]]
 
@@ -77,14 +78,14 @@ GrowOld(a) ==
   /\ UNCHANGED <<who, leaving, phase, run, job, net, other, left>>
 
 TurnOn ==
-  /\ who # None /\ ~leaving /\ phase[who] = "off" /\ Spend("on")
+  /\ who # None /\ MayDecide /\ phase[who] = "off" /\ Spend("on")
   /\ phase' = [phase EXCEPT ![who] = "starting"]
   /\ other' = [other EXCEPT ![who] = FALSE]
   /\ ask' = NewStart(who)
   /\ UNCHANGED <<who, leaving, run, job, shelf, net>>
 
 TurnOff ==
-  /\ who # None /\ ~leaving /\ phase[who] \in {"starting", "on"} /\ Spend("off")
+  /\ who # None /\ MayDecide /\ phase[who] \in {"starting", "on"} /\ Spend("off")
   /\ phase' = [phase EXCEPT ![who] = AfterOff(@)] /\ LetGo
   /\ UNCHANGED <<who, leaving, run, ask, shelf, other>>
 
@@ -97,6 +98,11 @@ SignOut ==
 SignedOut ==
   /\ leaving /\ leaving' = FALSE /\ who' = None /\ LetGo
   /\ UNCHANGED <<phase, run, ask, shelf, other, left>>
+
+\* Signing out can still fail after that, and then the account stays signed in.
+StaysSignedIn ==
+  /\ leaving /\ leaving' = FALSE /\ LetGo
+  /\ UNCHANGED <<who, phase, run, ask, shelf, other, left>>
 
 StopElsewhere(a) ==
   /\ phase[a] \in {"starting", "on"} /\ shelf[a].open /\ Spend("stop")
@@ -177,7 +183,8 @@ Arrive == \E m \in net : Deliver(m)
 
 Next ==
   \/ \E a \in Accounts : SignIn(a) \/ Switch(a) \/ GrowOld(a) \/ StopElsewhere(a)
-  \/ TurnOn \/ TurnOff \/ SignOut \/ SignedOut \/ Fail \/ Work \/ Arrive
+  \/ TurnOn \/ TurnOff \/ SignOut \/ SignedOut \/ StaysSignedIn
+  \/ Fail \/ Work \/ Arrive
 
 Spec ==
   Init /\ [][Next]_vars /\ WF_vars(Work) /\ WF_vars(Arrive) /\ WF_vars(SignedOut)
@@ -189,6 +196,9 @@ NothingAfterOff ==
 \* A sign-out never leaves copies that nobody will stop.
 SignedOutIsOwed ==
   \A a \in Accounts : (who # a /\ shelf[a].open) => phase[a] # "off"
+
+\* While signing out, the only work left is the stop.
+LeavingOnlyStops == leaving => phase[who] \in {"stopping", "off"}
 
 \* Copies stopped from another device don't come back by themselves.
 StoppedElsewhereStays == \A a \in Accounts : other[a] => ~shelf[a].copy

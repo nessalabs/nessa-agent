@@ -1,12 +1,21 @@
 use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
-use nessa_copies::application::ReadProblem;
+use nessa_copies::application::{CopyRows, ReadProblem, MOST_READ_BYTES};
 use nessa_copies::domain::KeyProblem;
 use nessa_copies::stand_ins::Fault;
+use std::sync::Arc;
 
 const MIB: usize = 1024 * 1024;
 
 fn laptop(desk: &World) -> World {
     World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP)
+}
+
+fn no_rows(unreadable: u32) -> CopyRows {
+    CopyRows {
+        rows: Vec::new(),
+        unreadable,
+        next: None,
+    }
 }
 
 fn pattern(bytes: usize) -> Vec<u8> {
@@ -33,13 +42,13 @@ async fn another_computer_lists_and_reads_the_copies() {
     );
     assert_eq!((computers.len(), next), (1, None));
     assert!(desk.reader().computers(None).await.unwrap().0.is_empty());
-    let (rows, next) = reader.list(DESK, None).await.unwrap();
+    let CopyRows { rows, next, .. } = reader.list(DESK, None).await.unwrap();
     assert_eq!(
         (rows.len(), rows[0].name.as_str(), rows[0].version),
         (2, "a.md", 2)
     );
     assert_eq!(rows[0].bytes, 5);
-    let (rows, next) = reader.list(DESK, next.as_deref()).await.unwrap();
+    let CopyRows { rows, next, .. } = reader.list(DESK, next.as_deref()).await.unwrap();
     assert_eq!((rows.len(), next), (1, None));
     assert_eq!(content(&reader, DESK, "a", 1).await, long);
     assert_eq!(content(&reader, DESK, "a", 2).await, b"short");
@@ -55,7 +64,7 @@ async fn what_is_missing_has_its_own_answer() {
     turn_on(&desk).await;
     let laptop = laptop(&desk);
     let reader = laptop.reader();
-    assert_eq!(reader.list(DESK, None).await, Ok((vec![], None)));
+    assert_eq!(reader.list(DESK, None).await, Ok(no_rows(0)));
     let nobody = reader.list("device_nobody", None).await;
     assert_eq!(nobody, Err(ReadProblem::ComputerNotFound));
     let nothing = reader.read(DESK, "a", 1, 0).await;
@@ -108,7 +117,7 @@ async fn a_changed_copy_is_unreadable() {
         desk.cloud.put_back(copy);
         let read = laptop.reader().read(DESK, "a", 1, 0).await;
         assert_eq!(read, Err(ReadProblem::Unreadable));
-        assert_eq!(laptop.reader().list(DESK, None).await, Ok((vec![], None)));
+        assert_eq!(laptop.reader().list(DESK, None).await, Ok(no_rows(1)));
     }
     let moved = nessa_cloud_contract::Copy {
         artifact: "b".into(),
@@ -179,4 +188,46 @@ async fn only_sealed_bytes_leave() {
     let part = part.unwrap();
     assert!(!part.windows(secret.len()).any(|bytes| bytes == secret));
     assert!(!serde_json::to_string(&copy).unwrap().contains("a.md"));
+}
+
+#[tokio::test]
+async fn a_piece_is_only_short_at_the_end_of_the_file() {
+    let desk = World::new();
+    let long = pattern(8 * MIB + 20_000);
+    desk.source.write(PERSON, "a", long.clone());
+    turn_on(&desk).await;
+    let laptop = laptop(&desk);
+    let reader = laptop.reader();
+    for (offset, bytes) in [
+        (0, MOST_READ_BYTES),
+        (8 * MIB - 100, 20_100),
+        (8 * MIB - 20_000, MOST_READ_BYTES),
+        (8 * MIB, 20_000),
+        (long.len(), 0),
+    ] {
+        let piece = reader.read(DESK, "a", 1, offset as u64).await.unwrap();
+        assert!(piece == long[offset..offset + bytes], "{offset}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_under_way_puts_nothing_back_after_forgetting() {
+    let desk = World::new();
+    desk.source.write(PERSON, "a", b"x".to_vec());
+    turn_on(&desk).await;
+    let laptop = laptop(&desk);
+    let reader = Arc::new(laptop.reader());
+    let seen = laptop.store.faults.calls();
+    desk.keys.faults.break_next(1, Fault::Slow);
+    let reading = tokio::spawn({
+        let reader = reader.clone();
+        async move { reader.read(DESK, "a", 1, 0).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(laptop.store.faults.calls(), seen);
+    reader.forget();
+    assert_eq!(reading.await.unwrap().unwrap(), b"x");
+    desk.keys.answer_with(Some(KeyProblem::VaultLocked));
+    let locked = reader.read(DESK, "a", 1, 0).await;
+    assert_eq!(locked, Err(ReadProblem::VaultLocked));
 }

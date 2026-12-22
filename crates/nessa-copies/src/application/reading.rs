@@ -1,12 +1,14 @@
-use super::sealing::{contents_digest, open_details, open_part, SealedDetails};
+use super::opening::{OpenProblem, Opened};
+use super::paging::{Pages, MOST_SHELF_PAGES};
+use super::sealing::{open_part, SealedDetails};
 use super::{CopyKey, CopyPorts, Signature, Unsigned};
 use crate::domain::{CloudProblem, KeyProblem, Place, SignedIn, StoreProblem};
-use nessa_cloud_contract::{Copy, CopyEntry, KeyRef};
+use nessa_cloud_contract::{Copy, CopyEntry, CopyPart, KeyRef};
 use nessa_copies_core::files::PART_BYTES;
-use std::sync::{Arc, Mutex as StdMutex, PoisonError};
+use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use zeroize::Zeroizing;
 
-pub const MOST_READ_BYTES: usize = 256 * 1024;
+pub const MOST_READ_BYTES: usize = 32 * 1024;
 const MOST_KEYS_HELD: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,15 @@ impl From<KeyProblem> for ReadProblem {
     }
 }
 
+impl From<OpenProblem> for ReadProblem {
+    fn from(problem: OpenProblem) -> Self {
+        match problem {
+            OpenProblem::Key(problem) => problem.into(),
+            OpenProblem::Store(problem) => problem.into(),
+        }
+    }
+}
+
 impl From<StoreProblem> for ReadProblem {
     fn from(_: StoreProblem) -> Self {
         Self::StorageUnavailable
@@ -69,45 +80,72 @@ pub struct CopyRow {
     pub copied_at_ms: u64,
 }
 
-struct Held {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyRows {
+    pub rows: Vec<CopyRow>,
+    pub unreadable: u32,
+    pub next: Option<String>,
+}
+
+type Plain = Arc<Zeroizing<Vec<u8>>>;
+
+struct Part {
     place: Place,
     digest: String,
-    plain: Arc<Zeroizing<Vec<u8>>>,
+    plain: Plain,
+}
+
+#[derive(Default)]
+struct Held {
+    forgotten: u64,
+    keys: Vec<(String, CopyKey)>,
+    part: Option<Part>,
 }
 
 pub struct CopyReader {
     ports: CopyPorts,
-    keys: StdMutex<Vec<(String, CopyKey)>>,
-    held: StdMutex<Option<Held>>,
+    held: StdMutex<Held>,
+}
+
+struct Reading {
+    signed_in: SignedIn,
+    forgotten: u64,
 }
 
 impl CopyReader {
     pub fn new(ports: CopyPorts) -> Self {
         Self {
             ports,
-            keys: StdMutex::default(),
             held: StdMutex::default(),
         }
     }
 
-    pub fn forget(&self) {
-        self.keys
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
-        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn signed_in(&self) -> Result<SignedIn, ReadProblem> {
-        let signed_in = self.ports.sign_ins.current().await?;
-        signed_in.ok_or(ReadProblem::NotConnected)
+    pub fn forget(&self) {
+        let mut held = self.held();
+        *held = Held {
+            forgotten: held.forgotten + 1,
+            ..Held::default()
+        };
+    }
+
+    async fn reading(&self) -> Result<Reading, ReadProblem> {
+        let forgotten = self.held().forgotten;
+        let signed_in = self.ports.signed_in().await?;
+        Ok(Reading {
+            signed_in: signed_in.ok_or(ReadProblem::NotConnected)?,
+            forgotten,
+        })
     }
 
     pub async fn computers(
         &self,
         after: Option<&str>,
     ) -> Result<(Vec<CopyComputer>, Option<String>), ReadProblem> {
-        let signed_in = self.signed_in().await?;
+        let signed_in = self.reading().await?.signed_in;
         let page = self.ports.service.shelves(&signed_in, after).await?;
         let computers = page
             .items
@@ -121,34 +159,37 @@ impl CopyReader {
         Ok((computers, page.next))
     }
 
-    pub async fn list(
-        &self,
-        computer: &str,
-        after: Option<&str>,
-    ) -> Result<(Vec<CopyRow>, Option<String>), ReadProblem> {
-        let signed_in = self.signed_in().await?;
+    pub async fn list(&self, computer: &str, after: Option<&str>) -> Result<CopyRows, ReadProblem> {
+        let reading = self.reading().await?;
+        let signed_in = &reading.signed_in;
         let page = self
             .ports
             .service
-            .copies(&signed_in, Some(computer), after)
+            .copies(signed_in, Some(computer), after)
             .await?;
         if page.items.is_empty() && page.next.is_none() && after.is_none() {
-            self.expect_computer(&signed_in, computer).await?;
+            self.expect_computer(signed_in, computer).await?;
         }
+        let mut unreadable = 0;
         let mut rows = Vec::with_capacity(page.items.len());
         for entry in page.items {
             if entry.gateway != computer || entry.owner != signed_in.account {
                 return Err(ReadProblem::CloudUnavailable);
             }
-            match self.row(&signed_in, &entry).await {
+            match self.row(&reading, &entry).await {
                 Ok(row) => rows.push(row),
                 Err(ReadProblem::Unreadable | ReadProblem::CopyNotFound) => {
+                    unreadable += 1;
                     tracing::warn!(artifact = %entry.artifact, "cloud copies: a copy can't be read");
                 }
                 Err(problem) => return Err(problem),
             }
         }
-        Ok((rows, page.next))
+        Ok(CopyRows {
+            rows,
+            unreadable,
+            next: page.next,
+        })
     }
 
     async fn expect_computer(
@@ -156,24 +197,19 @@ impl CopyReader {
         signed_in: &SignedIn,
         computer: &str,
     ) -> Result<(), ReadProblem> {
-        let mut after: Option<String> = None;
+        let mut pages = Pages::at_most(MOST_SHELF_PAGES);
         loop {
-            let page = self
-                .ports
-                .service
-                .shelves(signed_in, after.as_deref())
-                .await?;
+            let page = self.ports.service.shelves(signed_in, pages.after()).await?;
             if page.items.iter().any(|one| one.gateway == computer) {
                 return Ok(());
             }
-            if page.next.is_none() || page.next == after {
+            if !pages.has_more(page.next)? {
                 return Err(ReadProblem::ComputerNotFound);
             }
-            after = page.next;
         }
     }
 
-    async fn row(&self, signed_in: &SignedIn, entry: &CopyEntry) -> Result<CopyRow, ReadProblem> {
+    async fn row(&self, reading: &Reading, entry: &CopyEntry) -> Result<CopyRow, ReadProblem> {
         let place = Place {
             owner: entry.owner.clone(),
             gateway: entry.gateway.clone(),
@@ -190,7 +226,9 @@ impl CopyReader {
             account_key_version: entry.account_key_version,
             signature: entry.signature.clone(),
         };
-        let (_, details) = self.open(signed_in, unsigned, &signature).await?;
+        let known = self.known_key(&place.owner, &entry.key);
+        let opened = self.ports.open_copy(unsigned, &signature, known).await?;
+        let (_, details) = self.trusted(reading, &place.owner, opened)?;
         let newest = details.newest().ok_or(ReadProblem::Unreadable)?;
         Ok(CopyRow {
             artifact: place.artifact.clone(),
@@ -203,50 +241,32 @@ impl CopyReader {
         })
     }
 
-    async fn open(
-        &self,
-        signed_in: &SignedIn,
-        copy: Unsigned<'_>,
-        signature: &Signature,
-    ) -> Result<(CopyKey, SealedDetails), ReadProblem> {
-        if copy.place.owner != signed_in.account {
-            return Err(ReadProblem::Unreadable);
-        }
-        if !self.ports.keys.is_signed(copy, signature).await? {
-            return Err(ReadProblem::Unreadable);
-        }
-        let key = self.key(&copy.place.owner, copy.key).await?;
-        let details = open_details(
-            copy.place,
-            key.pair(),
-            copy.revision,
-            copy.contents,
-            copy.details,
-        )
-        .map_err(|_| ReadProblem::Unreadable)?;
-        if !self.ports.store.saw(copy.place, copy.revision).await? {
-            return Err(ReadProblem::Unreadable);
-        }
-        Ok((key, details))
+    fn known_key(&self, owner: &str, key: &KeyRef) -> Option<CopyKey> {
+        let held = self.held();
+        let mut keys = held.keys.iter();
+        keys.find(|(of, held)| of == owner && held.key == *key)
+            .map(|(_, held)| held.clone())
     }
 
-    async fn key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, ReadProblem> {
-        let held = {
-            let keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
-            keys.iter()
-                .find(|(of, held)| of == owner && held.key == *key)
-                .map(|(_, held)| held.clone())
-        };
-        if let Some(held) = held {
-            return Ok(held);
+    fn trusted(
+        &self,
+        reading: &Reading,
+        owner: &str,
+        opened: Opened,
+    ) -> Result<(CopyKey, SealedDetails), ReadProblem> {
+        let (key, details) = opened.ok_or(ReadProblem::Unreadable)?;
+        let mut held = self.held();
+        let is_known = held
+            .keys
+            .iter()
+            .any(|(of, one)| of == owner && one.key == key.key);
+        if held.forgotten == reading.forgotten && !is_known {
+            if held.keys.len() >= MOST_KEYS_HELD {
+                held.keys.remove(0);
+            }
+            held.keys.push((owner.to_owned(), key.clone()));
         }
-        let opened = self.ports.keys.open_key(owner, key).await?;
-        let mut keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
-        if keys.len() >= MOST_KEYS_HELD {
-            keys.remove(0);
-        }
-        keys.push((owner.to_owned(), opened.clone()));
-        Ok(opened)
+        Ok((key, details))
     }
 
     pub async fn read(
@@ -256,15 +276,15 @@ impl CopyReader {
         version: u32,
         offset: u64,
     ) -> Result<Vec<u8>, ReadProblem> {
-        let signed_in = self.signed_in().await?;
+        let reading = self.reading().await?;
         let place = Place {
-            owner: signed_in.account.clone(),
+            owner: reading.signed_in.account.clone(),
             gateway: computer.to_owned(),
             artifact: artifact.to_owned(),
         };
-        match self.read_once(&signed_in, &place, version, offset).await {
+        match self.read_once(&reading, &place, version, offset).await {
             Err(ReadProblem::CopyNotFound) => {
-                self.read_once(&signed_in, &place, version, offset).await
+                self.read_once(&reading, &place, version, offset).await
             }
             done => done,
         }
@@ -272,85 +292,79 @@ impl CopyReader {
 
     async fn read_once(
         &self,
-        signed_in: &SignedIn,
+        reading: &Reading,
         place: &Place,
         version: u32,
         offset: u64,
     ) -> Result<Vec<u8>, ReadProblem> {
-        let copy: Copy = self
-            .ports
-            .service
-            .copy(signed_in, place)
-            .await?
-            .ok_or(ReadProblem::CopyNotFound)?;
-        let contents = contents_digest(&copy.parts).map_err(|_| ReadProblem::Unreadable)?;
-        let unsigned = Unsigned {
-            place,
-            revision: copy.revision,
-            key: &copy.key,
-            details: &copy.details,
-            contents: &contents,
-        };
-        let signature = Signature {
-            account_key_version: copy.account_key_version,
-            signature: copy.signature.clone(),
-        };
-        let (key, details) = self.open(signed_in, unsigned, &signature).await?;
-        if !details.is_whole(copy.parts.len()) {
-            return Err(ReadProblem::Unreadable);
-        }
+        let service = &self.ports.service;
+        let copy = service.copy(&reading.signed_in, place).await?;
+        let copy: Copy = copy.ok_or(ReadProblem::CopyNotFound)?;
+        let known = self.known_key(&place.owner, &copy.key);
+        let opened = self.ports.open_whole(place, &copy, known).await?;
+        let (key, details) = self.trusted(reading, &place.owner, opened)?;
         let (index, file) = details.content(version).ok_or(ReadProblem::CopyNotFound)?;
         if offset > file.bytes {
             return Err(ReadProblem::InvalidRequest);
         }
-        if offset == file.bytes {
-            return Ok(Vec::new());
-        }
         let ranges = details.part_ranges();
         let first = ranges.get(index).ok_or(ReadProblem::Unreadable)?.start;
-        let nth = usize::try_from(offset / PART_BYTES).map_err(|_| ReadProblem::InvalidRequest)?;
-        let part = copy.parts.get(first + nth).ok_or(ReadProblem::Unreadable)?;
-        let plain = match self.held(place, &part.digest) {
-            Some(plain) => plain,
-            None => {
-                let sealed = self
-                    .ports
-                    .service
-                    .part(signed_in, place, &part.digest)
-                    .await?;
-                let plain = open_part(place, key.pair(), part, &sealed)
-                    .map_err(|_| ReadProblem::Unreadable)?;
-                self.hold(place, &part.digest, plain)
+        let mut piece = Vec::with_capacity(MOST_READ_BYTES);
+        let end = file.bytes.min(offset + MOST_READ_BYTES as u64);
+        let mut at = offset;
+        while at < end {
+            let nth = at / PART_BYTES;
+            let expected = (file.bytes - nth * PART_BYTES).min(PART_BYTES);
+            let index = usize::try_from(nth).map_err(|_| ReadProblem::InvalidRequest)?;
+            let part = copy
+                .parts
+                .get(first + index)
+                .ok_or(ReadProblem::Unreadable)?;
+            let plain = self.part(reading, place, &key, part).await?;
+            if plain.len() as u64 != expected {
+                return Err(ReadProblem::Unreadable);
             }
-        };
-        let expected = (file.bytes - nth as u64 * PART_BYTES).min(PART_BYTES);
-        if plain.len() as u64 != expected {
-            return Err(ReadProblem::Unreadable);
+            let from = (at % PART_BYTES) as usize;
+            let to = plain.len().min(from + (end - at) as usize);
+            piece.extend_from_slice(&plain[from..to]);
+            at += (to - from) as u64;
         }
-        let from = (offset % PART_BYTES) as usize;
-        let to = plain.len().min(from + MOST_READ_BYTES);
-        Ok(plain[from..to].to_vec())
+        Ok(piece)
     }
 
-    fn held(&self, place: &Place, digest: &str) -> Option<Arc<Zeroizing<Vec<u8>>>> {
-        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.as_ref()
-            .filter(|held| held.place == *place && held.digest == digest)
-            .map(|held| held.plain.clone())
-    }
-
-    fn hold(
+    async fn part(
         &self,
+        reading: &Reading,
         place: &Place,
-        digest: &str,
-        plain: Zeroizing<Vec<u8>>,
-    ) -> Arc<Zeroizing<Vec<u8>>> {
+        key: &CopyKey,
+        part: &CopyPart,
+    ) -> Result<Plain, ReadProblem> {
+        let known = {
+            let held = self.held();
+            let same = held
+                .part
+                .as_ref()
+                .filter(|one| one.place == *place && one.digest == part.digest);
+            same.map(|one| one.plain.clone())
+        };
+        if let Some(plain) = known {
+            return Ok(plain);
+        }
+        let service = &self.ports.service;
+        let sealed = service
+            .part(&reading.signed_in, place, &part.digest)
+            .await?;
+        let plain =
+            open_part(place, key.pair(), part, &sealed).map_err(|_| ReadProblem::Unreadable)?;
         let plain = Arc::new(plain);
-        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = Some(Held {
-            place: place.clone(),
-            digest: digest.to_owned(),
-            plain: plain.clone(),
-        });
-        plain
+        let mut held = self.held();
+        if held.forgotten == reading.forgotten {
+            held.part = Some(Part {
+                place: place.clone(),
+                digest: part.digest.clone(),
+                plain: plain.clone(),
+            });
+        }
+        Ok(plain)
     }
 }

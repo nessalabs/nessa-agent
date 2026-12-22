@@ -1,12 +1,12 @@
+use super::door::{For, Turn};
 use super::follower::Copies;
-use super::halt::{Halt, Waiting};
+use super::halt::Halt;
+use super::paging::{Pages, MOST_SHELF_PAGES};
 use crate::domain::{
     AccountStanding, By, Cause, CloudProblem, CopyNote, CopyRequest, FactsChange, SignedIn,
     StandingChange,
 };
 use nessa_copies_core::standing::{LastStart, Phase, Standing, StandingStep};
-
-const MOST_SHELF_PAGES: usize = 100;
 
 impl Copies {
     pub(super) async fn standing_of(&self, account: &str) -> Result<AccountStanding, Halt> {
@@ -47,11 +47,14 @@ impl Copies {
 
     pub(super) async fn stand(
         &self,
+        _turn: &Turn<'_>,
         signed_in: &SignedIn,
         from: &AccountStanding,
         step: StandingStep,
     ) -> Result<(), Halt> {
-        let _turn = self.turn.lock().await;
+        if self.standing_of(&from.account).await?.revision != from.revision {
+            return Err(Halt::Moved);
+        }
         let service = &self.ports.service;
         let whole = |problem: CloudProblem| Halt::from(problem).whole_computer();
         let to = match step {
@@ -67,12 +70,9 @@ impl Copies {
             }
             StandingStep::LearnFromShelf => from.standing.learned(self.open_run(signed_in).await?),
             StandingStep::Stop => {
-                if let Some(run) = self.open_run(signed_in).await? {
-                    let request = self.request_id()?;
-                    match service.stop_copies(signed_in, run, &request).await {
-                        Ok(()) | Err(CloudProblem::NotFound) => {}
-                        Err(problem) => return Err(whole(problem)),
-                    }
+                if let Err(halt) = self.stop_shelf(signed_in).await {
+                    self.stop_failed(from, halt.cause()).await?;
+                    return Err(halt);
                 }
                 from.standing.stopped()
             }
@@ -92,12 +92,39 @@ impl Copies {
         Ok(())
     }
 
+    async fn stop_shelf(&self, signed_in: &SignedIn) -> Result<(), Halt> {
+        let Some(run) = self.open_run(signed_in).await? else {
+            return Ok(());
+        };
+        let request = self.request_id()?;
+        let service = &self.ports.service;
+        match service.stop_copies(signed_in, run, &request).await {
+            Ok(()) | Err(CloudProblem::NotFound) => Ok(()),
+            Err(problem) => Err(Halt::from(problem).whole_computer()),
+        }
+    }
+
+    pub(super) async fn stop_failed(
+        &self,
+        standing: &AccountStanding,
+        cause: &'static str,
+    ) -> Result<(), Halt> {
+        let failed = (standing.account.clone(), standing.revision);
+        if self.memory().stop_failed.as_ref() == Some(&failed) {
+            return Ok(());
+        }
+        let note = self.note(By::Gateway, Cause::Refused(cause));
+        self.ports.store.record(&standing.account, note).await?;
+        self.memory().stop_failed = Some(failed);
+        Ok(())
+    }
+
     pub(super) async fn run_was_refused(
         &self,
         signed_in: &SignedIn,
         from: &AccountStanding,
     ) -> Result<(), Halt> {
-        let _turn = self.turn.lock().await;
+        let _turn = self.door.turn(For::Work).await?;
         let open = self.open_run(signed_in).await?;
         let to = from.standing.refused(open, self.now_ms());
         if to == from.standing {
@@ -114,14 +141,15 @@ impl Copies {
     }
 
     pub(super) async fn open_run(&self, signed_in: &SignedIn) -> Result<Option<u64>, Halt> {
-        let mut after: Option<String> = None;
-        for _ in 0..MOST_SHELF_PAGES {
+        let whole = |problem| Halt::from(problem).whole_computer();
+        let mut pages = Pages::at_most(MOST_SHELF_PAGES);
+        loop {
             let page = self
                 .ports
                 .service
-                .shelves(signed_in, after.as_deref())
+                .shelves(signed_in, pages.after())
                 .await
-                .map_err(|problem| Halt::from(problem).whole_computer())?;
+                .map_err(whole)?;
             let mine = page
                 .items
                 .iter()
@@ -129,11 +157,9 @@ impl Copies {
             if let Some(shelf) = mine {
                 return Ok(Some(shelf.run));
             }
-            if page.next.is_none() {
+            if !pages.has_more(page.next).map_err(whole)? {
                 return Ok(None);
             }
-            after = page.next;
         }
-        Err(Halt::wait(Waiting::Cloud))
     }
 }

@@ -132,3 +132,34 @@ async fn locking_again_can_break_anywhere_and_be_repeated() {
         }
     }
 }
+
+#[tokio::test]
+async fn an_older_copy_is_never_locked_again_as_the_newest() {
+    let (desk, copies) = desk().await;
+    let backup = desk.cloud.backup();
+    desk.source.write(PERSON, "a", b"third".to_vec());
+    settle(&copies).await;
+    let laptop = World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP);
+    assert_eq!(content(&laptop.reader(), DESK, "a", 3).await, b"third");
+    desk.cloud.restore(backup);
+    let there = place("a");
+    let locked = desk.cloud.copy_at(DESK, "a").unwrap().key;
+    let key = desk.keys.key_for(&locked.key).await.unwrap();
+    desk.keys.replace_account_key();
+    let signed = laptop.copies().sign_again(&there, &key).await;
+    assert_eq!(signed, Err(LockProblem::Refused));
+    assert_eq!(desk.says(DESK, "a"), Some(1));
+}
+
+#[tokio::test]
+async fn a_full_account_can_still_lock_again() {
+    let desk = World::new();
+    desk.source.write(PERSON, "a", vec![7; 3_000]);
+    let copies = turn_on(&desk).await;
+    desk.cloud.allow_bytes(0);
+    let locked = copies.locked_copies().await.unwrap();
+    let from = desk.keys.key_for(&locked[0].key).await.unwrap();
+    let to = desk.keys.new_version(&locked[0].key);
+    copies.seal_again(&place("a"), &from, &to).await.unwrap();
+    assert_eq!(copies.locked_copies().await.unwrap()[0].key_version, 2);
+}

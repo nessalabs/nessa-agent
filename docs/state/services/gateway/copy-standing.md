@@ -10,6 +10,7 @@ sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
 sources:
   - design/features/gateway/cloud-copies.md
   - crates/nessa-copies-core/src/standing.rs
+  - crates/nessa-copies/src/application/door.rs
   - crates/nessa-copies/src/application/standing.rs
   - crates/nessa-copies/src/application/control.rs
 diagramLinks: {}
@@ -58,7 +59,9 @@ same start again and learns the run. After that, the cloud answers the late one
 as before and opens nothing. Without this a sign-out could leave an open shelf
 that nobody will close.
 
-Signing out does the same and then finishes. If the cloud can't be reached, the
+Signing out does the same and then finishes. From its first moment only the stop
+is left to do: the gateway sends nothing else, and copies can't be turned on until
+it is over, also when signing out fails after all. If the cloud can't be reached, the
 standing stays `Stopping`. It is done when the same account signs in here again,
 before anything else. Another account has its own standing and can't touch it.
 
@@ -81,6 +84,7 @@ too and compares every copy.
 |---|---|
 | `NothingAfterOff` | Once copies are off, no copy is there, whatever arrives late. |
 | `SignedOutIsOwed` | A sign-out never leaves an open shelf that nobody will stop. |
+| `LeavingOnlyStops` | While signing out, the only work left is the stop. |
 | `OnlyTheSignedIn` | The gateway sends nothing for an account that isn't signed in. |
 | `OwedStopsEnd` | While the account stays signed in, a stop that is owed gets done. What is on for another account becomes owed. |
 | `StoppedElsewhereStays` | Copies stopped from another device don't come back by themselves. |
@@ -90,6 +94,8 @@ in it; [one artifact's copy](copy-follower.md) has the rest. Two sign-ins, one
 turning on and one stop from another device are recorded. A wider
 run by hand on 2026-12-22 with three sign-ins, turning on twice, turning off once,
 one failure and one stop held every rule over 111,325 states.
+In code, `leaving` is `application/door.rs`: every step of `Work` but the stop,
+and every change a person makes, goes through it.
 Repeating a start the cloud has forgotten needs one failure more than the
 recorded run; by hand it broke `StoppedElsewhereStays`.
 

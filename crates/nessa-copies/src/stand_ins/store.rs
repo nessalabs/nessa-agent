@@ -4,6 +4,7 @@ use crate::domain::{
     AccountStanding, CopyEvent, CopyNote, CopyRequest, Item, Place, StandingChange, StoreProblem,
 };
 use async_trait::async_trait;
+use std::collections::HashMap;
 use std::future::Future;
 
 pub struct FaultyStore<Store> {
@@ -89,6 +90,22 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem> {
         self.call(self.store.saw(place, revision)).await
+    }
+
+    async fn record(&self, account: &str, note: CopyNote) -> Result<(), StoreProblem> {
+        self.call(self.store.record(account, note)).await
+    }
+
+    async fn made(&self, place: &Place, revision: u64) -> Result<(), StoreProblem> {
+        self.call(self.store.made(place, revision)).await
+    }
+
+    async fn newest_seen(
+        &self,
+        owner: &str,
+        gateway: &str,
+    ) -> Result<HashMap<String, u64>, StoreProblem> {
+        self.call(self.store.newest_seen(owner, gateway)).await
     }
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem> {

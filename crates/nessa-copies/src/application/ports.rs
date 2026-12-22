@@ -7,6 +7,7 @@ use nessa_cloud_contract::{
     Copy, CopyPage, CopyShelf, CopyShelfPage, KeyRef, SaveCopyRequest, StartedCopy,
 };
 use nessa_cloud_sealing::{ArtifactSecret, Entropy};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 #[async_trait]
@@ -173,6 +174,8 @@ pub trait CopySource: Send + Sync {
 
     async fn change_of(&self, person: &str, artifact: &str) -> Result<Option<u64>, SourceProblem>;
 
+    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem>;
+
     async fn artifact(&self, person: &str, artifact: &str)
         -> Result<SourceArtifact, SourceProblem>;
 
@@ -224,7 +227,17 @@ pub trait CopiesStore: Send + Sync {
         request: CopyRequest,
     ) -> Result<(), StoreProblem>;
 
+    async fn record(&self, account: &str, note: CopyNote) -> Result<(), StoreProblem>;
+
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem>;
+
+    async fn made(&self, place: &Place, revision: u64) -> Result<(), StoreProblem>;
+
+    async fn newest_seen(
+        &self,
+        owner: &str,
+        gateway: &str,
+    ) -> Result<HashMap<String, u64>, StoreProblem>;
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem>;
 }

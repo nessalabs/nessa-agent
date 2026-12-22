@@ -1,3 +1,4 @@
+use super::Faults;
 use crate::application::{CopyClock, SignIns};
 use crate::domain::{KeyProblem, SignedIn};
 use async_trait::async_trait;
@@ -11,6 +12,10 @@ pub struct ManualClock(AtomicU64);
 impl ManualClock {
     pub fn at(ms: u64) -> Self {
         Self(AtomicU64::new(ms))
+    }
+
+    pub fn step_back(&self, ms: u64) {
+        self.0.fetch_sub(ms, Ordering::SeqCst);
     }
 
     pub fn advance(&self, ms: u64) {
@@ -44,22 +49,31 @@ impl Entropy for SeededEntropy {
     }
 }
 
-pub struct StandInSignIns(Mutex<Result<Option<SignedIn>, KeyProblem>>);
+pub struct StandInSignIns {
+    pub faults: Faults,
+    answer: Mutex<Result<Option<SignedIn>, KeyProblem>>,
+}
 
 impl StandInSignIns {
     pub fn new(signed_in: Option<SignedIn>) -> Self {
-        Self(Mutex::new(Ok(signed_in)))
+        Self {
+            faults: Faults::default(),
+            answer: Mutex::new(Ok(signed_in)),
+        }
     }
 
     pub fn set(&self, answer: Result<Option<SignedIn>, KeyProblem>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = answer;
+        *self.answer.lock().unwrap_or_else(PoisonError::into_inner) = answer;
     }
 }
 
 #[async_trait]
 impl SignIns for StandInSignIns {
     async fn current(&self) -> Result<Option<SignedIn>, KeyProblem> {
-        self.0
+        if self.faults.next().await.is_some() {
+            return Err(KeyProblem::Unavailable);
+        }
+        self.answer
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()

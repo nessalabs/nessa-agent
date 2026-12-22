@@ -1,8 +1,9 @@
+use super::door::{For, Pass};
 use super::follower::Copies;
 use super::halt::{Halt, Waiting};
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
-    By, ByPerson, Cause, CopyRequest, FactsChange, KeyProblem, SignedIn, SourceProblem,
+    By, ByPerson, Cause, CopyNote, CopyRequest, FactsChange, KeyProblem, SignedIn, SourceProblem,
     StoreProblem,
 };
 use nessa_copies_core::standing::Phase;
@@ -70,6 +71,7 @@ impl From<Halt> for ChangeProblem {
                 Waiting::Storage => Self::StorageUnavailable,
                 Waiting::Cloud => Self::CloudUnavailable,
             },
+            Halt::Leaving => Self::NotConnected,
             Halt::Interrupted
             | Halt::Moved
             | Halt::CopiesStopped
@@ -96,7 +98,9 @@ impl Copies {
         request: &str,
         on: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
+        let pass = self.door.pass();
         let signed_in = self.signed_in().await?;
+        self.write_sign_outs().await?;
         let request = CopyRequest {
             principal: by.principal.clone(),
             request: request.to_owned(),
@@ -107,7 +111,7 @@ impl Copies {
                 self.ports.keys.ready().await?;
                 self.finish_stopping(&signed_in).await?;
             }
-            self.turn(&signed_in, by, request, on).await?;
+            self.decide(pass, &signed_in, by, request, on).await?;
         }
         Ok(self.status().await?)
     }
@@ -143,54 +147,76 @@ impl Copies {
     }
 
     pub async fn departing(&self, signed_in: &SignedIn, by: ByPerson) {
-        let leaving = self.leave(signed_in, by);
-        match nessa_timer::clock::timeout(LEAVING_LASTS, leaving).await {
+        self.door.shut();
+        let note = self.note(By::Person(by), Cause::SignedOut);
+        self.memory()
+            .signed_out
+            .push((signed_in.account.clone(), note));
+        let left = nessa_timer::clock::timeout(LEAVING_LASTS, self.leave(signed_in)).await;
+        match left {
             Ok(Ok(())) => {}
             Ok(Err(halt)) => tracing::warn!(?halt, "cloud copies: the stop stays owed"),
             Err(_) => tracing::warn!("cloud copies: the stop took too long and stays owed"),
         }
     }
 
-    async fn leave(&self, signed_in: &SignedIn, by: ByPerson) -> Result<(), Halt> {
-        for _ in 0..MOST_RACES {
-            let standing = self.standing_of(&signed_in.account).await?;
-            let Some(to) = standing.standing.turned_off() else {
-                break;
+    pub(super) async fn write_sign_outs(&self) -> Result<(), Halt> {
+        loop {
+            let first = self.memory().signed_out.first().cloned();
+            let Some(first) = first else {
+                return Ok(());
             };
-            let note = self.note(By::Person(by.clone()), Cause::SignedOut);
-            match self
-                .change(&standing, to, FactsChange::Keep, note, None)
-                .await
-            {
-                Ok(_) => break,
-                Err(Halt::Moved) => {}
-                Err(halt) => {
-                    self.interrupt();
-                    return Err(halt);
-                }
-            }
+            self.write_sign_out(&first.0, &first.1).await?;
+            self.memory().signed_out.retain(|one| *one != first);
         }
-        self.interrupt();
-        for tried in 1..=LEAVING_TRIES {
-            let stop = self.stop_now(signed_in);
-            match nessa_timer::clock::timeout(ONE_TRY_LASTS, stop).await {
-                Ok(Ok(())) => return Ok(()),
-                Ok(Err(halt)) if tried == LEAVING_TRIES => return Err(halt),
-                Ok(Err(_)) | Err(_) => {}
-            }
-            nessa_timer::clock::sleep(BETWEEN_TRIES).await;
-        }
-        Err(Halt::Again)
     }
 
-    async fn stop_now(&self, signed_in: &SignedIn) -> Result<(), Halt> {
+    async fn write_sign_out(&self, account: &str, note: &CopyNote) -> Result<(), Halt> {
+        for _ in 0..MOST_RACES {
+            let standing = self.standing_of(account).await?;
+            let Some(to) = standing.standing.turned_off() else {
+                return Ok(());
+            };
+            match self
+                .change(&standing, to, FactsChange::Keep, note.clone(), None)
+                .await
+            {
+                Err(Halt::Moved) => {}
+                done => return done.map(drop),
+            }
+        }
+        Err(Halt::Moved)
+    }
+
+    async fn leave(&self, signed_in: &SignedIn) -> Result<(), Halt> {
+        self.door.last_decision().await;
+        self.write_sign_outs().await?;
+        let mut halt = Halt::Again;
+        for tried in 1..=LEAVING_TRIES {
+            let stop = self.stop_now(For::Leaving, signed_in);
+            match nessa_timer::clock::timeout(ONE_TRY_LASTS, stop).await {
+                Ok(Ok(())) => return Ok(()),
+                Ok(Err(failed)) => halt = failed,
+                Err(_) => halt = Halt::wait(Waiting::Cloud),
+            }
+            if tried < LEAVING_TRIES {
+                nessa_timer::clock::sleep(BETWEEN_TRIES).await;
+            }
+        }
+        let standing = self.standing_of(&signed_in.account).await?;
+        self.stop_failed(&standing, halt.cause()).await?;
+        Err(halt)
+    }
+
+    async fn stop_now(&self, wanted: For, signed_in: &SignedIn) -> Result<(), Halt> {
         for _ in 0..MOST_STOP_STEPS {
             let standing = self.standing_of(&signed_in.account).await?;
             if standing.standing.phase != Phase::Stopping {
                 return Ok(());
             }
             let step = standing.standing.next(true, self.now_ms());
-            match self.stand(signed_in, &standing, step).await {
+            let turn = self.door.turn(wanted).await?;
+            match self.stand(&turn, signed_in, &standing, step).await {
                 Ok(()) | Err(Halt::Moved) => {}
                 Err(halt) => return Err(halt),
             }
@@ -203,25 +229,28 @@ impl Copies {
         if standing.standing.phase != Phase::Stopping {
             return Ok(());
         }
-        nessa_timer::clock::timeout(LEAVING_LASTS, self.stop_now(signed_in))
+        let stop = self.door.until_shut(self.stop_now(For::Work, signed_in));
+        nessa_timer::clock::timeout(LEAVING_LASTS, stop)
             .await
             .map_err(|_| ChangeProblem::CloudUnavailable)??;
         Ok(())
     }
 
     async fn signed_in(&self) -> Result<SignedIn, ChangeProblem> {
-        let signed_in = self.ports.sign_ins.current().await?;
+        let signed_in = self.ports.signed_in().await?;
         signed_in.ok_or(ChangeProblem::NotConnected)
     }
 
-    async fn turn(
+    async fn decide(
         &self,
+        pass: Pass,
         signed_in: &SignedIn,
         by: ByPerson,
         request: CopyRequest,
         on: bool,
     ) -> Result<(), ChangeProblem> {
         for _ in 0..MOST_RACES {
+            let _deciding = self.door.decide(pass).await?;
             let mut standing = self.standing_of(&signed_in.account).await?;
             let to = if on {
                 standing.standing.turned_on(self.now_ms())
@@ -245,7 +274,7 @@ impl Copies {
             {
                 Ok(_) => {
                     if !on {
-                        self.interrupt();
+                        self.door.interrupt();
                     }
                     self.wake();
                     return Ok(());

@@ -66,9 +66,7 @@ impl Standing {
         let LastStart::Unanswered { asked_at_ms } = self.start else {
             return false;
         };
-        now_ms
-            .checked_sub(asked_at_ms)
-            .is_some_and(|age| u128::from(age) < REQUEST_REMEMBERED.as_millis())
+        u128::from(now_ms.saturating_sub(asked_at_ms)) < REQUEST_REMEMBERED.as_millis()
     }
 
     pub fn turned_on(self, now_ms: u64) -> Option<Self> {

@@ -91,9 +91,7 @@ async fn nothing_is_there_after_signing_out_even_when_requests_arrive_late() {
     world.cloud.faults.always(Fault::ArriveLate);
     copies.work().await;
     world.cloud.faults.heal();
-    copies.departing(&signed_in(ME, DESK), by()).await;
-    world.sign_ins.set(Ok(None));
-    copies.sign_in_changed();
+    world.signs_out(&copies).await;
     world.cloud.late_requests_arrive();
     settle(&copies).await;
     assert_eq!(world.cloud.copies_held(), 0);
@@ -132,11 +130,11 @@ async fn an_offline_sign_out_finishes_and_the_stop_waits_for_the_same_account() 
         copies.departing(&signed_in(ME, DESK), by()).await;
         assert!(before.elapsed() <= std::time::Duration::from_secs(10));
         world.cloud.faults.heal();
-        world.sign_ins.set(Ok(Some(signed_in("account_you", DESK))));
+        world.signs_in(&copies, Some(signed_in("account_you", DESK)));
         settle(&copies).await;
         assert_eq!(world.says(DESK, "a"), Some(1));
         assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
-        world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
+        world.signs_in(&copies, Some(signed_in(ME, DESK)));
         settle(&copies).await;
         assert_eq!(world.cloud.copies_held(), 0);
         assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
@@ -158,17 +156,36 @@ async fn signing_out_deletes_this_computers_copies_and_keeps_the_originals() {
 
 #[tokio::test]
 async fn a_sign_out_that_cannot_be_written_down_is_owed_once_it_can() {
+    for same_person_at_once in [false, true] {
+        an_unwritten_sign_out(same_person_at_once).await;
+    }
+}
+
+async fn an_unwritten_sign_out(same_person_at_once: bool) {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);
     let copies = turn_on(&world).await;
     world.store.faults.always(Fault::Refuse);
     copies.departing(&signed_in(ME, DESK), by()).await;
     world.store.faults.heal();
-    world.sign_ins.set(Ok(None));
-    settle(&copies).await;
-    let owed = "copies: on -> stopping (other_account)";
-    assert_eq!(world.causes().await.last().unwrap(), owed);
-    world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
+    if same_person_at_once {
+        world.signs_in(&copies, Some(signed_in(ME, DESK)));
+        copies.set(by(), "on-again", true).await.unwrap();
+        assert_eq!(world.cloud.copies_held(), 0);
+        copies.set(by(), "off-again", false).await.unwrap();
+    } else {
+        world.signs_in(&copies, None);
+        settle(&copies).await;
+    }
+    let events = nessa_copies::application::CopiesStore::events(&*world.store, ME).await;
+    let events = events.unwrap();
+    let owed = events.iter().find(|one| one.cause == "signed_out").unwrap();
+    assert_eq!(
+        (owed.before.as_str(), owed.after.as_str()),
+        ("on", "stopping")
+    );
+    assert_eq!(owed.principal.as_deref(), Some(PERSON));
+    world.signs_in(&copies, Some(signed_in(ME, DESK)));
     settle(&copies).await;
     assert_eq!(world.cloud.copies_held(), 0);
     assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);

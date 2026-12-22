@@ -1,11 +1,11 @@
+use super::door::For;
 use super::follower::Copies;
 use super::halt::Halt;
+use super::paging::{Pages, MOST_COPY_PAGES};
 use super::sealing::{open_part, seal_part};
 use super::CopyKey;
 use crate::domain::{Place, SignedIn};
 use nessa_cloud_contract::{Copy, CopyPart};
-
-const MOST_PAGES: usize = 10_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyLocked {
@@ -26,6 +26,7 @@ impl From<Halt> for LockProblem {
     fn from(halt: Halt) -> Self {
         match halt {
             Halt::Interrupted
+            | Halt::Leaving
             | Halt::Moved
             | Halt::CopiesStopped
             | Halt::Again
@@ -40,12 +41,12 @@ impl Copies {
     pub async fn locked_copies(&self) -> Result<Vec<CopyLocked>, LockProblem> {
         let signed_in = self.now_signed_in().await?;
         let mut found = Vec::new();
-        let mut after: Option<String> = None;
-        for _ in 0..MOST_PAGES {
+        let mut pages = Pages::at_most(MOST_COPY_PAGES);
+        loop {
             let page = self
                 .ports
                 .service
-                .copies(&signed_in, None, after.as_deref())
+                .copies(&signed_in, None, pages.after())
                 .await
                 .map_err(Halt::from)?;
             found.extend(page.items.into_iter().map(|one| CopyLocked {
@@ -58,15 +59,10 @@ impl Copies {
                 key_version: one.key.version,
                 account_key_version: one.account_key_version,
             }));
-            if page.next.is_none() {
+            if !pages.has_more(page.next).map_err(Halt::from)? {
                 return Ok(found);
             }
-            if page.next == after {
-                break;
-            }
-            after = page.next;
         }
-        Err(LockProblem::TryLater)
     }
 
     pub async fn seal_again(
@@ -75,27 +71,32 @@ impl Copies {
         from: &CopyKey,
         to: &CopyKey,
     ) -> Result<(), LockProblem> {
-        Ok(self.until_interrupted(self.lock(place, from, to)).await?)
+        Ok(self
+            .door
+            .until_interrupted(self.lock(place, from, to))
+            .await?)
     }
 
     pub async fn sign_again(&self, place: &Place, key: &CopyKey) -> Result<(), LockProblem> {
-        Ok(self.until_interrupted(self.lock(place, key, key)).await?)
+        Ok(self
+            .door
+            .until_interrupted(self.lock(place, key, key))
+            .await?)
     }
 
     async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {
-        let signed_in = self.ports.sign_ins.current().await.map_err(Halt::from)?;
+        let signed_in = self.ports.signed_in().await.map_err(Halt::from)?;
         signed_in.ok_or(LockProblem::NotSignedIn)
     }
 
     async fn lock(&self, place: &Place, from: &CopyKey, to: &CopyKey) -> Result<(), Halt> {
-        let _turn = self.turn.lock().await;
         let signed_in = self
             .ports
-            .sign_ins
-            .current()
+            .signed_in()
             .await?
             .filter(|one| one.account == place.owner)
             .ok_or(Halt::Artifact("forbidden"))?;
+        let _turn = self.door.turn(For::Work).await?;
         let there = SignedIn {
             gateway: place.gateway.clone(),
             ..signed_in.clone()
@@ -119,8 +120,9 @@ impl Copies {
         if copy.key != from.key {
             return Err(Halt::Again);
         }
-        let details = self
-            .open(place, &copy, from)
+        let (_, details) = self
+            .ports
+            .open_whole(place, &copy, Some(from.clone()))
             .await?
             .ok_or(Halt::Artifact("copy_unreadable"))?;
         let parts = if copy.key == to.key {

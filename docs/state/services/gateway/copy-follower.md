@@ -67,6 +67,8 @@ known to say.
   shows the right one, because the removal may still be on its way.
 - A removal ends the attempt in the cloud. Another device that was locking the
   copy again can then not bring it back.
+- A copy older than the one this gateway made last counts as missing, because the
+  cloud may have been restored from a backup.
 
 ## Rules the model checks
 

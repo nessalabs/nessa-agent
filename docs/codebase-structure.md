@@ -3039,6 +3039,8 @@ A computer's encrypted copies in Nessa Cloud are made, removed and read by
 | `crates/nessa-copies-core` | With no I/O: a computer's standing, one artifact's next step, the files that fit in a copy, and the waits |
 | `crates/nessa-copies/src/application/follower.rs` | The one loop that makes copies right, one artifact at a time |
 | `crates/nessa-copies/src/application/control.rs` | Turning copies on and off, leaving an artifact out, and stopping at sign-out |
+| `crates/nessa-copies/src/application/door.rs` | Whose turn it is, and that signing out lets only the stop through |
+| `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
 | `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
 | `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |
 | `crates/nessa-copies/src/application/ports.rs` | `CopyService`, `CopyKeys`, `CopySource`, `CopiesStore`, `SignIns` and `CopyClock` |

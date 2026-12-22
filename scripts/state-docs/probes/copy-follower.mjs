@@ -85,6 +85,13 @@ export const probes = [
   ),
   probe(
     standing,
+    "Let copies be turned on while a sign-out is under way",
+    ["LeavingOnlyStops"],
+    "MayDecide == ~leaving",
+    "MayDecide == TRUE",
+  ),
+  probe(
+    standing,
     "Work on a stop that is owed to an account that is signed out",
     ["OnlyTheSignedIn"],
     "WorksFor(a) == who = a",

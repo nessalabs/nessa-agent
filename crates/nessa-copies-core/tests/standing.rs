@@ -21,7 +21,7 @@ fn a_start_is_repeated_until_its_run_is_known() {
 fn a_start_the_cloud_may_have_forgotten_is_learned_from_the_shelf() {
     let starting = Standing::OFF.turned_on(10).unwrap();
     assert_eq!(starting.next(true, 10 + OLD), StandingStep::LearnFromShelf);
-    assert_eq!(starting.next(true, 9), StandingStep::LearnFromShelf);
+    assert_eq!(starting.next(true, 9), StandingStep::Start);
     assert_eq!(starting.learned(Some(2)), on(2));
     assert_eq!(starting.learned(None), Standing::OFF);
 }

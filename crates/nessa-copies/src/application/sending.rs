@@ -1,14 +1,13 @@
 use super::follower::Copies;
 use super::halt::Halt;
-use super::sealing::{
-    contents_digest, new_id, open_details, seal_details, seal_part, SealedDetails,
-    OPENED_DETAILS_BYTES,
-};
-use super::{CopyKey, NewPart, Signature, SourceArtifact, SourceVersion, Unsigned};
+use super::sealing::{contents_digest, new_id, seal_details, seal_part, SealedDetails};
+use super::{CopyKey, NewPart, SourceArtifact, SourceVersion, Unsigned};
 use crate::domain::{AccountStanding, CloudProblem, Item, KeyProblem, Place, SignedIn};
 use nessa_cloud_contract::{Copy, CopyFile, CopyFileKind, CopyPart, SaveCopyRequest};
 use nessa_copies_core::artifact::Trouble;
-use nessa_copies_core::files::{first_that_fits, parts_of, Room, MOST_PARTS, PART_BYTES};
+use nessa_copies_core::files::{
+    first_that_fits, parts_of, Room, MOST_DETAILS_BYTES, MOST_PARTS, PART_BYTES,
+};
 
 const COMMENTS_TYPE: &str = "application/json";
 
@@ -81,7 +80,7 @@ fn plan(now: &SourceArtifact) -> Option<Vec<Group>> {
     let empty = json_bytes(&details_of(now, Vec::new()))?;
     let room = Room {
         parts: MOST_PARTS,
-        details: OPENED_DETAILS_BYTES.checked_sub(empty)?,
+        details: MOST_DETAILS_BYTES.checked_sub(empty)?,
     };
     let sizes = groups
         .iter()
@@ -125,9 +124,14 @@ impl Copies {
             .artifact(&standing.person, &item.artifact)
             .await?;
         let Some(groups) = plan(&now) else {
-            let trouble = Trouble::NotCopyable { change: now.change };
+            let trouble = Trouble::Failed { change: now.change };
             return self
-                .troubled(account, run, &item.artifact, (trouble, "not_copyable"))
+                .troubled(
+                    account,
+                    run,
+                    &item.artifact,
+                    (trouble, "too_large_or_empty"),
+                )
                 .await;
         };
         let key_id = match &item.key {
@@ -196,37 +200,8 @@ impl Copies {
         if copy.key != key.key {
             return Ok(None);
         }
-        let details = self.open(place, &copy, key).await?;
-        Ok(details.map(|details| (copy, details)))
-    }
-
-    pub(super) async fn open(
-        &self,
-        place: &Place,
-        copy: &Copy,
-        key: &CopyKey,
-    ) -> Result<Option<SealedDetails>, KeyProblem> {
-        let Ok(contents) = contents_digest(&copy.parts) else {
-            return Ok(None);
-        };
-        let unsigned = Unsigned {
-            place,
-            revision: copy.revision,
-            key: &copy.key,
-            details: &copy.details,
-            contents: &contents,
-        };
-        let signature = Signature {
-            account_key_version: copy.account_key_version,
-            signature: copy.signature.clone(),
-        };
-        if !self.ports.keys.is_signed(unsigned, &signature).await? {
-            return Ok(None);
-        }
-        let details = open_details(place, key.pair(), copy.revision, &contents, &copy.details);
-        Ok(details
-            .ok()
-            .filter(|details| details.is_whole(copy.parts.len())))
+        let opened = self.ports.open_whole(place, &copy, Some(key.clone()));
+        Ok(opened.await?.map(|(_, details)| (copy, details)))
     }
 
     async fn save(
@@ -408,9 +383,14 @@ impl Copies {
             answer = service.save_copy(signed_in, place, save).await;
         }
         let saved = answer?;
-        if saved.details != save.details || saved.parts != save.parts {
+        let revision = save.revision.unwrap_or_default() + 1;
+        let is_ours = saved.revision == revision
+            && saved.details == save.details
+            && saved.parts == save.parts;
+        if !is_ours {
             return Err(CloudProblem::Malformed.into());
         }
+        self.ports.store.made(place, revision).await?;
         Ok(())
     }
 }

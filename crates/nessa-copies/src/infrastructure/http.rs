@@ -5,12 +5,14 @@ use nessa_cloud_contract::{
     Copy, CopyPage, CopyShelf, CopyShelfPage, Refusal, Refused, RemoveCopyRequest, SaveCopyRequest,
     StartCopiesRequest, StartCopyRequest, StartedCopy, StopCopiesRequest,
 };
+use nessa_cloud_sealing::CONTENT_OVERHEAD;
+use nessa_copies_core::files::PART_BYTES;
 use reqwest::{Method, RequestBuilder, StatusCode};
 use serde::{de::DeserializeOwned, Serialize};
 use std::time::Duration;
 
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
-const MOST_PART_BYTES: usize = 8_388_636;
+const MOST_PART_BYTES: usize = PART_BYTES as usize + CONTENT_OVERHEAD;
 
 pub struct HttpCopyService {
     http: reqwest::Client,

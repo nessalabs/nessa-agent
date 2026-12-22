@@ -56,7 +56,7 @@ jobs:
       - name: Build the gateway
         run: |
           cargo build -p nessa-server --bin nessa
-          cargo build -p nessa-kms-aws -p nessa-copies --features fake --bins
+          cargo build -p nessa-kms-aws --features fake --bins
           cargo build -p nessa-sandbox-runner --bins
           cargo build -p nessa-sandbox --features contract-tests --bins
       - name: Build the tenancy race example

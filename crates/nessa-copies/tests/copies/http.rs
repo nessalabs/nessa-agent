@@ -39,9 +39,9 @@ async fn the_whole_story_works_over_http() {
     through(&mut laptop, &served, LAPTOP);
     let reader = CopyReader::new(laptop.ports.clone());
     assert_eq!(reader.computers(None).await.unwrap().0[0].copies, 4);
-    let (first, next) = reader.list(DESK, None).await.unwrap();
-    let (second, _) = reader.list(DESK, next.as_deref()).await.unwrap();
-    assert_eq!((first.len(), second.len()), (2, 2));
+    let first = reader.list(DESK, None).await.unwrap();
+    let second = reader.list(DESK, first.next.as_deref()).await.unwrap();
+    assert_eq!((first.rows.len(), second.rows.len()), (2, 2));
     assert!(content(&reader, DESK, "a", 1).await == long);
     desk.source.delete("b");
     settle(&copies).await;

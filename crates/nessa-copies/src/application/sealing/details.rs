@@ -2,8 +2,6 @@ use nessa_cloud_contract::{CopyFile, CopyFileKind};
 use nessa_copies_core::files::{parts_of, MOST_PARTS};
 use serde::{Deserialize, Serialize};
 
-pub const OPENED_DETAILS_BYTES: usize = 32_768;
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SealedDetails {

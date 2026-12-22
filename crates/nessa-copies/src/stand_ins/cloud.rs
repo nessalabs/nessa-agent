@@ -6,11 +6,10 @@ use async_trait::async_trait;
 use nessa_cloud_contract::{
     Copy, CopyEntry, CopyPage, CopyPart, CopyShelf, CopyShelfPage, SaveCopyRequest, StartedCopy,
 };
+use nessa_copies_core::files::MOST_PARTS;
 use serde::{de::DeserializeOwned, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-const MOST_PARTS: usize = 256;
 
 type At = (String, String);
 
@@ -26,12 +25,14 @@ struct Attempts {
     last_revision: Option<u64>,
 }
 
+#[derive(Clone)]
 struct Part {
     key_version: u32,
     sealed: Vec<u8>,
 }
 
-struct Kept {
+#[derive(Clone)]
+pub struct Kept {
     shelves: BTreeMap<String, Shelf>,
     attempts: BTreeMap<At, Attempts>,
     copies: BTreeMap<At, Copy>,
@@ -89,9 +90,33 @@ impl Kept {
         }
     }
 
+    fn saved_parts(&self, at: &At) -> HashSet<&str> {
+        let copy = self.copies.get(at);
+        copy.into_iter()
+            .flat_map(|copy| &copy.parts)
+            .map(|part| part.digest.as_str())
+            .collect()
+    }
+
     fn bytes(&self) -> u64 {
-        let parts = self.parts.values().flat_map(BTreeMap::values);
-        parts.map(|part| part.sealed.len() as u64).sum()
+        let counted = |(at, parts): (&At, &BTreeMap<String, Part>)| {
+            let saved = self.saved_parts(at);
+            let (mut in_use, mut waiting) = (0, 0);
+            for (digest, part) in parts {
+                let bytes = part.sealed.len() as u64;
+                if saved.contains(digest.as_str()) {
+                    in_use += bytes;
+                } else {
+                    waiting += bytes;
+                }
+            }
+            u64::max(in_use, waiting)
+        };
+        self.parts.iter().map(counted).sum()
+    }
+
+    fn fits(&self, before: u64) -> bool {
+        self.bytes() <= self.allowed_bytes.max(before)
     }
 
     fn keep_saved_parts(&mut self, at: &At) {
@@ -129,7 +154,10 @@ fn save(
     let at = at(place);
     let attempts = kept.attempts.get(&at).copied().unwrap_or_default();
     if attempts.last_revision != save.revision {
-        return Err(CloudProblem::Changed);
+        return Err(match attempts.last_revision {
+            None => CloudProblem::NotFound,
+            Some(_) => CloudProblem::Changed,
+        });
     }
     if attempts.newest != save.attempt {
         return Err(CloudProblem::AttemptReplaced);
@@ -148,7 +176,7 @@ fn save(
             held.key_version == save.key.version && held.sealed.len() as u64 == part.bytes
         })
     };
-    if save.parts.len() > MOST_PARTS || !save.parts.iter().all(is_there) {
+    if save.parts.len() > MOST_PARTS as usize || !save.parts.iter().all(is_there) {
         return Err(CloudProblem::PartsMissing);
     }
     let revision = attempts.last_revision.unwrap_or_default() + 1;
@@ -179,15 +207,26 @@ fn save(
         saved_at_ms: kept.now_ms,
         parts: save.parts.clone(),
     };
-    kept.copies.insert(at.clone(), copy.clone());
+    let bytes_before = kept.bytes();
+    let parts_before = kept.parts.get(&at).cloned();
+    let copy_before = kept.copies.insert(at.clone(), copy.clone());
+    kept.keep_saved_parts(&at);
+    if !kept.fits(bytes_before) {
+        kept.parts
+            .insert(at.clone(), parts_before.unwrap_or_default());
+        match copy_before {
+            Some(copy) => kept.copies.insert(at, copy),
+            None => kept.copies.remove(&at),
+        };
+        return Err(CloudProblem::LimitReached);
+    }
     kept.attempts.insert(
-        at.clone(),
+        at,
         Attempts {
             newest: attempts.newest,
             last_revision: Some(revision),
         },
     );
-    kept.keep_saved_parts(&at);
     Ok(copy)
 }
 
@@ -259,6 +298,14 @@ impl StandInCloud {
         }
     }
 
+    pub fn backup(&self) -> Kept {
+        self.lock().clone()
+    }
+
+    pub fn restore(&self, backup: Kept) {
+        *self.lock() = backup;
+    }
+
     pub fn lose_copy(&self, gateway: &str, artifact: &str) {
         let at = (gateway.to_owned(), artifact.to_owned());
         self.lock().copies.remove(&at);
@@ -300,7 +347,7 @@ impl StandInCloud {
                 let _ = work(&mut self.lock(), &self.keys);
                 std::future::pending().await
             }
-            Some(Fault::HangBefore) | None => work(&mut self.lock(), &self.keys),
+            Some(Fault::HangBefore | Fault::Slow) | None => work(&mut self.lock(), &self.keys),
         }
     }
 }
@@ -513,15 +560,32 @@ impl CopyService for StandInCloud {
             if newest != attempt {
                 return Err(CloudProblem::AttemptReplaced);
             }
-            if kept.bytes() + sealed.len() as u64 > kept.allowed_bytes {
-                return Err(CloudProblem::LimitReached);
+            let parts = kept.parts.get(&at);
+            if parts.is_some_and(|parts| parts.contains_key(&digest)) {
+                return Ok(());
             }
-            kept.parts_sent += 1;
+            let saved = kept.saved_parts(&at);
+            let waiting = parts.map_or(0, |parts| {
+                let is_waiting = |digest: &&String| !saved.contains(digest.as_str());
+                parts.keys().filter(is_waiting).count()
+            });
+            if waiting >= MOST_PARTS as usize {
+                return Err(refused("invalid_request"));
+            }
+            let bytes_before = kept.bytes();
             let part = Part {
                 key_version,
                 sealed,
             };
-            kept.parts.entry(at).or_default().insert(digest, part);
+            let parts = kept.parts.entry(at.clone()).or_default();
+            parts.insert(digest.clone(), part);
+            if !kept.fits(bytes_before) {
+                if let Some(parts) = kept.parts.get_mut(&at) {
+                    parts.remove(&digest);
+                }
+                return Err(CloudProblem::LimitReached);
+            }
+            kept.parts_sent += 1;
             Ok(())
         })
         .await

@@ -1,6 +1,9 @@
+use super::opening::OpenProblem;
 use crate::domain::{CloudProblem, KeyProblem, SourceProblem, StoreProblem};
 use nessa_cloud_sealing::SealingProblem;
 use std::time::Duration;
+
+const LONGEST_SLOW_DOWN: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Waiting {
@@ -14,6 +17,7 @@ pub(super) enum Waiting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Halt {
     Interrupted,
+    Leaving,
     Moved,
     CopiesStopped,
     Again,
@@ -27,6 +31,27 @@ impl Halt {
         Self::Wait {
             on,
             at_least: Duration::ZERO,
+        }
+    }
+
+    pub(super) fn may_be_one_artifact(self) -> bool {
+        matches!(self, Self::Wait { on: Waiting::Cloud | Waiting::Storage, at_least } if at_least.is_zero())
+    }
+
+    pub(super) fn cause(self) -> &'static str {
+        match self {
+            Self::Interrupted | Self::Leaving => "interrupted",
+            Self::Moved | Self::Again => "try_again",
+            Self::CopiesStopped => "copies_stopped",
+            Self::Full => "limit_reached",
+            Self::Artifact(cause) => cause,
+            Self::Wait { on, .. } => match on {
+                Waiting::Cloud => "cloud_unavailable",
+                Waiting::SignIn => "sign_in_required",
+                Waiting::VaultLocked => "vault_locked",
+                Waiting::KeyMissing => "account_key_missing",
+                Waiting::Storage => "storage_unavailable",
+            },
         }
     }
 
@@ -46,7 +71,7 @@ impl From<CloudProblem> for Halt {
             }
             CloudProblem::SlowDown { seconds } => Self::Wait {
                 on: Waiting::Cloud,
-                at_least: Duration::from_secs(seconds.into()),
+                at_least: Duration::from_secs(seconds.into()).min(LONGEST_SLOW_DOWN),
             },
             CloudProblem::SignInRequired => Self::wait(Waiting::SignIn),
             CloudProblem::CopiesStopped => Self::CopiesStopped,
@@ -90,6 +115,15 @@ impl From<StoreProblem> for Halt {
     }
 }
 
+impl From<OpenProblem> for Halt {
+    fn from(problem: OpenProblem) -> Self {
+        match problem {
+            OpenProblem::Key(problem) => problem.into(),
+            OpenProblem::Store(problem) => problem.into(),
+        }
+    }
+}
+
 impl From<SourceProblem> for Halt {
     fn from(problem: SourceProblem) -> Self {
         match problem {
@@ -109,6 +143,24 @@ impl From<SealingProblem> for Halt {
             SealingProblem::Malformed
             | SealingProblem::CannotOpen
             | SealingProblem::UnusableKey => Self::Artifact("cannot_be_sealed"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slow_down_is_kept_but_never_longer_than_an_hour() {
+        for (seconds, waits) in [(30, 30), (3_600, 3_600), (u32::MAX, 3_600)] {
+            let halt = Halt::from(CloudProblem::SlowDown { seconds });
+            let expected = Halt::Wait {
+                on: Waiting::Cloud,
+                at_least: Duration::from_secs(waits),
+            };
+            assert_eq!(halt, expected);
+            assert!(!halt.may_be_one_artifact());
         }
     }
 }

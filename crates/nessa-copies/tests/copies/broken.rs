@@ -1,4 +1,4 @@
-use crate::world::{by, content, signed_in, World, DESK, LAPTOP, ME, PERSON};
+use crate::world::{by, content, World, DESK, LAPTOP, PERSON};
 use nessa_copies::application::{ArtifactCopyState, ChangeProblem, Copies, CopiesState, Turn};
 use nessa_copies::stand_ins::{Fault, Faults};
 use std::time::Duration;
@@ -153,8 +153,7 @@ async fn signing_out_at_any_call_leaves_nothing() {
                 }
             }
             let reached = world.cloud.faults.calls() > nth;
-            copies.departing(&signed_in(ME, DESK), by()).await;
-            world.sign_ins.set(Ok(None));
+            world.signs_out(&copies).await;
             world.cloud.late_requests_arrive();
             copies.work().await;
             let label = format!("{fault:?} at call {nth}");

@@ -59,13 +59,19 @@ the copies of a computer that is off.
 - **Signing out always finishes.** If the cloud can't be reached, the copies are
   noted as still to be deleted, and are deleted when the same account signs in
   here again. Any other device of the person can delete them sooner.
-
+- **Signing out shuts the door first.** From its first moment the only work left is
+  the stop: the follower rests, copies can't be turned on, and locking again is
+  put off. The door opens when the gateway says the sign-in changed, which it does
+  after every sign-out, also one that failed.
 - **Signing in as someone else counts as leaving.** That path runs no sign-out, so
   the gateway looks at which account is signed in when the connection changes and
   when it starts. What another account had on becomes a stop that is owed.
 - **The cloud's list is compared, not trusted.** At the start and every 6 hours
   the gateway lists its copies. A missing one is sent again and one that shouldn't
-  be there is removed, also after the cloud was restored from a backup.
+  be there is removed. A copy older than the one this computer made last counts as
+  missing, so a cloud restored from a backup is brought up to date. Other devices
+  that saw a newer copy than the backup's can't read it until the computer has
+  caught up past what they saw.
 
 ## Requirements
 
@@ -81,28 +87,28 @@ the copies of a computer that is off.
 - **COPY-004**: Copies stopped from another device turn off here too, and stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere
-- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 3 seconds each, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. A start whose answer was lost is sent again with its own request id before the stop.
-  Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
-  Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account
+- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 3 seconds each, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request from before the sign-out changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
+  Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#LeavingOnlyStops, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
+  Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account, turned-on-while-signing-out, lock-again-while-signing-out, requests-that-hang
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
   Required scenarios: only-own-artifacts, only-sealed-leaves
-- **COPY-007** [provable]: For every set of versions that aren't empty, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions. An artifact whose newest version is empty or over 64 MiB is `not_copyable`.
+- **COPY-007** [provable]: For every set of versions that aren't empty, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions. An artifact whose newest version is empty or over 64 MiB is `failed`.
   Proof: `proof_copy_007`
   Required scenarios: files-that-fit, too-large-to-copy, empty-version
-- **COPY-008**: A new version sends only the parts the last copy doesn't have. A copy that already says the artifact's change is not sent again.
+- **COPY-008**: A new version sends only the parts the last copy doesn't have, and its comments, which are sent whole each time. A copy that already says the artifact's change is not sent again.
   Required scenarios: only-new-parts, already-there
 - **COPY-009**: When the limit is reached, older versions are left out first. If the newest doesn't fit either, that artifact waits, the others go on, and the status says full.
   Required scenarios: limit-leaves-out-history, full
-- **COPY-010**: When the cloud can't be reached, the vault is locked or the account key is missing, nothing is lost: the status says waiting, and it goes on when that ends. Tries wait longer each time, up to 5 minutes. A refusal about one artifact marks only that one failed.
-  Required scenarios: offline-then-back, vault-locked, key-missing, one-artifact-refused
-- **COPY-011**: A copy is shown only if its signature is right, its key belongs to its owner, each part has its digest, and it isn't older than one this computer has seen. Anything else is `copy_unreadable`.
+- **COPY-010**: When the cloud can't be reached, the vault is locked or the account key is missing, nothing is lost: the status says waiting, and it goes on when that ends. Tries wait longer each time, up to 5 minutes, or up to the hour the cloud may ask for. A refusal about one artifact marks only that one failed. One that can't be read or sent now is tried again later while the others go on; after three in a row the computer waits, and next time begins after the last one tried.
+  Required scenarios: offline-then-back, vault-locked, key-missing, one-artifact-refused, one-artifact-unreadable, slow-down
+- **COPY-011**: A copy is shown only if its signature is right, its key belongs to its owner, each part has its digest, and it isn't older than one this computer has seen. Anything else is `copy_unreadable`, and a list says how many it left out. Locking again and sending trust a copy by the same rule.
   Required scenarios: bad-signature, wrong-part, older-copy, unknown-key
-- **COPY-012**: Reading a version in pieces gives that version's bytes even if the copy is replaced in between, or says it is gone.
+- **COPY-012**: Reading a version in pieces gives that version's bytes, 32 KiB each until the end, even if the copy is replaced in between, or says it is gone.
   Required scenarios: replaced-while-reading, removed-while-reading
 - **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
-- **COPY-014**: Turning copies on or off, leaving an artifact out, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as owed as soon as the store works again.
-  Required scenarios: each-change-is-recorded, no-record-no-change
+- **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
+  Required scenarios: each-change-is-recorded, no-record-no-change, failed-stop-recorded-once, unwritten-sign-out
 - **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
   Required scenarios: the-same-request, reused-request
 
@@ -123,10 +129,12 @@ the copies of a computer that is off.
 
 ## Bounds
 
-With `a` artifacts and `p` parts of one (at most 256): comparing is O(a) time in
-pages of 200, with O(1) memory. Sending one artifact is O(p) time and one part of
+With `a` artifacts and `p` parts of one (at most 256): following is O(a) time in
+pages of 200, with one page in memory. Comparing with the cloud's list, at the
+start and every 6 hours, is O(a) time and memory in pages of 50 from the cloud, and
+gives up after 2,000 pages or a cursor that repeats. Sending one artifact is O(p) time and one part of
 8 MiB in memory. Choosing its files is O(v) for its `v` versions, at most 200.
-Reading a piece costs at most one part.
+Reading a piece costs at most two parts, and the last one is kept.
 
 ## Plan
 
@@ -148,6 +156,8 @@ Reading a piece costs at most one part.
   nonsense, and stopping before or after it. It also signs out at every call.
   COPY-001, COPY-002, COPY-003 and COPY-005.
 - `following.rs`: COPY-003, COPY-004, COPY-006, COPY-008, COPY-009 and COPY-010.
+- `leaving.rs`: signing out while the follower, a stop or locking again hangs, and
+  while copies are turned on. COPY-001 and COPY-005.
 - `changes.rs`: COPY-001, COPY-005, COPY-014 and COPY-015.
 - `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013.
 - `http.rs` runs the story over HTTP, and `store.rs` holds SQLite and Postgres to
@@ -159,3 +169,8 @@ Reading a piece costs at most one part.
   a stray copy, and that switching accounts runs no sign-out. Both are in the models now.
 - Breaking every call showed that one hanging request used up a sign-out's whole
   10 seconds. Each try has its own 3 seconds now.
+- The first code review found one cause behind most of its findings: the model
+  only lets a stop happen while signing out, and the code didn't hold that door
+  shut. `application/door.rs` does now, and `LeavingOnlyStops` states it. The other
+  causes were three places deciding whether to trust a copy, one artifact holding up
+  all others, and an older copy after a restore counting as there.

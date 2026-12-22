@@ -1,4 +1,4 @@
-use nessa_copies_core::artifact::CopyFact;
+use nessa_copies_core::artifact::{CopyFact, CopyStep};
 use nessa_copies_core::standing::{Phase, Standing};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +53,9 @@ pub enum Cause {
     Asked,
     SignedOut,
     OtherAccount,
+    NotSignedIn,
+    LeftOut,
+    ArtifactGone,
     CloudAnswered,
     StoppedElsewhere,
     StartedElsewhere,
@@ -65,6 +68,9 @@ impl Cause {
             Self::Asked => "asked",
             Self::SignedOut => "signed_out",
             Self::OtherAccount => "other_account",
+            Self::NotSignedIn => "not_signed_in",
+            Self::LeftOut => "left_out",
+            Self::ArtifactGone => "artifact_gone",
             Self::CloudAnswered => "cloud_answered",
             Self::StoppedElsewhere => "stopped_elsewhere",
             Self::StartedElsewhere => "started_elsewhere",
@@ -126,5 +132,13 @@ impl Item {
 
     pub fn wanted(&self, change: Option<u64>) -> Option<u64> {
         change.filter(|_| !self.left_out)
+    }
+
+    pub fn next(&self, change: Option<u64>) -> CopyStep {
+        let wanted = self.wanted(change);
+        match self.fact.next(wanted) {
+            CopyStep::Rest if wanted.is_none() && self.key.is_some() => CopyStep::Remove,
+            step => step,
+        }
     }
 }

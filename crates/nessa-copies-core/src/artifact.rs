@@ -10,7 +10,6 @@ pub enum There {
 pub enum Trouble {
     Failed { change: u64 },
     Full { change: u64 },
-    NotCopyable { change: u64 },
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -41,11 +40,9 @@ impl CopyFact {
 
     fn gave_up_on(&self, change: u64) -> bool {
         match self.trouble {
-            Some(
-                Trouble::Failed { change: tried }
-                | Trouble::Full { change: tried }
-                | Trouble::NotCopyable { change: tried },
-            ) => tried == change,
+            Some(Trouble::Failed { change: tried } | Trouble::Full { change: tried }) => {
+                tried == change
+            }
             None => false,
         }
     }

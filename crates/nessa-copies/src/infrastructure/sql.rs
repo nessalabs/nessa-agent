@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use nessa_copies_core::artifact::{CopyFact, There, Trouble};
 use nessa_copies_core::standing::{LastStart, Phase, Standing};
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
@@ -32,7 +33,7 @@ CREATE TABLE items(
     key_id TEXT,
     there TEXT NOT NULL CHECK(there IN ('no', 'maybe', 'leaving')),
     says INTEGER,
-    trouble TEXT CHECK(trouble IN ('failed', 'full', 'not_copyable')),
+    trouble TEXT CHECK(trouble IN ('failed', 'full')),
     tried INTEGER,
     left_out INTEGER NOT NULL CHECK(left_out IN (0, 1)),
     PRIMARY KEY(account, artifact));
@@ -77,7 +78,7 @@ CREATE TABLE items(
     key_id text,
     there text NOT NULL CHECK(there IN ('no', 'maybe', 'leaving')),
     says bigint,
-    trouble text CHECK(trouble IN ('failed', 'full', 'not_copyable')),
+    trouble text CHECK(trouble IN ('failed', 'full')),
     tried bigint,
     left_out bigint NOT NULL CHECK(left_out IN (0, 1)),
     PRIMARY KEY(account, artifact));
@@ -188,7 +189,6 @@ fn read_item(row: &Row) -> Result<Item, Failure> {
         (Some(kind), Some(change)) => Some(match kind.as_str() {
             "failed" => Trouble::Failed { change },
             "full" => Trouble::Full { change },
-            "not_copyable" => Trouble::NotCopyable { change },
             _ => return Err(corrupt("an unknown trouble")),
         }),
         _ => return Err(corrupt("a trouble without its change")),
@@ -209,7 +209,6 @@ fn fact_text(fact: &CopyFact) -> &'static str {
     match (fact.trouble, fact.there, fact.says) {
         (Some(Trouble::Failed { .. }), ..) => "failed",
         (Some(Trouble::Full { .. }), ..) => "full",
-        (Some(Trouble::NotCopyable { .. }), ..) => "not_copyable",
         (None, There::No, _) => "only_here",
         (None, There::Leaving, _) => "leaving",
         (None, There::Maybe, Some(_)) => "copied",
@@ -304,7 +303,7 @@ fn change_standing(tx: &mut dyn Tx, change: &StandingChange) -> Result<AccountSt
          ON CONFLICT(account) DO UPDATE SET person = excluded.person,
              revision = excluded.revision, phase = excluded.phase,
              asked_at = excluded.asked_at, run = excluded.run,
-             start_request = excluded.start_request, last_copied = excluded.last_copied
+             start_request = excluded.start_request
          WHERE standings.revision = excluded.revision - 1",
         params![
             after.account,
@@ -376,7 +375,6 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
         None => (None, None),
         Some(Trouble::Failed { change }) => (Some("failed"), Some(change)),
         Some(Trouble::Full { change }) => (Some("full"), Some(change)),
-        Some(Trouble::NotCopyable { change }) => (Some("not_copyable"), Some(change)),
     };
     tx.execute(
         "INSERT INTO items(account, artifact, key_id, there, says, trouble, tried, left_out)
@@ -551,6 +549,63 @@ impl CopiesStore for SqlCopies {
                 };
                 record(tx, what, &note)?;
                 put_item(tx, &account, &Item { left_out, ..before })
+            })
+        })
+        .await
+    }
+
+    async fn record(&self, account: &str, note: CopyNote) -> Result<(), StoreProblem> {
+        let account = account.to_owned();
+        self.run(move |store| {
+            store.write(|tx| {
+                let row = tx.query_opt(
+                    "SELECT phase FROM standings WHERE account = ?",
+                    params![account],
+                )?;
+                let phase: String = row.ok_or(MOVED)?.get(0)?;
+                let what = Became {
+                    account: &account,
+                    artifact: None,
+                    was: &phase,
+                    became: &phase,
+                };
+                record(tx, what, &note)
+            })
+        })
+        .await
+    }
+
+    async fn made(&self, place: &Place, revision: u64) -> Result<(), StoreProblem> {
+        let place = place.clone();
+        self.run(move |store| {
+            store.write(|tx| {
+                tx.execute(
+                    "INSERT INTO seen(owner, gateway, artifact, revision) VALUES (?, ?, ?, ?)
+                     ON CONFLICT(owner, gateway, artifact) DO UPDATE
+                         SET revision = excluded.revision",
+                    params![place.owner, place.gateway, place.artifact, revision],
+                )?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn newest_seen(
+        &self,
+        owner: &str,
+        gateway: &str,
+    ) -> Result<HashMap<String, u64>, StoreProblem> {
+        let (owner, gateway) = (owner.to_owned(), gateway.to_owned());
+        self.run(move |store| {
+            store.read(|tx| {
+                let rows = tx.query(
+                    "SELECT artifact, revision FROM seen WHERE owner = ? AND gateway = ?",
+                    params![owner, gateway],
+                )?;
+                rows.iter()
+                    .map(|row| Ok((row.get(0)?, row.get(1)?)))
+                    .collect()
             })
         })
         .await

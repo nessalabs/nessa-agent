@@ -1,9 +1,11 @@
-use super::{SealedDetails, OPENED_DETAILS_BYTES};
+use super::SealedDetails;
 use crate::domain::Place;
 use nessa_cloud_contract::{CopyPart, KeyRef};
 use nessa_cloud_sealing::{
-    from_text, open_content, seal_content, to_text, ArtifactSecret, Entropy, Field, SealingProblem,
+    digest_bytes, from_text, open_content, seal_content, to_text, ArtifactSecret, Entropy, Field,
+    SealingProblem,
 };
+use nessa_copies_core::files::MOST_DETAILS_BYTES;
 use ring::digest::{digest, Context, SHA256};
 use zeroize::Zeroizing;
 
@@ -29,24 +31,6 @@ fn details_fields<'a>(place: &'a Place, revision: u64, contents: &'a [u8]) -> [F
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn digest_bytes(text: &str) -> Result<[u8; 32], SealingProblem> {
-    let digits = text
-        .strip_prefix("sha256:")
-        .map(str::as_bytes)
-        .filter(|digits| digits.len() == 64)
-        .ok_or(SealingProblem::Malformed)?;
-    let value = |digit: u8| match digit {
-        b'0'..=b'9' => Ok(digit - b'0'),
-        b'a'..=b'f' => Ok(digit - b'a' + 10),
-        _ => Err(SealingProblem::Malformed),
-    };
-    let mut out = [0u8; 32];
-    for (byte, pair) in out.iter_mut().zip(digits.chunks_exact(2)) {
-        *byte = value(pair[0])? << 4 | value(pair[1])?;
-    }
-    Ok(out)
 }
 
 pub fn digest_of(bytes: &[u8]) -> String {
@@ -102,7 +86,7 @@ pub fn seal_details(
     details: &SealedDetails,
 ) -> Result<String, SealingProblem> {
     let plain = serde_json::to_vec(details).map_err(|_| SealingProblem::Malformed)?;
-    if plain.len() > OPENED_DETAILS_BYTES {
+    if plain.len() > MOST_DETAILS_BYTES {
         return Err(SealingProblem::Malformed);
     }
     let contents = digest_bytes(contents)?;
@@ -121,4 +105,45 @@ pub fn open_details(
     let fields = details_fields(place, revision, &contents);
     let plain = open_content(key.1, key.0, &fields, &from_text(sealed)?)?;
     serde_json::from_slice(&plain).map_err(|_| SealingProblem::Malformed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_cloud_contract::VECTORS;
+
+    struct Given(Vec<u8>);
+
+    impl Entropy for Given {
+        fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem> {
+            bytes.copy_from_slice(&self.0);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_part_is_sealed_as_the_contract_says() {
+        let vectors: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+        let mut makes = vectors["keys"]["makes"].as_array().unwrap().iter();
+        let vector = makes.find(|one| one["name"] == "a part of a copy").unwrap();
+        let input = &vector["input"];
+        let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+        let secret = from_text(&text(&input["secret"])).unwrap();
+        let secret = ArtifactSecret::read(&secret).unwrap();
+        let key = KeyRef {
+            key: text(&input["key"]),
+            version: 1,
+        };
+        let place = Place {
+            owner: text(&input["fields"][1]),
+            gateway: text(&input["fields"][2]),
+            artifact: text(&input["fields"][3]),
+        };
+        let nonce = Given(from_text(&text(&input["nonce"])).unwrap());
+        let plain = text(&input["plain"]);
+        let (part, sealed) = seal_part(&nonce, &place, (&key, &secret), plain.as_bytes()).unwrap();
+        assert_eq!(to_text(&sealed), text(&vector["output"]));
+        let opened = open_part(&place, (&key, &secret), &part, &sealed).unwrap();
+        assert_eq!(opened.as_slice(), plain.as_bytes());
+    }
 }

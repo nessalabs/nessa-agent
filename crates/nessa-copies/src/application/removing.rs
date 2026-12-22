@@ -1,6 +1,6 @@
 use super::follower::Copies;
 use super::halt::Halt;
-use crate::domain::{CloudProblem, Item, KeyProblem, SignedIn};
+use crate::domain::{By, Cause, CloudProblem, Item, KeyProblem, SignedIn};
 
 impl Copies {
     pub(super) async fn remove(
@@ -40,6 +40,16 @@ impl Copies {
             fact: leaving.fact.removed(),
             ..leaving
         };
-        self.keep(&signed_in.account, run, &gone).await
+        let cause = if item.left_out {
+            Cause::LeftOut
+        } else {
+            Cause::ArtifactGone
+        };
+        let note = self.note(By::Gateway, cause);
+        self.ports
+            .store
+            .write_item(&signed_in.account, run, &gone, None, Some(note))
+            .await?;
+        Ok(())
     }
 }

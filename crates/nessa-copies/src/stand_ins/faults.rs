@@ -1,4 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+const SLOW: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
@@ -8,6 +11,7 @@ pub enum Fault {
     Malformed,
     HangBefore,
     HangAfter,
+    Slow,
 }
 
 #[derive(Default)]
@@ -15,6 +19,7 @@ struct Plan {
     calls: usize,
     at: Option<(usize, Fault)>,
     always: Option<Fault>,
+    next: Option<(usize, Fault)>,
 }
 
 #[derive(Clone, Default)]
@@ -28,6 +33,10 @@ impl Faults {
             at: Some((nth, fault)),
             ..Plan::default()
         };
+    }
+
+    pub fn break_next(&self, count: usize, fault: Fault) {
+        self.lock().next = Some((count, fault));
     }
 
     pub fn always(&self, fault: Fault) {
@@ -47,13 +56,20 @@ impl Faults {
             let mut plan = self.lock();
             let call = plan.calls;
             plan.calls += 1;
+            let next = plan.next.filter(|next| next.0 > 0);
+            plan.next = next.map(|(count, fault)| (count - 1, fault));
             plan.always
+                .or_else(|| next.map(|next| next.1))
                 .or_else(|| plan.at.filter(|at| at.0 == call).map(|at| at.1))
         };
-        if fault == Some(Fault::HangBefore) {
-            std::future::pending::<()>().await;
+        match fault {
+            Some(Fault::HangBefore) => std::future::pending().await,
+            Some(Fault::Slow) => {
+                nessa_timer::clock::sleep(SLOW).await;
+                None
+            }
+            fault => fault,
         }
-        fault
     }
 
     fn lock(&self) -> MutexGuard<'_, Plan> {
