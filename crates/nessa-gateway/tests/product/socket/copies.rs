@@ -2,6 +2,7 @@ use super::*;
 
 use std::collections::BTreeMap;
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
+use nessa_cloud_contract::Copy;
 use nessa_artifacts::application::{
     ArtifactOwner, ArtifactWrite, CommentWrite, VersionAsk, VersionDraft, WriteTarget,
 };
@@ -170,13 +171,18 @@ impl Computer {
 }
 
 async fn a_computer_with_copies() -> (Clouds, Computer, Computer, ArtifactId) {
-    let (clouds, first, second, _) = computers_and_clouds().await;
+    let (clouds, first, second, _, plan) = a_computer_with_copies_and_code().await;
+    (clouds, first, second, plan)
+}
+
+async fn a_computer_with_copies_and_code() -> (Clouds, Computer, Computer, String, ArtifactId) {
+    let (clouds, first, second, code) = computers_and_clouds().await;
     first.opens_its_artifacts();
     second.opens_its_artifacts();
     has_a_key(&first).await;
     let plan = first.writes("plan.md", "one").await;
     first.turns_copies_on("on").await;
-    (clouds, first, second, plan)
+    (clouds, first, second, code, plan)
 }
 
 fn text(text: &str) -> CommentText {
@@ -304,24 +310,16 @@ async fn spec_copy_018_copies_can_start_again_after_a_sign_out_whose_history_fai
 
 #[tokio::test]
 async fn spec_copy_019_a_new_account_key_seals_every_copy_again() {
-    let (clouds, first, second, plan) = a_computer_with_copies().await;
+    let (clouds, first, second, code, plan) = a_computer_with_copies_and_code().await;
     first.writes("more.md", "more").await;
     first.copies.copies.look_now();
     first.catches_up().await;
     lets_in(&first, &second).await;
     let copy = || clouds.copies.copy_at(&first.device(), &plan.to_string()).unwrap();
     let before = copy();
-    let away = json!({"requestId": "away", "deviceId": second.device()});
+    let away = json!({"requestId": "away", "deviceId": second.device(), "code": code});
     first.asks("accountKey.removeDevice", away).await;
-    let keys = first.keeper.keys().await.unwrap();
-    for _ in 0..60 {
-        clouds.keys.use_versions(vec![copy().key]);
-        match keys.keep_up().await {
-            Ok(Upkept::Resting) => break,
-            Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::KeyInUse)) => {}
-            Err(problem) => panic!("{problem:?}"),
-        }
-    }
+    locks_again(&clouds, &first, copy).await;
     assert_eq!(first.state().await["state"], "ready");
     let after = copy();
     assert_eq!(after.key.version, before.key.version + 1);
@@ -329,6 +327,42 @@ async fn spec_copy_019_a_new_account_key_seals_every_copy_again() {
     assert_eq!(first.reads(&first.device(), plan, 1).await, b"one");
     first.catches_up().await;
     assert_eq!(first.copies_state().await["state"], "up_to_date");
+}
+
+#[tokio::test]
+async fn spec_copy_023_after_the_key_was_taken_back_the_copies_are_sent_again() {
+    let (clouds, first, _, old, plan) = a_computer_with_copies_and_code().await;
+    let copy = || clouds.copies.copy_at(&first.device(), &plan.to_string()).unwrap();
+    first.makes_a_code();
+    let lost = json!({"requestId": "lost"});
+    first.asks("accountKey.replaceCode", lost).await;
+    locks_again(&clouds, &first, copy).await;
+    let theirs = copy();
+    assert_eq!(theirs.account_key_version, 2);
+    let back = json!({"requestId": "back", "recoveryCode": old});
+    first.asks("accountKey.recover", back).await;
+    let shown = json!({"computerId": first.device(), "artifactId": plan.to_string(), "version": 1, "offset": 0});
+    has_code(&first, "copies.read", shown, "copy_unreadable").await;
+    locks_again(&clouds, &first, copy).await;
+    let after = copy();
+    assert_eq!(after.account_key_version, 3);
+    assert!(after.key.version > theirs.key.version);
+    assert_eq!(first.reads(&first.device(), plan, 1).await, b"one");
+    first.catches_up().await;
+    assert_eq!(first.copies_state().await["state"], "up_to_date");
+}
+
+async fn locks_again(clouds: &Clouds, on: &Computer, copy: impl Fn() -> Copy) {
+    let keys = on.keeper.keys().await.unwrap();
+    for _ in 0..60 {
+        clouds.keys.use_versions(vec![copy().key]);
+        match keys.keep_up().await {
+            Ok(Upkept::Resting) => return,
+            Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::KeyInUse)) => {}
+            Err(problem) => panic!("{problem:?}"),
+        }
+    }
+    panic!("the copies are still not locked again");
 }
 
 #[tokio::test]

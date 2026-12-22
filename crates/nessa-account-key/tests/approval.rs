@@ -417,7 +417,7 @@ async fn spec_acctkey_011_a_device_let_in_twice_or_again_keeps_working() {
     let desktop = cloud.next_device(&laptop, 2).await;
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name, Some("code 1"))
         .await
         .unwrap();
     assert_eq!(
@@ -639,58 +639,53 @@ async fn spec_acctkey_012_an_approval_that_met_a_stranger_ends_by_itself() {
 
 #[tokio::test]
 async fn spec_acctkey_023_a_device_turned_away_after_a_failed_yes_stays_out() {
-    for by_name in [false, true] {
-        let cloud = Cloud::new();
-        let laptop = cloud.first_device(1, 1, 1).await;
-        let phone = cloud.device(1, 2, None);
-        let (approval, here, there) = numbers(&laptop, &phone).await;
-        phone
-            .keys()
-            .confirm_number(order(phone.keys()), &approval, &there)
-            .await
-            .unwrap();
-        cloud.service.hold_back_saves(true);
-        assert!(laptop
-            .keys()
-            .let_in(order(laptop.keys()), &approval, &here)
-            .await
-            .is_err());
-        cloud.service.hold_back_saves(false);
-        let held = cloud.service.held_back().pop().unwrap();
-        if by_name {
-            laptop
-                .keys()
-                .remove_device(order(laptop.keys()), &phone.name)
-                .await
-                .unwrap();
-        } else {
-            laptop
-                .keys()
-                .turn_away(order(laptop.keys()), &approval)
-                .await
-                .unwrap();
-        }
-        phone.directory.tell(Lie::AccountKey(Box::new(held)));
-        let _ = phone.keys().status().await;
-        assert_ne!(phone.secret(), laptop.secret());
-        assert_eq!(
-            laptop
-                .keys()
-                .devices(&order(laptop.keys()))
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
-        phone.directory.tell(Lie::None);
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let phone = cloud.device(1, 2, None);
+    let (approval, here, there) = numbers(&laptop, &phone).await;
+    phone
+        .keys()
+        .confirm_number(order(phone.keys()), &approval, &there)
+        .await
+        .unwrap();
+    cloud.service.hold_back_saves(true);
+    assert!(laptop
+        .keys()
+        .let_in(order(laptop.keys()), &approval, &here)
+        .await
+        .is_err());
+    cloud.service.hold_back_saves(false);
+    let held = cloud.service.held_back().pop().unwrap();
+    let away = laptop
+        .keys()
+        .turn_away(order(laptop.keys()), &approval)
+        .await;
+    assert_eq!(away, Err(AccountKeyProblem::RecoveryCodeNeeded));
+    laptop
+        .keys()
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
+    phone.directory.tell(Lie::AccountKey(Box::new(held)));
+    let _ = phone.keys().status().await;
+    assert_ne!(phone.secret(), laptop.secret());
+    assert_eq!(
         laptop
             .keys()
-            .set_server_access(order(laptop.keys()), true)
+            .devices(&order(laptop.keys()))
             .await
-            .unwrap();
-        phone.keys().status().await.unwrap();
-        assert_eq!(phone.secret(), None);
-    }
+            .unwrap()
+            .len(),
+        1
+    );
+    phone.directory.tell(Lie::None);
+    laptop
+        .keys()
+        .set_server_access(order(laptop.keys()), true)
+        .await
+        .unwrap();
+    phone.keys().status().await.unwrap();
+    assert_eq!(phone.secret(), None);
 }
 
 #[tokio::test]
@@ -700,7 +695,7 @@ async fn spec_acctkey_016_a_device_that_joins_again_does_not_start_from_an_older
     let phone = cloud.next_device(&laptop, 2).await;
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await
         .unwrap();
     phone.keys().status().await.unwrap();

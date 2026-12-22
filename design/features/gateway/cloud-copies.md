@@ -108,7 +108,7 @@ the copies of a computer that is off.
 - **COPY-011**: A copy is shown only if its signature is right, its key belongs to its owner, each part has its digest, and it isn't older than one this computer has seen. Anything else is `copy_unreadable`, and a list says how many it left out. Locking again and sending trust a copy by the same rule.
   Required scenarios: bad-signature, wrong-part, older-copy, unknown-key, how-many-were-left-out
 - **COPY-012**: Reading a version in pieces gives that version's bytes, 32 KiB each until the end, even if the copy is replaced in between, or says it is gone. A copy that was looked up is used for 10 seconds, so a long file asks the cloud once for each part, and a removal shows within that time. A read or a list that ends after signing out, a new sign-in or a locked vault shows nothing, also when the same account is back by then.
-  Required scenarios: replaced-while-reading, removed-while-reading, one-request-for-each-part, signed-out-or-locked-while-reading, computers-after-a-switch
+  Required scenarios: replaced-while-reading, removed-while-reading, one-request-for-each-part, signed-out-or-locked-while-reading, signed-in-again-while-reading, computers-after-a-switch
 - **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
 - **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, starting, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. Once it is made, the answer says so, even if the counts can't be read. A key that is being made or removed ends on record, also when the copies stop meanwhile. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
@@ -129,6 +129,8 @@ the copies of a computer that is off.
   Required scenarios: a-key-made-later, an-opened-vault, a-change-of-the-key-wakes
 - **COPY-022**: All of a person's artifacts are walked, each once, through every app they came from.
   Required scenarios: every-app-once
+- **COPY-023**: A copy whose key this computer can't trust or read any more, such as one locked while somebody else had replaced the account key, is sent again from the artifact itself under the new key. Only the computer that keeps the artifact does this, only while its copies are on, and doing it twice sends nothing twice. If it doesn't fit, that shows like any other copy that doesn't fit, and the other copies go on. While the account key is replaced and the person hasn't answered yet, copies wait as they do without a key.
+  Required scenarios: sent-again-after-the-key-was-taken-back, kept-on-another-computer, sent-again-twice, sent-again-does-not-fit, sent-again-breaks-anywhere
 
 ## Order
 
@@ -142,6 +144,7 @@ the copies of a computer that is off.
 | The person signs out | while a part is on its way | The work is dropped and the run is stopped. The part is refused, or deleted with the run |
 | Another device locks the copy again | while it is being sent | One of the two is refused `attempt_replaced` or `changed` and reads again |
 | The person signs out | while a start is on its way | The same start is sent again to learn its run, which is then stopped. The late one opens nothing |
+| The follower stops | while a copy is sent again under a new key | What the copy says is forgotten first, so the follower sends it itself once the key is settled |
 | The cloud says `copies_stopped` | the shelf is open with another run | Start again. The copies are still there and are compared |
 | The cloud says `copies_stopped` | the shelf is closed | Another device stopped them. Copies turn off here |
 
@@ -185,11 +188,11 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `leaving.rs`: signing out while the follower, a stop or locking again hangs, and
   while copies are turned on. COPY-001 and COPY-005.
 - `changes.rs`: COPY-001, COPY-005, COPY-014 and COPY-015.
-- `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013.
+- `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013 and COPY-023.
 - `http.rs` runs the story over HTTP, and `store.rs` holds SQLite and Postgres to
   the same rules.
 - `crates/nessa-gateway/tests/product/socket/copies.rs`: COPY-010, COPY-011, COPY-014 and
-  COPY-016 to COPY-021 with the real methods, account key and artifact store, and a cloud in memory.
+  COPY-016 to COPY-021 and COPY-023 with the real methods, account key and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
 - `crates/nessa-artifacts/tests/artifacts/store.rs`: COPY-022.
 - `verification/eval/turns/stories/cloud-copies.ts`: COPY-018 through a real gateway.

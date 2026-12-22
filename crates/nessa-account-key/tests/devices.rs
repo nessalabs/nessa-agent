@@ -1,6 +1,6 @@
 mod support;
 
-use nessa_account_key::application::{Action, KeyDirectory, Outcome, Status};
+use nessa_account_key::application::{Action, Outcome, Status};
 use nessa_account_key::domain::{device_lock, with_device, AccountKeyProblem, DeviceCard, Draft};
 use nessa_cloud_contract::{AccountKey, AccountKeyHolder, AccountKeyLock, DeviceIntroduction};
 use nessa_cloud_sealing::{from_text_32, signing_half, to_text, AccountKeys as KeyPairs};
@@ -54,20 +54,20 @@ fn introduced_by(one: &Device, card: &DeviceCard) -> DeviceIntroduction {
     kept.introducer(&one.account, &one.name).introduces(card)
 }
 
-async fn writes(thief: &Device, draft: Draft) {
-    let secret = thief.vault.kept(&thief.account).held.unwrap().secret;
+fn writes(cloud: &Cloud, thief: &Device, draft: Draft) {
+    let secret = thief.vault.kept(&thief.account).held.unwrap().key.secret;
     let request = draft
         .sign(
             "request_00000000000000000000000000000009".to_owned(),
             &KeyPairs::of(&secret).unwrap(),
         )
         .unwrap();
-    thief.directory.save_account_key(&request).await.unwrap();
+    support::stores_unchecked(cloud, &thief.account, request);
 }
 
 async fn removes(on: &Device, name: &str) {
     on.keys()
-        .remove_device(order(on.keys()), name)
+        .remove_device(order(on.keys()), name, Some("code 1"))
         .await
         .unwrap();
 }
@@ -137,7 +137,7 @@ async fn spec_acctkey_024_a_lock_somebody_changed_is_not_trusted() {
             1 => *signing = to_text(&signs_as(&thief)),
             _ => *name = device(9),
         }
-        writes(&thief, Draft::of(&record)).await;
+        writes(&cloud, &thief, Draft::of(&record));
         removes(&laptop, &thief.name).await;
         assert_eq!(names(&now(&cloud)), expected, "{changed}");
         let mut gone = vec![desktop.name.clone()];
@@ -165,10 +165,10 @@ async fn spec_acctkey_025_a_stolen_devices_own_devices_leave_with_it() {
         sealing: half(9),
         signing: signs_as(&thief),
     };
-    let secret = thief.vault.kept(&thief.account).held.unwrap().secret;
+    let secret = thief.vault.kept(&thief.account).held.unwrap().key.secret;
     let introductions = vec![introduced_by(&thief, &theirs)];
     let draft = with_device(&OsEntropy, &now(&cloud), &secret, &theirs, introductions).unwrap();
-    writes(&thief, draft).await;
+    writes(&cloud, &thief, draft);
     let tablet = cloud.next_device(&desktop, 4).await;
     let phone = cloud.next_device(&laptop, 5).await;
     assert!(names(&now(&cloud)).contains(&theirs.device));
@@ -191,10 +191,10 @@ async fn spec_acctkey_025_a_comparison_ends_when_the_device_is_removed_anywhere(
     removes(&desktop, &lost.name).await;
     laptop.keys().keep_up().await.unwrap();
     thief.keys().keep_up().await.unwrap();
-    let secret = thief.vault.kept(&thief.account).held.unwrap().secret;
+    let secret = thief.vault.kept(&thief.account).held.unwrap().key.secret;
     let introductions = vec![before, introduced_by(&lost, &card)];
     let draft = with_device(&OsEntropy, &now(&cloud), &secret, &card, introductions).unwrap();
-    writes(&thief, draft).await;
+    writes(&cloud, &thief, draft);
     assert!(names(&now(&cloud)).contains(&lost.name));
     removes(&laptop, &thief.name).await;
     assert_eq!(names(&now(&cloud)), [laptop.name, desktop.name]);
@@ -278,7 +278,7 @@ async fn spec_acctkey_025_turning_servers_off_keeps_every_device() {
             .unwrap();
         laptop.keys().keep_up().await.unwrap();
     }
-    assert!(now(&cloud).public_key.version > 1);
+    assert_eq!(now(&cloud).public_key.version, 1);
     assert_eq!(names(&now(&cloud)), [laptop.name, desktop.name]);
 }
 
@@ -293,7 +293,7 @@ async fn spec_acctkey_025_a_device_that_hides_itself_can_still_be_removed() {
         draft.locks.retain(|lock| {
             !matches!(&lock.holder, AccountKeyHolder::Device { device, .. } if *device != laptop.name)
         });
-        writes(&thief, draft).await;
+        writes(&cloud, &thief, draft);
         assert_eq!(names(&now(&cloud)), std::slice::from_ref(&laptop.name));
         laptop.keys().keep_up().await.unwrap();
         if restarts {
@@ -311,7 +311,7 @@ async fn spec_acctkey_025_a_device_that_hides_itself_can_still_be_removed() {
         assert_eq!(
             laptop
                 .keys()
-                .remove_device(order(laptop.keys()), &thief.name)
+                .remove_device(order(laptop.keys()), &thief.name, Some("code 1"))
                 .await,
             Err(AccountKeyProblem::DeviceNotFound)
         );
@@ -329,7 +329,7 @@ async fn spec_acctkey_025_a_second_lock_for_one_device_is_refused() {
         sealing: half(9),
         signing: signs_as(&thief),
     };
-    let secret = thief.vault.kept(&thief.account).held.unwrap().secret;
+    let secret = thief.vault.kept(&thief.account).held.unwrap().key.secret;
     let second = device_lock(&OsEntropy, &account(1), 1, &secret, &theirs, Vec::new()).unwrap();
     record.locks.push(second);
     let request = Draft::of(&record)
@@ -345,7 +345,7 @@ async fn spec_acctkey_025_a_second_lock_for_one_device_is_refused() {
     assert_eq!(
         laptop
             .keys()
-            .remove_device(order(laptop.keys()), &thief.name)
+            .remove_device(order(laptop.keys()), &thief.name, Some("code 1"))
             .await,
         Err(AccountKeyProblem::NotTrusted)
     );
@@ -377,7 +377,9 @@ async fn spec_acctkey_025_a_device_that_knows_no_other_cannot_remove_itself() {
     let before = now(&cloud);
     for one in [&laptop, &stranger] {
         assert_eq!(
-            one.keys().remove_device(order(one.keys()), &one.name).await,
+            one.keys()
+                .remove_device(order(one.keys()), &one.name, None)
+                .await,
             Err(AccountKeyProblem::LastDevice)
         );
     }

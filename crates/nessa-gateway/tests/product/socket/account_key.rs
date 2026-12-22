@@ -139,9 +139,79 @@ async fn spec_keyrun_005_params_outside_the_contract_are_refused() {
         ("accountKey.recover", json!({"requestId": "a", "recoveryCode": "short"})),
         ("accountKey.devices", json!({"cursor": "not a cursor"})),
         ("accountKey.approvals", json!({"cursor": ""})),
+        ("accountKey.removeDevice", json!({"requestId": "a", "deviceId": "b", "code": "short"})),
+        ("accountKey.replaceCode", json!({"requestId": "a", "code": "short"})),
+        ("accountKey.acceptReplaced", json!({"requestId": "a", "version": 0})),
     ] {
         has_code(&first, method, params, "invalid_request").await;
     }
+}
+
+#[tokio::test]
+async fn spec_keyrun_012_a_computer_is_removed_with_the_code_of_the_vault() {
+    let (first, second, code) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    let removes = |request: &str| json!({"requestId": request, "deviceId": second.device()});
+    let method = "accountKey.removeDevice";
+    has_code(&first, method, removes("a"), "recovery_code_needed").await;
+    let mut params = removes("b");
+    params["code"] = json!("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG");
+    has_code(&first, method, params.clone(), "recovery_code_wrong").await;
+    params["requestId"] = json!("c");
+    params["code"] = json!(code);
+    first.asks(method, params).await;
+    first.settles().await;
+    assert_eq!(second.state().await["state"], "missing");
+}
+
+#[tokio::test]
+async fn spec_keyrun_012_a_lost_code_is_replaced_and_the_other_computer_says_yes() {
+    let (first, second, old) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    assert!(first.state().await.get("newCodeWaiting").is_none());
+    let new = first.makes_a_code();
+    assert_eq!(first.state().await["newCodeWaiting"], true);
+    let lost = json!({"requestId": "lost"});
+    first.asks("accountKey.replaceCode", lost).await;
+    first.settles().await;
+    assert!(first.state().await.get("newCodeWaiting").is_none());
+
+    let shown = second.state().await;
+    assert_eq!((&shown["state"], &shown["version"]), (&json!("replaced"), &json!(2)));
+    has_code(&second, "accountKey.devices", json!({}), "account_key_replaced").await;
+    let yes = json!({"requestId": "me", "version": 2});
+    second.asks("accountKey.acceptReplaced", yes).await;
+    second.settles().await;
+    let half = |computer: &Computer| computer.vault.recovery().unwrap().unwrap().public_key;
+    assert_eq!(half(&first), half(&second));
+
+    let back = json!({"requestId": "back", "recoveryCode": old});
+    first.asks("accountKey.recover", back).await;
+    assert_eq!(second.state().await["state"], "missing");
+    for computer in [&first, &second] {
+        for path in files(&computer.root.path().join("audit")) {
+            let text = std::fs::read_to_string(path).unwrap();
+            assert!(!text.contains(&old) && !text.contains(&new));
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_keyrun_012_a_new_code_with_the_old_one_asks_nobody() {
+    let (first, second, old) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    first.makes_a_code();
+    let changes = json!({"requestId": "change", "code": old});
+    first.asks("accountKey.replaceCode", changes).await;
+    first.settles().await;
+    assert_eq!(second.state().await["state"], "changing");
+    second.settles().await;
+    let records = first.records();
+    let mut replaced = records.iter().filter(|one| one["action"] == "replace-recovery-code");
+    assert_eq!(replaced.next().unwrap()["target"]["withTheOldCode"], true);
 }
 
 #[tokio::test]

@@ -60,6 +60,22 @@ fn each<Item>(
     ))
 }
 
+fn public_fields(
+    key: &AccountPublicKey,
+    own: impl FnOnce(&[Field<'_>]) -> Vec<u8>,
+) -> Result<Vec<u8>, SealingProblem> {
+    let approver = from_text(key.approver.as_deref().unwrap_or_default())?;
+    let follows = key.follows.as_ref();
+    Ok(own(&[
+        Field::Text(&key.account),
+        Field::Number(key.version.into()),
+        Field::Bytes(&from_text(&key.sealing)?),
+        Field::Bytes(&from_text(&key.signing)?),
+        Field::Bytes(&approver),
+        follows.map_or(Field::Bytes(&[]), |one| Field::Number(one.version.into())),
+    ]))
+}
+
 pub fn account_key_statement(
     public_key: &AccountPublicKey,
     revision: u64,
@@ -74,30 +90,28 @@ pub fn account_key_statement(
         ]))
     })?;
     let locks = each(locks, lock_fields)?;
-    Ok(bound(&[
-        Field::Text("nessa-account-key/v1"),
-        Field::Text(&public_key.account),
-        Field::Number(public_key.version.into()),
-        Field::Bytes(&from_text(&public_key.sealing)?),
-        Field::Bytes(&from_text(&public_key.signing)?),
-        Field::Number(revision),
-        Field::Text(match server_access {
-            ServerAccess::Off => "off",
-            ServerAccess::On => "on",
-        }),
-        Field::Bytes(&earlier),
-        Field::Bytes(&locks),
-    ]))
+    public_fields(public_key, |key| {
+        let mut fields = vec![Field::Text("nessa-account-key/v1")];
+        fields.extend_from_slice(key);
+        fields.extend([
+            Field::Number(revision),
+            Field::Text(match server_access {
+                ServerAccess::Off => "off",
+                ServerAccess::On => "on",
+            }),
+            Field::Bytes(&earlier),
+            Field::Bytes(&locks),
+        ]);
+        bound(&fields)
+    })
 }
 
 pub fn next_account_key_statement(next: &AccountPublicKey) -> Result<Vec<u8>, SealingProblem> {
-    Ok(bound(&[
-        Field::Text("nessa-next-account-key/v1"),
-        Field::Text(&next.account),
-        Field::Number(next.version.into()),
-        Field::Bytes(&from_text(&next.sealing)?),
-        Field::Bytes(&from_text(&next.signing)?),
-    ]))
+    public_fields(next, |key| {
+        let mut fields = vec![Field::Text("nessa-next-account-key/v1")];
+        fields.extend_from_slice(key);
+        bound(&fields)
+    })
 }
 
 #[derive(Clone, Copy, Debug)]

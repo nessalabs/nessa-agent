@@ -8,6 +8,11 @@ CREATE TABLE people(
     version INTEGER NOT NULL,
     sealing BLOB NOT NULL,
     signing BLOB NOT NULL,
+    approver BLOB,
+    approved_version INTEGER,
+    approved_sealing BLOB,
+    approved_signing BLOB,
+    approved_approver BLOB,
     PRIMARY KEY(account, person)
 ) STRICT;
 CREATE TABLE lists(

@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    AccountKey, AccountKeyHolder, AccountPublicKey, AnswerApprovalRequest, Approval,
-    ApprovalAnswer, ApprovalShown, ArtifactKey, AskForApprovalRequest, ChangeArtifactKeyRequest,
-    CloseApprovalRequest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
-    MakeArtifactKeyRequest, OwnedKey, OwnedKeyPage, RemoveArtifactKeyRequest,
-    SaveAccountKeyRequest, ServerAccess, ServerLock, ShowApprovalRequest,
+    AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, AnswerApprovalRequest,
+    Approval, ApprovalAnswer, ApprovalShown, ArtifactKey, AskForApprovalRequest,
+    ChangeArtifactKeyRequest, CloseApprovalRequest, KeyHolder, KeyRef, KeyUse,
+    LockForServersRequest, LockedKey, MakeArtifactKeyRequest, OwnedKey, OwnedKeyPage,
+    RemoveArtifactKeyRequest, SaveAccountKeyRequest, ServerAccess, ServerLock, ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_promise, artifact_key_statement, can_be_locked_for, from_text,
@@ -19,7 +19,7 @@ use serde_json::Value;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::application::{Clock, KeyDirectory, KeyServices, Session};
-use crate::domain::{follows, halves_of, KeyServiceProblem, APPROVAL_LASTS_MS};
+use crate::domain::{code_of, device_of, KeyServiceProblem, KnownKey, APPROVAL_LASTS_MS};
 
 type Answer<Value> = Result<Value, KeyServiceProblem>;
 
@@ -43,6 +43,7 @@ pub enum Lie {
     None,
     OldAccountKey(u64),
     AccountKey(Box<AccountKey>),
+    ApprovedAccountKey(Box<AccountKey>),
     NoAccountKey,
     NoArtifactKeyOnce,
     ArtifactKey(Box<ArtifactKey>),
@@ -100,6 +101,7 @@ pub struct StandInDirectory {
     pause_read: Mutex<Option<Arc<Pause>>>,
     pause_account_key: Mutex<Option<Arc<Pause>>>,
     at_read: Mutex<Option<Hook>>,
+    after_save: Mutex<Option<Hook>>,
 }
 
 type Hook = Box<dyn FnOnce() + Send>;
@@ -143,6 +145,7 @@ impl StandInKeyService {
             pause_read: Mutex::default(),
             pause_account_key: Mutex::default(),
             at_read: Mutex::default(),
+            after_save: Mutex::default(),
         })
     }
 
@@ -186,6 +189,10 @@ impl StandInDirectory {
         hold(&self.faults).extend(faults);
     }
 
+    pub fn no_more_faults(&self) {
+        hold(&self.faults).clear();
+    }
+
     pub fn tell(&self, lie: Lie) {
         *hold(&self.lie) = lie;
     }
@@ -202,6 +209,10 @@ impl StandInDirectory {
 
     pub fn at_next_read(&self, hook: impl FnOnce() + Send + 'static) {
         *hold(&self.at_read) = Some(Box::new(hook));
+    }
+
+    pub fn after_next_save(&self, hook: impl FnOnce() + Send + 'static) {
+        *hold(&self.after_save) = Some(Box::new(hook));
     }
 
     fn reads(&self) {
@@ -359,6 +370,49 @@ fn found(id: &str, one: &StoredApproval) -> Approval {
     }
 }
 
+fn approved_in(history: &[AccountKey]) -> Option<&AccountKey> {
+    let (first, later) = history.split_first()?;
+    Some(later.iter().fold(first, |approved, one| {
+        let version = approved.public_key.version;
+        let goes_on = one
+            .public_key
+            .follows
+            .as_ref()
+            .is_some_and(|follows| follows.version == version && follows.approved.is_some());
+        if one.public_key.version == version || goes_on {
+            one
+        } else {
+            approved
+        }
+    }))
+}
+
+fn follows_one_of<'a>(
+    newest: &'a AccountKey,
+    approved: &'a AccountKey,
+    key: &AccountPublicKey,
+) -> Answer<&'a AccountKey> {
+    let follows = key.follows.as_ref().ok_or(KeyServiceProblem::KeyInUse)?;
+    let before = [newest, approved]
+        .into_iter()
+        .find(|one| one.public_key.version == follows.version)
+        .ok_or(KeyServiceProblem::ProofRefused)?;
+    let step = KnownKey::read(&before.public_key)
+        .and_then(|before| before.step_to(key))
+        .map_err(refused)?;
+    let is_newest = follows.version == newest.public_key.version;
+    let is_proven = if follows.approved.is_some() {
+        step.approved
+    } else {
+        is_newest
+    };
+    if step.continues && is_proven {
+        Ok(before)
+    } else {
+        Err(KeyServiceProblem::ProofRefused)
+    }
+}
+
 fn save_account_key(
     stored: &mut Stored,
     account: &str,
@@ -392,22 +446,41 @@ fn save_account_key(
     if names.windows(2).any(|two| two[0] == two[1]) {
         return Err(KeyServiceProblem::Refused);
     }
-    let mut earlier: Vec<u32> = current
-        .map(|one| one.earlier.iter().map(|one| one.version).collect())
-        .unwrap_or_default();
+    let code = code_of(&AccountKey {
+        public_key: key.clone(),
+        revision: 0,
+        server_access: request.server_access,
+        earlier: request.earlier.clone(),
+        locks: request.locks.clone(),
+        signature: request.signature.clone(),
+    })
+    .map_err(refused)?;
+    let versions = |one: &AccountKey| one.earlier.iter().map(|one| one.version).collect();
+    let mut earlier: Vec<u32> = current.map(versions).unwrap_or_default();
     match current {
         None if key.version != 1 => return Err(KeyServiceProblem::Refused),
         Some(current) if key.version == current.public_key.version => {
-            if *key != current.public_key {
+            let keeps = |one: &AccountKeyLock| {
+                device_of(one).is_none_or(|name| {
+                    request
+                        .locks
+                        .iter()
+                        .filter_map(device_of)
+                        .any(|one| one == name)
+                })
+            };
+            if *key != current.public_key
+                || code_of(current).map_err(refused)? != code
+                || !current.locks.iter().all(keeps)
+            {
                 return Err(KeyServiceProblem::Refused);
             }
         }
         Some(current) if key.version == current.public_key.version + 1 => {
-            let before = halves_of(&current.public_key).map_err(refused)?;
-            if !follows(&before, key).map_err(refused)? {
-                return Err(KeyServiceProblem::ProofRefused);
-            }
-            earlier.push(current.public_key.version);
+            let approved = approved_in(history).ok_or(KeyServiceProblem::Refused)?;
+            let before = follows_one_of(current, approved, key)?;
+            earlier = versions(before);
+            earlier.push(before.public_key.version);
         }
         Some(_) => return Err(KeyServiceProblem::Refused),
         None => {}
@@ -592,12 +665,30 @@ impl KeyDirectory for StandInDirectory {
         .await
     }
 
-    async fn save_account_key(&self, request: &SaveAccountKeyRequest) -> Answer<AccountKey> {
-        self.saves_sent.fetch_add(1, Ordering::SeqCst);
-        self.once("account", &request.request_id, request, |stored, _| {
-            save_account_key(stored, &self.account, request)
+    async fn approved_account_key(&self) -> Answer<Option<AccountKey>> {
+        let lie = hold(&self.lie).clone();
+        self.answers(|stored, _| {
+            if let Lie::ApprovedAccountKey(record) = lie {
+                return Ok(Some(*record));
+            }
+            let history = stored.accounts.get(&self.account);
+            Ok(history.and_then(|history| approved_in(history)).cloned())
         })
         .await
+    }
+
+    async fn save_account_key(&self, request: &SaveAccountKeyRequest) -> Answer<AccountKey> {
+        self.saves_sent.fetch_add(1, Ordering::SeqCst);
+        let saved = self
+            .once("account", &request.request_id, request, |stored, _| {
+                save_account_key(stored, &self.account, request)
+            })
+            .await;
+        let hook = hold(&self.after_save).take();
+        if let Some(hook) = hook {
+            hook();
+        }
+        saved
     }
 
     async fn account_public_key(

@@ -11,6 +11,11 @@ use nessa_copies_core::files::{
 
 const COMMENTS_TYPE: &str = "application/json";
 
+pub(super) struct Planned {
+    now: SourceArtifact,
+    groups: Vec<Group>,
+}
+
 struct Group {
     version: SourceVersion,
     files: Vec<CopyFile>,
@@ -119,21 +124,9 @@ impl Copies {
         trust_cloud: bool,
     ) -> Result<(), Halt> {
         let account = &signed_in.account;
-        let now = self
-            .ports
-            .source
-            .artifact(&standing.person, &item.artifact)
-            .await?;
-        let Some(groups) = plan(&now) else {
-            let trouble = Trouble::Failed { change: now.change };
-            return self
-                .troubled(
-                    account,
-                    run,
-                    &item.artifact,
-                    (trouble, "too_large_or_empty"),
-                )
-                .await;
+        let artifact = &item.artifact;
+        let Some(planned) = self.planned(standing, run, artifact).await? else {
+            return Ok(());
         };
         let key_id = match &item.key {
             Some(key) => key.clone(),
@@ -156,6 +149,37 @@ impl Copies {
             }
             answer => answer?,
         };
+        self.send_with(signed_in, run, &sending, planned, (key, trust_cloud))
+            .await
+    }
+
+    pub(super) async fn planned(
+        &self,
+        standing: &AccountStanding,
+        run: u64,
+        artifact: &str,
+    ) -> Result<Option<Planned>, Halt> {
+        let source = &self.ports.source;
+        let now = source.artifact(&standing.person, artifact).await?;
+        if let Some(groups) = plan(&now) {
+            return Ok(Some(Planned { now, groups }));
+        }
+        let trouble = Trouble::Failed { change: now.change };
+        let trouble = (trouble, "too_large_or_empty");
+        self.troubled(&standing.account, run, artifact, trouble)
+            .await?;
+        Ok(None)
+    }
+
+    pub(super) async fn send_with(
+        &self,
+        signed_in: &SignedIn,
+        run: u64,
+        item: &Item,
+        Planned { now, groups }: Planned,
+        (key, trust_cloud): (CopyKey, bool),
+    ) -> Result<(), Halt> {
+        let account = &signed_in.account;
         let place = Self::place(signed_in, &item.artifact);
         let seen = self.ports.store.seen(&place).await?;
         let started = self
@@ -180,8 +204,8 @@ impl Copies {
             self.save(&attempt, &now, &groups, earlier.as_ref()).await?;
         }
         let saved = Item {
-            fact: sending.fact.saved(now.change),
-            ..sending
+            fact: item.fact.saved(now.change),
+            ..item.clone()
         };
         let at = Some(self.now_ms());
         self.ports

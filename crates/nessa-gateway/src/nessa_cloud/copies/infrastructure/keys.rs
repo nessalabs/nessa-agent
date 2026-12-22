@@ -69,7 +69,9 @@ impl CopyKeys for AccountCopyKeys {
         });
         match status.await?.status {
             Status::Ready | Status::Changing => Ok(()),
-            Status::NoneYet | Status::Missing | Status::Waiting => Err(KeyProblem::Missing),
+            Status::NoneYet | Status::Missing | Status::Waiting | Status::Replaced { .. } => {
+                Err(KeyProblem::Missing)
+            }
         }
     }
 
@@ -186,7 +188,7 @@ fn problem_of(problem: AccountKeyProblem) -> KeyProblem {
         Problem::NotConnected | Problem::Service(KeyServiceProblem::SignInRequired) => {
             KeyProblem::NotSignedIn
         }
-        Problem::Missing => KeyProblem::Missing,
+        Problem::Missing | Problem::Replaced { .. } => KeyProblem::Missing,
         Problem::KeyChanging => KeyProblem::Changing,
         Problem::KeyNotFound | Problem::Service(KeyServiceProblem::NotFound) => {
             KeyProblem::NotFound

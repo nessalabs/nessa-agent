@@ -1090,7 +1090,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -1124,7 +1125,7 @@
               "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
             }
           ],
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         }
       },
       {
@@ -1135,7 +1136,12 @@
             "version": 2,
             "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
             "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "continues": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1,
+              "continues": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg",
+              "approved": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+            }
           },
           "revision": 3,
           "serverAccess": "off",
@@ -1155,9 +1161,16 @@
                 "introductions": []
               },
               "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw"
+              },
+              "locked": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
             }
           ],
-          "signature": "Cd7pOldMyrmsYsa1uMlpY3i3J-1UUGi4vvdyJtkZLBjrhg6KLXcI5met2L-MWgerpw_cye9cqPyCSYzIyVixBQ"
+          "signature": "_nMsB5y8ReFDg4YxAxQXTax_atuo1qOICPBhN1p4LNfx8I67rnXrEJ5Z_Fjn8RClqMrSaut7oo7q-6T-YQsBCw"
         }
       },
       {
@@ -1222,13 +1235,14 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
           "earlier": [],
           "locks": [],
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         }
       },
       {
@@ -1239,7 +1253,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -1256,7 +1271,7 @@
               "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
             }
           ],
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         }
       },
       {
@@ -1267,7 +1282,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -1311,7 +1327,7 @@
       {
         "type": "Signature",
         "why": "a second spelling of the last character",
-        "value": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAB"
+        "value": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAB"
       },
       {
         "type": "Sealed",
@@ -1590,6 +1606,19 @@
         "output": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
       },
       {
+        "kind": "lock_account_secret",
+        "name": "for the next recovery code",
+        "input": {
+          "kind": "recovery",
+          "account": "user_ana",
+          "version": 2,
+          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4",
+          "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw",
+          "oneTimeSecret": "qfLbXASEL2bu5Yl43g55tFEocRSdyrkt4Hg2lA0P-3c"
+        },
+        "output": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
+      },
+      {
         "kind": "sign_account_key",
         "name": "the first record",
         "input": {
@@ -1597,7 +1626,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -1633,7 +1663,7 @@
           ],
           "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
-        "output": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+        "output": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
       },
       {
         "kind": "sign_account_key",
@@ -1643,7 +1673,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 2,
           "serverAccess": "off",
@@ -1694,7 +1725,7 @@
           ],
           "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
-        "output": "xVjP_mErGBQr0bTpAZr1r4DiAWuANSdspGSfoU7l11-iCoEtz2AlQVLRZ9ZlW-xAiSQKGKtrMiTnSXa8QubnAA"
+        "output": "JvFCMbOclnUNbAH1kRMmzs3nOd4OT1MdTkzKnEVV5rGNQca8fB8Q09qKyiIi8OPUm7s2_GL5nVI-SpSMgfEzDg"
       },
       {
         "kind": "sign_next_account_key",
@@ -1704,11 +1735,50 @@
             "account": "user_ana",
             "version": 2,
             "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
-            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw"
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1
+            }
           },
           "previousSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
-        "output": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+        "output": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg"
+      },
+      {
+        "kind": "approve_next_account_key",
+        "name": "with the recovery code of the version before",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1
+            }
+          },
+          "codeSeed": "2CbijBB62IMWtJKLmpqBJy631BOoxDsqSugVSlCam64"
+        },
+        "output": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+      },
+      {
+        "kind": "sign_next_account_key",
+        "name": "a version without a recovery code",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "follows": {
+              "version": 1
+            }
+          },
+          "previousSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "tyLxZpmrFhXmLLyD1ym6cAXn9nvsMzhg9UhPTVV1GH-52RhkPMWmuoDGIIeOTBLzLilPGmxbYKgPC5rJiH3gBg"
       },
       {
         "kind": "lock_account_secret",
@@ -1733,7 +1803,12 @@
             "version": 2,
             "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
             "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "continues": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1,
+              "continues": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg",
+              "approved": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+            }
           },
           "revision": 3,
           "serverAccess": "off",
@@ -1753,11 +1828,18 @@
                 "introductions": []
               },
               "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw"
+              },
+              "locked": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
             }
           ],
           "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4"
         },
-        "output": "Cd7pOldMyrmsYsa1uMlpY3i3J-1UUGi4vvdyJtkZLBjrhg6KLXcI5met2L-MWgerpw_cye9cqPyCSYzIyVixBQ"
+        "output": "_nMsB5y8ReFDg4YxAxQXTax_atuo1qOICPBhN1p4LNfx8I67rnXrEJ5Z_Fjn8RClqMrSaut7oo7q-6T-YQsBCw"
       },
       {
         "kind": "sign_artifact_key",
@@ -2429,6 +2511,120 @@
         "output": null
       },
       {
+        "kind": "check_next_account_key",
+        "name": "signed with the version it follows",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1
+            }
+          },
+          "by": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_next_account_key",
+        "name": "approved with the recovery code",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1
+            }
+          },
+          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
+          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_next_account_key",
+        "name": "approved with the account key alone",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1
+            }
+          },
+          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
+          "signature": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_next_account_key",
+        "name": "approved with the new code instead of the old one",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1
+            }
+          },
+          "by": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_next_account_key",
+        "name": "with a thief's code in it",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "nNXk7KDxdIQqJWmEbkg3gvw81vKI6WdInVAVzS9m9Nc",
+            "follows": {
+              "version": 1
+            }
+          },
+          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
+          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_next_account_key",
+        "name": "said to follow another version",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 3,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 2
+            }
+          },
+          "by": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo",
+          "signature": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+        },
+        "output": null
+      },
+      {
         "kind": "open_account_secret",
         "name": "an earlier version, with the newest",
         "input": {
@@ -2449,7 +2645,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -2484,7 +2681,7 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         },
         "output": "signed"
       },
@@ -2496,7 +2693,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "on",
@@ -2531,7 +2729,7 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         },
         "output": null
       },
@@ -2543,7 +2741,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -2578,7 +2777,54 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with the approver taken out",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+                "signing": "QyszxGKkdS_83CTGjaPxixVlUnSvJZ0rCCeCNdPXyIM",
+                "introductions": []
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         },
         "output": null
       },
@@ -2591,7 +2837,12 @@
             "version": 2,
             "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
             "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-            "continues": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+            "approver": "mBBgvHuP6gBGmrj6fzgPpzw_ejh27Szi58p9_opcNTs",
+            "follows": {
+              "version": 1,
+              "continues": "8gzrmvnHfUl8Tb6tI6jaPGrq6uNoDCwtySAnbPex0O_klJSgo5Os-QPwsYXFnDlc4F8EggVN-txFgWn-MH2cAg",
+              "approved": "OV371u407xQ6n5YN82XKVjYU_dWaS2zhbEAgDrAvO4SgeOyE-CJByF0NTRSUdv0n1T3-RhZkS5NFcKHYg-WKCg"
+            }
           },
           "revision": 3,
           "serverAccess": "off",
@@ -2606,10 +2857,17 @@
                 "introductions": []
               },
               "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "c7ys--e2D4_asIEOl7xOCo584p0EsWE-IHIaBaSwfRw"
+              },
+              "locked": "6A0JQTuI9etEB2ew4crPDBmWwD6sJOXi764QoFRL6gON7SpA8W-4AfN7tZaWRx1ZOG6NT9IDnHgVCe41NDtEDMx_D8eKV1k9ZvGFpTNzh5s"
             }
           ],
           "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
-          "signature": "Cd7pOldMyrmsYsa1uMlpY3i3J-1UUGi4vvdyJtkZLBjrhg6KLXcI5met2L-MWgerpw_cye9cqPyCSYzIyVixBQ"
+          "signature": "_nMsB5y8ReFDg4YxAxQXTax_atuo1qOICPBhN1p4LNfx8I67rnXrEJ5Z_Fjn8RClqMrSaut7oo7q-6T-YQsBCw"
         },
         "output": null
       },
@@ -2621,7 +2879,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 1,
           "serverAccess": "off",
@@ -2656,7 +2915,7 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         },
         "output": null
       },
@@ -2668,7 +2927,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 2,
           "serverAccess": "off",
@@ -2713,7 +2973,7 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "xVjP_mErGBQr0bTpAZr1r4DiAWuANSdspGSfoU7l11-iCoEtz2AlQVLRZ9ZlW-xAiSQKGKtrMiTnSXa8QubnAA"
+          "signature": "JvFCMbOclnUNbAH1kRMmzs3nOd4OT1MdTkzKnEVV5rGNQca8fB8Q09qKyiIi8OPUm7s2_GL5nVI-SpSMgfEzDg"
         },
         "output": null
       },
@@ -2725,7 +2985,8 @@
             "account": "user_ana",
             "version": 1,
             "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
-            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+            "approver": "cxv82fLKyN2SjqAwWbLseBUyOvGv1PZeI0QEknp5aXo"
           },
           "revision": 3,
           "serverAccess": "off",
@@ -2760,7 +3021,7 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "ZARWQB2I0w7gGaiQa5zZJznh0Xl1mYyfK4RDwfZmdc_LIwhrimF7GdCktvKhOPacH1-03A8a61w7MTNu9K2dAQ"
+          "signature": "DZHmyGNOARaZYzsfeOJduP4rzvK6lov0pz6SnzJJ9UjeUWDgPc1swX_OMy6thAw_K_RSx00Wc_mdTQIGoqHSAQ"
         },
         "output": null
       },

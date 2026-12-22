@@ -1,5 +1,5 @@
 use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
-use nessa_copies::application::{ArtifactCopyState, CopyKeys, LockProblem};
+use nessa_copies::application::{ArtifactCopyState, CopiesState, CopyKeys, LockProblem};
 use nessa_copies::domain::Place;
 use nessa_copies::stand_ins::Fault;
 
@@ -162,6 +162,101 @@ async fn a_full_account_can_still_lock_again() {
     let to = desk.keys.new_version(&locked[0].key);
     copies.seal_again(&place("a"), &from, &to).await.unwrap();
     assert_eq!(copies.locked_copies().await.unwrap()[0].key_version, 2);
+}
+
+#[tokio::test]
+async fn a_copy_whose_key_cannot_be_read_is_sent_again_where_the_artifact_is_kept() {
+    let (desk, copies) = desk().await;
+    let locked = copies.locked_copies().await.unwrap();
+    let to = desk.keys.new_version(&locked[0].key);
+    let laptop = World::beside(desk.cloud.clone(), desk.keys.clone(), LAPTOP);
+    let other = laptop.copies();
+    assert_eq!(other.send_again(&place("a"), &to).await, Ok(false));
+    assert_eq!(other.locked_copies().await.unwrap()[0].key_version, 1);
+
+    desk.source.write(PERSON, "a", b"third".to_vec());
+    assert_eq!(copies.send_again(&place("a"), &to).await, Ok(true));
+    let sent = desk.cloud.parts_sent();
+    assert_eq!(copies.send_again(&place("a"), &to).await, Ok(true));
+    assert_eq!(desk.cloud.parts_sent(), sent);
+    let locked = copies.locked_with(&to.key.key).await.unwrap();
+    assert_eq!(locked[0].key_version, 2);
+    for (version, words) in [(2, &b"second"[..]), (3, b"third")] {
+        assert_eq!(content(&laptop.reader(), DESK, "a", version).await, words);
+    }
+    settle(&copies).await;
+    assert_eq!(desk.cloud.parts_sent(), sent);
+    let state = desk.state(&copies, "a").await;
+    assert_eq!(state, Some(ArtifactCopyState::Copied));
+
+    let another = desk.keys.new_version("key_another");
+    assert_eq!(copies.send_again(&place("a"), &another).await, Ok(false));
+    let somebody = Place {
+        owner: "account_you".into(),
+        ..place("a")
+    };
+    let refused = copies.send_again(&somebody, &to).await;
+    assert_eq!(refused, Err(LockProblem::Refused));
+    desk.source.delete("a");
+    assert_eq!(copies.send_again(&place("a"), &to).await, Ok(false));
+    settle(&copies).await;
+    assert_eq!(copies.send_again(&place("a"), &to).await, Ok(false));
+    assert_eq!(desk.cloud.copies_held(), 0);
+}
+
+#[tokio::test]
+async fn a_copy_that_does_not_fit_when_sent_again_holds_nothing_up() {
+    let desk = World::new();
+    desk.source.write(PERSON, "a", vec![7; 3_000]);
+    let copies = turn_on(&desk).await;
+    let locked = copies.locked_copies().await.unwrap();
+    let to = desk.keys.new_version(&locked[0].key);
+    desk.cloud.allow_bytes(0);
+    desk.source.write(PERSON, "a", vec![8; 9_000]);
+    assert_eq!(copies.send_again(&place("a"), &to).await, Ok(false));
+    let status = copies.status().await.unwrap();
+    assert_eq!((status.state, status.waiting), (CopiesState::Full, 1));
+    assert_eq!(copies.locked_copies().await.unwrap()[0].key_version, 1);
+    desk.source.write(PERSON, "a", vec![9; 2_000]);
+    desk.cloud.allow_bytes(1_000_000);
+    assert_eq!(copies.send_again(&place("a"), &to).await, Ok(true));
+}
+
+#[tokio::test(start_paused = true)]
+async fn sending_again_can_break_anywhere_and_be_repeated() {
+    for fault in [
+        Fault::Refuse,
+        Fault::LoseAnswer,
+        Fault::ArriveLate,
+        Fault::HangAfter,
+    ] {
+        for nth in 0.. {
+            let desk = World::new();
+            desk.source.write(PERSON, "a", b"first".to_vec());
+            let copies = turn_on(&desk).await;
+            let locked = copies.locked_copies().await.unwrap();
+            let to = desk.keys.new_version(&locked[0].key);
+            let there = place("a");
+            desk.cloud.faults.break_call(nth, fault);
+            for _ in 0..3 {
+                let again = copies.send_again(&there, &to);
+                let again = tokio::time::timeout(std::time::Duration::from_secs(3600), again);
+                if again.await == Ok(Ok(true)) {
+                    break;
+                }
+            }
+            let reached = desk.cloud.faults.calls() > nth;
+            desk.cloud.faults.heal();
+            desk.cloud.late_requests_arrive();
+            settle(&copies).await;
+            assert_eq!(copies.locked_copies().await.unwrap()[0].key_version, 2);
+            assert_eq!(content(&desk.reader(), DESK, "a", 1).await, b"first");
+            if !reached {
+                assert!(nth > 2);
+                break;
+            }
+        }
+    }
 }
 
 #[tokio::test]

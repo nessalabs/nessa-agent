@@ -1,7 +1,7 @@
 use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
-use nessa_account_key::application::{CopyLock, KeySecret, LockedCopies};
+use nessa_account_key::application::{CopyLock, KeySecret, LockedCopies, Uploaded};
 use nessa_account_key::domain::KeyServiceProblem;
 use nessa_copies::application::{Copies, LockProblem};
 use nessa_copies::domain::Place;
@@ -55,6 +55,21 @@ impl LockedCopies for CloudCopyLocks {
         let key = copy_key(key.clone());
         let signed = self.copies()?.sign_again(&place, &key).await;
         signed.map_err(problem_of)
+    }
+
+    async fn upload_again(
+        &self,
+        artifact: &str,
+        key: &KeySecret,
+    ) -> Result<Uploaded, KeyServiceProblem> {
+        let place = place_of(artifact)?;
+        let key = copy_key(key.clone());
+        let is_sent = self.copies()?.send_again(&place, &key).await;
+        Ok(if is_sent.map_err(problem_of)? {
+            Uploaded::Yes
+        } else {
+            Uploaded::NotKeptHere
+        })
     }
 }
 

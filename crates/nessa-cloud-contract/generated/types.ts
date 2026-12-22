@@ -68,7 +68,8 @@ export type AccountPublicKey = {
   readonly version: AccountKeyVersion
   readonly sealing: Bytes32
   readonly signing: Bytes32
-  readonly continues?: Signature
+  readonly approver?: Bytes32
+  readonly follows?: FollowedKey
 }
 
 export type AccountSettings = {
@@ -487,6 +488,12 @@ export type FeatureSwitches = {
 }
 
 export type FilePath = string
+
+export type FollowedKey = {
+  readonly version: AccountKeyVersion
+  readonly continues: Signature
+  readonly approved?: Signature
+}
 
 export type Forbidden = {
   readonly code: "forbidden"
@@ -1902,6 +1909,13 @@ export type Operations = {
     readonly answer: AccountKey
     readonly refusal: InvalidRequest | SignInRequired | ProofRefused | NotFound | Changed | RequestReused | KeyInUse | SlowDown | TemporarilyUnavailable
   }
+  getApprovedAccountKey: {
+    readonly path: null
+    readonly query: null
+    readonly body: null
+    readonly answer: AccountKey
+    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+  }
   listApprovals: {
     readonly path: null
     readonly query: ListApprovalsQuery
@@ -2445,6 +2459,11 @@ export const routes = {
   "saveAccountKey": {
     "method": "POST",
     "path": "/_api/v1/keys/account",
+    "status": 200
+  },
+  "getApprovedAccountKey": {
+    "method": "GET",
+    "path": "/_api/v1/keys/account/approved",
     "status": 200
   },
   "listApprovals": {

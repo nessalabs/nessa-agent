@@ -3,8 +3,10 @@ use super::halt::Halt;
 use super::paging::{Pages, MOST_COPY_PAGES};
 use super::sealing::{open_part, seal_part};
 use super::CopyKey;
-use crate::domain::{Place, SignedIn};
+use crate::domain::{Item, Place, SignedIn};
 use nessa_cloud_contract::{Copy, CopyPart};
+use nessa_copies_core::artifact::{There, Trouble};
+use nessa_copies_core::standing::StandingStep;
 use std::collections::{HashMap, HashSet};
 
 const LIST_LASTS_MS: u64 = 60 * 1000;
@@ -144,18 +146,71 @@ impl Copies {
         self.seal_again(place, key, key).await
     }
 
+    pub async fn send_again(&self, place: &Place, key: &CopyKey) -> Result<bool, LockProblem> {
+        self.look_at_again(place);
+        Ok(self
+            .door
+            .until_interrupted(self.send_kept(place, key))
+            .await?)
+    }
+
     async fn now_signed_in(&self) -> Result<SignedIn, LockProblem> {
         let signed_in = self.ports.signed_in().await.map_err(Halt::from)?;
         signed_in.ok_or(LockProblem::NotSignedIn)
     }
 
-    async fn lock(&self, place: &Place, from: &CopyKey, to: &CopyKey) -> Result<(), Halt> {
-        let signed_in = self
-            .ports
-            .signed_in()
-            .await?
+    async fn owner_signed_in(&self, place: &Place) -> Result<SignedIn, Halt> {
+        let signed_in = self.ports.signed_in().await?;
+        signed_in
             .filter(|one| one.account == place.owner)
-            .ok_or(Halt::Artifact("forbidden"))?;
+            .ok_or(Halt::Artifact("forbidden"))
+    }
+
+    async fn send_kept(&self, place: &Place, key: &CopyKey) -> Result<bool, Halt> {
+        let signed_in = self.owner_signed_in(place).await?;
+        if signed_in.gateway != place.gateway {
+            return Ok(false);
+        }
+        let _turn = self.door.turn().await;
+        let standing = self.standing_of(&place.owner).await?;
+        let StandingStep::Follow { run } = standing.standing.next(true, self.now_ms()) else {
+            return Ok(false);
+        };
+        let source = &self.ports.source;
+        let change = source.change_of(&standing.person, &place.artifact).await?;
+        let item = self.ports.store.item(&place.owner, &place.artifact).await?;
+        let Some(change) = item.wanted(change) else {
+            return Ok(false);
+        };
+        if item.key.as_ref() != Some(&key.key.key) {
+            return Ok(false);
+        }
+        let artifact = &place.artifact;
+        let Some(planned) = self.planned(&standing, run, artifact).await? else {
+            return Ok(false);
+        };
+        let item = Item {
+            fact: item.fact.compared(false).before_saving(),
+            ..item
+        };
+        self.keep(&place.owner, run, &item).await?;
+        let trust_cloud = item.fact.there != There::Leaving;
+        let sent = self
+            .send_with(&signed_in, run, &item, planned, (key.clone(), trust_cloud))
+            .await;
+        let (trouble, cause) = match sent {
+            Ok(()) => return Ok(true),
+            Err(Halt::Artifact(cause)) => (Trouble::Failed { change }, cause),
+            Err(Halt::Full) => (Trouble::Full { change }, "limit_reached"),
+            Err(halt) => return Err(halt),
+        };
+        self.troubled(&place.owner, run, artifact, (trouble, cause))
+            .await?;
+        Ok(false)
+    }
+
+    async fn lock(&self, place: &Place, from: &CopyKey, to: &CopyKey) -> Result<(), Halt> {
+        let signed_in = self.owner_signed_in(place).await?;
         let _turn = self.door.turn().await;
         let there = SignedIn {
             gateway: place.gateway.clone(),
