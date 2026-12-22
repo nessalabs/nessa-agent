@@ -63,8 +63,13 @@ function connection(docs: DocsApi) {
   }
 }
 
-async function openWindow(room: DocsRoom, name: string, time: Clock = clock()) {
-  const wire = connection(room.client(name))
+async function openWindow(
+  room: DocsRoom,
+  name: string,
+  time: Clock = clock(),
+  client = room.client(name),
+) {
+  const wire = connection(client)
   const text = new Set<number>()
   const heard: string[] = []
   const lost: NotSaved[] = []
@@ -92,7 +97,10 @@ async function openWindow(room: DocsRoom, name: string, time: Clock = clock()) {
     },
   })
   const doc: DocConnection = session.open({
-    have: () => (writer === undefined ? undefined : Uint8Array.from(text)),
+    have: () => {
+      mayFail("have")
+      return writer === undefined ? undefined : Uint8Array.from(text)
+    },
     joined: (joined) => {
       if (joined.startOver) text.clear()
       writer = joined.writer
@@ -340,6 +348,36 @@ describe("a document over the gateway", () => {
     expect(docs.log).toEqual([1, 3])
     error.mockRestore()
   })
+
+  it("[DOCWIRE-005|test|a-listener-that-fails] asks for the whole document when what it has can't be read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    ana.failing.add("have")
+    docs.end(DocEndReason.Reload)
+    await settle()
+    expect(docs.calls.at(-1)).toBe("join")
+    expect(ana.heard.slice(-2)).toEqual(["joined", "together"])
+    expect(error).toHaveBeenCalledTimes(1)
+    error.mockRestore()
+  })
+
+  it.each([
+    ["refuse", 5],
+    ["fail", 1],
+  ] as const)(
+    "[DOCWIRE-006|test|gives-up-leaving] stops asking to leave when each one meets %s",
+    async (fault, times) => {
+      const docs = room(1)
+      const client = docs.client("Ana")
+      const leave = vi.spyOn(client, "leave")
+      const ana = await openWindow(docs, "Ana", clock(), client)
+      for (let time = 0; time < 9; time += 1) docs.next("leave", fault)
+      ana.doc.leave()
+      for (let second = 0; second < 20; second += 1) await ana.time.pass(1_000)
+      expect(leave).toHaveBeenCalledTimes(times)
+    },
+  )
 
   it("[DOCWIRE-002|test|can-not-merge] sends the changes one by one when they can't be merged", async () => {
     const docs = room(1)

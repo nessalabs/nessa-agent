@@ -112,12 +112,20 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
     }
   }
 
+  const have = () => {
+    try {
+      return listener.have()
+    } catch (cause) {
+      console.error("A live document's listener failed", cause)
+      return undefined
+    }
+  }
+
   const join = async (round: number, whole: boolean) => {
     const from = docs
     if (from === undefined) return
     try {
-      const have = whole || quiet ? undefined : listener.have()
-      const joined = await from.join(artifactId, have)
+      const joined = await from.join(artifactId, whole || quiet ? undefined : have())
       dispatch({ type: "opened", round, liveId: joined.liveId })
       if (state.round !== round) return
       const { writer, canWrite, head } = joined

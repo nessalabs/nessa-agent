@@ -37,6 +37,7 @@ interface World {
   others: number
   faults: number
   refusals: number
+  gone: boolean
   left: boolean
   ended: boolean
   broken: string
@@ -57,6 +58,7 @@ const start = (faults: number, refusals: number): World => ({
   others: 0,
   faults,
   refusals,
+  gone: false,
   left: false,
   ended: false,
   broken: "",
@@ -133,13 +135,13 @@ const show = (world: World, id: number, seq: number, except?: string): Flying[] 
       event: { type: "changed", liveId: live, seq, data: Uint8Array.of(id), more: false },
     }))
 
-const closing = (world: World): World => ({
+const closing = (world: World, reason: "again" | "deleted" = "again"): World => ({
   ...world,
   open: [],
   flying: [
     ...world.flying,
     ...world.open.map((live): Flying => {
-      const event: DeliveryEvent = { type: "over", liveId: live, reason: "again" }
+      const event: DeliveryEvent = { type: "over", liveId: live, reason }
       return { is: "event", live, event }
     }),
   ],
@@ -153,7 +155,12 @@ function actions(world: World): string[] {
   if (!world.left && !world.ended) next.push("leave")
   if (world.others < 1) next.push("other")
   if (!world.desk.linked) next.push("link")
-  if (world.faults > 0) next.push("reload", ...(world.desk.linked ? ["unlink"] : []))
+  if (world.faults > 0)
+    next.push(
+      "reload",
+      ...(world.gone ? [] : ["delete"]),
+      ...(world.desk.linked ? ["unlink"] : []),
+    )
   const heard = new Set<string>()
   world.flying.forEach((one, index) => {
     if (one.is === "event") {
@@ -163,7 +170,11 @@ function actions(world: World): string[] {
     next.push(`${index}`)
     if (one.is === "save" && world.open.includes(one.live)) {
       if (world.faults > 0) next.push(`${index} unanswered`, `${index} failed`)
-      if (world.refusals > 0) next.push(`${index} too_large`, `${index} missing`)
+      if (world.refusals > 0)
+        next.push(
+          ...["too_large", "missing", "read_only"].map((why) => `${index} ${why}`),
+        )
+      if (one.ids.length > 1) next.push(`${index} apart`)
     }
   })
   return next
@@ -202,6 +213,8 @@ const stepWorld =
         }
         return on(cut, { type: "unlinked" })
       }
+      case "delete":
+        return closing({ ...world, faults: world.faults - 1, gone: true }, "deleted")
       case "reload":
         return closing({ ...world, faults: world.faults - 1 })
     }
@@ -213,6 +226,9 @@ const stepWorld =
     }
     switch (one.is) {
       case "join": {
+        if (world.gone) {
+          return on(rest, { type: "join_failed", round: one.round, why: "no_access" })
+        }
         const live = `live-${world.joins}`
         const opened: World = {
           ...rest,
@@ -254,7 +270,12 @@ const stepWorld =
           flying: [...world.flying, flying],
         })
         if (!world.open.includes(live)) return answer(rest, fails("again"))
-        if (outcome === "too_large" || outcome === "missing") {
+        if (
+          outcome === "too_large" ||
+          outcome === "missing" ||
+          outcome === "read_only" ||
+          outcome === "apart"
+        ) {
           return answer({ ...rest, refusals: world.refusals - 1 }, fails(outcome))
         }
         if (outcome === "failed") {
@@ -300,6 +321,11 @@ const invariants: Invariant<World>[] = [
         desk.unsaved.length === 0 && [...view].sort().join() === [...log].sort().join()
       )
     },
+  },
+  {
+    name: "LeavesOnceSaved",
+    check: ({ left, desk }) =>
+      !left || desk.phase.at !== "together" || desk.unsaved.length > 0,
   },
   {
     name: "NeverStuck",
@@ -599,6 +625,64 @@ describe("a document's delivery", () => {
     expect(waits).toBe(4)
     const steady: DeliveryEvent = { type: "timer", timer: "steady", round: state.round }
     expect(run([steady, { type: "unsure" }], state)[0].phase.at).toBe("joining")
+  })
+
+  it("[DOCWIRE-005|test|unreadable-while-typing] waits longer also when saves go well between", () => {
+    let state = together()
+    let joins = 0
+    for (let time = 0; time < 10; time += 1) {
+      const { round } = state
+      const [next, effects] = run(
+        [typed(1), { type: "saved", round, seq: undefined }, { type: "unsure" }],
+        state,
+      )
+      joins += effects.filter((one) => one.do === "join").length
+      const again = next.round
+      state = run(
+        [
+          { type: "timer", timer: "retry", round: again },
+          { type: "opened", round: again, liveId: `live-${again}` },
+          { type: "joined", round: again, opened },
+        ],
+        next,
+      )[0]
+    }
+    expect(joins).toBe(1)
+  })
+
+  it("[DOCWIRE-006|test|left-while-starting-over] tells what is lost and leaves at once", () => {
+    const [state, effects] = run(
+      [
+        typed(1),
+        refused("too_large"),
+        typed(2),
+        { type: "left" },
+        { type: "opened", round: 1, liveId: "live-1" },
+        { type: "joined", round: 1, opened },
+      ],
+      together(),
+    )
+    expect(state.phase.at).toBe("ended")
+    expect(effects.slice(-2)).toEqual([
+      { do: "tell", said: { say: "not_saved", reason: "too_large" } },
+      { do: "leave", liveId: "live-1" },
+    ])
+  })
+
+  it("[DOCWIRE-003|test|the-reason-it-was-refused] keeps the reason when the document ends first", () => {
+    const [, effects] = run(
+      [
+        typed(1),
+        refused("too_large"),
+        typed(2),
+        { type: "join_failed", round: 1, why: "no_access" },
+      ],
+      together(),
+    )
+    expect(told(effects).slice(-2)).toEqual([
+      { say: "not_saved", reason: "too_large" },
+      { say: "ended", reason: "no_access" },
+    ])
   })
 
   it("[DOCWIRE-004|test|a-missing-change] joins again when a change stays missing", () => {

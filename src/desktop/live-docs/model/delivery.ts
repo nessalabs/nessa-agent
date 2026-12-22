@@ -280,6 +280,10 @@ function joined(before: Delivery, opened: Opened): Step {
   const { heard, ...live } = phase
   const [state, said] =
     startOver === undefined ? [before, []] : discard(before, startOver)
+  if (state.leaving && state.unsaved.length === 0) {
+    const [ended, effects] = end(state)
+    return [ended, [...said, ...effects]]
+  }
   let together: Delivery = {
     ...state,
     startOver: undefined,
@@ -329,7 +333,6 @@ function saved(state: Delivery, seq: number | undefined): Step {
     ...state,
     unsaved: state.unsaved.slice(phase.sending),
     alone: Math.max(0, state.alone - phase.sending),
-    tries: 0,
     misses: 0,
     phase: { ...phase, sending: 0 },
   }

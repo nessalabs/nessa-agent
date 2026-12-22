@@ -89,24 +89,28 @@ cross it.
 - `change` takes each update once. It may be called while away.
 - `people` lists everyone else, one entry for each window (`key`), with one `id`
   for a person's windows.
-- After `ended` or `leave` the editor is told nothing more.
+- After `ended` or `leave` the editor is told nothing more, and it stops taking
+  typing. What it hands over after `ended` is passed over.
+- A caret is not kept while away. The editor gives its caret again after each
+  `joined`.
 - `notSaved` goes to whoever opened the session, not to the editor, because it
-  can come after `leave`.
+  can come after `leave`. `unreachable` means that the last typing may not be
+  saved: the save may have been done and its answer lost.
 
 ## Requirements
 
-- **DOCWIRE-001**: In every order of typing, answers, changes by others, lost connections and restarts, each change a person typed is saved, still in the list, or told as not saved. That holds after the document ended or was left too. Changes are saved in the order typed. A window with nothing left to send shows what the gateway has. A connected window is never without a next step, and nothing is told after the end.
+- **DOCWIRE-001**: In every order of typing, answers, changes by others, lost connections and restarts, each change a person typed is saved, still in the list, or told as not saved. That holds for what was typed before the document ended, and after it was left too. Changes are saved in the order typed. A window with nothing left to send shows what the gateway has. A connected window is never without a next step, and nothing is told after the end.
   Required scenarios: every-order, a-save-that-fails, typed-while-away, another-connection
 - **DOCWIRE-002**: One save is out at a time, and it holds all that waited, up to 1 MiB.
   Required scenarios: one-at-a-time, a-large-backlog, can-not-merge
 - **DOCWIRE-003**: A change that is refused for good takes nothing typed before it along, and the person is told why.
-  Required scenarios: the-refused-one-only, read-only, refused-for-good, missing-twice, typed-while-starting-over
+  Required scenarios: the-refused-one-only, read-only, refused-for-good, missing-twice, typed-while-starting-over, the-reason-it-was-refused
 - **DOCWIRE-004**: A change that stays missing makes the window join again, and a change in pieces is shown once it is whole.
   Required scenarios: a-missing-change, in-pieces, still-arriving
 - **DOCWIRE-005**: The window joins again by itself, with longer waits, unless the gateway says that it never can.
-  Required scenarios: waits-longer, asks-again, told-to-join-again, no-such-document, unreadable, a-listener-that-fails
+  Required scenarios: waits-longer, asks-again, told-to-join-again, no-such-document, unreadable, unreadable-while-typing, a-listener-that-fails
 - **DOCWIRE-006**: After it leaves or ends, the session tells the editor nothing and holds nothing open. What was typed last is saved first, or told as not saved.
-  Required scenarios: leaving-while-away, leaving-right-after-typing, closed-before-it-opened, nothing-after-the-end, ends-with-typing, leaves-when-busy
+  Required scenarios: leaving-while-away, leaving-right-after-typing, closed-before-it-opened, nothing-after-the-end, ends-with-typing, leaves-when-busy, gives-up-leaving, left-while-starting-over
 - **DOCWIRE-007**: Two windows on one document show the same text.
   Required scenarios: two-windows
 - **DOCWIRE-008**: The editor is told of everyone else here, one entry for each window, and none while away. The newest caret goes out, and older ones that waited don't.
@@ -132,7 +136,8 @@ cross it.
 
 `model/delivery.test.ts` runs the state machine against a gateway in every order:
 two changes typed, one by someone else, leaving, and one fault, one refusal,
-both or two refusals. Each search ends by itself, and six planted mistakes must each be caught.
+both or two refusals. A fault is a lost connection or answer, a failed save, a
+restart or the document being deleted. Each search ends by itself, and six planted mistakes must each be caught.
 `adapters/gateway/doc-session.test.ts` runs the session against
 `testing/docs-room.ts`, a gateway in memory that can refuse, fail or lose an
 answer. The evaluation story comes with the editor, because until then no one
