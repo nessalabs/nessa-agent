@@ -18,8 +18,19 @@ export async function appMayRun(appId: string): Promise<boolean> {
   return (await installedAppGrants(appId)).granted.includes("localCode")
 }
 
-const handing = new Map<string, Promise<unknown>>()
+const turns = new Map<string, Promise<unknown>>()
 const owedRunning = new Set<string>()
+
+function inTurn<Done>(appId: string, work: () => Promise<Done>): Promise<Done> {
+  const mine = (turns.get(appId) ?? Promise.resolve()).then(work)
+  const settled = mine
+    .catch(() => undefined)
+    .then(() => {
+      if (turns.get(appId) === settled) turns.delete(appId)
+    })
+  turns.set(appId, settled)
+  return mine
+}
 
 async function runsNow(appId: string): Promise<boolean> {
   const running = (await runningInstalledApps()).includes(appId)
@@ -28,8 +39,15 @@ async function runsNow(appId: string): Promise<boolean> {
 }
 
 export async function stopStandaloneApp(appId: string): Promise<void> {
+  const underway = turns.has(appId)
   owedRunning.delete(appId)
-  await stopInstalledApp(appId)
+  const again = underway
+    ? inTurn(appId, async () => {
+        owedRunning.delete(appId)
+        await stopInstalledApp(appId)
+      })
+    : undefined
+  await Promise.all([stopInstalledApp(appId), again])
 }
 
 export function handAppCredential(
@@ -39,16 +57,7 @@ export function handAppCredential(
   digest: string,
   requestId: () => string,
 ): Promise<void> {
-  const mine = (handing.get(appId) ?? Promise.resolve()).then(() =>
-    issueAndHand(gateway, appId, pkg, digest, requestId),
-  )
-  const settled = mine
-    .catch(() => undefined)
-    .then(() => {
-      if (handing.get(appId) === settled) handing.delete(appId)
-    })
-  handing.set(appId, settled)
-  return mine
+  return inTurn(appId, () => issueAndHand(gateway, appId, pkg, digest, requestId))
 }
 
 async function issueAndHand(
@@ -69,41 +78,44 @@ async function issueAndHand(
   const running = await runsNow(appId)
   if (!owedRunning.has(appId)) return
   if (issued && running) await stopInstalledApp(appId)
-  if (issued || !running) await openInstalledApp(appId, pkg, digest)
+  if (owedRunning.has(appId) && (issued || !running))
+    await openInstalledApp(appId, pkg, digest)
   owedRunning.delete(appId)
 }
 
-export async function replaceAppCredential(
+export function replaceAppCredential(
   gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
   appId: string,
   requestId: () => string,
 ): Promise<boolean> {
-  try {
-    if (!(await appMayRun(appId))) return true
+  return inTurn(appId, async () => {
+    if (!(await appMayRun(appId))) return
     await runsNow(appId)
     const { package: pkg, review } = await gateway.read(appId)
     if (appSignsIn(review))
-      await handAppCredential(gateway, appId, pkg, review.digest, requestId)
-    return true
-  } catch {
-    return false
-  }
+      await issueAndHand(gateway, appId, pkg, review.digest, requestId)
+  }).then(
+    () => true,
+    () => false,
+  )
 }
 
-export async function openStandaloneApp(
+export function openStandaloneApp(
   gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
   appId: string,
   requestId: () => string,
 ): Promise<void> {
-  const { package: pkg, review } = await gateway.read(appId)
-  await placeInstalledApp(appId, pkg, review.digest)
-  if (
-    appSignsIn(review) &&
-    (await appMayRun(appId)) &&
-    !(await runningInstalledApps()).includes(appId)
-  ) {
-    await handAppCredential(gateway, appId, pkg, review.digest, requestId)
-  }
-  await openInstalledApp(appId, pkg, review.digest)
-  owedRunning.delete(appId)
+  return inTurn(appId, async () => {
+    const { package: pkg, review } = await gateway.read(appId)
+    await placeInstalledApp(appId, pkg, review.digest)
+    if (
+      appSignsIn(review) &&
+      (await appMayRun(appId)) &&
+      !(await runningInstalledApps()).includes(appId)
+    ) {
+      await issueAndHand(gateway, appId, pkg, review.digest, requestId)
+    }
+    await openInstalledApp(appId, pkg, review.digest)
+    owedRunning.delete(appId)
+  })
 }

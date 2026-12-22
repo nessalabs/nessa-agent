@@ -7,6 +7,7 @@ const host = vi.hoisted(() => ({
   granted: ["localCode"],
   breaks: false,
   opening: undefined as Promise<void> | undefined,
+  stopping: undefined as Promise<void> | undefined,
 }))
 vi.mock("../../../host", () => ({
   runningInstalledApps: async () => host.running,
@@ -14,6 +15,7 @@ vi.mock("../../../host", () => ({
   stopInstalledApp: async () => {
     host.did.push("stop")
     host.running = []
+    await host.stopping
   },
   openInstalledApp: async () => {
     await host.opening
@@ -21,6 +23,7 @@ vi.mock("../../../host", () => ({
     host.did.push("open")
     host.running = ["notes"]
   },
+  placeInstalledApp: async () => undefined,
   handInstalledAppCredential: async (_appId: string, credential: string) => {
     host.kept.push(credential)
   },
@@ -33,6 +36,7 @@ import {
 } from "@nessa/client"
 import {
   handAppCredential,
+  openStandaloneApp,
   replaceAppCredential,
   stopStandaloneApp,
 } from "./open-standalone-app"
@@ -143,4 +147,38 @@ it("[PLUGIN-019|test|on-again-gives-it-back] leaves a plugin stopped once the pe
   host.did.length = 0
   expect(await replace()).toBe(true)
   expect(host.did).toEqual([])
+})
+
+it.each(["stopping", "opening"] as const)(
+  "[PLUGIN-019|test|on-again-gives-it-back] leaves a plugin stopped when the person stops it while a change is %s it",
+  async (step) => {
+    const { replace } = runningPlugin()
+    let release = () => {}
+    host[step] = new Promise((resolve) => (release = resolve))
+    const change = replace()
+    await vi.waitFor(() => expect(host.did).toEqual(["stop"]))
+    const stopped = stopStandaloneApp("notes")
+    expect(host.did).toEqual(["stop", "stop"])
+    await new Promise((resolve) => setTimeout(resolve))
+    release()
+    await Promise.all([change, stopped])
+    host[step] = undefined
+    expect(host.running).toEqual([])
+    expect(host.did.includes("open")).toBe(step === "opening")
+  },
+)
+
+it("[PLUGIN-019|test|on-again-gives-it-back] opens a plugin only after a stop asked for before it", async () => {
+  const { gateway, replace } = runningPlugin()
+  let release = () => {}
+  host.opening = new Promise((resolve) => (release = resolve))
+  const change = replace()
+  await vi.waitFor(() => expect(host.did).toEqual(["stop"]))
+  const stopped = stopStandaloneApp("notes")
+  const opened = openStandaloneApp(gateway, "notes", () => "r")
+  release()
+  await Promise.all([change, stopped, opened])
+  host.opening = undefined
+  expect(host.running).toEqual(["notes"])
+  expect(host.did.at(-1)).toBe("open")
 })
