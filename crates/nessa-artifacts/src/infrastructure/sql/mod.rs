@@ -1,0 +1,844 @@
+mod rows;
+mod schema;
+
+pub use schema::SCHEMA;
+
+use crate::application::{
+    Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts,
+    ChatLink, LinkedArtifact, Released, RemovedArtifact, WriteTarget, Written,
+};
+use crate::application::{ArtifactRecords, RecordsError, StoredFile};
+use crate::domain::{BlobName, Refusal, MAX_RECEIPTS};
+use async_trait::async_trait;
+use nessa_artifacts_core::{
+    decide_link, decide_release, decide_write, LinkDecision, LinkFacts, Release, ReleaseFacts,
+    Room, Standing, Target, WriteDecision,
+};
+use nessa_auth::domain::Owner;
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{is_document, ArtifactId, ArtifactName},
+};
+use nessa_sql::{params, SqlError, SqlStore, Tx};
+use rows::{Head, Kept};
+use std::{collections::HashSet, sync::Arc};
+use tokio::sync::Semaphore;
+
+const CONCURRENT: usize = 4;
+
+#[derive(Clone)]
+pub struct SqlArtifactRecords {
+    store: SqlStore,
+    blocking: Arc<Semaphore>,
+}
+
+impl From<SqlError> for RecordsError {
+    fn from(error: SqlError) -> Self {
+        match error {
+            SqlError::Deposed => Self::Deposed,
+            SqlError::Conversion(detail) => Self::Corrupt(detail),
+            other => Self::Unavailable(other.to_string()),
+        }
+    }
+}
+
+impl SqlArtifactRecords {
+    pub fn new(store: SqlStore) -> Self {
+        Self {
+            store,
+            blocking: Arc::new(Semaphore::new(CONCURRENT)),
+        }
+    }
+
+    async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&SqlStore) -> Result<T, RecordsError> + Send + 'static,
+    ) -> Result<T, RecordsError> {
+        let permit = self
+            .blocking
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| RecordsError::Unavailable("closed".into()))?;
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work(&store)
+        })
+        .await
+        .map_err(|error| RecordsError::Unavailable(error.to_string()))?
+    }
+
+    async fn write_with<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, RecordsError> + Send + 'static,
+    ) -> Result<T, RecordsError> {
+        self.run(move |store| store.write(work)).await
+    }
+
+    async fn read_with<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, RecordsError> + Send + 'static,
+    ) -> Result<T, RecordsError> {
+        self.run(move |store| store.read(work)).await
+    }
+}
+
+struct Event<'a> {
+    conversation: Option<&'a ConversationId>,
+    chat_deleted: bool,
+    by: &'a ActionContext,
+    at_ms: u64,
+}
+
+impl Event<'_> {
+    fn keep(
+        &self,
+        tx: &mut dyn Tx,
+        action: AuditAction,
+        artifact: &ArtifactId,
+        before: Option<&str>,
+        after: Option<&str>,
+    ) -> Result<(), RecordsError> {
+        tx.execute(
+            "INSERT INTO audit(artifact, action, conversation, chat_deleted, principal, surface,
+                               request, at, before_text, after_text)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                artifact.to_string(),
+                action.as_str(),
+                self.conversation.map(ToString::to_string),
+                self.chat_deleted,
+                self.by.principal_id(),
+                self.by.surface_id(),
+                self.by.request_id(),
+                self.at_ms,
+                before,
+                after
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+fn chat_scope(conversation: &ConversationId) -> String {
+    format!("chat:{conversation}")
+}
+
+fn owner_scope(owner: &Owner) -> String {
+    format!(
+        "owner:{}:{}",
+        owner.organization().as_str(),
+        owner.subject().cedar_id()
+    )
+}
+
+fn artifact_scope(id: &ArtifactId) -> String {
+    format!("artifact:{id}")
+}
+
+fn lock_scope(tx: &mut dyn Tx, scope: &str) -> Result<bool, RecordsError> {
+    let gone_at: Option<u64> = tx
+        .query_one(
+            "INSERT INTO scopes(scope, gone_at) VALUES (?, NULL)
+             ON CONFLICT(scope) DO UPDATE SET gone_at = scopes.gone_at
+             RETURNING gone_at",
+            params![scope],
+        )?
+        .get(0)?;
+    Ok(gone_at.is_some())
+}
+
+fn lock_artifact(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Option<Head>, RecordsError> {
+    tx.query_opt(
+        &format!(
+            "UPDATE artifacts SET change = change WHERE id = ? RETURNING {}",
+            rows::HEAD
+        ),
+        params![id.to_string()],
+    )?
+    .map(|row| rows::head(&row))
+    .transpose()
+}
+
+fn bump(tx: &mut dyn Tx, head: &Head) -> Result<Changed, RecordsError> {
+    let change = head.change.saturating_add(1);
+    tx.execute(
+        "UPDATE artifacts SET change = ? WHERE id = ?",
+        params![change, head.id.to_string()],
+    )?;
+    Ok(Changed {
+        id: head.id,
+        change,
+    })
+}
+
+fn link_name(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    id: &ArtifactId,
+) -> Result<Option<Option<String>>, RecordsError> {
+    Ok(tx
+        .query_opt(
+            "SELECT name FROM links WHERE conversation = ? AND artifact = ?",
+            params![conversation.to_string(), id.to_string()],
+        )?
+        .map(|row| row.get(0))
+        .transpose()?)
+}
+
+fn linked_as(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    name: &ArtifactName,
+) -> Result<Option<ArtifactId>, RecordsError> {
+    tx.query_opt(
+        "SELECT artifact FROM links WHERE conversation = ? AND name = ?",
+        params![conversation.to_string(), name.as_str()],
+    )?
+    .map(|row| rows::artifact_id(&row.get::<String>(0)?))
+    .transpose()
+}
+
+fn chat_room(tx: &mut dyn Tx, conversation: &ConversationId) -> Result<(u64, u64), RecordsError> {
+    let row = tx.query_one(
+        "SELECT CAST(COUNT(*) AS BIGINT), CAST(COALESCE(SUM(artifacts.held), 0) AS BIGINT)
+         FROM links JOIN artifacts ON artifacts.id = links.artifact
+         WHERE links.conversation = ?",
+        params![conversation.to_string()],
+    )?;
+    Ok((row.get(0)?, row.get(1)?))
+}
+
+fn owner_held(tx: &mut dyn Tx, owner: &Owner) -> Result<u64, RecordsError> {
+    Ok(tx
+        .query_one(
+            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts
+             WHERE organization = ? AND owner_kind = ? AND owner = ?",
+            params![
+                owner.organization().as_str(),
+                owner.subject().kind(),
+                owner.subject().id()
+            ],
+        )?
+        .get(0)?)
+}
+
+fn kept_answer(
+    tx: &mut dyn Tx,
+    scope: &str,
+    principal: &str,
+    request: Option<&str>,
+) -> Result<Option<Kept>, RecordsError> {
+    let Some(request) = request else {
+        return Ok(None);
+    };
+    tx.query_opt(
+        "SELECT artifact, version, change FROM receipts
+         WHERE scope = ? AND principal = ? AND request = ?",
+        params![scope, principal, request],
+    )?
+    .map(|row| rows::kept(&row))
+    .transpose()
+}
+
+fn keep_answer(
+    tx: &mut dyn Tx,
+    scope: &str,
+    principal: &str,
+    request: Option<&str>,
+    written: &Written,
+) -> Result<(), RecordsError> {
+    let Some(request) = request else {
+        return Ok(());
+    };
+    let position: u64 = tx
+        .query_one(
+            "SELECT CAST(COALESCE(MAX(position), 0) + 1 AS BIGINT) FROM receipts WHERE scope = ?",
+            params![scope],
+        )?
+        .get(0)?;
+    tx.execute(
+        "INSERT INTO receipts(scope, principal, request, position, artifact, version, change)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params![
+            scope,
+            principal,
+            request,
+            position,
+            written.id.to_string(),
+            written.version,
+            written.change
+        ],
+    )?;
+    tx.execute(
+        "DELETE FROM receipts WHERE scope = ? AND position <= ?",
+        params![scope, position.saturating_sub(MAX_RECEIPTS)],
+    )?;
+    Ok(())
+}
+
+fn write(
+    tx: &mut dyn Tx,
+    write: &ArtifactWrite,
+    file: &StoredFile,
+) -> Result<Written, RecordsError> {
+    let conversation = match &write.target {
+        WriteTarget::Named { conversation, .. } => Some(conversation),
+        WriteTarget::Artifact { conversation, .. } => conversation.as_ref(),
+        WriteTarget::Unlinked { .. } => None,
+    };
+    let scope = match (&write.target, conversation) {
+        (_, Some(conversation)) => chat_scope(conversation),
+        (WriteTarget::Unlinked { owner, .. } | WriteTarget::Named { owner, .. }, None) => {
+            owner_scope(owner)
+        }
+        (WriteTarget::Artifact { id, .. }, None) => artifact_scope(id),
+    };
+    let chat_gone = if matches!(
+        write.target,
+        WriteTarget::Artifact {
+            conversation: None,
+            ..
+        }
+    ) {
+        false
+    } else {
+        lock_scope(tx, &scope)?
+    };
+    let named = match &write.target {
+        WriteTarget::Named {
+            conversation, name, ..
+        } => linked_as(tx, conversation, name)?,
+        WriteTarget::Unlinked { .. } => None,
+        WriteTarget::Artifact { id, .. } => Some(*id),
+    };
+    let mut head = match &named {
+        Some(id) => lock_artifact(tx, id)?,
+        None => None,
+    };
+    if let (
+        WriteTarget::Artifact {
+            id,
+            conversation: Some(conversation),
+        },
+        Some(_),
+    ) = (&write.target, &head)
+    {
+        if link_name(tx, conversation, id)?.is_none() {
+            head = None;
+        }
+    }
+    let target = match (&head, &write.target) {
+        (Some(head), _) => {
+            let newest = rows::newest_file(tx, head)?;
+            Target::Listed {
+                newest: head.newest,
+                document: is_document(newest.media_type()),
+                same_bytes: newest.digest() == &file.digest
+                    && newest.media_type() == &write.version.media_type,
+            }
+        }
+        (None, WriteTarget::Artifact { .. }) => Target::Missing,
+        (None, WriteTarget::Named { .. } | WriteTarget::Unlinked { .. }) => Target::New,
+    };
+    let owner = match (&head, &write.target) {
+        (Some(head), _) => Some(head.owner.clone()),
+        (None, WriteTarget::Named { owner, .. } | WriteTarget::Unlinked { owner, .. }) => {
+            Some(owner.clone())
+        }
+        (None, WriteTarget::Artifact { .. }) => None,
+    };
+    let (chat_links, chat_held) = match conversation {
+        Some(conversation) => chat_room(tx, conversation)?,
+        None => (0, 0),
+    };
+    let room = Room {
+        size: file.size,
+        artifact_held: head.as_ref().map_or(0, |head| head.held),
+        chat_held,
+        owner_held: match &owner {
+            Some(owner) => owner_held(tx, owner)?,
+            None => 0,
+        },
+        chat_links,
+    };
+    let principal = write.version.author.principal_id();
+    let request = write.request.as_deref();
+    let decision = decide_write(
+        write.ask,
+        Standing {
+            chat_gone,
+            kept: kept_answer(tx, &scope, principal, request)?,
+            target,
+            room,
+        },
+    );
+    let event = Event {
+        conversation,
+        chat_deleted: false,
+        by: &write.version.author,
+        at_ms: write.version.recorded_at_ms,
+    };
+    let written = match (decision, &head) {
+        (WriteDecision::Refused(refusal), _) => return Err(RecordsError::Refused(refusal)),
+        (WriteDecision::Answered(kept), _) => {
+            return Ok(Written {
+                id: kept.artifact,
+                version: kept.version,
+                change: kept.change,
+                added: false,
+            })
+        }
+        (WriteDecision::Unchanged { newest }, Some(head)) => Written {
+            id: head.id,
+            version: newest,
+            change: head.change,
+            added: false,
+        },
+        (WriteDecision::Add { version }, Some(head)) => {
+            rows::insert_version(tx, &head.id, version, &write.version, file)?;
+            tx.execute(
+                "UPDATE artifacts SET newest = ?, held = ?, change = ? WHERE id = ?",
+                params![
+                    version,
+                    head.held.saturating_add(file.size),
+                    head.change.saturating_add(1),
+                    head.id.to_string()
+                ],
+            )?;
+            event.keep(
+                tx,
+                AuditAction::Versioned,
+                &head.id,
+                Some(&head.newest.to_string()),
+                Some(&version.to_string()),
+            )?;
+            Written {
+                id: head.id,
+                version,
+                change: head.change.saturating_add(1),
+                added: true,
+            }
+        }
+        (WriteDecision::Create, None) => create(tx, write, file, &event)?,
+        (WriteDecision::Create, Some(_))
+        | (WriteDecision::Unchanged { .. } | WriteDecision::Add { .. }, None) => {
+            return Err(RecordsError::Refused(Refusal::NotFound))
+        }
+    };
+    keep_answer(tx, &scope, principal, request, &written)?;
+    Ok(written)
+}
+
+fn create(
+    tx: &mut dyn Tx,
+    write: &ArtifactWrite,
+    file: &StoredFile,
+    event: &Event<'_>,
+) -> Result<Written, RecordsError> {
+    let (conversation, owner, name, id) = match &write.target {
+        WriteTarget::Named {
+            conversation,
+            owner,
+            name,
+            fresh,
+        } => (Some(conversation), owner, name, fresh),
+        WriteTarget::Unlinked { owner, name, fresh } => (None, owner, name, fresh),
+        WriteTarget::Artifact { .. } => return Err(RecordsError::Refused(Refusal::NotFound)),
+    };
+    tx.execute(
+        "INSERT INTO artifacts(id, organization, owner_kind, owner, name, made_in, created_at,
+                               change, newest, held)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)",
+        params![
+            id.to_string(),
+            owner.organization().as_str(),
+            owner.subject().kind(),
+            owner.subject().id(),
+            name.as_str(),
+            conversation.map(ToString::to_string),
+            write.version.recorded_at_ms,
+            file.size
+        ],
+    )?;
+    rows::insert_version(tx, id, 1, &write.version, file)?;
+    event.keep(tx, AuditAction::Created, id, None, Some(name.as_str()))?;
+    if let Some(conversation) = conversation {
+        insert_link(
+            tx,
+            conversation,
+            id,
+            Some(name.as_str()),
+            write.version.recorded_at_ms,
+        )?;
+        event.keep(tx, AuditAction::Linked, id, None, Some(name.as_str()))?;
+    }
+    Ok(Written {
+        id: *id,
+        version: 1,
+        change: 1,
+        added: true,
+    })
+}
+
+fn insert_link(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    id: &ArtifactId,
+    name: Option<&str>,
+    at_ms: u64,
+) -> Result<(), RecordsError> {
+    tx.execute(
+        "INSERT INTO links(conversation, artifact, name, linked_at) VALUES (?, ?, ?, ?)",
+        params![conversation.to_string(), id.to_string(), name, at_ms],
+    )?;
+    Ok(())
+}
+
+fn link(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed, RecordsError> {
+    let Some(conversation) = event.conversation else {
+        return Err(RecordsError::Refused(Refusal::NotFound));
+    };
+    let chat_gone = lock_scope(tx, &chat_scope(conversation))?;
+    let head = lock_artifact(tx, id)?;
+    let (chat_links, _) = chat_room(tx, conversation)?;
+    let decision = decide_link(LinkFacts {
+        chat_gone,
+        artifact_there: head.is_some(),
+        linked: link_name(tx, conversation, id)?.is_some(),
+        chat_links,
+        name_taken: match &head {
+            Some(head) => linked_as(tx, conversation, &head.name)?.is_some(),
+            None => false,
+        },
+    });
+    match (decision, head) {
+        (LinkDecision::Refused(refusal), _) => Err(RecordsError::Refused(refusal)),
+        (_, None) => Err(RecordsError::Refused(Refusal::NotFound)),
+        (LinkDecision::Unchanged, Some(head)) => Ok(Changed {
+            id: head.id,
+            change: head.change,
+        }),
+        (LinkDecision::Link { named }, Some(head)) => {
+            let name = named.then(|| head.name.as_str());
+            insert_link(tx, conversation, id, name, event.at_ms)?;
+            event.keep(tx, AuditAction::Linked, id, None, name)?;
+            bump(tx, &head)
+        }
+    }
+}
+
+fn unlink(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed, RecordsError> {
+    let Some(conversation) = event.conversation else {
+        return Err(RecordsError::Refused(Refusal::NotFound));
+    };
+    lock_scope(tx, &chat_scope(conversation))?;
+    let Some(head) = lock_artifact(tx, id)? else {
+        return Err(RecordsError::Refused(Refusal::NotFound));
+    };
+    match link_name(tx, conversation, id)? {
+        None => Ok(Changed {
+            id: head.id,
+            change: head.change,
+        }),
+        Some(name) => take_link(tx, &head, conversation, name.as_deref(), event),
+    }
+}
+
+fn take_link(
+    tx: &mut dyn Tx,
+    head: &Head,
+    conversation: &ConversationId,
+    name: Option<&str>,
+    event: &Event<'_>,
+) -> Result<Changed, RecordsError> {
+    tx.execute(
+        "DELETE FROM links WHERE conversation = ? AND artifact = ?",
+        params![conversation.to_string(), head.id.to_string()],
+    )?;
+    event.keep(tx, AuditAction::Unlinked, &head.id, name, None)?;
+    bump(tx, head)
+}
+
+fn remove(
+    tx: &mut dyn Tx,
+    head: &Head,
+    event: &Event<'_>,
+) -> Result<RemovedArtifact, RecordsError> {
+    let id = head.id.to_string();
+    let blobs = tx
+        .query(
+            "SELECT blob FROM versions WHERE artifact = ? ORDER BY number",
+            params![id],
+        )?
+        .iter()
+        .map(|row| rows::blob(&row.get::<String>(0)?))
+        .collect::<Result<_, _>>()?;
+    for table in ["links", "version_people", "versions"] {
+        tx.execute(
+            &format!("DELETE FROM {table} WHERE artifact = ?"),
+            params![id],
+        )?;
+    }
+    tx.execute(
+        "DELETE FROM receipts WHERE scope = ?",
+        params![artifact_scope(&head.id)],
+    )?;
+    tx.execute("DELETE FROM artifacts WHERE id = ?", params![id])?;
+    event.keep(
+        tx,
+        AuditAction::Deleted,
+        &head.id,
+        Some(head.name.as_str()),
+        None,
+    )?;
+    Ok(RemovedArtifact {
+        id: head.id,
+        change: head.change.saturating_add(1),
+        blobs,
+    })
+}
+
+fn release_chat(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    owner: &Owner,
+    artifacts: ChatArtifacts,
+    event: &Event<'_>,
+) -> Result<Released, RecordsError> {
+    let scope = chat_scope(conversation);
+    let mut released = Released::default();
+    if lock_scope(tx, &scope)? {
+        return Ok(released);
+    }
+    tx.execute(
+        "UPDATE scopes SET gone_at = ? WHERE scope = ?",
+        params![event.at_ms, scope],
+    )?;
+    tx.execute("DELETE FROM receipts WHERE scope = ?", params![scope])?;
+    let linked = tx.query(
+        "SELECT artifact, name FROM links WHERE conversation = ? ORDER BY artifact",
+        params![conversation.to_string()],
+    )?;
+    for row in linked {
+        let id = rows::artifact_id(&row.get::<String>(0)?)?;
+        let name: Option<String> = row.get(1)?;
+        let Some(head) = lock_artifact(tx, &id)? else {
+            continue;
+        };
+        let other_chats = tx
+            .query_one(
+                "SELECT CAST(COUNT(*) AS BIGINT) FROM links
+                 WHERE artifact = ? AND conversation <> ?",
+                params![id.to_string(), conversation.to_string()],
+            )?
+            .get(0)?;
+        match decide_release(ReleaseFacts {
+            delete_asked: artifacts == ChatArtifacts::Delete,
+            same_owner: &head.owner == owner,
+            other_chats,
+        }) {
+            Release::Delete => released.removed.push(remove(tx, &head, event)?),
+            Release::Unlink => {
+                released
+                    .unlinked
+                    .push(take_link(tx, &head, conversation, name.as_deref(), event)?)
+            }
+        }
+    }
+    Ok(released)
+}
+
+fn move_owner(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    from: &Owner,
+    to: &Owner,
+    event: &Event<'_>,
+) -> Result<Vec<Changed>, RecordsError> {
+    lock_scope(tx, &chat_scope(conversation))?;
+    let made = tx.query(
+        "SELECT id FROM artifacts WHERE made_in = ? ORDER BY id",
+        params![conversation.to_string()],
+    )?;
+    let mut moved = Vec::new();
+    for row in made {
+        let id = rows::artifact_id(&row.get::<String>(0)?)?;
+        let Some(head) = lock_artifact(tx, &id)?.filter(|head| &head.owner == from) else {
+            continue;
+        };
+        tx.execute(
+            "UPDATE artifacts SET organization = ?, owner_kind = ?, owner = ? WHERE id = ?",
+            params![
+                to.organization().as_str(),
+                to.subject().kind(),
+                to.subject().id(),
+                id.to_string()
+            ],
+        )?;
+        event.keep(
+            tx,
+            AuditAction::OwnerMoved,
+            &id,
+            Some(&from.subject().cedar_id()),
+            Some(&to.subject().cedar_id()),
+        )?;
+        moved.push(bump(tx, &head)?);
+    }
+    Ok(moved)
+}
+
+#[async_trait]
+impl ArtifactRecords for SqlArtifactRecords {
+    async fn write(&self, asked: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
+        self.write_with(move |tx| write(tx, &asked, &file)).await
+    }
+
+    async fn link(
+        &self,
+        id: ArtifactId,
+        conversation: ConversationId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Changed, RecordsError> {
+        self.write_with(move |tx| {
+            let event = Event {
+                conversation: Some(&conversation),
+                chat_deleted: false,
+                by: &by,
+                at_ms,
+            };
+            link(tx, &id, &event)
+        })
+        .await
+    }
+
+    async fn unlink(
+        &self,
+        id: ArtifactId,
+        conversation: ConversationId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Changed, RecordsError> {
+        self.write_with(move |tx| {
+            let event = Event {
+                conversation: Some(&conversation),
+                chat_deleted: false,
+                by: &by,
+                at_ms,
+            };
+            unlink(tx, &id, &event)
+        })
+        .await
+    }
+
+    async fn delete(
+        &self,
+        id: ArtifactId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<RemovedArtifact, RecordsError> {
+        self.write_with(move |tx| {
+            let head = lock_artifact(tx, &id)?.ok_or(RecordsError::Refused(Refusal::NotFound))?;
+            let event = Event {
+                conversation: None,
+                chat_deleted: false,
+                by: &by,
+                at_ms,
+            };
+            remove(tx, &head, &event)
+        })
+        .await
+    }
+
+    async fn release_chat(
+        &self,
+        conversation: ConversationId,
+        owner: Owner,
+        artifacts: ChatArtifacts,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Released, RecordsError> {
+        self.write_with(move |tx| {
+            let event = Event {
+                conversation: Some(&conversation),
+                chat_deleted: true,
+                by: &by,
+                at_ms,
+            };
+            release_chat(tx, &conversation, &owner, artifacts, &event)
+        })
+        .await
+    }
+
+    async fn move_owner(
+        &self,
+        conversation: ConversationId,
+        from: Owner,
+        to: Owner,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Vec<Changed>, RecordsError> {
+        self.write_with(move |tx| {
+            let event = Event {
+                conversation: Some(&conversation),
+                chat_deleted: false,
+                by: &by,
+                at_ms,
+            };
+            move_owner(tx, &conversation, &from, &to, &event)
+        })
+        .await
+    }
+
+    async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError> {
+        self.read_with(move |tx| rows::artifact(tx, &id)).await
+    }
+
+    async fn versions(&self, id: ArtifactId) -> Result<Vec<ArtifactVersion>, RecordsError> {
+        self.read_with(move |tx| {
+            Ok(rows::versions(tx, &id, None)?
+                .into_iter()
+                .map(|(version, _)| version)
+                .collect())
+        })
+        .await
+    }
+
+    async fn version(
+        &self,
+        id: ArtifactId,
+        number: u32,
+    ) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError> {
+        self.read_with(move |tx| Ok(rows::versions(tx, &id, Some(number))?.pop()))
+            .await
+    }
+
+    async fn in_chat(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<Vec<LinkedArtifact>, RecordsError> {
+        self.read_with(move |tx| rows::in_chat(tx, &conversation))
+            .await
+    }
+
+    async fn chats(&self, id: ArtifactId) -> Result<Vec<ChatLink>, RecordsError> {
+        self.read_with(move |tx| rows::chats(tx, &id)).await
+    }
+
+    async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, RecordsError> {
+        self.read_with(move |tx| rows::audit(tx, &id)).await
+    }
+
+    async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError> {
+        self.write_with(|tx| {
+            tx.query("SELECT blob FROM versions", params![])?
+                .iter()
+                .map(|row| rows::blob(&row.get::<String>(0)?))
+                .collect()
+        })
+        .await
+    }
+}

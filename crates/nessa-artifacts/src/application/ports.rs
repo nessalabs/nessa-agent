@@ -1,0 +1,141 @@
+use super::{
+    Artifact, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts, ChatLink,
+    LinkedArtifact, Released, RemovedArtifact, Written,
+};
+use crate::domain::{BlobName, Refusal};
+use async_trait::async_trait;
+use nessa_auth::domain::Owner;
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use std::{collections::HashSet, fmt};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoredFile {
+    pub blob: BlobName,
+    pub digest: Sha256Digest,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecordsError {
+    Refused(Refusal),
+    Deposed,
+    Unavailable(String),
+    Corrupt(String),
+}
+
+impl fmt::Display for RecordsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(refusal) => write!(formatter, "refused: {refusal:?}"),
+            Self::Deposed => formatter.write_str("another gateway owns the artifact store"),
+            Self::Unavailable(detail) => write!(formatter, "artifact store unavailable: {detail}"),
+            Self::Corrupt(detail) => write!(formatter, "artifact store corrupt: {detail}"),
+        }
+    }
+}
+
+impl std::error::Error for RecordsError {}
+
+#[async_trait]
+pub trait ArtifactRecords: Send + Sync {
+    async fn write(&self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError>;
+
+    async fn link(
+        &self,
+        id: ArtifactId,
+        conversation: ConversationId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Changed, RecordsError>;
+
+    async fn unlink(
+        &self,
+        id: ArtifactId,
+        conversation: ConversationId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Changed, RecordsError>;
+
+    async fn delete(
+        &self,
+        id: ArtifactId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<RemovedArtifact, RecordsError>;
+
+    async fn release_chat(
+        &self,
+        conversation: ConversationId,
+        owner: Owner,
+        artifacts: ChatArtifacts,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Released, RecordsError>;
+
+    async fn move_owner(
+        &self,
+        conversation: ConversationId,
+        from: Owner,
+        to: Owner,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Vec<Changed>, RecordsError>;
+
+    async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError>;
+
+    async fn versions(&self, id: ArtifactId) -> Result<Vec<ArtifactVersion>, RecordsError>;
+
+    async fn version(
+        &self,
+        id: ArtifactId,
+        number: u32,
+    ) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError>;
+
+    async fn in_chat(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<Vec<LinkedArtifact>, RecordsError>;
+
+    async fn chats(&self, id: ArtifactId) -> Result<Vec<ChatLink>, RecordsError>;
+
+    async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, RecordsError>;
+
+    async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BytesError {
+    Missing,
+    Unavailable(String),
+}
+
+impl fmt::Display for BytesError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => formatter.write_str("the artifact's bytes are missing"),
+            Self::Unavailable(detail) => {
+                write!(formatter, "artifact bytes unavailable: {detail}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for BytesError {}
+
+#[async_trait]
+pub trait ArtifactBytes: Send + Sync {
+    async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError>;
+
+    async fn read(
+        &self,
+        blob: BlobName,
+        offset: u64,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, BytesError>;
+
+    async fn remove(&self, blob: BlobName) -> Result<(), BytesError>;
+
+    async fn list(&self) -> Result<Vec<BlobName>, BytesError>;
+}

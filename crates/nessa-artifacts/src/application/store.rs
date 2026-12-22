@@ -1,0 +1,385 @@
+use super::{
+    Artifact, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts, ChatLink,
+    LinkedArtifact, Released, RemovedArtifact, Written,
+};
+use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
+use crate::domain::BlobName;
+use nessa_auth::domain::Owner;
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, PublishedFile},
+};
+use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fmt,
+    future::Future,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArtifactStoreError {
+    Size,
+    NotFound,
+    Records(RecordsError),
+    Bytes(BytesError),
+}
+
+impl fmt::Display for ArtifactStoreError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Size => write!(
+                formatter,
+                "an artifact version must be 1 to {} bytes long",
+                PublishedFile::MAX_BYTES
+            ),
+            Self::NotFound => formatter.write_str("no such artifact version"),
+            Self::Records(error) => error.fmt(formatter),
+            Self::Bytes(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for ArtifactStoreError {}
+
+impl From<RecordsError> for ArtifactStoreError {
+    fn from(error: RecordsError) -> Self {
+        Self::Records(error)
+    }
+}
+
+impl From<BytesError> for ArtifactStoreError {
+    fn from(error: BytesError) -> Self {
+        Self::Bytes(error)
+    }
+}
+
+#[derive(Clone, Default)]
+struct Pins(Arc<Mutex<HashSet<BlobName>>>);
+
+impl Pins {
+    fn held(&self) -> MutexGuard<'_, HashSet<BlobName>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn pin(&self, blob: BlobName) {
+        self.held().insert(blob);
+    }
+
+    fn unpin(&self, blob: BlobName) {
+        self.held().remove(&blob);
+    }
+
+    fn all(&self) -> HashSet<BlobName> {
+        self.held().clone()
+    }
+}
+
+struct Unrecorded {
+    blob: BlobName,
+    bytes: Arc<dyn ArtifactBytes>,
+    pins: Pins,
+    settled: bool,
+}
+
+impl Unrecorded {
+    fn named(mut self) {
+        self.settled = true;
+        self.pins.unpin(self.blob);
+    }
+
+    fn unknown(mut self) {
+        self.settled = true;
+    }
+
+    async fn discard(mut self) {
+        self.settled = true;
+        remove(&*self.bytes, self.blob).await;
+        self.pins.unpin(self.blob);
+    }
+}
+
+impl Drop for Unrecorded {
+    fn drop(&mut self) {
+        if self.settled {
+            return;
+        }
+        let (blob, bytes, pins) = (self.blob, self.bytes.clone(), self.pins.clone());
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                remove(&*bytes, blob).await;
+                pins.unpin(blob);
+            });
+        }
+    }
+}
+
+async fn remove(bytes: &dyn ArtifactBytes, blob: BlobName) -> bool {
+    match bytes.remove(blob).await {
+        Ok(()) | Err(BytesError::Missing) => true,
+        Err(error) => {
+            tracing::warn!(%blob, %error, "an artifact file stays for the next sweep");
+            false
+        }
+    }
+}
+
+pub struct Placed {
+    file: StoredFile,
+    unrecorded: Unrecorded,
+}
+
+impl Placed {
+    pub fn digest(&self) -> &Sha256Digest {
+        &self.file.digest
+    }
+
+    pub fn size(&self) -> u64 {
+        self.file.size
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Removal<T> {
+    pub outcome: T,
+    pub files_left: usize,
+}
+
+#[derive(Clone)]
+pub struct ArtifactStore {
+    records: Arc<dyn ArtifactRecords>,
+    bytes: Arc<dyn ArtifactBytes>,
+    pins: Pins,
+}
+
+impl ArtifactStore {
+    pub fn new(records: Arc<dyn ArtifactRecords>, bytes: Arc<dyn ArtifactBytes>) -> Self {
+        Self {
+            records,
+            bytes,
+            pins: Pins::default(),
+        }
+    }
+
+    pub async fn place(&self, content: Vec<u8>) -> Result<Placed, ArtifactStoreError> {
+        let size = content.len() as u64;
+        if size == 0 || size > PublishedFile::MAX_BYTES {
+            return Err(ArtifactStoreError::Size);
+        }
+        let blob = BlobName::fresh();
+        self.pins.pin(blob);
+        let unrecorded = Unrecorded {
+            blob,
+            bytes: self.bytes.clone(),
+            pins: self.pins.clone(),
+            settled: false,
+        };
+        let bytes = self.bytes.clone();
+        finish(async move {
+            let digest = Sha256Digest::from_bytes(Sha256::digest(&content).into());
+            match bytes.put(blob, content).await {
+                Ok(()) => Ok(Placed {
+                    file: StoredFile { blob, digest, size },
+                    unrecorded,
+                }),
+                Err(error) => {
+                    unrecorded.discard().await;
+                    Err(error.into())
+                }
+            }
+        })
+        .await
+    }
+
+    pub async fn record(
+        &self,
+        placed: Placed,
+        write: ArtifactWrite,
+    ) -> Result<Written, ArtifactStoreError> {
+        let records = self.records.clone();
+        finish(async move {
+            let Placed { file, unrecorded } = placed;
+            match records.write(write, file).await {
+                Ok(written) if written.added => {
+                    unrecorded.named();
+                    Ok(written)
+                }
+                Ok(written) => {
+                    unrecorded.discard().await;
+                    Ok(written)
+                }
+                Err(error @ (RecordsError::Refused(_) | RecordsError::Deposed)) => {
+                    unrecorded.discard().await;
+                    Err(error.into())
+                }
+                Err(error) => {
+                    unrecorded.unknown();
+                    Err(error.into())
+                }
+            }
+        })
+        .await
+    }
+
+    pub async fn write(
+        &self,
+        content: Vec<u8>,
+        write: ArtifactWrite,
+    ) -> Result<Written, ArtifactStoreError> {
+        let placed = self.place(content).await?;
+        self.record(placed, write).await
+    }
+
+    pub async fn link(
+        &self,
+        id: ArtifactId,
+        conversation: ConversationId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Changed, ArtifactStoreError> {
+        Ok(self.records.link(id, conversation, by, at_ms).await?)
+    }
+
+    pub async fn unlink(
+        &self,
+        id: ArtifactId,
+        conversation: ConversationId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Changed, ArtifactStoreError> {
+        Ok(self.records.unlink(id, conversation, by, at_ms).await?)
+    }
+
+    pub async fn delete(
+        &self,
+        id: ArtifactId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Removal<Changed>, ArtifactStoreError> {
+        let store = self.clone();
+        finish(async move {
+            let removed = store.records.delete(id, by, at_ms).await?;
+            let files_left = store.remove_files(std::slice::from_ref(&removed)).await;
+            Ok(Removal {
+                outcome: Changed {
+                    id: removed.id,
+                    change: removed.change,
+                },
+                files_left,
+            })
+        })
+        .await
+    }
+
+    pub async fn release_chat(
+        &self,
+        conversation: ConversationId,
+        owner: Owner,
+        artifacts: ChatArtifacts,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Removal<Released>, ArtifactStoreError> {
+        let store = self.clone();
+        finish(async move {
+            let outcome = store
+                .records
+                .release_chat(conversation, owner, artifacts, by, at_ms)
+                .await?;
+            let files_left = store.remove_files(&outcome.removed).await;
+            Ok(Removal {
+                outcome,
+                files_left,
+            })
+        })
+        .await
+    }
+
+    pub async fn move_owner(
+        &self,
+        conversation: ConversationId,
+        from: Owner,
+        to: Owner,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<Vec<Changed>, ArtifactStoreError> {
+        Ok(self
+            .records
+            .move_owner(conversation, from, to, by, at_ms)
+            .await?)
+    }
+
+    pub async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, ArtifactStoreError> {
+        Ok(self.records.artifact(id).await?)
+    }
+
+    pub async fn versions(
+        &self,
+        id: ArtifactId,
+    ) -> Result<Vec<ArtifactVersion>, ArtifactStoreError> {
+        Ok(self.records.versions(id).await?)
+    }
+
+    pub async fn in_chat(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<Vec<LinkedArtifact>, ArtifactStoreError> {
+        Ok(self.records.in_chat(conversation).await?)
+    }
+
+    pub async fn chats(&self, id: ArtifactId) -> Result<Vec<ChatLink>, ArtifactStoreError> {
+        Ok(self.records.chats(id).await?)
+    }
+
+    pub async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, ArtifactStoreError> {
+        Ok(self.records.audit(id).await?)
+    }
+
+    pub async fn read(
+        &self,
+        id: ArtifactId,
+        version: u32,
+        offset: u64,
+        max_bytes: usize,
+    ) -> Result<(ArtifactVersion, Vec<u8>), ArtifactStoreError> {
+        let (version, blob) = self
+            .records
+            .version(id, version)
+            .await?
+            .ok_or(ArtifactStoreError::NotFound)?;
+        let content = self.bytes.read(blob, offset, max_bytes).await?;
+        Ok((version, content))
+    }
+
+    pub async fn sweep(&self) -> Result<usize, ArtifactStoreError> {
+        let listed = self.bytes.list().await?;
+        let pinned = self.pins.all();
+        let named = self.records.named_blobs().await?;
+        let mut left = 0;
+        for blob in listed {
+            if !pinned.contains(&blob) && !named.contains(&blob) {
+                left += usize::from(!remove(&*self.bytes, blob).await);
+            }
+        }
+        Ok(left)
+    }
+
+    async fn remove_files(&self, removed: &[RemovedArtifact]) -> usize {
+        let mut left = 0;
+        for blob in removed.iter().flat_map(|artifact| &artifact.blobs) {
+            left += usize::from(!remove(&*self.bytes, *blob).await);
+        }
+        left
+    }
+}
+
+async fn finish<T: Send + 'static>(
+    work: impl Future<Output = Result<T, ArtifactStoreError>> + Send + 'static,
+) -> Result<T, ArtifactStoreError> {
+    tokio::spawn(work).await.map_err(|error| {
+        ArtifactStoreError::Records(RecordsError::Unavailable(format!(
+            "an artifact step ended early: {error}"
+        )))
+    })?
+}

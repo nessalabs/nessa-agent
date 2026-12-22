@@ -107,11 +107,11 @@ memory, once per start.
 
 ## Plan
 
-- [ ] `model` `ArtifactStore.tla`, `ArtifactSweep.tla`, `ArtifactLinks.tla`
+- [x] `model` `ArtifactStore.tla`, `ArtifactSweep.tla`, `ArtifactLinks.tla`
   with the controls in `scripts/state-docs/probes/artifact-store.mjs`.
-- [ ] `core` `crates/nessa-artifacts-core`: the write, link and release
+- [x] `core` `crates/nessa-artifacts-core`: the write, link and release
   decisions with Kani proofs.
-- [ ] `store` `crates/nessa-artifacts`: the two ports, their database, file
+- [x] `store` `crates/nessa-artifacts`: the two ports, their database, file
   and in-memory adapters, and one set of tests over all of them.
 - [ ] `cut-over` In one pull request, because a half-moved artifact has two
   owners: the agent's publish and edit, the person's revise and app saves;
@@ -133,3 +133,4 @@ memory, once per start.
 - `crates/nessa-artifacts-core/src/write_proofs.rs`
 - `crates/nessa-artifacts-core/src/links_proofs.rs`
 - `crates/nessa-artifacts/tests/artifacts/store.rs`
+- `crates/nessa-artifacts/tests/artifacts/races.rs`
