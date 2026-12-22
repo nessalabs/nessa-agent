@@ -7,3 +7,4 @@ pnpm-lock.yaml
 verification/hook-behavior/evidence/
 verification/agents/golden/
 packages/nessa-client/examples/student-workspace/index.html
+crates/nessa-app-package/shipped/

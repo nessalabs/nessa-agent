@@ -914,6 +914,12 @@ fn context(
             ])?,
         ));
     }
+    if let Some(holds) = ask.request.app_holds {
+        pairs.push((
+            "appHolds".to_owned(),
+            RestrictedExpression::new_set(holds.iter().map(|held| string(held.as_str()))),
+        ));
+    }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
             "chat".to_owned(),

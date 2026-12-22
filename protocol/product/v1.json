@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 367,
+          "maxItems": 371,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11060,7 +11060,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11152,9 +11152,230 @@
         "artifacts",
         "tabs",
         "readOthers",
-        "github"
+        "github",
+        "records"
       ],
-      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more."
+      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more."
+    },
+    "AppRecordCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a list of an app's records stopped. Give it back as it was answered.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision reached."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many records the app had deleted."
+        }
+      },
+      "required": ["revision", "deletions"]
+    },
+    "AppRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One record an installed app keeps on this gateway.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        },
+        "json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24576,
+          "x-utf8MaxBytes": 24576,
+          "description": "The record's value, as JSON text."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The app's revision at this write. Each write takes the next one, and none is used twice."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat whose agent wrote this revision. Absent when the app's own page wrote it."
+        }
+      },
+      "required": ["key", "json", "revision"]
+    },
+    "AppRecordListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "maxLength": 257,
+          "pattern": "^([A-Za-z0-9._-]+/)*$",
+          "description": "Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record."
+        },
+        "after": {
+          "$ref": "#/$defs/AppRecordCursor",
+          "description": "Go on after this cursor. Absent starts at the first record."
+        }
+      },
+      "required": []
+    },
+    "AppRecordListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of an app's records.",
+      "properties": {
+        "records": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/AppRecord" },
+          "description": "The records, oldest write first."
+        },
+        "cursor": {
+          "$ref": "#/$defs/AppRecordCursor",
+          "description": "Go on from here, for the next page now or for what changes later."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether more records are held after this page now."
+        },
+        "restarted": {
+          "type": "boolean",
+          "description": "The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered."
+        }
+      },
+      "required": ["records", "cursor", "more", "restarted"]
+    },
+    "AppRecordReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one of the app's records. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        }
+      },
+      "required": ["key"]
+    },
+    "AppRecordReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The record held at the key.",
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/AppRecord",
+          "description": "The record. Absent when the key holds none."
+        }
+      },
+      "required": []
+    },
+    "AppRecordWriteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        },
+        "json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24576,
+          "x-utf8MaxBytes": 24576,
+          "description": "The value, as JSON text of at most 24 KiB, so that the request fits one 64 KiB frame when each character is escaped. Refused invalid_request when it is not JSON."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected."
+        }
+      },
+      "required": ["key", "json"]
+    },
+    "AppRecordWriteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The record was kept.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The app's revision at this write. Each write takes the next one, and none is used twice."
+        }
+      },
+      "required": ["revision"]
+    },
+    "AppRecordDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+          "description": "The record's key: one to 16 segments joined by `/`, unique in the app."
+        },
+        "ifRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected."
+        }
+      },
+      "required": ["key"]
+    },
+    "AppRecordDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The key holds no record now.",
+      "properties": {
+        "deleted": {
+          "type": "boolean",
+          "description": "Whether this call deleted a record. False when the key held none."
+        }
+      },
+      "required": ["deleted"]
+    },
+    "AppRecordErrorCode": {
+      "type": "string",
+      "enum": ["app_record_conflict", "app_records_full"],
+      "description": "Why the gateway refused a record write or delete. app_record_conflict: the key does not hold the revision the caller expected, and nothing changed; the error's details name the revision held now (AppRecordConflict). app_records_full: the app keeps 2,000 records or 16 MiB, as much as it may; delete some first."
+    },
+    "AppRecordConflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The details of app_record_conflict.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision the key holds now, 0 when it holds no record."
+        }
+      },
+      "required": ["revision"]
     },
     "AppsStarterParams": {
       "type": "object",
@@ -11254,7 +11475,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11419,7 +11640,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "Every permission now turned off."
         }
@@ -11488,7 +11709,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11513,7 +11734,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
@@ -11598,7 +11819,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -11897,7 +12118,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
-          "maxItems": 12,
+          "maxItems": 13,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }

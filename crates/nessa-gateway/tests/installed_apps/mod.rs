@@ -2734,7 +2734,12 @@ async fn spec_plugin_018_add_installs_under_the_trust_the_sheet_showed() {
     .await
     .unwrap();
     assert_eq!(install_trust(&audit), Some("nessa"));
-    assert!(apps.catalogue().await.unwrap().is_empty());
+    assert!(apps
+        .catalogue()
+        .await
+        .unwrap()
+        .iter()
+        .all(|entry| entry.app_id != shipped.app));
     assert_eq!(
         apps.catalogue_read(id(shipped.app), shipped.digest.to_owned())
             .await

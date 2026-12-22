@@ -11,5 +11,7 @@ protocol/product/samples/*.json text eol=lf
 # The app embeds these bytes and names them by digest; keep them LF on every host.
 packages/nessa-client/examples/student-workspace/index.html text eol=lf
 packages/nessa-client/examples/student-workspace/manifest.json text eol=lf
+crates/nessa-app-package/shipped/experiments/index.html text eol=lf
+crates/nessa-app-package/shipped/experiments/manifest.json text eol=lf
 # The catalog revision check compares checkout bytes with the base commit; keep the catalog LF on every host.
 catalog/** text eol=lf
