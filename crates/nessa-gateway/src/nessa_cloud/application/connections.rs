@@ -12,7 +12,7 @@ use super::ports::{
     PendingCloudCallback, StoreError,
 };
 use crate::nessa_cloud::domain::{
-    CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
+    AccountAccess, CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
 };
 
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
@@ -164,6 +164,13 @@ impl NessaCloudConnections {
             .await
             .map_err(map_store_error)?;
         Ok(loaded.map(|connection| (admitted_generation, connection)))
+    }
+
+    pub async fn account_access(&self) -> Result<Option<(u64, AccountAccess)>, CloudError> {
+        Ok(self
+            .current_connection()
+            .await?
+            .and_then(|(generation, connection)| Some((generation, connection.account_access()?))))
     }
 
     pub async fn start_sign_in(

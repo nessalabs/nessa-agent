@@ -135,6 +135,7 @@ pub fn config() -> NessaCloudConfig {
         "webUrl": "https://cloud.nessalabs.ai",
         "hooksUrl": "https://eu1.hooks.nessalabs.ai",
         "devicesUrl": "https://devices.nessa.page",
+        "pagesUrl": "https://nessa.page",
         "issuerPublicKey": hex::encode(issuer().1.as_bytes()),
     });
     NessaCloudConfig::parse(raw.to_string().as_bytes()).unwrap()
