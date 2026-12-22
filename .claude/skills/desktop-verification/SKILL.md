@@ -152,7 +152,7 @@ The lines that prove the check go on the pull request, in the description and
 in one comment. Screenshots stay local: never commit them or put them in a pull
 request; describe what a shot showed in words instead.
 
-Quote only the short lines: the `eval:` total, each needed rule with the engine
-it passed on or "not run", each line that did not pass, and the assertion lines
-from a revert probe. Leave out the JSON document and the
+Quote only the short lines: the `eval:` total, "passed" or "not run" for each
+needed rule on each engine it applies to, each line that did not pass, and the
+assertion lines from a revert probe. Leave out the JSON document and the
 server warmup.

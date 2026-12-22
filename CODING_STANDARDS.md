@@ -1041,9 +1041,8 @@ WKWebView, so Chrome alone is not evidence.
   of known cost shows the measurement itself is working.
 - **A pull request that changes UI, gateway, ACP, or MCP behavior shows the
   evaluation run.** The body carries the `eval:` total for the stories that
-  cover the change, names each rule it needed with the engine it passed on, and
-  quotes every line that did not pass. A needed rule with no passed receipt is
-  listed as not run. A story reported as not
+  cover the change, says passed or not run for each needed rule on each engine it
+  applies to, and quotes every line that did not pass. A story reported as not
   reached, or over budget before it started, did not run and is listed as not
   run. Live provider checks that need an owner credential stay separate
   (`pnpm agent:e2e`).
