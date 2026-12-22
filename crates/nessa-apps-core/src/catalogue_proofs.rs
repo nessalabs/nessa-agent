@@ -1,4 +1,4 @@
-use crate::catalogue::{offered, Candidate};
+use crate::catalogue::{offered, updates, Candidate, Held};
 use crate::update::{trust_of, VersionTrust};
 
 fn any_candidate() -> Candidate<u8, ()> {
@@ -12,10 +12,15 @@ fn any_candidate() -> Candidate<u8, ()> {
 
 #[kani::proof]
 #[kani::unwind(5)]
-fn proof_plugin_018_catalogue_lists_each_version_once_and_no_installed_app() {
+fn proof_plugin_018_020_catalogue_lists_each_version_once_and_an_installed_app_only_to_update() {
     let candidates = vec![any_candidate(), any_candidate(), any_candidate()];
-    let installed = kani::any::<u8>() & 1;
-    let listed = offered(candidates.clone(), vec![installed]);
+    let installed = Held {
+        app: kani::any::<u8>() & 1,
+        digest: kani::any::<u8>() & 1,
+        trust: trust_of(kani::any(), kani::any(), kani::any()),
+        live: kani::any(),
+    };
+    let listed = offered(candidates.clone(), vec![installed.clone()]);
     kani::cover!(listed.is_empty());
     kani::cover!(listed.len() == 2);
     kani::cover!(listed
@@ -25,7 +30,13 @@ fn proof_plugin_018_catalogue_lists_each_version_once_and_no_installed_app() {
         .iter()
         .any(|entry| entry.trust == VersionTrust::ApprovedByTeam));
     for (index, entry) in listed.iter().enumerate() {
-        assert_ne!(entry.app, installed);
+        kani::cover!(entry.app == installed.app);
+        assert!(entry.app != installed.app || updates(&installed, entry));
+        if entry.app == installed.app {
+            assert!(installed.live && entry.digest != installed.digest);
+            assert_eq!(installed.trust, VersionTrust::MadeByNessa);
+            assert_eq!(entry.trust, VersionTrust::MadeByNessa);
+        }
         assert!(entry.trust.installs_on_check());
         assert!(candidates.contains(entry));
         for later in &listed[index + 1..] {
@@ -45,8 +56,17 @@ fn proof_plugin_018_catalogue_lists_each_version_once_and_no_installed_app() {
             assert!(entry.is_none());
             continue;
         }
-        if candidate.app == installed {
-            assert!(entry.is_none());
+        let shipped = candidates
+            .iter()
+            .any(|other| same(other) && other.trust == VersionTrust::MadeByNessa);
+        if candidate.app == installed.app {
+            assert_eq!(
+                entry.is_some(),
+                shipped
+                    && installed.live
+                    && installed.trust == VersionTrust::MadeByNessa
+                    && candidate.digest != installed.digest
+            );
             continue;
         }
         if candidate.trust == VersionTrust::MadeByNessa {

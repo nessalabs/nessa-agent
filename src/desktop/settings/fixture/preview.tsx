@@ -38,7 +38,7 @@ import { VaultDialog } from "../../../vault/ui/dialog"
 import { PretendVault } from "../../../vault/testing/pretend-vault"
 import SettingsSurface from "../ui/settings-surface"
 import { EnvironmentsProvider } from "../ui/environments-provider"
-import { environmentsFixture } from "./environments-fixture"
+import { environmentsFixture, soleEnvironment } from "./environments-fixture"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
 import {
   Agent37Provider,
@@ -54,6 +54,8 @@ import {
   TerminalResumeProvider,
   VoiceKeyProvider,
 } from "../ui/settings-wiring"
+import { decisionSettingsGateway } from "../adapters/decision-settings-gateway"
+import { sampleDecisionInsights } from "../../workspace/sample"
 import { changeFeatures } from "../../app-mode"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { TeamsProvider } from "../ui/teams-context"
@@ -560,6 +562,11 @@ const permissionRulesFixture: PermissionRulesGateway = {
   },
 }
 
+const decisionSettingsFixture = decisionSettingsGateway(
+  sampleDecisionInsights({ now: () => 1_800_000_000_000 }),
+)
+const decisionsPreview =
+  view === "decisions" ? soleEnvironment(decisionSettingsFixture) : undefined
 const pluginsPreview = view === "plugins"
 const pluginsAppsFixture = pluginsPreview
   ? sampleInstalledApps(
@@ -567,7 +574,11 @@ const pluginsAppsFixture = pluginsPreview
         ? { installed: [] }
         : params.get("apps") === "unfinished"
           ? { unfinished: ["student-workspace"] }
-          : {},
+          : params.get("apps") === "lab"
+            ? { installed: ["student-workspace", "lab-notes"] }
+            : params.get("apps") === "old"
+              ? { outdated: ["student-workspace"] }
+              : {},
     )
   : undefined
 if (pluginsAppsFixture && params.get("apps") === "unread")
@@ -775,7 +786,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                         }
                                       >
                                         <EnvironmentsProvider
-                                          source={environments?.source}
+                                          source={
+                                            environments?.source ?? decisionsPreview
+                                          }
                                           decisions={undefined}
                                           host={runtimeHost}
                                           newId={() => "preview"}
@@ -792,36 +805,40 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                   ? view === "environments-accounts"
                                                     ? "accounts"
                                                     : "decisions"
-                                                  : showPeoplePreview
-                                                    ? "people"
-                                                    : pluginsPreview
-                                                      ? "plugins"
-                                                      : view === "agents"
-                                                        ? "agents"
-                                                        : view === "browser"
-                                                          ? "browser"
-                                                          : view === "linked-devices"
-                                                            ? "devices"
-                                                            : view === "accounts" ||
-                                                                view === "accounts-clouds"
-                                                              ? "accounts"
-                                                              : view === "webhooks" ||
+                                                  : decisionsPreview
+                                                    ? "decisions"
+                                                    : showPeoplePreview
+                                                      ? "people"
+                                                      : pluginsPreview
+                                                        ? "plugins"
+                                                        : view === "agents"
+                                                          ? "agents"
+                                                          : view === "browser"
+                                                            ? "browser"
+                                                            : view === "linked-devices"
+                                                              ? "devices"
+                                                              : view === "accounts" ||
                                                                   view ===
-                                                                    "webhooks-disconnected"
-                                                                ? "webhooks"
-                                                                : view === "outside-apps"
-                                                                  ? "outside-apps"
-                                                                  : view === "gateways"
-                                                                    ? "gateways"
-                                                                    : view === "privacy"
-                                                                      ? "access"
-                                                                      : view ===
-                                                                          "advanced"
-                                                                        ? "mode"
+                                                                    "accounts-clouds"
+                                                                ? "accounts"
+                                                                : view === "webhooks" ||
+                                                                    view ===
+                                                                      "webhooks-disconnected"
+                                                                  ? "webhooks"
+                                                                  : view ===
+                                                                      "outside-apps"
+                                                                    ? "outside-apps"
+                                                                    : view === "gateways"
+                                                                      ? "gateways"
+                                                                      : view === "privacy"
+                                                                        ? "access"
                                                                         : view ===
-                                                                            "terminal-overflow"
-                                                                          ? "terminal-resume"
-                                                                          : "integrations"
+                                                                            "advanced"
+                                                                          ? "mode"
+                                                                          : view ===
+                                                                              "terminal-overflow"
+                                                                            ? "terminal-resume"
+                                                                            : "integrations"
                                               }
                                               onClose={() => {}}
                                             />

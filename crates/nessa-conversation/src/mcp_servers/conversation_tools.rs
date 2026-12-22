@@ -24,6 +24,7 @@ use crate::domain::{
 };
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::decision_helper_tools;
+use crate::mcp_servers::helper_answers;
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
@@ -336,7 +337,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": DECISION_SCREEN_TOOL,
-                "description": "Record a single screening verdict (surface or return) and private prediction for an open ask in this project. Available only to the person's decision helper.",
+                "description": "Record a single screening verdict (surface, return or answer) and private prediction for an open ask in this project. Available only to the person's decision helper.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -345,10 +346,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "stakes": {"type": "string", "enum": ["low", "medium", "high"]},
                         "whyYou": {"type": "string", "minLength": 1, "maxLength": MAX_WHY_YOU_BYTES},
                         "returnReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
+                        "choice": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "With verdict answer: the index of the easy-to-undo choice to answer with."},
+                        "answerReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES, "description": "With verdict answer: one line on why, shown to the person."},
                         "prediction": {
                             "type": "object",
                             "properties": {
-                                "option": {"type": "integer", "minimum": 0, "maximum": 3},
+                                "option": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1},
                                 "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                             },
                             "required": ["option"],
@@ -1639,6 +1642,8 @@ async fn run(
                         stakes: args.stakes.map(|stakes| stakes.name().to_owned()),
                         why_you: args.why_you,
                         return_reason: args.return_reason,
+                        choice: args.choice,
+                        answer_reason: args.answer_reason,
                         prediction_option: args.prediction.as_ref().map(|p| p.option),
                         prediction_confidence: args.prediction.and_then(|p| p.confidence),
                         note: args.note,
@@ -1651,6 +1656,7 @@ async fn run(
                     json!({ "status": "surfaced", "shownAtMs": shown_at_ms })
                 }
                 DecisionScreenOutcome::Returned => json!({ "status": "returned" }),
+                DecisionScreenOutcome::Answered => json!({ "status": "answered" }),
                 DecisionScreenOutcome::NotAllowed => json!({
                     "status": "not_allowed",
                     "next": "Call decision_screen again with verdict surface.",
@@ -1683,6 +1689,7 @@ async fn run(
             service
                 .helper_read_project_context(source.conversation(), &source.caller(), asking_conv)
                 .await
+                .map(helper_answers::fitted_context)
                 .map_err(code)
         }
         HELPER_READ_CHAT_TOOL => {
@@ -1707,6 +1714,7 @@ async fn run(
             service
                 .helper_read_chat(source.conversation(), &source.caller(), target, args.limit)
                 .await
+                .map(helper_answers::fitted_chat)
                 .map_err(code)
         }
         HELPER_LIST_PROJECT_ARTIFACTS_TOOL => {
@@ -1764,6 +1772,7 @@ async fn run(
                     args.version,
                 )
                 .await
+                .map(helper_answers::fitted_artifact)
                 .map_err(code)
         }
         HELPER_NOTES_EDIT_TOOL => {
@@ -2036,6 +2045,7 @@ fn turn_chain(chain: &TurnChain) -> Value {
             TurnOrigin::Person { .. } => "person",
             TurnOrigin::Grant { .. } => "grant",
             TurnOrigin::App { .. } => "app",
+            TurnOrigin::Plugin { .. } => "plugin",
             TurnOrigin::Event { .. } => "event",
             TurnOrigin::AutoPick => "autoPick",
             TurnOrigin::DecisionHelper => "helper",
@@ -2119,6 +2129,7 @@ fn turn_entry(turn: &TurnReading, room: usize) -> Value {
             entry["from"] = json!({"threadId": turn.thread.to_string(), "executionId": execution});
         }
         TurnOrigin::Event { source } => entry["event"] = json!({"source": source}),
+        TurnOrigin::Plugin { app } => entry["plugin"] = json!(app),
         TurnOrigin::Agent { thread, execution } => {
             entry["from"] = json!({"threadId": thread, "executionId": execution});
         }
@@ -2150,7 +2161,11 @@ enum Page {
 
 /// The largest `n` in `low..=high` for which `fits(n)`, given `fits(low)`
 /// and that a larger `n` never fits once a smaller one does not.
-fn most_that_fits(mut low: usize, mut high: usize, fits: impl Fn(usize) -> bool) -> usize {
+pub(super) fn most_that_fits(
+    mut low: usize,
+    mut high: usize,
+    fits: impl Fn(usize) -> bool,
+) -> usize {
     while low < high {
         let middle = low + (high - low).div_ceil(2);
         if fits(middle) {

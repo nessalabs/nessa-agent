@@ -37,6 +37,7 @@ import {
 } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { AppSessions } from "../adapters/app-sessions"
+import { pickedCommands, type PickedCommands } from "../adapters/picked-commands"
 import {
   unownedAppChanges,
   useAppChangesOwner,
@@ -55,6 +56,7 @@ export interface InstalledAppsContextValue {
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly sandbox: SandboxOrigin | undefined
   readonly appSessions: AppSessions | undefined
+  readonly pickedCommands: PickedCommands
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   readonly chooseAppFolder?: ChooseAppFolder
@@ -88,6 +90,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   outsideKeys: undefined,
   sandbox: undefined,
   appSessions: undefined,
+  pickedCommands: pickedCommands(),
   installable: false,
   requestId: () => crypto.randomUUID(),
   listing: noApps,
@@ -362,11 +365,7 @@ export function InstalledAppsProvider({
             live,
           )
         const computer = await installedAppGrants(checked.review.appId)
-        const answer = await ask(
-          from,
-          checked.review,
-          offBeforeUpdate(checked.turnedOff, computer),
-        )
+        const answer = await ask(from, checked.review, offBeforeUpdate(checked, computer))
         if (!answer) return false
         changes.current += 1
         const approved = await from.update(pkg, makeRequestId(), {
@@ -390,6 +389,8 @@ export function InstalledAppsProvider({
     [updateNow],
   )
 
+  const picks = useMemo(() => ({ gateway, made: pickedCommands() }), [gateway]).made
+
   const appChanges = useAppChangesOwner(gateway, markChanged)
   const mountedApps = useMemo(
     () =>
@@ -405,6 +406,7 @@ export function InstalledAppsProvider({
       outsideKeys,
       sandbox,
       appSessions,
+      pickedCommands: picks,
       installable: canInstall,
       ...(chooseAppFolder ? { chooseAppFolder } : {}),
       requestId: makeRequestId,
@@ -423,6 +425,7 @@ export function InstalledAppsProvider({
       outsideKeys,
       sandbox,
       appSessions,
+      picks,
       canInstall,
       chooseAppFolder,
       makeRequestId,

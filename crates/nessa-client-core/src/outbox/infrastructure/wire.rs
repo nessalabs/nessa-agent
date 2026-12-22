@@ -23,6 +23,7 @@ pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
         artifact: None,
         expected_ask_id: None,
         returns_ask: None,
+        follow_up_of: None,
         voice_grant_id: None,
         expected_selection: None,
     }
@@ -33,6 +34,7 @@ pub fn receipt_params(intent: &PhoneIntent) -> ConversationReceiptParams {
     ConversationReceiptParams {
         expected_ask_id: None,
         returns_ask: None,
+        follow_up_of: None,
         uploads: None,
         conversation_id: intent.conversation().to_string(),
         request_id: intent.command().as_str().to_owned(),

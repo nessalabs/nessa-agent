@@ -46,6 +46,7 @@ fn blank(text: &str) -> ConversationView {
             artifact: None,
             app: None,
             agent: None,
+            plugin: None,
             status: ConversationMessageStatus::Completed,
             error: None,
             authentication_required: None,

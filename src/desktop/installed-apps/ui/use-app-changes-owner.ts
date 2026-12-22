@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {
   AppNotPlacedError,
   GatewayReplacedError,
+  goneFrom,
   refusalWords,
   whileLive,
   type AppChangeGateway,
@@ -22,12 +23,14 @@ export interface AppChangesOwner {
     work: (from: AppChangeGateway) => Promise<unknown>,
     words?: (cause: unknown) => string,
   ) => Promise<void>
+  readonly live: () => AppChangeGateway | undefined
   readonly dismiss: () => void
 }
 
 export const unownedAppChanges: AppChangesOwner = {
   state: noAppChanges,
   run: async () => {},
+  live: () => undefined,
   dismiss: () => {},
 }
 
@@ -41,7 +44,18 @@ export function useAppChangesOwner(
     held.current = appChangesAfter(held.current, event)
     setState(held.current)
   }, [])
-  useLayoutEffect(() => () => send({ type: "replaced" }), [gateway, send])
+  const current = useRef<InstalledAppsGateway>(undefined)
+  useLayoutEffect(() => {
+    current.current = gateway
+    return () => {
+      current.current = undefined
+      send({ type: "replaced" })
+    }
+  }, [gateway, send])
+  const live = useCallback(
+    () => gateway && whileLive(gateway, () => current.current === gateway),
+    [gateway],
+  )
   const run = useCallback<AppChangesOwner["run"]>(
     async (asked, work, words = refusalWords) => {
       if (!gateway || held.current.running !== undefined) return
@@ -59,6 +73,7 @@ export function useAppChangesOwner(
           refused: {
             words: words(cause),
             installed: cause instanceof AppNotPlacedError,
+            ...(goneFrom(cause) ? { gone: true } : {}),
           },
         })
       }
@@ -66,5 +81,5 @@ export function useAppChangesOwner(
     [gateway, markChanged, send],
   )
   const dismiss = useCallback(() => send({ type: "dismiss" }), [send])
-  return useMemo(() => ({ state, run, dismiss }), [state, run, dismiss])
+  return useMemo(() => ({ state, run, live, dismiss }), [state, run, live, dismiss])
 }

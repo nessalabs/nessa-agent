@@ -1,4 +1,4 @@
-import type { DecisionSettings, ReplyStyles } from "@nessa/client"
+import type { ReplyStyles } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import {
   decisionEnvironments,
@@ -9,7 +9,7 @@ import {
   inMemoryEnvironmentSettings,
   type EnvironmentFault,
 } from "../adapters/in-memory-environment-settings"
-import { decisionSettingsGateway } from "../adapters/decision-settings-gateway"
+import type { EasyChoiceSettings } from "../adapters/decision-settings-gateway"
 import type { Environment } from "../model/environment-reach"
 import { missedBy, readField, unreadIn } from "../model/environment-values"
 import {
@@ -18,11 +18,16 @@ import {
   type EnvironmentSettings,
 } from "./environment-settings"
 
-const start: DecisionSettings = { autoPick: false, autoPickAfterSeconds: 300 }
+const start: EasyChoiceSettings = {
+  easyChoices: "you",
+  easyAfterSeconds: 300,
+  screen: true,
+  rev: 1,
+}
 
 interface Subject {
-  readonly settings: EnvironmentSettings<DecisionSettings>
-  kept(id: string): DecisionSettings | undefined
+  readonly settings: EnvironmentSettings<EasyChoiceSettings>
+  kept(id: string): EasyChoiceSettings | undefined
   fault(id: string, fault: EnvironmentFault | undefined): void
   release(): void
 }
@@ -39,16 +44,10 @@ function standIn(): Subject {
 
 function overGateways(): Subject {
   const server = inMemoryEnvironmentSettings({ local: start, box: start })
-  const settings = decisionEnvironments((id) =>
-    decisionSettingsGateway({
-      connected: async () => ({
-        conversation: {
-          decisionSettings: () => server.read(id),
-          setDecisionSettings: (next: DecisionSettings) => server.change(id, next),
-        },
-      }),
-    }),
-  )
+  const settings = decisionEnvironments((id) => ({
+    read: () => server.read(id),
+    set: (next) => server.change(id, next),
+  }))
   return { settings, kept: server.kept, fault: server.fault, release: server.release }
 }
 
@@ -63,11 +62,11 @@ describe.each([
   it("reads what is kept and changes only the fields it is given, in one environment", async () => {
     const { settings, kept } = make()
     expect(await settings.read("box")).toEqual(start)
-    expect(await settings.change("box", { autoPick: true })).toEqual({
-      autoPick: true,
-      autoPickAfterSeconds: 300,
+    expect(await settings.change("box", { easyChoices: "wait" })).toEqual({
+      ...start,
+      easyChoices: "wait",
     })
-    expect(kept("box")).toEqual({ autoPick: true, autoPickAfterSeconds: 300 })
+    expect(kept("box")).toEqual({ ...start, easyChoices: "wait" })
     expect(kept("local")).toEqual(start)
   })
 
@@ -77,7 +76,7 @@ describe.each([
       const { settings, kept, fault: set } = make()
       set("box", fault)
       await expect(settings.read("box")).rejects.toThrow()
-      await expect(settings.change("box", { autoPick: true })).rejects.toThrow()
+      await expect(settings.change("box", { easyChoices: "wait" })).rejects.toThrow()
       expect(kept("box")).toEqual(start)
     },
   )
@@ -85,7 +84,7 @@ describe.each([
   it("rejects for an environment that is absent", async () => {
     const { settings } = make()
     await expect(settings.read("gone")).rejects.toThrow()
-    await expect(settings.change("gone", { autoPick: true })).rejects.toThrow()
+    await expect(settings.change("gone", { easyChoices: "wait" })).rejects.toThrow()
   })
 
   it("answers late when slow, and other environments are not held up", async () => {
@@ -184,14 +183,14 @@ describe("changes to every environment", () => {
     const list = environments("box")
     const values = createEnvironmentValues({ settings, environments: list })
     await settle()
-    expect(await values.change(both, { autoPick: true })).toBe(true)
-    expect(kept("local")?.autoPick).toBe(true)
-    expect(missedBy(values.records(), undefined, "autoPick")).toEqual(["box"])
+    expect(await values.change(both, { easyChoices: "wait" })).toBe(true)
+    expect(kept("local")?.easyChoices).toBe("wait")
+    expect(missedBy(values.records(), undefined, "easyChoices")).toEqual(["box"])
     list.offline()
     await settle()
     expect(kept("box")).toEqual(start)
-    expect(missedBy(values.records(), undefined, "autoPick")).toEqual(["box"])
-    expect(readField(values.records(), undefined, "autoPick", "local")).toEqual({
+    expect(missedBy(values.records(), undefined, "easyChoices")).toEqual(["box"])
+    expect(readField(values.records(), undefined, "easyChoices", "local")).toEqual({
       kind: "different",
       ids: ["box"],
     })
@@ -202,17 +201,17 @@ describe("changes to every environment", () => {
     const values = createEnvironmentValues({ settings, environments: environments() })
     await settle()
     fault("box", "refused")
-    const kept = values.change(both, { autoPick: true })
+    const kept = values.change(both, { easyChoices: "wait" })
     fault("box", "refused")
     expect(await kept).toBe(true)
     await settle()
-    expect(missedBy(values.records(), undefined, "autoPick")).toEqual(["box"])
+    expect(missedBy(values.records(), undefined, "easyChoices")).toEqual(["box"])
     expect(unreadIn(values.records(), undefined)).toEqual(["box"])
     fault("box", undefined)
     values.readAgain()
     await settle()
     expect(unreadIn(values.records(), undefined)).toEqual([])
-    expect(missedBy(values.records(), undefined, "autoPick")).toEqual(["box"])
+    expect(missedBy(values.records(), undefined, "easyChoices")).toEqual(["box"])
   })
 
   it("[SETENV-004|test|back-with-the-value-clears] stops naming an environment that comes back holding the value", async () => {
@@ -220,11 +219,11 @@ describe("changes to every environment", () => {
     const list = environments("box")
     const values = createEnvironmentValues({ settings, environments: list })
     await settle()
-    await values.change(both, { autoPick: true })
-    await settings.change("box", { autoPick: true })
+    await values.change(both, { easyChoices: "wait" })
+    await settings.change("box", { easyChoices: "wait" })
     list.offline()
     await settle()
-    expect(missedBy(values.records(), undefined, "autoPick")).toEqual([])
+    expect(missedBy(values.records(), undefined, "easyChoices")).toEqual([])
   })
 
   it("answers false when no environment kept the change, and says when each has answered", async () => {
@@ -237,7 +236,9 @@ describe("changes to every environment", () => {
     await settle()
     fault("local", "refused")
     fault("box", "malformed")
-    expect(await values.change(both, { autoPick: true }, () => answers++)).toBe(false)
+    expect(await values.change(both, { easyChoices: "wait" }, () => answers++)).toBe(
+      false,
+    )
     await settle()
     expect(answers).toBe(2)
   })

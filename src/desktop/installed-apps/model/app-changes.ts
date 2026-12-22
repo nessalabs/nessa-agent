@@ -1,5 +1,13 @@
 export type AppChange =
-  "add" | "folder" | "open" | "stop" | "pin" | "grant" | "permission" | "uninstall"
+  | "add"
+  | "update"
+  | "folder"
+  | "open"
+  | "stop"
+  | "pin"
+  | "grant"
+  | "permission"
+  | "uninstall"
 
 export const noAppYet = ""
 
@@ -12,6 +20,7 @@ export interface AppChangeAsked {
 export interface AppRefusal {
   readonly words: string
   readonly installed: boolean
+  readonly gone?: true
 }
 
 export interface AppChanges {

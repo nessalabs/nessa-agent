@@ -63,6 +63,14 @@ describe("followTranscriptEnd", () => {
 })
 
 describe("watchToolDisclosure", () => {
+  it("[LONGMSG-002|test|opens-downward] holds through a press on a message's caption", () => {
+    const { scroller, label } = scrollerWith("caption")
+    label.parentElement?.classList.add("workspace-message-caption-button")
+    watch(scroller)
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    expect(scroller.hasAttribute("data-disclosure-hold")).toBe(true)
+  })
+
   it.each(["tool-trace-line", "tool-trace-step", "tool-trace-earlier"])(
     "holds through a press on %s, including a child of the control, and lets go one frame after no motion",
     (slot) => {

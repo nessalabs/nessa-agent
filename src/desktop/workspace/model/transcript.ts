@@ -246,6 +246,7 @@ export interface TurnMessage {
   readonly delivery?: Delivery
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly followUpOf?: string
   readonly voiceGrantId?: string
   readonly selection?: ModelSelection
   readonly selectionIntent?: "guard" | "pick" | "retry"
@@ -311,6 +312,7 @@ export interface TurnMessage {
   readonly app?: MessageApp
   /** The source turn whose agent wrote this input. */
   readonly agent?: AgentSource
+  readonly plugin?: string
   readonly nudge?: readonly string[]
   /**
    * The images the person put on a message sent from this window, while it

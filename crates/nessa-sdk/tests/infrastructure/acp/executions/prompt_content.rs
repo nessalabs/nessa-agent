@@ -17,6 +17,7 @@ use crate::domain::{
 use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::clock::{Clock, RuntimeClock};
 use crate::infrastructure::json_rpc;
+use nessa_types::app_identity::ExtensionAppId;
 use std::{
     future::pending,
     sync::{
@@ -803,11 +804,7 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     // Every part the domain allows, each as many times as it allows, with
     // content that JSON copies as it is: what the figure adds to the content
     // is the published syntax, to the byte.
-    let origin = AgentSource::new(
-        "8b547a4b-6974-49a4-b878-d13a9c031f16",
-        ExecutionId::new("e").unwrap(),
-    )
-    .unwrap();
+    let origin = ExtensionAppId::new("p".repeat(MAX_EXTENSION_APP_ID_BYTES)).unwrap();
     let images = vec![sized(3); UserMessage::MAX_IMAGES];
     let files: Vec<_> = (0..UserMessage::MAX_FILES)
         .map(|index| LinkedFile::new(format!("/f{index}")).unwrap())
@@ -831,7 +828,7 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
         Vec::new(),
     )
     .unwrap()
-    .sent_by(MessageSender::Agent(origin.clone()))
+    .sent_by(MessageSender::Plugin(origin.clone()))
     .with_app_model_context(contexts)
     .unwrap()
     .with_notes(vec![
@@ -845,7 +842,9 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     .with_history(
         CarriedHistory::new(
             vec![
-                CarriedTurn::new(Some("x"), Some("y"), Some(origin.clone())).unwrap();
+                CarriedTurn::new(Some("x"), Some("y"), None)
+                    .unwrap()
+                    .by_plugin(Some(origin.clone()));
                 CarriedHistory::MAX_TURNS
             ],
             u32::MAX,
@@ -876,10 +875,8 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     let contexts = UserMessage::MAX_APP_MODEL_CONTEXTS * (2 + 1 + 2 + 1 + 2);
     let notes = UserMessage::MAX_NOTES * (1 + 1 + 1 + 1);
     // Each carried turn said one byte and was answered with one.
-    let history = CarriedHistory::MAX_TURNS * (1 + 1 + origin.payload_bytes());
-    let content =
-        (text + images + files + contexts + notes + history + artifact + origin.payload_bytes())
-            as u64;
+    let history = CarriedHistory::MAX_TURNS * (1 + 1);
+    let content = (text + images + files + contexts + notes + history + artifact) as u64;
     assert_eq!(figure(&largest), content + LARGEST_MESSAGE_SYNTAX_BYTES);
     assert_eq!(
         AcpConfig::LARGEST_MESSAGE_SYNTAX_BYTES as u64,
@@ -1008,4 +1005,32 @@ fn an_ask_from_a_comment_thread_tells_the_agent_to_reply_there() {
         artifact_in(&blocks[0])["commentId"],
         "fedcba9876543210fedcba9876543210"
     );
+}
+
+#[test]
+fn spec_appchats_005_a_model_is_told_which_plugin_wrote_its_input_and_what_it_carried() {
+    let plugin = ExtensionAppId::new("notes").unwrap();
+    let sent = UserMessage::text_only(PromptText::new("sum up").unwrap())
+        .sent_by(MessageSender::Plugin(plugin.clone()))
+        .with_history(
+            CarriedHistory::new(
+                vec![CarriedTurn::new(Some("earlier"), None, None)
+                    .unwrap()
+                    .by_plugin(Some(plugin))],
+                0,
+            )
+            .unwrap(),
+        );
+    let blocks = content_blocks(&sent, ImageBlocks::none()).unwrap();
+    assert_eq!(
+        history_in(&blocks[0])["turns"][0],
+        json!({ "plugin": "notes", "said": "earlier" })
+    );
+    let origin = blocks[1]["text"].as_str().unwrap();
+    assert_eq!(
+        origin.strip_prefix(PLUGIN_ORIGIN_PREAMBLE),
+        Some(r#"{"plugin":"notes"}"#)
+    );
+    assert_eq!(blocks[2]["text"], "sum up");
+    assert!(serde_json::to_vec(&blocks).unwrap().len() as u64 <= figure(&sent));
 }

@@ -6,12 +6,6 @@
   animation: none;
 }
 
-.setup-sheet-critical {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 2);
-}
-
 .setup-sheet-body {
   display: flex;
   flex-direction: column;

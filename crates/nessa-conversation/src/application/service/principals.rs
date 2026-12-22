@@ -24,6 +24,7 @@
 //! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{load_conversation, RequestedConversation};
+use crate::domain::ConversationRefusal;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -196,7 +197,7 @@ impl ConversationService {
         gate.busy.extend(
             self.inner
                 .metadata
-                .made_for(&caller.organization_id, &caller.principal_id)
+                .of_app(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
         let mut busy = HashSet::new();
@@ -243,9 +244,6 @@ impl ConversationService {
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        let settings = summaries
-            .decision_settings(&caller.organization_id, &caller.principal_id)
-            .await?;
         let paused = summaries
             .decisions(id)
             .await?
@@ -257,7 +255,7 @@ impl ConversationService {
             ..caller.clone()
         };
         Ok(self
-            .auto_pick_due(&record, &ask, &person, settings, paused)
+            .auto_pick_due(&record, &ask, &person, paused)
             .await?
             .map(|_| ask.ask_id))
     }
@@ -286,7 +284,7 @@ impl ConversationService {
         counted.extend(
             self.inner
                 .metadata
-                .made_for(&caller.organization_id, &caller.principal_id)
+                .of_app(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
         Ok(counted)
@@ -302,10 +300,11 @@ impl ConversationService {
             .principal_gate(&caller.organization_id, &caller.principal_id)
             .lock_owned()
             .await;
-        let busy = self.settle_busy(&mut gate, caller).await?.len() as u64;
+        let busy = self.settle_busy(&mut gate, caller).await?;
+        let own = self.counted(caller).await?;
         Ok(PrincipalActivity {
-            kept: self.counted(caller).await?.len() as u64,
-            busy,
+            kept: own.len() as u64,
+            busy: busy.into_iter().filter(|id| own.contains(id)).count() as u64,
         })
     }
 
@@ -375,7 +374,11 @@ impl ConversationService {
                 .principal_gate(&caller.organization_id, &caller.principal_id)
                 .lock_owned()
                 .await;
-            self.settle_busy(&mut gate, caller).await?
+            let busy = self.settle_busy(&mut gate, caller).await?;
+            let own = self.counted(caller).await?;
+            busy.into_iter()
+                .filter(|id| own.contains(id))
+                .collect::<Vec<_>>()
         };
         let mut stopped = 0;
         let mut failed = None;
@@ -394,6 +397,24 @@ impl ConversationService {
         Ok(stopped)
     }
 
+    async fn open_to_stop(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let opener = match self.access().admit(&record, caller) {
+            Ok(()) => caller.clone(),
+            Err(ConversationRefusal::Unavailable) => return Err(ConversationError::Unavailable),
+            Err(ConversationRefusal::NotFound | ConversationRefusal::Deleted) => {
+                ConversationCaller::owner_of(&record, &caller.surface_id, &caller.action_id)?
+            }
+        };
+        self.resolve(id, &opener).await.map(|_| ())
+    }
+
     /// End every kind of work `id` has, each step tried whether or not an
     /// earlier one failed; the first failure is answered.
     async fn stop_conversation_work(
@@ -406,7 +427,7 @@ impl ConversationService {
         // opened first, so its close declines what it owed rather than
         // leaving it to resume after this answers.
         let opened = if self.live(id).await.is_none() && self.marked(id).is_some() {
-            self.resolve(id, caller).await.map(|_| ())
+            self.open_to_stop(caller, id).await
         } else {
             Ok(())
         };

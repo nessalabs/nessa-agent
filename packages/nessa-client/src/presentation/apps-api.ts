@@ -14,9 +14,9 @@ import {
   type AppsInstalledResult,
   type AppsIssueCredentialResult,
   type AppsPackageResult,
-  type AppsPermissionsResult,
   type AppsRevokeCredentialsResult,
   type AppsSetMountedResult,
+  type AppsPermissionsResult,
   type AppsSetPermissionResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
@@ -37,11 +37,6 @@ import { fromBase64, readTransfer, sha256 } from "./transfers.js"
  * review until it is untrusted here. Trust is kept gateway-wide, so only the
  * owner's own surfaces may read or change it.
  */
-export type AppPermissions = {
-  readonly requested: readonly AppCapability[]
-  readonly turnedOff: readonly AppCapability[]
-}
-
 export type AppSetupChoice = {
   readonly turnedOff?: readonly AppCapability[]
   readonly mountedSidebar?: boolean
@@ -65,6 +60,7 @@ export type AppUpdate =
       readonly kind: "asked"
       readonly review: AppReview
       readonly turnedOff: readonly AppCapability[]
+      readonly added: readonly AppCapability[]
     }
 
 export type AppsApi = {
@@ -143,7 +139,7 @@ export type AppsApi = {
     requestId: string,
   ): Promise<readonly string[]>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
-  permissions(appId: string): Promise<AppPermissions>
+  permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -155,7 +151,11 @@ export type AppsApi = {
    * installed package requests (`AppReview.requestedCapabilities`), and any
    * credential the app held before is revoked. The secret is answered once.
    */
-  issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  issueCredential(
+    appId: string,
+    requestId: string,
+    digest?: string,
+  ): Promise<AppsIssueCredentialResult>
   /**
    * Revoke every credential issued to `appId`, then stop what it left
    * running; how many credentials were live.
@@ -340,17 +340,10 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       }
       return installedApp(answer.app)
     },
-    permissions: async (appId) => {
-      const answer = (await session.request(ProductMethod.AppsPermissions, {
+    permissions: async (appId) =>
+      (await session.request(ProductMethod.AppsPermissions, {
         appId,
-      })) as AppsPermissionsResult
-      if (
-        answer.appId !== appId ||
-        answer.turnedOff.some((name) => !answer.requested.includes(name))
-      )
-        throw new Error("Invalid app permissions response")
-      return { requested: answer.requested, turnedOff: answer.turnedOff }
-    },
+      })) as AppsPermissionsResult,
     setPermission: async (appId, permission, on, requestId) =>
       echoed(
         (await session.request(ProductMethod.AppsSetPermission, {
@@ -363,11 +356,12 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         undefined,
         "Invalid app permission response",
       ).turnedOff,
-    issueCredential: async (appId, requestId) =>
+    issueCredential: async (appId, requestId, digest) =>
       echoed(
         (await session.request(ProductMethod.AppsIssueCredential, {
           requestId,
           appId,
+          ...(digest === undefined ? {} : { digest }),
         })) as AppsIssueCredentialResult,
         requestId,
         appId,
@@ -407,11 +401,17 @@ function appUpdate(
   answer: AppsUpdateResult,
   approval: AppUpdateApproval | undefined,
 ): AppUpdate {
-  const { app, review, turnedOff } = answer
-  if (app && !turnedOff && app.appId === review.appId && app.digest === review.digest)
+  const { app, review, turnedOff, added } = answer
+  if (
+    app &&
+    !turnedOff &&
+    !added &&
+    app.appId === review.appId &&
+    app.digest === review.digest
+  )
     return { kind: "updated", app: installedApp(app), review }
-  if (!app && turnedOff && approval === undefined)
-    return { kind: "asked", review, turnedOff }
+  if (!app && turnedOff && added && approval === undefined)
+    return { kind: "asked", review, turnedOff, added }
   throw new Error("Invalid app update response")
 }
 

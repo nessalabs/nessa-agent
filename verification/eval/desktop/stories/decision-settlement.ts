@@ -124,6 +124,12 @@ export default story(
 
       const first = await asks("Retry failed webhooks in place, or through a queue?")
       await answered("Retry in place", pickInPill(first, "Retry in place"))
+      const why = page.locator(
+        `${chat.decisionsView}[data-place="modal"] [data-decisions-why]`,
+      )
+      await why.waitFor({ state: "visible", timeout: STEP_MS })
+      await why.press("Escape")
+      await why.waitFor({ state: "detached", timeout: STEP_MS })
       const byPill = await outcome(first)
       assert.equal(byPill?.settledBy, "pill")
       assert.equal(byPill?.choice, 1)

@@ -3,8 +3,10 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { DecisionSettings } from "@nessa/client"
-import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
+import type {
+  DecisionSettingsGateway,
+  EasyChoiceSettings,
+} from "../adapters/decision-settings-gateway"
 import { DecisionSettingsRows } from "./decision-settings-rows"
 import { environmentChatSettings } from "../adapters/environment-settings-gateway"
 import type { EnvironmentList } from "../application/environment-settings"
@@ -31,13 +33,18 @@ afterEach(() => {
 
 /** A gateway that keeps what it is given, as the real one does. */
 function keeping(
-  start: DecisionSettings = { autoPick: true, autoPickAfterSeconds: 300 },
+  start: EasyChoiceSettings = {
+    easyChoices: "wait",
+    easyAfterSeconds: 300,
+    screen: true,
+    rev: 1,
+  },
 ) {
   let kept = start
   const gateway = {
     read: vi.fn(async () => kept),
-    set: vi.fn(async (next: DecisionSettings) => {
-      kept = next
+    set: vi.fn(async (next: EasyChoiceSettings) => {
+      kept = { ...next, rev: next.rev + 1 }
       return kept
     }),
   } satisfies DecisionSettingsGateway
@@ -78,7 +85,19 @@ async function draw(gateway: DecisionSettingsGateway | undefined) {
   await settle()
 }
 
-const toggle = () => container.querySelector<HTMLButtonElement>('[role="switch"]')
+const level = () => container.querySelector<HTMLElement>("[data-auto-pick]")
+const levelButton = () =>
+  container.querySelector<HTMLButtonElement>("[data-auto-pick-choice]")
+const choose = async (id: string) => {
+  await act(async () => {
+    levelButton()?.focus()
+    levelButton()?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  act(() => document.querySelector<HTMLElement>(`[data-value="${id}"]`)?.click())
+  await settle()
+}
 const amount = () =>
   container.querySelector<HTMLInputElement>("[data-auto-pick-amount]") as HTMLInputElement
 const typeAndEnter = async (text: string) => {
@@ -95,19 +114,33 @@ const typeAndEnter = async (text: string) => {
 }
 
 it("shows the kept wait in its largest whole unit", async () => {
-  await draw(keeping({ autoPick: true, autoPickAfterSeconds: 7200 }))
+  await draw(
+    keeping({ easyChoices: "wait", easyAfterSeconds: 7200, screen: true, rev: 1 }),
+  )
   expect(amount().value).toBe("2")
   expect(container.textContent).toContain("hours")
-  expect(toggle()?.getAttribute("aria-checked")).toBe("true")
+  expect(level()?.dataset.autoPick).toBe("wait")
 })
 
-it("turns auto-pick off, and the wait rests with it", async () => {
+it("[DHLP-013|test|one-easy-choice-setting] saves who settles easy choices, on the revision it read, and rests the wait when it is you", async () => {
   const gateway = keeping()
   await draw(gateway)
-  act(() => toggle()?.click())
-  await settle()
-  expect(gateway.set).toHaveBeenCalledWith({ autoPick: false, autoPickAfterSeconds: 300 })
-  expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+  await choose("helper")
+  expect(gateway.set).toHaveBeenLastCalledWith({
+    easyChoices: "helper",
+    easyAfterSeconds: 300,
+    screen: true,
+    rev: 1,
+  })
+  expect(amount().disabled).toBe(false)
+  await choose("you")
+  expect(gateway.set).toHaveBeenLastCalledWith({
+    easyChoices: "you",
+    easyAfterSeconds: 300,
+    screen: true,
+    rev: 2,
+  })
+  expect(level()?.dataset.autoPick).toBe("you")
   expect(amount().disabled).toBe(true)
 })
 
@@ -116,8 +149,10 @@ it("saves a typed wait, and says what it takes when it is out of range", async (
   await draw(gateway)
   await typeAndEnter("12")
   expect(gateway.set).toHaveBeenLastCalledWith({
-    autoPick: true,
-    autoPickAfterSeconds: 720,
+    easyChoices: "wait",
+    easyAfterSeconds: 720,
+    screen: true,
+    rev: 1,
   })
   await typeAndEnter("0")
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(
@@ -144,5 +179,30 @@ it("says it could not read, and reads again on Reload", async () => {
 it("rests with no gateway", async () => {
   await draw(undefined)
   expect(container.textContent).toContain("Connect a gateway")
-  expect(toggle()?.disabled).toBe(true)
+  expect(levelButton()?.disabled).toBe(true)
+})
+
+it("keeps a choice made while another is being saved, and sends it on the revision that saved", async () => {
+  const gateway = keeping()
+  const save = gateway.set.getMockImplementation()
+  let finish = () => {}
+  gateway.set.mockImplementationOnce(async (next) => {
+    await new Promise<void>((resolve) => (finish = resolve))
+    return save?.(next) ?? next
+  })
+  await draw(gateway)
+  await choose("helper")
+  await choose("you")
+  expect(gateway.set).toHaveBeenCalledTimes(1)
+  finish()
+  await settle()
+  await settle()
+  expect(gateway.set).toHaveBeenCalledTimes(2)
+  expect(gateway.set).toHaveBeenLastCalledWith({
+    easyChoices: "you",
+    easyAfterSeconds: 300,
+    screen: true,
+    rev: 2,
+  })
+  expect(level()?.dataset.autoPick).toBe("you")
 })

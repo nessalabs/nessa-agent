@@ -64,8 +64,7 @@ use nessa_protocol::conversation::domain::{
     ConversationTitle, LATEST_TIME_MS,
 };
 use nessa_protocol::conversation::view::{
-    DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement,
-    MAX_DECISIONS_LISTED,
+    OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement, MAX_DECISIONS_LISTED,
 };
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
@@ -76,6 +75,7 @@ use nessa_sync::replication::catalogue::{
 use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -1694,7 +1694,7 @@ impl ConversationRepository for LocalConversationStore {
             .collect()
         })
     }
-    fn made_for(
+    fn of_app(
         &self,
         organization: &OrganizationId,
         app: &PrincipalId,
@@ -1705,7 +1705,7 @@ impl ConversationRepository for LocalConversationStore {
             let mut statement = connection
                 .prepare_cached(
                     "SELECT id FROM conversations
-                     WHERE organization_id = ?1 AND made_for = ?2
+                     WHERE organization_id = ?1 AND (made_for = ?2 OR creator_id = ?2)
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d
                                        WHERE d.conversation_id = conversations.id)
                      ORDER BY id",
@@ -2363,7 +2363,7 @@ impl ConversationSummaries for LocalConversationStore {
             let mut statement = connection
                 .prepare_cached(
                     "SELECT w.conversation_id, w.ask, w.organization_id, w.person,
-                         s.auto_pick, s.auto_pick_after_seconds, w.call_pause_ended_at_ms
+                         w.call_pause_ended_at_ms
                      FROM (SELECT d.conversation_id, d.ask, d.call_pause_ended_at_ms,
                                c.organization_id,
                                json_extract(d.ask, '$.askedOf') AS person
@@ -2373,8 +2373,6 @@ impl ConversationSummaries for LocalConversationStore {
                            WHERE d.outcome IS NULL
                              AND del.conversation_id IS NULL
                              AND d.auto_pick_paused_at_ms IS NULL) w
-                     LEFT JOIN decision_settings s
-                         ON s.organization = w.organization_id AND s.owner = w.person
                      WHERE w.person IS NOT NULL",
                 )
                 .map_err(failed)?;
@@ -2385,15 +2383,13 @@ impl ConversationSummaries for LocalConversationStore {
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
                         row.get::<_, String>(3)?,
-                        row.get::<_, Option<bool>>(4)?,
-                        row.get::<_, Option<u32>>(5)?,
-                        row.get::<_, Option<i64>>(6)?,
+                        row.get::<_, Option<i64>>(4)?,
                     ))
                 })
                 .map_err(failed)?;
             let mut waiting = Vec::new();
             for row in rows {
-                let (conversation, ask, organization, owner, on, after, call_pause_ended) =
+                let (conversation, ask, organization, owner, call_pause_ended) =
                     row.map_err(failed)?;
                 let (Ok(conversation), Ok(organization), Ok(owner)) = (
                     ConversationId::new(&conversation),
@@ -2416,19 +2412,11 @@ impl ConversationSummaries for LocalConversationStore {
                     unreadable("owner_decisions", &conversation.to_string());
                     continue;
                 }
-                let settings = match (on, after) {
-                    (Some(auto_pick), Some(auto_pick_after_seconds)) => DecisionSettings {
-                        auto_pick,
-                        auto_pick_after_seconds,
-                    },
-                    _ => DecisionSettings::default(),
-                };
                 waiting.push(WaitingAutoPick {
                     conversation,
                     organization,
                     owner,
                     ask,
-                    settings,
                 });
             }
             Ok(waiting)
@@ -2581,58 +2569,6 @@ impl ConversationSummaries for LocalConversationStore {
                 });
             }
             Ok(waiting)
-        })
-    }
-    fn decision_settings(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, DecisionSettings> {
-        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
-        self.run(move |connection| {
-            let kept = connection
-                .prepare_cached(
-                    "SELECT auto_pick, auto_pick_after_seconds FROM decision_settings
-                     WHERE organization = ?1 AND owner = ?2",
-                )
-                .map_err(failed)?
-                .query_row(params![organization, owner], |row| {
-                    Ok(DecisionSettings {
-                        auto_pick: row.get(0)?,
-                        auto_pick_after_seconds: row.get(1)?,
-                    })
-                })
-                .optional()
-                .map_err(failed)?;
-            Ok(kept.unwrap_or_default())
-        })
-    }
-    fn save_decision_settings(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        settings: DecisionSettings,
-    ) -> ConversationFuture<'_, ()> {
-        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
-        self.run(move |connection| {
-            connection
-                .prepare_cached(
-                    "INSERT INTO decision_settings
-                         (organization, owner, auto_pick, auto_pick_after_seconds)
-                     VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT (organization, owner) DO UPDATE SET
-                         auto_pick = excluded.auto_pick,
-                         auto_pick_after_seconds = excluded.auto_pick_after_seconds",
-                )
-                .map_err(failed)?
-                .execute(params![
-                    organization,
-                    owner,
-                    settings.auto_pick,
-                    settings.auto_pick_after_seconds
-                ])
-                .map_err(failed)?;
-            Ok(())
         })
     }
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
@@ -3273,17 +3209,74 @@ impl ConversationSummaries for LocalConversationStore {
             Ok(true)
         })
     }
+    fn record_decision_change(
+        &self,
+        conversation_id: &ConversationId,
+        ask_id: &str,
+        change: DecisionChangeRecord,
+    ) -> ConversationFuture<'_, bool> {
+        let conversation_id = conversation_id.clone();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            decision_helper::record_decision_change(connection, &conversation_id, &ask_id, change)
+        })
+    }
+    fn changed_decisions(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, String>> {
+        let conversation_id = conversation_id.clone();
+        self.run(move |connection| decision_helper::changed_decisions(connection, &conversation_id))
+    }
+    fn record_follow_up(
+        &self,
+        conversation_id: &ConversationId,
+        execution: &str,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, ()> {
+        let conversation_id = conversation_id.clone();
+        let execution = execution.to_owned();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            decision_helper::record_follow_up(connection, &conversation_id, &execution, &ask_id)
+        })
+    }
+    fn follow_ups(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, Vec<String>>> {
+        let conversation_id = conversation_id.clone();
+        self.run(move |connection| decision_helper::follow_ups(connection, &conversation_id))
+    }
+    fn withdraw_decision_change(
+        &self,
+        conversation_id: &ConversationId,
+        execution: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        let conversation_id = conversation_id.clone();
+        let execution = execution.to_owned();
+        self.run(move |connection| {
+            decision_helper::withdraw_decision_change(connection, &conversation_id, &execution)
+        })
+    }
     fn helper_queue(
         &self,
         organization: &OrganizationId,
         owner: &PrincipalId,
         project_id: Option<&str>,
+        answered_since_ms: u64,
     ) -> ConversationFuture<'_, StoredHelperQueue> {
         let organization = organization.as_str().to_owned();
         let owner = owner.as_str().to_owned();
         let project_id = project_id.map(ToOwned::to_owned);
         self.run(move |connection| {
-            decision_helper::helper_queue(connection, &organization, &owner, project_id.as_deref())
+            decision_helper::helper_queue(
+                connection,
+                &organization,
+                &owner,
+                project_id.as_deref(),
+                answered_since_ms,
+            )
         })
     }
     fn list_helper_notes(
@@ -3392,8 +3385,10 @@ fn decode_decision_log_row(
             return Ok(None);
         }
     };
-    let changes =
-        serde_json::from_str::<Vec<DecisionChangeRecord>>(&changes_json).unwrap_or_default();
+    let Ok(changes) = serde_json::from_str::<Vec<DecisionChangeRecord>>(&changes_json) else {
+        unreadable("owner_decisions", &conversation_str);
+        return Ok(None);
+    };
     let prediction_choice = decision_helper::parse_prediction_choice(prediction_json.as_deref());
     Ok(Some(StoredDecisionLogRow {
         rowid,

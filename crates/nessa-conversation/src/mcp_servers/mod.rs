@@ -46,6 +46,8 @@ pub mod conversation_tools;
 #[cfg(unix)]
 mod decision_helper_tools;
 pub mod domain;
+#[cfg(unix)]
+mod helper_answers;
 pub mod infrastructure;
 pub mod owner_ask;
 mod page_tools;

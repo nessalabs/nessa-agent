@@ -44,6 +44,37 @@ export interface CaptionEntry {
   readonly data?: Readonly<Record<`data-${string}`, string>>
 }
 
+export function CaptionDisclosure({
+  open,
+  controls,
+  onToggle,
+  children,
+}: {
+  open: boolean
+  controls: string
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className="workspace-message-caption-button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      {children}
+      <svg
+        className="workspace-message-caption-chevron"
+        viewBox="0 0 10 10"
+        aria-hidden="true"
+      >
+        <path d="M3.5 2 6.5 5 3.5 8" />
+      </svg>
+    </button>
+  )
+}
+
 /**
  * The retry entry and what it opens: where the retries stand, and, pressed,
  * each different reason a try failed. The count says what it says now; a
@@ -63,22 +94,13 @@ export function useRetryEntry(retry: RetryCaption | undefined): {
       key: "retry",
       data: { "data-retry": retry.phase },
       node: canOpen ? (
-        <button
-          type="button"
-          className="workspace-message-caption-button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen((was) => !was)}
+        <CaptionDisclosure
+          open={open}
+          controls={id}
+          onToggle={() => setOpen((was) => !was)}
         >
           {text}
-          <svg
-            className="workspace-message-caption-chevron"
-            viewBox="0 0 10 10"
-            aria-hidden="true"
-          >
-            <path d="M3.5 2 6.5 5 3.5 8" />
-          </svg>
-        </button>
+        </CaptionDisclosure>
       ) : (
         <span>{text}</span>
       ),

@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act, StrictMode, useContext, useEffect } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import type { InstalledApp } from "@nessa/client"
+import type { AppViewPlace } from "../../workspace/model/app-view"
+import type { FrameBridge } from "../adapters/frame-bridge-driver"
+import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
+import { pickedCommands } from "../adapters/picked-commands"
+import { wholeAppView } from "../model/app-views"
+import { InstalledAppsContext, InstalledAppsProvider } from "./installed-apps-context"
+import { KeepsPicks } from "./keeps-picks"
+import { useFrameBridge } from "./use-frame-bridge"
+
+const page = { appId: "notes", view: "main" }
+const picked = {
+  id: "side-chat",
+  reference: { kind: "chat" as const, conversationId: "c1" },
+}
+const notes = (commands: InstalledApp["commands"]): InstalledApp => ({
+  appId: "notes",
+  packageVersion: "1.0.0",
+  digest: "0".repeat(64),
+  views: [wholeAppView],
+  commands,
+})
+const declares = [
+  { id: "side-chat", title: "Side chat", on: ["chat" as const], view: "main" },
+]
+
+let host: HTMLDivElement
+let root: Root
+let commands: ReturnType<typeof pickedCommands>
+let bridges: Partial<Record<AppViewPlace, FrameBridge>>
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  commands = pickedCommands()
+  bridges = {}
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+function Page({ place }: { place: AppViewPlace }) {
+  const bridge = useFrameBridge(page.appId, page.view, place)
+  useEffect(() => {
+    if (bridge) bridges[place] = bridge
+  }, [bridge, place])
+  return null
+}
+
+async function show(places: readonly AppViewPlace[], app = notes(declares)) {
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <InstalledAppsContext.Provider
+          value={{
+            ...defaults,
+            pickedCommands: commands,
+            listing: { kind: "ready", apps: [app] },
+          }}
+        >
+          {places.map((place) => (
+            <Page key={place} place={place} />
+          ))}
+        </InstalledAppsContext.Provider>
+      </StrictMode>,
+    ),
+  )
+}
+
+const defaults = (() => {
+  let value: Parameters<typeof InstalledAppsContext.Provider>[0]["value"] | undefined
+  function Read() {
+    value = useContext(InstalledAppsContext)
+    return null
+  }
+  const at = document.createElement("div")
+  const reader = createRoot(at)
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  act(() => reader.render(<Read />))
+  act(() => reader.unmount())
+  if (!value) throw new Error("the context has a default")
+  return value
+})()
+
+function heard(place: AppViewPlace): readonly string[] {
+  const posted: string[] = []
+  bridges[place]?.opened((message) => posted.push((message as { method: string }).method))
+  bridges[place]?.listening()
+  return posted
+}
+
+it("[PLUGCMD-003|unit|only-the-pane-is-told] tells the page in the pane, not the same page in the sidebar", async () => {
+  commands.pick(page, picked)
+  await show(["sidebar", "pane"])
+  expect(heard("sidebar")).toEqual(["nessa/app-context"])
+  expect(heard("pane")).toEqual(["nessa/app-context", "nessa/command"])
+})
+
+it("[PLUGCMD-003|unit|removed-command-is-not-told] tells nothing of a command an update took away", async () => {
+  await show(["pane"])
+  commands.pick(page, picked)
+  await show(["pane"], notes([]))
+  expect(heard("pane")).toEqual(["nessa/app-context"])
+})
+
+it("[PLUGCMD-003|unit|closed-page-drops-its-pick] drops a pick whose pane closed before the page was loaded", async () => {
+  const shown = (open: boolean) =>
+    act(async () =>
+      root.render(
+        <InstalledAppsContext.Provider value={{ ...defaults, pickedCommands: commands }}>
+          {open ? <KeepsPicks {...page}>loading</KeepsPicks> : null}
+        </InstalledAppsContext.Provider>,
+      ),
+    )
+  commands.pick(page, picked)
+  await shown(true)
+  await shown(false)
+  expect(commands.take(page)).toBeUndefined()
+})
+
+it("forgets what was picked when the window goes to another gateway", async () => {
+  const held: ReturnType<typeof pickedCommands>[] = []
+  function Read() {
+    held.push(useContext(InstalledAppsContext).pickedCommands)
+    return null
+  }
+  const gateway = () =>
+    ({ installed: async () => [notes(declares)] }) as unknown as InstalledAppsGateway
+  const first = gateway()
+  const shown = (from: InstalledAppsGateway) =>
+    act(async () =>
+      root.render(
+        <InstalledAppsProvider gateway={from} installable={false}>
+          <Read />
+        </InstalledAppsProvider>,
+      ),
+    )
+  await shown(first)
+  held.at(-1)?.pick(page, picked)
+  await shown(first)
+  expect(held.at(-1)).toBe(held[0])
+  await shown(gateway())
+  expect(held.at(-1)?.take(page)).toBeUndefined()
+})

@@ -108,7 +108,10 @@ function DecisionsFocus({
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
   const waitingDecisions = useWorkspaceSelector(selectWaitingDecisions)
   const { viewer, change, send } = useDecisionAnswers()
-  const autoPickWords = useAutoPickWords()
+  const projectId = useWorkspaceSelector(
+    (state) => selectSession(state, sessionId)?.channelId,
+  )
+  const autoPickWords = useAutoPickWords(projectId)
   const [selected, setSelected] = useState(openOn)
   if (selected === null && openOn !== null) setSelected(openOn)
   const [filter, setFilter] = useState<DecisionsFilter>(() =>

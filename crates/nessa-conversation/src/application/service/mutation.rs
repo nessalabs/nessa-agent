@@ -1,4 +1,5 @@
 //! Submit and exact-turn Stop consume the SDK mutation coordinator.
+use super::decision_log::FollowUp;
 use super::{
     conversation_session, load_conversation, ConversationCaller, ConversationDisposition,
     ConversationError, ConversationId, ConversationService, SubmissionMode, SubmissionReceipt,
@@ -18,6 +19,7 @@ use nessa_sdk::application::agent_execution::providers::ProviderSessionState;
 use nessa_sdk::domain::agent_execution::executions::{
     AgentSource, ExecutionId, Initiation, Initiator, InvocationStage,
 };
+use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
@@ -281,6 +283,18 @@ impl ConversationService {
         refuse_deleted(self, &id, &access)
             .await
             .map_err(MutationFailure::Target)?;
+        if let Some(ask) = &message.follow_up_of {
+            self.admit_follow_up(&id, &access, initiation.initiator(), ask, &execution_id)
+                .await
+                .map_err(MutationFailure::Target)?;
+        }
+        let follow_up = message.follow_up_of.clone().map(|ask| FollowUp {
+            conversation: id.clone(),
+            ask_id: ask,
+            caller: access.clone(),
+            execution: execution_id.clone(),
+            text: message.text.clone(),
+        });
         let service = self.clone();
         let delivery = Arc::new(Mutex::new(None));
         let captured = delivery.clone();
@@ -299,7 +313,11 @@ impl ConversationService {
             };
             let guarded = message.expected_selection.is_some() || message.expected_ask_id.is_some();
             let coordinator = MutationCoordinator::new(storage);
+            let plugin = service
+                .sending_plugin(&access)
+                .map_err(MutationFailure::Target)?;
             let mut target = SubmitTarget {
+                plugin,
                 service: service.clone(),
                 id,
                 caller: access,
@@ -339,6 +357,11 @@ impl ConversationService {
             if let Err(error) = self.repair_decision(&id, Some(&ask)).await {
                 tracing::warn!(%id, ?error, "the dispatched answer still needs its decision recorded");
             }
+        }
+        if let (Some(follow_up), Some(MutationOutcome::Dispatched)) =
+            (follow_up, progress.outcome())
+        {
+            self.keep_follow_up(follow_up).await;
         }
         match progress.outcome() {
             Some(MutationOutcome::NoEffect | MutationOutcome::RefusedBeforeAttempt) => {
@@ -531,6 +554,7 @@ pub(super) struct SubmissionPermit {
 }
 
 struct SubmitTarget {
+    plugin: Option<ExtensionAppId>,
     service: ConversationService,
     id: ConversationId,
     caller: ConversationCaller,
@@ -545,6 +569,9 @@ struct SubmitTarget {
 }
 impl SubmitTarget {
     fn writer(&self) -> Writer {
+        if let Some(plugin) = &self.plugin {
+            return Writer::Plugin(plugin.clone());
+        }
         match self.initiation.initiator() {
             Initiator::Agent(source) => Writer::Agent(source.clone()),
             _ => Writer::Person(self.initiation.clone(), self.offers_remember),
@@ -848,7 +875,7 @@ impl MutationTarget for StopTarget {
                         .map_err(|error| {
                             CreationInitializationFailure::Target(ConversationError::Agent(error))
                         })?;
-                    service.wake_thread_reports(&id);
+                    service.turns_ended(&id);
                     return Ok(MutationOutcome::Withdrawn);
                 }
                 if live
@@ -866,7 +893,7 @@ impl MutationTarget for StopTarget {
                             CreationInitializationFailure::Target(ConversationError::Agent(error))
                         })? {
                         QueueRemoval::Removed => {
-                            service.wake_thread_reports(&id);
+                            service.turns_ended(&id);
                             return Ok(MutationOutcome::Withdrawn);
                         }
                         QueueRemoval::NotPending => {}
@@ -1105,6 +1132,15 @@ pub(super) fn submission_fingerprint(
             .push(ask);
     } else if message.returns_ask {
         return Err(ConversationError::InvalidInput);
+    }
+    if let Some(ask_id) = &message.follow_up_of {
+        if message.expected_ask_id.is_some() || !is_interaction_key(ask_id) {
+            return Err(ConversationError::InvalidInput);
+        }
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(serde_json::json!(["follow_up", ask_id]));
     }
     let canonical = serde_json::to_vec(&canonical).map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();

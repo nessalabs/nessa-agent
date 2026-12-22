@@ -4420,6 +4420,7 @@ dependencies = [
  "nessa-mcp-authorization",
  "nessa-policy-table",
  "nessa-projection",
+ "nessa-projection-core",
  "nessa-protocol",
  "nessa-publish-core",
  "nessa-sdk",

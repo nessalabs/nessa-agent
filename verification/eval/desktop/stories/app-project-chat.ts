@@ -14,7 +14,7 @@ export default story(
     world: appWorld(),
   },
   async ({ world, people, abort }) => {
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const { app } = await installedApp(world, owner, "planner", ASKS)
     const { app: other } = await installedApp(world, owner, "elsewhere", ASKS)
     try {
