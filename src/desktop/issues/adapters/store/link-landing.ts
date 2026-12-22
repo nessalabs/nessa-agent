@@ -47,7 +47,7 @@ function openPageBeside(page: LinkPage): WorkspaceCommand<string | null> {
     const pageId = tabsOf(placesIn(getState()), project).tabs.at(-1)?.id ?? ""
     dispatch(workspaceActions.openedPageBeside({ pageId, room: measure() }))
     const held = selectHeldPages(getState() as unknown as HeldRoot).has(pageId)
-    if (!held) dispatch(placesActions.tabClosed({ project, tab: pageId, draftId: "" }))
+    if (!held) dispatch(placesActions.pageDropped({ pageId }))
     return held ? pageId : null
   }
 }

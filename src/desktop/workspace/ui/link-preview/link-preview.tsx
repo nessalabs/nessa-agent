@@ -69,8 +69,10 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
   const moved = useCallback(
     (location: BrowserLocation | null) => {
       if (!location?.url) return
-      const { url, title = null } = location
-      dispatch(workspaceActions.linkPreviewStepped({ kind: "moved", id, url, title }))
+      const { url, title = null, cloud = null } = location
+      dispatch(
+        workspaceActions.linkPreviewStepped({ kind: "moved", id, url, title, cloud }),
+      )
     },
     [dispatch, id],
   )

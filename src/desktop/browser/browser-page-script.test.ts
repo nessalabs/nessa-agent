@@ -56,6 +56,8 @@ function pageAt(address: string, framed = false) {
       const box = document.createElement("div")
       box.innerHTML = html
       const target = box.querySelector("b") ?? box.firstElementChild
+      const path: Element[] = []
+      for (let at = target; at && at !== box; at = at.parentElement) path.push(at)
       let stopped = false
       const event = {
         isTrusted: true,
@@ -65,7 +67,7 @@ function pageAt(address: string, framed = false) {
         ctrlKey: false,
         shiftKey: false,
         altKey: false,
-        composedPath: () => [document.createTextNode("x"), target, box],
+        composedPath: () => [document.createTextNode("x"), ...path, box],
         preventDefault: () => {
           stopped = true
         },
@@ -115,6 +117,27 @@ it("[LINKPOP-002|unit|page-decides] leaves a click the page answered, a modified
   expect(page.click("<p><b>Words</b></p>")).toBe(false)
   expect(pageAt("https://example.com/", true).click(away)).toBe(false)
   expect(page.sent).toEqual([])
+})
+
+it("[LINKPOP-002|unit|within] finds the link around a part of it that is sealed in its own tree", () => {
+  const page = pageAt("https://example.com/")
+  const away = document.createElement("a")
+  away.href = "https://other.test/"
+  const icon = away.appendChild(document.createElement("demo-icon"))
+  const inner = icon
+    .attachShadow({ mode: "open" })
+    .appendChild(document.createElement("span"))
+  expect(
+    page.click(link("https://example.com/"), { composedPath: () => [inner, icon, away] }),
+  ).toBe(true)
+})
+
+it("[LINKPOP-002|unit|long] lets a link too long to hand on open in place", () => {
+  const page = pageAt("https://example.com/")
+  expect(page.click(link(`https://other.test/?q=${"x".repeat(1_860)}`))).toBe(true)
+  expect(JSON.stringify(page.sent[0]).length + 32).toBeLessThan(2_048)
+  expect(page.click(link(`https://other.test/?q=${"x".repeat(1_900)}`))).toBe(false)
+  expect(page.sent).toHaveLength(1)
 })
 
 it("[LINKPOP-002|unit|sealed] never hands its channel to a page that watches how messages are written", () => {

@@ -7,7 +7,7 @@ import { makeChannel } from "./stores.ts"
 export interface LivePage {
   readonly key: string
   readonly url: string
-  readonly shows: number
+  readonly loads: number
   readonly bounds: { left: number; top: number; width: number; height: number } | null
 }
 
@@ -54,8 +54,9 @@ export async function installLivePages(page: Page): Promise<void> {
         drawn.delete(key)
         return Promise.resolve(null)
       }
-      const was = pages.live[key] ?? { key, url: "", shows: 0, bounds: null }
-      const shows = action.kind === "show" ? was.shows + 1 : was.shows
+      const was = pages.live[key] ?? { key, url: "", loads: 0, bounds: null }
+      const loads =
+        was.loads + (["show", "navigate", "reload"].includes(action.kind) ? 1 : 0)
       const url =
         action.kind === "show" || action.kind === "navigate"
           ? new URL(action.url ?? "").href
@@ -65,7 +66,7 @@ export async function installLivePages(page: Page): Promise<void> {
         action.kind === "show" || action.kind === "place"
           ? (action.bounds ?? null)
           : was.bounds
-      pages.live[key] = { key, url, shows, bounds }
+      pages.live[key] = { key, url, loads, bounds }
       draw(pages.live[key])
       return Promise.resolve({
         url,

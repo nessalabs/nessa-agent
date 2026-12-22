@@ -79,8 +79,8 @@ export default story(
     )
     const kept = await shownPage(page, NEXT, abort)
     assert.deepEqual(
-      [kept.key, kept.shows, (await livePages(page)).length],
-      [popped.key, 1, 1],
+      [kept.key, kept.loads, (await livePages(page)).length],
+      [popped.key, next.loads, 1],
       "the tab holds the same live page, never loaded again",
     )
 
@@ -107,8 +107,11 @@ export default story(
       "the kept page to stand right of the page it was opened from",
     )
     assert.deepEqual(
-      beside.map((one) => one.shows),
-      [1, 1],
+      beside.map((one) => [one.key, one.loads]),
+      [
+        [kept.key, kept.loads],
+        [over.key, 1],
+      ],
     )
   },
 )

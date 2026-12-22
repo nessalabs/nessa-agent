@@ -47,7 +47,7 @@ export default story(
       "the page stands inside the chat's right panel",
     )
     assert.deepEqual(
-      [kept.key, kept.shows, (await livePages(page)).length],
+      [kept.key, kept.loads, (await livePages(page)).length],
       [popped.key, 1, 1],
       "the panel holds the same live page, never loaded again",
     )

@@ -1,7 +1,6 @@
 import { offerPage } from "../../../browser/live-pages"
 import { keptPage, type ClickPoint } from "../../../browser/model/link-preview"
 import type { WorkspaceState } from "../../application/workspace-state"
-import { parseRemoteQualifiedId } from "../../model/gateway-id"
 import type { WorkspaceCommand } from "./commands"
 import { selectFocusedSessionId } from "./selectors"
 import { workspaceActions } from "./slice"
@@ -72,10 +71,7 @@ export function keepLinkPreview(open: OpenLinkPage): WorkspaceCommand {
   return (dispatch, getState) => {
     const preview = getState().workspace.linkPreview
     if (!preview) return
-    const { live, ...page } = keptPage(
-      preview,
-      preview.sessionId !== null && parseRemoteQualifiedId(preview.sessionId) !== null,
-    )
+    const { live, ...page } = keptPage(preview)
     const to = dispatch(open({ ...page, sessionId: preview.sessionId }))
     if (to === null) return
     if (live) offerPage(to, preview.id)

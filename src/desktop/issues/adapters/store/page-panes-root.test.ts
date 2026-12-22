@@ -21,7 +21,7 @@ const project = "desktop"
 const space = generalSpaceOf("one")
 const room = { width: 1400, height: 900, spare: 240 }
 
-async function start(coordinator = false) {
+async function start(coordinator = false, across = room) {
   const base = testIndex()
   const store = testStore(
     fakeSource({
@@ -32,6 +32,7 @@ async function start(coordinator = false) {
           : channel,
       ),
     }),
+    () => across,
   )
   await store.dispatch(loadWorkspace())
   await settle()
@@ -293,4 +294,25 @@ it("[TABSPLIT-003|integration|close-parked-pane] closes a parked page with its o
   expect(Object.keys(store.getState().workspace.tabLayouts)).not.toContain(
     `${project}/${page}`,
   )
+})
+
+it("[LINKPOP-004|integration|no-room] leaves a parked page in front when the pop-up's page finds no room beside it", async () => {
+  const store = await start(false, { width: 300, height: 200, spare: 0 })
+  const page = open(store, "https://one.test/")
+  chat(store, "b")
+  store.dispatch(placesActions.tabParked({ project, tab: page }))
+  const { parking } = store.getState().issues.places
+  store.dispatch(placesActions.parkedShown({ key: parking.parked[0]!.key }))
+  const before = store.getState().issues.places
+  expect(before.parking.front).not.toBeNull()
+  const pageId = store.dispatch(
+    projectLanding.beside!.open({
+      url: "https://two.test/",
+      private: false,
+      sessionId: null,
+    }),
+  )
+  expect(pageId).toBeNull()
+  expect(store.getState().issues.places.parking).toEqual(before.parking)
+  expect(records(store)).toEqual(["chat:b"])
 })

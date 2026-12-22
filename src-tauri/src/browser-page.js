@@ -102,14 +102,17 @@
     const country = labels.at(-1)?.length === 2 && shared.includes(labels.at(-2) ?? "")
     return labels.slice(country ? -3 : -2).join(".")
   }
+  const longest = 1900
   const openInPreview = (event) => {
     if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     if (window.top !== window) return
-    const node = event.composedPath().find((each) => each instanceof Element)
-    const link = node && node.closest ? node.closest("a[href]") : null
+    const link = event
+      .composedPath()
+      .find((each) => each instanceof Element && each.matches("a[href]"))
     if (!link || typeof link.href !== "string" || link.hasAttribute("download")) return
     if (link.protocol !== "http:" && link.protocol !== "https:") return
+    if (link.href.length > longest) return
     if (siteOf(link.hostname) === siteOf(location.hostname)) return
     event.preventDefault()
     post({ kind: "openPreview", href: link.href })

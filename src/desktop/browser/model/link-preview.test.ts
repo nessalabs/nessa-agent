@@ -59,26 +59,23 @@ it("[LINKPOP-003|unit|same-reference] answers the same pop-up when nothing about
   expect(stepPreview(open, { kind: "closed", id: "b" })).toBe(open)
 })
 
-it("[LINKPOP-004|unit|forwarded-page] keeps the address asked for when the page came through a cloud port", () => {
+it("[LINKPOP-004|unit|forwarded-page] keeps the cloud address of the page shown when it came through a cloud port", () => {
   const asked = stepPreview(null, {
     kind: "opened",
     id: "a",
     url: "http://localhost:3000/app",
   })
+  const at = { kind: "moved", id: "a", title: "Settings" } as const
   const preview = stepPreview(asked, {
-    kind: "moved",
-    id: "a",
-    url: "http://127.0.0.1:61234/app",
-    title: "App",
-  })!
-  expect(keptPage(preview, true)).toEqual({
-    url: "http://localhost:3000/app",
+    ...at,
+    url: "http://127.0.0.1:61234/settings?mode=edit#name",
+    cloud: "http://localhost:3000/settings?mode=edit#name",
+  })
+  expect(keptPage(preview!)).toEqual({
+    url: "http://localhost:3000/settings?mode=edit#name",
     private: false,
     live: false,
   })
-  expect(keptPage(preview, false)).toEqual({
-    url: "http://127.0.0.1:61234/app",
-    private: false,
-    live: true,
-  })
+  const away = stepPreview(preview, { ...at, url: urls[0]! })
+  expect(keptPage(away!)).toEqual({ url: urls[0], private: false, live: true })
 })

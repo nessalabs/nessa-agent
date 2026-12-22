@@ -251,13 +251,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       } else if (command === "closeTab") {
         if (event.repeat) return
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
-        if (shown === null || shown.project !== project || shown.tab === null)
-          return false
+        if (shown === null || shown.project !== project) return false
         const { panes: split } = now.workspace
         if (frontPage !== null && split !== null && panesOf(split).length > 1) {
           workspaceDispatch(closePane())
           return
         }
+        if (shown.tab === null) return false
         const before = document.activeElement
         const held = before !== null && before !== document.body
         if (shown.parked) dispatch(issuesActions.parkedClosed({ key: shown.parked.key }))
@@ -270,8 +270,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         })
       } else {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
-        if (shown?.project === project && shown.tab !== null)
-          addresses.current.get(frontPage ?? shown.tab.id)?.focusAddress()
+        const at = shown?.project === project ? (frontPage ?? shown.tab?.id) : null
+        if (at) addresses.current.get(at)?.focusAddress()
       }
     },
     { over: true },

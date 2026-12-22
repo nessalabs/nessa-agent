@@ -415,6 +415,8 @@ const placesSlice = createSlice({
         parking: parkingModel.unpark(state.parking, payload.key),
       }
     },
+    pageDropped: (state, { payload }: PayloadAction<{ pageId: string }>) =>
+      pageClosed(state, payload.pageId),
     browserPrivacy: (
       state,
       { payload }: PayloadAction<Project & { tab: string; private: boolean }>,
@@ -441,6 +443,7 @@ const keepsParkedFront = new Set<string>([
   placesActions.chatsSorted.type,
   placesActions.taskTabOpened.type,
   placesActions.pageAdded.type,
+  placesActions.pageDropped.type,
 ])
 
 export const placesReducer: typeof placesSlice.reducer = (state, action) => {

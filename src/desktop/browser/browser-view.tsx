@@ -24,6 +24,7 @@ export type BrowserLocation = {
   title?: string | null
   audible?: boolean
   parked?: boolean
+  cloud?: string
 }
 export type BrowserBar = Readonly<
   Record<`data-${string}`, string | number | boolean | undefined>
@@ -208,7 +209,8 @@ function OwnedBrowser({
     (location: BrowserLocation) => {
       if (disconnect !== generation.current) return
       address.current = location.url
-      listener.current?.(location)
+      const cloud = forwards.current?.cloudAddress(location.url) ?? null
+      listener.current?.(cloud === null ? location : { ...location, cloud })
     },
     [disconnect],
   )

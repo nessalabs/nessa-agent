@@ -197,7 +197,8 @@ that is no longer in front.
 | Option-Command-W, Shift-Command-W (browser) | nothing | close the tab | close the tab | close the tab |
 
 While a browser page beside another pane has focus, Command-W closes that
-pane and the page in it, and the tab stays. Otherwise closing with a key
+pane and the page in it. A tab of something else that held the page stays; the
+page's own tab goes with it, and what stood beside comes forward. Otherwise closing with a key
 closes the tab in front, so its neighbour comes forward
 (`CloseToNeighbour`). Unlike the ×, it does not start a width hold of its own (that hold only keeps the next × under a pointer); a hold an earlier × started still applies. When the close takes focus away with it, focus moves to the tab that came
 forward. The tab in front is read

@@ -14,6 +14,7 @@ export interface LivePage {
   readonly favicon: string | null
   readonly audible: boolean
   readonly permission: PermissionAsk | null
+  readonly popupOpen: boolean
 }
 
 export const handoverMs = 2_000

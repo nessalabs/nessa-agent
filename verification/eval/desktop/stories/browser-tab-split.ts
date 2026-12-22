@@ -104,7 +104,7 @@ export default story(
     await count(2, "the page beside the chat again")
     const live = await livePages(page)
     assert.deepEqual(
-      live.map((each) => [each.key, each.shows]),
+      live.map((each) => [each.key, each.loads]),
       [[loaded.key, 1]],
       "one live page through every move, never loaded again",
     )

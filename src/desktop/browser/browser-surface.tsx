@@ -47,7 +47,13 @@ import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { registerBrowserSurface } from "./browser-session"
-import { claimPage, closePage, releasePage, withdrawPage } from "./live-pages"
+import {
+  claimPage,
+  closePage,
+  releasePage,
+  withdrawPage,
+  type LivePage,
+} from "./live-pages"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
 import { PasskeyFallback } from "./passkey-fallback"
@@ -216,6 +222,7 @@ export function BrowserSurface({
   useLayoutEffect(() => {
     pending.current = permission
   }, [permission])
+  const replayed = useRef<{ takes: string; page: LivePage } | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
   const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
     title: null,
@@ -242,6 +249,10 @@ export function BrowserSurface({
   const coverIssued = useRef(new Set<string>())
   const placed = useRef("")
   const [popupOpen, setPopupOpen] = useState(false)
+  const sheet = useRef(false)
+  useLayoutEffect(() => {
+    sheet.current = popupOpen
+  }, [popupOpen])
   const [passkeyNotice, setPasskeyNotice] = useState(false)
   const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
@@ -428,7 +439,9 @@ export function BrowserSurface({
     [prepareCover, takePicture],
   )
   useLayoutEffect(() => {
-    const handed = takes ? claimPage(takes) : null
+    const again = replayed.current?.takes === takes ? replayed.current : null
+    replayed.current = null
+    const handed = again?.page ?? (takes ? claimPage(takes) : null)
     const key = handed?.key ?? crypto.randomUUID()
     owner.current = key
     if (handed) {
@@ -446,6 +459,9 @@ export function BrowserSurface({
       if (tabId) void previewPane(key, { kind: "adopt", tab: tabId }).catch(() => null)
       void followZoom(key, handed.url)
       setPermission(handed.permission)
+      setPopupOpen(handed.popupOpen)
+      pending.current = handed.permission
+      sheet.current = handed.popupOpen
       void loadPermissions(key).then((rows) => {
         if (owner.current === key) setRemembered(rows)
       })
@@ -459,16 +475,25 @@ export function BrowserSurface({
       native.current = false
       onDetach()
       goneListener.current?.()
-      if (peek && live)
-        releasePage(peek, {
-          key,
-          url: current.current,
-          title: title.current,
-          favicon: favicon.current,
-          audible: audible.current,
-          permission: pending.current,
+      const page = {
+        key,
+        url: current.current,
+        title: title.current,
+        favicon: favicon.current,
+        audible: audible.current,
+        permission: pending.current,
+        popupOpen: sheet.current,
+      }
+      if (peek && live) releasePage(peek, page)
+      else if (takes && live) {
+        const left = { takes, page }
+        replayed.current = left
+        queueMicrotask(() => {
+          if (replayed.current !== left) return
+          replayed.current = null
+          void closePage(key)
         })
-      else {
+      } else {
         if (peek) withdrawPage(peek)
         void closePage(key)
       }
