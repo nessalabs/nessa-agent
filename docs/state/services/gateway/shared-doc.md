@@ -1,0 +1,70 @@
+---
+id: gateway-shared-doc
+title: Carry edits between a document and people outside
+kind: statechart
+status: proposed
+parent: gateway
+summary: The owner's gateway carries a document's changes to and from the document's live room in Nessa Cloud, and the gateway's document stays the truth.
+sourceRevision: "f85d1e78bf469cb0e2a157aabc8501a002bed563"
+sources:
+  - design/features/gateway/shared-docs.md
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/SharedDocCarry.tla
+  config: tla/services/gateway/SharedDocCarry.cfg
+---
+# Carry edits between a document and people outside
+
+The gateway holds the document ([Edit a document together](live-doc.md) once
+that page lands). A published document also has a **room** in Nessa Cloud:
+an ordered list of changes that people outside read and add to. The room can't
+read a change, so it can't check one either. One chart follows the **carrier**,
+the part of the owner's gateway that joins one page's room:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Away
+    Away --> Behind: joined, told what came after `held`
+    Behind --> Behind: next change taken, saved in the document
+    Behind --> CaughtUp: dealt with the room's last change
+    CaughtUp --> Behind: somebody outside typed
+    CaughtUp --> Waiting: the document has more than the room / send it
+    Waiting --> CaughtUp: our change came back in order
+    CaughtUp --> Replacing: the room holds something the document can't take
+    Replacing --> Away: content replaced, everyone joins again
+    Behind --> Away: connection lost
+    CaughtUp --> Away: connection lost
+    Waiting --> Away: connection lost, the change is kept
+```
+
+The carrier keeps two things apart: the document, and the **mirror**, which is
+exactly what the room holds up to `held`. What to send is always "what the
+document has and the mirror lacks", so nothing is queued and nothing from
+outside is sent back to the people who typed it.
+
+| Event | What happens |
+| --- | --- |
+| A change from outside | The document saves it under the person who typed it. Only then do the mirror and `held` move on. If the document can't save it, the carrier joins again from the old `held` and gets it once more. |
+| A change here | Once caught up, everything the room lacks goes as one change. The next waits for the answer. |
+| Connection lost | An unanswered change keeps its id, and the room keeps one change for each id. |
+| The gateway stops | `held`, the mirror and the unanswered change are gone. The carrier starts from the room's saved copy. A change sent twice merges to the same text. |
+| The room asks for a saved copy | The mirror goes, with `held` as its place. |
+| A change the document can't take | It is skipped, and the ones after it that fit are still taken. At the room's end the carrier replaces the room's content with the document. |
+| Someone else replaced the content | The room's generation is new, so the carrier starts from its beginning. |
+
+## Rules the model checks
+
+| Rule | Meaning |
+|---|---|
+| `BothSidesTheSame` | With nothing left to carry, the document and the room hold the same text. |
+| `NothingForgotten` | The carrier rests only when the document has everything from the room, and the mirror is the room. |
+| `OutsideIsKept` | Every change the carrier counts as dealt with is saved in the document. |
+| `CopyIsExact` | A saved copy is the changes it stands for, no more and no fewer. |
+| `NoEcho` | People outside never get their own changes sent back. |
+| `ReplacedKeepsAll` | Replacing the content loses no change that the document can take. |
+
+The model has one change typed here, one outside, one the document can't take,
+one failure and one replacement. With two of each it also holds (311,266
+states), which is more than the checker takes on every run. Two gateways never
+carry one page: a page belongs to the gateway that published it. The negative controls are in
+[shared-doc.mjs](../../../../scripts/state-docs/probes/shared-doc.mjs).
