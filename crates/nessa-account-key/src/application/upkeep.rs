@@ -1,7 +1,9 @@
-use nessa_account_key_core::{next_upkeep_step, StoredRecovery, Upkeep, UpkeepStep};
+use nessa_account_key_core::{
+    new_code_waits, next_upkeep_step, StoredRecovery, Upkeep, UpkeepStep,
+};
 
-use super::{keys::Open, line::Recorded, AccountKeys, Action, Initiator, VaultCode};
-use crate::domain::{recovery_half, with_recovery, AccountKeyProblem};
+use super::{keys::Open, AccountKeys, Action, Initiator, VaultCode};
+use crate::domain::{AccountKeyProblem, CodeHalves};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upkept {
@@ -11,6 +13,19 @@ pub enum Upkept {
 }
 
 const MOST_STEPS: usize = 8;
+
+fn stored_recovery(code: Option<VaultCode>, stored: CodeHalves) -> StoredRecovery {
+    if code.is_some_and(|code| code.halves == stored) {
+        StoredRecovery::ThisVaults
+    } else {
+        StoredRecovery::Another
+    }
+}
+
+pub(super) fn code_waits(code: Option<VaultCode>, stored: CodeHalves) -> bool {
+    let needs_locking = code.is_some_and(|code| code.needs_locking);
+    new_code_waits(code.is_some(), needs_locking, stored_recovery(code, stored))
+}
 
 impl AccountKeys {
     pub async fn keep_up(&self) -> Result<Upkept, AccountKeyProblem> {
@@ -38,45 +53,28 @@ impl AccountKeys {
     }
 
     async fn upkeep_step(&self, open: &mut Open) -> Result<UpkeepStep, AccountKeyProblem> {
-        let found = self.refresh(open).await?;
-        let code = open
-            .line
-            .store(self.world.codes.current(open.line.generation))
-            .await?;
-        let stored = match &found {
-            Some(now) => recovery_half(&now.record)?,
-            None => None,
+        let Some(now) = self.refresh(open).await? else {
+            return Ok(UpkeepStep::Rest);
         };
+        let code = self.vault_code(&open.line).await?;
+        let stored = now.code();
         let step = next_upkeep_step(Upkeep {
-            is_in: found.is_some(),
+            is_in: true,
             vault_has_code: code.is_some(),
             needs_locking: code.is_some_and(|code| code.needs_locking),
-            stored: match (stored, code) {
-                (None, _) => StoredRecovery::None,
-                (Some(stored), Some(code)) if stored == code.half => StoredRecovery::ThisVaults,
-                (Some(_), _) => StoredRecovery::Another,
-            },
+            stored: stored_recovery(code, stored),
             keys_left: open.kept.keys_left(),
         });
         let generation = open.line.generation;
         let line = open.line.clone();
         let codes = &self.world.codes;
-        match (step, code, stored) {
-            (UpkeepStep::LockForThisVaultsCode, Some(code), _) => {
-                self.audited(
-                    &line,
-                    Initiator::Upkeep,
-                    Action::LockForRecoveryCode,
-                    async |on| self.lock_for(&on, code, open).await,
-                )
-                .await?;
-            }
-            (UpkeepStep::ClearTheMark, Some(code), _) => {
-                let work = async |_| line.store(codes.locked(generation, &code.half)).await;
+        match step {
+            UpkeepStep::ClearTheMark => {
+                let work = async |_| line.store(codes.locked(generation, &stored)).await;
                 self.audited(&line, Initiator::Upkeep, Action::ClearRecoveryMark, work)
                     .await?;
             }
-            (UpkeepStep::TakeTheStoredCode, _, Some(stored)) => {
+            UpkeepStep::TakeTheStoredCode => {
                 let work = async |_| {
                     if line.store(codes.take(generation, &stored)).await? {
                         Ok(())
@@ -87,29 +85,8 @@ impl AccountKeys {
                 self.audited(&line, Initiator::Upkeep, Action::TakeRecoveryCode, work)
                     .await?;
             }
-            _ => {}
+            UpkeepStep::LockKeysAgain | UpkeepStep::Rest => {}
         }
         Ok(step)
-    }
-
-    async fn lock_for(
-        &self,
-        on: &Recorded,
-        code: VaultCode,
-        open: &mut Open,
-    ) -> Result<(), AccountKeyProblem> {
-        self.change(on, open, |now| {
-            if recovery_half(&now.record)? == Some(code.half) {
-                return Ok(None);
-            }
-            Ok(Some(with_recovery(
-                &*self.world.entropy,
-                &now.record,
-                &now.secret,
-                &code.half,
-            )?))
-        })
-        .await
-        .map(|_| ())
     }
 }

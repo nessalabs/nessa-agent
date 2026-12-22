@@ -48,6 +48,7 @@ impl PageViews for Views {
                 anyone: None,
                 change: 1,
             },
+            access_fixed: None,
             badge: false,
             server_unlock: None,
             draft: read.draft.map(|draft| PageDraft {

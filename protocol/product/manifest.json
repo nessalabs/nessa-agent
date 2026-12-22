@@ -2672,6 +2672,18 @@
       "lane": "requests",
       "result": "AccountKeyChangeResult"
     },
+    "accountKey.replaceCode": {
+      "params": "AccountKeyReplaceCodeParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.acceptReplaced": {
+      "params": "AccountKeyAcceptReplacedParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
     "accountKey.setServerAccess": {
       "params": "AccountKeySetServerAccessParams",
       "grant": "accountKey.manage",

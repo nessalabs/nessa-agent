@@ -42,7 +42,7 @@ use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
 use nessa_protocol::conversation::view::{
     ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
     ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
-    ConversationReviewEntry, ConversationReviewKind,
+    ConversationPublishAsk, ConversationReviewEntry, ConversationReviewKind,
 };
 use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
@@ -104,7 +104,10 @@ fn options(
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
     match ask {
-        ReviewAsk::RunTool | ReviewAsk::WriteFolder | ReviewAsk::BrowserTabs => &TOOL,
+        ReviewAsk::RunTool
+        | ReviewAsk::WriteFolder
+        | ReviewAsk::BrowserTabs
+        | ReviewAsk::PublishPage => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
         ReviewAsk::BrowserRead => &BROWSER_READ,
         ReviewAsk::BrowserEffect => &BROWSER_EFFECT,
@@ -142,6 +145,7 @@ pub enum ReviewAsk {
     BrowserEffect,
     BrowserRead,
     BrowserTabs,
+    PublishPage,
 }
 
 impl ReviewAsk {
@@ -153,7 +157,8 @@ impl ReviewAsk {
             | Self::WriteFolder
             | Self::BrowserEffect
             | Self::BrowserRead
-            | Self::BrowserTabs => ConversationPermissionAsk::Tool,
+            | Self::BrowserTabs
+            | Self::PublishPage => ConversationPermissionAsk::Tool,
             Self::SendMessage => ConversationPermissionAsk::Message,
         }
     }
@@ -560,6 +565,30 @@ impl AppReviews {
             ask,
             browser,
         );
+        self.admit_review(epoch, permission_id, app, review)
+    }
+
+    pub fn open_publish(
+        self: &Arc<Self>,
+        epoch: u64,
+        permission_id: String,
+        app: &McpAppRef,
+        server: &str,
+        publish: ConversationPublishAsk,
+    ) -> Result<Waiting, ReviewRefusal> {
+        let arguments = serde_json::to_string(&publish).map_err(|_| ReviewRefusal::TooLarge)?;
+        let review = ConversationPermission {
+            publish: Some(publish),
+            ..review_of(
+                &format!("{:032x}", Uuid::new_v4().as_u128()),
+                &permission_id,
+                ReviewAsk::PublishPage,
+                app,
+                server,
+                super::PUBLISH_PAGE_TOOL,
+                &arguments,
+            )
+        };
         self.admit_review(epoch, permission_id, app, review)
     }
 
@@ -1021,6 +1050,7 @@ fn review_of(
             ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
             ReviewAsk::BrowserRead => "An agent asks to read a browser tab".to_owned(),
             ReviewAsk::BrowserTabs => "An agent asks to see your browser tabs".to_owned(),
+            ReviewAsk::PublishPage => "An agent asks to publish a page".to_owned(),
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),
@@ -1035,6 +1065,7 @@ fn review_of(
         ask: ask.shown(),
         deadline: None,
         browser: None,
+        publish: None,
     }
 }
 

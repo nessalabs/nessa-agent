@@ -1,6 +1,6 @@
 use crate::application::{
     ArtifactListingStore, ChatFacets, ConversationError, ConversationFuture, FileFacet, KindsBound,
-    ListedActor, ListedArtifact, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
+    ListedActor, ListedArtifact, Located, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
     WalkedRow,
 };
 use nessa_local_database::{
@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 const DEFINITION: &str = include_str!("artifact_listing.sql");
 
-const UPGRADES: &[Upgrade] = &[Upgrade::new(
+const UPGRADES: &[Upgrade] = &[
+ Upgrade::new(
     3,
     "ALTER TABLE artifact_listing ADD COLUMN app TEXT CHECK (app IS NULL OR actor_kind = 'person');
 
@@ -27,7 +28,11 @@ UPDATE listing_identity
 SET last_token = max(last_token, (SELECT coalesce(max(token), 0) FROM artifact_owed));
 
 PRAGMA user_version = 4;",
-)];
+),
+ Upgrade::new(4, "CREATE INDEX artifact_listing_artifact ON artifact_listing (artifact);
+
+PRAGMA user_version = 5;",),
+];
 
 const BUSY: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -471,6 +476,25 @@ impl ArtifactListingStore for LocalArtifactListing {
             } else {
                 Marked::Kept
             })
+        })
+    }
+
+    fn locate(&self, artifact: &str) -> ConversationFuture<'_, Option<Located>> {
+        let artifact = artifact.to_owned();
+        self.run(move |connection| {
+            connection
+                .prepare_cached(
+                    "SELECT conversation, name FROM artifact_listing WHERE artifact = ?1 LIMIT 1",
+                )
+                .map_err(failed)?
+                .query_row([artifact], |row| {
+                    Ok(Located {
+                        conversation: row.get(0)?,
+                        name: row.get(1)?,
+                    })
+                })
+                .optional()
+                .map_err(failed)
         })
     }
 }

@@ -9,14 +9,15 @@ use nessa_cloud_sealing::{
 };
 
 use super::{
-    keys::{In, Open, Trusted},
+    following::Trusted,
+    keys::{Checked, In, Open},
     line::Recorded,
-    AccountKeys, Action, Initiator, Order, Session, Status, StatusView,
+    upkeep::code_waits,
+    AccountKeys, Action, Initiator, Order, Person, Session, Status, StatusView,
 };
 use crate::domain::{
-    earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, ComparedDevice,
-    DeviceCard, Kept, KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS,
-    DEVICE_PREFIX,
+    has_hex, new_id, with_device, AccountKeyProblem, Answered, ComparedDevice, DeviceCard, Kept,
+    KeptJoining, KeptLettingIn, KeyServiceProblem, SentYes, APPROVAL_LASTS_MS, DEVICE_PREFIX,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -245,9 +246,21 @@ impl AccountKeys {
         if open.kept.joining.is_some() {
             self.go_on_joining(&mut open).await?;
         }
-        let found = self.refresh(&mut open).await?;
+        let found = match self.refresh(&mut open).await {
+            Err(AccountKeyProblem::Replaced { version }) => {
+                return Ok(StatusView {
+                    status: Status::Replaced { version },
+                    server_access: None,
+                    new_code_waits: false,
+                    joining: None,
+                })
+            }
+            found => found?,
+        };
         if let Some(now) = found {
+            let code = self.vault_code(&open.line).await?;
             return Ok(StatusView {
+                new_code_waits: code_waits(code, now.code()),
                 status: if open.kept.keys_left() {
                     Status::Changing
                 } else {
@@ -268,6 +281,7 @@ impl AccountKeys {
         Ok(StatusView {
             status,
             server_access: None,
+            new_code_waits: false,
             joining,
         })
     }
@@ -490,19 +504,25 @@ impl AccountKeys {
         if self.world.clock.now_ms() >= joining.expires_at_ms + APPROVAL_LASTS_MS {
             return self.stop_joining(open).await;
         }
-        let trusted = Trusted {
+        let named = Person {
             version: answer.version,
             halves: answer.halves,
         };
         let Some(record) = open.line.account_key().await? else {
             return Ok(());
         };
-        let Ok(found) = self.check(open, trusted, record).await? else {
-            return Ok(());
+        let newest = &record.public_key;
+        let Some((_, known)) = self.key_with(&open.line, newest, &named).await? else {
+            return Err(AccountKeyProblem::NotTrusted);
         };
-        let answered = earlier_secret(&found.record, &found.secret, answer.version)?;
+        let trusted = Trusted::known(&known);
+        let found = match self.check(open, &trusted, record).await? {
+            Checked::In(found) => found,
+            Checked::OutOfReach(_) => return Err(AccountKeyProblem::NotTrusted),
+            Checked::LeftOut(_) | Checked::Replaced { .. } | Checked::TooFar(_) => return Ok(()),
+        };
         let opened = Answered {
-            halves: KeyPairs::of(&answered)?.halves(),
+            halves: found.keys_of(answer.version)?.halves(),
             ..answer.clone()
         };
         if !joining.progress.is_in_with(&opened) {
@@ -576,7 +596,7 @@ impl AccountKeys {
                 if !may_answer(counted, time, Kept::MOST_LETTING_IN) {
                     return Ok(());
                 }
-                let halves = KeyPairs::of(&now.secret)?.halves();
+                let halves = KeyPairs::of(&now.own.secret)?.halves();
                 let one = KeptLettingIn {
                     approval: record.approval,
                     device: record.device,
@@ -733,7 +753,7 @@ impl AccountKeys {
                     Ok(Some(with_device(
                         &*self.world.entropy,
                         &now.record,
-                        &now.secret,
+                        &now.own.secret,
                         &card,
                         vec![introduction.clone()],
                     )?))
@@ -762,13 +782,10 @@ impl AccountKeys {
                 let is_open = |one: &KeptLettingIn| one.approval == approval && !one.over;
                 let is_open = open.kept.letting_in.iter().any(is_open);
                 let mut yes = open.kept.sent_yes.iter();
-                let yes = yes.find(|one| one.approval == approval).cloned();
-                if let Some(yes) = yes {
-                    self.replace(&on, &mut open, order.initiator(), |now, _| {
-                        Ok((Some(yes.device.clone()), now.record.server_access))
-                    })
-                    .await?;
-                } else if !is_open {
+                if yes.any(|one| one.approval == approval) {
+                    return Err(AccountKeyProblem::RecoveryCodeNeeded);
+                }
+                if !is_open {
                     return Err(AccountKeyProblem::ApprovalNotFound);
                 }
                 self.close(&on, &open, approval).await?;

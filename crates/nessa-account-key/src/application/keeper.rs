@@ -6,25 +6,52 @@ use nessa_timer::clock;
 use tokio::sync::{Mutex, Notify};
 use zeroize::Zeroizing;
 
+use super::keys::hold;
 use super::requests::{digest_of, ForSomethingElse, Request, Requests};
 use super::{
     AccountKeys, ApprovalView, Caller, DeviceView, Initiator, Order, Progress, Session, SignedIn,
     Status, StatusView, StoreProblem, Upkept,
 };
-use crate::domain::AccountKeyProblem;
+use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
 const LOOKS_AT_THE_VAULT_EVERY: Duration = Duration::from_secs(5);
 
 pub enum Change {
     Create,
     Ask,
-    ConfirmNumber { approval: String, number: String },
+    ConfirmNumber {
+        approval: String,
+        number: String,
+    },
     StopAsking,
-    LetIn { approval: String, number: String },
-    TurnAway { approval: String },
-    Recover { code: Zeroizing<String> },
-    RemoveDevice { device: String },
-    SetServerAccess { on: bool, confirmed: bool },
+    LetIn {
+        approval: String,
+        number: String,
+    },
+    TurnAway {
+        approval: String,
+    },
+    Recover {
+        code: Zeroizing<String>,
+    },
+    RemoveDevice {
+        device: String,
+        code: Option<Zeroizing<String>>,
+    },
+    ReplaceCode {
+        code: Option<Zeroizing<String>>,
+    },
+    AcceptReplaced {
+        version: u32,
+    },
+    SetServerAccess {
+        on: bool,
+        confirmed: bool,
+    },
+}
+
+fn words_of(code: &Option<Zeroizing<String>>) -> &str {
+    code.as_ref().map_or("", |code| code.as_str())
 }
 
 impl Change {
@@ -37,7 +64,9 @@ impl Change {
             Self::LetIn { approval, number } => format!("let in {approval} {number}"),
             Self::TurnAway { approval } => format!("turn away {approval}"),
             Self::Recover { code } => format!("recover {}", code.as_str()),
-            Self::RemoveDevice { device } => format!("remove {device}"),
+            Self::RemoveDevice { device, code } => format!("remove {device} {}", words_of(code)),
+            Self::ReplaceCode { code } => format!("replace the code {}", words_of(code)),
+            Self::AcceptReplaced { version } => format!("accept {version}"),
             Self::SetServerAccess { on, confirmed } => format!("servers {on} {confirmed}"),
         })
     }
@@ -61,6 +90,21 @@ pub struct AccountKeeper {
     signed_in: Arc<SignedIn>,
     signal: Notify,
     requests: Mutex<Requests>,
+    known: std::sync::Mutex<Option<Known>>,
+}
+
+struct Known {
+    whose: (u64, Session),
+    status: StatusView,
+}
+
+fn as_told_after_sending(problem: AccountKeyProblem) -> AccountKeyProblem {
+    match problem {
+        AccountKeyProblem::VaultLocked | AccountKeyProblem::NotConnected => {
+            KeyServiceProblem::Unavailable.into()
+        }
+        problem => problem,
+    }
 }
 
 impl AccountKeeper {
@@ -71,6 +115,7 @@ impl AccountKeeper {
             signed_in,
             signal: Notify::new(),
             requests: Mutex::default(),
+            known: std::sync::Mutex::default(),
         }
     }
 
@@ -84,14 +129,31 @@ impl AccountKeeper {
     }
 
     pub async fn status(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
-        self.keys.status_for(order).await
+        let Err(pause) = self.keys.may_go_on_by_itself(&order.session().account) else {
+            return self.reads_status(order).await;
+        };
+        self.keys.still(order)?;
+        let known = hold(&self.known);
+        let known = known.as_ref().filter(|one| one.whose == order.whose());
+        known.map(|one| one.status.clone()).ok_or(pause)
+    }
+
+    async fn reads_status(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
+        let status = self.keys.status_for(order).await?;
+        *hold(&self.known) = Some(Known {
+            whose: order.whose(),
+            status: status.clone(),
+        });
+        Ok(status)
     }
 
     pub async fn approvals(&self, order: &Order) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
+        self.keys.may_go_on_by_itself(&order.session().account)?;
         self.keys.approvals(order).await
     }
 
     pub async fn devices(&self, order: &Order) -> Result<Vec<DeviceView>, AccountKeyProblem> {
+        self.keys.may_go_on_by_itself(&order.session().account)?;
         self.keys.devices(order).await
     }
 
@@ -125,6 +187,7 @@ impl AccountKeeper {
             let removes = matches!(change, Change::RemoveDevice { .. });
             let gets_in = matches!(change, Change::Create | Change::Recover { .. });
             let mut changed = self.makes(order.clone(), change).await;
+            *hold(&self.known) = None;
             self.looks_soon();
             if before == Progress::Sent {
                 changed = match changed {
@@ -144,12 +207,17 @@ impl AccountKeeper {
                     Err(_) => before.max(order.progress()),
                 },
             );
-            changed?;
+            if order.progress() == Progress::NothingSent {
+                changed?;
+            } else {
+                changed.map_err(as_told_after_sending)?;
+            }
         } else {
             self.keys.writes_every_end().await?;
         }
         drop(requests);
-        Ok(self.keys.status_for(&order).await?)
+        let status = self.reads_status(&order).await;
+        Ok(status.map_err(as_told_after_sending)?)
     }
 
     async fn is_in(&self, order: &Order) -> Result<bool, AccountKeyProblem> {
@@ -171,7 +239,15 @@ impl AccountKeeper {
             }
             Change::TurnAway { approval } => keys.turn_away(order, &approval).await?,
             Change::Recover { code } => keys.recover(order, &code).await?,
-            Change::RemoveDevice { device } => keys.remove_device(order, &device).await?,
+            Change::RemoveDevice { device, code } => {
+                let code = code.as_ref().map(|code| code.as_str());
+                keys.remove_device(order, &device, code).await?;
+            }
+            Change::ReplaceCode { code } => {
+                let code = code.as_ref().map(|code| code.as_str());
+                keys.replace_code(order, code).await?;
+            }
+            Change::AcceptReplaced { version } => keys.accept_replaced(order, version).await?,
             Change::SetServerAccess { on, .. } => keys.set_server_access(order, on).await?,
         }
         Ok(())
@@ -207,10 +283,16 @@ impl AccountKeeper {
         if self.keys.writes_every_end().await.is_err() {
             return Ended::Failed;
         }
-        match self.keys.status().await {
+        let status = match self.keys.admits(Initiator::Upkeep) {
+            Ok(order) => self.reads_status(&order).await,
+            Err(problem) => Err(problem),
+        };
+        match status {
             Ok(view) => match view.status {
                 Status::Waiting => return Ended::WaitsForApproval,
-                Status::NoneYet | Status::Missing => return Ended::Rested,
+                Status::NoneYet | Status::Missing | Status::Replaced { .. } => {
+                    return Ended::Rested
+                }
                 Status::Ready | Status::Changing => {}
             },
             Err(_) => return Ended::Failed,

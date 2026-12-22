@@ -11,6 +11,8 @@ pub mod application;
 pub mod directory;
 pub mod domain;
 pub mod infrastructure;
+pub mod publish;
+pub mod shared_docs;
 pub mod usage;
 pub mod webhooks;
 

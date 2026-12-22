@@ -2997,6 +2997,20 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `nessa-server/src/composition/account_key.rs` composes it. Rules:
   [account-key-connection.md](../design/features/gateway/account-key-connection.md).
 
+## Publishing pages
+
+- `crates/nessa-publish-core`: the decisions of a publish and the bounds of a page's
+  name and note, with no I/O. `publish_proofs.rs` holds the Kani proofs.
+- `crates/nessa-publish`: publishing, going back, access and take-down for pages on
+  Nessa pages. `application/` has the steps and ports, `infrastructure/` the HTTP
+  client, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
+  both.
+- `crates/nessa-gateway/src/nessa_cloud/publish`: the signed-in account, artifacts,
+  audit files and the agent's question. `product/publish.rs` is the wire, and
+  `crates/nessa-server/src/composition/pages.rs` builds it.
+- `crates/nessa-conversation/src/application/agent_pages.rs` is the port behind the
+  `publish_page` tool; `service/publish_page.rs` asks the person.
+
 ## Reusable local vault
 
 - `crates/nessa-vault-core`: password, waiting and recovery-code rules, no I/O, with
@@ -3121,6 +3135,29 @@ Versions stay with the artifact store and access with its policy; this crate
 only asks for them. Nothing constructs `LiveDocs` in a gateway yet: that waits
 for the gateway to open the artifact store, and until then `doc.*` answers
 `not_available_yet`.
+
+## Documents shared with people outside
+
+[`nessa-shared-docs`](../crates/nessa-shared-docs/src/lib.rs) carries a live
+document's edits to the page's room in Nessa Cloud and back, moves the content
+when a page goes public or private, and hands the page's key to who joined. Its
+rules are [shared documents](../design/features/gateway/shared-docs.md); its
+charts are [carrying edits](state/services/gateway/shared-doc.md),
+[switching](state/services/gateway/shared-doc-switch.md) and
+[handing out the key](state/services/gateway/shared-doc-keys.md).
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-shared-docs-core` | With no I/O: how far a room was read and what may be sent, the next step of a switch, whose key to give or take back, and how long to wait |
+| `crates/nessa-shared-docs/src/application/shared_docs.rs` | One carrier for each shared page: starting, stopping, settling after a switch |
+| `crates/nessa-shared-docs/src/application/carrier.rs` | One connection to a room: joining and everything it hears |
+| `crates/nessa-shared-docs/src/application/send.rs` | What goes to the room: changes, saved copies, replacements, cursors |
+| `crates/nessa-shared-docs/src/application/desk.rs` | The owner's seat in the live document, and the steps of a switch |
+| `crates/nessa-shared-docs/src/application/key_keeper.rs` | Who has a page's key, one step at a time for each page |
+| `crates/nessa-shared-docs/src/application/follower.rs` | Follows the gateway's record of shared pages |
+| `crates/nessa-shared-docs/src/domain` | What each refusal and end asks for, and a key's name |
+| `crates/nessa-shared-docs/src/infrastructure` | The live service over HTTP and a socket, and the account key |
+| `crates/nessa-shared-docs/src/stand_ins` | The live service and the other ports in memory, with faults a test can order |
 
 ## Building one app together
 

@@ -32,6 +32,11 @@ nessa-builders = { path = "../nessa-builders" }
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-shared-docs = { path = "../nessa-shared-docs" }
+nessa-publish = { path = "../nessa-publish" }
+nessa-publish-core = { path = "../nessa-publish-core" }
+time = "0.3"
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
@@ -65,7 +70,6 @@ nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-docs-core = { path = "../nessa-docs-core" }
-nessa-docs = { path = "../nessa-docs" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
@@ -169,12 +173,12 @@ nessa-conversation = { path = "../nessa-conversation", features = ["test-support
 # Ephemeral isolated TLS recipients use real platform verification with a
 # fresh CA and short-lived server-auth leaf, including on macOS.
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
-time = "0.3"
 # Cancel actual HTTP service futures at a deterministic command-storage gate.
 tower = { version = "0.5", features = ["util"] }
 # Online process tests drive the example's command entry point.
 nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
+nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
 # Actual native-session tests share the existing paired gateway process fixture.
 nessa-device-client = { path = "../nessa-device-client" }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.

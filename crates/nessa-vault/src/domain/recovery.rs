@@ -30,7 +30,10 @@ impl RecoveryCode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RecoveryPublicKey(pub [u8; 32]);
+pub struct RecoveryPublicKey {
+    pub sealing: [u8; 32],
+    pub approver: [u8; 32],
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecoveryLock {

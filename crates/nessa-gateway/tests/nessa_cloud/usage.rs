@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use url::Url;
 
 use crate::nessa_cloud::directory_support::{cloud, connection};
-use crate::nessa_cloud::domain::{AccountAccess, AccountToken};
+use crate::nessa_cloud::domain::{AccountAccess, AccountToken, CloudTier};
 use crate::nessa_cloud::usage::{
     infrastructure::{ConnectedUsageAccounts, HttpUsageService},
     CloudUsageReader, UsageAccounts, UsageRefusal, UsageService,
@@ -51,6 +51,7 @@ fn access(signed_in: &str) -> AccountAccess {
     AccountAccess {
         account: account.into(),
         username: None,
+        tier: CloudTier::Free,
         device: "device".into(),
         token,
     }

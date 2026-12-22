@@ -377,6 +377,14 @@
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
     {
+      "method": "accountKey.replaceCode",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
+      "method": "accountKey.acceptReplaced",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
       "method": "accountKey.setServerAccess",
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },

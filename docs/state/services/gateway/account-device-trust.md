@@ -75,8 +75,8 @@ A device leaves only with a new account key. So when a lock disappears and the
 version stays the same, somebody hid it: the device is still listed and can
 still be removed.
 
-Turning server access off makes a new account key too, and keeps every device:
-it is not about a lost one.
+A new recovery code makes a new account key too, and keeps every device: it is
+not about a lost one. Turning server access off keeps the account key.
 
 ## Rules the model checks
 
