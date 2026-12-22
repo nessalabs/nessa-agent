@@ -848,7 +848,7 @@ jobs:
         uses: ./.github/actions/pnpm-install
       - name: Build the desktop window the runtime serves
         if: ${{ !cancelled() }}
-        run: pnpm build && mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
+        run: pnpm build && pnpm eval:web
       - name: Install Playwright Chromium for desktop eval smoke
         if: ${{ !cancelled() }}
         run: pnpm exec playwright install chromium
@@ -877,30 +877,35 @@ jobs:
         env:
           NESSA_RUNTIME_PROFILE: ${{ needs.changes.outputs.packaging != 'false' && 'release' || 'dev' }}
         run: node scripts/desktop/prepare.mjs
-      # This is the one platform where Tauri has a native WebDriver for the
-      # WebKit host. It drives the real embedded executable through a message
-      # and attachment, then proves the app, provider, gateway, and drivers are
-      # gone. macOS still gets the release-profile compile in `macos-tests`;
-      # WKWebView has no corresponding WebDriver endpoint.
-      - name: Install native desktop WebDriver
-        if: ${{ !cancelled() }}
-        run: cargo install tauri-driver --version 2.0.6 --locked
-      - name: Exercise the native desktop window
+      # This is the one platform with a WebDriver for the app's own web view.
+      # macOS still gets the release-profile compile in `macos-tests`; WKWebView
+      # has no corresponding WebDriver endpoint.
+      - name: Package the older and newer apps
+        id: packages
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
+        timeout-minutes: 40
+        run: pnpm eval:native
+      - name: Exercise the packaged app, its update and its vault
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
+        run: >-
+          xvfb-run --auto-servernum pnpm eval --tier pr --require world.window.native --require agent.mock.claude
+          --only APPUPDATE-001 --only BUILTAPP-001 --only BUILTAPP-002 --only BUILTAPP-003
+          --out ${{ runner.temp }}/nessa-native-smoke-artifacts
+      - name: Exercise the desktop window in Chromium
         if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
-          NESSA_NATIVE_SMOKE_ARTIFACTS: ${{ runner.temp }}/nessa-native-smoke-artifacts
         run: xvfb-run --auto-servernum pnpm desktop:smoke
-      - name: Exercise the disposable app package window
+      - name: Exercise a dynamic app in Chromium
         if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         timeout-minutes: 15
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
         run: xvfb-run --auto-servernum pnpm eval --only DYNAPP-001
-      # Each installed app runs as its own process (nessa-app-host): its own
-      # bytes, no network, one process per app, Stop frees it, changed bytes
-      # open nothing.
-      - name: Exercise the installed app host
+      - name: Exercise what an installed app may do
         if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         timeout-minutes: 15
         env:

@@ -7,6 +7,7 @@ export type Capability =
   | "world.window.chromium"
   | "world.window.webkit"
   | "world.window.host"
+  | "world.window.native"
   | "world.pair"
   | "world.postgres"
   | "world.hosted"
