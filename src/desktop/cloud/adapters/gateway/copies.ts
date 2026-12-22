@@ -33,14 +33,25 @@ export interface GatewayCopiesPorts {
 }
 
 export const askedAgainMs = { moving: 5_000, resting: cloudChangesMs }
+type Pace = keyof typeof askedAgainMs
 const foundAtOnce = 100
 
 export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
   const followers = new Set<() => void>()
   const listed = new Map<string, CopyRow>()
-  let standingMoves = false
-  let statesMove = false
+  let waiting: { readonly pace: Pace; readonly stop: () => void } | undefined
   const tellAll = () => [...followers].forEach((changed) => changed())
+  const waitAt = (pace: Pace) => {
+    waiting?.stop()
+    const stop = ports.after(askedAgainMs[pace], () => {
+      waitAt("resting")
+      tellAll()
+    })
+    waiting = { pace, stop }
+  }
+  const sawMoving = () => {
+    if (waiting?.pace === "resting") waitAt("moving")
+  }
   const here = () => apiOf(ports.connected)
   const of = (gatewayId: string) => apiOf(() => ports.clientOf(gatewayId))
 
@@ -86,7 +97,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
       answered(async (): Promise<CopiesStanding> => {
         const api = await here()
         const { lastCopiedAt, ...status } = await api.status()
-        standingMoves = isMoving[status.state]
+        if (isMoving[status.state]) sawMoving()
         const others = status.state === "off" ? [] : await computersOf(api)
         return {
           ...status,
@@ -102,7 +113,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
           ),
         )
         const states = new Map(found.flat())
-        statesMove = [...states.values()].includes("waiting")
+        if ([...states.values()].includes("waiting")) sawMoving()
         return states
       }),
     rows,
@@ -133,21 +144,16 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
         }
       }).finally(tellAll),
     follow: (changed) => {
-      followers.add(changed)
-      const stops = ports.changes.map((follow) => follow(changed))
-      let stopWaiting = () => {}
-      const wait = () => {
-        const moves = standingMoves || statesMove
-        stopWaiting = ports.after(askedAgainMs[moves ? "moving" : "resting"], () => {
-          changed()
-          wait()
-        })
-      }
-      wait()
+      const tell = () => changed()
+      followers.add(tell)
+      if (!waiting) waitAt("resting")
+      const stops = ports.changes.map((follow) => follow(tell))
       return () => {
-        followers.delete(changed)
-        stopWaiting()
         stops.forEach((stop) => stop())
+        followers.delete(tell)
+        if (followers.size > 0) return
+        waiting?.stop()
+        waiting = undefined
       }
     },
   }

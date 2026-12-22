@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CopiesErrorCode, NessaRpcError } from "@nessa/client"
 import { createCopiesApi } from "../../../../../packages/nessa-client/src/presentation/copies-api"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
@@ -32,6 +32,7 @@ function scriptedGateway(count = 3) {
   let on = true
   let state = "up_to_date"
   const kept = new Set<string>()
+  const awaited = new Set<string>()
   const done = new Map<string, string>()
   const asked: Asked[] = []
   const status = () => ({
@@ -96,7 +97,13 @@ function scriptedGateway(count = 3) {
         .filter((each) => Number.parseInt(each, 16) < count)
         .map((artifactId) => ({
           artifactId,
-          state: !on ? "off" : kept.has(artifactId) ? "only_here" : "copied",
+          state: !on
+            ? "off"
+            : kept.has(artifactId)
+              ? "only_here"
+              : awaited.has(artifactId)
+                ? "waiting"
+                : "copied",
         })),
     }),
     "copies.read": ({ offset }) => ({
@@ -126,6 +133,7 @@ function scriptedGateway(count = 3) {
     after: ports.after,
     passTime,
     moves: (next: string) => (state = next),
+    awaits: (artifactId: string) => void awaited.add(artifactId),
     request,
     setWeather: (next: TestWeather) => {
       weather = next
@@ -208,27 +216,68 @@ describe("the gateway's copies", () => {
     expect(await refusalFrom(gone)).toEqual({ kind: "gone" })
   })
 
-  it("[CLOUDUI-014|test|asked-again] asks again sooner while copies are on their way", async () => {
-    const gateway = scriptedGateway()
-    const waits: number[] = []
-    const copies = gatewayCopies({
-      connected: gateway.connect,
-      clientOf: gateway.connect,
-      changes: [],
-      after: (ms, run) => {
-        waits.push(ms)
-        return gateway.after(ms, run)
-      },
-    })
-    copies.follow(() => {})
-    gateway.moves("copying")
-    await copies.standing()
-    gateway.passTime()
-    gateway.moves("up_to_date")
-    await copies.standing()
-    gateway.passTime()
+  describe("asking again", () => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
     const { moving, resting } = askedAgainMs
-    expect(waits).toEqual([resting, moving, resting])
+    const timed = () => {
+      const gateway = scriptedGateway()
+      const copies = gatewayCopies({
+        connected: gateway.connect,
+        clientOf: gateway.connect,
+        changes: [],
+        after: (ms, run) => {
+          const timer = setTimeout(run, ms)
+          return () => clearTimeout(timer)
+        },
+      })
+      return { gateway, copies }
+    }
+
+    it("[CLOUDUI-014|test|asked-again] a wait that began at rest is cut short once copies move", async () => {
+      const { gateway, copies } = timed()
+      const changed = vi.fn()
+      copies.follow(changed)
+      gateway.moves("copying")
+      await copies.standing()
+      vi.advanceTimersByTime(moving - 1)
+      await copies.standing()
+      expect(changed).toHaveBeenCalledTimes(0)
+      vi.advanceTimersByTime(1)
+      expect(changed).toHaveBeenCalledTimes(1)
+      gateway.moves("up_to_date")
+      await copies.standing()
+      vi.advanceTimersByTime(resting - 1)
+      expect(changed).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1)
+      expect(changed).toHaveBeenCalledTimes(2)
+    })
+
+    it("[CLOUDUI-014|test|asked-again] one screen's artifacts at rest don't slow another's that wait", async () => {
+      const { gateway, copies } = timed()
+      const changed = vi.fn()
+      copies.follow(changed)
+      gateway.awaits(id(1))
+      await copies.statesOf([ref(1)])
+      await copies.statesOf([ref(0)])
+      vi.advanceTimersByTime(moving)
+      expect(changed).toHaveBeenCalledTimes(1)
+    })
+
+    it("[CLOUDUI-014|test|asked-again] nothing is asked once the last screen has gone", async () => {
+      const { gateway, copies } = timed()
+      const first = vi.fn()
+      const second = vi.fn()
+      const leaveFirst = copies.follow(first)
+      const leaveSecond = copies.follow(second)
+      leaveFirst()
+      vi.advanceTimersByTime(resting)
+      expect([first, second].map(({ mock }) => mock.calls.length)).toEqual([0, 1])
+      leaveSecond()
+      gateway.moves("copying")
+      await copies.standing()
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 
   it.each([
