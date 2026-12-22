@@ -708,7 +708,7 @@ a.pm-text {
   height: var(--tall);
   border-radius: 4px 4px 0 0;
   background: color-mix(in oklab, var(--foreground) 38%, transparent);
-  transition: background-color 120ms ease;
+  transition: background-color var(--desktop-fast) ease;
 }
 .pm-bars > button:is(:hover, :focus-visible) i {
   background: var(--foreground);

@@ -86,7 +86,7 @@
   font-size: 13px;
 }
 .pm-web-pane input:focus-visible {
-  outline: 1px solid color-mix(in oklab, var(--foreground) 35%, transparent);
+  outline: var(--desktop-focus-outline);
 }
 .pm-web-empty {
   flex: 1;
