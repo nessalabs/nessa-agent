@@ -1,4 +1,4 @@
-import { homeOf } from "../../model/space"
+import { homeOf, spaceOf } from "../../model/space"
 import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
@@ -6,6 +6,7 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import {
+  defaultChannelOf,
   isDefaultChannel,
   paneIds,
   paneShowingItem,
@@ -132,6 +133,10 @@ function channelOfItem(workspace: WorkspaceState, item: string): string | undefi
   if (Object.hasOwn(workspace.sessions, item)) return workspace.sessions[item]?.channelId
   if (Object.hasOwn(workspace.drafts, item)) return workspace.drafts[item]?.channelId
   return undefined
+}
+
+export function channelOfPlace(workspace: WorkspaceState, place: string): string {
+  return spaceOf(place).kind === "project" ? place : defaultChannelOf(workspace)
 }
 
 export function leadOf(workspace: WorkspaceState, project: string): string | undefined {
@@ -263,7 +268,7 @@ function openDrawn(
       ? workspaceActions.openSession({ sessionId: drawn.sessionId })
       : workspaceActions.draftCreated({
           draftId: drawn.sessionId,
-          channelId: drawn.project,
+          channelId: channelOfPlace(root.workspace, drawn.project),
           restore: false,
         }),
   )

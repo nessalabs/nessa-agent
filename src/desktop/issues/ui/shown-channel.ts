@@ -1,6 +1,6 @@
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import type { IssuesState } from "../adapters/store/issues-store"
-import { channelOfPlace } from "../adapters/store/project-tabs-commands"
+import { channelOfPlace } from "../adapters/store/project-tabs-root"
 
 type MaybeIssues = { issues?: IssuesState }
 
