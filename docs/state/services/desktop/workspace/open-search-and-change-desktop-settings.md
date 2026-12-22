@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "e47a2d44fcde504f54f18e4db2ee359715e45e3b"
+sourceRevision: "e9a8b5da5bb25ea40f995241ac611510ee302168"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
