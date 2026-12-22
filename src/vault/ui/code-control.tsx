@@ -5,6 +5,7 @@ import { usePortalContainer } from "@nessa-ui/react/lib/portal-container"
 import type { VaultSource } from "../application/ports"
 import { useVaultForeground, useVaultSource, useVaultStanding } from "./provider"
 import {
+  codeStepAbout,
   codeStepBusy,
   codeStepTitle,
   RecoveryCodeSteps,
@@ -23,15 +24,27 @@ const setOn = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 })
 
+const read = (source: VaultSource) => source.status().catch(() => undefined)
+
 function MountedCodeControl({ source }: { source: VaultSource }) {
   const container = usePortalContainer()
   const [shown, setShown] = useState(false)
-  const { standing, reread } = useVaultStanding()
-  const { open, end } = useVaultForeground(() => setShown(true))
+  const [replaces, setReplaces] = useState(false)
+  const standing = useVaultStanding()
+  const { open, end } = useVaultForeground(
+    () => setShown(true),
+    async (ensure) => {
+      const before = await read(source)
+      if (!(await ensure())) return false
+      const now = await read(source)
+      const hasCode = now?.recoveryCodeSetAt !== undefined
+      setReplaces(hasCode)
+      return !(hasCode && before?.state === "unconfigured")
+    },
+  )
   const close = () => {
     setShown(false)
     end()
-    reread()
   }
   const { step, steps } = useRecoveryCode(source, shown, close)
   const setAt = standing?.recoveryCodeSetAt
@@ -58,17 +71,13 @@ function MountedCodeControl({ source }: { source: VaultSource }) {
           open
           container={container}
           title={codeStepTitle(step)}
+          description={codeStepAbout(step, replaces)}
           onOpenChange={(next) => {
             if (!next && !codeStepBusy(step)) close()
           }}
         >
           <div className="vault-dialog" data-vault-code={step?.kind}>
-            <RecoveryCodeSteps
-              step={step}
-              steps={steps}
-              replaces={setAt !== undefined}
-              onCancel={close}
-            />
+            <RecoveryCodeSteps step={step} steps={steps} onCancel={close} />
           </div>
         </Dialog>
       ) : null}

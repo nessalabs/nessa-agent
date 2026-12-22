@@ -11,10 +11,11 @@ import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { writeClipboardText } from "../../host"
 import { RecoveryCodeController } from "../application/code-controller"
-import type { VaultSource } from "../application/ports"
-import type { CodeStep } from "../model/recovery-code"
+import type { VaultFailure, VaultSource } from "../application/ports"
+import type { CodeStep as Step } from "../model/recovery-code"
 import { vaultFailureCopy } from "./failure-copy"
 
+type CodeStep = Step<VaultFailure>
 type Steps = Pick<RecoveryCodeController, "saved" | "showAgain" | "makeAgain" | "confirm">
 
 export function useRecoveryCode(
@@ -46,6 +47,37 @@ export function codeStepTitle(step: CodeStep | undefined): string {
     : "Keep your recovery code"
 }
 
+export function codeStepAbout(step: CodeStep | undefined, replaces = false) {
+  switch (step?.kind) {
+    case "shown":
+      return `If you forget your password or lose this computer, only this code opens your vault. Nessa can’t show it again.${
+        replaces ? " Your old code stops opening this vault." : ""
+      }`
+    case "typing":
+    case "confirming":
+    case "confirmed":
+      return "Type or paste it from where you saved it."
+    default:
+      return undefined
+  }
+}
+
+function refusalCopy(
+  step: { readonly kind: CodeStep["kind"]; readonly failure: VaultFailure },
+  settingUp: boolean,
+): string {
+  if (step.kind === "unsure" && settingUp)
+    return "Nessa couldn’t confirm that code, so it isn’t in use. Make another one."
+  switch (step.failure) {
+    case "vault_wrong_recovery_code":
+      return "That’s not the code Nessa just showed you. Check it, or show it again."
+    case "vault_recovery_code_needed":
+      return "Nessa no longer has that code, so it isn’t in use. Make another one."
+    default:
+      return vaultFailureCopy[step.failure]
+  }
+}
+
 export function codeStepBusy(step: CodeStep | undefined): boolean {
   return step?.kind === "confirming" || step?.kind === "confirmed"
 }
@@ -53,13 +85,11 @@ export function codeStepBusy(step: CodeStep | undefined): boolean {
 export function RecoveryCodeSteps({
   step,
   steps,
-  replaces = false,
   settingUp = false,
   onCancel,
 }: {
   step: CodeStep | undefined
   steps: Steps
-  replaces?: boolean
   settingUp?: boolean
   onCancel: () => void
 }) {
@@ -71,11 +101,7 @@ export function RecoveryCodeSteps({
     case "unsure":
       return (
         <>
-          <p role="alert">
-            {settingUp && step.kind === "unsure"
-              ? "Nessa couldn’t confirm that code, so it isn’t in use. Make another one."
-              : vaultFailureCopy[step.failure]}
-          </p>
+          <p role="alert">{refusalCopy(step, settingUp)}</p>
           <div className="vault-actions">
             <Button variant="ghost" onClick={onCancel}>
               Close
@@ -87,14 +113,7 @@ export function RecoveryCodeSteps({
         </>
       )
     case "shown":
-      return (
-        <ShownCode
-          code={step.code}
-          replaces={replaces}
-          onSaved={steps.saved}
-          onCancel={onCancel}
-        />
-      )
+      return <ShownCode code={step.code} onSaved={steps.saved} onCancel={onCancel} />
     case "typing":
     case "confirming":
     case "confirmed":
@@ -104,30 +123,27 @@ export function RecoveryCodeSteps({
 
 function ShownCode({
   code,
-  replaces,
   onSaved,
   onCancel,
 }: {
   code: string
-  replaces: boolean
   onSaved: () => void
   onCancel: () => void
 }) {
   const [copied, setCopied] = useState<"yes" | "failed">()
+  useEffect(() => {
+    if (copied !== "yes") return
+    const timer = window.setTimeout(() => setCopied(undefined), 1_400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
   return (
     <>
-      <p className="vault-hint">
-        If you forget your password or lose this computer, only this code opens your
-        vault. Nessa can’t show it again.
-        {replaces
-          ? " Your old code stops opening this vault. It can still open synced artifacts until your Nessa Cloud account has the new one."
-          : null}
-      </p>
       <div className="vault-code">
         <code data-recovery-code>{code}</code>
         <Button
           variant="secondary"
           size="28"
+          className="vault-copy"
           onClick={() => {
             writeClipboardText(code).then(
               () => setCopied("yes"),
@@ -169,10 +185,12 @@ function TypedCode({
     <form onSubmit={submit}>
       <CodeField id={id} value={typed} disabled={busy} onChange={setTyped} />
       <p id={`${id}-hint`} className="vault-hint">
-        Type or paste it from where you saved it. Capitals and dashes don’t matter.
+        Capitals and dashes don’t matter.
       </p>
       {step.kind === "typing" && step.failure ? (
-        <p role="alert">{vaultFailureCopy[step.failure]}</p>
+        <p role="alert">
+          {refusalCopy({ kind: step.kind, failure: step.failure }, false)}
+        </p>
       ) : null}
       <div className="vault-actions">
         <Button

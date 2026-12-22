@@ -27,6 +27,8 @@ import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import type { OutsideKeysGateway } from "../../installed-apps/adapters/outside-keys-gateway"
 import { InstalledAppsProvider } from "../../installed-apps/ui/installed-apps-context"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
+import { VaultProvider } from "../../../vault"
+import { PretendVault } from "../../../vault/testing/pretend-vault"
 import SettingsSurface from "../ui/settings-surface"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
 import {
@@ -56,6 +58,17 @@ const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
 const directory = params.get("directory")
 
+const vaultFixture = Object.assign(
+  new PretendVault("7391", view === "security-no-code" ? undefined : 1_798_000_000_000),
+  {
+    state: "unlocked" as const,
+    biometrics: {
+      status: async () => ({ available: true, saved: true }),
+      unlock: async () => "unlocked" as const,
+      forget: async () => ({ available: true, saved: false }),
+    },
+  },
+)
 const pending = () => new Promise<never>(() => {})
 const directoryFixture: NessaCloudStatus["directory"] =
   directory === "listed"
@@ -717,42 +730,44 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                         sources={cloudPreview}
                                         newId={() => `preview-${++previewIds}`}
                                       >
-                                        <SettingsSurface
-                                          hostKind="browser"
-                                          browserSurface
-                                          tab={
-                                            showPeoplePreview
-                                              ? "people"
-                                              : pluginsPreview
-                                                ? "plugins"
-                                                : view === "agents"
-                                                  ? "agents"
-                                                  : view === "browser"
-                                                    ? "browser"
-                                                    : view === "linked-devices"
-                                                      ? "devices"
-                                                      : view === "accounts" ||
-                                                          view === "accounts-clouds"
-                                                        ? "accounts"
-                                                        : view === "webhooks" ||
-                                                            view ===
-                                                              "webhooks-disconnected"
-                                                          ? "webhooks"
-                                                          : view === "outside-apps"
-                                                            ? "outside-apps"
-                                                            : view === "gateways"
-                                                              ? "gateways"
-                                                              : view === "privacy"
-                                                                ? "access"
-                                                                : view === "advanced"
-                                                                  ? "mode"
-                                                                  : view ===
-                                                                      "terminal-overflow"
-                                                                    ? "terminal-resume"
-                                                                    : "integrations"
-                                          }
-                                          onClose={() => {}}
-                                        />
+                                        <VaultProvider source={vaultFixture}>
+                                          <SettingsSurface
+                                            hostKind="browser"
+                                            browserSurface
+                                            tab={
+                                              showPeoplePreview
+                                                ? "people"
+                                                : pluginsPreview
+                                                  ? "plugins"
+                                                  : view === "agents"
+                                                    ? "agents"
+                                                    : view === "browser"
+                                                      ? "browser"
+                                                      : view === "linked-devices"
+                                                        ? "devices"
+                                                        : view === "accounts" ||
+                                                            view === "accounts-clouds"
+                                                          ? "accounts"
+                                                          : view === "webhooks" ||
+                                                              view ===
+                                                                "webhooks-disconnected"
+                                                            ? "webhooks"
+                                                            : view === "outside-apps"
+                                                              ? "outside-apps"
+                                                              : view === "gateways"
+                                                                ? "gateways"
+                                                                : view === "privacy"
+                                                                  ? "access"
+                                                                  : view === "advanced"
+                                                                    ? "mode"
+                                                                    : view ===
+                                                                        "terminal-overflow"
+                                                                      ? "terminal-resume"
+                                                                      : "integrations"
+                                            }
+                                            onClose={() => {}}
+                                          />
+                                        </VaultProvider>
                                       </CloudProvider>
                                     </TeamsProvider>
                                   </NessaCloudWebhooksProvider>

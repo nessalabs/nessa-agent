@@ -3,13 +3,14 @@ import {
   makingCode,
   type CodeEvent,
   type CodeState,
+  type Refused,
 } from "../model/recovery-code"
 import { VaultRefusal, type VaultFailure, type VaultSource } from "./ports"
 
 type CodeSource = Pick<VaultSource, "makeRecoveryCode" | "confirmRecoveryCode">
 
 export class RecoveryCodeController {
-  private state: CodeState | undefined
+  private state: CodeState<VaultFailure> | undefined
   private attempts = 0
   private listeners = new Set<() => void>()
 
@@ -41,7 +42,7 @@ export class RecoveryCodeController {
       this.apply({ kind: "taken", attempt })
     } catch (cause) {
       const failure = refusal(cause, "vault_recovery_code_not_confirmed")
-      this.apply({ kind: "refused", attempt, failure })
+      this.apply({ kind: "refused", attempt, means: meaning(failure), failure })
     }
   }
   stop = () => {
@@ -57,10 +58,10 @@ export class RecoveryCodeController {
       this.apply({ kind: "made", attempt, code })
     } catch (cause) {
       const failure = refusal(cause, "vault_unavailable")
-      this.apply({ kind: "refused", attempt, failure })
+      this.apply({ kind: "refused", attempt, means: "gone", failure })
     }
   }
-  private apply(event: CodeEvent): boolean {
+  private apply(event: CodeEvent<VaultFailure>): boolean {
     const before = this.state
     if (!before) return false
     this.state = codeReducer(before, event)
@@ -75,4 +76,17 @@ export class RecoveryCodeController {
 
 function refusal(cause: unknown, lost: VaultFailure): VaultFailure {
   return cause instanceof VaultRefusal ? cause.code : lost
+}
+
+function meaning(failure: VaultFailure): Refused {
+  switch (failure) {
+    case "vault_wrong_recovery_code":
+    case "vault_recovery_code_invalid":
+    case "vault_busy":
+      return "mistyped"
+    case "vault_recovery_code_not_confirmed":
+      return "unsure"
+    default:
+      return "gone"
+  }
 }

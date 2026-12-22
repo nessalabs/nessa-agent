@@ -14,6 +14,7 @@ import {
 } from "./password-fields"
 import {
   CodeField,
+  codeStepAbout,
   codeStepBusy,
   codeStepTitle,
   RecoveryCodeSteps,
@@ -49,7 +50,7 @@ export function VaultDialog({
     if (held.current) void actions.submit(held.current.password, held.current.remember)
   })
   const { title, description } = needsCode
-    ? { title: codeStepTitle(step), description: undefined }
+    ? { title: codeStepTitle(step), description: codeStepAbout(step) }
     : heading(view)
   return (
     <Dialog
@@ -214,23 +215,31 @@ function UnlockForm({ view, actions }: { view: Of<"unlock">; actions: Actions })
       />
       <p id={`${id}-hint`} className="vault-hint">
         {waiting
-          ? `Try again in ${waitLabel(wait)}. Each wrong password after that doubles the wait.`
+          ? "Each wrong password after that doubles the wait."
           : "Unlock once until Nessa quits."}
       </p>
       {waiting ? (
-        <p role="alert">Too many wrong passwords.</p>
+        <p role="alert">
+          Too many wrong passwords. Try again in{" "}
+          <span className="vault-wait" role="timer" aria-live="off">
+            {waitLabel(wait)}
+          </span>
+          .
+        </p>
       ) : view.failure === "vault_cooldown" ? null : (
         <Refusals failure={view.failure} />
       )}
       {standing.recoveryCodeSetAt === undefined ? null : (
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="sm"
           className="vault-link"
           disabled={busy}
           onClick={() => actions.use("code")}
         >
           Use recovery code
-        </button>
+        </Button>
       )}
       <Buttons id={id} biometric={biometric}>
         <Button type="button" variant="ghost" onClick={actions.cancel} disabled={busy}>

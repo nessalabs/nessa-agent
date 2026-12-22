@@ -1,6 +1,6 @@
 # Local vault UI
 
-`application/ports.ts` is the secret-free lifecycle seam; `controller.ts` owns one
+`application/ports.ts` is the lifecycle seam; the only secret it answers is a new recovery code, once; `controller.ts` owns one
 coalesced dialog request and fences asynchronous reads against a later submit or
 mount. The controller retains no password. `adapters/native.ts` uses the native
 app's retained pipe connection; `adapters/gateway.ts` uses the browser's existing
@@ -27,6 +27,6 @@ the window only asks it to unlock, and passes `remember` with a typed unlock.
 `testing/pretend-vault.ts` is a vault in memory that keeps the gateway's rules, for
 the screen tests and the preview. Unit tests cover stale results, overlap and redacted refusals. The
 `vault-*.ts` stories in `verification/eval/desktop/stories/` drive the dialog in
-a browser with a stand-in vault, and `github-live-events.ts` there checks the
+a browser, with a stand-in vault or a built gateway, and `github-live-events.ts` there checks the
 window's GitHub side with scripted answers. Neither covers the native lease.
 See the [lifecycle](../../docs/state/services/gateway/local-vault.md).

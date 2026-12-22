@@ -9,7 +9,7 @@ export type VaultDialog =
   | { readonly kind: "closed" }
   | { readonly kind: "checking" }
   | { readonly kind: "unavailable"; readonly failure: VaultFailure }
-  | (Open & { readonly kind: "setup"; readonly needsCode?: true })
+  | (Open & { readonly kind: "setup"; readonly needsCode?: true | undefined })
   | (Open & {
       readonly kind: "unlock"
       readonly way: "password" | "code"
@@ -84,7 +84,9 @@ export class VaultController {
       this.publish(formFor(standing, this.source.biometrics ? { biometric } : {}))
       // Asked once on its own per request: a dismissed prompt leaves the
       // form, and the window regaining focus from the prompt must not reopen it.
-      if (kind === "unlock" && biometric.saved && this.prompted !== pending.promise) {
+      const asks =
+        kind === "unlock" && biometric.saved && standing.retryAfterSeconds === 0
+      if (asks && this.prompted !== pending.promise) {
         this.prompted = pending.promise
         void this.useBiometric()
       }
@@ -146,7 +148,8 @@ export class VaultController {
     const { view } = this
     if ((view.kind !== "setup" && view.kind !== "unlock") || view.busy) return
     const keep = remember && view.biometric?.available === true
-    await this.attempt({ ...view, busy: true }, async () => {
+    const sent = { ...view, busy: true, needsCode: undefined }
+    await this.attempt(sent, async () => {
       if ((await this.source[view.kind](passphrase, keep)) !== "unlocked")
         throw new VaultRefusal("vault_unavailable")
       return "open"

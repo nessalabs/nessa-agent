@@ -1,48 +1,48 @@
-import type { VaultFailure } from "../application/ports"
+export type Refused = "mistyped" | "gone" | "unsure"
 
-export type CodeStep =
+export type CodeStep<Failure> =
   | { readonly kind: "making" }
-  | { readonly kind: "failed"; readonly failure: VaultFailure }
+  | { readonly kind: "failed"; readonly failure: Failure }
   | { readonly kind: "shown"; readonly code: string }
   | {
       readonly kind: "typing"
       readonly code: string
-      readonly failure?: VaultFailure
+      readonly failure?: Failure
     }
   | { readonly kind: "confirming"; readonly code: string }
   | { readonly kind: "confirmed" }
-  | { readonly kind: "unsure"; readonly failure: VaultFailure }
+  | { readonly kind: "unsure"; readonly failure: Failure }
 
-export interface CodeState {
+export interface CodeState<Failure> {
   readonly attempt: number
-  readonly step: CodeStep
+  readonly step: CodeStep<Failure>
 }
 
-export type CodeEvent =
+export type CodeEvent<Failure> =
   | { readonly kind: "made"; readonly attempt: number; readonly code: string }
-  | { readonly kind: "refused"; readonly attempt: number; readonly failure: VaultFailure }
+  | {
+      readonly kind: "refused"
+      readonly attempt: number
+      readonly means: Refused
+      readonly failure: Failure
+    }
   | { readonly kind: "taken"; readonly attempt: number }
   | { readonly kind: "saved" }
   | { readonly kind: "show_again" }
   | { readonly kind: "typed_back" }
   | { readonly kind: "make_again" }
 
-export const makingCode = (attempt = 1): CodeState => ({
+export const makingCode = <Failure>(attempt = 1): CodeState<Failure> => ({
   attempt,
   step: { kind: "making" },
 })
 
-const codeIsGone: ReadonlySet<VaultFailure> = new Set<VaultFailure>([
-  "vault_locked",
-  "vault_session_closed",
-  "vault_session_owned",
-  "vault_forbidden",
-  "vault_password_change_needed",
-])
-
-export function codeReducer(state: CodeState, event: CodeEvent): CodeState {
+export function codeReducer<Failure>(
+  state: CodeState<Failure>,
+  event: CodeEvent<Failure>,
+): CodeState<Failure> {
   const { attempt, step } = state
-  const to = (next: CodeStep): CodeState => ({ attempt, step: next })
+  const to = (next: CodeStep<Failure>): CodeState<Failure> => ({ attempt, step: next })
   if ("attempt" in event && event.attempt !== attempt) return state
   switch (event.kind) {
     case "made":
@@ -52,11 +52,14 @@ export function codeReducer(state: CodeState, event: CodeEvent): CodeState {
     case "refused":
       if (step.kind === "making") return to({ kind: "failed", failure: event.failure })
       if (step.kind !== "confirming") return state
-      if (event.failure === "vault_recovery_code_not_confirmed")
-        return to({ kind: "unsure", failure: event.failure })
-      return codeIsGone.has(event.failure)
-        ? to({ kind: "failed", failure: event.failure })
-        : to({ kind: "typing", code: step.code, failure: event.failure })
+      switch (event.means) {
+        case "mistyped":
+          return to({ kind: "typing", code: step.code, failure: event.failure })
+        case "gone":
+          return to({ kind: "failed", failure: event.failure })
+        case "unsure":
+          return to({ kind: "unsure", failure: event.failure })
+      }
     case "saved":
       return step.kind === "shown" ? to({ kind: "typing", code: step.code }) : state
     case "show_again":

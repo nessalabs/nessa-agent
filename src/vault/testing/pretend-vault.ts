@@ -8,6 +8,8 @@ import {
 
 export const pretendCode = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG"
 
+const codeSetAt = 1_798_000_000_000
+
 export class PretendVault implements VaultSource {
   state: VaultState
   password: string | undefined
@@ -15,13 +17,20 @@ export class PretendVault implements VaultSource {
   retryAfterSeconds = 0
   keyStore = true
   keyLost = false
+  dropAfterConfirm = false
   readonly calls: string[] = []
   private made: string | undefined
+  private typedBack = false
 
   constructor(password?: string, codeSetAt?: number) {
     this.password = password
     this.codeSetAt = codeSetAt
     this.state = password === undefined ? "unconfigured" : "locked"
+  }
+
+  forgetCode() {
+    this.made = undefined
+    this.typedBack = false
   }
 
   status = async (): Promise<VaultStatus> => ({
@@ -55,8 +64,11 @@ export class PretendVault implements VaultSource {
   }
   confirmRecoveryCode = async (code: string): Promise<VaultState> => {
     this.calls.push(`confirm ${code}`)
+    if (this.made === undefined) throw new VaultRefusal("vault_recovery_code_needed")
     if (code !== this.made) throw new VaultRefusal("vault_wrong_recovery_code")
-    this.codeSetAt = 1_798_000_000_000
+    if (this.state !== "unconfigured") this.codeSetAt = codeSetAt
+    else if (this.dropAfterConfirm) this.dropAfterConfirm = false
+    else this.typedBack = true
     return this.state
   }
   unlockWithRecoveryCode = async (code: string): Promise<VaultState> => {
@@ -69,8 +81,10 @@ export class PretendVault implements VaultSource {
 
   private take(password: string) {
     const short = Array.from(password).length < contract.minimumAloneCharacters
-    if (short && this.codeSetAt === undefined)
+    if (short && this.codeSetAt === undefined && !this.typedBack)
       throw new VaultRefusal("vault_recovery_code_needed")
+    if (this.typedBack) this.codeSetAt = codeSetAt
+    this.forgetCode()
     this.password = password
   }
 }

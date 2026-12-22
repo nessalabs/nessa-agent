@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest"
 import { checkReachable, type Invariant } from "../../desktop/model/check-reachable"
-import type { VaultFailure } from "../application/ports"
-import { codeReducer, makingCode, type CodeEvent, type CodeState } from "./recovery-code"
+import {
+  codeReducer,
+  makingCode,
+  type CodeEvent as Event,
+  type CodeState as State,
+  type Refused,
+} from "./recovery-code"
 
-type Reduce = typeof codeReducer
+type CodeEvent = Event<string>
+type CodeState = State<string>
+
+type Reduce = (state: CodeState, event: CodeEvent) => CodeState
 interface Call {
   readonly attempt: number
   readonly kind: "make" | "confirm"
@@ -19,10 +27,10 @@ interface World {
 }
 type Step = "saved" | "show_again" | "typed_back" | "make_again" | `${string}:${number}`
 
-const refusals: Readonly<Record<string, VaultFailure>> = {
-  typo: "vault_recovery_code_invalid",
-  gone: "vault_locked",
-  lost: "vault_recovery_code_not_confirmed",
+const refusals: Readonly<Record<string, Refused>> = {
+  typo: "mistyped",
+  gone: "gone",
+  lost: "unsure",
 }
 const start: World = {
   window: makingCode(),
@@ -84,23 +92,26 @@ function world(reduce: Reduce) {
           ? {
               kind: "refused",
               attempt,
-              failure:
-                call.kind === "make"
-                  ? "vault_unavailable"
-                  : "vault_recovery_code_not_confirmed",
+              means: call.kind === "make" ? "gone" : "unsure",
+              failure: "lost",
             }
           : call.kind === "make"
             ? { kind: "made", attempt, code }
             : { kind: "taken", attempt }
       return { ...next, window: reduce(state.window, answer) }
     }
-    const failure = refusals[what]
-    return failure === undefined
+    const means = refusals[what]
+    return means === undefined
       ? undefined
       : {
           ...state,
           calls,
-          window: reduce(state.window, { kind: "refused", attempt, failure }),
+          window: reduce(state.window, {
+            kind: "refused",
+            attempt,
+            means,
+            failure: what,
+          }),
         }
   }
   const actions = (state: World): readonly Step[] => [
@@ -170,7 +181,8 @@ describe("keeping a recovery code", () => {
     const failed = codeReducer(makingCode(), {
       kind: "refused",
       attempt: 1,
-      failure: "vault_busy",
+      means: "gone",
+      failure: "busy",
     })
     const again = codeReducer(failed, { kind: "make_again" })
     expect(codeReducer(again, { kind: "made", attempt: 1, code: "old" })).toBe(again)

@@ -15,6 +15,7 @@ import {
   VaultPassphraseChangeState,
 } from "@nessa/client"
 let statusRead: Promise<VaultStatus> | undefined
+let commanding: Promise<unknown> | undefined
 /** Native windows share the host's retained child, across onboarding/reloads. */
 export const nativeVault: VaultSource = {
   status: () => {
@@ -53,7 +54,7 @@ export const nativeVault: VaultSource = {
     unlock: async () => {
       let raw: unknown
       try {
-        raw = await vaultBiometrics({ operation: "unlock" })
+        raw = await onThePipe(() => vaultBiometrics({ operation: "unlock" }))
       } catch (cause) {
         if (biometricFailures.some((known) => known === cause))
           throw new VaultRefusal(cause as (typeof biometricFailures)[number])
@@ -85,6 +86,20 @@ async function moved(
 ): Promise<VaultState> {
   return standing(await call(operation, typed, remember), lost(operation)).state
 }
+const settled = (outstanding: Promise<unknown>) => outstanding.then(ignore, ignore)
+const ignore = () => {}
+
+function afterCommand<T>(read: () => Promise<T>): Promise<T> {
+  return commanding ? settled(commanding).then(read) : read()
+}
+function onThePipe<T>(send: () => Promise<T>): Promise<T> {
+  const sent = statusRead ? settled(statusRead).then(send) : send()
+  commanding = sent
+  void settled(sent).then(() => {
+    if (commanding === sent) commanding = undefined
+  })
+  return sent
+}
 async function call(
   operation: Operation,
   typed?: Typed,
@@ -92,11 +107,9 @@ async function call(
 ): Promise<Fields> {
   let raw: unknown
   try {
-    raw = await vaultCommand({
-      operation,
-      ...typed,
-      ...(remember ? { remember: true } : {}),
-    })
+    const send = () =>
+      vaultCommand({ operation, ...typed, ...(remember ? { remember: true } : {}) })
+    raw = await (operation === "status" ? afterCommand(send) : onThePipe(send))
   } catch (cause) {
     refuse(cause, lost(operation))
   }

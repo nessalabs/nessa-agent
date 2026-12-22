@@ -29,6 +29,14 @@
 .vault-code + .vault-actions {
   margin-top: 18px;
 }
+.vault-dialog [role="status"]:not(.vault-hint) {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+.vault-dialog > [role="status"] + .vault-actions {
+  margin-top: 18px;
+}
 .vault-dialog input:not([type="checkbox"]) {
   width: 100%;
 }
@@ -69,29 +77,17 @@
   gap: 8px;
   font-weight: 400;
 }
-.vault-dialog .vault-link {
+.vault-link {
   justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  color: var(--muted-foreground);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  padding-inline: 0;
 }
-.vault-link:hover {
-  color: var(--foreground);
-}
-.vault-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-  border-radius: 2px;
+.vault-wait {
+  font-variant-numeric: tabular-nums;
 }
 .vault-code {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 12px;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -107,6 +103,9 @@
 }
 .vault-dialog .vault-code + [role="alert"] {
   margin-top: 10px;
+}
+.vault-copy {
+  min-width: 64px;
 }
 .vault-dialog .vault-code-field {
   font-family: var(--font-mono);

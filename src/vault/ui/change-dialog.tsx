@@ -12,6 +12,7 @@ import {
   useNewPassword,
 } from "./password-fields"
 import {
+  codeStepAbout,
   codeStepBusy,
   codeStepTitle,
   RecoveryCodeSteps,
@@ -59,7 +60,13 @@ export function VaultChangeDialog({
       container={container}
       open
       title={needsCode ? codeStepTitle(step) : "Change vault password"}
-      description={needsCode ? undefined : "This locks the vault. Unlock it again after."}
+      description={
+        needsCode
+          ? codeStepAbout(step)
+          : view.kind === "form"
+            ? "This locks the vault. Unlock it again after."
+            : undefined
+      }
       onOpenChange={(open) => {
         if (!open && !busy && !codeStepBusy(step)) onClose()
       }}

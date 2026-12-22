@@ -98,7 +98,9 @@ function MountedVault({
     [controller],
   )
   const endChange = useCallback((owner: symbol) => {
-    if (foregroundChange.current === owner) foregroundChange.current = null
+    if (foregroundChange.current !== owner) return
+    foregroundChange.current = null
+    setSettled((count) => count + 1)
   }, [])
   const release = useCallback(
     (owner: symbol) => {
@@ -142,11 +144,11 @@ function MountedVault({
   )
 }
 export function useVaultUnlock() {
-  const context = useContext(VaultContext)
+  const { ensure, release } = useContext(VaultContext)
   const container = usePortalContainer()
   const owner = useRef(Symbol("vault-requester")).current
-  useEffect(() => () => context.release(owner), [context, owner])
-  return useCallback(() => context.ensure(owner, container), [context, owner, container])
+  useEffect(() => () => release(owner), [release, owner])
+  return useCallback(() => ensure(owner, container), [ensure, owner, container])
 }
 /** The explicit settings control shares this provider's owning connection. */
 export function useVaultSource() {
@@ -202,7 +204,6 @@ export function useVaultChangeOwnership() {
 export function useVaultStanding() {
   const { source, settled } = useContext(VaultContext)
   const [standing, setStanding] = useState<VaultStatus | undefined>()
-  const [asked, setAsked] = useState(0)
   useEffect(() => {
     if (!source) return
     let live = true
@@ -215,12 +216,14 @@ export function useVaultStanding() {
     return () => {
       live = false
     }
-  }, [source, settled, asked])
-  const reread = useCallback(() => setAsked((count) => count + 1), [])
-  return { standing, reread }
+  }, [source, settled])
+  return standing
 }
 
-export function useVaultForeground(onOpen: () => void) {
+export function useVaultForeground(
+  onOpen: () => void,
+  ready?: (ensure: () => Promise<boolean>) => Promise<boolean>,
+) {
   const ensure = useVaultUnlock()
   const { begin, end } = useVaultChangeOwnership()
   const lifetime = useRef<symbol | null>(null)
@@ -239,7 +242,8 @@ export function useVaultForeground(onOpen: () => void) {
     const request = Symbol("opening-vault-dialog")
     opening.current = request
     try {
-      if ((await ensure()) && lifetime.current === mounted && begin()) onOpen()
+      const mayOpen = await (ready ? ready(ensure) : ensure())
+      if (mayOpen && lifetime.current === mounted && begin()) onOpen()
     } finally {
       if (opening.current === request) opening.current = null
     }

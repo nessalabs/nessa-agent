@@ -149,10 +149,10 @@ it("[VAULTSCREEN-005|test|wait-counts-down] counts the wait down and then takes 
   vault.retryAfterSeconds = 61
   await open(vault)
   await press("Use a secret")
-  expect(text()).toContain("Try again in 1:01 min")
+  expect(text()).toContain("Try again in 1:01")
   expect(inputs()[0].disabled).toBe(true)
   await act(async () => vi.advanceTimersByTime(2_000))
-  expect(text()).toContain("Try again in 59 s")
+  expect(text()).toContain("Try again in 0:59")
   await act(async () => vi.advanceTimersByTime(59_000))
   expect(text()).not.toContain("Try again in")
   expect(text()).not.toContain("Too many")
@@ -249,7 +249,7 @@ it("[VAULTSCREEN-002|test|lost-confirmation] tells an open vault to keep both co
   await press("I’ve saved it")
   await type(pretendCode)
   await press("Confirm")
-  expect(text()).toContain("Keep your old and new codes")
+  expect(text()).toContain("Keep this code and any older one")
   expect(text()).not.toContain("Try again")
   await press("Close")
   expect(lose).toHaveBeenCalledOnce()
@@ -267,4 +267,68 @@ it("[VAULTSCREEN-002|test|lost-confirmation] tells an open vault to keep both co
   await press("Try again")
   expect(text()).toContain(pretendCode)
   expect(lose).toHaveBeenCalledTimes(2)
+})
+
+it("[VAULTSCREEN-003|test|code-lost-before-setup] starts the code over when the gateway lost it, and stays closable", async () => {
+  const vault = new PretendVault()
+  await open(vault)
+  await press("Use a secret")
+  await choose("4821")
+  await press("Create vault")
+  vault.forgetCode()
+  await press("I’ve saved it")
+  await type(pretendCode)
+  await press("Confirm")
+  expect(text()).toContain("Nessa no longer has that code")
+  await press("Try again")
+  await press("I’ve saved it")
+  await type(pretendCode)
+  vault.dropAfterConfirm = true
+  await press("Confirm")
+  expect(text()).toContain("Keep your recovery code")
+  expect(text()).toContain(pretendCode)
+  await keepCode()
+  expect(vault.state).toBe("unlocked")
+  expect(opened).toHaveBeenCalledExactlyOnceWith(true)
+})
+
+it("[VAULTSCREEN-007|test|set-while-changing] says that the code is set after a change set it", async () => {
+  const vault = new PretendVault("a long enough password")
+  vault.state = "unlocked"
+  await open(vault)
+  await press("Change password")
+  await choose("4821")
+  await act(async () =>
+    document
+      .querySelector("[data-vault-change] form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  )
+  await keepCode()
+  await press("Close")
+  expect(host.textContent).not.toContain("Not set")
+  button("Make a new code")
+})
+
+it("[VAULTSCREEN-007|test|one-code-at-setup] asks for one code when there was no vault yet", async () => {
+  const vault = new PretendVault()
+  await open(vault)
+  await press("Make a code")
+  await choose("4821")
+  await press("Create vault")
+  await keepCode()
+  expect(text()).toBe("")
+  expect(vault.calls.filter((call) => call === "make")).toHaveLength(1)
+})
+
+it("[VAULTSCREEN-005|test|no-fingerprint-during-wait] does not ask for a fingerprint that cannot work yet", async () => {
+  const vault = new PretendVault("4821", 1)
+  vault.retryAfterSeconds = 60
+  const unlock = vi.fn(async () => "unlocked" as const)
+  const saved = async () => ({ available: true, saved: true })
+  await open(
+    Object.assign(vault, { biometrics: { status: saved, unlock, forget: saved } }),
+  )
+  await press("Use a secret")
+  expect(unlock).not.toHaveBeenCalled()
+  expect(button("Use recovery code").disabled).toBe(false)
 })

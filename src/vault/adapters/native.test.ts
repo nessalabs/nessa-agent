@@ -178,3 +178,28 @@ describe("the recovery code", () => {
     })
   })
 })
+
+it("[VAULTSCREEN-008|test|native-one-at-a-time] a read and a command never overlap on the app's pipe", async () => {
+  let using = 0
+  host.vaultCommand.mockReset()
+  host.vaultCommand.mockImplementation(async ({ operation }: { operation: string }) => {
+    if (using > 0) throw "vault_busy"
+    using += 1
+    await new Promise((done) => setTimeout(done, 2))
+    using -= 1
+    return operation === "makeRecoveryCode"
+      ? { ok: true, made: { code: "AAAA" } }
+      : { ok: true, status: { state: "unlocked", ...standing } }
+  })
+  const read = nativeVault.status()
+  const made = nativeVault.makeRecoveryCode()
+  expect(await made).toBe("AAAA")
+  const again = nativeVault.makeRecoveryCode()
+  const after = nativeVault.status()
+  expect((await read).state).toBe("unlocked")
+  expect(await again).toBe("AAAA")
+  expect((await after).state).toBe("unlocked")
+  const first = nativeVault.unlock("one")
+  await expect(nativeVault.unlock("two")).rejects.toMatchObject({ code: "vault_busy" })
+  expect(await first).toBe("unlocked")
+})
