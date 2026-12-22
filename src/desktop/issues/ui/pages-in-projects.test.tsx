@@ -12,8 +12,13 @@ import {
   testIndex,
   testStore,
 } from "../../workspace/testing"
-import { showProject } from "../adapters/store/project-tabs-commands"
+import {
+  openArtifactTab,
+  showArtifactChat,
+  showProject,
+} from "../adapters/store/project-tabs-commands"
 import { placesActions, tabsOf } from "../adapters/store/places-slice"
+import { librarySpace } from "../model/space"
 import { usePagesInProjects } from "./pages-in-projects"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -56,5 +61,44 @@ it("[TABSPLIT-002|unit|other-arrangement] leaves pages out of the three-pane vie
   await draw(true)
   store.dispatch(showProject(project))
   expect(shown()).toEqual(split)
+  await act(async () => root.unmount())
+})
+
+it("[LIBTAB-012|unit|other-arrangement] lets the other arrangements split a chat that stood beside an artifact", async () => {
+  const store = testStore(fakeSource(testIndex()))
+  await store.dispatch(loadWorkspace())
+  await settle()
+  store.dispatch(
+    openArtifactTab(librarySpace, {
+      sessionId: "a",
+      file: {
+        kind: "file",
+        artifactId: "plan",
+        version: 1,
+        name: "plan.md",
+        digest: "d",
+        mimeType: "text/markdown",
+        size: 1,
+      },
+    }),
+  )
+  const tab = tabsOf(store.getState().issues.places, librarySpace).front
+  store.dispatch(showArtifactChat(librarySpace, tab))
+  expect(shownIn(store.getState().workspace.panes)).toEqual(["a"])
+  const root = createRoot(document.createElement("div"))
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <Window projects={false} />
+      </Provider>,
+    ),
+  )
+  store.dispatch(
+    workspaceActions.openedBeside({
+      sessionId: "b",
+      room: { width: 1400, height: 900, spare: 240 },
+    }),
+  )
+  expect(shownIn(store.getState().workspace.panes)).toEqual(["a", "b"])
   await act(async () => root.unmount())
 })

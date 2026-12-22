@@ -7,6 +7,7 @@
  * holds each pane's item as its key (`model/pane-item.ts`). What a pane can
  * show, and what opening it does, is decided here per kind of item.
  */
+import type { ArtifactAsk } from "../../model/artifacts"
 import { homeGateway } from "../../model/project-join"
 import { fitted as fittedColumn } from "../../../model/side-column"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
@@ -435,6 +436,7 @@ export function createDraft(
     target,
     room,
     restore = false,
+    about,
   }: {
     draftId: string
     channelId?: string
@@ -443,6 +445,7 @@ export function createDraft(
     target?: PaneKey
     room?: PaneRoom
     restore?: boolean
+    about?: ArtifactAsk
   },
 ): WorkspaceState {
   // With no pane at all (everything shown was removed), it opens alone.
@@ -460,7 +463,11 @@ export function createDraft(
     ...state,
     drafts: {
       ...state.drafts,
-      [qualifiedDraftId]: { id: qualifiedDraftId, ...home },
+      [qualifiedDraftId]: {
+        id: qualifiedDraftId,
+        ...home,
+        ...(about ? { about } : {}),
+      },
     },
   }
   const placed = side

@@ -14,7 +14,11 @@ import {
 import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
-import { libraryToOpen, openLibraryEventName } from "../../../library/open-library"
+import {
+  libraryToOpen,
+  openLibraryEventName,
+  type LibraryOpening,
+} from "../../../library/open-library"
 import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
@@ -57,6 +61,7 @@ export function useSidebarViewState(
    * Tasks for work passes, so what it brings is never left under the panel.
    */
   dockPanel: () => void,
+  libraryPlace?: (at?: LibraryOpening) => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
@@ -65,7 +70,12 @@ export function useSidebarViewState(
   // moment it is sent, not a commit later.
   const sent = useRef(state)
   const dispatch = useCallback(
-    (event: SidebarViewEvent) => {
+    (asked: SidebarViewEvent) => {
+      const elsewhere =
+        libraryPlace !== undefined && asked.type === "showLibrary"
+          ? () => libraryPlace(asked.at)
+          : null
+      const event: SidebarViewEvent = elsewhere ? { type: "workspaceMoved" } : asked
       const next = nextSidebarView(sent.current, event)
       if (
         event.type === "workspaceMoved" &&
@@ -75,8 +85,9 @@ export function useSidebarViewState(
         dockPanel()
       sent.current = next
       dispatchView(event)
+      elsewhere?.()
     },
-    [dockPanel],
+    [dockPanel, libraryPlace],
   )
   useEffect(() => {
     if (!places) return
