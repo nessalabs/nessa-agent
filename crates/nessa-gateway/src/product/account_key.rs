@@ -15,6 +15,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use zeroize::Zeroizing;
 
 use super::{
+    cloud_account::{admits_its_person, Refusal, Refused},
     id_page::page,
     not_available::refuse,
     socket::{failure, success},
@@ -45,7 +46,8 @@ pub(super) async fn dispatch(
     let id = frame.id.clone();
     match answer(state, session, frame).await {
         Ok(response) => response,
-        Err(code) => failure(&id, code.as_str()),
+        Err(Refused::Known(code)) => failure(&id, code.as_str()),
+        Err(Refused::SomebodyElses) => failure(&id, "forbidden"),
     }
 }
 
@@ -53,7 +55,7 @@ async fn answer(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: RequestFrame,
-) -> Result<OutgoingMessage, AccountKeyErrorCode> {
+) -> Result<OutgoingMessage, Refused<AccountKeyErrorCode>> {
     let RequestFrame {
         id, method, params, ..
     } = frame;
@@ -77,14 +79,15 @@ async fn answer(
             Ok(success(&id, &status(view)))
         }
         ProductParams::AccountKeyApprovals(asked) => {
-            approvals(routes, session, a_cursor(asked.cursor)?, &id).await
+            Ok(approvals(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
         ProductParams::AccountKeyDevices(asked) => {
-            devices(routes, session, a_cursor(asked.cursor)?, &id).await
+            Ok(devices(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
         params => {
             let (request_id, change) =
                 change_of(params).ok_or(AccountKeyErrorCode::InvalidRequest)?;
+            its_person(state, session, routes).await?;
             let changed = makes(routes, caller(session), request_id.clone(), change).await?;
             Ok(success(
                 &id,
@@ -95,6 +98,24 @@ async fn answer(
             ))
         }
     }
+}
+
+async fn its_person(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    routes: &AccountKeyRoutes,
+) -> Result<(), Refused<AccountKeyErrorCode>> {
+    let signed_in = routes.keeper.signed_in();
+    let refused = match admits_its_person(state, session, signed_in, "accountKey.manage").await {
+        Ok(_) => return Ok(()),
+        Err(refused) => refused,
+    };
+    Err(match refused {
+        Refusal::VaultLocked => AccountKeyErrorCode::VaultLocked.into(),
+        Refusal::StorageUnavailable => AccountKeyErrorCode::AccountKeyStorageUnavailable.into(),
+        Refusal::NobodySignedIn => AccountKeyErrorCode::NessaCloudNotConnected.into(),
+        Refusal::SomebodyElses => Refused::SomebodyElses,
+    })
 }
 
 async fn makes(

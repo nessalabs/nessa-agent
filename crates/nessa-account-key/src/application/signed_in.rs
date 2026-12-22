@@ -11,6 +11,7 @@ const MOST_READS: usize = 4;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
     pub session: Session,
+    pub person: String,
     pub token: Zeroizing<String>,
 }
 
@@ -127,6 +128,15 @@ impl SignedIn {
             changes: state.changes,
         };
         (held.generation == generation).then_some((sign_in, span))
+    }
+}
+
+impl SignInSpan {
+    #[must_use]
+    pub fn is_still(self, signed_in: &SignedIn) -> bool {
+        signed_in
+            .sign_in_and_span()
+            .is_some_and(|(_, now)| now == self)
     }
 }
 

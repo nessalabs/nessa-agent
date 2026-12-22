@@ -759,6 +759,7 @@ fn opened_answer(ctx: &WaitContext, locked: &str) -> Option<VerifiedCloudConnect
     ctx.verifier
         .verify_callback_bundle(&answer, gateway, now_seconds)
         .ok()
+        .map(|connection| connection.with_signed_in_by(ctx.caller.principal_id.clone()))
 }
 
 async fn reject_attempt(

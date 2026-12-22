@@ -262,6 +262,11 @@ impl AccountKeeper {
         Ok(())
     }
 
+    #[must_use]
+    pub fn signed_in(&self) -> &SignedIn {
+        &self.signed_in
+    }
+
     pub async fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {
         self.present().await?;
         self.keys.admits(initiator)

@@ -39,6 +39,7 @@ export type AccountKeyApi = {
 }
 
 export class NessaAccountKeyError extends Error {
+  readonly code: string | undefined
   readonly refusal: AccountKeyErrorCode | undefined
 
   constructor(cause: unknown) {
@@ -46,6 +47,7 @@ export class NessaAccountKeyError extends Error {
     const refusal = Object.values(AccountKeyErrorCode).find((entry) => entry === code)
     super(refusal ? `Account key refused (${refusal})` : "Account key unavailable")
     this.name = "NessaAccountKeyError"
+    this.code = code
     this.refusal = refusal
   }
 }

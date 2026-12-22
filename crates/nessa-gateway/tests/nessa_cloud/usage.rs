@@ -50,6 +50,7 @@ fn access(signed_in: &str) -> AccountAccess {
     };
     AccountAccess {
         account: account.into(),
+        person: "person".into(),
         username: None,
         tier: CloudTier::Free,
         device: "device".into(),

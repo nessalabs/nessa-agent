@@ -234,6 +234,31 @@ async fn spec_copy_016_another_computer_lists_and_reads_what_this_one_copied() {
 }
 
 #[tokio::test]
+async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() {
+    let (_, first, mut second, plan) = a_computer_with_copies().await;
+    first.catches_up().await;
+    lets_in(&first, &second).await;
+    assert_eq!(second.reads(&first.device(), plan, 1).await, b"one");
+    second.is_used_by_a_colleague().await;
+    let device = first.device();
+    let copy = json!({"computerId": device, "artifactId": plan.to_string(), "version": 1, "offset": 0});
+    for (method, params) in [
+        ("copies.status", json!({})),
+        ("copies.computers", json!({})),
+        ("copies.list", json!({"computerId": device})),
+        ("copies.find", json!({"artifactIds": [plan.to_string()]})),
+        ("copies.read", copy),
+        ("copies.set", json!({"requestId": "theirs", "on": true})),
+        ("copies.setArtifact", json!({"requestId": "one", "artifactId": plan.to_string(), "copy": true})),
+        ("accountKey.requestApproval", json!({"requestId": "ask"})),
+        ("accountKey.setServerAccess", json!({"requestId": "servers", "on": true, "confirmed": true})),
+    ] {
+        assert_eq!(second.refuses(method, params).await, "forbidden", "{method}");
+    }
+    assert_eq!(second.state().await["state"], "ready");
+}
+
+#[tokio::test]
 async fn spec_copy_017_every_comment_and_reply_is_in_the_copy() {
     let (clouds, first, _, plan) = a_computer_with_copies().await;
     let minute = |n: u64| NOW_MS + n * 60_000;

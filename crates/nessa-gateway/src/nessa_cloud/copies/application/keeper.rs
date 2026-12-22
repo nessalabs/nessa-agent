@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_account_key::application::SignedIn as AccountSignedIn;
 use nessa_copies::application::{Copies, CopyPorts, CopyReader};
 use nessa_copies::domain::{ByPerson, SignedIn, Span};
 use nessa_timer::clock;
@@ -19,15 +20,22 @@ pub struct CopyKeeper {
     pub copies: Arc<Copies>,
     pub reader: CopyReader,
     pub devices: Arc<KnownDevices>,
+    pub signed_in: Arc<AccountSignedIn>,
     base: Url,
 }
 
 impl CopyKeeper {
-    pub fn new(ports: CopyPorts, devices: Arc<KnownDevices>, base: Url) -> Self {
+    pub fn new(
+        ports: CopyPorts,
+        devices: Arc<KnownDevices>,
+        signed_in: Arc<AccountSignedIn>,
+        base: Url,
+    ) -> Self {
         Self {
             reader: CopyReader::new(ports.clone()),
             copies: Arc::new(Copies::new(ports)),
             devices,
+            signed_in,
             base,
         }
     }

@@ -323,6 +323,8 @@ const refusals: Readonly<
 }
 
 function refusalFrom(cause: unknown, invalid: CloudRefusal): CloudRefusal {
+  if (cause instanceof NessaAccountKeyError && cause.code === "forbidden")
+    return { kind: "not_allowed" }
   const code = cause instanceof NessaAccountKeyError ? cause.refusal : undefined
   if (code === undefined) return { kind: "unanswered" }
   return code === AccountKeyErrorCode.InvalidRequest ? invalid : refusals[code]

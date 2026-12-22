@@ -3,6 +3,7 @@
 //! These adapter-owned records preserve domain ID and role types until conversion
 //! to Cedar expressions. Only `into_cedar` methods know Cedar's attribute keys.
 
+use super::entities::cedar_uid;
 use crate::{
     application::ports::{AccessError, AccessSnapshot, IssuePath},
     domain::{
@@ -120,7 +121,7 @@ impl<'a> From<&'a Resource> for ResourceAttributes<'a> {
 
 impl ResourceAttributes<'_> {
     /// Encode exactly the fields and value types declared for Resource in schema.json.
-    pub(super) fn into_cedar(self) -> HashMap<String, RestrictedExpression> {
+    pub(super) fn into_cedar(self) -> Result<HashMap<String, RestrictedExpression>, AccessError> {
         let mut attrs = HashMap::from([
             (
                 "id".to_owned(),
@@ -143,6 +144,12 @@ impl ResourceAttributes<'_> {
             attrs.insert(
                 "panelMembershipId".to_owned(),
                 RestrictedExpression::new_string(panel.as_str().to_owned()),
+            );
+        }
+        if let Some(person) = self.resource.account_person() {
+            attrs.insert(
+                "accountPerson".to_owned(),
+                RestrictedExpression::new_entity_uid(cedar_uid("Nessa::Actor", person.as_str())?),
             );
         }
         if let Some(call) = self.resource.app_call() {
@@ -181,7 +188,7 @@ impl ResourceAttributes<'_> {
                 );
             }
         }
-        attrs
+        Ok(attrs)
     }
 }
 

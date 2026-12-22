@@ -30,6 +30,7 @@ fn sign_in(account: &str, device: &str) -> SignIn {
             account: account.to_owned(),
             device: device.to_owned(),
         },
+        person: "person".into(),
         token: Zeroizing::new(format!("token of {account}")),
     }
 }

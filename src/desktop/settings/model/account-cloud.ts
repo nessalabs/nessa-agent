@@ -128,6 +128,8 @@ function changeReason(refusal: CloudRefusal): string | undefined {
       return "Your Nessa Cloud session expired."
     case "locked":
       return "Nessa is locked."
+    case "not_allowed":
+      return "Only the person who signed in here can sync."
     case "limit_reached":
       return "Nessa Cloud is full."
     case "unanswered":

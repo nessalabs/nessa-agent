@@ -211,7 +211,7 @@ async function statesAt(
     return found.map(({ artifactId, state }) => [keyOf(artifactId), state] as const)
   } catch (cause) {
     const { kind } = refusalFrom(cause)
-    if (kind !== "signed_out" && kind !== "not_available") throw cause
+    if (kind !== "signed_out" && kind !== "not_available" && !isSomebodyElses(cause)) throw cause
     return artifactIds.map((artifactId) => [keyOf(artifactId), "off"] as const)
   }
 }
@@ -258,8 +258,13 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.CopiesAuditUnavailable]: "unavailable",
 }
 
+function isSomebodyElses(cause: unknown): boolean {
+  return cause instanceof NessaCopiesError && cause.code === "forbidden"
+}
+
 function refusalFrom(cause: unknown) {
   if (!(cause instanceof NessaCopiesError)) return refusalOf(cause)
+  if (isSomebodyElses(cause)) return { kind: "not_allowed" } as const
   if (cause.refusal === undefined)
     return { kind: cause.isMalformed ? "malformed" : "unanswered" } as const
   return { kind: refusals[cause.refusal] } as ReturnType<typeof refusalOf>

@@ -197,6 +197,7 @@ struct Computer {
     signed_in: Arc<SignedIn>,
     state: ProductRouteState,
     session: AuthenticatedSession,
+    authority: Arc<Authority>,
 }
 
 fn passphrase() -> Passphrase {
@@ -299,7 +300,7 @@ impl Computer {
             clock: Arc::new(CopyTime(time.clone())),
             entropy: Arc::new(OsEntropy),
         };
-        let copies = Arc::new(CopyKeeper::new(ports, devices.clone(), base));
+        let copies = Arc::new(CopyKeeper::new(ports, devices.clone(), signed_in.clone(), base));
         locks.bind(&copies.copies);
         let departure: Arc<dyn CloudDeparture> = copies.clone();
         connections.add_departure(Arc::downgrade(&departure));
@@ -337,7 +338,19 @@ impl Computer {
             signed_in,
             state,
             session,
+            authority,
         }
+    }
+
+    async fn is_used_by_a_colleague(&mut self) {
+        let colleague = PrincipalId::new("colleague").unwrap();
+        self.authority
+            .target_principal
+            .lock()
+            .unwrap()
+            .insert("credential".into(), colleague);
+        self.session = authenticate(&self.state).await;
+        assert_eq!(self.session.context().principal_id().as_str(), "colleague");
     }
 
     async fn signs_in(&self) {
@@ -351,7 +364,8 @@ impl Computer {
             AdmissionToken::new("admission.token".into()).unwrap(),
         )
         .unwrap()
-        .with_account_token(Some(AccountToken::new(TOKEN.into()).unwrap()));
+        .with_account_token(Some(AccountToken::new(TOKEN.into()).unwrap()))
+        .with_signed_in_by(self.session.context().principal_id().as_str().to_owned());
         let generation = self.vault.unlocked_generation().unwrap();
         VaultCloudConnectionStore(self.vault.clone())
             .save(generation, &connection)

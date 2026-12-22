@@ -33,6 +33,7 @@ impl SignIns for CloudSignIns {
                     account: access.account,
                     device: access.device,
                 },
+                person: access.person,
                 token: Zeroizing::new(access.token.as_str().to_owned()),
             };
             (generation, sign_in)

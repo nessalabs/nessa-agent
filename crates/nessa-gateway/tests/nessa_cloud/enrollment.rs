@@ -1056,6 +1056,7 @@ async fn spec_ncloud_002_disconnect_audited() {
     assert!(current.is_some());
     let (_, access) = connections.account_access().await.unwrap().unwrap();
     assert_eq!(access.token.as_str(), token);
+    assert_eq!(access.person, "principal_owner");
     for entry in std::fs::read_dir(&audit_dir).unwrap() {
         let record = std::fs::read_to_string(entry.unwrap().path()).unwrap();
         assert!(!record.contains(&token));

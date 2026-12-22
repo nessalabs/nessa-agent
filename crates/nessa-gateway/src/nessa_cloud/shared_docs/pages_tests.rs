@@ -48,7 +48,14 @@ impl SignIns for Vault {
                 device: "device".into(),
             };
             let token = String::from("token").into();
-            (1, SignIn { session, token })
+            (
+                1,
+                SignIn {
+                    session,
+                    person: "ana".into(),
+                    token,
+                },
+            )
         }))
     }
 }
