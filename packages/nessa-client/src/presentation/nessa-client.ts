@@ -122,6 +122,7 @@ export class NessaClient {
   readonly nessaCloud: NessaCloudApi
   /** The key to what the person keeps private in Nessa Cloud. */
   readonly accountKey: AccountKeyApi
+  /** Apps and docs the person published, and who can open them. */
   readonly pages: PagesApi
   /** HPKE encrypted incoming webhooks routed through Nessa Cloud into conversations. */
   readonly nessaCloudHooks: NessaCloudHooksApi

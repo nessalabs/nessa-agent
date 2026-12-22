@@ -86,7 +86,7 @@ stateDiagram-v2
 - **PAGEUI-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. Its lists are whole, and a list that repeats itself is refused. A page that is gone says so.
   Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place, settings-in-tabs
 - **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
-  Required scenarios: ask-in-agents, ask-card, ask-from-gateway, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes
+  Required scenarios: ask-in-agents, ask-card, ask-from-gateway, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes, person-publishes-through-the-gateway-once
 
 ## Alternatives
 

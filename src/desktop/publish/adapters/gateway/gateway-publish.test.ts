@@ -25,6 +25,7 @@ function worldOf(name: string) {
   const gateway = pageGateway(cloud, [trip], testNow)
   const source = gatewayPublish({
     clientOf: async () => gateway.client,
+    chats: gateway.chats,
     now: () => testNow,
     changes: [],
   })
@@ -111,13 +112,13 @@ describe("what only a gateway can answer", () => {
 
   it("[CLOUDUI-012|test|same-press] a retry sends the same call, also after the page moved on", async () => {
     const world = gatewayWorld("build-merge", {
-      refuse: { "conversation.send": "internal" },
+      refuse: { "chat.send": "internal" },
     })
     const { source, gateway, pageId } = world
     const clash = await source.clash(pageId)
     const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
     expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("unanswered")
-    const asked = gateway.sent.filter(({ method }) => method === "conversation.send")
+    const asked = gateway.sent.filter(({ method }) => method === "chat.send")
     expect(asked).toHaveLength(1)
     const other = { kind: "take_down", pageId, over: 1 } as const
     expect((await refusedBy(source.change("press-1", other)))?.kind).toBe("not_allowed")
@@ -133,11 +134,11 @@ describe("what only a gateway can answer", () => {
       overClash: clash?.change ?? 0,
     })
     const order = methodsOf(world).filter(
-      (each) => each === "page.checkOut" || each === "conversation.send",
+      (each) => each === "page.checkOut" || each === "chat.send",
     )
-    expect(order).toEqual(["page.checkOut", "conversation.send"])
+    expect(order).toEqual(["page.checkOut", "chat.send"])
     expect(gateway.said).toHaveLength(1)
-    expect(gateway.said[0]?.executionId).toBe("press-1")
+    expect(gateway.said[0]?.messageId).toBe("press-1")
     expect(gateway.said[0]?.text).toContain("Don’t publish it")
     expect((await source.clash(pageId))?.merge.kind).toBe("merging")
   })
@@ -145,7 +146,7 @@ describe("what only a gateway can answer", () => {
   it("[CLOUDUI-013|test|merge-stopped] a chat that stopped without a merged version can be asked again, without taking the live version twice", async () => {
     const world = gatewayWorld("build-merge", {
       standing: { hasLive: true, newest: 6, merging: 4 },
-      isChatRunning: false,
+      chat: "idle",
     })
     const { source, gateway, pageId } = world
     const clash = await source.clash(pageId)
@@ -156,8 +157,17 @@ describe("what only a gateway can answer", () => {
     expect(gateway.said[0]?.text).toContain("Version 6 is what people see now")
     expect(gateway.said[0]?.text).toContain("version 4 has my change")
     expect((await source.clash(pageId))?.merge.kind).toBe("merging")
-    gateway.set({ isChatRunning: true })
+    gateway.set({ chat: "needs-you" })
     expect((await refusedBy(source.change("press-3", merge)))?.kind).toBe("changed_since")
+  })
+
+  it("[CLOUDUI-013|test|merge-no-chat] nothing is taken in when the app's chat is gone", async () => {
+    const world = gatewayWorld("build-merge", { chat: "gone" })
+    const { source, pageId } = world
+    const clash = await source.clash(pageId)
+    const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
+    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("gone")
+    expect(methodsOf(world)).not.toContain("page.checkOut")
   })
 
   it("[CLOUDUI-013|test|merge-superseded] someone publishing again during a merge needs the live version once more", async () => {
@@ -176,8 +186,9 @@ describe("what only a gateway can answer", () => {
   })
 
   it("[CLOUDUI-012|test|no-client] a gateway that cannot be reached or has no pages says which", async () => {
+    const { gateway } = gatewayWorld()
     const sourceOver = (clientOf: () => Promise<never>) =>
-      gatewayPublish({ clientOf, now: () => testNow, changes: [] })
+      gatewayPublish({ clientOf, chats: gateway.chats, now: () => testNow, changes: [] })
     const lost = sourceOver(() => Promise.reject(new Error("closed")))
     expect((await refusedBy(lost.standing(trip)))?.kind).toBe("offline")
     const older = sourceOver(async () => asPublishClient({}) as never)
@@ -190,6 +201,7 @@ describe("what only a gateway can answer", () => {
     let isFollowed = true
     const source = gatewayPublish({
       clientOf: async () => gateway.client,
+      chats: gateway.chats,
       now: () => testNow,
       changes: [
         (changed) => {

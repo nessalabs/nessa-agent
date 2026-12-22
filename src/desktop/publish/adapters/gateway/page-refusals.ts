@@ -82,7 +82,10 @@ function isFull({ used, limit }: NessaCloudUsageAmount): boolean {
 
 type LimitReached = Extract<CloudRefusal, { readonly kind: "limit_reached" }>
 
-function reached(limit: CloudLimit, { limit: most }: NessaCloudUsageAmount): LimitReached {
+function reached(
+  limit: CloudLimit,
+  { limit: most }: NessaCloudUsageAmount,
+): LimitReached {
   return { kind: "limit_reached", limit, ...(most === undefined ? {} : { most }) }
 }
 

@@ -92,7 +92,7 @@ stateDiagram-v2
 - **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A read follows a change made here, a return to the window and a timer.
   Required scenarios: refusals-told-apart, stops, same-press, not-yet, no-client, follows
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
-  Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded
+  Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat
 
 ## Alternatives
 
@@ -132,8 +132,8 @@ and the screens do not depend on how:
   over the newest version here and an ordinary message to the app's chat, both
   under the press's id. `page.standing` names your version in `merging` until a
   newer one is saved, also when the window closed before the message went. The
-  chat's own run then says which it is: running is merging, not running is
-  failed. A chat has 10 seconds to start after it was asked. `clash.change` is
+  chat's own run then says which it is: working or waiting for the person is
+  merging, idle is failed. A chat has 10 seconds to start after it was asked. `clash.change` is
   made from the live release, the newest version and `merging`, so it moves with
   every publish by someone else and with the start of a merge. Asking again
   after a failure keeps the number. The adapter never answers `merged`: once a

@@ -22,7 +22,7 @@ import type {
 } from "../../model/page"
 import type { PageChange } from "../../model/page-change"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
-import { isChatRunning } from "./merge-chat"
+import { chatOf, isAtWork, type AppChats } from "./merge-chat"
 import { gatewayOf, pageCall, type PageCall, type PublishClient } from "./page-calls"
 import { dayLimit, firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
 import {
@@ -38,14 +38,15 @@ import {
 } from "./page-views"
 
 export function asPublishClient(client: object): PublishClient {
-  const { pages, artifacts, nessaCloud, conversation } = client as Partial<PublishClient>
-  if (!pages || !artifacts || !nessaCloud || !conversation)
+  const { pages, artifacts, nessaCloud } = client as Partial<PublishClient>
+  if (!pages || !artifacts || !nessaCloud)
     throw new CloudRefused({ kind: "not_available" })
-  return { pages, artifacts, nessaCloud, conversation }
+  return { pages, artifacts, nessaCloud }
 }
 
 export interface GatewayPublishPorts {
   readonly clientOf: (gatewayId: string) => Promise<PublishClient>
+  readonly chats: AppChats
   readonly now: () => number
   readonly changes: readonly PublishSource["follow"][]
 }
@@ -57,6 +58,7 @@ const from = (cursor: string | undefined) => (cursor === undefined ? {} : { curs
 
 export function gatewayPublish({
   clientOf,
+  chats,
   now,
   changes,
 }: GatewayPublishPorts): PublishSource {
@@ -98,7 +100,7 @@ export function gatewayPublish({
     const held = presses.get(requestId)
     if (held?.asked === asked) return held.call
     if (held) throw new CloudRefused({ kind: "not_allowed" })
-    const call = await pageCall(client, change)
+    const call = await pageCall(client, chats, change)
     const [oldest] = presses.keys()
     if (presses.size >= mostPresses && oldest !== undefined) presses.delete(oldest)
     presses.set(requestId, { asked, call })
@@ -153,7 +155,7 @@ export function gatewayPublish({
         pages.people({ pageId: rawId, ...from(after) }),
       ),
     clash: (pageId) =>
-      onPage(pageId, async ({ pages, artifacts, conversation }, rawId) => {
+      onPage(pageId, async ({ pages, artifacts }, rawId) => {
         const standing = await standingHere(pages, rawId)
         if (!standing || standing.artifactId === undefined) return null
         const { artifactId, live } = standing
@@ -165,7 +167,7 @@ export function gatewayPublish({
         const isMerging =
           isAsked &&
           (now() - (mergesAsked.get(pageId) ?? -Infinity) < chatStartsWithinMs ||
-            (await isChatRunning(conversation, here)))
+            isAtWork(await chatOf(chats, parseQualifiedId(pageId).gatewayId, here)))
         return clashOf(standing, { here, lastLive, isMerging })
       }),
     visits: (pageId, span) =>

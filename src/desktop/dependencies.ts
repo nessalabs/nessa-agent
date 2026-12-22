@@ -715,6 +715,7 @@ export function createDesktopDependencies(
   const publish = source
     ? gatewayPublish({
         clientOf: async (gatewayId) => asPublishClient(await clientOf(gatewayId)),
+        chats: workspace,
         now,
         changes: [windowReturns(window), everySoOften(after, cloudChangesMs)],
       })

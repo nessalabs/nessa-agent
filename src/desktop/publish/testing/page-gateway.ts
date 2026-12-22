@@ -5,13 +5,15 @@ import {
   type NessaCloudUsage,
   type Page,
   type PagePerson,
-  type PreparedSubmission,
   type PageSummary as WireSummary,
 } from "@nessa/client"
 import { createPagesApi } from "../../../../packages/nessa-client/src/presentation/pages-api"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { refusalOf, type CloudRefusalKind } from "../../cloud/model/refusal"
 import type { PublishClient } from "../adapters/gateway/page-calls"
+import type { AppChats } from "../adapters/gateway/merge-chat"
+import type { OutgoingMessage } from "../../workspace/application/ports"
+import type { SessionStatus, SessionSummary } from "../../workspace/model/workspace-index"
 import type { ArtifactHere } from "../adapters/gateway/artifact-here"
 import type { PublishSource } from "../application/ports"
 import type { PageSummary, PersonRole, PublishedPage } from "../model/page"
@@ -21,7 +23,8 @@ type Asked = Record<string, unknown>
 
 export interface PageGateway {
   readonly client: PublishClient
-  readonly said: readonly PreparedSubmission[]
+  readonly chats: AppChats
+  readonly said: readonly OutgoingMessage[]
   readonly sent: { readonly method: string; readonly params: Asked }[]
   readonly wirePage: (pageId: string) => string
   readonly set: (over: Partial<PageGatewayAnswers>) => void
@@ -32,7 +35,7 @@ export interface PageGatewayAnswers {
   readonly usage: NessaCloudUsage
   readonly standing: Asked
   readonly refuse: Readonly<Record<string, string>>
-  readonly isChatRunning: boolean
+  readonly chat: SessionStatus | "gone"
 }
 
 const codes: Partial<Record<CloudRefusalKind, string>> = {
@@ -76,6 +79,20 @@ export const signedIn: NessaCloudStatus = {
 
 const chatId = "00000000-0000-4000-8000-000000000001"
 
+const chatNow = (status: SessionStatus, now: number): SessionSummary => ({
+  id: chatId,
+  channelId: "default",
+  title: "Trip planner",
+  model: { provider: "anthropic", modelId: "opus" },
+  status,
+  startedAt: now,
+  updatedAt: now,
+  preview: "",
+  pinned: false,
+  unread: false,
+  revision: 1,
+})
+
 function hex(text: string): string {
   if (/^[0-9a-f]{32}$/.test(text)) return text
   const bytes = [...text].map((each) => (each.codePointAt(0) ?? 0).toString(16))
@@ -95,14 +112,14 @@ export function pageGateway(
   now: number,
 ): PageGateway {
   const known = new Map<string, string>()
-  const said: PreparedSubmission[] = []
+  const said: OutgoingMessage[] = []
   const sent: { method: string; params: Asked }[] = []
   let answers: PageGatewayAnswers = {
     status: signedIn,
     usage: usedLittle,
     standing: {},
     refuse: {},
-    isChatRunning: true,
+    chat: "running",
   }
   const coded = (prefix: string, id: string) => {
     const wire = `${prefix}${hex(id)}`
@@ -459,37 +476,17 @@ export function pageGateway(
         status: async () => answers.status,
         usage: async () => answers.usage,
       },
-      conversation: {
-        prepare: (conversationId, text, images = [], files = [], options = {}) =>
-          ({
-            conversationId,
-            text,
-            images,
-            files,
-            executionId: options.executionId,
-          }) as unknown as PreparedSubmission,
-        submit: async (prepared) => {
-          sent.push({ method: "conversation.send", params: { ...prepared } })
-          const refused = answers.refuse["conversation.send"]
-          if (refused !== undefined) throw new NessaRpcError(refused, "No.")
-          said.push(prepared)
-          return {} as Awaited<ReturnType<PublishClient["conversation"]["submit"]>>
-        },
-        list: async () => ({
-          conversations: [
-            {
-              conversationId: chatId,
-              title: null,
-              preview: null,
-              createdAtMs: 1,
-              updatedAtMs: 1,
-              running: answers.isChatRunning,
-              archived: false,
-            },
-          ],
-          complete: true,
-          serverNowMs: now,
-        }),
+    },
+    chats: {
+      index: async () => ({
+        sections: [],
+        channels: [],
+        sessions: answers.chat === "gone" ? [] : [chatNow(answers.chat, now)],
+      }),
+      send: async (message) => {
+        sent.push({ method: "chat.send", params: { ...message } })
+        if (answers.refuse["chat.send"] !== undefined) throw new Error("Not taken")
+        said.push(message)
       },
     },
     said,

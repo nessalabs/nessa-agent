@@ -8,14 +8,13 @@ import { CloudRefused } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { FirstPublish, PageChange } from "../../model/page-change"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
-import { askForMerge, isChatRunning, type MergeChatClient } from "./merge-chat"
+import { askForMerge, chatOf, isAtWork, mergeWords, type AppChats } from "./merge-chat"
 import { clashingVersion } from "./page-views"
 
 export interface PublishClient {
   readonly pages: PagesApi
   readonly artifacts: Pick<ArtifactsApi, "library">
   readonly nessaCloud: Pick<NessaCloudApi, "status" | "usage">
-  readonly conversation: MergeChatClient
 }
 
 export type PageCall = (requestId: string) => Promise<unknown>
@@ -63,28 +62,31 @@ async function chatArtifact(
 
 async function mergeCall(
   client: PublishClient,
-  pageId: string,
-  overClash: number,
+  chats: AppChats,
+  { pageId: qualified, overClash }: Extract<PageChange, { kind: "merge" }>,
 ): Promise<PageCall> {
-  const { pages, conversation } = client
+  const { pages } = client
+  const { gatewayId, rawId: pageId } = parseQualifiedId(qualified)
   const standing = await pages.standing({ pageId })
   const over = seenClash(standing, overClash)
   const here = await chatArtifact(client, standing.artifactId)
+  const chat = await chatOf(chats, gatewayId, here)
+  if (!chat) throw new CloudRefused({ kind: "gone" })
   const { merging, hasLive } = standing
   if (merging !== undefined && hasLive) {
-    if (await isChatRunning(conversation, here))
-      throw new CloudRefused({ kind: "changed_since" })
-    return (requestId) =>
-      askForMerge(conversation, here, { theirs: over, yours: merging }, requestId)
+    if (isAtWork(chat)) throw new CloudRefused({ kind: "changed_since" })
+    const words = mergeWords(here, { theirs: over, yours: merging })
+    return (requestId) => askForMerge(chats, chat, words, requestId)
   }
   return async (requestId) => {
-    const { version } = await pages.checkOut({ requestId, pageId, over })
-    await askForMerge(conversation, here, { theirs: version, yours: over }, requestId)
+    const { version: theirs } = await pages.checkOut({ requestId, pageId, over })
+    await askForMerge(chats, chat, mergeWords(here, { theirs, yours: over }), requestId)
   }
 }
 
 export async function pageCall(
   client: PublishClient,
+  chats: AppChats,
   change: PageChange,
 ): Promise<PageCall> {
   const { pages } = client
@@ -180,6 +182,6 @@ export async function pageCall(
       return (requestId) => pages.closeDraft({ requestId, pageId, release })
     }
     case "merge":
-      return mergeCall(client, pageId, change.overClash)
+      return mergeCall(client, chats, change)
   }
 }

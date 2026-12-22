@@ -1,0 +1,24 @@
+import assert from "node:assert/strict"
+import type { Page } from "playwright"
+import { waitFor, type PersonClient } from "../../src/index.ts"
+
+export async function signInToPages(
+  client: PersonClient,
+  abort: AbortSignal,
+): Promise<void> {
+  await client.vault.setup("eval-pages-vault-passphrase")
+  const { signIn: started } = await client.nessaCloud.signIn()
+  assert.ok(started?.url, "the gateway names where to sign in")
+  await fetch(started.url, { signal: abort })
+  await waitFor(
+    () => client.nessaCloud.status(),
+    (status) => status.state === "connected",
+    abort,
+    "the gateway to be signed in to Nessa Cloud",
+  )
+}
+
+export const shareBox = (page: Page) => page.getByRole("dialog")
+
+export const pressInBox = (page: Page, name: string) =>
+  shareBox(page).getByRole("button", { name, exact: true }).click()
