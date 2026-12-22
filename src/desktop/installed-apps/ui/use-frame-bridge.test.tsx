@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { guardFrameFocus } from "../../widgets/app/adapters/dom/frame-focus"
 import { act, StrictMode, useContext, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -166,13 +167,36 @@ it("[APPREF-004|test|acting-elsewhere-ends-it] ends what a pick lets a page open
     ),
   )
   const picks = held.at(-1)
-  const mayOpenAfter = (event: Event) => {
+  const mayStillOpen = (act: () => void) => {
     picks?.pick(page, picked)
     picks?.take(page)
-    window.dispatchEvent(event)
+    act()
     return picks?.openPass(page) !== undefined
   }
+  const mayOpenAfter = (event: Event) => mayStillOpen(() => window.dispatchEvent(event))
   expect(mayOpenAfter(new KeyboardEvent("keydown", { repeat: true }))).toBe(true)
   expect(mayOpenAfter(new KeyboardEvent("keydown"))).toBe(false)
   expect(mayOpenAfter(new Event("pointerdown"))).toBe(false)
+
+  const field = document.createElement("input")
+  const plain = document.createElement("iframe")
+  const guardedPage = document.createElement("iframe")
+  document.body.append(field, plain, guardedPage)
+  const guard = guardFrameFocus(guardedPage, {
+    held: () => {},
+    returned: () => {},
+    keepsTaking: () => {},
+  })
+  const goInto = (element: HTMLElement) => {
+    element.focus()
+    window.dispatchEvent(new Event("blur"))
+    field.focus()
+    window.dispatchEvent(new Event("focus"))
+  }
+  expect(mayStillOpen(() => goInto(field))).toBe(true)
+  expect(mayStillOpen(() => goInto(guardedPage))).toBe(true)
+  expect(mayStillOpen(() => goInto(plain))).toBe(false)
+  expect(mayStillOpen(() => guard.pressed())).toBe(false)
+  guard.end()
+  for (const each of [field, plain, guardedPage]) each.remove()
 })
