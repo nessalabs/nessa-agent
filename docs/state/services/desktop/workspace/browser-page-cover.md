@@ -59,6 +59,11 @@ now, draws it where the page is, waits until it has painted, hides the native
 page, and only then lets the overlay be seen. When the overlay goes, the
 native page is shown first and the picture removed after.
 
+A page inside a dialog, such as the link pop-up, is covered only by what is
+drawn after that dialog. What the dialog stands over never hides it. While a
+tab or a pane is dragged, the drag's shield covers the whole window, so every
+page shown is pictured and the card and the drop outline stay visible over it.
+
 ## Who owns what
 
 | Fact | Owner | How it changes |

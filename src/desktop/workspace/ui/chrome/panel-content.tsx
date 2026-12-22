@@ -11,6 +11,7 @@ import {
 import { browserFavicons } from "../../../browser/favicon-cache"
 import { Globe } from "lucide-react"
 import { hasNativeHost } from "../../../../host"
+import { panelLanding, previewLink } from "../../adapters/store/link-commands"
 import { useCloudBrowserSource } from "./cloud-browser-source"
 import type { BrowserLocation, BrowserProps } from "../../../browser/browser-view"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
@@ -171,6 +172,7 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
             key={id}
             sessionId={owner}
             id={id}
+            page={tab.id}
             active={open && owner === sessionId && !!panel && tabId(panel.front) === id}
             rename={rename}
           />
@@ -183,15 +185,21 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
 function BrowserTab({
   sessionId,
   id,
+  page,
   active,
   rename,
 }: {
   id: string
+  page: string
   active: boolean
   rename: (id: string, location: BrowserLocation | null) => void
   sessionId: string | null
 }) {
   const source = useCloudBrowserSource(sessionId)
+  const dispatch = useWorkspaceDispatch()
+  const start = useWorkspaceSelector(({ workspace: { pageStarts } }) =>
+    Object.hasOwn(pageStarts, page) ? pageStarts[page] : undefined,
+  )
   useEffect(() => () => rename(id, null), [id, rename])
   return (
     <div className="browser-tab-slot" hidden={!active}>
@@ -209,6 +217,13 @@ function BrowserTab({
           <browserView.Surface
             forwardSource={source}
             active={active}
+            initialUrl={start?.url}
+            privateTab={start?.private}
+            takes={page}
+            onOpenPreview={(url, priv) => dispatch(previewLink({ url, private: priv }))}
+            onOpenTab={(url, priv) =>
+              void dispatch(panelLanding.open({ url, private: priv === true, sessionId }))
+            }
             role="tabpanel"
             id={`chat-tab-panel-${id}`}
             aria-labelledby={`chat-tab-${id}`}

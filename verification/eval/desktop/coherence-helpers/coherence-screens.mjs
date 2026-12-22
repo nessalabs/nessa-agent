@@ -2133,6 +2133,43 @@ export const screens = [
     ],
   },
   {
+    name: "link-preview-project",
+    page: "/__lightbox/?state=window-link-pop-up--project-view",
+    ready: "[data-link-preview]",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/link-preview/",
+      "src/desktop/issues/adapters/store/link-landing.ts",
+    ],
+  },
+  {
+    name: "link-preview-panel",
+    page: "/__lightbox/?state=window-link-pop-up--three-panes",
+    ready: "[data-link-preview]",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/link-preview/",
+      "src/desktop/workspace/adapters/store/link-commands.ts",
+    ],
+  },
+  {
+    name: "project-browser-split",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await dragBrowserBeside(page)
+    },
+    sources: [
+      "src/desktop/browser/page-slot.tsx",
+      "src/desktop/workspace/ui/panes/browser-pane.tsx",
+      "src/desktop/workspace/ui/panes/pane-grid.tsx",
+      "src/desktop/workspace/ui/panes/panes.css",
+      "src/desktop/issues/ui/project-page.",
+    ],
+  },
+  {
     name: "project-browser-downloads",
     page: "/desktop.html",
     ready: css.workspace,
@@ -3014,6 +3051,23 @@ async function openProjectBrowser(page) {
     (button) => button?.getAttribute("data-url") === "https://example.com/",
     await address.elementHandle(),
   )
+}
+
+async function dragBrowserBeside(page) {
+  const tab = page.locator('.project-tabs [role="tab"][data-tab^="web:"]')
+  await page.locator('.project-tabs [role="tab"]').first().click()
+  const pane = page.locator(".project-chat [data-pane-key]").first()
+  await pane.waitFor()
+  const from = await tab.boundingBox()
+  const to = await pane.boundingBox()
+  await page.mouse.move(from.x + 40, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(120)
+  await page.mouse.move(from.x + 60, from.y + 60, { steps: 4 })
+  await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 10 })
+  await page.locator(".split-panes-placeholder").waitFor()
+  await page.mouse.up()
+  await page.locator(".workspace-browser-pane .project-browser").waitFor()
 }
 
 async function answerBrowserPane(page) {

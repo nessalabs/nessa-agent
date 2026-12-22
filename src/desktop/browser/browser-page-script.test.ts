@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { expect, it } from "vitest"
+
+const source = readFileSync("src-tauri/src/browser-page.js", "utf8").replace(
+  "__NESSA_CHANNEL__",
+  '"abc"',
+)
+
+type Listener = (event: unknown) => void
+type Sent = { kind: string; href?: string; channel: string }
+
+function pageAt(address: string, framed = false) {
+  const at = new URL(address)
+  const sent: Sent[] = []
+  const clicks: Listener[] = []
+  const frame = {
+    ipc: { postMessage: (text: string) => sent.push(JSON.parse(text) as Sent) },
+    addEventListener: (kind: string, listener: Listener) => {
+      if (kind === "click") clicks.push(listener)
+    },
+  } as Record<string, unknown>
+  frame.top = framed ? {} : frame
+  new Function("window", "document", "navigator", "location", "Notification", source)(
+    frame,
+    { addEventListener: () => undefined, title: "" },
+    {},
+    at,
+    undefined,
+  )
+  return {
+    sent,
+    click(html: string, press: Record<string, unknown> = {}) {
+      const box = document.createElement("div")
+      box.innerHTML = html
+      const target = box.querySelector("b") ?? box.firstElementChild
+      let stopped = false
+      const event = {
+        isTrusted: true,
+        defaultPrevented: false,
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        composedPath: () => [document.createTextNode("x"), target, box],
+        preventDefault: () => {
+          stopped = true
+        },
+        ...press,
+      }
+      for (const listener of clicks) listener(event)
+      return stopped
+    },
+  }
+}
+
+const link = (href: string, extra = "") => `<a href="${href}" ${extra}><b>Read</b></a>`
+
+it("[LINKPOP-002|unit|other-site] asks for a preview of a link to another site and stops the page", () => {
+  const page = pageAt("https://news.example.com/today")
+  expect(page.click(link("https://other.test/read"))).toBe(true)
+  expect(page.sent).toEqual([
+    { kind: "openPreview", href: "https://other.test/read", channel: "abc" },
+  ])
+})
+
+it("[LINKPOP-002|unit|same-site] leaves links to the same site to the page", () => {
+  const page = pageAt("https://news.example.com/today")
+  expect(page.click(link("https://www.example.com/a"))).toBe(false)
+  expect(page.click(link("https://news.example.com/today#part"))).toBe(false)
+  const country = pageAt("https://shop.example.co.uk/")
+  expect(country.click(link("https://help.example.co.uk/"))).toBe(false)
+  expect(country.click(link("https://other.co.uk/"))).toBe(true)
+  const local = pageAt("http://127.0.0.1:3000/")
+  expect(local.click(link("http://127.0.0.1:4000/"))).toBe(false)
+  expect(local.click(link("http://10.0.0.1/"))).toBe(true)
+  expect(country.sent).toHaveLength(1)
+})
+
+it("[LINKPOP-002|unit|page-decides] leaves a click the page answered, a modified click, a download and an app link", () => {
+  const page = pageAt("https://example.com/")
+  const away = link("https://other.test/")
+  expect(page.click(away, { defaultPrevented: true })).toBe(false)
+  expect(page.click(away, { isTrusted: false })).toBe(false)
+  expect(page.click(away, { button: 1 })).toBe(false)
+  for (const key of ["metaKey", "ctrlKey", "shiftKey", "altKey"])
+    expect(page.click(away, { [key]: true })).toBe(false)
+  expect(page.click(link("https://other.test/a.zip", "download"))).toBe(false)
+  expect(page.click(link("mailto:sam@other.test"))).toBe(false)
+  expect(page.click("<p><b>Words</b></p>")).toBe(false)
+  expect(pageAt("https://example.com/", true).click(away)).toBe(false)
+  expect(page.sent).toEqual([])
+})

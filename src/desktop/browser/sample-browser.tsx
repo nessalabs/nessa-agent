@@ -1,11 +1,18 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import { DesktopIcon } from "../ui/icons/icon-provider"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { listHistory, noteSampleVisit, searchHistory } from "./browser-everyday"
 import type { BrowserControls } from "./browser-surface"
-import type { BrowserLocation } from "./browser-view"
+import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { shownAddress } from "./address-rows"
 import { noTint, stepTint } from "./model/page-tint"
@@ -23,6 +30,9 @@ export function SampleBrowser({
   onLocationChange,
   onAsk,
   className,
+  peek = false,
+  trailing,
+  bar,
 }: {
   initialUrl: string
   initialTitle: string | null
@@ -31,6 +41,9 @@ export function SampleBrowser({
   onLocationChange: (location: BrowserLocation) => void
   onAsk?: (query: string) => void
   className?: string
+  peek?: boolean
+  trailing?: ReactNode
+  bar?: BrowserBar
 }) {
   const [engine] = useSearchEngine()
   const [stops, setStops] = useState<{ list: Stop[]; at: number }>({
@@ -81,7 +94,7 @@ export function SampleBrowser({
       className={["workspace-browser", className].filter(Boolean).join(" ")}
       hidden={!active}
     >
-      <div className="workspace-browser-toolbar" {...tint}>
+      <div className="workspace-browser-toolbar" {...tint} {...bar}>
         <IconButton
           icon="back"
           label="Back"
@@ -119,15 +132,18 @@ export function SampleBrowser({
           onGo={(url) => void go(url)}
           {...(onAsk ? { onAsk } : {})}
         >
-          <span className="workspace-browser-actions">
-            <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
-            <IconButton
-              icon="privateBrowsing"
-              label="Private browsing"
-              onClick={() => undefined}
-            />
-          </span>
+          {peek ? null : (
+            <span className="workspace-browser-actions">
+              <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
+              <IconButton
+                icon="privateBrowsing"
+                label="Private browsing"
+                onClick={() => undefined}
+              />
+            </span>
+          )}
         </AddressBar>
+        {trailing}
       </div>
       <div className="workspace-browser-page workspace-browser-sample" {...tint}>
         {here ? (

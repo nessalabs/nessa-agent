@@ -10,6 +10,8 @@ summary: In the tabs view a chat can open beside the one a tab draws, and focus
 sources:
   - docs/state/tla/services/desktop/workspace/SplitFollow.tla
   - src/desktop/issues/adapters/store/project-tabs-root.ts
+  - src/desktop/issues/model/page-panes.ts
+  - src/desktop/browser/page-slot.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/SplitFollow.tla
@@ -66,6 +68,29 @@ stateDiagram-v2
 Choosing a tab still opens its chat in the focused pane, or focuses the pane
 that already shows it.
 
+## Browser pages in a split
+
+A browser tab in front is drawn by the panes, as a chat is, so a chat, a
+terminal or another page can stand beside it
+([browser-tab-split](../../../../../design/features/desktop/browser-tab-split.md)).
+A page is one live view, so it is a pane of one tab at most. While another tab
+holds it, its own tab leaves the strip. The strip, the panes and the page's
+project are settled in the same reduction (`settled` in `project-tabs-root.ts`
+over `onePlaceEach` in `page-panes.ts`).
+
+```mermaid
+stateDiagram-v2
+    [*] --> OwnTab: a page opens
+    OwnTab --> Held: opened or dropped beside another tab's pane
+    Held --> OwnTab: Open as a tab, or another thing takes its pane
+    Held --> Closed: its pane closes, or the tab holding it closes
+    OwnTab --> Closed: its tab closes
+```
+
+A page may stand beside the coordinator, whose tab keeps a chat of the same
+project out: that chat gets a tab of its own. `page-slot.tsx` moves the page's
+element between panes without mounting it again, so the page stays loaded.
+
 ## Bounded rule model
 
 Project p has two chats with tabs, d and e. x is a chat of another project.
@@ -86,7 +111,11 @@ owner slice and finite abstraction.
 Excluded: All exclusions stated in the owning Bounded rule model section
 remain outside verification.
 
-Source review scope: the follow rule in the root reducer. A model result
+Browser pages are outside this model. `page-panes.test.ts` checks every
+arrangement of two pages over three tabs, and the random runs in
+`project-tabs-root.test.ts` open, drop, close and park pages.
+
+Source review scope: the follow rule in the root reducer, and the pages in panes. A model result
 establishes bounded design safety only. The reducer is replayed in
 `project-tabs-root.test.ts` (random runs with splits and focus moves), and
 the window is checked by the conversation stress suite's `projectChats` step.

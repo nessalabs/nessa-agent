@@ -230,6 +230,9 @@ impl BrowserLoop {
                     if let Action::Show { tab: Some(tab), .. } = &action {
                         self.agent.note_show(&key, tab);
                     }
+                    if let Action::Adopt { tab } = &action {
+                        self.adopt(&key, tab);
+                    }
                     if matches!(action, Action::Close) {
                         self.agent.note_close(&key);
                     }
@@ -650,6 +653,16 @@ impl BrowserLoop {
         }
     }
 
+    fn adopt(&mut self, key: &str, tab: &str) {
+        let Ok(id) = nessa_browser_contracts::identity::TabId::parse(tab) else {
+            return;
+        };
+        if let Some(child) = self.children.child_mut(key) {
+            child.tab = Some(id);
+            self.agent.note_show(key, tab);
+        }
+    }
+
     fn note(&mut self, key: &str, url: &str, title: &str) {
         if let Some(child) = self.children.child_mut(key) {
             child.note_visit(url, title);
@@ -714,6 +727,9 @@ pub enum Action {
     Publish {
         scope: String,
         tabs: Vec<ListedTab>,
+    },
+    Adopt {
+        tab: String,
     },
     Navigate {
         url: String,
@@ -1715,6 +1731,7 @@ impl NativeBrowser for WryBrowser {
             Action::Navigate { .. }
             | Action::Show { .. }
             | Action::Publish { .. }
+            | Action::Adopt { .. }
             | Action::Close => unreachable!(),
         }
         .map_err(|e| e.to_string())?;

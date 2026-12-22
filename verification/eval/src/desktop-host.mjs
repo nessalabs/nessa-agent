@@ -370,7 +370,8 @@ export function gatewayHost({
         args?.event === PILL_PICTURE ||
         args?.event === PILL_PRESS ||
         args?.event === "ssh-forward-changed" ||
-        args?.event === "nessa://browser-history"
+        args?.event === "nessa://browser-history" ||
+        args?.event === "nessa://browser-open-tab"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })

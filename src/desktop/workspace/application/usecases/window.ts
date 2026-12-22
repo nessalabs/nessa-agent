@@ -15,6 +15,7 @@
  * ```
  */
 import { focusedPane } from "../../../split-panes/model/pane-layout"
+import { browserTabPlugin } from "../../model/chat-panel"
 import { paneItemOf } from "../../model/pane-item"
 import {
   percents,
@@ -107,6 +108,8 @@ function shownItem(state: WorkspaceState, key: string): ShownItem {
   if (item === null) return { kind: "draft" }
   if (item.kind === "widget") return { kind: "widget", widget: item.widget }
   if (item.kind === "terminal") return { kind: "terminal" }
+  if (item.kind === "page")
+    return { kind: "widget", widget: { plugin: browserTabPlugin, id: item.pageId } }
   // A draft stays one until the source lists it.
   if (draftOf(state, item.sessionId) && !sessionOf(state, item.sessionId))
     return { kind: "draft" }

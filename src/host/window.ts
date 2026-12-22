@@ -2143,6 +2143,7 @@ export async function previewPane(
         scope: string
         tabs: { id: string; title: string; url: string; front: boolean }[]
       }
+    | { kind: "adopt"; tab: string }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
     | { kind: "snapshot"; full?: boolean }

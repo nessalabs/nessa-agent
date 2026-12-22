@@ -1,0 +1,61 @@
+import { previewPane } from "../../host/window"
+import {
+  noHandover,
+  stepHandover,
+  type Handover,
+  type HandoverEvent,
+} from "./model/page-handover"
+
+export interface LivePage {
+  readonly key: string
+  readonly url: string
+  readonly title: string | null
+  readonly favicon: string | null
+  readonly audible: boolean
+}
+
+export const handoverMs = 5_000
+
+let handover: Handover<LivePage> = noHandover
+
+export async function closePage(key: string): Promise<void> {
+  try {
+    await previewPane(key, { kind: "close" })
+  } catch (cause) {
+    console.warn("Browser view close failed; hiding before retry", key, cause)
+    try {
+      await previewPane(key, { kind: "place", bounds: null })
+    } catch (hideError) {
+      console.warn("Browser view could not be hidden", key, hideError)
+    }
+    try {
+      await previewPane(key, { kind: "close" })
+    } catch (closeError) {
+      console.error("Browser view cleanup failed", key, closeError)
+    }
+  }
+}
+
+function step(event: HandoverEvent<LivePage>): LivePage | null {
+  const { next, close, give } = stepHandover(handover, event)
+  handover = next
+  if (close) void closePage(close.key)
+  return give
+}
+
+export function offerPage(to: string): void {
+  step({ kind: "offered", to })
+}
+
+export function withdrawPage(): void {
+  step({ kind: "withdrawn" })
+}
+
+export function releasePage(page: LivePage): void {
+  step({ kind: "released", page })
+  setTimeout(() => step({ kind: "lapsed", page }), handoverMs)
+}
+
+export function claimPage(by: string): LivePage | null {
+  return step({ kind: "claimed", by })
+}

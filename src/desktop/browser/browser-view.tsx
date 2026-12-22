@@ -24,6 +24,9 @@ export type BrowserLocation = {
   audible?: boolean
   parked?: boolean
 }
+export type BrowserBar = Readonly<
+  Record<`data-${string}`, string | number | boolean | undefined>
+>
 export type { BrowserControls, BrowserPicture }
 
 export type BrowserProps = HTMLAttributes<HTMLElement> & {
@@ -35,8 +38,13 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPageGone?: () => void
   controlRef?: Ref<BrowserControls>
   tabId?: string
+  takes?: string
+  peek?: boolean
+  trailing?: ReactNode
+  bar?: BrowserBar
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
+  onOpenPreview?: (url: string, priv: boolean) => void
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
@@ -51,8 +59,13 @@ export function BrowserView({
   onPageGone,
   controlRef,
   tabId,
+  takes,
+  peek,
+  trailing,
+  bar,
   privateTab,
   onOpenTab,
+  onOpenPreview,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -76,8 +89,13 @@ export function BrowserView({
           onPageGone={onPageGone}
           controlRef={controlRef}
           tabId={tabId}
+          takes={takes}
+          peek={peek}
+          trailing={trailing}
+          bar={bar}
           privateTab={privateTab}
           onOpenTab={onOpenTab}
+          onOpenPreview={onOpenPreview}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           onAsk={onAsk}
@@ -98,8 +116,13 @@ function OwnedBrowser({
   forwardSource,
   controlRef,
   tabId,
+  takes,
+  peek,
+  trailing,
+  bar,
   privateTab,
   onOpenTab,
+  onOpenPreview,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -198,8 +221,13 @@ function OwnedBrowser({
           onPageGone={onPageGone}
           controlRef={controlRef}
           tabId={tabId}
+          takes={takes}
+          peek={peek}
+          trailing={trailing}
+          bar={bar}
           privateTab={privateTab}
           onOpenTab={onOpenTab}
+          onOpenPreview={onOpenPreview}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           {...(onAsk ? { onAsk } : {})}

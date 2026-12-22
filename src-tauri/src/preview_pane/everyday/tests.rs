@@ -495,6 +495,25 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
 }
 
 #[test]
+fn spec_linkpop_002_a_page_asks_for_a_preview_of_web_links_alone() {
+    let ask = |href: &str, channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({ "kind": "openPreview", "href": href, "channel": channel })
+                .to_string(),
+            "abc",
+        )
+    };
+    match ask("https://other.test/read", "abc") {
+        Some(PageEvent::OpenPreview(link)) => assert_eq!(link.as_str(), "https://other.test/read"),
+        other => panic!("open preview, got {other:?}"),
+    }
+    assert!(ask("javascript:alert(1)", "abc").is_none());
+    assert!(ask("file:///etc/passwd", "abc").is_none());
+    assert!(ask("https://other.test/read", "other").is_none());
+}
+
+#[test]
 fn the_journal_lists_newest_first_with_times_and_pages_older_rows() {
     let path = scratch();
     let mut stores = EverydayStores::new();

@@ -10,6 +10,7 @@
  *   { kind: "session", sessionId }        ──▶  "s:" + sessionId
  *   { kind: "widget", widget: { plugin, id } } ──▶  "w:" + encodeId(plugin) + ":" + encodeId(id)
  *   { kind: "terminal", terminalId }      ──▶  "t:" + terminalId
+ *   { kind: "page", pageId }              ──▶  "p:" + encodeId(pageId)
  * ```
  *
  * The prefix tells the kinds apart, and an encoded part never holds a `:`
@@ -32,6 +33,7 @@ export type PaneItem =
   | { readonly kind: "widget"; readonly widget: WidgetRef }
   /** One of the person's terminals (`terminal.*`), which a pane shows as a chat. */
   | { readonly kind: "terminal"; readonly terminalId: string }
+  | { readonly kind: "page"; readonly pageId: string }
 
 declare const paneItemBrand: unique symbol
 /** A pane item as split panes hold it; made only by `paneItemKey`. */
@@ -40,6 +42,7 @@ export type PaneItemKey = string & { readonly [paneItemBrand]: true }
 const sessionPrefix = "s:"
 const widgetPrefix = "w:"
 const terminalPrefix = "t:"
+const pagePrefix = "p:"
 
 /** The item showing a session, listed or new. */
 export function sessionItem(sessionId: string): PaneItem {
@@ -56,6 +59,10 @@ export function terminalItem(terminalId: string): PaneItem {
   return { kind: "terminal", terminalId }
 }
 
+export function pageItem(pageId: string): PaneItem {
+  return { kind: "page", pageId }
+}
+
 /** The key split panes hold for `item`. */
 export function paneItemKey(item: PaneItem): PaneItemKey {
   const key =
@@ -63,7 +70,9 @@ export function paneItemKey(item: PaneItem): PaneItemKey {
       ? `${sessionPrefix}${item.sessionId}`
       : item.kind === "terminal"
         ? `${terminalPrefix}${item.terminalId}`
-        : `${widgetPrefix}${encodeId(item.widget.plugin)}:${encodeId(item.widget.id)}`
+        : item.kind === "page"
+          ? `${pagePrefix}${encodeId(item.pageId)}`
+          : `${widgetPrefix}${encodeId(item.widget.plugin)}:${encodeId(item.widget.id)}`
   return key as PaneItemKey
 }
 
@@ -83,6 +92,10 @@ export function paneItemOf(key: string): PaneItem | null {
   if (key.startsWith(terminalPrefix)) {
     const id = key.slice(terminalPrefix.length)
     return isTerminalId(id) ? terminalItem(id) : null
+  }
+  if (key.startsWith(pagePrefix)) {
+    const pageId = decodeId(key.slice(pagePrefix.length))
+    return pageId ? pageItem(pageId) : null
   }
   if (!key.startsWith(widgetPrefix)) return null
   const parts = key.slice(widgetPrefix.length).split(":")

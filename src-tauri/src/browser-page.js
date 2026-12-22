@@ -93,6 +93,27 @@
   }
   document.addEventListener("click", openInTab, true)
   document.addEventListener("auxclick", openInTab, true)
+  const siteOf = (host) => {
+    const name = host.replace(/\.$/, "").toLowerCase()
+    if (/^[\d.]+$/.test(name) || name.includes(":")) return name
+    const labels = name.split(".")
+    const last = labels.at(-1) ?? ""
+    const second = labels.at(-2) ?? ""
+    return labels.slice(last.length === 2 && second.length <= 3 ? -3 : -2).join(".")
+  }
+  const openInPreview = (event) => {
+    if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (window.top !== window) return
+    const node = event.composedPath().find((each) => each instanceof Element)
+    const link = node && node.closest ? node.closest("a[href]") : null
+    if (!link || typeof link.href !== "string" || link.hasAttribute("download")) return
+    if (link.protocol !== "http:" && link.protocol !== "https:") return
+    if (siteOf(link.hostname) === siteOf(location.hostname)) return
+    event.preventDefault()
+    post({ kind: "openPreview", href: link.href })
+  }
+  window.addEventListener("click", openInPreview)
   document.addEventListener(
     "contextmenu",
     (event) => {

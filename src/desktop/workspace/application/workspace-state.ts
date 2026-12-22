@@ -1,3 +1,4 @@
+import type { LinkPreview } from "../../browser/model/link-preview"
 import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { PlaceSwitch } from "../model/project-place"
@@ -382,6 +383,13 @@ export interface WorkspaceState {
     Record<string, { readonly panes: PaneLayout | null; readonly view: SessionView }>
   >
   readonly tabLayouts: Readonly<Record<string, PaneLayout | null>>
+  readonly linkPreview: LinkPreview | null
+  readonly pageStarts: Readonly<Record<string, PageStart>>
+}
+
+export interface PageStart {
+  readonly url: string
+  readonly private: boolean
 }
 
 export interface ChannelCreation {
@@ -598,6 +606,8 @@ export const initialWorkspace: WorkspaceState = {
   organizationGatewayIds: [],
   panesByWorkspace: {},
   tabLayouts: {},
+  linkPreview: null,
+  pageStarts: {},
 }
 
 /**

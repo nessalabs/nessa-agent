@@ -87,6 +87,7 @@ impl BrowserChild {
             PageEvent::Permission { request, prompt } => self.ask_permission(page, request, prompt),
             PageEvent::Context { link, image } => self.show_menu(page, link, image),
             PageEvent::OpenTab(link) => self.run(MenuCommand::OpenTab(link.as_str().to_owned())),
+            PageEvent::OpenPreview(link) => self.open_page(link.as_str(), true),
         }
     }
 
@@ -246,18 +247,7 @@ impl BrowserChild {
             MenuCommand::Copy(text) => {
                 let _ = self.window.app_handle().clipboard().write_text(text);
             }
-            MenuCommand::OpenTab(url) => {
-                if website(&url).is_ok() {
-                    let _ = self.window.emit(
-                        BROWSER_OPEN_TAB,
-                        serde_json::json!({
-                            "key": self.child_key(),
-                            "url": url,
-                            "private": self.private,
-                        }),
-                    );
-                }
-            }
+            MenuCommand::OpenTab(url) => self.open_page(&url, false),
             MenuCommand::OpenExternal(url) => {
                 if let Ok(url) = website(&url) {
                     let _ = self.host.open_externally(url.as_str());
@@ -269,6 +259,21 @@ impl BrowserChild {
                 }
             }
         }
+    }
+
+    fn open_page(&self, url: &str, preview: bool) {
+        if website(url).is_err() {
+            return;
+        }
+        let _ = self.window.emit(
+            BROWSER_OPEN_TAB,
+            serde_json::json!({
+                "key": self.child_key(),
+                "url": url,
+                "private": self.private,
+                "preview": preview,
+            }),
+        );
     }
 
     fn go(&self, travel: Travel) {

@@ -22,6 +22,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-ink]
   )
@@ -29,6 +30,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-ink]
   )
@@ -45,6 +47,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-ink="light"]
   )
@@ -52,6 +55,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-ink="light"]
   )
@@ -63,6 +67,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-ink="dark"]
   )
@@ -70,6 +75,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-ink="dark"]
   )
@@ -81,6 +87,7 @@
 .workspace-window:has(
     .workspace[data-panel="closed"]
       .project-page[data-stripless]
+      [data-window-end]
       .workspace-browser:not([hidden])
       > [data-page-quiet="full"]
   )
@@ -88,6 +95,7 @@
 .workspace-window:has(
     .workspace[data-panes-alone]
       .project-page[data-stripless]
+      [data-split-corner]
       .workspace-browser:not([hidden])
       > [data-page-quiet="full"]
   )
@@ -378,4 +386,28 @@
 
 .workspace-browser .workspace-browser-sample .workspace-browser-sample-host {
   font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.browser-page-slot,
+.browser-page-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-browser-toolbar[data-drag-pane] {
+  cursor: grab;
+}
+
+.workspace-browser-toolbar[data-drag-pane]:active {
+  cursor: grabbing;
+}
+
+.workspace-browser-pane-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
 }

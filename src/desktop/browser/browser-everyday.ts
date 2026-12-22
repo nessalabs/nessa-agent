@@ -266,20 +266,23 @@ export function listenPermission(
   })
 }
 
-export function openTabFrom(
-  payload: unknown,
-): { key: string; url: string; private: boolean } | null {
+export interface OpenedPage {
+  readonly key: string
+  readonly url: string
+  readonly private: boolean
+  readonly preview: boolean
+}
+
+export function openTabFrom(payload: unknown): OpenedPage | null {
   if (!payload || typeof payload !== "object") return null
   const row = payload as Record<string, unknown>
   const key = text(row.key)
   const url = text(row.url)
   if (!key || !url) return null
-  return { key, url, private: row.private === true }
+  return { key, url, private: row.private === true, preview: row.preview === true }
 }
 
-export function listenOpenTab(
-  handler: (event: { key: string; url: string; private: boolean }) => void,
-): Promise<() => void> {
+export function listenOpenTab(handler: (event: OpenedPage) => void): Promise<() => void> {
   return listen(openTabEvent, (payload) => {
     const event = openTabFrom(payload)
     if (event) handler(event)
