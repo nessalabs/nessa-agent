@@ -11,15 +11,15 @@ sources:
   - crates/nessa-publish/src/application/first.rs
   - crates/nessa-publish/src/application/changes.rs
   - crates/nessa-publish/src/domain/record.rs
-sourceRevision: "ca0fe59804b9cd3708d9298f9d15ee09926a29f5"
+sourceRevision: "3250827e9186a84bd699353200508a38a06aa1d2"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PageAccess.tla
   config: tla/services/gateway/PageAccess.cfg
 modelCheck:
-  sourceRevision: "ca0fe59804b9cd3708d9298f9d15ee09926a29f5"
+  sourceRevision: "3250827e9186a84bd699353200508a38a06aa1d2"
   checker: tlc-1.7.4
-  date: 2026-12-22T12:59:59.386Z
+  date: 2026-12-22T13:10:50.115Z
   config: tla/services/gateway/PageAccess.cfg
   modelDigest: 8668cb50bb84abb5353be6c0d49845099030ca2e3d2962feabf906b380d0e51b
   states: 839

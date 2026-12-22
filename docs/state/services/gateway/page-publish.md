@@ -15,15 +15,15 @@ sources:
   - crates/nessa-publish/src/application/requests.rs
   - crates/nessa-publish-core/src/publish.rs
   - protocol/product/v1.json
-sourceRevision: "ca0fe59804b9cd3708d9298f9d15ee09926a29f5"
+sourceRevision: "3250827e9186a84bd699353200508a38a06aa1d2"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PagePublish.tla
   config: tla/services/gateway/PagePublish.cfg
 modelCheck:
-  sourceRevision: "ca0fe59804b9cd3708d9298f9d15ee09926a29f5"
+  sourceRevision: "3250827e9186a84bd699353200508a38a06aa1d2"
   checker: tlc-1.7.4
-  date: 2026-12-22T12:25:22.057Z
+  date: 2026-12-22T13:10:43.114Z
   config: tla/services/gateway/PagePublish.cfg
   modelDigest: cf95ba3fb1dbc0cc357478dbef76fdc811b4d7d027aafd8f47149ced3f481d3e
   states: 1829
