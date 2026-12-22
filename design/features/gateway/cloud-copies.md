@@ -100,7 +100,7 @@ and the database.
 - **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten. A write to the store that was given up on changes nothing once another one was made: each says which version of the facts it read, and a version is never used twice.
   Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash, late-store-write
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
-  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there, copies-are-right-after-any-days
+  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there, random-days
 - **COPY-004**: Copies stopped from another device turn off here too, at the next save or the next comparison, within 6 hours, also when there is nothing to send. They stay off until the person turns them on.
   Required scenarios: stopped-elsewhere, stopped-elsewhere-with-nothing-to-send
 - **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with a failed write to the store counting as a failed try, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent, apart from a key change that had already begun, and copies can't be turned on; a request asked before or during the sign-out, or before another account signed in, changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
@@ -199,8 +199,6 @@ Reading a piece costs at most two parts, and the last one is kept.
 - `following.rs`: COPY-003, COPY-004, COPY-006, COPY-008, COPY-009 and COPY-010.
 - `leaving.rs`: signing out while a copy, a stop or locking again hangs, and
   while copies are turned on. COPY-001 and COPY-005.
-- `random_days.rs`: two computers of one person through random switches, sign-outs,
-  accounts, edits, restarts and failures. COPY-001, COPY-002, COPY-003 and COPY-005.
 - `changes.rs`: COPY-001, COPY-005, COPY-014 and COPY-015.
 - `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013 and COPY-023.
 - `http.rs` runs the story over HTTP. `store.rs` holds SQLite and Postgres to

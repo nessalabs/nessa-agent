@@ -113,7 +113,9 @@ export default story(
       const pill = window.page.locator(
         `[data-owner-ask="${ask.askId}"] .decision-chat-pill`,
       )
-      await pill.waitFor({ state: "visible", timeout: STEP_MS })
+      await pill
+        .locator("[data-owner-ask-decide]")
+        .waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(
         (await pill.innerText()).replace(/\s+/g, " ").trim(),
         `${ASK.question} Decide`,

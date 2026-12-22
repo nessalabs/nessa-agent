@@ -383,6 +383,9 @@ replica pair ([deployment leader rules](../../../../design/features/gateway/depl
   the counter durably above a store's existing fence before any grant is
   made. `RecordStorage::stored_fence` reads that fence without raising it or
   creating anything, and a missing store counts as fence 0.
+  `SqlStore::sqlite_fence` does the same for the local SQL stores. It opens
+  them for writing, because a gateway killed part way through a write leaves
+  a journal that SQLite undoes on the next open and a read-only open refuses.
   Beside it, `deployment.incarnation` holds the store incarnation of the
   local term: written once when absent and again only by an accepted
   restore, so a restart keeps it and raises the epoch.
