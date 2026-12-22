@@ -1,6 +1,7 @@
 import { NessaRpcError, type ArtifactLibraryParams } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { LibraryRefused, type LibraryAsk } from "../../model/artifact-library"
+import { artifactIn } from "../../model/artifacts"
 import { artifactsGateway, type ArtifactsClient } from "./artifacts-gateway"
 import { gatewayChannel } from "./gateway-views"
 
@@ -129,10 +130,58 @@ describe("library through the gateway adapter", () => {
       () => Promise.resolve(client),
       () => Promise.resolve(),
     )
-    await expect(
-      source.opened({ sessionId: "c1", artifactId: "a1" }),
-    ).resolves.toBeUndefined()
+    await expect(source.opened(artifactIn("c1", "a1"))).resolves.toBeUndefined()
     expect(asked).toEqual([{ conversationId: "c1", artifactId: "a1" }])
+  })
+
+  it("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] asks again without the chat only when the chat is what is missing", async () => {
+    const asked: unknown[] = []
+    const refusing = (code: string, alone: () => Promise<unknown>) =>
+      artifactsGateway(
+        () =>
+          Promise.resolve({
+            artifacts: {
+              comment: (params: { conversationId?: string }) => {
+                asked.push(params.conversationId)
+                return params.conversationId === undefined
+                  ? alone()
+                  : Promise.reject(new NessaRpcError(code, "no"))
+              },
+            },
+            attachments: {},
+          } as unknown as ArtifactsClient),
+        () => Promise.resolve(),
+      )
+    const comment = { version: 1, text: "Shorter" }
+    const written = {
+      comment: {
+        commentId: "m1",
+        version: 1,
+        author: { kind: "person", person: "p" },
+        replies: [],
+      },
+      change: 4,
+    }
+    const kept = refusing("conversation_deleted", () => Promise.resolve(written))
+    expect(await kept.comment(artifactIn("c1", "a1"), "r1", comment)).toEqual({
+      commentId: "m1",
+      change: 4,
+    })
+    expect(asked.splice(0)).toEqual(["c1", undefined])
+    const busy = refusing("rate_limited", () => Promise.resolve(written))
+    expect(await busy.comment(artifactIn("c1", "a1"), "r2", comment)).toEqual({
+      refused: "rate-limited",
+    })
+    expect(asked.splice(0)).toEqual(["c1"])
+    const gone = refusing("artifact_not_found", () =>
+      Promise.reject(new NessaRpcError("invalid_request", "guests may not")),
+    )
+    expect(await gone.comment(artifactIn("c1", "a1"), "r3", comment)).toEqual({
+      refused: "not-found",
+    })
+    asked.splice(0)
+    await kept.comment({ gatewayId: "local", artifactId: "a1" }, "r4", comment)
+    expect(asked).toEqual([undefined])
   })
 })
 
@@ -160,7 +209,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
         } as unknown as ArtifactsClient),
       () => Promise.resolve(),
     )
-  const key = { sessionId: "local:c1", artifactId: "a1" }
+  const key = artifactIn("local:c1", "a1")
 
   it("[ARTIFACT-018] reads the newest version and every version made for a thread", async () => {
     const answer = await reading([

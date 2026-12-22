@@ -146,7 +146,6 @@ type Method =
   | "archive"
   | "rename"
   | "delete"
-  | "unpublish"
   | "permissionRules"
   | "revokePermissionRule"
   | "decisions"
@@ -197,7 +196,6 @@ export const fakeCallMethods = {
   archive: "conversation.archive",
   rename: "conversation.rename",
   delete: "conversation.delete",
-  unpublish: "artifact.unpublish",
   permissionRules: "conversation.permissionRules",
   revokePermissionRule: "conversation.revokePermissionRule",
   decisions: "conversation.decisions",
@@ -937,26 +935,6 @@ export function fakeGateway(
             more: start > from,
             truncated: false,
           }
-        }) as never,
-      unpublish: (...args) =>
-        answer("unpublish", args, () => {
-          const [id, artifactId, options] = args
-          const current = views.get(id)
-          if (!current?.artifacts.some((artifact) => artifact.artifactId === artifactId))
-            throw new NessaRpcError("artifact_not_found", "No such artifact")
-          const artifacts = current.artifacts.filter(
-            (artifact) => artifact.artifactId !== artifactId,
-          )
-          views.set(id, {
-            ...current,
-            artifacts,
-            artifactsTotal:
-              current.artifactsTotal - (current.artifacts.length - artifacts.length),
-          })
-          positions.set(id, (positions.get(id) ?? 1) + 1)
-          for (const [handle, live] of subscriptions)
-            if (live.kind === "view" && live.target === id) sendView(handle)
-          return { requestId: options?.requestId ?? "unpublish", applied: true }
         }) as never,
       // Committed as asked; the view says it from now on.
       read: (id) => answer("read", [id], () => views.get(id) ?? view(id)) as never,

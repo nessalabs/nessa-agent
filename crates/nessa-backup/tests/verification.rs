@@ -348,7 +348,7 @@ fn inventory_reads_and_entries_are_bounded() {
     );
     assert_eq!(source.body_read.get(), 21);
     // Three manifest entries fit. Four inventory entries do not.
-    let source = bundle("nessa-deletion-inventory/1\n1 conversation a\n2 conversation b\n3 conversation c\n4 conversation d\n", "4");
+    let source = bundle("nessa-deletion-inventory/1\n1 conversation a 7\n2 conversation b 7\n3 conversation c 7\n4 conversation d 7\n", "4");
     assert_eq!(
         result(
             &source,
@@ -363,7 +363,7 @@ fn inventory_reads_and_entries_are_bounded() {
 
 #[test]
 fn authenticated_inventory_structure_and_watermark_are_checked() {
-    let source = bundle("nessa-deletion-inventory/1\n1 conversation saved\n", "1");
+    let source = bundle("nessa-deletion-inventory/1\n1 conversation saved 7\n", "1");
     let report =
         verify_bundle(&ExportFormat, &source, &KEY, VerificationLimits::default()).unwrap();
     assert!(matches!(
@@ -378,22 +378,22 @@ fn authenticated_inventory_structure_and_watermark_are_checked() {
             VerificationFailure::UnsupportedInventory,
         ),
         (
-            "nessa-deletion-inventory/1\n1 conversation a",
+            "nessa-deletion-inventory/1\n1 conversation a 7",
             "1",
             VerificationFailure::MalformedInventory,
         ),
         (
-            "nessa-deletion-inventory/1\n2 conversation a\n",
+            "nessa-deletion-inventory/1\n2 conversation a 7\n",
             "1",
             VerificationFailure::MalformedInventory,
         ),
         (
-            "nessa-deletion-inventory/1\n1 conversation a\n2 conversation a\n",
+            "nessa-deletion-inventory/1\n1 conversation a 7\n2 conversation a 7\n",
             "2",
             VerificationFailure::MalformedInventory,
         ),
         (
-            "nessa-deletion-inventory/1\n1 conversation %61\n",
+            "nessa-deletion-inventory/1\n1 conversation %61 7\n",
             "1",
             VerificationFailure::MalformedInventory,
         ),

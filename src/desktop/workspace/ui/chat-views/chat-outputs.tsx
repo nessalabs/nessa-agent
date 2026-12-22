@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
+import { artifactIn } from "../../model/artifacts"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactDocument } from "../artifacts/artifact-document"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
 import "../artifacts/artifacts.css"
@@ -69,7 +71,16 @@ export function ChatOutputs({
     return reads.run(id, (signal) => read(file, signal))
   }
   const active = shown.active ? byId.get(shown.active) : undefined
-  const { menu, dialogs } = useOutputsMenu({ sessionId, file: active })
+  const activeId = active?.artifactId
+  const artifact = useMemo(
+    () => (activeId === undefined ? undefined : artifactIn(sessionId, activeId)),
+    [sessionId, activeId],
+  )
+  const { menu, dialogs } = useOutputsMenu({
+    gatewayId: parseQualifiedId(sessionId).gatewayId,
+    sessionId,
+    file: active,
+  })
   const kind = active ? artifactKindOf(active) : undefined
   const [width] = artifactPageWidth.usePreference()
   const onChoices = useCallback(
@@ -148,12 +159,12 @@ export function ChatOutputs({
               {body}
             </FocusView>
           )
-          if (active && kind !== "file" && kind !== undefined)
+          if (active && artifact && kind !== "file" && kind !== undefined)
             return (
               <ArtifactDocument
                 key={active.artifactId}
-                sessionId={sessionId}
-                artifactId={active.artifactId}
+                artifact={artifact}
+                chat={sessionId}
                 file={active}
                 choices={choices}
                 onChoices={onChoices}

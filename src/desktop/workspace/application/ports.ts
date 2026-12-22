@@ -882,11 +882,11 @@ export interface WindowCommandInbox {
 }
 
 export interface PublishedOutputs {
-  unpublish(sessionId: string, artifactId: string): Promise<void>
+  delete(key: ArtifactKey): Promise<void>
 }
 
 export type WorkspaceHeldFiles = (
-  sessionId: string,
+  holder: string,
   file: { readonly digest: string; readonly mimeType: string; readonly size: number },
   signal: AbortSignal,
 ) => Promise<Blob>
@@ -896,6 +896,7 @@ export interface ArtifactSource {
     readonly version: ArtifactVersion
     readonly edits: readonly ArtifactThreadEdit[]
     readonly change: number
+    readonly editable: boolean
   }>
   comments(
     key: ArtifactKey,
@@ -927,7 +928,7 @@ export interface ArtifactSource {
 }
 
 export interface ArtifactChanges {
-  follow(sessionId: string, listener: (change: ArtifactChange) => void): () => void
+  follow(key: ArtifactKey, listener: (change: ArtifactChange) => void): () => void
 }
 
 export interface ArtifactDraftStore {

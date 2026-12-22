@@ -136,7 +136,9 @@ export type AttachmentApi = {
    * even in part. A range the gateway answers `temporarily_unavailable` is
    * asked again after each of {@link HELD_FILE_BUSY_RETRY_DELAYS_MS} on this
    * client's timer; every other failure ends the fetch at once.
-   * @param conversationId - Canonical lowercase UUID of the conversation that holds it.
+   * @param holder - Canonical lowercase UUID of the conversation that holds it,
+   * or the artifact one of whose versions it is, for its owner to read without
+   * naming a conversation.
    * @param file - Exactly as the conversation's view names it: an
    * `ImageAttachment` of a message, or an artifact's `digest`, `mimeType`
    * and `size`. The same bytes held as another media type are another file.
@@ -149,13 +151,14 @@ export type AttachmentApi = {
    * `HeldFileFailureCode` for each code.
    */
   fetch: (
-    conversationId: string,
+    holder: string | { readonly artifactId: string },
     file: AttachmentDescription,
     options?: { signal?: AbortSignal },
   ) => Promise<Blob>
 }
 
 const ticketPattern = /^[0-9a-f]{64}$/
+const artifactIdPattern = /^[0-9a-f]{32}$/
 const utf8 = new TextEncoder()
 
 function hex(digest: ArrayBuffer): string {
@@ -284,9 +287,15 @@ export function createAttachmentApi(
         throw new NessaAttachmentError("unexpected_response", reply.status, cause)
       }
     },
-    async fetch(conversationId, file, options = {}) {
-      if (!conversationIdPattern.test(conversationId))
+    async fetch(holder, file, options = {}) {
+      if (typeof holder === "string" && !conversationIdPattern.test(holder))
         throw new TypeError("Conversation ID must be a canonical lowercase UUID")
+      if (typeof holder !== "string" && !artifactIdPattern.test(holder.artifactId))
+        throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
+      const held =
+        typeof holder === "string"
+          ? { conversationId: holder }
+          : { artifactId: holder.artifactId }
       if (!validDigest(file.digest))
         throw new TypeError("Digest must be sha256: and 64 lowercase hexadecimal digits")
       if (!validMediaType(file.mimeType))
@@ -307,7 +316,7 @@ export function createAttachmentApi(
           try {
             reply = await unlessAborted(
               session.request(ProductMethod.ArtifactRead, {
-                conversationId,
+                ...held,
                 digest,
                 mimeType,
                 size,

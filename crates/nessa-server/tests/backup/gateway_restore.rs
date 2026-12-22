@@ -1745,7 +1745,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
     let artifacts = opened(root);
     let chat =
         |n: u8| ConversationId::new(&format!("00000000-0000-4000-8000-0000000000{n:02x}")).unwrap();
-    for n in 1..=3 {
+    for n in 1..=5 {
         chats
             .create(Conversation::new(
                 chat(n),
@@ -1790,7 +1790,16 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
             .await
             .unwrap();
     }
-    for (n, with_artifacts) in [(2, true), (3, false)] {
+    artifacts
+        .link(
+            ArtifactId::from_bytes([4; 16]),
+            chat(5),
+            ActionContext::new("person-old", "panel", "link").unwrap(),
+            2,
+        )
+        .await
+        .unwrap();
+    for (n, with_artifacts, at_ms) in [(4, true, 5), (2, true, 2), (5, false, 3), (3, false, 4)] {
         chats
             .record_deletion(
                 &chat(n),
@@ -1799,7 +1808,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
                     PrincipalId::new("person-old").unwrap(),
                     "panel".into(),
                     "delete".into(),
-                    2,
+                    at_ms,
                 )
                 .unwrap()
                 .with_artifacts(with_artifacts),
@@ -1836,7 +1845,13 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
     };
     assert_eq!(owner_of(2).await.as_deref(), Some("person-old"));
     bind_installed_owner(&gateway, "org-new", "person-new", Some(&served)).unwrap();
-    for (n, now) in [(1, Some("person-new")), (2, None), (3, Some("person-new"))] {
+    for (n, now) in [
+        (1, Some("person-new")),
+        (2, None),
+        (3, Some("person-new")),
+        (4, None),
+        (5, Some("person-new")),
+    ] {
         assert_eq!(owner_of(n).await.as_deref(), now, "{n}");
     }
     assert_eq!(artifacts.in_chat(chat(1)).await.unwrap().len(), 1);

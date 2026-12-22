@@ -309,7 +309,7 @@ fn fenced_chats(catalogue: &Path) -> Result<Vec<FencedChat>, String> {
     let mut statement = connection
         .prepare(
             "SELECT conversation_id, with_artifacts FROM deletions
-             WHERE surface = 'restore' ORDER BY conversation_id",
+             WHERE surface = 'restore' ORDER BY requested_at_ms, conversation_id",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
@@ -782,11 +782,11 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
             )
             .map_err(|error| error.to_string())?;
     }
-    let fences: BTreeMap<String, (bool, bool)> = restored
+    let fences: BTreeMap<&str, &DeletionFenceRow> = restored
         .fences
         .iter()
         .filter(|fence| ConversationId::new(&fence.id).is_ok())
-        .map(|fence| (fence.id.clone(), (fence.erased, fence.with_artifacts)))
+        .map(|fence| (fence.id.as_str(), fence))
         .collect();
     for row in &rows {
         transaction
@@ -827,8 +827,8 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                 )
                 .map_err(|error| error.to_string())?;
         }
-        if let Some((erased, with_artifacts)) = fences.get(&row.id) {
-            let (provider_session, provider_erasure, erased) = if *erased {
+        if let Some(fence) = fences.get(row.id.as_str()) {
+            let (provider_session, provider_erasure, erased) = if fence.erased {
                 ("absent", Some("no_provider_session"), 1)
             } else {
                 ("unread", None, 0)
@@ -839,7 +839,7 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                         conversation_id, organization, initiator, surface, request,
                         requested_at_ms, provider_session, provider_session_id,
                         provider_erasure, erased, with_artifacts
-                     ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', 0, ?4, NULL, ?5, ?6, ?7)",
+                     ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', ?8, ?4, NULL, ?5, ?6, ?7)",
                     params![
                         row.id,
                         row.organization,
@@ -847,7 +847,8 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                         provider_session,
                         provider_erasure,
                         erased,
-                        with_artifacts
+                        fence.with_artifacts,
+                        fence.deleted_at_ms
                     ],
                 )
                 .map_err(|error| error.to_string())?;
@@ -884,6 +885,7 @@ struct DeletionFenceRow {
     id: String,
     erased: bool,
     with_artifacts: bool,
+    deleted_at_ms: i64,
 }
 
 struct ConversationFields {
@@ -956,9 +958,13 @@ fn metadata_rows(live: &Path) -> Result<RestoredMetadata, String> {
             }
             Classified::Tombstone(id) => {
                 let said = |field| value.get(field).and_then(|item| item.as_bool()) == Some(true);
-                fences
-                    .entry(id)
-                    .or_insert((said("erased"), said("withArtifacts")));
+                let deleted_at_ms = value.get("deletedAtMs").and_then(|item| item.as_i64());
+                fences.entry(id.clone()).or_insert(DeletionFenceRow {
+                    id,
+                    erased: said("erased"),
+                    with_artifacts: said("withArtifacts"),
+                    deleted_at_ms: deleted_at_ms.unwrap_or(0),
+                });
             }
             Classified::Ignore => {}
         }
@@ -994,14 +1000,7 @@ fn metadata_rows(live: &Path) -> Result<RestoredMetadata, String> {
         .collect();
     Ok(RestoredMetadata {
         rows,
-        fences: fences
-            .into_iter()
-            .map(|(id, (erased, with_artifacts))| DeletionFenceRow {
-                id,
-                erased,
-                with_artifacts,
-            })
-            .collect(),
+        fences: fences.into_values().collect(),
     })
 }
 

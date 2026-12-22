@@ -40,6 +40,7 @@ import { threadAsksShown } from "../../model/artifact-thread-asks"
 import { anchorOfSpan, spanOfAnchor } from "../../model/artifact-anchor"
 import { draftChanged } from "../../model/artifact-draft"
 import {
+  artifactHolder,
   artifactKindOf,
   artifactTitleOf,
   clipUtf8,
@@ -69,7 +70,6 @@ import {
 } from "../../model/artifact-comment-pending"
 import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish/artifact"
 import { useCloudSources } from "../../../cloud"
-import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
@@ -116,30 +116,27 @@ const noMessages: readonly Message[] = []
 const noComments: readonly ArtifactComment[] = []
 
 export function ArtifactDocument({
-  sessionId,
-  artifactId,
+  artifact: key,
+  chat: sessionId,
   file,
   choices,
   onChoices,
   children,
 }: {
-  sessionId: string
-  artifactId: string
+  artifact: ArtifactKey
+  chat: string | undefined
   file: FilePart | undefined
   choices: ArtifactChoices
   onChoices: (choices: Partial<ArtifactChoices>) => void
   children: (parts: ArtifactParts) => ReactNode
 }) {
-  const key = useMemo<ArtifactKey>(
-    () => ({ sessionId, artifactId }),
-    [sessionId, artifactId],
-  )
+  const { artifactId } = key
   const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
   const openLink = useCallback(
     (url: string) => {
       if (pagesOpenHere() && /^https?:/i.test(url))
-        dispatch(previewLink({ url, sessionId }))
+        dispatch(previewLink({ url, sessionId: sessionId ?? null }))
       else open(url)
     },
     [dispatch, sessionId],
@@ -153,6 +150,7 @@ export function ArtifactDocument({
     commentsOffered,
     commentsSettled,
     gone,
+    editable,
     reread,
   } = useArtifact(key, file)
   const [pendingRows, setPendingRows] = useState<readonly PendingComment[]>([])
@@ -183,13 +181,16 @@ export function ArtifactDocument({
       ? artifactKindOf(file)
       : "document"
   const title = artifactTitleOf(version?.name ?? file?.name ?? "")
-  const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const model = useWorkspaceSelector(
+    (state) => (sessionId ? selectSession(state, sessionId) : undefined)?.model,
+  )
+  const { sessionId: madeIn } = key
   const chatTitle = useWorkspaceSelector(
-    (state) => selectSession(state, sessionId)?.title,
+    (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
   )
   const agent = spokenAgent(model)
   const messages = useWorkspaceSelector(
-    (state) => selectTranscript(state, sessionId)?.messages,
+    (state) => (sessionId ? selectTranscript(state, sessionId) : undefined)?.messages,
   )
   const threadAsks = useMemo(
     () =>
@@ -311,7 +312,7 @@ export function ArtifactDocument({
         acknowledge(answer.change)
         commentId = post.replyTo ?? answer.commentId
       }
-      if (post.ask)
+      if (post.ask && sessionId)
         await dispatch(
           sendMessage({
             sessionId,
@@ -444,7 +445,7 @@ export function ArtifactDocument({
           ) : null}
         </IconAction>
       ) : null}
-      {kind === "document" && !gone ? (
+      {kind === "document" && !gone && (editable || editing) ? (
         <IconAction
           action="edit"
           label={editing ? "Done editing" : "Edit"}
@@ -458,12 +459,7 @@ export function ArtifactDocument({
         <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
       {file && text !== undefined ? (
-        <ShareMenu
-          sessionId={sessionId}
-          file={file}
-          kind={kind}
-          text={shownText ?? text}
-        />
+        <ShareMenu artifact={key} file={file} kind={kind} text={shownText ?? text} />
       ) : null}
     </>
   )
@@ -562,6 +558,7 @@ export function ArtifactDocument({
           onOpenLink={openLink}
           onLoaded={rememberLoaded}
           onComment={openComments}
+          asksOffered={sessionId !== undefined}
           commentsOffered={commentsOffered && unchanged}
           comments={visibleComments}
           rangesOf={rangesOf}
@@ -611,14 +608,13 @@ export function ArtifactDocument({
           onResolve={resolve}
           quotable={kind === "document"}
           offered={!gone}
+          asksOffered={sessionId !== undefined}
         />
       ) : null}
     </div>
   )
   return (
-    <ArtifactSharing
-      artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
-    >
+    <ArtifactSharing artifact={key}>
       {children({
         title,
         kind,
@@ -700,6 +696,7 @@ function MarkdownArtifact({
   onOpenLink,
   onLoaded,
   onComment,
+  asksOffered,
   commentsOffered,
   comments,
   rangesOf,
@@ -720,6 +717,7 @@ function MarkdownArtifact({
   onChange: (text: string) => void
   onLoaded: (text: string) => void
   onComment: (draft: CommentDraft) => void
+  asksOffered: boolean
   commentsOffered: boolean
   comments: readonly ArtifactComment[]
   rangesOf: (comment: ArtifactComment) => readonly Range[]
@@ -824,19 +822,25 @@ function MarkdownArtifact({
           }}
           label="Artifact text"
           toolbarEnd={
-            <DocumentToolButton
-              wide
-              label="Ask agent"
-              className="artifact-ask-tool"
-              onClick={() => onComment({ ask: true })}
-            >
-              <Sparkle />
-              Ask agent
-            </DocumentToolButton>
+            asksOffered ? (
+              <DocumentToolButton
+                wide
+                label="Ask agent"
+                className="artifact-ask-tool"
+                onClick={() => onComment({ ask: true })}
+              >
+                <Sparkle />
+                Ask agent
+              </DocumentToolButton>
+            ) : undefined
           }
         />
         {commentsOffered ? (
-          <SelectionActions surface={scroller} onComment={onComment} />
+          <SelectionActions
+            surface={scroller}
+            onComment={onComment}
+            asksOffered={asksOffered}
+          />
         ) : null}
       </div>
     </div>
@@ -870,17 +874,17 @@ function OutlineList({
 }
 
 function ShareMenu({
-  sessionId,
+  artifact,
   file,
   kind,
   text,
 }: {
-  sessionId: string
+  artifact: ArtifactKey
   file: FilePart
   kind: ArtifactKind
   text: string
 }) {
-  const { save } = useSaveHeldFile(sessionId, file, file.name)
+  const { save } = useSaveHeldFile(artifactHolder(artifact), file, file.name)
   const { publish } = useCloudSources()
   return (
     <DropdownMenu>

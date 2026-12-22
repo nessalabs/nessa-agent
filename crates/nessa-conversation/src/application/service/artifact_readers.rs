@@ -161,8 +161,7 @@ impl ConversationService {
         let Some(chat) = &artifact.made_in else {
             return Ok(artifact);
         };
-        let made_in = load_conversation(self.inner.metadata.as_ref(), chat).await?;
-        match made_in.filter(|record| record.deletion().is_none()) {
+        match load_conversation(self.inner.metadata.as_ref(), chat).await? {
             Some(record) if record.owner() != &artifact.owner.owner => {
                 self.move_artifacts(caller, chat, record.owner()).await?;
                 self.artifact_there(id).await

@@ -604,9 +604,11 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     let listing = fixture
         .service
         .artifact_versions(
-            &fixture.source,
+            &crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             &caller("read"),
-            crate::application::CommentReader::Checked,
             &id,
         )
         .await
@@ -620,10 +622,12 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
         fixture
             .service
             .artifact_versions(
-                &fixture.source,
+                &crate::application::ArtifactReach::Chat(
+                    fixture.source.clone(),
+                    crate::application::CommentReader::Checked
+                ),
                 &stranger,
-                crate::application::CommentReader::Checked,
-                &id,
+                &id
             )
             .await,
         Err(ConversationError::NotFound)
@@ -734,7 +738,10 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let asked = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("comment"),
             caller("comment"),
             artifact,
@@ -763,9 +770,8 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let again = fixture
         .service
         .artifact_comments(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
             caller("read"),
-            CommentReader::Checked,
             artifact,
             None,
         )
@@ -808,9 +814,11 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         fixture
             .service
             .artifact_comments(
-                fixture.source.clone(),
+                crate::application::ArtifactReach::Chat(
+                    fixture.source.clone(),
+                    CommentReader::Checked,
+                ),
                 caller("read"),
-                CommentReader::Checked,
                 artifact,
                 None,
             )
@@ -827,7 +835,10 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let gone_thread = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("gone-comment"),
             caller("gone-comment"),
             gone_artifact,
@@ -898,7 +909,10 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
     let thread = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("comment"),
             caller("comment"),
             artifact,
@@ -937,7 +951,10 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
     fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("resolve"),
             caller("resolve"),
             artifact,
@@ -996,7 +1013,10 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
         fixture
             .service
             .write_artifact_comment(
-                fixture.source.clone(),
+                crate::application::ArtifactReach::Chat(
+                    fixture.source.clone(),
+                    crate::application::CommentReader::Checked,
+                ),
                 caller(text),
                 caller(text),
                 ArtifactId::parse(&plan).unwrap(),
@@ -1186,7 +1206,10 @@ async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     let thread = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("comment"),
             caller("comment"),
             ArtifactId::parse(&id).unwrap(),

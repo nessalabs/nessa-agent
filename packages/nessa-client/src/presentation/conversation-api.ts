@@ -490,11 +490,6 @@ export type ConversationApi = {
     title: string,
     options?: ConversationActionOptions,
   ) => Promise<ConversationMutationResult>
-  unpublish: (
-    conversationId: string,
-    artifactId: string,
-    options?: ConversationActionOptions,
-  ) => Promise<ConversationMutationResult>
   /** What `conversationId`'s agents asked its owner with `ask_owner`, and what became of each — waiting, decided by the owner's next message, or replaced by a newer ask — newest first, at most 100. The owner's alone: anyone else is refused `conversation_not_found`. */
   decisions: (conversationId: string) => Promise<ConversationDecisionsResult>
   /** How the caller's decisions behave: whether an ask its agent allowed it on, whose recommended choice is easy to undo, is answered with that choice after `autoPickAfterSeconds` with no answer. Until set: on, after 300 seconds. */
@@ -1529,18 +1524,6 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationRename,
         { conversationId: id, requestId, title },
-        (value) => conversationMutation(value, requestId),
-        false,
-      )
-    },
-    unpublish: (id, artifactId, options = {}) => {
-      validConversationId(id)
-      if (!/^[0-9a-f]{32}$/.test(artifactId))
-        throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
-      const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
-      return mutate(
-        ProductMethod.ArtifactUnpublish,
-        { conversationId: id, requestId, artifactId },
         (value) => conversationMutation(value, requestId),
         false,
       )

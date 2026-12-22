@@ -154,7 +154,7 @@ impl ConversationService {
         supervised(async move {
             let _admission = service.admit().await?;
             let actor = caller.actor()?;
-            let _admitted = match service
+            let admitted = match service
                 .admit_artifact_change(AccessAction::ArtifactUnlink, &caller, artifact)
                 .await
             {
@@ -176,7 +176,7 @@ impl ConversationService {
                 )
                 .await;
             match unlinked.map_err(store_error) {
-                Err(ConversationError::ArtifactNotFound) if _admitted.is_some() => Ok(false),
+                Err(ConversationError::ArtifactNotFound) if admitted.is_some() => Ok(false),
                 unlinked => {
                     unlinked?;
                     service.inner.live_changes.publish(&chat);

@@ -14,14 +14,15 @@ model:
   config: tla/services/gateway/ArtifactOwner.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T15:29:40.154Z
+  date: 2026-12-22T20:17:21.484Z
   config: tla/services/gateway/ArtifactOwner.cfg
-  modelDigest: 38f3b6a2b0fd2ba9373222a16529c5ef6e705d9d051cf6a897c979ec254011e0
-  states: 600
+  modelDigest: c3bdff8b52ca7d8bc803645febd8a6142eda9758e498b0fca354d9a27ad95ea4
+  states: 705
   held:
     - OneDocument
     - AskedToGoGoes
     - OwnerFollowsChat
+    - OnlyItsOwner
   broke: []
   unchecked: []
 ---
@@ -37,18 +38,21 @@ stateDiagram-v2
     Together --> Behind: the chat has its new owner
     Behind --> Together: the artifacts follow
     Behind --> Behind: the second step failed, or the gateway stopped
-    Behind --> Together: transfer asked again / a change from the chat / chat deleted
-    Together --> [*]: chat deleted, artifacts too
+    Behind --> Together: transfer asked again / any change / chat deleted
+    Together --> [*]: chat deleted, artifacts too / deleted by its owner
 ```
 
-- A change made from a chat (a publish, a person's new version, an unpublish,
-  an app's save) holds `OwnersSteady` from reading the chat's owner until the
+- A change made from a chat (a publish, a person's new version, an app's save) holds `OwnersSteady` from reading the chat's owner until the
   store answered, also when whoever asked has gone: a change that was let in
   runs to its end on its own. A transfer waits for it, and so does the end of
   the agent's lease.
 - Such a change, and the chat's deletion, first give the chat's owner what was
   made in the chat. A publish and the deletion do it in the transaction that
   does the rest.
+- A change that names the artifact and no chat (a deletion, a link) holds the
+  owners in the same way. It gives the chat's owner what was made there, also
+  when that chat's deletion is recorded, and only then asks whose the artifact
+  is.
 - A chat with a deletion recorded does not change owner. Its artifacts are
   settled when the store is told of the deletion.
 
@@ -62,6 +66,7 @@ the artifacts stay with the old owner, who could read them before.
 | `OneDocument` | A new version by name never becomes a second artifact beside the first. |
 | `AskedToGoGoes` | Artifacts that were to go with the chat are gone once the store was told. |
 | `OwnerFollowsChat` | After a change or a deletion the chat's owner has what was made in it. |
+| `OnlyItsOwner` | A change that names no chat is made only by the person whose artifact it is when it is made. |
 
 The negative controls are in
 [artifact-store.mjs](../../../../scripts/state-docs/probes/artifact-store.mjs).

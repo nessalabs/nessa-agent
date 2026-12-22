@@ -1725,6 +1725,40 @@ async fn spec_artstore_014_a_restore_finishes_deletions_and_gives_the_rest_to_it
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_014_deletions_are_repeated_in_the_order_they_are_given() {
+    for keep_first in [true, false] {
+        for world in worlds() {
+            let Some(sql) = world.sql.clone() else {
+                continue;
+            };
+            let made = world.publish(1, "plan.txt", "one").await;
+            world
+                .store
+                .link(made.id, chat(2), by("link"), 2)
+                .await
+                .unwrap();
+            let fence = |n, artifacts| FencedChat {
+                conversation: chat(n),
+                artifacts,
+            };
+            let mut fenced = [
+                fence(2, ChatArtifacts::Keep),
+                fence(1, ChatArtifacts::Delete),
+            ];
+            if !keep_first {
+                fenced.reverse();
+            }
+            let accept = ActionContext::new("new", "restore", "backup.restore.accept").unwrap();
+            SqlArtifactRecords::new(sql)
+                .restored(&fenced, None, &accept, 9)
+                .unwrap();
+            let left = world.store.artifact(made.id).await.unwrap();
+            assert_eq!(left.is_none(), keep_first, "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_copy_022_an_owners_artifacts_are_walked_once_each_through_every_app() {
     for world in worlds() {
         let notes = ArtifactOwner {

@@ -1616,7 +1616,7 @@ export interface ArtifactCommentResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
-/** version: a new version was recorded. comments: a comment thread changed. unpublished: the artifact was removed; final for every view of it. */
+/** version: a new version was recorded. comments: a comment thread changed. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
 export const ArtifactChangeKind = {
   Version: "version",
   Comments: "comments",
@@ -1624,7 +1624,7 @@ export const ArtifactChangeKind = {
 } as const
 export type ArtifactChangeKind =
   (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
-/** One change to an artifact of a conversation the session follows: a new version, a comment change, or its removal, with the artifact's change number. */
+/** One change to an artifact of a conversation the session follows: a new version, a comment change, or that it left the conversation, with the artifact's change number. */
 export interface ArtifactChanged {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string

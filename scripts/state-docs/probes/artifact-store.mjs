@@ -2,6 +2,8 @@ const store = "gateway-artifact-store"
 const sweep = "gateway-artifact-sweep"
 const links = "gateway-artifact-links"
 const owner = "gateway-artifact-owner"
+const restore = "gateway-artifact-restore"
+const requests = "gateway-artifact-link-requests"
 
 function replaceOnce(spec, before, after) {
   const first = spec.indexOf(before)
@@ -147,7 +149,7 @@ export const probes = [
     owner,
     "Let a transfer pass between reading the chat's owner and the write",
     ["OwnerFollowsChat"],
-    ['MoverWaits == w # "none"', "MoverWaits == FALSE"],
+    ['MoverWaits == w # "none" \\/ d # "none"', 'MoverWaits == d # "none"'],
   ),
   probe(
     owner,
@@ -163,8 +165,32 @@ export const probes = [
   ),
   probe(
     owner,
-    "Unpublish an artifact a half-done transfer left with the old owner",
-    ["OwnerFollowsChat"],
-    ["UnpublishSettles(o) == Follow(arts, o)", "UnpublishSettles(o) == arts"],
+    "Let a person delete by the artifact's own id before its chat's owner has it",
+    ["OnlyItsOwner"],
+    ["DirectSettles(o) == IF gone THEN arts ELSE Follow(arts, o)", "DirectSettles(o) == arts"],
+  ),
+  probe(
+    owner,
+    "Settle nothing once the chat's deletion is recorded",
+    ["OnlyItsOwner"],
+    ["DirectSettles(o) == IF gone THEN", 'DirectSettles(o) == IF del # "none" THEN'],
+  ),
+  probe(
+    owner,
+    "Let a transfer pass between letting a person in and their change",
+    ["OnlyItsOwner"],
+    ['MoverWaits == w # "none" \\/ d # "none"', 'MoverWaits == w # "none"'],
+  ),
+  probe(
+    requests,
+    "Carry out a link or unlink request again when it is sent again",
+    ["LatestStands", "OneAnswer"],
+    ["Known(r) == kept[r] # 0", "Known(r) == FALSE"],
+  ),
+  probe(
+    restore,
+    "Repeat the deletions in any order",
+    ["SameAsBefore"],
+    ["Next1(i) == \\A j \\in left : i <= j", "Next1(i) == TRUE"],
   ),
 ]

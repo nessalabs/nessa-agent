@@ -288,3 +288,7 @@ fn not_configured(frame_id: &str) -> OutgoingMessage {
         ConversationErrorCode::ConversationsNotConfigured.as_str(),
     )
 }
+
+#[cfg(test)]
+#[path = "../../tests/product/artifacts.rs"]
+mod tests;
