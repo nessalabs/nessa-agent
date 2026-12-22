@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use super::kept::{Asked, Remembered};
 use super::service::{Done, PageBuilders};
 use super::standing::{has, of_page, waiting};
-use super::{Action, Added, Caller, Filed, How, Made, Place, ReleaseRecord, TakenHow, TakenRecord};
+use super::{
+    Action, Added, Caller, Filed, How, Locked, Made, Place, ReleaseRecord, TakenHow, TakenRecord,
+};
 use crate::domain::{digest_of, plain_file, start_file, BuildersProblem, NewFile, PagesProblem};
 
 const MOST_INDEX_BYTES: u64 = 1024 * 1024;
@@ -326,15 +328,17 @@ impl PageBuilders {
             }
             ReleaseContent::Private { key, index, .. } => {
                 let locked = self.locked(page, release, index, MOST_INDEX_BYTES).await?;
-                let opened = self.parts.keys.open(&page.page, key, index, locked).await?;
+                let opened = self
+                    .parts
+                    .keys
+                    .open(page, key, Locked::Index, locked)
+                    .await?;
                 let index: PrivateIndex = serde_json::from_slice(&opened)
                     .map_err(|_| BuildersProblem::Pages(PagesProblem::Malformed))?;
                 let file = plain_file(page.kind, &index.files, most)?;
                 let locked = self.part(page, release, file).await?;
-                self.parts
-                    .keys
-                    .open(&page.page, key, &file.digest, locked)
-                    .await
+                let what = Locked::File { path: &file.path };
+                self.parts.keys.open(page, key, what, locked).await
             }
         }
     }

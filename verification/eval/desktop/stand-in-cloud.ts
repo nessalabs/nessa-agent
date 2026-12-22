@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
+import type { Duplex } from "node:stream"
 import { realTimer } from "../src/time.ts"
 import { writeCloudConfig } from "./nessa-cloud-config.ts"
 
@@ -29,10 +30,12 @@ function deviceOf(gatewayKey: string): string {
 export async function startStandInCloud({
   usage,
   routes,
+  sockets,
   wallNow = realTimer().wallNow,
 }: {
   usage?: () => CloudAnswer
   routes?: (asked: URL, req: IncomingMessage, res: ServerResponse) => boolean
+  sockets?: (asked: URL, req: IncomingMessage, socket: Duplex, head: Buffer) => void
   wallNow?: () => number
 } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519")
@@ -111,6 +114,10 @@ export async function startStandInCloud({
   }
 
   const server = createServer(answer)
+  if (sockets)
+    server.on("upgrade", (req, socket, head) =>
+      sockets(new URL(req.url ?? "/", url), req, socket, head),
+    )
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   url = `http://localhost:${(server.address() as AddressInfo).port}`
   return {

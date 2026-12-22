@@ -307,6 +307,7 @@ impl Pages {
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
         let ended = self.set_live_in_turn(&session, ask, settings).await;
+        self.world.shared.live_changed(&ask.page);
         self.ended(&acting, ended, |live| After {
             change: Some(live.revision),
             ..After::default()
@@ -626,9 +627,8 @@ impl Pages {
             return Err(PageProblem::SharedContentStays);
         }
         let version = self.live_version(caller, session, page, record).await?;
-        if version.is_some() {
-            self.can_lock(caller, session, wanted).await?;
-        }
+        self.world.shared.ready(record).await?;
+        self.can_lock(caller, session, wanted).await?;
         Ok(version)
     }
 

@@ -272,6 +272,7 @@ async fn spec_shareddoc_010_people_are_read_to_the_end() {
         vec![first, second]
     };
     let whole = JoinedPeople {
+        owner: Some(OWNER.into()),
         accounts: BTreeSet::from(["max".into(), "zoe".into()]),
         still_invited: 1,
     };

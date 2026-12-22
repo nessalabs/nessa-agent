@@ -1,8 +1,12 @@
 use std::collections::BTreeMap;
 
 use nessa_cloud_contract::{KeyRef, PrivateIndex, PublicFile, ReleaseContent, StoredFile};
-use nessa_cloud_sealing::{seal_content, ArtifactSecret, Entropy, Field, SealingProblem};
+use nessa_cloud_sealing::{
+    open_content, seal_content, ArtifactSecret, Entropy, Field, SealingProblem,
+};
 use nessa_publish_core::content::File;
+
+use zeroize::Zeroizing;
 
 use crate::domain::digest;
 
@@ -10,6 +14,35 @@ use crate::domain::digest;
 pub struct Version {
     pub content: ReleaseContent,
     pub bytes: BTreeMap<String, Vec<u8>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part<'a> {
+    Index,
+    File { path: &'a str },
+}
+
+impl<'a> Part<'a> {
+    fn fields(self, page: &'a str) -> Vec<Field<'a>> {
+        match self {
+            Self::Index => vec![Field::Text("page_index"), Field::Text(page)],
+            Self::File { path } => vec![
+                Field::Text("page_file"),
+                Field::Text(page),
+                Field::Text(path),
+            ],
+        }
+    }
+}
+
+pub fn open_part(
+    page: &str,
+    key: &KeyRef,
+    secret: &ArtifactSecret,
+    part: Part<'_>,
+    locked: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, SealingProblem> {
+    open_content(secret, key, &part.fields(page), locked)
 }
 
 fn named(file: &File, bytes: &[u8]) -> PublicFile {
@@ -47,19 +80,15 @@ pub fn private_version(
     let mut bytes = BTreeMap::new();
     let mut listed = Vec::with_capacity(files.len());
     for file in files {
-        let fields = [
-            Field::Text("page_file"),
-            Field::Text(page),
-            Field::Text(&file.path),
-        ];
-        let locked = seal_content(entropy, secret, key, &fields, &file.bytes)?;
+        let what = Part::File { path: &file.path };
+        let locked = seal_content(entropy, secret, key, &what.fields(page), &file.bytes)?;
         let named = named(file, &locked);
         bytes.insert(named.digest.clone(), locked);
         listed.push(named);
     }
     let index = serde_json::to_vec(&PrivateIndex { files: listed })
         .map_err(|_| SealingProblem::Malformed)?;
-    let fields = [Field::Text("page_index"), Field::Text(page)];
+    let fields = Part::Index.fields(page);
     let index = seal_content(entropy, secret, key, &fields, &index)?;
     let name = digest(&index);
     bytes.insert(name.clone(), index);

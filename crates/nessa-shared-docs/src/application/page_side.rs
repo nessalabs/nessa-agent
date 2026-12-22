@@ -26,7 +26,7 @@ impl From<ServiceProblem> for Then {
 impl From<KeyProblem> for Then {
     fn from(problem: KeyProblem) -> Self {
         match problem {
-            KeyProblem::Later => Self::AGAIN,
+            KeyProblem::Later | KeyProblem::NotFound => Self::AGAIN,
             KeyProblem::PersonChanged | KeyProblem::Refused => Self::Rest(Rest::NotAllowed),
         }
     }
