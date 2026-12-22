@@ -4,7 +4,7 @@ export interface Meter {
 }
 
 export interface CloudUsage {
-  readonly tier: "free" | "pro" | "max"
+  readonly tier: "free" | "pro" | "max" | "custom"
   readonly publishing: "on" | "paused"
   readonly publishedPages: Meter
   readonly liveSeconds: Meter
