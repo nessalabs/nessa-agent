@@ -1272,3 +1272,48 @@ fn spec_vaultshort_008_no_code_without_entropy() {
     let repository = EncryptedFileVault::new(directory.path().join("vault"), Arc::new(NoEntropy));
     assert!(matches!(repository.make_code(), Err(Failure::Unavailable)));
 }
+
+#[test]
+fn spec_vaultshort_007_many_processes_guessing_together_get_no_more_tries() {
+    let (computer, mut session, _) = Computer::set_up(SHORT);
+    session.close().unwrap();
+    let judged = AtomicU64::new(0);
+    let start = std::sync::Barrier::new(6);
+    std::thread::scope(|scope| {
+        for guesser in 0..6_u64 {
+            let (computer, judged, start) = (&computer, &judged, &start);
+            scope.spawn(move || {
+                let open = || {
+                    Computer::start(
+                        computer.directory.path(),
+                        &computer.keys,
+                        &computer.publication,
+                        &computer.clock,
+                    )
+                };
+                let mut vault = open();
+                for second in 0..45_u64 {
+                    start.wait();
+                    if guesser == 0 {
+                        computer.clock.0.store(second * 10, Ordering::SeqCst);
+                    }
+                    start.wait();
+                    if (second + guesser) % 11 == 0 {
+                        vault = open();
+                    }
+                    let caller = Caller {
+                        principal: "owner".into(),
+                        credential: "guess".into(),
+                    };
+                    let session = vault.session(format!("guess-{guesser}-{second}"), caller);
+                    let guess = vault.unlock(&session.lease(), phrase(OTHER_SHORT));
+                    if guess == Err(Failure::WrongPassphrase) {
+                        judged.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            });
+        }
+    });
+    let judged = judged.load(Ordering::SeqCst);
+    assert!(judged <= 9, "{judged} guesses in 450 seconds");
+}
