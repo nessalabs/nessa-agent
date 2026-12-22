@@ -183,6 +183,13 @@ function messageAppKey(value: unknown, what: string): string {
   return JSON.stringify([app.executionId, app.toolId, app.server, app.tool])
 }
 
+function pluginKey(value: unknown, otherWriter: boolean): string {
+  if (value === undefined) return ""
+  if (typeof value !== "string") throw new Error("Conversation plugin is not an app id")
+  if (otherWriter) throw new Error("Conversation input names two writers")
+  return value
+}
+
 /** Agent origin has one source conversation and turn, separate from its words. */
 function agentSourceKey(value: unknown, what: string): string {
   if (value === undefined) return ""
@@ -471,6 +478,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
   const messageUploads = new Map<string, string>()
   const messageApps = new Map<string, string>()
   const messageAgents = new Map<string, string>()
+  const messagePlugins = new Map<string, string>()
   const toolPartIds = new Set<string>()
   const noticePartIds = new Set<string>()
   for (const [index, message] of messages.entries()) {
@@ -679,6 +687,10 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     if (agent && message.app !== undefined)
       throw new Error("Conversation message names both an app and an agent")
     messageAgents.set(executionId, agent)
+    messagePlugins.set(
+      executionId,
+      pluginKey(message.plugin, agent !== "" || message.app !== undefined),
+    )
   }
   return {
     messages,
@@ -690,6 +702,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
     messageUploads,
     messageApps,
     messageAgents,
+    messagePlugins,
     toolPartIds,
   }
 }
@@ -875,6 +888,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     messageUploads,
     messageApps,
     messageAgents,
+    messagePlugins,
     toolPartIds,
   } = transcriptTurns(item, !item.truncated && !item.earlier)
   const pendingIds = new Set<string>()
@@ -906,6 +920,10 @@ export function conversationView(value: unknown, expected: string): Conversation
     const pendingAgent = agentSourceKey(pending.agent, "pending agent")
     if (pendingAgent && pending.app !== undefined)
       throw new Error("Conversation pending input names both an app and an agent")
+    const pendingPlugin = pluginKey(
+      pending.plugin,
+      pendingAgent !== "" || pending.app !== undefined,
+    )
     oneOf(text(pending, "mode"), ["queued", "steering"])
     // The waiting input and its queued message are one submission seen twice;
     // the same text over different images is as contradictory as different text.
@@ -917,6 +935,7 @@ export function conversationView(value: unknown, expected: string): Conversation
         messageFiles.get(executionId) !== pendingFiles ||
         messageApps.get(executionId) !== pendingApp ||
         messageAgents.get(executionId) !== pendingAgent ||
+        messagePlugins.get(executionId) !== pendingPlugin ||
         messageUploads.get(executionId) !== pendingUploads)
     )
       throw new Error("Pending execution contradicts its queued message")
@@ -1342,7 +1361,7 @@ function conversationHandoff(item: Record<string, unknown>): string {
   if (item.turns !== undefined) {
     if (kind !== "fork") throw new Error("Invalid conversation handoff turns")
     for (const turn of items(item, "turns", 256)) {
-      agentSourceKey(turn.agent, "carried input agent")
+      pluginKey(turn.plugin, agentSourceKey(turn.agent, "carried input agent") !== "")
       for (const key of ["said", "reply"])
         if (turn[key] !== undefined) text(turn, key, 8192, false)
     }

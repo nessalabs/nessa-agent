@@ -11,6 +11,7 @@ use cedar_policy::{
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
 };
 use nessa_auth::application::{
+    app_credential::{is_app_principal, AppReach, AppReaches},
     group_admin::GroupClosureReader,
     ports::AccessError,
     resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
@@ -39,6 +40,7 @@ pub struct CedarConversationAccessPolicy {
     policies: PolicySet,
     authorizer: Authorizer,
     groups: Option<Arc<dyn GroupClosureReader>>,
+    apps: Option<Arc<dyn AppReaches>>,
     shares: Option<Arc<dyn ShareRows>>,
     billings: Option<Arc<dyn AgentBillings>>,
     hosted: bool,
@@ -119,6 +121,7 @@ impl CedarConversationAccessPolicy {
             policies,
             authorizer: Authorizer::new(),
             groups: None,
+            apps: None,
             shares: None,
             billings: None,
             hosted: false,
@@ -131,6 +134,12 @@ impl CedarConversationAccessPolicy {
     #[must_use]
     pub fn with_groups(mut self, groups: Arc<dyn GroupClosureReader>) -> Self {
         self.groups = Some(groups);
+        self
+    }
+
+    #[must_use]
+    pub fn with_apps(mut self, apps: Arc<dyn AppReaches>) -> Self {
+        self.apps = Some(apps);
         self
     }
 
@@ -176,6 +185,27 @@ impl CedarConversationAccessPolicy {
             .billing(id, owner, agent)
             .map(|billing| Some(billing.as_str()))
             .map_err(|error| Unavailable::at("the agent's credential", format!("{error:?}")))
+    }
+
+    fn app_reach(&self, ask: &AccessAsk<'_>) -> Result<Option<AppReach>, Unavailable> {
+        let AccessSubject::Person {
+            organization,
+            principal,
+            ..
+        } = ask.subject
+        else {
+            return Ok(None);
+        };
+        if !is_app_principal(principal) {
+            return Ok(None);
+        }
+        let Some(apps) = &self.apps else {
+            return Ok(None);
+        };
+        let now =
+            u64::try_from(now_ms()? / 1000).map_err(|error| Unavailable::at("the clock", error))?;
+        apps.reach(organization, principal, now)
+            .map_err(|error| Unavailable::at("the app's credential", format!("{error:?}")))
     }
 
     fn closure(
@@ -343,7 +373,7 @@ impl CedarConversationAccessPolicy {
             } => self.closure(organization, principal, &ask.resource, rows)?,
             _ => Vec::new(),
         };
-        let principal = subject(&ask.subject, groups)?;
+        let principal = subject(&ask.subject, groups, self.app_reach(ask)?)?;
         let resource = resource(&ask.resource)?;
         let action = uid("NessaConversation::Action", ask.action.name())?;
         let context = Context::from_pairs(context(ask, share, self.hosted)?)
@@ -482,7 +512,11 @@ fn owned(owner: &Owner) -> Result<[(&'static str, RestrictedExpression); 3], Una
 
 /// Who asks, as the schema's person, review recipient, reader or grant holder.
 /// A person and a turn are in their own `person:` owner and in `groups`.
-fn subject(subject: &AccessSubject<'_>, groups: Vec<EntityUid>) -> Result<Entity, Unavailable> {
+fn subject(
+    subject: &AccessSubject<'_>,
+    groups: Vec<EntityUid>,
+    app: Option<AppReach>,
+) -> Result<Entity, Unavailable> {
     match *subject {
         AccessSubject::AgentTurn {
             organization,
@@ -516,7 +550,9 @@ fn subject(subject: &AccessSubject<'_>, groups: Vec<EntityUid>) -> Result<Entity
                 ("organization", string(organization.as_str())),
                 ("id", string(principal.as_str())),
                 ("appNamespace", string(app_namespace.as_str())),
-            ],
+            ]
+            .into_iter()
+            .chain(app.as_ref().map(app_fact).transpose()?),
             groups.into_iter().chain([person_uid(principal)?]),
         ),
         AccessSubject::ReviewRecipient {
@@ -592,11 +628,18 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             created_by,
             asked_of,
             made_for,
+            full_access,
+            decision_helper,
         } => {
             let mut attributes = owned(owner)?.to_vec();
             attributes.extend([
                 ("appNamespace", string(app_namespace.as_str())),
                 ("deleted", RestrictedExpression::new_bool(deleted)),
+                ("fullAccess", RestrictedExpression::new_bool(full_access)),
+                (
+                    "decisionHelper",
+                    RestrictedExpression::new_bool(decision_helper),
+                ),
             ]);
             if let Some(created_by) = created_by {
                 attributes.push(("createdBy", string(created_by)));
@@ -1047,6 +1090,21 @@ fn now_ms() -> Result<i64, Unavailable> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|error| Unavailable::at("the clock", error))?;
     i64::try_from(since.as_millis()).map_err(|error| Unavailable::at("the clock", error))
+}
+
+fn app_fact(app: &AppReach) -> Result<(&'static str, RestrictedExpression), Unavailable> {
+    Ok((
+        "app",
+        record([
+            ("actsFor", reference(person_uid(&app.acts_for)?)),
+            (
+                "capabilities",
+                RestrictedExpression::new_set(
+                    app.capabilities.iter().map(|held| string(held.as_str())),
+                ),
+            ),
+        ])?,
+    ))
 }
 
 fn share_fact(row: &ShareRow) -> Result<RestrictedExpression, Unavailable> {

@@ -42,6 +42,7 @@ async function pageManifest(
   appId: string,
   html: string,
   views?: readonly DeclaredView[],
+  requestedCapabilities: readonly AppCapability[] = ["artifacts", "tabs"],
 ): Promise<string> {
   return JSON.stringify({
     schemaVersion: 1,
@@ -49,7 +50,7 @@ async function pageManifest(
     packageVersion: "0.4.2",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["artifacts", "tabs"],
+    requestedCapabilities,
     ...(views ? { views } : {}),
     assets: [
       {
@@ -113,8 +114,8 @@ export function sampleInstalledApps({
   const packages = () =>
     (cached ??= Promise.all([
       buildPackage(studentManifest, studentHtml),
-      pageManifest(LAB, labHtml, labViews).then((manifest) =>
-        buildPackage(manifest, labHtml),
+      pageManifest(LAB, labHtml, labViews, ["artifacts", "tabs", "allChats"]).then(
+        (manifest) => buildPackage(manifest, labHtml),
       ),
     ]).then((built) => new Map(built.map((each) => [each.review.appId, each]))))
   const packageOf = async (appId: string): Promise<CheckedAppPackage> => {

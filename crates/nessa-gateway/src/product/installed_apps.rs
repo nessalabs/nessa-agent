@@ -241,15 +241,21 @@ pub(super) async fn dispatch(
                         review: wire_review(*review),
                         app: Some(wire_app(app, None, Some(setup), setup_runs)),
                         turned_off: None,
+                        added: None,
                     },
                 ),
-                Ok(UpdateOutcome::Asked { review, turned_off }) => success(
+                Ok(UpdateOutcome::Asked {
+                    review,
+                    turned_off,
+                    added,
+                }) => success(
                     &id,
                     &AppsUpdateResult {
                         request_id: params.request_id,
                         review: wire_review(review),
                         app: None,
                         turned_off: Some(turned_off.into_iter().map(wire_capability).collect()),
+                        added: Some(added.into_iter().map(wire_capability).collect()),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -750,6 +756,7 @@ pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
         GrantedCapability::Artifacts => AppCapability::Artifacts,
         GrantedCapability::Tabs => AppCapability::Tabs,
         GrantedCapability::ReadOthers => AppCapability::ReadOthers,
+        GrantedCapability::AllChats => AppCapability::AllChats,
         GrantedCapability::Github => AppCapability::Github,
         GrantedCapability::Records => AppCapability::Records,
     }
@@ -768,6 +775,7 @@ fn granted_capability(capability: &AppCapability) -> GrantedCapability {
         AppCapability::Artifacts => GrantedCapability::Artifacts,
         AppCapability::Tabs => GrantedCapability::Tabs,
         AppCapability::ReadOthers => GrantedCapability::ReadOthers,
+        AppCapability::AllChats => GrantedCapability::AllChats,
         AppCapability::Github => GrantedCapability::Github,
         AppCapability::Records => GrantedCapability::Records,
     }

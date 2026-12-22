@@ -444,6 +444,7 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
             MessageSender::Person | MessageSender::Internal => 0,
             MessageSender::App(app) => app.payload_bytes(),
             MessageSender::Agent(source) => source.payload_bytes(),
+            MessageSender::Plugin(plugin) => plugin.as_str().len(),
         })
         .saturating_add(message.artifact().map_or(0, |ask| {
             super::ArtifactId::TEXT_BYTES * 2 + ask.quote().map_or(0, str::len)

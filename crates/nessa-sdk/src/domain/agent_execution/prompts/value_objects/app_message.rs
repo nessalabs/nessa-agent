@@ -5,6 +5,7 @@ use crate::domain::agent_execution::{
     tools::{value_objects::json::is_json, McpTool, ToolCallId},
     ExecutionError,
 };
+use nessa_types::app_identity::ExtensionAppId;
 
 /// An MCP App, named by the tool call whose UI it is: the execution and tool
 /// call that drew it, and the MCP server and tool that call was to.
@@ -105,6 +106,10 @@ pub enum MessageSender {
     /// Another turn's agent wrote it. Origin does not grant the owner's
     /// authority in the receiving conversation.
     Agent(AgentSource),
+    /// An installed plugin sent it, under a permission the person gave that
+    /// plugin. The words are the plugin's, not the person's. The host proves
+    /// which plugin it was from the credential the plugin signed in with.
+    Plugin(ExtensionAppId),
 }
 
 /// What one MCP App gave the model to know (MCP Apps'

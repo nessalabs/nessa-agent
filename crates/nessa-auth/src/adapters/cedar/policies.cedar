@@ -341,11 +341,6 @@ when {
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-// What an app may never ask, even of its own conversations, whatever
-// operations its owner approved. `fullAccess`: a conversation in `full`
-// runs any tool unasked, and an app cannot answer a review. `channel`,
-// `environment`: they are the owner's. `linkedFiles`: a file or upload
-// from this computer. The gateway names each one a request asks for.
 @id("app_call.shape")
 forbid (
     principal is Nessa::Actor,
@@ -354,10 +349,15 @@ forbid (
 )
 unless {
     resource has appAsks &&
-    !resource.appAsks.containsAny(["fullAccess", "channel", "environment", "linkedFiles"]) &&
+    !resource.appAsks.containsAny(["environment", "linkedFiles"]) &&
+    (!resource.appAsks.containsAny(["channel", "fullAccess"]) ||
+        (resource has appCapabilities && resource has appMethod &&
+            resource.appMethod == "conversation.create" &&
+            resource.appCapabilities.contains("allChats"))) &&
     (!resource.appAsks.contains("ownProject") ||
         (resource has appCapabilities && resource has appMethod &&
-            ((resource.appMethod == "conversation.create" && resource.appCapabilities.contains("tabs")) ||
+            ((resource.appMethod == "conversation.create" &&
+              resource.appCapabilities.containsAny(["tabs", "allChats"])) ||
              (resource.appMethod == "artifact.save" && resource.appCapabilities.contains("artifacts")) ||
              (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
               resource.appCapabilities.contains("issues"))))) &&
@@ -389,7 +389,7 @@ when {
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("list") &&
+    resource.appCapabilities.containsAny(["list", "readOthers", "allChats"]) &&
     resource.appMethod == "conversation.list"
 };
 
@@ -404,7 +404,7 @@ when {
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("read") &&
+    resource.appCapabilities.containsAny(["read", "readOthers", "allChats"]) &&
     ["conversation.read", "conversation.readEarlier", "conversation.receipt", "conversation.messageStatus"].contains(resource.appMethod)
 };
 
@@ -419,7 +419,7 @@ when {
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("create") &&
+    resource.appCapabilities.containsAny(["create", "allChats"]) &&
     resource.appMethod == "conversation.create"
 };
 
@@ -434,7 +434,7 @@ when {
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("subscribe") &&
+    resource.appCapabilities.containsAny(["subscribe", "readOthers", "allChats"]) &&
     resource.appMethod == "conversation.observe"
 };
 
@@ -449,7 +449,7 @@ when {
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("stop") &&
+    resource.appCapabilities.containsAny(["stop", "allChats"]) &&
     resource.appMethod == "conversation.stop"
 };
 
@@ -464,8 +464,23 @@ when {
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
     resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("send") &&
+    resource.appCapabilities.containsAny(["send", "allChats"]) &&
     ["conversation.send", "conversation.steer"].contains(resource.appMethod)
+};
+
+@id("app_call.fork")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("allChats") &&
+    resource.appMethod == "conversation.fork"
 };
 
 @id("app_call.issues")

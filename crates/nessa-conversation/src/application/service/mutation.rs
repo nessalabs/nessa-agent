@@ -19,6 +19,7 @@ use nessa_sdk::application::agent_execution::providers::ProviderSessionState;
 use nessa_sdk::domain::agent_execution::executions::{
     AgentSource, ExecutionId, Initiation, Initiator, InvocationStage,
 };
+use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
@@ -318,7 +319,11 @@ impl ConversationService {
             };
             let guarded = message.expected_selection.is_some() || message.expected_ask_id.is_some();
             let coordinator = MutationCoordinator::new(storage);
+            let plugin = service
+                .sending_plugin(&access)
+                .map_err(MutationFailure::Target)?;
             let mut target = SubmitTarget {
+                plugin,
                 service: service.clone(),
                 id,
                 caller: access,
@@ -555,6 +560,7 @@ pub(super) struct SubmissionPermit {
 }
 
 struct SubmitTarget {
+    plugin: Option<ExtensionAppId>,
     service: ConversationService,
     id: ConversationId,
     caller: ConversationCaller,
@@ -569,6 +575,9 @@ struct SubmitTarget {
 }
 impl SubmitTarget {
     fn writer(&self) -> Writer {
+        if let Some(plugin) = &self.plugin {
+            return Writer::Plugin(plugin.clone());
+        }
         match self.initiation.initiator() {
             Initiator::Agent(source) => Writer::Agent(source.clone()),
             _ => Writer::Person(self.initiation.clone(), self.offers_remember),

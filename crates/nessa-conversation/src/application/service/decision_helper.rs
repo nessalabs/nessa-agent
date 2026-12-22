@@ -1047,6 +1047,8 @@ impl ConversationService {
                 created_by: None,
                 asked_of,
                 made_for: target.made_for(),
+                full_access: target.approval_mode() == ConversationApprovalMode::Full,
+                decision_helper: target.is_decision_helper(),
             },
             held: None,
             request: RequestShape::default(),

@@ -133,6 +133,9 @@ pub enum TurnOrigin {
         server: String,
         tool: String,
     },
+    Plugin {
+        app: String,
+    },
     /// The gateway wrote it itself, such as a background command's outcome.
     Internal,
     Nudge {
@@ -388,6 +391,7 @@ impl TurnOrigin {
             Self::AutoPick => "autoPick",
             Self::DecisionHelper => "helper",
             Self::App { .. } => "app",
+            Self::Plugin { .. } => "plugin",
             Self::Internal => "internal",
             Self::Nudge { .. } => "nudge",
         }
@@ -403,7 +407,7 @@ impl TurnOrigin {
             Self::Event { .. } => OriginKind::Event,
             Self::AutoPick => OriginKind::AutoPick,
             Self::DecisionHelper => OriginKind::DecisionHelper,
-            Self::App { .. } => OriginKind::App,
+            Self::App { .. } | Self::Plugin { .. } => OriginKind::App,
             Self::Internal | Self::Nudge { .. } => OriginKind::Internal,
         }
     }
@@ -476,6 +480,11 @@ impl<'a> Origins<'a> {
                 return Ok(TurnOrigin::App {
                     server: app.tool().server().to_owned(),
                     tool: app.tool().tool().to_owned(),
+                })
+            }
+            MessageSender::Plugin(plugin) => {
+                return Ok(TurnOrigin::Plugin {
+                    app: plugin.as_str().to_owned(),
                 })
             }
             MessageSender::Internal => {

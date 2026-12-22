@@ -1694,7 +1694,7 @@ impl ConversationRepository for LocalConversationStore {
             .collect()
         })
     }
-    fn made_for(
+    fn of_app(
         &self,
         organization: &OrganizationId,
         app: &PrincipalId,
@@ -1705,7 +1705,7 @@ impl ConversationRepository for LocalConversationStore {
             let mut statement = connection
                 .prepare_cached(
                     "SELECT id FROM conversations
-                     WHERE organization_id = ?1 AND made_for = ?2
+                     WHERE organization_id = ?1 AND (made_for = ?2 OR creator_id = ?2)
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d
                                        WHERE d.conversation_id = conversations.id)
                      ORDER BY id",

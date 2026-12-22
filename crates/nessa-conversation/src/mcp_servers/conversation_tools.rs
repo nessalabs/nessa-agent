@@ -2034,6 +2034,7 @@ fn turn_chain(chain: &TurnChain) -> Value {
             TurnOrigin::Person { .. } => "person",
             TurnOrigin::Grant { .. } => "grant",
             TurnOrigin::App { .. } => "app",
+            TurnOrigin::Plugin { .. } => "plugin",
             TurnOrigin::Event { .. } => "event",
             TurnOrigin::AutoPick => "autoPick",
             TurnOrigin::DecisionHelper => "helper",
@@ -2117,6 +2118,7 @@ fn turn_entry(turn: &TurnReading, room: usize) -> Value {
             entry["from"] = json!({"threadId": turn.thread.to_string(), "executionId": execution});
         }
         TurnOrigin::Event { source } => entry["event"] = json!({"source": source}),
+        TurnOrigin::Plugin { app } => entry["plugin"] = json!(app),
         TurnOrigin::Agent { thread, execution } => {
             entry["from"] = json!({"threadId": thread, "executionId": execution});
         }

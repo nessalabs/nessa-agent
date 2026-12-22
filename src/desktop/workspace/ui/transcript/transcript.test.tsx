@@ -824,6 +824,30 @@ describe("a transcript", () => {
     )
   })
 
+  it("[APPCHATS-005|ui|sender-is-the-plugin] names the plugin that sent a message above it", async () => {
+    await shown(fakeSource(), {
+      ...conversation,
+      messages: [
+        ...conversation.messages,
+        {
+          id: "m3",
+          role: "user",
+          at: 3,
+          parts: [{ kind: "text", text: "Sum up the week" }],
+          plugin: "semester-notes",
+        },
+      ],
+    })
+    const senders = [...host.querySelectorAll<HTMLElement>("[data-message-plugin]")]
+    expect(senders.map((sender) => sender.textContent)).toEqual([
+      "Sent by Semester notes, a plugin",
+    ])
+    expect(
+      senders[0]?.closest(".workspace-message")?.querySelector(".workspace-bubble")
+        ?.textContent,
+    ).toBe("Sum up the week")
+  })
+
   it("E2-1 (#390): shows the bidi controls an app's names carry as U+FFFD, so none ends its isolation or turns its letters round", async () => {
     // The reviewer's strings: a stray PDI then an embedding; an override.
     const server = "a\u2069\u202Eb"
