@@ -138,7 +138,14 @@ absent, and the store then checks the table it finds.
 `nessa-local-database` runs them. A `Schema` names its `Upgrade`s; a file
 at a version some step starts from is checked like a current one, then every
 step from there runs in the transaction that would have created an empty
-file, and each must set the version one above the one it started from.
+file, and each must set the version one above the one it started from. What
+it guarantees is that all of a file's steps commit or none does; the store's
+own tests hold an upgraded file to the shape its definition creates. A step
+usually only adds. One that removes a table keeps, in the same step, what the
+owner still has to act on or record: the installed apps' 4 to 5 step drops
+`team_approved_versions`, whose approvals held no bytes, and keeps each in
+`team_approvals_dropped` until the gateway has recorded it
+(`spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record`).
 
 | Row | Found | Result | Test |
 | --- | --- | --- | --- |

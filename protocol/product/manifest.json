@@ -755,6 +755,18 @@
       "lane": "requests",
       "result": "AppsPackageResult"
     },
+    "apps.catalogue": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsCatalogueResult"
+    },
+    "apps.catalogueRead": {
+      "params": "AppsCatalogueReadParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsPackageResult"
+    },
     "apps.uninstall": {
       "params": "AppsUninstallParams",
       "grant": "credential.manage",

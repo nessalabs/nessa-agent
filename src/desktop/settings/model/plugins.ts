@@ -1,3 +1,10 @@
+import type {
+  AddAttempt,
+  AppOffer,
+  CatalogueReading,
+  OfferTrust,
+} from "../../installed-apps/model/app-catalogue"
+import { namedAsk, trustWords, type Trust } from "../../installed-apps/model/setup-sheet"
 import {
   authorizationLabel,
   commandLine,
@@ -22,6 +29,8 @@ export const pluginKinds: readonly PluginKind[] = [
   "cookieHelper",
 ]
 
+export type PluginPartKind = PluginKind | "askInNessa" | "askOnComputer"
+
 export const pluginKindWords: Readonly<
   Record<PluginKind, { readonly one: string; readonly many: string }>
 > = {
@@ -29,6 +38,15 @@ export const pluginKindWords: Readonly<
   mcpServer: { one: "MCP server", many: "MCP servers" },
   hooks: { one: "Hooks", many: "Hooks" },
   cookieHelper: { one: "Cookie helper", many: "Cookie helpers" },
+}
+
+export const pluginPartWords: Readonly<Record<PluginPartKind, string>> = {
+  app: pluginKindWords.app.many,
+  mcpServer: pluginKindWords.mcpServer.many,
+  hooks: pluginKindWords.hooks.many,
+  cookieHelper: pluginKindWords.cookieHelper.many,
+  askInNessa: "Asks for in Nessa",
+  askOnComputer: "Asks for on this computer",
 }
 
 export const pluginOwners: Readonly<Record<PluginKind, SettingsTabId>> = {
@@ -49,6 +67,7 @@ export interface InstalledAppFacts {
   readonly name: string
   readonly version: string
   readonly source?: string
+  readonly trust?: Trust
   readonly live: boolean
 }
 
@@ -72,17 +91,25 @@ export interface PluginSources {
   readonly mcpServer: McpServersReading
   readonly hooks: Reading<HooksFacts>
   readonly cookieHelper: Reading<CookieHelperFacts>
+  readonly catalogue: CatalogueReading
 }
 
 export interface PluginPart {
   readonly name: string
-  readonly detail: string
+  readonly detail?: string
   readonly place?: ServerPlace
 }
 
 export interface PluginParts {
-  readonly kind: PluginKind
+  readonly kind: PluginPartKind
   readonly items: readonly PluginPart[]
+}
+
+export interface PluginOffer {
+  readonly appId: string
+  readonly digest: string
+  readonly trust: OfferTrust
+  readonly description?: string
 }
 
 export interface PluginCard {
@@ -95,10 +122,17 @@ export interface PluginCard {
   readonly owner: SettingsTabId
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
+  readonly offer?: PluginOffer
 }
+
+export type CatalogueStanding =
+  | { readonly kind: "absent" | "reading" | "read" }
+  | { readonly kind: "unread"; readonly text: string }
 
 export interface PluginsListing {
   readonly cards: readonly PluginCard[]
+  readonly offers: readonly PluginCard[]
+  readonly catalogue: CatalogueStanding
   readonly reading: readonly PluginKind[]
   readonly unread: readonly PluginKind[]
   readonly notes: readonly string[]
@@ -106,12 +140,24 @@ export interface PluginsListing {
 
 const onThisComputer = "On this computer"
 
+const cardId = (kind: PluginKind, key: string) => `${kind}:${key}`
+
 function card(
   kind: PluginKind,
   key: string,
   fields: Omit<PluginCard, "id" | "kind" | "owner">,
 ): PluginCard {
-  return { id: `${kind}:${key}`, kind, owner: pluginOwners[kind], ...fields }
+  return { id: cardId(kind, key), kind, owner: pluginOwners[kind], ...fields }
+}
+
+function appAuthor(trust: Trust | undefined, source: string | undefined): string {
+  if (trust === "nessa") return "By Nessa"
+  if (source !== undefined) return `By ${source}`
+  return trust === "team" ? trustWords(trust) : "Local app"
+}
+
+function appParts(app: { readonly name: string; readonly version: string }): PluginParts {
+  return { kind: "app", items: [{ name: app.name, detail: `Version ${app.version}` }] }
 }
 
 function appCard(app: InstalledAppFacts): PluginCard {
@@ -119,14 +165,61 @@ function appCard(app: InstalledAppFacts): PluginCard {
     name: app.name,
     state: app.live ? "Ready" : "Setup didn’t finish",
     attention: !app.live,
-    author: app.source === undefined ? "Local app" : `By ${app.source}`,
-    parts: [
-      {
-        kind: "app",
-        items: [{ name: app.name, detail: `Version ${app.version}` }],
-      },
-    ],
+    author: appAuthor(app.trust, app.source),
+    parts: [appParts(app)],
   })
+}
+
+function askParts(
+  kind: "askInNessa" | "askOnComputer",
+  names: readonly string[],
+): PluginParts[] {
+  if (names.length === 0) return []
+  return [
+    {
+      kind,
+      items: names.map((name) => {
+        const { label, caution } = namedAsk(name)
+        return caution === undefined ? { name: label } : { name: label, detail: caution }
+      }),
+    },
+  ]
+}
+
+const offerPrefix = "catalogue"
+
+const offerId = ({ appId, digest }: { appId: string; digest: string }) =>
+  `${offerPrefix}:${appId}:${digest}`
+
+function offerCard(offer: AppOffer): PluginCard {
+  return {
+    id: offerId(offer),
+    kind: "app",
+    owner: pluginOwners.app,
+    name: offer.name,
+    state: `Version ${offer.version}`,
+    attention: false,
+    author: appAuthor(offer.trust, undefined),
+    parts: [
+      appParts(offer),
+      ...askParts("askInNessa", offer.inNessa),
+      ...askParts("askOnComputer", offer.onComputer),
+    ],
+    offer: {
+      appId: offer.appId,
+      digest: offer.digest,
+      trust: offer.trust,
+      ...(offer.description === undefined ? {} : { description: offer.description }),
+    },
+  }
+}
+
+function offerCards({ app, catalogue }: PluginSources): PluginCard[] {
+  if (catalogue.kind !== "read") return []
+  const installed = new Set(
+    app.kind === "read" ? app.items.map((each) => each.appId) : [],
+  )
+  return catalogue.items.filter((offer) => !installed.has(offer.appId)).map(offerCard)
 }
 
 function offeredDetail(server: ListedRow["server"]): string {
@@ -251,13 +344,40 @@ export function pluginsListing(sources: PluginSources): PluginsListing {
   const unread = pluginKinds.filter((kind) => sources[kind].kind === "unread")
   return {
     cards: pluginKinds.flatMap((kind) => cardsOf(sources, kind)).sort(byName),
+    offers: offerCards(sources).sort(byName),
+    catalogue:
+      sources.catalogue.kind === "unread"
+        ? sources.catalogue
+        : { kind: sources.catalogue.kind },
     reading: pluginKinds.filter((kind) => sources[kind].kind === "reading"),
     unread,
     notes: unreadNotes(sources, unread),
   }
 }
 
+export interface OfferSection {
+  readonly trust: OfferTrust
+  readonly title: string
+  readonly cards: readonly PluginCard[]
+}
+
+const offerTitles: readonly (readonly [OfferTrust, string])[] = [
+  ["nessa", "Made by Nessa"],
+  ["team", "From your team"],
+]
+
+export function offerSections(offers: readonly PluginCard[]): readonly OfferSection[] {
+  return offerTitles
+    .map(([trust, title]) => ({
+      trust,
+      title,
+      cards: offers.filter((card) => card.offer?.trust === trust),
+    }))
+    .filter((section) => section.cards.length > 0)
+}
+
 export function cardLine(card: PluginCard): string {
+  if (card.offer?.description !== undefined) return card.offer.description
   return `${pluginKindWords[card.kind].one} · ${card.state}`
 }
 
@@ -277,28 +397,67 @@ export function searchPlugins(
   })
 }
 
+function listedPlugin(listing: PluginsListing, id: string): PluginCard | undefined {
+  return (
+    listing.cards.find((each) => each.id === id) ??
+    listing.offers.find((each) => each.id === id)
+  )
+}
+
+export function addedPlugin(
+  listing: PluginsListing,
+  id: string | undefined,
+): PluginCard | undefined {
+  if (id === undefined || listedPlugin(listing, id) !== undefined) return undefined
+  const [kind, appId] = id.split(":")
+  if (kind !== offerPrefix || appId === undefined) return undefined
+  return listing.cards.find((each) => each.id === cardId("app", appId))
+}
+
+export interface AttemptShown {
+  readonly card: string
+  readonly adding: boolean
+  readonly words?: string
+}
+
+export function attemptShown(
+  listing: PluginsListing,
+  attempt: AddAttempt | undefined,
+): AttemptShown | undefined {
+  if (attempt === undefined) return undefined
+  const card = offerId(attempt)
+  if (attempt.kind === "adding") return { card, adding: true }
+  const added = addedPlugin(listing, card)
+  if (added !== undefined && attempt.kind === "refused") return undefined
+  return { card: added?.id ?? card, adding: false, words: attempt.words }
+}
+
 export function shownPlugin(
   listing: PluginsListing,
   opened: string | undefined,
 ): PluginCard | undefined {
   if (opened === undefined) return undefined
-  return listing.cards.find((each) => each.id === opened)
+  return listedPlugin(listing, opened) ?? addedPlugin(listing, opened)
 }
 
 export function isWhole(listing: PluginsListing): boolean {
   return listing.reading.length === 0 && listing.unread.length === 0
 }
 
-export type PluginsFocus =
+export type PluginsFocus = (
   { readonly kind: "heading" } | { readonly kind: "card"; readonly id: string }
+) & { readonly onlyIfLost?: true }
 
 export interface PluginsView {
   readonly opened?: string
+  readonly adding?: string
   readonly focus?: PluginsFocus
 }
 
 export type PluginsViewEvent =
   | { readonly kind: "open"; readonly id: string }
+  | { readonly kind: "add"; readonly id: string }
+  | { readonly kind: "added"; readonly id: string }
   | { readonly kind: "back" }
   | { readonly kind: "left" }
 
@@ -306,8 +465,25 @@ export function pluginsViewAfter(
   view: PluginsView,
   event: PluginsViewEvent,
 ): PluginsView {
-  if (event.kind === "open") return { opened: event.id, focus: { kind: "heading" } }
-  if (view.opened === undefined) return view
-  if (event.kind === "back") return { focus: { kind: "card", id: view.opened } }
-  return {}
+  switch (event.kind) {
+    case "open":
+      return { opened: event.id, focus: { kind: "heading" } }
+    case "add":
+      return view.opened === undefined
+        ? { adding: event.id }
+        : { opened: view.opened, adding: event.id }
+    case "added":
+      return view.opened === undefined
+        ? { focus: { kind: "card", id: event.id, onlyIfLost: true } }
+        : { opened: event.id, focus: { kind: "heading", onlyIfLost: true } }
+    case "back":
+      return view.opened === undefined
+        ? view
+        : {
+            ...(view.adding === undefined ? {} : { adding: view.adding }),
+            focus: { kind: "card", id: view.opened },
+          }
+    case "left":
+      return view.opened === undefined ? view : {}
+  }
 }

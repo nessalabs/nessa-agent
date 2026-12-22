@@ -35,6 +35,7 @@ impl TeamRules {
 pub enum VersionAction {
     Install,
     InstallOnCheck,
+    MadeByNessa,
 }
 
 impl VersionAction {
@@ -42,6 +43,7 @@ impl VersionAction {
         match self {
             Self::Install => "install",
             Self::InstallOnCheck => "installOnCheck",
+            Self::MadeByNessa => "madeByNessa",
         }
     }
 }

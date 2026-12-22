@@ -35,7 +35,7 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
             return None;
         }
     };
-    Some(InstalledApps::new(
+    let apps = InstalledApps::new(
         Box::new(store),
         Arc::new(DurableAppsAudit::new(
             root.join("audit").join("apps"),
@@ -43,5 +43,13 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
         )),
         Arc::new(versions),
         crate::product::listing_fits,
-    ))
+        crate::product::catalogue_fits,
+    );
+    if let Err(error) = apps.record_dropped_approvals() {
+        tracing::error!(
+            ?error,
+            "approvals an older store held could not be recorded as dropped; they are tried again next start"
+        );
+    }
+    Some(apps)
 }

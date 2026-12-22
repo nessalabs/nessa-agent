@@ -6,6 +6,8 @@ use cedar_policy::{
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
 };
 
+use nessa_apps_core::shipped::{is_shipped, ShippedVersion, SHIPPED};
+
 use crate::application::version_policy::{
     AppVersionPolicyEvaluator, VersionAction, VersionDecision, VersionFacts,
 };
@@ -14,6 +16,7 @@ const SCHEMA: &str = include_str!("versions.schema.json");
 const POLICIES: &str = include_str!("versions.cedar");
 
 pub struct CedarAppVersionPolicy {
+    shipped: &'static [ShippedVersion<&'static str>],
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
@@ -21,10 +24,14 @@ pub struct CedarAppVersionPolicy {
 
 impl CedarAppVersionPolicy {
     pub fn new() -> Result<Self, String> {
-        Self::from_sources(SCHEMA, POLICIES)
+        Self::from_sources(SCHEMA, POLICIES, SHIPPED)
     }
 
-    fn from_sources(schema: &str, policies: &str) -> Result<Self, String> {
+    fn from_sources(
+        schema: &str,
+        policies: &str,
+        shipped: &'static [ShippedVersion<&'static str>],
+    ) -> Result<Self, String> {
         let schema = Schema::from_json_str(schema).map_err(|error| error.to_string())?;
         let policies = PolicySet::from_str(policies).map_err(|error| error.to_string())?;
         if let Some(unnamed) = policies
@@ -38,6 +45,7 @@ impl CedarAppVersionPolicy {
             return Err("the app version policies do not validate".into());
         }
         Ok(Self {
+            shipped,
             schema,
             policies,
             authorizer: Authorizer::new(),
@@ -106,6 +114,14 @@ impl CedarAppVersionPolicy {
                 (
                     "sourceDomains".to_owned(),
                     Self::strings(facts.source.into_iter().flat_map(|source| source.domains())),
+                ),
+                (
+                    "shipped".to_owned(),
+                    RestrictedExpression::new_bool(is_shipped(
+                        self.shipped,
+                        &facts.app.as_str(),
+                        &facts.digest,
+                    )),
                 ),
             ]),
             HashSet::new(),

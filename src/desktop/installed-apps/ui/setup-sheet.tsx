@@ -5,6 +5,7 @@ import { Switch } from "@nessa-ui/react/switch"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { appName } from "../model/app-name"
 import {
+  CRITICAL_WORDS,
   canSetUp,
   sheetLayout,
   trustWords,
@@ -17,9 +18,11 @@ import "./setup-sheet.css"
 export function SetupSheet({
   state,
   dispatch,
+  onReturnFocus,
 }: {
   state: SheetState
   dispatch: (event: SheetEvent) => void
+  onReturnFocus?: () => void
 }) {
   if (state.kind !== "open") return null
   const layout = sheetLayout(state.asks)
@@ -52,6 +55,7 @@ export function SetupSheet({
       data-setup-sheet={state.appId}
       data-setup-digest={state.digest}
       data-setup-purpose={state.purpose}
+      onReturnFocus={onReturnFocus}
       onOpenChange={(open) => {
         if (!open) dispatch({ type: "cancel" })
       }}
@@ -112,7 +116,7 @@ export function SetupSheet({
             {layout.critical.map((line, index) => (
               <SettingsGroup
                 key={line.name}
-                title={index === 0 ? "Only if you trust where it came from" : undefined}
+                title={index === 0 ? CRITICAL_WORDS : undefined}
                 tone="critical"
                 disabled={!settable}
               >

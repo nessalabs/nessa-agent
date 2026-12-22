@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
 import {
   acceptAppSetup,
@@ -27,7 +28,10 @@ import {
   type SheetEvent,
 } from "../model/setup-sheet"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
-import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
+import {
+  AppNotPlacedError,
+  type InstalledAppsGateway,
+} from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { AppSessions } from "../adapters/app-sessions"
 
@@ -55,8 +59,13 @@ export interface InstalledAppsContextValue {
     appId: string,
     sidebar: boolean,
   ) => Promise<InstalledApp | undefined>
-  readonly setUp: (pkg: AppPackage, review: AppReview) => Promise<boolean>
-  readonly update: (pkg: AppPackage) => Promise<boolean>
+  readonly setUp: (
+    from: InstalledAppsGateway,
+    pkg: AppPackage,
+    review: AppReview,
+  ) => Promise<boolean>
+  readonly update: (from: InstalledAppsGateway, pkg: AppPackage) => Promise<boolean>
+  readonly showSheetIn: (layer: HTMLElement | null) => void
 }
 
 export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
@@ -73,7 +82,20 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   setMounted: async () => undefined,
   setUp: async () => false,
   update: async () => false,
+  showSheetIn: () => {},
 })
+
+async function placeHere(
+  review: AppReview,
+  pkg: AppPackage,
+  computer: () => Promise<readonly string[]>,
+): Promise<void> {
+  try {
+    await acceptAppSetup(review, pkg, await computer())
+  } catch (cause) {
+    throw new AppNotPlacedError(review.appId, cause)
+  }
+}
 
 export function InstalledAppsProvider({
   gateway,
@@ -189,6 +211,7 @@ export function InstalledAppsProvider({
   const sheetRef = useRef(sheet)
   sheetRef.current = sheet
   const nextSeq = useRef(0)
+  const opener = useRef<Element | null>(null)
   const pending = useRef<
     | {
         readonly seq: number
@@ -214,9 +237,14 @@ export function InstalledAppsProvider({
     [settle],
   )
   const ask = useCallback(
-    (review: AppReview, off?: readonly string[]) =>
+    (from: InstalledAppsGateway, review: AppReview, off?: readonly string[]) =>
       new Promise<SetupAnswer | undefined>((resolve) => {
+        if (gatewayRef.current !== from) {
+          resolve(undefined)
+          return
+        }
         settle(undefined)
+        if (sheetRef.current.kind !== "open") opener.current = document.activeElement
         nextSeq.current += 1
         const seq = nextSeq.current
         pending.current = { seq, resolve }
@@ -236,27 +264,37 @@ export function InstalledAppsProvider({
       }),
     [settle],
   )
-  useEffect(() => () => settle(undefined), [settle])
+  useEffect(
+    () => () => {
+      settle(undefined)
+      sheetEvent({ type: "cancel" })
+    },
+    [gateway, settle, sheetEvent],
+  )
+  const returnFocus = useCallback(() => {
+    const target = opener.current
+    if (sheetRef.current.kind === "open") return
+    if (target instanceof HTMLElement && target.isConnected) target.focus()
+  }, [])
+  const [sheetLayer, showSheetIn] = useState<HTMLElement | null>(null)
 
   const setUp = useCallback(
-    async (pkg: AppPackage, review: AppReview): Promise<boolean> => {
-      const targetGateway = gatewayRef.current
-      if (!targetGateway || !canInstall) return false
-      const answer = await ask(review)
+    async (
+      from: InstalledAppsGateway,
+      pkg: AppPackage,
+      review: AppReview,
+    ): Promise<boolean> => {
+      if (gatewayRef.current !== from || !canInstall) return false
+      const answer = await ask(from, review)
       if (!answer) return false
       changes.current += 1
       try {
-        const installed = await targetGateway.install(
-          pkg,
-          review.digest,
-          makeRequestId(),
-          {
-            turnedOff: answer.turnedOff,
-            mountedSidebar: answer.pin,
-          },
-        )
+        const installed = await from.install(pkg, review.digest, makeRequestId(), {
+          turnedOff: answer.turnedOff,
+          mountedSidebar: answer.pin,
+        })
         if (!setupIsLive(installed.setup)) return false
-        await acceptAppSetup(review, pkg, answer.computer)
+        await placeHere(review, pkg, async () => answer.computer)
       } finally {
         refresh()
       }
@@ -267,33 +305,33 @@ export function InstalledAppsProvider({
 
   const updates = useRef<Promise<unknown>>(Promise.resolve())
   const updateNow = useCallback(
-    async (pkg: AppPackage): Promise<boolean> => {
-      const targetGateway = gatewayRef.current
-      if (!targetGateway || !canInstall) return false
+    async (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
+      if (gatewayRef.current !== from || !canInstall) return false
       changes.current += 1
       try {
-        const checked = await targetGateway.update(pkg, makeRequestId())
-        const computer = await installedAppGrants(checked.review.appId)
+        const checked = await from.update(pkg, makeRequestId())
         if (checked.kind === "updated") {
-          await acceptAppSetup(
-            checked.review,
-            pkg,
-            computer.granted.filter((name) => checked.review.desktop.includes(name)),
+          await placeHere(checked.review, pkg, async () =>
+            (await installedAppGrants(checked.review.appId)).granted.filter((name) =>
+              checked.review.desktop.includes(name),
+            ),
           )
           return true
         }
+        const computer = await installedAppGrants(checked.review.appId)
         const answer = await ask(
+          from,
           checked.review,
           offBeforeUpdate(checked.turnedOff, computer),
         )
         if (!answer) return false
         changes.current += 1
-        const approved = await targetGateway.update(pkg, makeRequestId(), {
+        const approved = await from.update(pkg, makeRequestId(), {
           reviewedDigest: checked.review.digest,
           turnedOff: answer.turnedOff,
         })
         if (approved.kind !== "updated") return false
-        await acceptAppSetup(approved.review, pkg, answer.computer)
+        await placeHere(approved.review, pkg, async () => answer.computer)
         return true
       } finally {
         refresh()
@@ -302,8 +340,8 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
   const update = useCallback(
-    (pkg: AppPackage): Promise<boolean> => {
-      const run = updates.current.then(() => updateNow(pkg))
+    (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
+      const run = updates.current.then(() => updateNow(from, pkg))
       updates.current = run.catch(() => undefined)
       return run
     },
@@ -333,6 +371,7 @@ export function InstalledAppsProvider({
       setMounted,
       setUp,
       update,
+      showSheetIn,
     }),
     [
       gateway,
@@ -348,6 +387,7 @@ export function InstalledAppsProvider({
       setMounted,
       setUp,
       update,
+      showSheetIn,
     ],
   )
 
@@ -355,11 +395,20 @@ export function InstalledAppsProvider({
     <InstalledAppsContext.Provider value={value}>
       {children}
       {sheet.kind === "open" ? (
-        <SurfaceBoundary place="overlay" onClose={() => sheetEvent({ type: "cancel" })}>
-          <Suspense fallback={null}>
-            <setupSheetSurface.Surface state={sheet} dispatch={sheetEvent} />
-          </Suspense>
-        </SurfaceBoundary>
+        <PortalContainerProvider
+          key={sheetLayer ? "settings" : "window"}
+          container={sheetLayer}
+        >
+          <SurfaceBoundary place="overlay" onClose={() => sheetEvent({ type: "cancel" })}>
+            <Suspense fallback={null}>
+              <setupSheetSurface.Surface
+                state={sheet}
+                dispatch={sheetEvent}
+                onReturnFocus={returnFocus}
+              />
+            </Suspense>
+          </SurfaceBoundary>
+        </PortalContainerProvider>
       ) : null}
     </InstalledAppsContext.Provider>
   )

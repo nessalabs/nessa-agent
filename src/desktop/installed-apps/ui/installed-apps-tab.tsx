@@ -59,7 +59,8 @@ export function useInstallPage():
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
     const installed =
       listing.kind === "ready" && listing.apps.some((app) => app.appId === review.appId)
-    if (!(await (installed ? update(pkg) : setUp(pkg, review)))) return false
+    if (!(await (installed ? update(gateway, pkg) : setUp(gateway, pkg, review))))
+      return false
     await openInstalledApp(review.appId, pkg, review.digest)
     return true
   }
@@ -140,7 +141,7 @@ export function InstalledAppsTab() {
         "1.0.0",
         kind === "page" ? undefined : kind,
       )
-      if (!(await setUp(pkg, review))) return
+      if (!(await setUp(gateway, pkg, review))) return
       setDraft("")
       if (appSignsIn(review) && (await appMayRun(review.appId)))
         await handAppCredential(gateway, review.appId, pkg, review.digest, requestId)

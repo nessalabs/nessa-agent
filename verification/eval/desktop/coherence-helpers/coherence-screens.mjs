@@ -950,6 +950,58 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-catalogue",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="team"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/installed-apps/model/app-catalogue.ts",
+      "src/desktop/installed-apps/ui/use-app-catalogue.ts",
+      "src/desktop/installed-apps/adapters/sample-installed-apps.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-catalogue-page",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugins-section="nessa"] .settings-plugin-open')
+        .first()
+        .click()
+      await page.locator("[data-plugin-page] [data-plugin-add]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-setup-sheet",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugins-section="nessa"] [data-plugin-add]').click()
+      await page.locator("[data-settings-layers] [data-setup-sheet]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "settings-linked-devices",
     page: "/settings-preview.html?view=linked-devices",
     ready: '[data-linked="on"] [data-tunnel-more]',

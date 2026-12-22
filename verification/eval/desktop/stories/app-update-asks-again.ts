@@ -214,8 +214,17 @@ export default story(
       "what the person left off stays off after the update",
     )
 
-    const vouched = (await owner.apps.pageStarter(APP, "1.0.0", base64(third))).review
-    await owner.apps.approveVersion(APP, vouched.digest, true, randomUUID())
+    const { package: approved, review: vouched } = await owner.apps.pageStarter(
+      APP,
+      "1.0.0",
+      base64(third),
+    )
+    await owner.apps.approveVersion(
+      APP,
+      vouched.digest,
+      { approved: true, package: approved },
+      randomUUID(),
+    )
     const thirdChat = await publishPage(page, client, agent, third, abort)
     await installAsApp(page, thirdChat, abort)
     const thirdSheet = page.locator(

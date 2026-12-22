@@ -25,8 +25,14 @@ export default story(
     assert.equal(listed?.source, SOURCE, "the registry lists the app's source")
     assert.equal(listed?.packageVersion, "1.0.0")
     assert.ok(listed?.digest, "the registry lists the app's digest")
+    const reviewed = await owner.apps.read("blocked-notes")
     assert.ok(
-      await owner.apps.approveVersion("blocked-notes", listed.digest, true, randomUUID()),
+      await owner.apps.approveVersion(
+        "blocked-notes",
+        listed.digest,
+        { approved: true, package: reviewed.package },
+        randomUUID(),
+      ),
       "the team approves the installed version",
     )
     assert.deepEqual([...review.requestedCapabilities].sort(), [...FULL].sort())

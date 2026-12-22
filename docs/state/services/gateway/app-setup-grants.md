@@ -8,7 +8,7 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
   permission change or an approved update bumps the install generation under the
   app's gate; a new version waits for review, and a local app's always asks the
   person.
-sourceRevision: "1c37a99bc0ac9a3f794029d59cf76b21af0ec71c"
+sourceRevision: "40b8ffbba93dac1bce2a9480e0640758c65e6bcf"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
@@ -44,7 +44,8 @@ modelCheck:
 
 The person approves one setup sheet. Setup then runs as recorded steps: the
 install row, the app's project channel, then live. No conversation is made
-at setup: the first chat starts when the person opens the app. Calls go through the app's gate, described on
+at setup: the first chat starts when the person opens the app. Calls go
+through the app's gate, described on
 [the gate's page](app-principal-gate.md); uninstall ends the app as
 [the teardown page](app-principal-teardown.md) describes.
 
@@ -56,12 +57,14 @@ stateDiagram-v2
     Project --> Project: crash / resume finds the same project
     Live --> Loaded: bytes on disk match the approved digest
     Loaded --> Loaded: call sent / admitted only with a current credential
-    Loaded --> Loaded: permission changed / gate taken, credential revoked and reissued, generation + 1
+    Loaded --> Loaded: permission changed / credential revoked, chats fenced and stopped, generation + 1
     Loaded --> UpdateWaiting: new version arrives
     UpdateWaiting --> Live: approved (person, or Nessa/team check with no new permission) / generation + 1, reload
     UpdateWaiting --> Loaded: declined / old bytes keep running
     Loaded --> [*]: uninstall or team block (teardown)
-    Row --> [*]: team block
+    Live --> [*]: uninstall or team block (teardown)
+    Project --> [*]: uninstall or team block (teardown)
+    Row --> [*]: uninstall or team block (teardown)
 ```
 
 ## Why each step is there
@@ -73,33 +76,52 @@ stateDiagram-v2
   lock, a step is kept only for the install that started it, and its audit
   record is written before the store keeps it. The app gets a credential
   and a sidebar place only once setup is live.
-- **Load check.** The page loads only when the bytes on disk have the
+- **Load check.** The page loads only when the bytes kept for it have the
   approved digest; swapped files are refused.
-- **The generation.** A call carries the generation of the credential it
-  was sent with and is admitted only if that is the current one. A
-  permission change or an approved update takes the gate first, so a call
-  admitted before it lands before the generation moves, then the credential
-  is reissued.
-- **Update review.** A new version waits and the old bytes keep running.
+- **The generation.** A credential is issued at the generation in force,
+  holding what the person has on, and any it held before is revoked. A
+  permission change or an approved update first revokes the credential, then
+  fences the app's chats under the gate, so a call admitted before it has
+  landed, and stops them; only then does the store write the change and move
+  the generation. So a call under an older generation has no live
+  credential. Nothing is issued in the same step: the next credential asked
+  for is issued at the new generation and lifts the fence.
+- **Update review.** A new version waits on the setup sheet in the window
+  and the old bytes keep running; the gateway keeps nothing of it.
   A version made by Nessa or approved by the person's team installs once
-  its signature check passes and only if it asks for no new permission;
+  its check passes and only if it asks for no new permission;
   any other version, and every local app's, asks the person. The app keeps
   the trust it was installed under, so a local app's version asks even when
   the team approved it. A new permission is anything, in Nessa or on this
   computer, the installed version did not ask for
   (`nessa_apps_core::update::widens`), and `update::decide` makes the call
   from both trusts and that answer, the trusts coming from Cedar's
-  `app_version.*`. An update that asks is recorded asked and changes
+  `app_version.*`. The check is that the package verifies to the digest
+  Nessa ships or the team approved; there is no publisher signature apart
+  from it. A blocked version is refused, a yes to another digest than the
+  one sent is refused as a stale review, and the bytes already installed are
+  answered as updated with nothing changed.
+  An update that asks is recorded asked and changes
   nothing; the desktop shows the setup sheet again, opened with what the
   person has off. An update that installs, on its check or on the person's
   yes, revokes the credential and fences and stops the app's chats under
   the change lock, then writes the new bytes and what is off in one store
   write that keeps the install, its project and its step and moves the
   generation; a failed revoke or write is recorded and keeps the old bytes.
-- **Team block.** An organization admin approves a version by app and
-  digest, and blocks a source domain; Cedar's `app_version.*` policies decide
-  both. A blocked version neither installs nor gets a credential. Blocking a
-  source ends each live app under it the same way as uninstall, and each
+- **Who vouches.** Cedar's `app_version.*` policies say who vouches for a
+  version. Nessa does for an app id and digest on its compiled list
+  (`nessa_apps_core::shipped`). The team does for the versions an
+  organization admin approved by app and digest, sending the bytes, which
+  are kept with the approval so both kinds can be added from Settings. An
+  approval is refused when the catalogue of them would not fit one frame,
+  with room kept for the versions a later Nessa may ship. Approvals from a
+  store that kept no bytes are dropped when it is opened; each drop is
+  recorded once, at the start of the gateway or before the same version is
+  approved or withdrawn again.
+- **Team block.** An organization admin blocks a source domain, which beats
+  an approval. A blocked version is neither installed, updated to, set up
+  further nor given a credential. Blocking a source ends each installed app
+  under it, set up or not, the same way as uninstall, and each
   teardown record names the blocked source as its cause. Each app's
   credentials are revoked under a key derived from the block's request id
   and the app, so a retry of the block answers from the same receipt. A
@@ -113,7 +135,8 @@ chosen at the start, the gate abstracted to one holder and the end to one
 step. It checks that nothing runs before setup is live, that only approved
 bytes run, that an admitted call holds the generation in force, that a
 retried setup makes one project, that a live app has it, that a local
-app's or
-a wider update was approved by the person, that uninstall and block leave
+app's or a wider update was approved by the person, that uninstall and block leave
 nothing, and, under weak fairness of setup steps, that setup finishes. It
-does not check the Rust code or Cedar's policies.
+does not check the Rust code or Cedar's policies. Its one step for a
+permission change or an approved update stands for revoking the credential,
+fencing, the store write and the next credential issued.
