@@ -35,7 +35,8 @@ Sources:
 - A question an agent asks while it works on a plugin's message is the
   person's to answer. That agent does not get Nessa's own tools (publish a
   file, start a thread, change a setting) for that turn: they act as the
-  person, and the plugin is not them. A turn of the person's that a plugin
+  person, and the plugin is not them. In a chat of the plugin's own, its agent
+  keeps them. A turn of the person's that a plugin
   steers keeps the tools any turn has, and loses those only a turn the person
   alone asked for has: starting a thread, changing a setting, asking for more
   access. That stays so when the turn is cut off and resumed, or continued
@@ -105,6 +106,7 @@ Sources:
     `an_apps_message_never_settles_a_question_asked_of_the_person`,
     `a_question_asked_in_an_apps_turn_is_the_persons_to_answer`,
     `a_turn_an_app_steers_no_longer_acts_as_its_owner_alone`,
+    `an_agent_in_an_apps_own_chat_keeps_its_tools`,
     `a_steer_that_never_reached_the_turn_takes_nothing_from_it`,
     `a_steered_turn_resumed_after_a_restart_stays_steered`,
     `a_steered_turn_continued_after_a_usage_limit_stays_steered`,

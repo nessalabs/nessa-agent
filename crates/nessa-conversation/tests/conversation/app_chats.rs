@@ -1031,3 +1031,26 @@ async fn spec_appchats_003_work_in_a_persons_own_chat_is_not_counted_as_the_apps
         finish.send(()).unwrap();
     }
 }
+
+#[tokio::test]
+async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
+    let chats = Chats::with_steering();
+    chats.now(Credential::Live(AppCapabilities::new(
+        AppCapability::Create,
+        &[AppCapability::Send],
+    )));
+    let id = chats
+        .started(APP, None, ConversationApprovalMode::Auto)
+        .await
+        .unwrap();
+    let finish = chats.holds_the_next_turn();
+    chats.sends(&id, "own").await.unwrap();
+    chats.ran(1).await;
+    chats.starts_a_thread(&id, "sent").await.unwrap();
+    chats
+        .says_as(APP, &id, "steer", SubmissionMode::Steer)
+        .await
+        .unwrap();
+    chats.starts_a_thread(&id, "steered").await.unwrap();
+    finish.send(()).unwrap();
+}

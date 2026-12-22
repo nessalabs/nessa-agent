@@ -573,7 +573,13 @@ impl ConversationService {
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
         let owner_initiated = self
-            .owner_alone_asked(&source, &snapshot, &execution, initiation.initiator())
+            .owner_alone_asked(
+                &source,
+                &snapshot,
+                &execution,
+                actor.principal_id(),
+                initiation.initiator(),
+            )
             .await?;
         let shared = match initiation.initiator() {
             Initiator::Shared(person) => Some(

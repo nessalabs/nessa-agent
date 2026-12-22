@@ -24,6 +24,7 @@ impl ConversationService {
         thread: &ConversationId,
         snapshot: &SessionSnapshot,
         turn: &ExecutionId,
+        acting: &str,
         initiator: &Initiator,
     ) -> Result<bool, ConversationError> {
         if !matches!(initiator, Initiator::Owner) {
@@ -32,7 +33,7 @@ impl ConversationService {
         let mut seen = HashSet::new();
         let mut next = Some(turn.clone());
         while let Some(turn) = next {
-            if plugin_reached(snapshot, &turn)? {
+            if another_plugin_reached(snapshot, &turn, acting)? {
                 return Ok(false);
             }
             next = self.carried_on_from(thread, snapshot, &turn).await?;
@@ -104,21 +105,20 @@ pub(super) fn running_invocation(snapshot: &SessionSnapshot) -> Option<&Invocati
     })
 }
 
-fn plugin_reached(
+fn another_plugin_reached(
     snapshot: &SessionSnapshot,
     turn: &ExecutionId,
+    acting: &str,
 ) -> Result<bool, ConversationError> {
     for record in &snapshot.invocations {
         if !matches!(
             record.request.user_message.sender(),
             MessageSender::Plugin(_)
-        ) {
+        ) || record.actor.principal_id() == acting
+        {
             continue;
         }
         let id = &record.request.execution_id;
-        if id == turn {
-            return Ok(true);
-        }
         if !record
             .scheduling
             .iter()
