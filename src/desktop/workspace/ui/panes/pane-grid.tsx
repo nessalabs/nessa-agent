@@ -4,11 +4,13 @@ import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
   selectFailure,
   selectFailureStages,
+  selectPanePage,
   selectPaneSession,
   selectWindowWidget,
 } from "../../adapters/store/selectors"
 import { paneItemOf } from "../../model/pane-item"
 import { AppPane } from "./app-pane"
+import { BrowserPane } from "./browser-pane"
 import { EmptyWorkspace } from "./empty-state"
 import { Pane } from "./pane"
 import { TerminalPane } from "./terminal-pane"
@@ -53,7 +55,13 @@ const ShownPaneOf = memo(function ShownPaneOf({ placement, frame, multi }: Shown
   const sessionId = useWorkspaceSelector((state) =>
     selectPaneSession(state, placement.key),
   )
+  const page = useWorkspaceSelector((state) => selectPanePage(state, placement.key))
   const held = sessionId === null ? paneItemOf(placement.item) : null
+  const pageId = page ?? (held?.kind === "page" ? held.pageId : null)
+  if (pageId !== null)
+    return (
+      <BrowserPane placement={placement} frame={frame} multi={multi} pageId={pageId} />
+    )
   if (held?.kind === "terminal")
     return (
       <TerminalPane

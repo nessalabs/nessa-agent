@@ -335,6 +335,7 @@
 
 .workspace[data-panes-alone]
   .project-page[data-stripless]
+  [data-split-corner]
   .project-browser
   .workspace-browser-toolbar {
   padding-left: var(--desktop-titlebar-safe-start);
@@ -342,6 +343,7 @@
 
 .workspace[data-panel="closed"]
   .project-page[data-stripless]
+  [data-window-end]
   .project-browser
   .workspace-browser-toolbar {
   padding-right: calc(
@@ -1086,4 +1088,12 @@ button.project-tab-icon {
   background: transparent;
   color: inherit;
   font: inherit;
+}
+
+body.is-over-tabs .split-panes-ghost {
+  opacity: 0;
+}
+
+.project-tab[data-drag-carrying] {
+  opacity: 0.6;
 }

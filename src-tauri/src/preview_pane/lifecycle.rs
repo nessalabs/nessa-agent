@@ -73,7 +73,7 @@ impl<B: NativeBrowser> Children<B> {
                 }
             }
             Action::Close => self.close(&key)?,
-            Action::Publish { .. } => {}
+            Action::Publish { .. } | Action::Adopt { .. } => {}
             action => {
                 let child = self.live.get(&key).ok_or("Browser pane closed")?;
                 let result = match action {

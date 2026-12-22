@@ -3,7 +3,7 @@ id: desktop-workspace-project-tab-places
 title: Keep each tab, parked tab and split in one place
 kind: statechart
 status: implemented
-sourceRevision: "1334b4c196bf54c05de37424377ffe5a9ba9cbdf"
+sourceRevision: "c6a36456bfeb15eb5d3fff396bd3deb57d925daf"
 parent: desktop-workspace
 summary: A project's tabs sit in its strip, or parked on the pill at the strip's
   right end. One function says which tab is shown, scoped to the shown project,
@@ -106,6 +106,9 @@ each remove one guard and break the invariant it protects. Not modeled:
 browser and terminal tabs (parked browsers stay mounted; a terminal follows the
 chat rules), General spaces (they are projects keyed `~general/<id>`), and
 reordering, which changes no place.
+
+A browser page a tab holds in its split goes with that tab's layout when the
+tab parks or moves ([pages in a split](project-tabs-split.md#browser-pages-in-a-split)).
 
 The same moves run against the real reducers in `places-parking.test.ts`, and
 the layout swap in `project-tabs-root.test.ts` and `tab-layouts.test.ts`.

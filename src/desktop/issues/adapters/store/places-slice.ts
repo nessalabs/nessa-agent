@@ -5,6 +5,7 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
+import { projectOfKey, tabIdOf, type HeldPages } from "../../model/page-panes"
 
 export type IssuesShown =
   | { readonly kind: "all" }
@@ -277,14 +278,39 @@ const placesSlice = createSlice({
     newTaskClosed: (state) => (state.creating ? { ...state, creating: false } : state),
     browserOpened: (
       state,
-      { payload }: PayloadAction<Project & { url: string; private?: boolean }>,
+      {
+        payload,
+      }: PayloadAction<Project & { url: string; private?: boolean; origin?: string }>,
     ) => {
       if (!Object.hasOwn(state.projects, payload.project)) return state
       const opened = state.opened + 1
       const next = change(state, payload.project, (tabs) =>
-        tabsModel.openBrowser(tabs, payload.url, opened, payload.private === true),
+        tabsModel.openBrowser(
+          tabs,
+          payload.url,
+          opened,
+          payload.private === true,
+          payload.origin,
+        ),
       )
       return next === state ? state : { ...next, opened }
+    },
+    pageAdded: (
+      state,
+      {
+        payload,
+      }: PayloadAction<Project & { url: string; private: boolean; origin?: string }>,
+    ) => {
+      if (!Object.hasOwn(state.projects, payload.project)) return state
+      const opened = state.opened + 1
+      const next = change(
+        state,
+        payload.project,
+        (tabs) =>
+          tabsModel.addPage(tabs, payload.url, opened, payload.private, payload.origin),
+        state.shown,
+      )
+      return { ...next, opened }
     },
     historyOpened: (state, { payload }: PayloadAction<Project>) =>
       Object.hasOwn(state.projects, payload.project)
@@ -389,6 +415,8 @@ const placesSlice = createSlice({
         parking: parkingModel.unpark(state.parking, payload.key),
       }
     },
+    pageDropped: (state, { payload }: PayloadAction<{ pageId: string }>) =>
+      pageClosed(state, payload.pageId),
     browserPrivacy: (
       state,
       { payload }: PayloadAction<Project & { tab: string; private: boolean }>,
@@ -414,6 +442,8 @@ const keepsParkedFront = new Set<string>([
   placesActions.browserPrivacy.type,
   placesActions.chatsSorted.type,
   placesActions.taskTabOpened.type,
+  placesActions.pageAdded.type,
+  placesActions.pageDropped.type,
 ])
 
 export const placesReducer: typeof placesSlice.reducer = (state, action) => {
@@ -432,6 +462,89 @@ export type FollowedTarget =
       readonly sessionId: string
     }
   | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
+  | { readonly kind: "page"; readonly project: string; readonly pageId: string }
+
+export function openPages(state: PlacesState): ReadonlySet<string> {
+  return new Set(
+    Object.values(state.projects).flatMap(({ tabs }) =>
+      tabs.flatMap((tab) => (tab.kind === "browser" ? [tab.id] : [])),
+    ),
+  )
+}
+
+export function pageTabOf(
+  state: PlacesState,
+  pageId: string,
+): tabsModel.BrowserTab | null {
+  const tabs = [
+    ...Object.values(state.projects).flatMap((each) => each.tabs),
+    ...state.parking.parked.map((each) => each.tab),
+  ]
+  const tab = tabs.find((each) => each.kind === "browser" && each.id === pageId)
+  return tab?.kind === "browser" ? tab : null
+}
+
+export function pageProject(state: PlacesState, pageId: string): string | null {
+  const home = Object.entries(state.projects).find(([, { tabs }]) =>
+    tabs.some((tab) => tab.kind === "browser" && tab.id === pageId),
+  )
+  return home?.[0] ?? null
+}
+
+export function pageClosed(state: PlacesState, pageId: string): PlacesState {
+  const parked = state.parking.parked.find(
+    ({ tab }) => tab.kind === "browser" && tab.id === pageId,
+  )
+  if (parked) return { ...state, parking: parkingModel.unpark(state.parking, parked.key) }
+  const project = pageProject(state, pageId)
+  if (project === null) return state
+  return {
+    ...state,
+    projects: {
+      ...state.projects,
+      [project]: tabsModel.close(tabsOf(state, project), pageId),
+    },
+  }
+}
+
+export function pagesWithHolders(state: PlacesState, held: HeldPages): PlacesState {
+  let projects = state.projects
+  for (const [pageId, key] of held) {
+    const into = projectOfKey(key)
+    const from = pageProject({ ...state, projects }, pageId)
+    if (from === null || from === into || !Object.hasOwn(projects, into)) continue
+    const source = projects[from] as ProjectTabs
+    const target = projects[into] as ProjectTabs
+    const moving = source.tabs.filter((tab) => tab.id === pageId)
+    projects = {
+      ...projects,
+      [from]: tabsModel.close(source, pageId),
+      [into]: { ...target, tabs: [...target.tabs, ...moving] },
+    }
+  }
+  return projects === state.projects ? state : { ...state, projects }
+}
+
+export function frontsUnheld(state: PlacesState, held: HeldPages): PlacesState {
+  if (held.size === 0) return state
+  let projects = state.projects
+  for (const [project, tabs] of Object.entries(state.projects)) {
+    const front = tabsModel.shownFront(tabs, isGeneral(project))
+    const holder = front ? held.get(front.id) : undefined
+    if (front === null || holder === undefined) continue
+    const holding = tabIdOf(holder)
+    const beside =
+      projectOfKey(holder) === project && tabs.tabs.some((tab) => tab.id === holding)
+        ? holding
+        : tabsModel.neighbourOf(
+            tabs.tabs.filter((tab) => tab.id === front.id || !held.has(tab.id)),
+            front.id,
+          )
+    const next = tabsModel.select(tabs, beside)
+    if (next !== tabs) projects = { ...projects, [project]: next }
+  }
+  return projects === state.projects ? state : { ...state, projects }
+}
 
 export function followed(state: PlacesState, at: FollowedTarget | null): PlacesState {
   if (at === null)
@@ -440,11 +553,13 @@ export function followed(state: PlacesState, at: FollowedTarget | null): PlacesS
     ? { ...state, parking: parkingModel.hideParked(state.parking) }
     : state
   return change(moved, at.project, (tabs) =>
-    at.kind === "terminal"
-      ? tabsModel.followTerminal(tabs, at.terminalId)
-      : at.lead
-        ? tabsModel.toLead(tabs)
-        : tabsModel.followChat(tabs, at.sessionId),
+    at.kind === "page"
+      ? tabsModel.select(tabs, at.pageId)
+      : at.kind === "terminal"
+        ? tabsModel.followTerminal(tabs, at.terminalId)
+        : at.lead
+          ? tabsModel.toLead(tabs)
+          : tabsModel.followChat(tabs, at.sessionId),
   )
 }
 

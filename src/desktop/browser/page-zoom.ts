@@ -48,7 +48,7 @@ export function followSiteZoom(follow: (site: string) => void): () => void {
   }
 }
 
-export function sameSite(a: string, b: string): boolean {
+export function sameOrigin(a: string, b: string): boolean {
   const site = siteOf(a)
   return site !== null && site === siteOf(b)
 }

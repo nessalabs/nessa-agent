@@ -28,6 +28,9 @@ import { SessionList } from "../session-list/session-list"
 import { ShareDialogHost } from "../share/share-dialog-host"
 import { ChannelSettingsHost } from "../channel-settings/channel-settings"
 import { ChatViews } from "../chat-views/chat-views"
+import { panelLanding, type LinkLanding } from "../../adapters/store/link-commands"
+import { LinkPreviewHost } from "../link-preview/link-preview"
+import { useLinkClicks } from "../link-preview/use-link-clicks"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
 import { onPageView } from "../../model/sidebar-view"
 import { PlaceView, SidebarViewProvider } from "../chrome/sidebar-view"
@@ -73,6 +76,7 @@ export interface SidebarRegion {
   readonly titlebarExtra?: ComponentType
   readonly newItem?: () => UnknownAction
   readonly activeChannel?: (state: unknown) => string | undefined
+  readonly links?: LinkLanding
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {
@@ -128,6 +132,8 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
   const extraSlot = useRef<HTMLDivElement>(null)
   const extraWidth = useInlineSize(extraSlot, extraShown)
   const TitlebarView = region.titlebarExtra
+  const links = region.links ?? panelLanding
+  useLinkClicks(root, links)
   return (
     <OverviewQuietProvider store={store} root={root}>
       <WorkspaceFrameProvider value={frame}>
@@ -280,6 +286,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       />
                       <ChatViews />
                       <DeleteSessionHost />
+                      <LinkPreviewHost landing={links} />
                       {switcher ? (
                         <SwitcherHost
                           mode={switcher}

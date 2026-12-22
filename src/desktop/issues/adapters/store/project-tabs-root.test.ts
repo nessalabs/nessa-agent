@@ -32,7 +32,9 @@ import {
   showLead,
   showProject,
 } from "./project-tabs-commands"
-import { tabsOf, type PlacesState } from "./places-slice"
+import { openPages, pageProject, tabsOf, type PlacesState } from "./places-slice"
+import { selectHeldPages, tabKeyOf } from "./project-tabs-root"
+import { pagesOf, projectOfKey } from "../../model/page-panes"
 
 function fromNewTab(
   store: {
@@ -98,6 +100,34 @@ async function start(
 
 type Store = Awaited<ReturnType<typeof start>>
 
+function checkPages(store: Store, step: string) {
+  const { workspace, issues } = store.getState()
+  const front = tabKeyOf(issues.places)
+  const layouts = Object.entries(workspace.tabLayouts).filter(([key]) => key !== front)
+  const drawn = [workspace.panes, ...layouts.map(([, layout]) => layout)].flatMap(pagesOf)
+  expect(new Set(drawn).size, `${step}: a page in two panes`).toBe(drawn.length)
+  const open = openPages(issues.places)
+  const parked = new Set(
+    issues.places.parking.parked.flatMap(({ tab }) =>
+      tab.kind === "browser" ? [tab.id] : [],
+    ),
+  )
+  expect(
+    drawn.filter((page) => !open.has(page) && !parked.has(page)),
+    `${step}: a pane shows a page that is closed`,
+  ).toEqual([])
+  for (const [page, holder] of selectHeldPages(store.getState())) {
+    expect(
+      pageProject(issues.places, page),
+      `${step}: ${page} is not in the project of ${holder}`,
+    ).toBe(projectOfKey(holder))
+    expect(
+      Object.values(issues.places.projects).map((tabs) => tabs.front),
+      `${step}: ${page} is in front and in ${holder}'s panes`,
+    ).not.toContain(page)
+  }
+}
+
 function check(store: Store, step: string) {
   const state = store.getState()
   const places = state.issues.places
@@ -110,6 +140,7 @@ function check(store: Store, step: string) {
       `${step}: ${project}'s front ${tabs.front} is not open`,
     ).toBe(true)
   }
+  checkPages(store, step)
   if (places.shown.kind !== "project") return
   const tabs = tabsOf(places, places.shown.project)
   const front = tabs.tabs.find((tab) => tab.id === tabs.front)
@@ -122,6 +153,11 @@ function check(store: Store, step: string) {
     expect(shownIds, `${step}: the chat tab's chat is in no pane`).toContain(
       front.sessionId,
     )
+  if (front?.kind === "browser" && places.parking.front === null)
+    expect(
+      pagesOf(state.workspace.panes),
+      `${step}: the page tab's page is in no pane`,
+    ).toContain(front.id)
   if (front?.kind === "terminal")
     expect(
       state.workspace.panes
@@ -140,6 +176,39 @@ function check(store: Store, step: string) {
         ).toBe(true)
 }
 
+function movePages(
+  store: Store,
+  project: string,
+  pick: (n: number) => number,
+  move: number,
+) {
+  const room = { width: 1400, height: 900, spare: 240 }
+  const places = store.getState().issues.places
+  const pages = tabsOf(places, project).tabs.filter((tab) => tab.kind === "browser")
+  const pageId = pages[pick(Math.max(1, pages.length))]?.id
+  const panes = store.getState().workspace.panes
+  if (move === 22)
+    store.dispatch(issuesActions.browserOpened({ project, url: "https://example.com" }))
+  else if (move === 23 && pageId)
+    store.dispatch(workspaceActions.openedPageBeside({ pageId, room }))
+  else if (move === 24 && pageId && panes)
+    store.dispatch(
+      workspaceActions.pageDropped({
+        pageId,
+        target: panes.focused,
+        zone: (["left", "right", "center"] as const)[pick(3)] ?? "center",
+        room,
+      }),
+    )
+  else if (move === 25)
+    store.dispatch(workspaceActions.closeInFront({ draftId: "fresh" } as never))
+  else if (move === 26 && pageId) store.dispatch(selectTab(project, pageId))
+  else if (move === 27) {
+    const tab = tabsOf(places, project).front
+    store.dispatch(issuesActions.tabParked({ project, tab }))
+  }
+}
+
 describe("project tabs against random runs", () => {
   it("keeps every tab once, the front tab open, and the drawn chat in front", async () => {
     for (let seed = 1; seed <= 40; seed += 1) {
@@ -151,7 +220,7 @@ describe("project tabs against random runs", () => {
         const here = shown.kind === "project" ? shown.project : project
         const tabs = tabsOf(store.getState().issues.places, here).tabs
         const some = tabs.length ? tabs[pick(tabs.length)]?.id : undefined
-        const move = pick(24)
+        const move = pick(30)
         const name = `seed ${seed} step ${step} move ${move}`
         if (move === 0) store.dispatch(showProject(project))
         else if (move === 1) store.dispatch(showLead(project))
@@ -222,10 +291,10 @@ describe("project tabs against random runs", () => {
           const key = keys[pick(Math.max(1, keys.length))]
           if (key !== undefined && keys.length > 1)
             store.dispatch(workspaceActions.paneClosed({ pane: key }))
-        } else if (move === 22 || move === 23) {
+        } else if (move === 28 || move === 29) {
           const app = { appId: "notes", view: ["main", "aside"][pick(2)] as string }
           store.dispatch(
-            move === 22
+            move === 28
               ? workspaceActions.openApp({ app })
               : workspaceActions.openedAppBeside({
                   app,
@@ -237,7 +306,7 @@ describe("project tabs against random runs", () => {
             panes && paneShowingItem(panes, appItem(app)),
             `${name}: the opened view is in no pane`,
           ).toBeTruthy()
-        }
+        } else if (move >= 22) movePages(store, here, pick, move)
         check(store, name)
       }
     }

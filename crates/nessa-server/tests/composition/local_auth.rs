@@ -16,7 +16,8 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
-use nessa_gateway::env::MockEnv;
+use nessa_enterprise::application::EnterpriseIdSource;
+use nessa_gateway::{enterprise::infrastructure::RandomIds, env::MockEnv};
 use std::{
     future::Future,
     sync::Mutex,
@@ -441,8 +442,45 @@ async fn startup_records_offline_credential_rotations_once() {
     use nessa_backup::application::DeletionLogStore;
     use nessa_backup::infrastructure::{read_credentials, FileDeletionLog};
 
-    let (_directory, namespace, store) = namespace_with_registry();
+    let directory = tempfile::tempdir().unwrap();
+    let namespace = directory.path().join("namespace");
+    nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
+    let store = LocalCredentialStore::open(
+        namespace.join("auth"),
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    let owner_person = EnterpriseIdSource::person_id(&RandomIds);
     let now = SystemClock.unix_seconds();
+    store
+        .bootstrap(BootstrapRequest {
+            gateway_id: "gateway".into(),
+            organization: OrganizationInputDto { id: "org".into() },
+            principal: PrincipalInputDto {
+                id: owner_person.as_str().to_owned(),
+                kind: PrincipalKindDto::Human,
+                display_name: Some("Ada".to_owned()),
+            },
+            membership: MembershipInputDto {
+                id: "member".into(),
+                principal_id: owner_person.as_str().to_owned(),
+                organization_id: "org".into(),
+                role: MembershipRoleDto::Admin,
+                state: MembershipStateDto::Active,
+            },
+            credential_id: "credential".into(),
+            issued_at: now - 1,
+            expires_at: None,
+            grants: vec![CredentialGrantDto {
+                action: "credential.manage".into(),
+                resource: ResourceDto {
+                    organization_id: "org".into(),
+                    id: "gateway".into(),
+                },
+            }],
+        })
+        .unwrap();
     for (request, credential) in [("panel-first", "panel-old"), ("panel-next", "panel-new")] {
         store
             .provision_surface(
@@ -458,29 +496,37 @@ async fn startup_records_offline_credential_rotations_once() {
     store
         .recover_owner("owner-new".into(), &["credential.manage"], now, None)
         .unwrap();
-    drop(store);
-    // The shared receiver fixture uses a custom registry name. Serving opens
-    // the current product registry name instead.
-    std::fs::rename(
-        namespace.join("auth/credentials.json"),
-        namespace.join("auth/credentials.v1.json"),
-    )
-    .unwrap();
     nessa_local_storage::create_directory(&namespace.join("receiver-access")).unwrap();
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
     assert!(log.load().await.unwrap().entries().is_empty());
 
     let config = startup_environment(&namespace);
+    let signer = super::super::native_pairing::restore_statement_signer(
+        &namespace,
+        Arc::new(store),
+        Arc::new(SystemClock),
+    )
+    .await
+    .unwrap();
+    let leader = super::super::leader::lead(&config).await.unwrap();
+    super::super::enterprise_link::bind_local_owner_in_of_one(
+        &leader,
+        Arc::new(SystemClock),
+        &OrganizationId::new("org").unwrap(),
+        "gateway",
+        owner_person,
+        "Ada",
+        signer.public_key(),
+    )
+    .await
+    .unwrap();
     drop(
-        product_state(
-            &config,
-            Arc::new(StartupClock),
-            None,
-            &super::super::leader::lead(&config).await.unwrap(),
-        )
-        .await
-        .unwrap(),
+        product_state(&config, Arc::new(StartupClock), None, &leader)
+            .await
+            .unwrap(),
     );
+    leader.release().await.unwrap();
+    tokio::task::yield_now().await;
     let captured = log.load().await.unwrap();
     let keys: Vec<_> = captured
         .entries()
@@ -504,16 +550,13 @@ async fn startup_records_offline_credential_rotations_once() {
         );
     }
 
+    let leader = super::super::leader::lead(&config).await.unwrap();
     drop(
-        product_state(
-            &config,
-            Arc::new(StartupClock),
-            None,
-            &super::super::leader::lead(&config).await.unwrap(),
-        )
-        .await
-        .unwrap(),
+        product_state(&config, Arc::new(StartupClock), None, &leader)
+            .await
+            .unwrap(),
     );
+    leader.release().await.unwrap();
     assert_eq!(log.load().await.unwrap(), captured);
 }
 
@@ -1437,6 +1480,8 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
         .unwrap();
     let first_gateway = first.routes.gateway.clone();
     drop(first);
+    leader.release().await.unwrap();
+    tokio::task::yield_now().await;
 
     let auth = config.auth_directory.as_ref().unwrap();
     for forbidden in [
@@ -1473,6 +1518,7 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
     ));
     drop(store);
 
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
     let second = product_state(&config, Arc::new(StartupClock), None, &leader)
         .await
         .unwrap();

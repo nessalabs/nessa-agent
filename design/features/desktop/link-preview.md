@@ -1,0 +1,64 @@
+# Feature: Links pop up first
+
+## User intent
+
+Saurav, 2026-12-22: "For any links that users click inline … when they first click it, when they're in a website, or just in general, it shows up as this pop-up view. And if they wanna make it expanded, then it gets expanded as a tab. If not, it just closes so that it's easier to browse." On a website, "only the ones that go on a different site to start with". "Things are separate in 3-pane view or project view. So we should think about that and manage that properly." Tracked in #2447.
+
+## Observations and assumptions
+
+- A browser page is a native view drawn above the window's HTML. A page under the pop-up is swapped for its picture first, by the [page cover](../../../docs/state/services/desktop/workspace/browser-page-cover.md) that menus already use. The pop-up's own page is inside the pop-up, so the pop-up is not something drawn over it.
+- One pop-up belongs to the window, whichever arrangement it is in. Only where a kept page goes differs, and the arrangement answers that.
+
+| | Project view | Three-pane view and sessions in the sidebar |
+| --- | --- | --- |
+| Keep | Open as a tab: a tab of the project shown, or of a new General space when none is | Open in panel: a tab of the focused chat's right panel; not offered with no chat focused |
+| Beside | Open Beside: a pane of the tab shown, where one fits ([browser tab split](browser-tab-split.md)) | not offered: the panel is beside the chat already |
+
+- Two hosts are the same site when their registrable names match. The page's own script has no public suffix list, so it takes the last two labels, or three under a shared second level of a country domain such as `co`, `com` or `org` (`bbc.co.uk`). Where that guess is too wide (`a.github.io`, `b.github.io`), the link opens in place as it did before.
+- Once a person clicks inside the pop-up's page, keys go to that native page and not to the window. The page's script hands on the two keys the pop-up answers. A frame inside the page keeps its keys.
+- A page that handles a click itself keeps it: the script reads a click after the page has, and leaves one the page prevented.
+- A chat in an ordinary web browser window has no native views, so its links stay as they were.
+- Links in Settings and other dialogs are not inline and still go to the default browser.
+
+## State
+
+One owner for what the pop-up shows, `stepPreview` in `src/desktop/browser/model/link-preview.ts`, held by the workspace slice.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: a link to another site, or any chat link
+    Open --> Open: the page moves, or another link replaces it
+    Open --> Closed: closed, Esc, a click outside
+    Open --> Kept: tab, panel or beside
+    Kept --> [*]: the page belongs to its tab
+```
+
+One owner for the live page as it changes hands, `stepHandover` in `src/desktop/browser/model/page-handover.ts`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> None
+    None --> Offered: the pop-up is kept
+    Offered --> Held: the pop-up's view lets go
+    Held --> None: the tab takes the page
+    Held --> None: nothing took it in time, the page is closed
+    Offered --> None: withdrawn, or the tab came and found no page
+```
+
+## Rules
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| LINKPOP-001 | A plain click on a web link in a chat, a task or an artifact opens the pop-up. Command-click opens it as a tab, or in the panel; in an artifact, whose editor hands on only the address, it pops up too. A click with another button or modifier, a link to a file, a link inside this app, and a click something already handled are left alone. | `src/desktop/browser/model/link-click.test.ts` |
+| LINKPOP-002 | On a web page, a plain click on a link to a different site opens the pop-up and the page stays where it is. A link to the same site, one the page handled itself, a download, a link that is not to the web, a link too long for the page to hand on, and a link in a frame are left alone. | `src/desktop/browser/browser-page-script.test.ts`, `src-tauri/src/preview_pane/everyday/tests.rs` |
+| LINKPOP-003 | At most one pop-up is open, it shows the link clicked last, and an event of an earlier pop-up changes nothing. A pop-up from a private page is private, and stays private once kept. A page belongs to the chat its link came from, which is the one that reaches a cloud address. | `src/desktop/browser/model/link-preview.test.ts` (every reachable state), `src/desktop/browser/browser-viewport.test.ts`, `src/desktop/workspace/adapters/store/link-commands.test.ts` |
+| LINKPOP-004 | A kept page is the same live page: it has exactly one owner at every step, is never closed after it was taken, and is closed when nothing takes it. Keeping always makes a tab of its own, and an offer serves only the pop-up that made it. An open sign-in sheet moves with it. A pop-up that showed a page through a cloud port loads again where the person had got to, at its cloud address if it has one, because the port closes with the pop-up. | `src/desktop/browser/browser-handover.test.tsx`, `src/desktop/browser/model/link-preview.test.ts`, `src/desktop/browser/model/page-handover.test.ts` (every reachable state), `src/desktop/issues/adapters/store/page-panes-root.test.ts` |
+| LINKPOP-005 | In the project view a chat link pops up over the chat, and a link a web page opens pops up over that page, a link inside the pop-up stays in it, Open as a tab shows that page as the project's front tab without loading it again, Open Beside puts it in a pane, and Esc, Close and a click outside each leave the chat as it was. | `spec-test: verification/eval/desktop/stories/link-preview-project.ts` |
+| LINKPOP-006 | In the three-pane view the same pop-up offers Open in panel, which shows the page as a tab of that chat's right panel without loading it again. | `spec-test: verification/eval/desktop/stories/link-preview-panes.ts` |
+| LINKPOP-007 | Escape and command-Enter pressed inside the pop-up's page close it and keep it, as they do from its bar, and the keyboard returns to the window. The page hands on no other key, and keeps one it handled, one held down, one used while composing text, and Escape while something is full screen. | `src/desktop/browser/browser-page-script.test.ts`, `src-tauri/src/preview_pane/everyday/tests.rs`; driven by LINKPOP-005's story |
+
+## Scenarios
+
+- `link-preview-project-view` (`LINKPOP-005`)
+- `link-preview-three-panes` (`LINKPOP-006`)

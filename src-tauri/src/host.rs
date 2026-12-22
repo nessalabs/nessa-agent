@@ -141,6 +141,7 @@ pub const BROWSER_DOWNLOADS: &str = "nessa://browser-downloads";
 pub const BROWSER_HISTORY: &str = "nessa://browser-history";
 pub const BROWSER_PERMISSION: &str = "nessa://browser-permission";
 pub const BROWSER_OPEN_TAB: &str = "nessa://browser-open-tab";
+pub const BROWSER_INPUT: &str = "nessa://browser-input";
 pub const BROWSER_PASSKEY: &str = "nessa://browser-passkey";
 pub const BROWSER_BLOCKED: &str = "nessa://browser-blocked";
 

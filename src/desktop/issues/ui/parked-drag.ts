@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import { marks } from "../../split-panes"
 
 export type ParkDrag =
   | { readonly kind: "idle" }
@@ -9,6 +10,7 @@ export type ParkDrag =
       readonly y: number
       readonly over: boolean
       readonly reordering: boolean
+      readonly carded: boolean
     }
   | {
       readonly kind: "landing"
@@ -89,8 +91,11 @@ export function dragToZone(
     if (source.hasPointerCapture?.(pointer)) source.releasePointerCapture(pointer)
     document.body.classList.remove("is-parking")
     document.body.classList.remove("is-spinning-off")
+    document.body.classList.remove("is-over-tabs")
   }
+  const carded = () => source.hasAttribute(marks.carrying)
   const capture = () => {
+    if (source.hasAttribute(marks.dragItem)) return
     try {
       source.setPointerCapture(pointer)
     } catch {
@@ -108,6 +113,7 @@ export function dragToZone(
       !over && elsewhere !== undefined && overZone(elsewhere.zone, at.clientX, at.clientY)
     const reordering = !over && !away && onMove?.(at.clientX, at.clientY) === true
     document.body.classList.toggle("is-parking", !reordering && !away)
+    document.body.classList.toggle("is-over-tabs", reordering)
     document.body.classList.toggle("is-spinning-off", away)
     set({
       kind,
@@ -116,6 +122,7 @@ export function dragToZone(
       y: at.clientY,
       over,
       reordering,
+      carded: carded(),
     })
   }
   const end = (at: PointerEvent) => {

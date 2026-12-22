@@ -3,7 +3,7 @@ id: desktop-workspace-browser-page-cover
 title: Keep the page still under a card or menu
 kind: statechart
 status: implemented
-sourceRevision: "706dabe10318444bb78d035d18fcd5e87e2ac40c"
+sourceRevision: "c6a36456bfeb15eb5d3fff396bd3deb57d925daf"
 parent: desktop-workspace
 summary: The native page is drawn above the window, so anything shown over it is
   hidden underneath. Before a tab card or the browser's More menu shows, the
@@ -58,6 +58,11 @@ Now the swap is exact. The window asks the page for a full-size picture taken
 now, draws it where the page is, waits until it has painted, hides the native
 page, and only then lets the overlay be seen. When the overlay goes, the
 native page is shown first and the picture removed after.
+
+A page inside a dialog, such as the link pop-up, is covered only by what is
+drawn after that dialog. What the dialog stands over never hides it. While a
+tab or a pane is dragged, the drag's shield covers the whole window, so every
+page shown is pictured and the card and the drop outline stay visible over it.
 
 ## Who owns what
 

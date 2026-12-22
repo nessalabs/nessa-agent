@@ -7,7 +7,12 @@
  */
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import { isAppPluginId } from "../../../widgets/app/model/app-ref"
-import { closeInPanel, openInPanel, showInPanel } from "../../model/chat-panel"
+import {
+  browserTabPlugin,
+  closeInPanel,
+  openInPanel,
+  showInPanel,
+} from "../../model/chat-panel"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import { focusedPane } from "../../../split-panes/model/pane-layout"
 import {
@@ -15,6 +20,7 @@ import {
   paneShowingSession,
   sessionIn,
   without,
+  type PageStart,
   type WorkspaceState,
 } from "../workspace-state"
 import { focusPane, openSession } from "./panes"
@@ -72,6 +78,19 @@ export function openWidgetInPanel(
   }
 }
 
+export function openPageInPanel(
+  state: WorkspaceState,
+  { id, origin, ...start }: PageStart & { id: string; origin?: string },
+): WorkspaceState {
+  const shown = openWidgetInPanel(state, {
+    widget: { plugin: browserTabPlugin, id },
+    origin,
+  })
+  return shown === state
+    ? state
+    : { ...shown, pageStarts: { ...shown.pageStarts, [id]: start } }
+}
+
 /** Sets the right panel open or closed, as its toggle does (`panelSet`). */
 export function setPanel(
   state: WorkspaceState,
@@ -102,6 +121,15 @@ export function closePanelTab(
   if (!panel) return state
   const next = closeInPanel(panel, widget)
   if (next === panel) return state
-  if (next) return { ...state, panels: { ...state.panels, [sessionId]: next } }
-  return { ...state, panels: without(state.panels, sessionId) }
+  const pageStarts =
+    widget.plugin === browserTabPlugin
+      ? without(state.pageStarts, widget.id)
+      : state.pageStarts
+  return {
+    ...state,
+    pageStarts,
+    panels: next
+      ? { ...state.panels, [sessionId]: next }
+      : without(state.panels, sessionId),
+  }
 }

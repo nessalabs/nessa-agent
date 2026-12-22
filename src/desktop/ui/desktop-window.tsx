@@ -11,7 +11,7 @@ import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
-import { loadIssuesLayout, useNeedsYouLink } from "../issues"
+import { loadIssuesLayout, useNeedsYouLink, usePagesInProjects } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
 import {
@@ -162,6 +162,7 @@ export function DesktopWindow({
   )
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
+  usePagesInProjects(issues)
   return (
     <WindowProviders>
       <div

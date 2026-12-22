@@ -10,17 +10,13 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
     adapters::{
         cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
+        local::LocalCredentialStore,
         pairing::{
             FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
         },
     },
     application::{
         authorization::AuthorizeAction,
-        dto::{
-            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-        },
         pairing::{ClientPendingStore, DeviceCredential, GatewayKeyStore, PairingStore},
         ports::{
             AccessError, AccessReader, Clock, CredentialEvidence, CredentialVerifier, Decision,
@@ -926,71 +922,36 @@ async fn default_panel_surface_carries_the_owner_grants() {
 /// with the current set, revoking the old one, and the new one can.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn recovered_old_owner_can_pair_devices() {
-    let root = tempfile::tempdir().unwrap();
-    let data = root.path().join("data");
-    nessa_local_storage::create_directory(&data.join("ci/auth")).unwrap();
-    // A registry as `auth init` wrote it before row S17, built through the
-    // registry API rather than by editing files.
-    let old = {
+    let mut gateway = Gateway::new(true);
+    let data = gateway.root.path().join("data");
+    let (old, owner_principal, organization_id, gateway_id) = {
         let store = LocalCredentialStore::open(
             data.join("ci/auth"),
             "credentials.v1.json",
             std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap();
-        let grant = |action: &str| CredentialGrantDto {
-            action: action.into(),
-            resource: ResourceDto {
-                organization_id: "org".into(),
-                id: "gateway".into(),
-            },
-        };
         let issued = store
-            .bootstrap(BootstrapRequest {
-                gateway_id: "gateway".into(),
-                organization: OrganizationInputDto { id: "org".into() },
-                principal: PrincipalInputDto {
-                    id: "owner".into(),
-                    kind: PrincipalKindDto::Human,
-                    display_name: Some("Ada".to_owned()),
-                },
-                membership: MembershipInputDto {
-                    id: "owner-membership".into(),
-                    principal_id: "owner".into(),
-                    organization_id: "org".into(),
-                    role: MembershipRoleDto::Admin,
-                    state: MembershipStateDto::Active,
-                },
-                credential_id: "old-owner".into(),
-                issued_at: 1,
-                expires_at: None,
-                grants: ["server.read", "conversation.write", "credential.manage"]
-                    .into_iter()
-                    .map(grant)
-                    .collect(),
-            })
+            .recover_owner(
+                "old-owner".into(),
+                &["server.read", "conversation.write", "credential.manage"],
+                RuntimeClock.unix_seconds(),
+                None,
+            )
             .unwrap();
-        String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap()
+        assert!(
+            issued.metadata.principal_id.starts_with("pe_"),
+            "{}",
+            issued.metadata.principal_id
+        );
+        (
+            String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap(),
+            issued.metadata.principal_id,
+            issued.metadata.organization_id,
+            issued.metadata.audience_id,
+        )
     };
-    let mut file = nessa_local_storage::open(
-        &data.join("ci/config.json"),
-        nessa_local_storage::OpenMode::CreateNew,
-    )
-    .unwrap();
-    file.write_all(
-        json!({"native": {"listenAddress": "127.0.0.1:0"}})
-            .to_string()
-            .as_bytes(),
-    )
-    .unwrap();
-    file.sync_all().unwrap();
-    let mut gateway = Gateway {
-        root,
-        token: old.clone(),
-        product: None,
-        native_enabled: true,
-        native: None,
-    };
+    gateway.token = old.clone();
     let server = tokio::task::block_in_place(|| gateway.start());
     let refused =
         tokio::task::block_in_place(|| gateway.owner().refused("pairing.create", json!({})));
@@ -1020,17 +981,47 @@ async fn recovered_old_owner_can_pair_devices() {
         ..gateway
     };
     let server = tokio::task::block_in_place(|| gateway.start());
-    tokio::task::block_in_place(|| {
+    let native = gateway.native.expect("start reports the native address");
+    let created = tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
         let session = owner.ok("auth.session", json!({}));
         assert_eq!(
-            session["principalId"], "owner",
+            session["principalId"], owner_principal,
             "the owner identity is preserved"
         );
-        assert_eq!(session["organizationId"], "org");
-        assert_eq!(session["gatewayId"], "gateway");
-        owner.ok("pairing.create", json!({}));
+        assert_eq!(session["organizationId"], organization_id);
+        assert_eq!(session["gatewayId"], gateway_id);
+        owner.ok("pairing.create", json!({}))
     });
+    let id = invitation(&created["status"]);
+    let client_root = tempfile::tempdir().unwrap();
+    let (_, store) = pending(client_root.path(), "device");
+    let client = NativeEnrollmentClient::new(store, RuntimeDependencies::default().clock);
+    let code = ManualCode::parse(created["code"].as_str().unwrap().as_bytes()).unwrap();
+    let claimed = tokio::time::timeout(
+        WAIT,
+        client.enroll(TcpStream::connect(native).unwrap(), code, OsEntropy),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        matches!(claimed, NativePairingStatus::Claimed(_)),
+        "the device claims the invitation: {claimed:?}"
+    );
+    let approved = tokio::task::block_in_place(|| {
+        let mut owner = gateway.owner();
+        let status = owner.ok("pairing.status", json!({"invitationId": id}));
+        assert_eq!(status["phase"], "claimed");
+        let approved = owner.ok(
+            "pairing.approve",
+            json!({"invitationId": id, "deviceKey": status["claimedDeviceKey"]}),
+        );
+        assert!(approved.get("activationStopped").is_none(), "{approved}");
+        approved["status"].clone()
+    });
+    assert_eq!(approved["phase"], "active", "{approved}");
+    client.shutdown().await;
     // The earlier owner credential is revoked.
     let (answer, close) =
         tokio::task::block_in_place(|| refused_authentication(gateway.product(), &old));

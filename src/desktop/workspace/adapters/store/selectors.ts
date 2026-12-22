@@ -83,7 +83,7 @@ import {
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { canClosePane } from "../../application/usecases/panes"
-import { paneItemKey, terminalItem, widgetItem } from "../../model/pane-item"
+import { paneItemKey, paneItemOf, terminalItem, widgetItem } from "../../model/pane-item"
 import { sameWidget, type WidgetRef } from "../../../widgets/model/widget-ref"
 
 type Root = { workspace: WorkspaceState }
@@ -479,6 +479,12 @@ export const selectPaneSession = (state: Root, pane: PaneKey): string | null => 
   return (shown && sessionIn(shown)) ?? null
 }
 
+export const selectPanePage = (state: Root, pane: PaneKey): string | null => {
+  const shown = state.workspace.panes && paneByKey(state.workspace.panes, pane)
+  const item = shown ? paneItemOf(shown.item) : null
+  return item?.kind === "page" ? item.pageId : null
+}
+
 /** Chat `sessionId`'s right panel: its widgets as tabs; none while it has none. */
 export const selectChatPanel = (state: Root, sessionId: string): ChatPanel | null =>
   entry(state.workspace.panels, sessionId) ?? null
@@ -612,7 +618,10 @@ export const selectChatDetailsCard = (state: Root, pane: number) =>
 export const selectChatView = (state: Root) => state.workspace.chatDetails.view
 
 export const selectWorkspaceKeysSuspended = (state: Root) =>
-  workspaceKeysSuspended(state.workspace.chatDetails)
+  workspaceKeysSuspended(state.workspace.chatDetails) ||
+  state.workspace.linkPreview !== null
+
+export const selectLinkPreview = (state: Root) => state.workspace.linkPreview
 
 export interface ListGroup {
   readonly id: string

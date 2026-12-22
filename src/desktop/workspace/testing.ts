@@ -46,6 +46,7 @@ export function shownBy(pane: Pane): string {
   if (item.kind === "session") return item.sessionId
   if (item.kind === "terminal") return `terminal ${item.terminalId}`
   if (item.kind === "app") return `app ${item.app.appId}/${item.app.view}`
+  if (item.kind === "page") return `page ${item.pageId}`
   return `widget ${item.widget.plugin}/${item.widget.id}`
 }
 
