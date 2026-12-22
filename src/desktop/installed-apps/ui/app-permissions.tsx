@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { SettingsGroup } from "@nessa-ui/react/settings-group"
 import { ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { asksByWeight, type AskLine, type GatewayAsk } from "../model/setup-sheet"
@@ -10,10 +10,12 @@ export function AppPermissions({
   appId,
   digest,
   name,
+  heading,
 }: {
   appId: string
   digest: string
   name: string
+  heading: (count?: number) => ReactNode
 }) {
   const { reader, read, change } = useAppPermissions({ appId, digest })
   const { reading, waiting, changing, failed } = reader
@@ -29,12 +31,29 @@ export function AppPermissions({
     asked.current = true
     read()
   }
+  const drawn = (count: number | undefined, state: string, content: ReactNode) => (
+    <>
+      {heading(count)}
+      <div
+        ref={shown}
+        tabIndex={-1}
+        className="app-permissions"
+        data-app-permissions={state}
+      >
+        {content}
+      </div>
+    </>
+  )
   if (reading.kind !== "read")
-    return (
-      <SettingsGroup data-app-permissions={reading.kind}>
+    return drawn(
+      undefined,
+      reading.kind,
+      <SettingsGroup>
         <ItemRow
           label="Permissions"
-          detail={waiting ? "Loading" : "Couldn’t read these"}
+          detail={
+            waiting || reading.kind === "reading" ? "Loading" : "Couldn’t read these"
+          }
           unavailable={reading.kind === "reading"}
           control={
             reading.kind === "unread" ? (
@@ -42,18 +61,13 @@ export function AppPermissions({
             ) : undefined
           }
         />
-      </SettingsGroup>
+      </SettingsGroup>,
     )
   if (reading.requested.length === 0)
-    return (
-      <div
-        ref={shown}
-        tabIndex={-1}
-        className="app-permissions"
-        data-app-permissions="none"
-      >
-        <p className="app-permissions-note">{`${name} asks for nothing in Nessa.`}</p>
-      </div>
+    return drawn(
+      0,
+      "none",
+      <p className="app-permissions-note">{`${name} asks for nothing in Nessa.`}</p>,
     )
   const { critical, normal } = asksByWeight(reading.requested)
   const row = (line: AskLine<GatewayAsk>) => (
@@ -73,20 +87,17 @@ export function AppPermissions({
       ) : undefined}
     </AskRow>
   )
-  return (
-    <div
-      ref={shown}
-      tabIndex={-1}
-      className="app-permissions"
-      data-app-permissions="read"
-    >
+  return drawn(
+    reading.requested.length,
+    "read",
+    <>
       <p className="app-permissions-note">
-        {`Changing one signs ${name} out and stops the chats it is running.`}
+        {`Changing a permission signs ${name} out and stops the chats it is running.`}
       </p>
       <CriticalAsks lines={critical}>{row}</CriticalAsks>
       {normal.length > 0 ? (
         <SettingsGroup title="It can">{normal.map(row)}</SettingsGroup>
       ) : null}
-    </div>
+    </>,
   )
 }

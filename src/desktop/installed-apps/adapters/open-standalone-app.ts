@@ -2,7 +2,6 @@ import { NessaRpcError, type AppReview } from "@nessa/client"
 import {
   handInstalledAppCredential,
   installedAppGrants,
-  installedAppHasCredential,
   openInstalledApp,
   placeInstalledApp,
   runningInstalledApps,
@@ -62,13 +61,14 @@ async function issueAndHand(
   }
 }
 
-export async function replaceKeptCredential(
+export async function replaceAppCredential(
   gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
   appId: string,
   requestId: () => string,
 ): Promise<void> {
-  if (!(await installedAppHasCredential(appId))) return
+  if (!(await appMayRun(appId))) return
   const { package: pkg, review } = await gateway.read(appId)
+  if (!appSignsIn(review)) return
   await handAppCredential(gateway, appId, pkg, review.digest, requestId)
 }
 

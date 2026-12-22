@@ -497,12 +497,17 @@ function PluginPage({
       ))}
       {card.app === undefined ? null : (
         <section className="settings-plugin-parts">
-          <h3 className="settings-plugin-parts-heading">{pluginPartWords.askInNessa}</h3>
           <AppPermissions
             key={card.app.appId}
             appId={card.app.appId}
             digest={card.app.digest}
             name={card.name}
+            heading={(count) => (
+              <h3 className="settings-plugin-parts-heading">
+                {pluginPartWords.askInNessa}
+                {count === undefined ? null : <span>{count}</span>}
+              </h3>
+            )}
           />
         </section>
       )}

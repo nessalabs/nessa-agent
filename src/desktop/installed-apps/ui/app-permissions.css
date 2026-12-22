@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: calc(var(--spacing) * 4);
+  margin-top: 12px;
 }
 
 .app-permissions:focus {
@@ -19,5 +20,5 @@
 }
 
 .app-permissions-failed {
-  color: var(--destructive);
+  color: var(--foreground);
 }

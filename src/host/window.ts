@@ -1682,17 +1682,6 @@ export async function handInstalledAppCredential(
   })
 }
 
-/**
- * Whether `appId`'s launcher holds a credential for its server that still
- * works for a month by its own expiry. The gateway may have ended it since, so
- * Open always issues a new one.
- */
-export async function installedAppHasCredential(appId: string): Promise<boolean> {
-  if (!inTauri) return false
-  const { invoke } = await import("@tauri-apps/api/core")
-  return (await invoke<unknown>("installed_app_has_credential", { appId })) === true
-}
-
 /** Ends `appId`, if it is running. Only the desktop window may ask. */
 export async function stopInstalledApp(appId: string): Promise<void> {
   if (!inTauri) return

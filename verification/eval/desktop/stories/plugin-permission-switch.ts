@@ -57,7 +57,7 @@ export default story(
       assert.equal(await control.getAttribute("aria-checked"), String(from))
       assert.match(
         await page.locator('[data-app-permissions="read"]').innerText(),
-        /^Changing one signs Week helper out and stops the chats it is running/,
+        /^Changing a permission signs Week helper out and stops the chats it is running/,
       )
       await control.focus()
       await page.keyboard.press("Space")

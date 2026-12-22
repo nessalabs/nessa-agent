@@ -32,7 +32,10 @@ import { wholeAppView } from "../../installed-apps/model/app-views"
 
 const hostWindow = vi.hoisted(() => ({
   acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
-  installedAppHasCredential: vi.fn(async (_appId: string) => false),
+  installedAppGrants: vi.fn(async (_appId: string) => ({
+    requested: [] as string[],
+    granted: [] as string[],
+  })),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
 }))
 vi.mock("../../../host", async (original) => ({
@@ -1121,14 +1124,24 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it canno
 })
 
 it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keeps for a plugin's own program", async () => {
-  hostWindow.installedAppHasCredential.mockResolvedValueOnce(true)
+  hostWindow.installedAppGrants.mockResolvedValueOnce({
+    requested: ["localCode"],
+    granted: ["localCode"],
+  })
   const gateway = {
     ...permitting(
       async () => ({ requested: ["list", "send"], turnedOff: [] }),
       async () => ["send"],
     ),
     read: async () =>
-      ({ package: {}, review: { digest: student.digest } }) as CheckedAppPackage,
+      ({
+        package: {},
+        review: {
+          digest: student.digest,
+          server: {},
+          requestedCapabilities: ["list", "send"],
+        },
+      }) as unknown as CheckedAppPackage,
     issueCredential: vi.fn(
       async () => ({ credential: "newer", expiresAt: 1 }) as AppsIssueCredentialResult,
     ),

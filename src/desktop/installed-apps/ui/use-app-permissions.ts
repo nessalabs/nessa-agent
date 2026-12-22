@@ -11,7 +11,7 @@ import {
   permissionRefusalWords,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
-import { replaceKeptCredential } from "../adapters/open-standalone-app"
+import { replaceAppCredential } from "../adapters/open-standalone-app"
 import {
   permissionsAfter,
   unaskedPermissions,
@@ -74,7 +74,7 @@ export function useAppPermissions({
           step({ type: "refused", ask, words: permissionRefusalWords(cause) }),
       )
       readNow.current()
-      await replaceKeptCredential(gateway, appId, requestId).catch(() => undefined)
+      await replaceAppCredential(gateway, appId, requestId).catch(() => undefined)
     },
     [gateway, source, appId, requestId, step],
   )

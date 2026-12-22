@@ -33,7 +33,6 @@ const host = vi.hoisted(() => ({
   runningInstalledApps: vi.fn(async () => [] as string[]),
   onInstalledAppsChanged: vi.fn(async (_handler: () => void) => () => undefined),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
-  installedAppHasCredential: vi.fn(async (_appId: string) => false),
   installedAppGrants: vi.fn(async (_appId: string) => ({
     requested: [] as string[],
     granted: [] as string[],
@@ -69,7 +68,6 @@ beforeEach(() => {
   host.stopInstalledApp.mockReset().mockResolvedValue(undefined)
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
-  host.installedAppHasCredential.mockReset().mockResolvedValue(false)
   // Dynamic apps here were installed with this computer's yes: their
   // program may run, so they are handed a credential.
   host.installedAppGrants
@@ -386,7 +384,6 @@ it("hands a new app with a server its credential, and only that app", async () =
   expect(host.handInstalledAppCredential.mock.invocationCallOrder[1]).toBeLessThan(
     host.openInstalledApp.mock.invocationCallOrder[0] ?? 0,
   )
-  host.installedAppHasCredential.mockResolvedValue(true)
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
   expect(host.openInstalledApp).toHaveBeenCalledTimes(2)
@@ -461,7 +458,6 @@ it("hands a page no credential", async () => {
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
-  expect(host.installedAppHasCredential).not.toHaveBeenCalled()
 })
 
 it("says the chats an app started, and Stop ends the ones still running", async () => {

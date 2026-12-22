@@ -34,7 +34,6 @@ const hostMocks = vi.hoisted(() => ({
     requested: ["localCode"],
     granted: ["localCode"],
   })),
-  installedAppHasCredential: vi.fn(async () => false),
   handInstalledAppCredential: vi.fn(async () => undefined),
 }))
 

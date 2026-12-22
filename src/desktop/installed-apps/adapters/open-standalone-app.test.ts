@@ -2,17 +2,22 @@ import { expect, it, vi } from "vitest"
 
 const host = vi.hoisted(() => ({
   kept: [] as string[],
-  runningInstalledApps: async () => [],
+  running: [] as string[],
+  did: [] as string[],
+  granted: ["localCode"],
 }))
 vi.mock("../../../host", () => ({
-  runningInstalledApps: host.runningInstalledApps,
+  runningInstalledApps: async () => host.running,
+  installedAppGrants: async () => ({ requested: ["localCode"], granted: host.granted }),
+  stopInstalledApp: async () => void host.did.push("stop"),
+  openInstalledApp: async () => void host.did.push("open"),
   handInstalledAppCredential: async (_appId: string, credential: string) => {
     host.kept.push(credential)
   },
 }))
 
-import type { AppsIssueCredentialResult } from "@nessa/client"
-import { handAppCredential } from "./open-standalone-app"
+import type { AppsIssueCredentialResult, CheckedAppPackage } from "@nessa/client"
+import { handAppCredential, replaceAppCredential } from "./open-standalone-app"
 
 it("[PLUGIN-019|test|off-ends-its-reach] keeps the newest sign-in when two are asked for at once", async () => {
   const answers: ((issued: string) => void)[] = []
@@ -36,4 +41,25 @@ it("[PLUGIN-019|test|off-ends-its-reach] keeps the newest sign-in when two are a
   answers[1]?.("second")
   await Promise.all(both)
   expect(host.kept).toEqual(["first", "second"])
+})
+
+it("[PLUGIN-019|test|on-again-gives-it-back] restarts a running plugin with its new sign-in, and issues none where its program may not run", async () => {
+  host.kept.length = 0
+  host.running = ["notes"]
+  const gateway = {
+    read: async () =>
+      ({
+        package: {},
+        review: { digest: "d", server: {}, requestedCapabilities: ["send"] },
+      }) as unknown as CheckedAppPackage,
+    issueCredential: vi.fn(
+      async () => ({ credential: "again" }) as AppsIssueCredentialResult,
+    ),
+  }
+  await replaceAppCredential(gateway, "notes", () => "r")
+  expect(host.kept).toEqual(["again"])
+  expect(host.did).toEqual(["stop", "open"])
+  host.granted = []
+  await replaceAppCredential(gateway, "notes", () => "r")
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(1)
 })
