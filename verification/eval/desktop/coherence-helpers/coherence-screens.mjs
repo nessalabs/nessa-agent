@@ -1078,7 +1078,7 @@ export const screens = [
       "settings-preview.html",
       "src/desktop/settings/fixture/preview.tsx",
       "src/desktop/settings/ui/decision-settings-rows.tsx",
-      "src/desktop/settings/model/decision-wait.ts",
+      "src/desktop/settings/model/decision-wait",
       "src/desktop/ui/choice-menu.",
     ],
   },
@@ -2274,9 +2274,13 @@ export const screens = [
       await page
         .locator('[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]')
         .click()
-      await page.locator("[data-installed-app-may-unread]").waitFor()
+      await page.locator('[data-app-permissions="unread"]').waitFor()
     },
-    sources: ["src/desktop/installed-apps/ui/app-settings.tsx"],
+    sources: [
+      "src/desktop/installed-apps/ui/app-settings.tsx",
+      "src/desktop/installed-apps/ui/app-permissions.",
+      "src/desktop/installed-apps/ui/use-app-permissions.ts",
+    ],
   },
   {
     name: "settings-plugins-app-unfinished",

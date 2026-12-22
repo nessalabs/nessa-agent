@@ -11,7 +11,8 @@ import {
 } from "./environment-context"
 import { EnvironmentUnread, readingStatus } from "./environment-notes"
 import { Choice, Group, ItemRow } from "./settings-controls"
-import { parse, split, unitOptions, type Unit } from "../model/decision-wait"
+import { split, type WaitUnit } from "../model/decision-wait"
+import { parse, unitOptions } from "../model/decision-wait-choice"
 
 export function DecisionSettingsRows() {
   const refreshDecisions = useRefreshDecisions()
@@ -55,13 +56,13 @@ export function DecisionSettingsRows() {
 
 interface Draft {
   readonly amount?: string
-  readonly unit?: Unit
+  readonly unit?: WaitUnit
 }
 
 function shownWait(
   field: EnvironmentField<number> | undefined,
   draft: Draft,
-): { amount: string; unit: Unit } {
+): { amount: string; unit: WaitUnit } {
   const kept =
     field?.reading.kind === "same" ? split(field.reading.value) : { amount: "" }
   return {

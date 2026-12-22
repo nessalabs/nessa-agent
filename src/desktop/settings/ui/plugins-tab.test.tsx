@@ -1958,6 +1958,22 @@ it("[PLUGIN-020|test|update-pressed-not-automatic] updates an app Nessa made to 
   expect(card()?.textContent).toContain("Ready")
 })
 
+it("[PLUGIN-022|test|replaced-gateway-changes-nothing] updates on a new gateway when the one before never answered an update", async () => {
+  const first = shippedNewer({ update: vi.fn(pending) })
+  await drawCatalogue(first)
+  await open("app:student-workspace")
+  await act(async () => updateButton()?.click())
+  expect(first.update).toHaveBeenCalledTimes(1)
+  const second = shippedNewer()
+  await drawCatalogue(second)
+  await settle()
+  await open("app:student-workspace")
+  await act(async () => updateButton()?.click())
+  await settle()
+  expect(second.update).toHaveBeenCalledTimes(1)
+  expect(updateButton()).toBeNull()
+})
+
 it("[PLUGIN-020|test|update-pressed-not-automatic] shows an update under way on its page and on its card", async () => {
   await drawCatalogue(shippedNewer({ catalogueRead: pending }))
   await open("app:student-workspace")

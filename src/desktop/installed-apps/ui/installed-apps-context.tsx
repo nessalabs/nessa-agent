@@ -348,7 +348,10 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
 
-  const updates = useRef<Promise<unknown>>(Promise.resolve())
+  const updates = useRef<{
+    readonly of: InstalledAppsGateway | undefined
+    readonly last: Promise<unknown>
+  }>({ of: undefined, last: Promise.resolve() })
   const updateNow = useCallback(
     async (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
       const live = () => gatewayRef.current === from
@@ -385,11 +388,14 @@ export function InstalledAppsProvider({
   )
   const update = useCallback(
     (from: InstalledAppsGateway, pkg: AppPackage): Promise<boolean> => {
-      const run = updates.current.then(() => updateNow(from, pkg))
-      updates.current = run.catch(() => undefined)
+      const { of, last } = updates.current
+      const run = (of === gateway ? last : Promise.resolve()).then(() =>
+        updateNow(from, pkg),
+      )
+      updates.current = { of: gateway, last: run.catch(() => undefined) }
       return run
     },
-    [updateNow],
+    [gateway, updateNow],
   )
 
   const picks = useMemo(() => ({ gateway, made: pickedCommands() }), [gateway]).made

@@ -76,7 +76,6 @@ export {
   type DecisionSettingsGateway,
   type EasyChoiceSettings,
 } from "./adapters/decision-settings-gateway"
-export { waitOptions, waitWords } from "./model/decision-wait"
 export {
   terminalResumeGateway,
   type TerminalResumeClient,
