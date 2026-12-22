@@ -31,11 +31,17 @@ import {
   focusInFront,
   performanceFocusClock,
   useActiveWorkspace,
-  workspaceConnectionLabel,
-  type WorkspaceConnectionLabel,
 } from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
+import {
+  allEnvironments,
+  environmentPick,
+  environmentReach,
+  type EnvironmentChoice,
+  type EnvironmentPick,
+} from "../model/environment-reach"
+import { useEnvironments } from "./environment-context"
 import { LimitsContext } from "./teams-context"
 import { useMockAgentsAvailable } from "./settings-wiring"
 import {
@@ -76,10 +82,6 @@ export interface SettingsSurfaceModel {
   browserSurface: boolean
   theme: DesktopThemeId
   onClose: () => void
-  activeWorkspaceId: string
-  workspaceName: string
-  isLocalWorkspace: boolean
-  workspaceStatus: WorkspaceConnectionLabel | undefined
   rootRef: RefObject<HTMLDivElement | null>
   toggleRef: RefObject<HTMLButtonElement | null>
   sidebarRef: RefObject<HTMLDivElement | null>
@@ -99,6 +101,9 @@ export interface SettingsSurfaceModel {
   chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
   pageKey: string
+  environment: EnvironmentPick | undefined
+  pickEnvironment: (choice: EnvironmentChoice) => void
+  environmentScope: string | undefined
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
   chosen: number
@@ -175,11 +180,7 @@ export function useSettingsSurface({
   const [chosenCategory, setCategory] = useState<SettingsCategoryId>(initialCategory)
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
-  const workspaceName = activeWorkspace?.activeLabel ?? "This Mac"
   const isLocalWorkspace = activeWorkspace?.isLocal ?? true
-  const workspaceStatus = activeWorkspace?.activeGateway
-    ? workspaceConnectionLabel(activeWorkspace.activeGateway.status)
-    : undefined
   // A category the app's mode hides is listed nowhere (`categoryFeature`);
   // asked for anyway — opened on, or hidden while shown — Appearance shows.
   const featureSettings = useFeatureSettings()
@@ -219,9 +220,25 @@ export function useSettingsSurface({
     [featureSettings],
   )
   const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const environments = useEnvironments()
+  const [environmentChoice, pickEnvironment] =
+    useState<EnvironmentChoice>(allEnvironments)
+  const reach = environmentReach(category)
+  const environment = environmentPick(
+    reach,
+    environments,
+    environmentChoice,
+    activeWorkspaceId,
+  )
+  const pageEnvironment =
+    reach !== "every" && environment?.shown.kind === "one"
+      ? environment.shown.id
+      : activeWorkspaceId
+  const environmentScope =
+    pageEnvironment === activeWorkspaceId ? undefined : pageEnvironment
   const pageKey =
-    settingsCategoryKind(category) === "workspace"
-      ? `${category}:${activeWorkspaceId}`
+    reach !== "every" && settingsCategoryKind(category) === "workspace"
+      ? `${category}:${pageEnvironment}`
       : category
   const scope = scopeOfCategory(category)
   const categories = useMemo(() => {
@@ -458,10 +475,6 @@ export function useSettingsSurface({
     browserSurface,
     theme,
     onClose,
-    activeWorkspaceId,
-    workspaceName,
-    isLocalWorkspace,
-    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -481,6 +494,9 @@ export function useSettingsSurface({
     chooseScope,
     category,
     pageKey,
+    environment,
+    pickEnvironment,
+    environmentScope,
     categories,
     chooseCategory,
     chosen: pageChosen,

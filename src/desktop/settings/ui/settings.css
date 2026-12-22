@@ -139,13 +139,6 @@
   height: 16px;
 }
 
-/* The way back while the sidebar, and its "nessa Studio", is away. */
-.settings[data-sidebar="open"] .settings-titlebar-back {
-  opacity: 0;
-  transform: translateX(-4px);
-  pointer-events: none;
-}
-
 /* ——— Sidebar ——— */
 
 /*
@@ -236,46 +229,6 @@
   flex-direction: column;
   gap: 10px;
   padding: 4px 12px 10px;
-}
-
-.settings-workspace-badge {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--settings-hairline);
-  border-radius: var(--desktop-radius-sm);
-  background: var(--settings-fill);
-  font-size: var(--desktop-text-body);
-  user-select: none;
-}
-
-.settings-workspace-icon {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  color: var(--desktop-muted);
-}
-
-.settings-workspace-name {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-workspace-status {
-  flex: none;
-  color: var(--desktop-faint);
-  font-size: var(--desktop-text-caption);
-  white-space: nowrap;
-}
-
-.settings-workspace-status[data-status="connected"] {
-  color: var(--desktop-muted);
 }
 
 .settings-scopes {
@@ -410,6 +363,10 @@
   font-size: 11px;
   font-weight: 500;
   user-select: none;
+}
+
+.settings-nav-gap {
+  height: 12px;
 }
 
 .settings-nav-item {
@@ -552,14 +509,6 @@
     transform var(--desktop-base) var(--desktop-ease);
 }
 
-.settings-bar-workspace {
-  flex: none;
-  color: var(--desktop-faint);
-  font-size: var(--desktop-text-footnote);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .settings-content[data-condensed] .settings-bar::after,
 .settings-content[data-condensed] .settings-bar-title {
   opacity: 1;
@@ -598,11 +547,23 @@
   animation: settings-arrive var(--settings-arrive) var(--desktop-out);
 }
 
-.settings-masthead-scope {
-  margin: 0 0 6px;
-  color: var(--desktop-faint);
-  font-size: var(--desktop-text-footnote);
-  font-weight: 500;
+.settings-bar-close {
+  margin-right: -9px;
+}
+
+.settings-environment {
+  max-width: 240px;
+  margin-right: -11px;
+}
+
+.settings-environment-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .settings-local-workspace {

@@ -412,16 +412,23 @@ export function Choices<T extends string>({
   )
 }
 
+const onOrOff = [
+  { id: "on", label: "On" },
+  { id: "off", label: "Off" },
+] as const
+
 /** An on/off setting: the kit's switch, named by its row and described by its row's line. */
 export function Toggle({
   checked,
   onChange,
   label,
+  menuLabel,
   disabled,
   "aria-labelledby": labelledBy,
 }: {
-  checked: boolean
+  checked: boolean | "mixed"
   onChange: (next: boolean) => void
+  menuLabel?: string
   /** Only outside a row; in one, the row's name is the switch's. */
   label?: string
   /** Resting for now, such as while a request it sent is in flight. */
@@ -430,8 +437,31 @@ export function Toggle({
 }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)
+  const control = useRef<HTMLButtonElement>(null)
+  const chosenHere = useRef(false)
+  useLayoutEffect(() => {
+    if (checked === "mixed" || !chosenHere.current) return
+    chosenHere.current = false
+    control.current?.focus()
+  }, [checked])
+  if (checked === "mixed")
+    return (
+      <ChoiceMenu
+        value={undefined}
+        options={onOrOff}
+        label={menuLabel ?? label ?? "Setting"}
+        placeholder="Mixed"
+        disabled={!available || disabled === true}
+        describedBy={description}
+        onChange={(next) => {
+          chosenHere.current = true
+          onChange(next === "on")
+        }}
+      />
+    )
   return (
     <Switch
+      ref={control}
       className="settings-switch"
       checked={checked}
       onCheckedChange={onChange}

@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import { ActiveWorkspaceProvider } from "../../workspace"
+import { testStore } from "../../workspace/testing"
+import {
+  environmentsFixture,
+  type EnvironmentsFixture,
+} from "../fixture/environments-fixture"
+import type { SettingsTabId } from "../model/settings-catalogue"
+import { EnvironmentsProvider } from "./environment-context"
+import { SettingsHost } from "./settings-view"
+import { GatewayRegistryProvider } from "./settings-wiring"
+
+let root: Root
+let host: HTMLDivElement
+const onClose = vi.fn()
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Object.assign(globalThis, {
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+  })
+  Element.prototype.scrollTo ??= () => {}
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia
+  Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true })
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  onClose.mockClear()
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+const flush = async () => {
+  for (let turn = 0; turn < 8; turn++) await act(async () => Promise.resolve())
+}
+
+async function open(fixture: EnvironmentsFixture, tab: SettingsTabId) {
+  await act(async () =>
+    root.render(
+      <Provider store={testStore()}>
+        <ClockProvider now={() => 1000} elapsed={() => 1000}>
+          <GatewayRegistryProvider registry={fixture.registry}>
+            <ActiveWorkspaceProvider controller={fixture.workspace}>
+              <EnvironmentsProvider
+                source={fixture.source}
+                decisions={undefined}
+                host={{ kind: "local", name: "This Mac" }}
+                newId={() => "id"}
+              >
+                <SettingsHost
+                  hostKind="browser"
+                  browserSurface
+                  open
+                  tab={tab}
+                  onClose={onClose}
+                />
+              </EnvironmentsProvider>
+            </ActiveWorkspaceProvider>
+          </GatewayRegistryProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  await flush()
+}
+
+const picker = () => document.querySelector<HTMLElement>("[data-settings-environment]")
+const row = (id: string) => document.querySelector<HTMLElement>(`[data-setting="${id}"]`)
+
+async function choose(trigger: HTMLElement | null | undefined, label: string) {
+  await act(async () => {
+    trigger?.focus()
+    trigger?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ].find((each) => each.textContent === label)
+  if (!option) throw new Error(`No ${label} in the menu`)
+  await act(async () => option.click())
+  await flush()
+}
+
+const autoPick = () => row("auto-pick")
+const toggle = () => autoPick()?.querySelector<HTMLButtonElement>('[role="switch"]')
+
+describe("the environment picker", () => {
+  it("starts on all environments, and a setting that differs says so instead of a value", async () => {
+    await open(environmentsFixture(), "decisions")
+    expect(picker()?.textContent).toBe("All environments")
+    expect(toggle()).toBeNull()
+    expect(autoPick()?.querySelector("[data-choice-trigger]")?.textContent).toBe("Mixed")
+    expect(autoPick()?.textContent).toContain("Different on Cloud box.")
+  })
+
+  it("[SETENV-004|test|offline-is-named] saves everywhere it can, names the offline one, and gives the switch focus", async () => {
+    const fixture = environmentsFixture()
+    await open(fixture, "decisions")
+    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
+    expect(fixture.decisions.kept("local")?.autoPick).toBe(false)
+    expect(fixture.decisions.kept("box")?.autoPick).toBe(false)
+    expect(fixture.decisions.kept("org:acme")?.autoPick).toBe(true)
+    expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+    expect(autoPick()?.textContent).toContain("Acme missed this change.")
+    expect(document.activeElement).toBe(toggle())
+  })
+
+  it("[SETENV-004|test|failed-save-is-named] names the environment that refused the change", async () => {
+    const fixture = environmentsFixture()
+    await open(fixture, "decisions")
+    fixture.decisions.fault("box", "refused")
+    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
+    expect(autoPick()?.textContent).toContain("Cloud box and Acme missed this change.")
+    expect(document.body.textContent).toContain("Couldn’t read this on Cloud box.")
+  })
+
+  it("[SETENV-004|test|back-with-the-value-clears] stops naming one that comes back holding the value", async () => {
+    const fixture = environmentsFixture()
+    await open(fixture, "decisions")
+    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "On")
+    expect(autoPick()?.textContent).toContain("Acme missed this change.")
+    await act(async () => fixture.setOnline("org:acme", true))
+    await flush()
+    expect(autoPick()?.textContent).not.toContain("missed")
+    expect(toggle()?.getAttribute("aria-checked")).toBe("true")
+  })
+
+  it("one environment shows and changes only its own values", async () => {
+    const fixture = environmentsFixture()
+    await open(fixture, "decisions")
+    await choose(picker(), "Cloud box")
+    expect(picker()?.textContent).toBe("Cloud box")
+    expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+    expect(autoPick()?.textContent).toContain("Only on Cloud box.")
+    await act(async () => toggle()?.click())
+    await flush()
+    expect(fixture.decisions.kept("box")?.autoPick).toBe(true)
+    expect(fixture.decisions.kept("local")?.autoPick).toBe(true)
+    await choose(picker(), "Acme (offline)")
+    expect(autoPick()?.textContent).toContain("Acme is offline.")
+    expect(toggle()?.disabled).toBe(true)
+  })
+
+  it("[SETENV-005|test|one-page-follows-pick] an Accounts page starts on the workspace and reads the environment picked", async () => {
+    const read = vi.fn(async (_id: string) => ({ state: "disconnected" as const }))
+    const fixture = environmentsFixture((id) => ({
+      nessaCloud: {
+        pollMs: 2000,
+        read: () => read(id),
+        signIn: () => read(id),
+        cancelSignIn: () => read(id),
+        disconnect: () => read(id),
+        open: () => {},
+      },
+    }))
+    await open(fixture, "accounts")
+    expect(picker()?.textContent).toBe("This Mac")
+    expect(row("voice")).not.toBeNull()
+    await choose(picker(), "Cloud box")
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("Accounts")
+    expect(read).toHaveBeenCalledWith("box")
+    expect(row("voice")).toBeNull()
+  })
+
+  it("[SETENV-005|test|workspace-unchanged] picking an environment leaves the window's workspace as it was", async () => {
+    const fixture = environmentsFixture()
+    const before = fixture.workspace.snapshot().activeWorkspaceId
+    await open(fixture, "accounts")
+    await choose(picker(), "Cloud box")
+    expect(fixture.workspace.snapshot().activeWorkspaceId).toBe(before)
+  })
+
+  it("is not on a page about this window", async () => {
+    await open(environmentsFixture(), "theme")
+    expect(picker()).toBeNull()
+  })
+
+  it("[SETENV-006|test|sidebar-hidden-closes] offers Close Settings in the bar only while the sidebar is hidden", async () => {
+    await open(environmentsFixture(), "decisions")
+    const close = () =>
+      document.querySelector<HTMLButtonElement>('[aria-label="Close Settings"]')
+    expect(close()).toBeNull()
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>('[aria-controls="settings-sidebar"]')
+        ?.click(),
+    )
+    await act(async () => close()?.click())
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})

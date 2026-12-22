@@ -557,7 +557,7 @@ describe("Plugins", () => {
         ?.click(),
     )
   const page = () => document.querySelector("[data-plugin-page]")
-  const plugins = "Plugins in This Mac"
+  const plugins = "Plugins"
 
   it("[PLUGIN-017|test|chosen-again-lists] gives the page title back when a plugin page is left by the sidebar or search", async () => {
     await act(async () =>

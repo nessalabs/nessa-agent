@@ -8,17 +8,21 @@ import { Choice, ItemRow } from "./settings-controls"
 /** The most bytes of a person's own style, as the gateway takes it. */
 const MAX_TEXT_BYTES = 4096
 type Selection = "default" | "plain" | "off" | "custom"
-const roles: { role: ReplyStyleRole; label: string }[] = [
+export const replyStyleRoles: { role: ReplyStyleRole; label: string }[] = [
   { role: "coordinator", label: "Coordinator" },
   { role: "thread", label: "Threads" },
 ]
 
-/**
- * How agents talk, for one level: the Nessa level (no `channelId`) or one
- * channel's own. Each role is one choice; a channel's "Same as Nessa"
- * follows the Nessa level. Plain and off save as they are chosen; "Your
- * own" opens a place to write, and saves only when Save there is pressed.
- */
+function savedChoice(
+  styles: ReplyStyles,
+  role: ReplyStyleRole,
+  channel: boolean,
+): ReplyStyleChoice | "nessa" {
+  return channel
+    ? (styles.channel?.[role] ?? "nessa")
+    : (styles.nessa[role] ?? { mode: "plain" })
+}
+
 export function ReplyStyleControl({
   channelId,
   gateway,
@@ -77,15 +81,15 @@ export function ReplyStyleControl({
       data-reply-style={channelId ?? "nessa"}
       className="settings-reply-style"
     >
-      {roles.map(({ role, label }) => (
+      {replyStyleRoles.map(({ role, label }) => (
         <RoleRow
           key={role}
           role={role}
           label={label}
-          channel={channelId !== undefined}
-          styles={styles}
+          saved={styles && savedChoice(styles, role, channelId !== undefined)}
+          followsNessa={channelId !== undefined}
           unavailable={!gateway || !styles || busy}
-          loading={!!gateway && !styles && !error}
+          detail={gateway && !styles && !error ? "Loading…" : undefined}
           onSave={(choice) => save(role, choice)}
         />
       ))}
@@ -105,46 +109,38 @@ export function ReplyStyleControl({
   )
 }
 
-function RoleRow({
+export function RoleRow({
   role,
   label,
-  channel,
-  styles,
+  saved: kept,
+  followsNessa,
+  placeholder,
+  detail,
   unavailable,
-  loading,
   onSave,
 }: {
   role: ReplyStyleRole
   label: string
-  channel: boolean
-  styles: ReplyStyles | undefined
+  saved: ReplyStyleChoice | "nessa" | undefined
+  followsNessa?: boolean
+  placeholder?: string
+  detail?: string
   unavailable: boolean
-  loading: boolean
   onSave: (choice: ReplyStyleChoice | undefined) => Promise<boolean>
 }) {
-  const own = styles && (channel ? styles.channel?.[role] : styles.nessa[role])
-  // The Nessa level with no choice is Nessa's plain style; a channel with
-  // none follows the Nessa level.
-  const saved: Selection | undefined = !styles
-    ? undefined
-    : own
-      ? own.mode
-      : channel
-        ? "default"
-        : "plain"
+  const own = kept === "nessa" ? undefined : kept
+  const saved: Selection | undefined = kept === "nessa" ? "default" : own?.mode
   const savedText = own?.mode === "custom" ? (own.text ?? "") : ""
   // "Your own" opens a place to write, on its own; the row keeps showing
   // what is saved until Save there says otherwise.
   const [writing, setWriting] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   const options: { id: Selection; label: string }[] = [
-    ...(channel ? [{ id: "default" as const, label: "Same as Nessa" }] : []),
+    ...(followsNessa ? [{ id: "default" as const, label: "Same as Nessa" }] : []),
     { id: "plain", label: "Plain" },
     { id: "off", label: "Off" },
     { id: "custom", label: "Your own" },
   ]
-  // The choice says it all; your own words open in the writer, from View.
-  const detail = loading ? "Loading…" : undefined
   return (
     <div ref={row} className="settings-reply-style-role">
       <ItemRow
@@ -172,6 +168,7 @@ function RoleRow({
               label={`How the ${label.toLowerCase()} talk${role === "coordinator" ? "s" : ""}`}
               value={saved}
               options={options}
+              placeholder={placeholder}
               onChange={(next) => {
                 if (next === "custom") setWriting(true)
                 else if (next === "default") void onSave(undefined)
