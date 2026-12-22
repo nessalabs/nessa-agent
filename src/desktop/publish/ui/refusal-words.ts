@@ -32,6 +32,8 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "This page was stopped by Nessa."
     case "locked":
       return "Unlock your Nessa vault first."
+    case "account_key_missing":
+      return "This computer doesn’t have your account key yet. Open it in Settings › Accounts first."
     case "not_allowed":
       return "You can’t do this here."
     case "gone":

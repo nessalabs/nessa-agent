@@ -21,7 +21,7 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.NessaCloudNotConfigured]: "not_available",
     [PageErrorCode.NessaCloudNotConnected]: "signed_out",
     [PageErrorCode.NessaCloudUpstreamUnavailable]: "unavailable",
-    [PageErrorCode.AccountKeyMissing]: "locked",
+    [PageErrorCode.AccountKeyMissing]: "account_key_missing",
     [PageErrorCode.UsernameNeeded]: "username_needed",
     [PageErrorCode.ArtifactNotFound]: "gone",
     [PageErrorCode.FolderNotFound]: "gone",
