@@ -24,8 +24,12 @@ it("[LINKPOP-006|integration|panel-page] keeps a private link in the panel of th
     [id]: { url: "https://one.test/", private: true },
   })
   expect(forgetSession(workspace, "b").pageStarts).toEqual({})
-  store.dispatch(workspaceActions.pageStartForgotten({ id }))
+  store.dispatch(workspaceActions.panelPagePrivacy({ id, private: false }))
   expect(store.getState().workspace.pageStarts).toEqual({})
+  store.dispatch(workspaceActions.panelPagePrivacy({ id, private: true }))
+  expect(store.getState().workspace.pageStarts).toEqual({
+    [id]: { url: "", private: true },
+  })
 })
 
 it("[LINKPOP-003|integration|same-chat] keeps the chat a page belongs to when its link pops up", async () => {

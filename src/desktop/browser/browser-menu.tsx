@@ -22,6 +22,9 @@ export type BrowserMenuActions = {
   onClearData: () => void
   onOpenInBrowser: () => void
   onSettings: () => void
+  onReload: () => void
+  onForward: () => void
+  canGoForward: boolean
   ready: boolean
   onPrepare: () => void
 }
@@ -58,6 +61,13 @@ export function BrowserMenu(actions: BrowserMenuActions) {
           action()
         }}
       >
+        <MenuItem disabled={!ready} onSelect={actions.onReload}>
+          Reload
+        </MenuItem>
+        <MenuItem disabled={!actions.canGoForward} onSelect={actions.onForward}>
+          Forward
+        </MenuItem>
+        <MenuSeparator />
         <div className="workspace-browser-menu-zoom" role="group" aria-label="Zoom">
           <span>Zoom</span>
           <span className="workspace-browser-menu-zoom-controls">

@@ -2246,6 +2246,23 @@ export const screens = [
     ],
   },
   {
+    name: "project-browser-private-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 800 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "Private browsing" }).click()
+      await page.locator(".project-tab[data-private]").waitFor()
+      await page.setViewportSize({ width: 760, height: 800 })
+      await page
+        .locator(".project-browser:not([hidden])")
+        .getByRole("button", { name: "Leave private browsing" })
+        .waitFor()
+    },
+    sources: ["src/desktop/browser/browser-view.css"],
+  },
+  {
     name: "project-browser-downloads",
     page: "/desktop.html",
     ready: css.workspace,

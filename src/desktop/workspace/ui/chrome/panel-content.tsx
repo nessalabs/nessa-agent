@@ -224,9 +224,9 @@ function BrowserTab({
             onOpenPreview={(url, priv) =>
               dispatch(previewLink({ url, private: priv, sessionId }))
             }
-            onPrivateChange={(priv) => {
-              if (!priv) dispatch(workspaceActions.pageStartForgotten({ id: page }))
-            }}
+            onPrivateChange={(priv) =>
+              dispatch(workspaceActions.panelPagePrivacy({ id: page, private: priv }))
+            }
             {...(sessionId === null
               ? {}
               : {

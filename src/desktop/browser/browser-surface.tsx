@@ -961,6 +961,9 @@ export function BrowserSurface({
               setZoom(factor)
               if (key && native.current) void previewPane(key, { kind: "zoom", factor })
             }}
+            onReload={() => command("reload")}
+            onForward={() => command("forward")}
+            canGoForward={!!(page?.canGoForward || page?.storeForward)}
             onPrint={() => {
               const key = owner.current
               if (key && native.current) void previewPane(key, { kind: "print" })

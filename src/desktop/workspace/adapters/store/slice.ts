@@ -294,10 +294,15 @@ const workspaceSlice = createSlice({
         payload,
       }: Payload<{ id: string; url: string; private: boolean; origin?: string }>,
     ) => chatPanel.openPageInPanel(state, payload),
-    pageStartForgotten: (state, { payload }: Payload<{ id: string }>) =>
-      Object.hasOwn(state.pageStarts, payload.id)
-        ? { ...state, pageStarts: without(state.pageStarts, payload.id) }
-        : state,
+    panelPagePrivacy: (
+      state,
+      { payload }: Payload<{ id: string; private: boolean }>,
+    ) => ({
+      ...state,
+      pageStarts: payload.private
+        ? { ...state.pageStarts, [payload.id]: { url: "", private: true } }
+        : without(state.pageStarts, payload.id),
+    }),
     linkPreviewStepped: (state, { payload }: Payload<LinkPreviewEvent>) => {
       const linkPreview = stepPreview(state.linkPreview, payload)
       return linkPreview === state.linkPreview ? state : { ...state, linkPreview }

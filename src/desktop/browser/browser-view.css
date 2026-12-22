@@ -417,7 +417,8 @@
 }
 
 @container browser (max-width: 560px) {
-  .workspace-browser-toolbar .workspace-browser-actions,
+  .workspace-browser-actions
+    > .desktop-icon-button:not([aria-pressed="true"], .workspace-browser-kept),
   .workspace-browser-toolbar button .browser-address-rest:not(:only-child) {
     display: none;
   }
