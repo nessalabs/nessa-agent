@@ -2094,7 +2094,7 @@ mod admission {
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
         let registry = Arc::new(
             LocalCredentialStore::open(
-                &folder.path().join("auth"),
+                folder.path().join("auth"),
                 "credentials.json",
                 policy.clone(),
             )
