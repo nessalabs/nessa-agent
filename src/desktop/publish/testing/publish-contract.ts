@@ -11,7 +11,7 @@ import type { OverPageChange, PageChange } from "../model/page-change"
 
 export interface PublishWorld extends Pick<
   PartWorld<PageChange>,
-  "setWeather" | "passTime"
+  "setWeather" | "passTime" | "refused"
 > {
   readonly source: PublishSource
   readonly artifact: ArtifactRef
@@ -59,6 +59,7 @@ export function publishContract(
       },
       setWeather: world.setWeather,
       passTime: world.passTime,
+      ...(world.refused ? { refused: world.refused } : {}),
       changeElsewhere: () =>
         world.source.change("elsewhere-1", {
           kind: "invite",
@@ -305,10 +306,10 @@ export function publishContract(
         kind: "publish",
         artifact: world.artifact,
         version: offer.version,
-        to: { access: "public", name: offer.address.suggested },
+        to: { access: "public", name: world.freeName },
         rules: offer.rules,
       })
-      expect((await pageOf(world)).url).toContain(offer.address.suggested)
+      expect((await pageOf(world)).url).toContain(world.freeName)
     })
 
     it("[CLOUDUI-010|test|go-back] going back to a release keeps every release", async () => {

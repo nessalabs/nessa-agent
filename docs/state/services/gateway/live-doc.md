@@ -7,13 +7,15 @@ parent: gateway
 summary: One session per open document takes every change in turn and saves it
   before anyone else sees it, so everyone ends with the same text and nothing a
   person was told is saved is lost.
-sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
+sourceRevision: "e7e0f5da5fb90753f32f60b1423a6bde020e80d4"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
+  - crates/nessa-docs/src/application/tending.rs
   - crates/nessa-gateway/src/live_docs/desk.rs
+  - crates/nessa-gateway/src/live_docs/access.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDoc.tla
@@ -74,8 +76,9 @@ stateDiagram-v2
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
 | Someone joins or leaves | The others are told who, and the person joining is told of each person there. The connection that carries edits to and from people outside is not a person and is not shown; each person outside is shown while their cursor is. Where someone's cursor is is passed on and never saved. |
-| Access ends | The person's connection closes in the same step. A later change from it is refused. |
-| Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
+| Access ends | The person's connection closes in the same step. A later change from it is refused. The gateway asks again for everyone when a team's members change, and each minute for whatever else changed. |
+| The session is lost (`reload`) and nobody comes back | The gateway opens the document again within a minute, and each minute until what is owed has a version or there is no room for one. |
+| Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. A session nobody told finds it within a minute: when it asks access again, or once more after everyone has left. |
 
 A caller that goes away while a write is out leaves the session in `Saving`;
 the next event finds that and ends the session with `reload`.

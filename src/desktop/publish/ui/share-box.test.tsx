@@ -55,6 +55,24 @@ describe("the Share box", () => {
     expect(said()).toContain(words)
   })
 
+  it("[PAGEUI-001|test|people-not-yet] manages a page whose people the gateway cannot list yet", async () => {
+    window_ = shareWindow("app-unused")
+    window_.replace({
+      people: () => Promise.reject(new CloudRefused({ kind: "not_available" })),
+    })
+    await window_.show(<ShareBoxHost />)
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    expect(said()).toContain("Version 3 is live.")
+    await press("tab", "People")
+    expect(said()).toContain("Adding people isn’t available yet.")
+    expect(maybe("textbox", "Add someone by email")).toBeUndefined()
+    await press("tab", "Link")
+    await pick("Who can open it", "Only people you add")
+    expect(said()).toContain("People already on the page keep access.")
+    await press("button", "Make private")
+    expect(changes().map(({ kind }) => kind)).toEqual(["make_private"])
+  })
+
   it("[PAGEUI-001|test|not-read-yet] never calls an unread or failed answer not published", async () => {
     window_ = shareWindow("publish-new")
     window_.setWeather({ kind: "slow" })

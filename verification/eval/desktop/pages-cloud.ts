@@ -32,6 +32,7 @@ type StoredPage = {
     revision: number
     readonly createdAtMs: number
   }
+  live: { revision: number; together: boolean; anyone: string | null }
   readonly releases: StoredRelease[]
   readonly files: Map<string, Buffer>
 }
@@ -87,6 +88,7 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
         revision: 1,
         createdAtMs: now(),
       },
+      live: { revision: 1, together: false, anyone: null },
       releases: [],
       files: new Map(),
     }
@@ -109,13 +111,11 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     return release
   }
 
-  const livePage = ({ view }: StoredPage) => ({
+  const livePage = ({ view, live }: StoredPage) => ({
     page: view.page,
     room: view.room,
-    revision: 1,
+    ...live,
     mode: view.mode,
-    together: false,
-    anyone: null,
     key: null,
     generation: 1,
     role: "owner",
@@ -128,11 +128,23 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     response: ServerResponse,
   ): Promise<void> => {
     const parts = asked.pathname.split("/").slice(1)
-    if (parts[2] === "live" && request.method === "GET") {
+    if (parts[2] === "live") {
       const page = pages.get(parts[4] ?? "")
-      return page === undefined
-        ? refuse(response, 404, { code: "not_found" })
-        : answer(response, 200, livePage(page))
+      if (page === undefined) return refuse(response, 404, { code: "not_found" })
+      if (request.method === "GET" && parts.length === 5)
+        return answer(response, 200, livePage(page))
+      if (request.method !== "POST" || parts[5] !== "settings")
+        return refuse(response, 404, { code: "not_found" })
+      const body = JSON.parse((await bodyOf(request)).toString("utf8"))
+      const known = answers.get(body.requestId)
+      if (known !== undefined) return answer(response, 200, known)
+      if (body.revision !== page.live.revision)
+        return refuse(response, 409, { code: "changed", current: page.live.revision })
+      const { together, anyone } = body
+      page.live = { revision: page.live.revision + 1, together, anyone }
+      const changed = livePage(page)
+      answers.set(body.requestId, changed)
+      return answer(response, 200, changed)
     }
     if (parts[0] !== "_api" || parts[1] !== "v1" || parts[2] !== "pages")
       return refuse(response, 404, { code: "not_found" })
@@ -147,6 +159,18 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       return refuse(response, 404, { code: "not_found" })
     if (parts.length === 4 && request.method === "GET")
       return answer(response, 200, page?.view)
+    if (parts.length === 5 && parts[4] === "releases" && request.method === "GET")
+      return answer(response, 200, {
+        items: (page?.releases ?? []).map(
+          ({ release, createdBy, createdAtMs, lastLiveAtMs }) => ({
+            release,
+            createdBy,
+            createdAtMs,
+            lastLiveAtMs,
+          }),
+        ),
+        next: null,
+      })
     if (request.method === "PUT" && page !== undefined) {
       const digest = parts[7] ?? ""
       page.files.set(digest, raw)
@@ -174,6 +198,8 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       return refuse(response, 409, { code: "changed", current: page.view.revision })
     page.view.standing = { state: "live", release: body.release, sinceMs: now() }
     page.view.revision += 1
+    for (const each of page.releases)
+      if (each.release === body.release) each.lastLiveAtMs = now()
     switches.push(body.release)
     const switched = structuredClone(page.view)
     answers.set(body.requestId, switched)
