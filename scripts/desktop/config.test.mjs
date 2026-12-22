@@ -164,8 +164,9 @@ test("generated runtime resources exist only in the public build configuration",
     relocated[0].args[relocated[0].args.indexOf("--config") + 1],
   )
   assert.deepEqual(relocatedConfig.bundle.macOS.files, {
-    "Library/LoginItems/Nessa Panel.app":
+    "Library/LoginItems/Nessa Panel.app": resolve(
       "/tmp/nessa-target/panel-bundle/Nessa Panel.app",
+    ),
   })
 
   const linuxCalls = []

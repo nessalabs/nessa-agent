@@ -42,8 +42,8 @@ export default story(
       "member",
     ])
 
-    assert.match(people.ada.principalId, /^ext_principal_/)
-    assert.match(people.bea.principalId, /^ext_principal_/)
+    assert.match(people.ada.principalId, /^pe_/)
+    assert.match(people.bea.principalId, /^pe_/)
     assert.notEqual(people.ada.principalId, people.owner.principalId)
     assert.notEqual(people.ada.principalId, people.bea.principalId)
 

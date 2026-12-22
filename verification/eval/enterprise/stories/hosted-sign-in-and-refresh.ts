@@ -130,8 +130,8 @@ export default story(
       )
       sessions.push(member)
 
-      assert.ok(admin.client.productSession?.principalId?.startsWith("ext_principal_"))
-      assert.ok(member.client.productSession?.principalId?.startsWith("ext_principal_"))
+      assert.ok(admin.client.productSession?.principalId?.startsWith("pe_"))
+      assert.ok(member.client.productSession?.principalId?.startsWith("pe_"))
       const memberId = member.client.productSession!.principalId!
       const directory = await admin.client.shares.candidates()
       const listedMember = directory.people.find((each) => each.principalId === memberId)
@@ -414,7 +414,7 @@ export default story(
         assert.equal(phone.signedInAfter, "Ok(true)")
         assert.equal(phone.keychainHoldsToken, true)
         assert.ok((phone.refreshDueInMs ?? 0) > 0)
-        assert.ok(phone.principalId?.startsWith("ext_principal_"))
+        assert.ok(phone.principalId?.startsWith("pe_"))
         assert.equal(phone.refresh?.ok, true)
         assert.equal(phone.signOut, "Ok(())")
         assert.equal(phone.openAfterSignOut, "SignedOut")

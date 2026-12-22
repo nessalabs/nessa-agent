@@ -12,6 +12,7 @@ sourceRevision: "d9a2982c620193d7ae527a735758b1772c49d1c5"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-gateway/src/product/installed_apps.rs
   - crates/nessa-apps-core/src/update.rs
   - crates/nessa-apps-core/src/setup.rs
   - crates/nessa-apps-core/src/source_request.rs
@@ -77,7 +78,9 @@ stateDiagram-v2
   shown half made, and a reinstall gets a new one. Setup holds the install
   lock, a step is kept only for the install that started it, and its audit
   record is written before the store keeps it. The app gets a credential
-  and a sidebar place only once setup is live.
+  and a sidebar place only once setup is live. A gateway that runs no
+  conversations has no project step, so its install row is already live:
+  it admits the app and reports the step as `live`.
 - **Load check.** The page loads only when the bytes kept for it have the
   approved digest; swapped files are refused.
 - **The generation.** A credential is issued at the generation in force,
