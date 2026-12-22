@@ -7,6 +7,7 @@ export { maySend, type HeldChange, type HeldView } from "./model/held"
 export type { AccountKeySource, CopiesSource, UsageSource } from "./application/ports"
 export {
   CloudProvider,
+  CloudSourcesOf,
   useCloudSources,
   useHeld,
   type CloudSources,
