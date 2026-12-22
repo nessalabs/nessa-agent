@@ -46,6 +46,9 @@ function usePressed<T, C>(
 ): Pressed<T, C> {
   const isAnswered =
     change.kind === "unsure" && read.kind === "read" && !awaits(read.value, change.change)
+  useEffect(() => {
+    if (isAnswered) dismiss()
+  }, [isAnswered, dismiss])
   return {
     read,
     change: isAnswered ? { kind: "none" } : change,

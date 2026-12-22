@@ -64,6 +64,8 @@ export function checkMayChange(
   if (held.refuses.includes(change.kind)) refuse({ kind: "not_allowed" })
   if ("over" in change && change.over !== held.page.change)
     refuse({ kind: "changed_since" })
+  if ("overClash" in change && change.overClash !== held.clash?.change)
+    refuse({ kind: "changed_since" })
   if ("overTogether" in change && change.overTogether !== held.page.together.change)
     refuse({ kind: "changed_since" })
 }
@@ -105,7 +107,11 @@ export function mergedPage(held: HeldPage, now: number): HeldPage {
   return {
     ...held,
     newest: { version, what: "Both changes together", at: now },
-    clash: { ...held.clash, merge: { kind: "merged", version } },
+    clash: {
+      ...held.clash,
+      change: held.clash.change + 1,
+      merge: { kind: "merged", version },
+    },
   }
 }
 
@@ -239,7 +245,10 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
     case "merge":
       if (clash?.merge.kind !== "not_started" && clash?.merge.kind !== "failed")
         return refuse({ kind: "not_allowed" })
-      return { ...held, clash: { ...clash, merge: { kind: "merging" } } }
+      return {
+        ...held,
+        clash: { ...clash, change: clash.change + 1, merge: { kind: "merging" } },
+      }
   }
 }
 

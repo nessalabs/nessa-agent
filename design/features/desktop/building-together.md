@@ -27,6 +27,9 @@ and make it their own.
   change number from that look, so a publish by someone else after the look is
   refused by the cloud. Read the other way round, the number could be newer than
   the answer about the clash, and the publish would take the other one out.
+- A **merge** names the clash it is for by the clash's own change number, which
+  moves when someone publishes again and when a merge starts, ends or fails. So a
+  merge that never arrived is told apart from one that ran and failed.
 - A **draft** says whether the version people see is in it (`hasLive`).
 - A **copy** or the app itself is **brought** to this computer, and the answer
   names the artifact to open.
@@ -69,17 +72,17 @@ stateDiagram-v2
 ## Requirements
 
 - **BUILDUI-001** [property]: Publishing from these screens never takes out a change that people already saw, in any order of publishes, reads and merges by two people.
-  Required scenarios: two-builders, clash-read-first-is-caught, unmerged-is-caught, old-draft-is-caught, both-changes-go-live
+  Required scenarios: two-builders, page-read-first, clash-read-first-is-caught, unmerged-is-caught, old-draft-is-caught, both-changes-go-live
 - **BUILDUI-002**: The two-changes box says who published first, then that the agent is merging, that both changes are in, or that merging failed. It publishes only the merged version, and closing the box does not stop the merge.
-  Required scenarios: behind, no-note, merging, merged, merge-failed, reopened, merged-again
+  Required scenarios: behind, no-note, merging, merged, merge-failed, reopened, merged-again, later-version
 - **BUILDUI-003**: Builders are the owner and the people with the build role. The owner invites by email and removes; a builder sees the same list without either. The list is whole, and each person says whether they joined.
-  Required scenarios: owner-list, builder-list, whole-list, invite, already-invited, remove
+  Required scenarios: owner-list, builder-list, whole-list, invite, already-invited, remove, who-builds
 - **BUILDUI-004**: While a draft is open, the app shows a strip that names it and publishes it. A draft without the live version in it is not offered for publishing. A builder can start one from a version that is not published, update it and close it. A press that would take out another builder's draft says that it replaces it.
   Required scenarios: strip, publish-draft, old-draft, start-draft, update-draft, close-draft, other-builders-draft
 - **BUILDUI-005**: Making a copy, or getting an app one was invited to build, brings one artifact, however often the answer is lost, and opens it once. A copy says that nothing people wrote comes along, and is asked for by the page's address alone: what follows `#` in a private link stays here.
   Required scenarios: copy-opens, copy-lost-answer, copies-off, link-only, get-app, get-app-lost-answer, unpublished-versions, left-early
 - **BUILDUI-006**: Every refusal is said in words where the press was. A lost press is offered again, as the same press, only while the page still waits for it. Once the page shows that it went through or that someone was faster, the screen goes on from there. It never says that nothing changed, and a lost press never holds up another one.
-  Required scenarios: every-refusal, lost-answer, answer-seen, moved-on, not-read
+  Required scenarios: every-refusal, lost-answer, awaits, answer-seen, moved-on, not-read
 
 ## Alternatives
 

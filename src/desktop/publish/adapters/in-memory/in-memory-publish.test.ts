@@ -71,7 +71,7 @@ describe("the publishing stand-in", () => {
     })
     let heard = 0
     source.follow(() => (heard += 1))
-    await source.change("press-2", { kind: "merge", pageId })
+    await source.change("press-2", { kind: "merge", pageId, overClash: 1 })
     expect((await source.clash(pageId))?.merge).toEqual({ kind: "merging" })
     passTime()
     expect(heard).toBe(2)
@@ -128,7 +128,7 @@ describe("the publishing stand-in", () => {
     })
     expect((await refusalFrom(live)).kind).toBe("changed_since")
     expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
-    await source.change("press-4", { kind: "merge", pageId })
+    await source.change("press-4", { kind: "merge", pageId, overClash: 1 })
     passTime()
     expect((await source.clash(pageId))?.merge.kind).toBe("merged")
     const old = source.change("press-5", {
@@ -200,7 +200,9 @@ describe("the publishing stand-in", () => {
   it("[BUILDUI-002|test|merge-failed] a merge that failed can be asked for again", async () => {
     const { source, passTime } = worldOf("build-merge-failed")
     expect((await source.clash(pageId))?.merge.kind).toBe("failed")
-    await source.change("press-1", { kind: "merge", pageId })
+    await source.change("press-1", { kind: "merge", pageId, overClash: 1 })
+    const again = source.change("press-2", { kind: "merge", pageId, overClash: 1 })
+    expect(await refusalFrom(again)).toEqual({ kind: "changed_since" })
     passTime()
     expect((await source.clash(pageId))?.merge.kind).toBe("merged")
   })

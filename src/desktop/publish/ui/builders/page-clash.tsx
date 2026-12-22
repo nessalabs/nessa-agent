@@ -65,9 +65,10 @@ export function PageClash({
             variant="inverse"
             size="30"
             disabled={isWaiting}
-            onClick={() =>
-              press(isMerged ? step.publish : { kind: "merge", pageId: page.pageId })
-            }
+            onClick={() => {
+              if (step.kind === "merged") press(step.publish)
+              else if (step.kind !== "merging") press(step.merge)
+            }}
           >
             {change.kind === "unsure" ? "Try again" : buttonWords(step, isWaiting)}
           </Button>

@@ -116,12 +116,12 @@ const dialogs = {
   "Two changes, merged": ["cloud=build-merged"],
   "Two changes, merge failed": ["cloud=build-merge-failed"],
   "Two changes, publish lost": ["cloud=build-merged&answer=lost", "Publish version 5"],
-  "Make a copy": ["cloud=publish-live&dialog=copy"],
+  "Make a copy": ["cloud=publish-live&view=copy"],
   "Make a copy, link given": [
-    "cloud=publish-live&dialog=copy&link&answer=waiting",
+    "cloud=publish-live&view=copy&link&answer=waiting",
     "Make a copy",
   ],
-  "Make a copy, refused": ["cloud=publish-live&dialog=copy&link", "Make a copy"],
+  "Make a copy, refused": ["cloud=publish-live&view=copy&link", "Make a copy"],
 } as const satisfies Record<string, readonly [query: string, press?: string]>
 
 export const Dialogs = matrix(

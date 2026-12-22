@@ -124,7 +124,9 @@ and the screens do not depend on how:
   that.
 - **Merging two versions.** `clash` and the `merge` change have no method yet.
   An adapter turns `merge` into a `page.checkOut` over the newest version here
-  and an ordinary message to the agent in the app's chat.
+  and an ordinary message to the agent in the app's chat. `clash.change` moves
+  with every publish by someone else and every start or end of a merge, and
+  `merge` is refused with `changed_since` over an older one.
 - **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. The same
   request answers with the same artifact and version however often it is sent.
 - **Who published first.** `clash` names both people by id as well as by name, so

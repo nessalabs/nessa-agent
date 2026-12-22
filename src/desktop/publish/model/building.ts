@@ -10,7 +10,12 @@ export interface Building {
 
 export type ClashStep =
   | { readonly kind: "settled" }
-  | { readonly kind: "behind" | "merging" | "failed"; readonly clash: PageClash }
+  | { readonly kind: "merging"; readonly clash: PageClash }
+  | {
+      readonly kind: "behind" | "failed"
+      readonly clash: PageClash
+      readonly merge: BuildingChange
+    }
   | {
       readonly kind: "merged"
       readonly clash: PageClash
@@ -29,13 +34,17 @@ export type DraftStep =
 
 export function clashStep({ page, clash }: Building): ClashStep {
   if (clash === null) return { kind: "settled" }
-  const { merge } = clash
+  const { merge, change: overClash } = clash
   switch (merge.kind) {
-    case "not_started":
-      return { kind: "behind", clash }
     case "merging":
+      return { kind: "merging", clash }
+    case "not_started":
     case "failed":
-      return { kind: merge.kind, clash }
+      return {
+        kind: merge.kind === "failed" ? "failed" : "behind",
+        clash,
+        merge: { kind: "merge", pageId: page.pageId, overClash },
+      }
     case "merged": {
       const version = Math.max(merge.version, page.ready?.version ?? 0)
       const { pageId, change: over } = page
@@ -91,19 +100,23 @@ export function buildingAwaits(building: Building, change: PageChange): boolean 
       return isSamePress(nextDraft(page), change)
     case "close_draft":
       return page.draft?.releaseId === change.releaseId
-    case "merge":
-      return clashStep(building).kind === "behind"
+    case "merge": {
+      const step = clashStep(building)
+      return "merge" in step && isSamePress(step.merge, change)
+    }
     default:
       return false
   }
 }
 
+export function hasInvited(people: readonly PagePerson[], address: string): boolean {
+  return people.some(({ email }) => email?.toLowerCase() === address.toLowerCase())
+}
+
 export function peopleAwait(people: readonly PagePerson[], change: PageChange): boolean {
   switch (change.kind) {
     case "invite":
-      return !people.some(
-        ({ email }) => email?.toLowerCase() === change.email.toLowerCase(),
-      )
+      return !hasInvited(people, change.email)
     case "remove_person":
       return people.some(
         ({ personId, change: at }) =>

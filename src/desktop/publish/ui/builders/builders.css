@@ -138,7 +138,7 @@
   transition: color var(--desktop-fast) ease;
 }
 
-.building-foot > .building-text:last-child,
+.building-actions > .building-text:last-child,
 .building-row > .building-text {
   margin-inline-end: -6px;
 }
@@ -171,6 +171,17 @@
   padding-top: 14px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);
+}
+
+.building-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.building-note > .building-text {
+  padding: 0;
 }
 
 .building-foot > span {

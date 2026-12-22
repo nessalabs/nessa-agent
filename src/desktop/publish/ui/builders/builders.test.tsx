@@ -69,15 +69,13 @@ function worldOf(name: string, change: Partial<PublishSource> = {}) {
   const publish = scene && sampleCloud(scene, world.ports).publish
   if (!publish) throw new Error(`${name} has no publishing`)
   const source: PublishSource = { ...publish, ...change }
+  const sources = { publish: source }
   const show = async (screen: ReactNode) => {
     act(() =>
       root.render(
         <StrictMode>
           <ClockProvider now={() => testNow} elapsed={() => 0}>
-            <CloudProvider
-              sources={{ publish: source }}
-              newId={() => `press-${(made += 1)}`}
-            >
+            <CloudProvider sources={sources} newId={() => `press-${(made += 1)}`}>
               {screen}
             </CloudProvider>
           </ClockProvider>
@@ -338,7 +336,7 @@ describe("a draft", () => {
     expect(button("Update draft")).toBeUndefined()
     await press("Merge…")
     expect(onMerge).toHaveBeenCalled()
-    await act(async () => source.change("merge", { kind: "merge", pageId }))
+    await act(async () => source.change("merge", { kind: "merge", pageId, overClash: 1 }))
     act(passTime)
     await settle()
     await press("Update draft")
@@ -411,6 +409,9 @@ describe("bringing an app here", () => {
     type("Link to the app", `${appUrl}#sprint-board`)
     await press("Make a copy")
     expect(onOpen.mock.calls).toEqual([[answers[0]]])
+    const later = vi.fn()
+    await show(<CopyPage onClose={() => {}} onOpen={later} />)
+    expect(later).not.toHaveBeenCalled()
   })
 
   it("[BUILDUI-005|test|copy-lost-answer] a lost answer is asked again and gives the same copy", async () => {
@@ -585,7 +586,9 @@ describe("what a press says when it does not go through", () => {
       },
       clash: async (id) => {
         const clash = await publish.clash(id)
-        return clash && isLater ? { ...clash, merge: { kind: "not_started" } } : clash
+        return clash && isLater
+          ? { ...clash, change: 9, merge: { kind: "not_started" } }
+          : clash
       },
       change: async (_id, { kind }) => {
         sent.push(kind)
@@ -655,6 +658,72 @@ describe("what a press says when it does not go through", () => {
     await settle()
     expect(onOpenArtifact).not.toHaveBeenCalled()
     expect(shown()).not.toContain("Getting it…")
+  })
+
+  it("[BUILDUI-006|test|answer-seen] a press the page once answered does not come back", async () => {
+    const { publish, show, sent } = losing("publish-update", "lands")
+    await show(tab(await publish.page(pageId)))
+    await press("Test it first")
+    expect(shown()).toContain("Draft 4 is open for testing.")
+    const { draft } = await publish.page(pageId)
+    if (!draft) throw new Error("No draft")
+    const { releaseId } = draft
+    await act(async () =>
+      publish.change("maya-1", { kind: "close_draft", pageId, releaseId }),
+    )
+    await settle()
+    expect(button("Try again")).toBeUndefined()
+    await press("Test it first")
+    expect(sent[1]?.id).not.toBe(sent[0]?.id)
+    expect((await publish.page(pageId)).draft?.version).toBe(4)
+  })
+
+  it("[BUILDUI-006|test|lost-answer] a lost second merge is said and sent again", async () => {
+    const { publish, show, sent } = losing("build-merge-failed", "is lost")
+    await show(clashBox())
+    await press("Merge again")
+    expect(shown()).toContain(refusalWords({ kind: "unanswered" }))
+    await press("Try again")
+    expect(sent[1]).toEqual(sent[0])
+    expect((await publish.clash(pageId))?.merge.kind).toBe("merging")
+  })
+
+  it("[BUILDUI-006|test|moved-on] an address being typed stays when something else is pressed", async () => {
+    const refused = worldOf("build-builders")
+    await refused.show(tab(await refused.source.page(pageId)))
+    type("Invite a builder by email", "priya@example.com")
+    await press("Invite")
+    type("Invite a builder by email", "new@example.com")
+    await press("Remove Maya")
+    expect(document.querySelector("input")?.value).toBe("new@example.com")
+    const lost = losing("build-builders", "is lost")
+    await lost.show(tab(await lost.publish.page(pageId)))
+    type("Invite a builder by email", "ana@example.com")
+    await press("Invite")
+    await press("Remove Maya")
+    expect(document.querySelector("input")?.value).toBe("ana@example.com")
+  })
+
+  it("[BUILDUI-006|test|every-refusal] a refused draft says why", async () => {
+    const { source, show } = worldOf("publish-update", {
+      change: async () => {
+        throw new CloudRefused({ kind: "paused" })
+      },
+    })
+    await show(tab(await source.page(pageId)))
+    await press("Test it first")
+    expect(shown()).toContain(refusalWords({ kind: "paused" }))
+  })
+
+  it("[BUILDUI-003|test|who-builds] someone who only views gets no draft controls", async () => {
+    const { publish } = worldOf("build-draft")
+    const { source, show } = worldOf("build-draft", {
+      page: async (id) => ({ ...(await publish.page(id)), yourRole: "view" }),
+    })
+    await show(strip)
+    expect(shown()).toBe("")
+    await show(tab(await source.page(pageId)))
+    expect(shown()).not.toContain("Draft 4")
   })
 
   it("[BUILDUI-006|test|not-read] drafts that cannot be read say so", async () => {

@@ -1,4 +1,5 @@
 export interface PageClash {
+  readonly change: number
   readonly theirs: {
     readonly what?: string
     readonly personId: string

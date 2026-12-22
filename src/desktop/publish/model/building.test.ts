@@ -4,7 +4,15 @@ import {
   reachableStates,
   type Invariant,
 } from "../../model/check-reachable"
-import { clashStep, draftStep, nextDraft, type Building } from "./building"
+import {
+  buildingAwaits,
+  clashStep,
+  draftStep,
+  mayBuild,
+  nextDraft,
+  peopleAwait,
+  type Building,
+} from "./building"
 import type { PageClash } from "./clash"
 import type { PublishedPage } from "./page"
 import type { PageChange } from "./page-change"
@@ -79,13 +87,17 @@ function clashOf(cloud: Cloud): PageClash | null {
   if (cloud.newest.has === cloud.has) return null
   if (!isBehind(cloud)) {
     if (!hasMerged(cloud)) return null
-    return clashWith({ kind: "merged", version: cloud.newest.version })
+    return clashWith(cloud, { kind: "merged", version: cloud.newest.version })
   }
-  return clashWith({ kind: cloud.merging === null ? "not_started" : "merging" })
+  return clashWith(cloud, { kind: cloud.merging === null ? "not_started" : "merging" })
 }
 
-function clashWith(merge: PageClash["merge"]): PageClash {
+const clashChange = ({ change, newest, merging }: Cloud) =>
+  change * 100 + newest.version * 10 + (merging === null ? 0 : 1)
+
+function clashWith(cloud: Cloud, merge: PageClash["merge"]): PageClash {
   return {
+    change: clashChange(cloud),
     theirs: { personId: "maya", by: "Maya", at: 1 },
     yours: { personId: "you", at: 2 },
     merge,
@@ -166,7 +178,7 @@ function answered(cloud: Cloud, press: PageChange): Cloud {
       return { ...cloud, draft: { has, over } }
     }
     case "merge":
-      return isBehind(cloud)
+      return isBehind(cloud) && press.overClash === clashChange(cloud)
         ? { ...cloud, merging: { has: cloud.has, over: cloud.change } }
         : cloud
     default:
@@ -200,10 +212,10 @@ function world({ pageFirst, mergeOffer, draftOffer }: Screen) {
             ? { ...state, clash: cloud }
             : undefined
           : { ...state, clash: cloud, page: null }
-      case "merge":
-        return building && clashStep(building).kind === "behind"
-          ? pressed(state, { kind: "merge", pageId: "page" })
-          : undefined
+      case "merge": {
+        const step = building && clashStep(building)
+        return step && "merge" in step ? pressed(state, step.merge) : undefined
+      }
       case "the agent saves": {
         const { merging, newest } = cloud
         if (merging === null) return undefined
@@ -299,5 +311,128 @@ describe("two people build one app", () => {
     expect(check({ draftOffer: ignoresItsAge }).violation?.invariant).toBe(
       nothingLost.name,
     )
+  })
+})
+
+describe("whether the page still waits for a lost press", () => {
+  const cloud: Cloud = { ...start.cloud, change: 3 }
+  const settled: Building = { page: pageOf(cloud), clash: null }
+  const { ready: _published, ...upToDate } = settled.page
+  const draft = {
+    releaseId: "draft-1",
+    version: 2,
+    by: "Sam",
+    at: 1,
+    url: "https://draft.nessa.page",
+    hasLive: true,
+  }
+  const drafted = (releaseId: string, version = 2, hasLive = true): Building => ({
+    page: { ...settled.page, draft: { ...draft, releaseId, version, hasLive } },
+    clash: null,
+  })
+  const clashing = (merge: PageClash["merge"], change = 5): Building => ({
+    ...settled,
+    clash: { ...clashWith(cloud, merge), change },
+  })
+  const merge = { kind: "merge", pageId: "page", overClash: 5 } as const
+  const update = { kind: "update", pageId: "page", version: 7, over: 3 } as const
+  const live = {
+    kind: "make_live",
+    pageId: "page",
+    releaseId: "draft-1",
+    over: 3,
+  } as const
+  const newDraft = {
+    kind: "publish_draft",
+    pageId: "page",
+    artifact: { gatewayId: "local", artifactId: "trip" },
+    version: 2,
+  } as const
+  const close = { kind: "close_draft", pageId: "page", releaseId: "draft-1" } as const
+
+  it.each<[string, PageChange, Building, boolean]>([
+    ["a merge that did not arrive", merge, clashing({ kind: "not_started" }), true],
+    ["a second merge that did not arrive", merge, clashing({ kind: "failed" }), true],
+    ["a merge that is running", merge, clashing({ kind: "merging" }, 6), false],
+    ["a merge that ran and failed", merge, clashing({ kind: "failed" }, 7), false],
+    ["a merge over an older clash", merge, clashing({ kind: "not_started" }, 9), false],
+    ["a merge of nothing", merge, settled, false],
+    ["a publish", update, clashing({ kind: "merged", version: 7 }), true],
+    [
+      "a publish of an older merge",
+      update,
+      clashing({ kind: "merged", version: 8 }),
+      false,
+    ],
+    ["a publish that arrived", update, settled, false],
+    ["a publish of a draft", live, drafted("draft-1"), true],
+    ["a publish of a draft that arrived", live, settled, false],
+    ["a publish of a draft now old", live, drafted("draft-1", 2, false), false],
+    [
+      "a publish of a draft over an older page",
+      { ...live, over: 2 },
+      drafted("draft-1"),
+      false,
+    ],
+    ["a draft", newDraft, settled, true],
+    ["a draft that arrived", newDraft, drafted("draft-1"), false],
+    [
+      "a draft that replaces one",
+      { ...newDraft, replaces: "draft-0" },
+      drafted("draft-0", 1),
+      true,
+    ],
+    [
+      "a draft of a version now published",
+      newDraft,
+      { page: upToDate, clash: null },
+      false,
+    ],
+    ["closing a draft", close, drafted("draft-1"), true],
+    ["closing a draft that is closed", close, settled, false],
+    ["closing a draft since replaced", close, drafted("draft-2"), false],
+  ])("[BUILDUI-006|test|awaits] %s", (_, press, building, waits) => {
+    expect(buildingAwaits(building, press)).toBe(waits)
+  })
+
+  it("[BUILDUI-006|test|awaits] people wait for an invite until they are on the list, and for a removal until they are not", () => {
+    const ana = {
+      personId: "ana",
+      name: "Ana",
+      email: "Ana@example.com",
+      role: "build",
+      state: "invited",
+      here: false,
+      change: 2,
+    } as const
+    const invite = {
+      kind: "invite",
+      pageId: "page",
+      email: "ana@example.com",
+      role: "build",
+    } as const
+    const remove = { kind: "remove_person", pageId: "page", personId: "ana" } as const
+    expect(peopleAwait([], invite)).toBe(true)
+    expect(peopleAwait([ana], invite)).toBe(false)
+    expect(peopleAwait([ana], { ...remove, overPerson: 2 })).toBe(true)
+    expect(peopleAwait([ana], { ...remove, overPerson: 1 })).toBe(false)
+    expect(peopleAwait([], { ...remove, overPerson: 2 })).toBe(false)
+  })
+
+  it("[BUILDUI-002|test|later-version] a version made after the merge is the one that is published", () => {
+    const later = clashing({ kind: "merged", version: 7 })
+    const step = clashStep({
+      ...later,
+      page: { ...later.page, ready: { version: 9, at: 1 } },
+    })
+    expect(step).toMatchObject({ version: 9, publish: { version: 9, over: 3 } })
+  })
+
+  it("[BUILDUI-003|test|who-builds] only the owner and builders build", () => {
+    const roles = ["owner", "build", "edit", "comment", "view"] as const
+    expect(roles.filter((yourRole) => mayBuild({ ...settled.page, yourRole }))).toEqual([
+      "owner",
+      "build",
+    ])
   })
 })

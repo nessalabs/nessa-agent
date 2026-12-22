@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { ReadFailure } from "../../../teams/ui/read-failure"
+import type { HeldChange } from "../../../cloud/model/held"
 import type { Brought } from "../../model/bring"
 import {
   buildersOf,
   clashStep,
   draftStep,
+  hasInvited,
   isMissingHere,
   mayBuild,
   mayInvite,
   nextDraft,
   type Building,
 } from "../../model/building"
+import type { PageChange } from "../../model/page-change"
 import type { PublishedPage } from "../../model/page"
 import type { PagePerson } from "../../model/people"
 import { draftName } from "./draft-bar"
@@ -45,8 +48,8 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
     <div className="building-page">
       {isOwner ? (
         <Invite
-          isBusy={isBusy(change)}
-          isDone={change.kind === "none"}
+          change={change}
+          people={read.kind === "read" ? read.value : []}
           onInvite={(email) => press({ kind: "invite", pageId, email, role: "build" })}
         />
       ) : null}
@@ -88,28 +91,38 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
 }
 
 function Invite({
-  isBusy,
-  isDone,
+  change,
+  people,
   onInvite,
 }: {
-  isBusy: boolean
-  isDone: boolean
+  change: HeldChange<PageChange>
+  people: readonly PagePerson[]
   onInvite: (email: string) => boolean
 }) {
   const [email, setEmail] = useState("")
-  const sent = useRef(false)
+  const asked = useRef<{ readonly email: string; readonly isDone: boolean } | null>(null)
   useEffect(() => {
-    if (!sent.current || !isDone) return
-    sent.current = false
-    setEmail("")
-  }, [isDone])
+    if (change.kind !== "none") {
+      asked.current =
+        change.kind !== "refused" && change.change.kind === "invite"
+          ? { email: change.change.email, isDone: change.kind === "confirming" }
+          : null
+      return
+    }
+    if (!asked.current) return
+    const { email: sent, isDone } = asked.current
+    asked.current = null
+    if (isDone || hasInvited(people, sent))
+      setEmail((typed) => (typed.trim() === sent ? "" : typed))
+  }, [change, people])
+  const isWaiting = isBusy(change)
   const isEmail = /^\S+@\S+$/.test(email.trim())
   return (
     <form
       className="building-field"
       onSubmit={(event) => {
         event.preventDefault()
-        if (isEmail && !isBusy) sent.current = onInvite(email.trim())
+        if (isEmail && !isWaiting) onInvite(email.trim())
       }}
     >
       <input
@@ -117,10 +130,10 @@ function Invite({
         aria-label="Invite a builder by email"
         placeholder="Invite by email"
         value={email}
-        readOnly={isBusy}
+        readOnly={isWaiting}
         onChange={(event) => setEmail(event.target.value)}
       />
-      <Button type="submit" variant="inverse" size="28" disabled={!isEmail || isBusy}>
+      <Button type="submit" variant="inverse" size="28" disabled={!isEmail || isWaiting}>
         Invite
       </Button>
     </form>
@@ -218,41 +231,43 @@ function Drafts({
               ? `${draftName(step.draft)} is older than what people see.`
               : `${draftName(step.draft)} is open for testing.`}
         </span>
-        {step.kind === "none" ? null : (
-          <button
-            type="button"
-            className="building-text"
-            disabled={isWaiting}
-            onClick={() =>
-              press({ kind: "close_draft", pageId, releaseId: step.draft.releaseId })
-            }
-          >
-            Close draft
-          </button>
-        )}
-        {mustMerge ? (
-          <Button variant="tinted" size="28" onClick={onMerge}>
-            Merge…
-          </Button>
-        ) : next ? (
-          <Button
-            variant="tinted"
-            size="28"
-            disabled={isWaiting}
-            onClick={() => press(next)}
-          >
-            {step.kind === "none"
-              ? "Test it first"
-              : step.draft.version === undefined
-                ? "Replace draft"
-                : "Update draft"}
-          </Button>
-        ) : null}
-        {step.kind === "open" ? (
-          <Button variant="tinted" size="28" onClick={() => onOpenLink(step.draft.url)}>
-            Open draft
-          </Button>
-        ) : null}
+        <div className="building-actions">
+          {step.kind === "none" ? null : (
+            <button
+              type="button"
+              className="building-text"
+              disabled={isWaiting}
+              onClick={() =>
+                press({ kind: "close_draft", pageId, releaseId: step.draft.releaseId })
+              }
+            >
+              Close draft
+            </button>
+          )}
+          {mustMerge ? (
+            <Button variant="tinted" size="28" onClick={onMerge}>
+              Merge…
+            </Button>
+          ) : next ? (
+            <Button
+              variant="tinted"
+              size="28"
+              disabled={isWaiting}
+              onClick={() => press(next)}
+            >
+              {step.kind === "none"
+                ? "Test it first"
+                : step.draft.version === undefined
+                  ? "Replace draft"
+                  : "Update draft"}
+            </Button>
+          ) : null}
+          {step.kind === "open" ? (
+            <Button variant="tinted" size="28" onClick={() => onOpenLink(step.draft.url)}>
+              Open draft
+            </Button>
+          ) : null}
+        </div>
       </div>
       <PressNote change={change} press={press} />
     </>
