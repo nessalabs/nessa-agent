@@ -39,6 +39,7 @@ impl AccountKeys {
                 .iter()
                 .partition(|(key, _)| last.as_ref().is_some_and(|last| *key <= last));
             for (key, listed) in after.into_iter().chain(before) {
+                self.may_go_on_by_itself(&here.line.session.account)?;
                 match self.lock_key_again(&here, key, listed).await {
                     Ok(one) => {
                         changed |= one;
@@ -72,7 +73,7 @@ impl AccountKeys {
         order: Order,
         key: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let (here, by) = self.here_for(order).await?;
+        let (here, by) = self.here_for(&order).await?;
         let action = Action::RemoveArtifactKey {
             key: key.to_owned(),
         };

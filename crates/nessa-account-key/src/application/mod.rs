@@ -14,6 +14,7 @@ pub use approvals::{ApprovalView, JoiningView};
 pub use artifact_keys::{CopySignature, UnsignedCopy};
 pub use keeper::{AccountKeeper, Change, ChangeProblem};
 pub use keys::{AccountKeys, DeviceView, Order, Status, StatusView, World};
+pub use line::Progress;
 pub use nessa_account_key_core::CopyLock;
 pub use ports::{
     AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Caller, Clock, Initiator, KeptStore,

@@ -44,7 +44,15 @@ async fn spec_acctkey_011_both_devices_show_the_same_number_and_the_new_one_gets
     assert_eq!(desktop.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
     assert_eq!(laptop.secret(), desktop.secret());
-    assert_eq!(desktop.keys().devices().await.unwrap().len(), 2);
+    assert_eq!(
+        desktop
+            .keys()
+            .devices(&order(desktop.keys()))
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -98,7 +106,12 @@ async fn spec_acctkey_011_an_approval_ends_after_ten_minutes() {
             .await,
         Err(AccountKeyProblem::ApprovalNotFound)
     );
-    assert!(laptop.keys().approvals().await.unwrap().is_empty());
+    assert!(laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap()
+        .is_empty());
     assert_eq!(
         desktop.keys().status().await.unwrap().status,
         Status::Missing
@@ -126,7 +139,12 @@ async fn spec_acctkey_011_either_side_can_stop() {
         .stop_asking(order(desktop.keys()))
         .await
         .unwrap();
-    assert!(laptop.keys().approvals().await.unwrap().is_empty());
+    assert!(laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[tokio::test]
@@ -155,10 +173,10 @@ async fn spec_acctkey_011_restarts_and_lost_answers_do_not_break_an_approval() {
         Fault::AnswerLost,
         Fault::AnswerLost,
     ]);
-    let mut listed = laptop.keys().approvals().await;
+    let mut listed = laptop.keys().approvals(&order(laptop.keys())).await;
     while listed.is_err() {
         laptop.restart();
-        listed = laptop.keys().approvals().await;
+        listed = laptop.keys().approvals(&order(laptop.keys())).await;
     }
     desktop.restart();
     let mut number = None;
@@ -173,7 +191,11 @@ async fn spec_acctkey_011_restarts_and_lost_answers_do_not_break_an_approval() {
     }
     let number = number.unwrap();
     laptop.restart();
-    let listed = laptop.keys().approvals().await.unwrap();
+    let listed = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].approval, asked.approval);
     assert_eq!(listed[0].number.as_ref(), Some(&number));
@@ -212,7 +234,11 @@ async fn spec_acctkey_012_a_swapped_key_changes_the_number() {
         .ask_to_be_let_in(order(desktop.keys()))
         .await
         .unwrap();
-    laptop.keys().approvals().await.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     let theirs = KeyPairs::of(&AccountSecret::random(&OsEntropy).unwrap())
         .unwrap()
         .halves();
@@ -227,7 +253,11 @@ async fn spec_acctkey_012_a_swapped_key_changes_the_number() {
     }));
     let joining = desktop.keys().status().await.unwrap().joining.unwrap();
     desktop.directory.tell(Lie::None);
-    let listed = laptop.keys().approvals().await.unwrap();
+    let listed = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     let there = listed[0].number.clone().unwrap();
     assert_ne!(joining.number.as_ref(), Some(&there));
     assert_eq!(
@@ -253,13 +283,21 @@ async fn spec_acctkey_012_a_key_that_breaks_its_promise_is_never_shown_a_number(
         .ask_to_be_let_in(order(desktop.keys()))
         .await
         .unwrap();
-    laptop.keys().approvals().await.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     desktop.keys().status().await.unwrap();
     laptop.directory.tell(Lie::Shown(ApprovalShown {
         sealing: to_text(&support::half(9)),
         nonce: to_text(&[9; 32]),
     }));
-    let listed = laptop.keys().approvals().await.unwrap();
+    let listed = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     assert!(listed.iter().all(|one| one.number.is_none()));
     assert_eq!(
         laptop
@@ -269,7 +307,11 @@ async fn spec_acctkey_012_a_key_that_breaks_its_promise_is_never_shown_a_number(
         Err(AccountKeyProblem::ApprovalNumberWrong)
     );
     laptop.directory.tell(Lie::None);
-    let listed = laptop.keys().approvals().await.unwrap();
+    let listed = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     let joining = desktop.keys().status().await.unwrap().joining.unwrap();
     assert!(joining.number.is_some());
     assert_eq!(listed[0].number, joining.number);
@@ -402,12 +444,20 @@ async fn spec_acctkey_012_a_promise_or_name_of_another_shape_is_not_kept() {
         .unwrap();
     laptop.directory.tell(Lie::Promise("x".repeat(1024 * 1024)));
     assert_eq!(
-        laptop.keys().approvals().await,
+        laptop.keys().approvals(&order(laptop.keys())).await,
         Err(AccountKeyProblem::Service(KeyServiceProblem::Malformed))
     );
     assert!(laptop.vault.kept(&laptop.account).letting_in.is_empty());
     laptop.directory.tell(Lie::None);
-    assert_eq!(laptop.keys().approvals().await.unwrap().len(), 1);
+    assert_eq!(
+        laptop
+            .keys()
+            .approvals(&order(laptop.keys()))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     assert_eq!(
         laptop
             .keys()
@@ -443,7 +493,7 @@ async fn spec_acctkey_022_ending_approvals_early_gives_the_service_no_more_guess
                 })
                 .collect();
             laptop.directory.tell(Lie::Approvals(asked.clone()));
-            let _ = laptop.keys().approvals().await;
+            let _ = laptop.keys().approvals(&order(laptop.keys())).await;
             let over = asked
                 .into_iter()
                 .map(|one| match one {
@@ -459,7 +509,7 @@ async fn spec_acctkey_022_ending_approvals_early_gives_the_service_no_more_guess
                 })
                 .collect();
             laptop.directory.tell(Lie::Approvals(over));
-            let _ = laptop.keys().approvals().await;
+            let _ = laptop.keys().approvals(&order(laptop.keys())).await;
             answers = laptop.directory.answers_given();
         }
         cloud.clock.pass_ms(1000);
@@ -563,7 +613,15 @@ async fn spec_acctkey_023_a_device_turned_away_after_a_failed_yes_stays_out() {
         phone.directory.tell(Lie::AccountKey(Box::new(held)));
         let _ = phone.keys().status().await;
         assert_ne!(phone.secret(), laptop.secret());
-        assert_eq!(laptop.keys().devices().await.unwrap().len(), 1);
+        assert_eq!(
+            laptop
+                .keys()
+                .devices(&order(laptop.keys()))
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
         phone.directory.tell(Lie::None);
         laptop
             .keys()

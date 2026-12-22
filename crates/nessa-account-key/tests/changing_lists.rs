@@ -310,7 +310,13 @@ async fn spec_acctkey_023_a_yes_is_written_also_when_the_device_is_named_already
     let desktop = cloud.next_device(&laptop, 2).await;
     let phone = cloud.device(1, 3, None);
     let (_, here, _there) = numbers(&laptop, &phone).await;
-    let first = laptop.keys().approvals().await.unwrap()[0].approval.clone();
+    let first = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap()[0]
+        .approval
+        .clone();
     laptop
         .keys()
         .let_in(order(laptop.keys()), &first, &here)
@@ -328,7 +334,11 @@ async fn spec_acctkey_023_a_yes_is_written_also_when_the_device_is_named_already
     cloud.clock.pass_ms(1);
     let asked = phone.keys().ask_to_be_let_in(order(phone.keys())).await;
     let asked = asked.unwrap();
-    laptop.keys().approvals().await.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     let number = phone
         .keys()
         .status()
@@ -338,7 +348,11 @@ async fn spec_acctkey_023_a_yes_is_written_also_when_the_device_is_named_already
         .unwrap()
         .number
         .unwrap();
-    laptop.keys().approvals().await.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     phone
         .keys()
         .confirm_number(order(phone.keys()), &asked.approval, &number)
@@ -361,7 +375,7 @@ async fn spec_acctkey_023_a_yes_is_written_also_when_the_device_is_named_already
         history.push(removal);
         cloud.service.replace_account(&laptop.account, history);
     }
-    let out = laptop.keys().devices().await.unwrap();
+    let out = laptop.keys().devices(&order(laptop.keys())).await.unwrap();
     assert!(
         yes.is_err() || out.iter().any(|one| one.device == phone.name),
         "yes said {yes:?} at revision {before} -> {after}, then the older removal undid it"

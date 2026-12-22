@@ -600,7 +600,7 @@ pub async fn numbers(on: &Device, new: &Device) -> (String, String, String) {
         .await
         .unwrap();
     assert_eq!(asked.number, None);
-    let listed = on.keys().approvals().await.unwrap();
+    let listed = on.keys().approvals(&order(on.keys())).await.unwrap();
     let mine = listed
         .iter()
         .find(|one| one.approval == asked.approval)
@@ -610,7 +610,7 @@ pub async fn numbers(on: &Device, new: &Device) -> (String, String, String) {
         (new.name.as_str(), &None)
     );
     let shown = new.keys().status().await.unwrap().joining.unwrap();
-    let listed = on.keys().approvals().await.unwrap();
+    let listed = on.keys().approvals(&order(on.keys())).await.unwrap();
     let there = listed
         .into_iter()
         .find(|one| one.approval == asked.approval)

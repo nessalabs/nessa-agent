@@ -235,7 +235,11 @@ async fn spec_acctkey_023_a_failed_yes_can_be_taken_back_after_the_service_calls
         revision: 4,
         expires_at_ms: support::START_MS + 600_000,
     }]));
-    laptop.keys().approvals().await.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     laptop.directory.tell(Lie::None);
     let away = laptop
         .keys()
@@ -262,7 +266,11 @@ async fn spec_acctkey_023_a_failed_yes_can_be_taken_back_after_ten_minutes() {
     let phone = cloud.device(1, 2, None);
     let (approval, held) = a_failed_yes(&cloud, &laptop, &phone).await;
     cloud.clock.pass_ms(600_000);
-    laptop.keys().approvals().await.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     let away = laptop
         .keys()
         .turn_away(order(laptop.keys()), &approval)
@@ -403,7 +411,8 @@ async fn spec_acctkey_018_approvals_are_not_told_after_signing_out() {
     numbers(&laptop, &phone).await;
     let (meddler, keys) = Meddler::over(&laptop);
     let pause = meddler.stop("approvals", 1);
-    let (told, ()) = tokio::join!(keys.approvals(), async {
+    let asked = order(&keys);
+    let (told, ()) = tokio::join!(keys.approvals(&asked), async {
         pause.reached.notified().await;
         laptop.sign_out();
         pause.go_on.notify_one();
@@ -440,7 +449,7 @@ async fn spec_acctkey_018_no_approval_is_answered_or_kept_while_the_audit_is_ful
         .await
         .unwrap();
     laptop.audit.full.store(true, Ordering::SeqCst);
-    let _ = laptop.keys().approvals().await;
+    let _ = laptop.keys().approvals(&order(laptop.keys())).await;
     let kept = laptop.vault.kept(&laptop.account).letting_in.len();
     assert_eq!((laptop.directory.answers_given(), kept), (0, 0));
 }
@@ -788,7 +797,11 @@ async fn spec_acctkey_011_both_sides_end_an_approval_on_their_own_clock() {
         }
     }
     laptop.directory.tell(Lie::Approvals(listed));
-    let seen = laptop.keys().approvals().await.unwrap();
+    let seen = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
     let ends = support::START_MS + 600_000;
     assert_eq!((asked.expires_at_ms, seen[0].expires_at_ms), (ends, ends));
 }
@@ -803,14 +816,27 @@ async fn spec_acctkey_011_an_approval_another_device_answered_is_not_shown() {
         .ask_to_be_let_in(order(phone.keys()))
         .await
         .unwrap();
-    assert_eq!(laptop.keys().approvals().await.unwrap().len(), 1);
+    assert_eq!(
+        laptop
+            .keys()
+            .approvals(&order(laptop.keys()))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     let mut listed = laptop.directory.approvals().await.unwrap();
     let Approval::Answered { answer, .. } = &mut listed[0] else {
         panic!("not answered");
     };
     answer.by = support::device(40);
     laptop.directory.tell(Lie::Approvals(listed));
-    assert!(laptop.keys().approvals().await.unwrap().is_empty());
+    assert!(laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[tokio::test]
@@ -830,7 +856,12 @@ async fn spec_acctkey_011_a_device_that_was_shut_out_forgets_its_approvals() {
         .recover(order(desktop.keys()), "code 1")
         .await
         .unwrap();
-    assert!(desktop.keys().approvals().await.unwrap().is_empty());
+    assert!(desktop
+        .keys()
+        .approvals(&order(desktop.keys()))
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[tokio::test]
@@ -866,10 +897,10 @@ async fn every_call_can_run_on_any_thread() {
     may_move(&keys.ask_to_be_let_in(order(keys)));
     may_move(&keys.confirm_number(order(keys), &id, &id));
     may_move(&keys.stop_asking(order(keys)));
-    may_move(&keys.approvals());
+    may_move(&keys.approvals(&order(&keys)));
     may_move(&keys.let_in(order(keys), &id, &id));
     may_move(&keys.turn_away(order(keys), &id));
-    may_move(&keys.devices());
+    may_move(&keys.devices(&order(&keys)));
     may_move(&keys.remove_device(order(keys), &id));
     may_move(&keys.set_server_access(order(keys), true));
     may_move(&keys.artifact_key_for(order_by(keys, Initiator::Upkeep), &id, KeyUse::Page));

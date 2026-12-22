@@ -1328,7 +1328,15 @@ async fn spec_acctkey_016_another_record_in_the_place_of_an_accepted_one_is_refu
     assert!(laptop.key(&support::key_id()).await.is_err());
     assert_eq!(laptop.directory.server_locks(), 0);
     laptop.directory.tell(Lie::None);
-    assert_eq!(laptop.keys().devices().await.unwrap().len(), 2);
+    assert_eq!(
+        laptop
+            .keys()
+            .devices(&order(laptop.keys()))
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
     assert_eq!(phone.secret(), laptop.secret());
 }
 

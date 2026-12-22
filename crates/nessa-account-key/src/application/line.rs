@@ -12,16 +12,56 @@ use nessa_cloud_contract::{
 use nessa_timer::clock;
 use tokio::sync::watch;
 
-use super::{keys::hold, KeptStore, KeyDirectory, Session, Sessions, StoreProblem};
+use super::{keys::hold, Initiator, KeptStore, KeyDirectory, Session, Sessions, StoreProblem};
 use crate::domain::{AccountKeyProblem, KeyServiceProblem};
 
 type Answer<Value> = Result<Value, AccountKeyProblem>;
 
-pub(super) struct Recorded(());
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Progress {
+    #[default]
+    NothingSent,
+    Sent,
+    Done,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Reached(Arc<Mutex<Progress>>);
+
+impl Reached {
+    pub(super) fn now(&self) -> Progress {
+        *hold(&self.0)
+    }
+
+    pub(super) fn reaches(&self, progress: Progress) {
+        let mut reached = hold(&self.0);
+        *reached = progress.max(*reached);
+    }
+}
+
+pub(super) struct By {
+    pub(super) initiator: Initiator,
+    pub(super) reached: Reached,
+}
+
+impl From<Initiator> for By {
+    fn from(initiator: Initiator) -> Self {
+        Self {
+            initiator,
+            reached: Reached::default(),
+        }
+    }
+}
+
+pub(super) struct Recorded(Reached);
 
 impl Recorded {
-    pub(super) fn after_the_audit() -> Self {
-        Self(())
+    pub(super) fn after_the_audit(reached: Reached) -> Self {
+        Self(reached)
+    }
+
+    fn sends(&self) {
+        self.0.reaches(Progress::Sent);
     }
 }
 
@@ -190,9 +230,10 @@ impl Line {
 
     pub(super) async fn save_account_key(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         request: &SaveAccountKeyRequest,
     ) -> Answer<AccountKey> {
+        on.sends();
         match self.ask(self.directory.save_account_key(request)).await {
             Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable)) => {
                 self.ask(self.directory.save_account_key(request)).await
@@ -203,47 +244,52 @@ impl Line {
 
     pub(super) async fn ask_for_approval(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         request: &AskForApprovalRequest,
     ) -> Answer<Approval> {
+        on.sends();
         self.ask(self.directory.ask_for_approval(request)).await
     }
 
     pub(super) async fn answer_approval(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         approval: &str,
         request: &AnswerApprovalRequest,
     ) -> Answer<Approval> {
+        on.sends();
         self.ask(self.directory.answer_approval(approval, request))
             .await
     }
 
     pub(super) async fn show_approval(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         approval: &str,
         request: &ShowApprovalRequest,
     ) -> Answer<Approval> {
+        on.sends();
         self.ask(self.directory.show_approval(approval, request))
             .await
     }
 
     pub(super) async fn close_approval(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         approval: &str,
         request: &CloseApprovalRequest,
     ) -> Answer<()> {
+        on.sends();
         self.ask(self.directory.close_approval(approval, request))
             .await
     }
 
     pub(super) async fn make_artifact_key(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         request: &MakeArtifactKeyRequest,
     ) -> Answer<ArtifactKey> {
+        on.sends();
         match self.ask(self.directory.make_artifact_key(request)).await {
             Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable)) => {
                 self.ask(self.directory.make_artifact_key(request)).await
@@ -254,10 +300,11 @@ impl Line {
 
     pub(super) async fn change_artifact_key(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         key: &KeyRef,
         request: &ChangeArtifactKeyRequest,
     ) -> Answer<ArtifactKey> {
+        on.sends();
         match self
             .ask(self.directory.change_artifact_key(key, request))
             .await
@@ -272,19 +319,21 @@ impl Line {
 
     pub(super) async fn remove_artifact_key(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         key: &KeyRef,
         request: &RemoveArtifactKeyRequest,
     ) -> Answer<()> {
+        on.sends();
         self.ask(self.directory.remove_artifact_key(key, request))
             .await
     }
 
     pub(super) async fn lock_for_servers(
         &self,
-        _: &Recorded,
+        on: &Recorded,
         request: &LockForServersRequest,
     ) -> Answer<ServerLock> {
+        on.sends();
         self.ask(self.directory.lock_for_servers(request)).await
     }
 }

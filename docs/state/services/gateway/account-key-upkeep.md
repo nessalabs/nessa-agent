@@ -17,9 +17,9 @@ model:
   config: tla/services/gateway/AccountKeyUpkeep.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T13:15:39.888Z
+  date: 2026-12-22T13:30:22.293Z
   config: tla/services/gateway/AccountKeyUpkeep.cfg
-  modelDigest: 5f3dae68f1e6a4288ab641760842e0efc08cee19bdcddcb9999e0b18d592594a
+  modelDigest: 941f034c6f81486f2043de8404a74301920046880f7e34046bf006dd1f08efd2
   states: 1423
   held:
     - TypeOK
@@ -70,7 +70,7 @@ stateDiagram-v2
 
 A pause the service names comes on top. It can be named in any answer, also in
 the answer to what a person did here. It is kept with the account and lasts its
-time: no signal shortens it, and neither does signing in again, opening the
+time: a run under way ends there, no signal shortens it, and neither does signing in again, opening the
 vault again, or a sign-in that can't be read for a moment.
 
 A signal is a sign-in, an opened vault, or a change the person made here. The

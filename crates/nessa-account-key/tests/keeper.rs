@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, AccountKeys, Change, ChangeProblem, Session, Sessions, SignIn, SignIns,
-    SignedIn, Status, StoreProblem,
+    AccountKeeper, AccountKeys, Change, ChangeProblem, DeviceView, Order, Session, Sessions,
+    SignIn, SignIns, SignedIn, Status, StatusView, StoreProblem,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
-use support::{caller, half, lets_in, order, Cloud, Device};
+use support::{by_person, caller, half, lets_in, numbers, order, Cloud, Device};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -96,6 +96,18 @@ impl Gateway {
 
     fn runs(&self) {
         tokio::spawn(AccountKeeper::run(Arc::downgrade(&self.keeper)));
+    }
+
+    async fn admits(&self) -> Result<Order, AccountKeyProblem> {
+        self.keeper.admits(by_person()).await
+    }
+
+    async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
+        self.keeper.status(&self.admits().await?).await
+    }
+
+    async fn devices(&self) -> Result<Vec<DeviceView>, AccountKeyProblem> {
+        self.keeper.devices(&self.admits().await?).await
     }
 
     async fn asks(&self, request: &str, change: Change) -> Result<Status, ChangeProblem> {
@@ -187,6 +199,13 @@ async fn spec_keyrun_002_a_failed_run_waits_and_a_change_cuts_it_short() {
     gateway.keeper.looks_soon();
     seconds(1).await;
     assert_eq!(asked(&laptop) - before, tries[79] + tries[0]);
+    *gateway.vault.fails.lock().unwrap() = true;
+    gateway.signs_in(Some(&laptop.account));
+    seconds(1).await;
+    *gateway.vault.fails.lock().unwrap() = false;
+    let unread = asked(&laptop);
+    seconds(60).await;
+    assert_eq!(asked(&laptop), unread + tries[0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -203,6 +222,29 @@ async fn spec_keyrun_002_a_pause_the_service_asked_for_is_kept() {
     assert_eq!(asked(&laptop), refused);
     seconds(2).await;
     assert!(asked(&laptop) > refused);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_003_a_run_ends_where_the_service_asked_for_a_pause() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    for _ in 0..8 {
+        laptop.new_key().await;
+    }
+    let turns_off = laptop.keys().set_server_access(order(laptop.keys()), false);
+    turns_off.await.unwrap();
+    let gateway = Gateway::over(&laptop);
+    let directory = laptop.directory.clone();
+    let before = asked(&laptop);
+    laptop
+        .directory
+        .at_next_read(move || directory.fail_next([Fault::SlowDown]));
+    gateway.runs();
+    seconds(4).await;
+    let calls = asked(&laptop) - before;
+    assert!((4..12).contains(&calls), "{calls}");
+    seconds(10).await;
+    assert_eq!(gateway.status().await.unwrap().status, Status::Ready);
 }
 
 #[tokio::test(start_paused = true)]
@@ -265,10 +307,20 @@ async fn spec_keyrun_002_a_device_that_asked_gets_in_without_being_asked_again()
     gateway.runs();
     let asks = gateway.asks("ask", Change::Ask).await;
     assert_eq!(asks, Ok(Status::Waiting));
-    laptop.keys().approvals().await.unwrap();
-    let mine = gateway.keeper.status().await.unwrap().joining.unwrap();
+    laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap();
+    let mine = gateway.status().await.unwrap().joining.unwrap();
     let number = mine.number.unwrap();
-    let there = laptop.keys().approvals().await.unwrap().pop().unwrap();
+    let there = laptop
+        .keys()
+        .approvals(&order(laptop.keys()))
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
     assert_eq!(there.number.as_ref(), Some(&number));
     let confirm = Change::ConfirmNumber {
         approval: mine.approval,
@@ -285,11 +337,37 @@ async fn spec_keyrun_002_a_device_that_asked_gets_in_without_being_asked_again()
 }
 
 #[tokio::test]
+async fn spec_keyrun_001_a_change_is_not_answered_with_the_next_persons_state() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    let sets = || Change::SetServerAccess {
+        on: true,
+        confirmed: true,
+    };
+    gateway.asks("on", sets()).await.unwrap();
+    let pause = laptop.directory.pause_at_account_key();
+    let (_, repeated, listed, ()) = tokio::join!(
+        gateway.status(),
+        gateway.asks("on", sets()),
+        gateway.devices(),
+        async {
+            pause.reached.notified().await;
+            gateway.signs_in(Some("user_2"));
+            gateway.signed_in.look().await.unwrap();
+            pause.go_on.notify_one();
+        }
+    );
+    assert_eq!(repeated, Err(AccountKeyProblem::NotConnected.into()));
+    assert_eq!(listed, Err(AccountKeyProblem::NotConnected));
+}
+
+#[tokio::test]
 async fn spec_keyrun_001_a_change_never_lands_on_the_next_person() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;
     let gateway = Gateway::over(&laptop);
-    gateway.keeper.status().await.unwrap();
+    gateway.status().await.unwrap();
     let lets_servers_in = || Change::SetServerAccess {
         on: true,
         confirmed: true,
@@ -297,7 +375,7 @@ async fn spec_keyrun_001_a_change_never_lands_on_the_next_person() {
     let saves = laptop.directory.saves_sent();
     let pause = laptop.directory.pause_at_account_key();
     let (first, second, third, ()) = tokio::join!(
-        gateway.keeper.status(),
+        gateway.status(),
         gateway.asks("one", lets_servers_in()),
         gateway.asks("two", lets_servers_in()),
         async {
@@ -359,8 +437,63 @@ async fn spec_keyrun_006_a_request_whose_end_was_not_heard_can_be_sent_again() {
     assert_eq!(version(), off);
     let restarted = Gateway::over(&laptop);
     restarted.asks("off", sets(false)).await.unwrap();
-    let access = restarted.keeper.status().await.unwrap().server_access;
+    let access = restarted.status().await.unwrap().server_access;
     assert_eq!(access, Some(false));
+}
+
+#[tokio::test]
+async fn spec_keyrun_006_an_approval_that_was_carried_out_is_not_called_missing() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    let new = cloud.device(1, 2, None);
+    let theirs = Gateway::over(&new);
+    let unheard = Err(AccountKeyProblem::AuditUnavailable.into());
+    let (approval, here, there) = numbers(&laptop, &new).await;
+    let confirms = || Change::ConfirmNumber {
+        approval: approval.clone(),
+        number: there.clone(),
+    };
+    let lets_in = || Change::LetIn {
+        approval: approval.clone(),
+        number: here.clone(),
+    };
+    new.audit.loses_next_end.store(true, Ordering::SeqCst);
+    assert_eq!(theirs.asks("confirm", confirms()).await, unheard);
+    laptop.audit.loses_next_end.store(true, Ordering::SeqCst);
+    assert_eq!(gateway.asks("yes", lets_in()).await, unheard);
+    theirs.status().await.unwrap();
+    assert_eq!(new.secret(), laptop.secret());
+    assert!(gateway.asks("yes", lets_in()).await.is_ok());
+    assert!(theirs.asks("confirm", confirms()).await.is_ok());
+    let gone = Err(AccountKeyProblem::ApprovalNotFound.into());
+    assert_eq!(gateway.asks("another yes", lets_in()).await, gone);
+    let third = cloud.device(1, 3, None);
+    let (approval, ..) = numbers(&laptop, &third).await;
+    let turns_away = || Change::TurnAway {
+        approval: approval.clone(),
+    };
+    laptop.audit.loses_next_end.store(true, Ordering::SeqCst);
+    assert_eq!(gateway.asks("no", turns_away()).await, unheard);
+    assert!(gateway.asks("no", turns_away()).await.is_ok());
+}
+
+#[tokio::test]
+async fn spec_keyrun_006_a_refused_request_does_not_succeed_through_another_device() {
+    let cloud = Cloud::new();
+    let laptop = cloud.device(1, 1, None);
+    let gateway = Gateway::over(&laptop);
+    let no_code = Err(AccountKeyProblem::RecoveryCodeMissing.into());
+    assert_eq!(gateway.asks("make", Change::Create).await, no_code);
+    laptop.vault.new_code(1);
+    let offline = [Fault::NotYet, Fault::NotYet, Fault::Offline, Fault::Offline];
+    laptop.directory.fail_next(offline);
+    let unavailable = Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable).into());
+    assert_eq!(gateway.asks("again", Change::Create).await, unavailable);
+    cloud.first_device(1, 2, 1).await;
+    let exists = Err(AccountKeyProblem::AlreadyExists.into());
+    assert_eq!(gateway.asks("make", Change::Create).await, exists);
+    assert_eq!(gateway.asks("again", Change::Create).await, exists);
 }
 
 #[tokio::test]
@@ -402,7 +535,7 @@ async fn spec_keyrun_007_servers_are_let_in_only_when_the_person_said_yes() {
         gateway.asks("one", sets(true, false)).await,
         Err(ChangeProblem::NotConfirmed)
     );
-    let access = async || gateway.keeper.status().await.unwrap().server_access;
+    let access = async || gateway.status().await.unwrap().server_access;
     assert_eq!(access().await, Some(false));
     gateway.asks("two", sets(true, true)).await.unwrap();
     assert_eq!(access().await, Some(true));
@@ -417,16 +550,16 @@ async fn spec_keyrun_005_nobody_signed_in_or_a_locked_vault_is_said_as_it_is() {
     let new = cloud.device(1, 2, None);
     lets_in(&laptop, &new).await;
     let gateway = Gateway::over(&laptop);
-    assert_eq!(gateway.keeper.status().await.unwrap().status, Status::Ready);
-    assert_eq!(gateway.keeper.devices().await.unwrap().len(), 2);
+    assert_eq!(gateway.status().await.unwrap().status, Status::Ready);
+    assert_eq!(gateway.devices().await.unwrap().len(), 2);
     gateway.signs_in(None);
     let nobody = Err(AccountKeyProblem::NotConnected);
-    assert_eq!(gateway.keeper.devices().await, nobody);
+    assert_eq!(gateway.devices().await, nobody);
     *gateway.vault.fails.lock().unwrap() = true;
     gateway.signs_in(Some(&laptop.account));
     let unreadable = Err(AccountKeyProblem::StorageUnavailable);
-    assert_eq!(gateway.keeper.devices().await, unreadable);
+    assert_eq!(gateway.devices().await, unreadable);
     gateway.vault.generation.store(0, Ordering::SeqCst);
     let locked = Err(AccountKeyProblem::VaultLocked);
-    assert_eq!(gateway.keeper.devices().await, locked);
+    assert_eq!(gateway.devices().await, locked);
 }

@@ -321,7 +321,7 @@ async fn a_whole_life_runs_over_the_network() {
         .await
         .unwrap();
     let asked = there.ask_to_be_let_in(order(&there)).await.unwrap();
-    here.approvals().await.unwrap();
+    here.approvals(&order(&here)).await.unwrap();
     let number = there
         .status()
         .await
@@ -330,7 +330,7 @@ async fn a_whole_life_runs_over_the_network() {
         .unwrap()
         .number
         .unwrap();
-    here.approvals().await.unwrap();
+    here.approvals(&order(&here)).await.unwrap();
     here.let_in(order(&here), &asked.approval, &number)
         .await
         .unwrap();

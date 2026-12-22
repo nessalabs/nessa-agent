@@ -23,6 +23,7 @@ TakeTheSignalFirst == TRUE
 PauseAfterFailure == TRUE
 KeepTheServicesPause == TRUE
 HearEveryAnswer == TRUE
+StopWhereAsked == TRUE
 KeepThePauseWithTheAccount == TRUE
 IgnoreAnothersRun == TRUE
 
@@ -238,7 +239,15 @@ Fails ==
   /\ PausesFor(IF PauseAfterFailure THEN "failed" ELSE "none")
   /\ UNCHANGED <<signedIn, work, sawAll, asked, heard, rushed, keep_who>>
 
-\* A call of the run under way is answered with a pause. The run fails next.
+\* A run makes many calls. It looks at the pause again before each piece of work.
+RunGoesOn ==
+  /\ run # 0
+  /\ StopWhereAsked => run \notin heard
+  /\ rushed' = (rushed \/ run \in asked)
+  /\ UNCHANGED <<signedIn, work, signal, run, sawAll, pause, pausedFor, owes, asked,
+                 heard, keep_who>>
+
+\* A call of the run under way is answered with a pause.
 RunIsAskedToWait ==
   /\ run # 0
   /\ asked' = asked \cup {run}
@@ -264,6 +273,7 @@ WhenItWorks ==
   \/ Finishes
   \/ Fails
   \/ RunIsAskedToWait
+  \/ RunGoesOn
 
 \* A run ends where it went wrong, which keeps the broken versions small.
 Next ==
@@ -289,7 +299,7 @@ ChangesTheAskersOnly == ~misplaced
 KnownWorkIsPickedUp == work => signal \/ run = signedIn \/ pause # "rest"
 
 \* After a failure the loop waits, or was told to look. A pause the service
-\* named for the account always passes first.
+\* named for the account always passes first, also within a run.
 NeverRushed == ~rushed
 
 \* One person's failures never hold up the next person.

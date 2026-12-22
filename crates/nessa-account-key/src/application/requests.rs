@@ -2,6 +2,8 @@ use std::collections::VecDeque;
 
 use ring::digest::{digest, SHA256};
 
+use super::Progress;
+
 const MOST_REQUESTS: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,21 +13,13 @@ pub(super) struct Request {
     pub(super) id: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Before {
-    Never,
-    NotKnown,
-    Refused,
-    Done,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ForSomethingElse;
 
 struct Asked {
     request: Request,
     what: [u8; 32],
-    ended: Before,
+    reached: Progress,
 }
 
 #[derive(Default)]
@@ -44,10 +38,10 @@ impl Requests {
         &mut self,
         request: &Request,
         what: [u8; 32],
-    ) -> Result<Before, ForSomethingElse> {
+    ) -> Result<Progress, ForSomethingElse> {
         if let Some(asked) = self.asked.iter().find(|one| one.request == *request) {
             return if asked.what == what {
-                Ok(asked.ended)
+                Ok(asked.reached)
             } else {
                 Err(ForSomethingElse)
             };
@@ -58,14 +52,14 @@ impl Requests {
         self.asked.push_back(Asked {
             request: request.clone(),
             what,
-            ended: Before::NotKnown,
+            reached: Progress::Sent,
         });
-        Ok(Before::Never)
+        Ok(Progress::NothingSent)
     }
 
-    pub(super) fn ends(&mut self, request: &Request, ended: Before) {
+    pub(super) fn reaches(&mut self, request: &Request, reached: Progress) {
         if let Some(asked) = self.asked.iter_mut().find(|one| one.request == *request) {
-            asked.ended = ended;
+            asked.reached = reached;
         }
     }
 }

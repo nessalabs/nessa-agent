@@ -41,6 +41,9 @@ export const probes = [
   without("KeepTheServicesPause", "Let a signal cut a pause the service asked for", [
     "NeverRushed",
   ]),
+  without("StopWhereAsked", "Go on with a run after the service asked for a pause", [
+    "NeverRushed",
+  ]),
   without("HearEveryAnswer", "Miss the pause named in the answer to a person's change", [
     "NeverRushed",
   ]),

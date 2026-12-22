@@ -72,7 +72,8 @@ async fn answer(
     }
     match params {
         ProductParams::AccountKeyStatus => {
-            let view = routes.keeper.status().await.map_err(code_of)?;
+            let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
+            let view = routes.keeper.status(&order).await.map_err(code_of)?;
             Ok(success(&id, &status(view)))
         }
         ProductParams::AccountKeyApprovals(asked) => {
@@ -193,7 +194,7 @@ async fn approvals(
     id: &str,
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
     let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
-    let waiting = routes.keeper.approvals().await.map_err(code_of)?;
+    let waiting = routes.keeper.approvals(&order).await.map_err(code_of)?;
     let ids: Vec<&str> = waiting.iter().map(|one| one.device.as_str()).collect();
     let names = routes.devices.named(&ids).await;
     routes.keeper.still(&order).map_err(code_of)?;
@@ -225,7 +226,7 @@ async fn devices(
     id: &str,
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
     let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
-    let holding = routes.keeper.devices().await.map_err(code_of)?;
+    let holding = routes.keeper.devices(&order).await.map_err(code_of)?;
     let (rows, next) = the_page_after(holding, after.as_deref());
     let others: Vec<&str> = rows
         .iter()

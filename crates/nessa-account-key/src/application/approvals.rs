@@ -224,7 +224,17 @@ fn ends(kept: &mut Kept, approval: &str) {
 impl AccountKeys {
     pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let open = self.open().await?;
+        self.status_of(open).await
+    }
+
+    pub async fn status_for(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
+        let _turn = self.turn.lock().await;
+        let (open, _) = self.open_for(order).await?;
+        self.status_of(open).await
+    }
+
+    async fn status_of(&self, mut open: Open) -> Result<StatusView, AccountKeyProblem> {
         if open.kept.joining.is_some() {
             self.go_on_joining(&mut open).await?;
         }
@@ -257,7 +267,7 @@ impl AccountKeys {
 
     pub async fn ask_to_be_let_in(&self, order: Order) -> Result<JoiningView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(order).await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         self.audited(&line, by, Action::AskToBeLetIn, async |_| {
             if self.refresh(&mut open).await?.is_some() {
@@ -287,7 +297,7 @@ impl AccountKeys {
         typed: &str,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(order).await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         self.audited(
             &line,
@@ -322,7 +332,7 @@ impl AccountKeys {
 
     pub async fn stop_asking(&self, order: Order) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(order).await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         self.audited(&line, by, Action::StopAsking, async |on| {
             let Some(joining) = open.kept.joining.take() else {
@@ -499,9 +509,9 @@ impl AccountKeys {
         .map(|_| ())
     }
 
-    pub async fn approvals(&self) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
+    pub async fn approvals(&self, order: &Order) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, _) = self.open_for(order).await?;
         let now = self.is_in(&mut open).await?;
         let listed = open.line.approvals().await?;
         let time = self.world.clock.now_ms();
@@ -656,7 +666,7 @@ impl AccountKeys {
         typed: &str,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(order).await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         let one = open
             .kept
@@ -719,7 +729,7 @@ impl AccountKeys {
 
     pub async fn turn_away(&self, order: Order, approval: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(order).await?;
+        let (mut open, by) = self.open_for(&order).await?;
         let line = open.line.clone();
         self.audited(
             &line,

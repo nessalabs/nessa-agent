@@ -33,6 +33,7 @@ pub enum Fault {
     AnswerLost,
     Malformed,
     SlowDown,
+    NotYet,
     SignedOut,
 }
 
@@ -270,7 +271,7 @@ impl StandInDirectory {
                 })
             }
             Some(Fault::SignedOut) => return Err(KeyServiceProblem::SignInRequired),
-            Some(Fault::AnswerLost) | None => {}
+            Some(Fault::AnswerLost | Fault::NotYet) | None => {}
         }
         let now = self.service.clock.now_ms();
         let answer = work(&mut hold(&self.service.stored), now);

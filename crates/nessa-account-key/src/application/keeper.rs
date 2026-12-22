@@ -6,21 +6,14 @@ use nessa_timer::clock;
 use tokio::sync::{Mutex, Notify};
 use zeroize::Zeroizing;
 
-use super::requests::{digest_of, Before, ForSomethingElse, Request, Requests};
+use super::requests::{digest_of, ForSomethingElse, Request, Requests};
 use super::{
-    AccountKeys, ApprovalView, Caller, DeviceView, Initiator, Order, Session, SignedIn, Status,
-    StatusView, StoreProblem, Upkept,
+    AccountKeys, ApprovalView, Caller, DeviceView, Initiator, Order, Progress, Session, SignedIn,
+    Status, StatusView, StoreProblem, Upkept,
 };
 use crate::domain::AccountKeyProblem;
 
 const LOOKS_AT_THE_VAULT_EVERY: Duration = Duration::from_secs(5);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Goal {
-    Waiting,
-    Until(AccountKeyProblem),
-    SameEachTime,
-}
 
 pub enum Change {
     Create,
@@ -35,15 +28,6 @@ pub enum Change {
 }
 
 impl Change {
-    fn goal(&self) -> Goal {
-        match self {
-            Self::Ask => Goal::Waiting,
-            Self::Create | Self::Recover { .. } => Goal::Until(AccountKeyProblem::AlreadyExists),
-            Self::RemoveDevice { .. } => Goal::Until(AccountKeyProblem::DeviceNotFound),
-            _ => Goal::SameEachTime,
-        }
-    }
-
     fn words(&self) -> Zeroizing<String> {
         Zeroizing::new(match self {
             Self::Create => "create".to_owned(),
@@ -99,16 +83,16 @@ impl AccountKeeper {
         self.signal.notify_one();
     }
 
-    pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
-        self.keys().await?.status().await
+    pub async fn status(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
+        self.keys.status_for(order).await
     }
 
-    pub async fn approvals(&self) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
-        self.keys().await?.approvals().await
+    pub async fn approvals(&self, order: &Order) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
+        self.keys.approvals(order).await
     }
 
-    pub async fn devices(&self) -> Result<Vec<DeviceView>, AccountKeyProblem> {
-        self.keys().await?.devices().await
+    pub async fn devices(&self, order: &Order) -> Result<Vec<DeviceView>, AccountKeyProblem> {
+        self.keys.devices(order).await
     }
 
     pub async fn change(
@@ -137,33 +121,38 @@ impl AccountKeeper {
         let before = requests
             .starts(&request, digest_of(&change.words()))
             .map_err(|ForSomethingElse| ChangeProblem::RequestReused)?;
-        let goal = change.goal();
-        let is_there = before == Before::Done
-            || (before == Before::NotKnown && goal == Goal::Waiting && self.is_waiting().await?);
-        if !is_there {
-            let changed = self.makes(order.clone(), change).await;
+        if before != Progress::Done {
+            let removes = matches!(change, Change::RemoveDevice { .. });
+            let gets_in = matches!(change, Change::Create | Change::Recover { .. });
+            let mut changed = self.makes(order.clone(), change).await;
             self.looks_soon();
-            let found = matches!(&changed, Err(problem) if goal == Goal::Until(problem.clone()));
-            let is_there = changed.is_ok() || (found && before == Before::NotKnown);
-            requests.ends(
+            if before == Progress::Sent {
+                changed = match changed {
+                    Err(AccountKeyProblem::DeviceNotFound) if removes => Ok(()),
+                    Err(AccountKeyProblem::AlreadyExists)
+                        if gets_in && self.is_in(&order).await? =>
+                    {
+                        Ok(())
+                    }
+                    changed => changed,
+                };
+            }
+            requests.reaches(
                 &request,
-                match (is_there, found) {
-                    (true, _) => Before::Done,
-                    (false, true) => Before::Refused,
-                    (false, false) => Before::NotKnown,
+                match &changed {
+                    Ok(()) => Progress::Done,
+                    Err(_) => before.max(order.progress()),
                 },
             );
-            if !is_there {
-                changed?;
-            }
+            changed?;
         }
         drop(requests);
-        self.keys.still(&order)?;
-        Ok(self.keys.status().await?)
+        Ok(self.keys.status_for(&order).await?)
     }
 
-    async fn is_waiting(&self) -> Result<bool, AccountKeyProblem> {
-        Ok(self.keys.status().await?.status == Status::Waiting)
+    async fn is_in(&self, order: &Order) -> Result<bool, AccountKeyProblem> {
+        let status = self.keys.status_for(order).await?.status;
+        Ok(matches!(status, Status::Ready | Status::Changing))
     }
 
     async fn makes(&self, order: Order, change: Change) -> Result<(), AccountKeyProblem> {
