@@ -34,7 +34,8 @@ Sources:
 ## Observations and assumptions
 
 - A computer without a key store, or whose key store is locked or refuses, takes
-  only the long password. A server that reads its password from a file is one.
+  only the long password. Setting up a server from a password file takes only a
+  long password too.
 - Someone who can write files as this user can put an older count back. The
   computer's key is what protects a copied vault, not the wait.
 - Time for waits is monotonic. A restart starts the whole current wait again.
@@ -58,8 +59,8 @@ Sources:
   Required scenarios: waits-double, waits-survive-restart, count-missing, count-shared-by-devices, right-password-resets, unjudged-try-given-back, setup-keeps-the-count
 - **VAULTSHORT-008**: The recovery code is 28 letters and digits in groups of four; case, spaces, dashes and the look-alikes O, I and L are forgiven, and a mistyped letter is refused before it is tried.
   Required scenarios: reads-back, one-wrong-letter, published-vectors
-- **VAULTSHORT-009**: The recovery code opens the vault without the computer's key and during a wait; the vault then asks for a new password before it makes a new code.
-  Required scenarios: opens-on-another-computer, opens-during-a-wait, password-first
+- **VAULTSHORT-009**: The recovery code opens the vault without the computer's key, during a wait and while the key store stalls; the vault then asks for a new password before it makes a new code.
+  Required scenarios: opens-on-another-computer, opens-during-a-wait, password-first, a-stalled-key-store-holds-up-no-recovery-code
 - **VAULTSHORT-010** [model]: Whenever the account key is locked to another code than the vault, the vault says it needs locking again.
   Model rules: vault-code-follows#AccountFollowsTheCode
 - **VAULTSHORT-011**: A vault made before recovery codes opens with its password as before, and becomes the new layout when a code is confirmed, keeping every entry and its password. A password under 15 characters has to be changed first.
@@ -73,10 +74,10 @@ Sources:
 
 ## Plan
 
-- [ ] `nessa-vault-core`: password, tries and recovery-code rules with proofs.
-- [ ] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault and the account key.
-- [ ] `nessa-vault`: the second file layout, computer key and saved count.
-- [ ] Wire, native host, client and readers; the unlock dialog takes four characters. The full screens are chunk D7.
+- [x] `nessa-vault-core`: password, tries and recovery-code rules with proofs.
+- [x] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault and the account key.
+- [x] `nessa-vault`: the second file layout, computer key and saved count.
+- [x] Wire, native host, client and readers; the unlock dialog takes four characters. The full screens are chunk D7.
 
 ## Verification
 

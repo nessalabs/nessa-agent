@@ -74,6 +74,16 @@ pub enum Status {
     Locked,
     Unlocked,
 }
+impl Status {
+    /// As records spell it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unconfigured => "unconfigured",
+            Self::Locked => "locked",
+            Self::Unlocked => "unlocked",
+        }
+    }
+}
 /// Redacted failures are typed; wrong input and damaged ciphertext do not reset data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {

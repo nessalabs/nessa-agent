@@ -154,17 +154,22 @@ impl Repository for Gated {
         &self,
         key: &nessa_vault::domain::VaultKey,
         passphrase: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
     ) -> nessa_vault::domain::ChangePublication {
-        self.inner.change_passphrase(key, passphrase)
+        self.inner.change_passphrase(key, passphrase, device)
     }
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
     nessa_vault::passes_on_recovery!(inner);
-    fn unlock(&self, p: &Passphrase) -> Result<nessa_vault::domain::VaultKey, Failure> {
+    fn unlock(
+        &self,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> Result<nessa_vault::domain::VaultKey, Failure> {
         self.started.send(()).unwrap();
         self.resume.lock().unwrap().recv().unwrap();
-        self.inner.unlock(p)
+        self.inner.unlock(p, device)
     }
     fn read(
         &self,
@@ -248,7 +253,7 @@ fn an_explicit_lock_fences_an_unlock_still_deriving_its_key() {
 #[test]
 fn another_connection_cannot_cancel_an_unlock_still_deriving_its_key() {
     let f = Fixture::new();
-    f.repository.create(&password(), None, &[]).unwrap();
+    f.repository.create(&password(), None, None, &[]).unwrap();
     let (started, waiting) = mpsc::sync_channel(1);
     let (resume, released) = mpsc::sync_channel(1);
     let vault = Vault::new(
@@ -475,7 +480,7 @@ fn stale_consumer_reads_writes_and_rollbacks_cannot_touch_a_new_unlock() {
 #[test]
 fn failed_opening_releases_its_reservation_for_another_connection() {
     let f = Fixture::new();
-    f.repository.create(&password(), None, &[]).unwrap();
+    f.repository.create(&password(), None, None, &[]).unwrap();
     let first = f.vault.session("failed-opening".into(), caller());
     let second = f.vault.session("next-opening".into(), caller());
     assert_eq!(
@@ -529,18 +534,23 @@ impl Repository for RejectGuesses {
         &self,
         key: &nessa_vault::domain::VaultKey,
         passphrase: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
     ) -> nessa_vault::domain::ChangePublication {
-        self.inner.change_passphrase(key, passphrase)
+        self.inner.change_passphrase(key, passphrase, device)
     }
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
     nessa_vault::passes_on_recovery!(inner);
-    fn unlock(&self, passphrase: &Passphrase) -> Result<nessa_vault::domain::VaultKey, Failure> {
+    fn unlock(
+        &self,
+        passphrase: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> Result<nessa_vault::domain::VaultKey, Failure> {
         if self.reject.load(Ordering::SeqCst) {
             Err(Failure::WrongPassphrase)
         } else {
-            self.inner.unlock(passphrase)
+            self.inner.unlock(passphrase, device)
         }
     }
     fn read(

@@ -112,12 +112,15 @@ pub(super) async fn dispatch(
         Err(problem) => return failure(&frame.id, problem),
     };
     let opens = operation.opens();
-    let locks = matches!(operation, Operation::Lock);
+    let asks = matches!(operation, Operation::Status);
     let vault = routes.clone();
-    let result = tokio::task::spawn_blocking(move || run(&vault, &lease, operation))
-        .await
-        .unwrap_or(Err(Failure::Unavailable));
-    let sealed = locks || matches!(result, Err(Failure::RecoveryCodeNotConfirmed));
+    // Whatever left the vault locked, what it had opened is forgotten with it.
+    let (result, sealed) = tokio::task::spawn_blocking(move || {
+        let result = run(&vault, &lease, operation);
+        (result, !asks && !vault.vault.is_unlocked())
+    })
+    .await
+    .unwrap_or((Err(Failure::Unavailable), true));
     let cleanup = state
         .accounts
         .github

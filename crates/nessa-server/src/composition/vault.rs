@@ -59,19 +59,23 @@ fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<V
     })
 }
 
-/// An eval build has only the store its world placed, never this computer's.
 fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {
-    let entry: Option<Arc<dyn SecretStore>> = if nessa_eval_control::ACTIVE {
-        super::eval_control::key_store_entry()
-    } else {
-        KeychainSecret::new(namespace, "vault-device-key")
-            .ok()
-            .map(|entry| Arc::new(entry) as _)
-    };
-    match entry {
+    match device_key_entry(namespace) {
         Some(entry) => Arc::new(SecretDeviceKeys::new(entry)),
         None => Arc::new(NoDeviceKeys),
     }
+}
+
+/// An eval build has only the store its world placed, never this computer's.
+#[cfg(feature = "eval")]
+fn device_key_entry(_: &Path) -> Option<Arc<dyn SecretStore>> {
+    super::eval_control::key_store_entry()
+}
+#[cfg(not(feature = "eval"))]
+fn device_key_entry(namespace: &Path) -> Option<Arc<dyn SecretStore>> {
+    KeychainSecret::new(namespace, "vault-device-key")
+        .ok()
+        .map(|entry| Arc::new(entry) as _)
 }
 
 /// Typed failures when bootstrapping the encrypted vault for headless startup.

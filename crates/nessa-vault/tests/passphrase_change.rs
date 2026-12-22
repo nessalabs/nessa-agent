@@ -125,7 +125,7 @@ fn confirmed_change_seals_then_new_phrase_unlocks_exact_entries_and_fences_old_c
     assert_ne!(&current[12..28], &previous[12..28]);
     assert_ne!(&current[28..52], &previous[28..52]);
     assert!(matches!(
-        f.repo.unlock(&phrase(OLD)),
+        f.repo.unlock(&phrase(OLD), None),
         Err(Failure::WrongPassphrase)
     ));
     f.vault.unlock(&owner.lease(), phrase(NEW)).unwrap();
@@ -236,7 +236,7 @@ fn sealing_audit_failure_does_not_replace_but_attempts_attributed_terminal_evide
         assert!(receipt.audit_failed());
         assert_eq!(f.vault.status(), Ok(Status::Locked));
         assert_eq!(std::fs::read(f.file()).unwrap(), bytes);
-        assert!(f.repo.unlock(&phrase(OLD)).is_ok());
+        assert!(f.repo.unlock(&phrase(OLD), None).is_ok());
         let evidence = f.audit.stored.lock().unwrap();
         let terminal = evidence
             .iter()
@@ -264,8 +264,12 @@ impl Repository for ChosenOutcome {
         self.inner.configured()
     }
     nessa_vault::passes_on_recovery!(inner);
-    fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
-        self.inner.unlock(p)
+    fn unlock(
+        &self,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> Result<VaultKey, Failure> {
+        self.inner.unlock(p, device)
     }
     fn read(&self, k: &VaultKey, n: &EntryName) -> Result<Option<Secret>, Failure> {
         self.inner.read(k, n)
@@ -276,10 +280,15 @@ impl Repository for ChosenOutcome {
     fn delete(&self, k: &VaultKey, n: &EntryName) -> Result<(), Failure> {
         self.inner.delete(k, n)
     }
-    fn change_passphrase(&self, k: &VaultKey, p: &Passphrase) -> ChangePublication {
+    fn change_passphrase(
+        &self,
+        k: &VaultKey,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> ChangePublication {
         if self.outcome != ChangePublication::Unchanged(Failure::Unavailable) {
             assert_eq!(
-                self.inner.change_passphrase(k, p),
+                self.inner.change_passphrase(k, p, device),
                 ChangePublication::Committed
             );
         }
@@ -316,7 +325,7 @@ fn terminal_audit_failure_preserves_each_independent_publication_fact() {
         } else {
             NEW
         };
-        assert!(f.repo.unlock(&phrase(expected)).is_ok());
+        assert!(f.repo.unlock(&phrase(expected), None).is_ok());
     }
 }
 struct GateAudit {
@@ -412,9 +421,9 @@ fn explicit_lock_during_intent_prevents_admission_after_audit_resumes() {
     assert_eq!(change, Err(Failure::Locked));
     assert_eq!(vault.status(), Ok(Status::Locked));
     assert_eq!(std::fs::read(f.file()).unwrap(), bytes);
-    assert!(f.repo.unlock(&phrase(OLD)).is_ok());
+    assert!(f.repo.unlock(&phrase(OLD), None).is_ok());
     assert!(matches!(
-        f.repo.unlock(&phrase(NEW)),
+        f.repo.unlock(&phrase(NEW), None),
         Err(Failure::WrongPassphrase)
     ));
     assert!(matches!(
@@ -437,8 +446,12 @@ impl Repository for GateRepository {
         self.inner.configured()
     }
     nessa_vault::passes_on_recovery!(inner);
-    fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
-        self.inner.unlock(p)
+    fn unlock(
+        &self,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> Result<VaultKey, Failure> {
+        self.inner.unlock(p, device)
     }
     fn read(&self, k: &VaultKey, n: &EntryName) -> Result<Option<Secret>, Failure> {
         self.inner.read(k, n)
@@ -449,10 +462,15 @@ impl Repository for GateRepository {
     fn delete(&self, k: &VaultKey, n: &EntryName) -> Result<(), Failure> {
         self.inner.delete(k, n)
     }
-    fn change_passphrase(&self, k: &VaultKey, p: &Passphrase) -> ChangePublication {
+    fn change_passphrase(
+        &self,
+        k: &VaultKey,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> ChangePublication {
         self.started.send(()).unwrap();
         self.resume.lock().unwrap().recv().unwrap();
-        self.inner.change_passphrase(k, p)
+        self.inner.change_passphrase(k, p, device)
     }
 }
 #[test]
@@ -494,7 +512,7 @@ fn admitted_change_can_settle_after_close_and_does_not_publish_a_key() {
     );
     closing.join().unwrap().unwrap();
     assert_eq!(vault.status(), Ok(Status::Locked));
-    assert!(f.repo.unlock(&phrase(NEW)).is_ok());
+    assert!(f.repo.unlock(&phrase(NEW), None).is_ok());
 }
 #[derive(Clone, Copy)]
 enum Fault {
@@ -573,6 +591,7 @@ fn real_file_faults_preserve_prepublication_bytes_and_classify_postreplace_uncer
             .create(
                 &phrase(OLD),
                 None,
+                None,
                 &[(
                     entry("synthetic"),
                     Secret::new(b"retained synthetic value".to_vec()),
@@ -582,7 +601,7 @@ fn real_file_faults_preserve_prepublication_bytes_and_classify_postreplace_uncer
         let file = root.path().join("vault/entries.enc");
         let before = std::fs::read(&file).unwrap();
         publication.enabled.store(true, Ordering::SeqCst);
-        let outcome = repo.change_passphrase(&key, &phrase(NEW));
+        let outcome = repo.change_passphrase(&key, &phrase(NEW), None);
         let expected = if matches!(fault, Fault::Prepare | Fault::CorruptTemporary) {
             ChangePublication::Unchanged(Failure::Unavailable)
         } else {
@@ -595,7 +614,7 @@ fn real_file_faults_preserve_prepublication_bytes_and_classify_postreplace_uncer
         } else {
             OLD
         };
-        let recovered = repo.unlock(&phrase(recovery)).unwrap();
+        let recovered = repo.unlock(&phrase(recovery), None).unwrap();
         assert_eq!(
             repo.read(&recovered, &entry("synthetic"))
                 .unwrap()
@@ -618,15 +637,15 @@ impl Entropy for FailedEntropy {
 #[test]
 fn new_entropy_refusal_keeps_the_original_file_and_weak_change_never_dispatches_publication() {
     let f = Fixture::new();
-    let key = f.repo.create(&phrase(OLD), None, &[]).unwrap();
+    let key = f.repo.create(&phrase(OLD), None, None, &[]).unwrap();
     let bytes = std::fs::read(f.file()).unwrap();
     let repo = EncryptedFileVault::new(f.root.path().join("vault"), Arc::new(FailedEntropy));
     assert_eq!(
-        repo.change_passphrase(&key, &phrase(NEW)),
+        repo.change_passphrase(&key, &phrase(NEW), None),
         ChangePublication::Unchanged(Failure::Unavailable)
     );
     assert_eq!(
-        repo.change_passphrase(&key, &phrase("aaaaaaaaaaaaaaa")),
+        repo.change_passphrase(&key, &phrase("aaaaaaaaaaaaaaa"), None),
         ChangePublication::Unchanged(Failure::PassphrasePolicy)
     );
     assert_eq!(std::fs::read(f.file()).unwrap(), bytes);
@@ -656,12 +675,12 @@ fn original_format_fixtures_can_change_without_a_format_transition() {
         .write_all(fixture)
         .unwrap();
         let repo = EncryptedFileVault::new(directory, Arc::new(OsEntropy));
-        let key = repo.unlock(&phrase(old_phrase)).unwrap();
+        let key = repo.unlock(&phrase(old_phrase), None).unwrap();
         assert_eq!(
-            repo.change_passphrase(&key, &phrase(NEW)),
+            repo.change_passphrase(&key, &phrase(NEW), None),
             ChangePublication::Committed
         );
-        let key = repo.unlock(&phrase(NEW)).unwrap();
+        let key = repo.unlock(&phrase(NEW), None).unwrap();
         let value = repo.read(&key, &entry("example-secret")).unwrap();
         if has_entry {
             assert_eq!(value.unwrap().as_slice(), b"public fixture value");
@@ -745,8 +764,12 @@ impl Repository for PanicRepository {
         self.inner.configured()
     }
     nessa_vault::passes_on_recovery!(inner);
-    fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
-        self.inner.unlock(p)
+    fn unlock(
+        &self,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> Result<VaultKey, Failure> {
+        self.inner.unlock(p, device)
     }
     fn read(&self, k: &VaultKey, n: &EntryName) -> Result<Option<Secret>, Failure> {
         self.inner.read(k, n)
@@ -757,10 +780,15 @@ impl Repository for PanicRepository {
     fn delete(&self, k: &VaultKey, n: &EntryName) -> Result<(), Failure> {
         self.inner.delete(k, n)
     }
-    fn change_passphrase(&self, k: &VaultKey, p: &Passphrase) -> ChangePublication {
+    fn change_passphrase(
+        &self,
+        k: &VaultKey,
+        p: &Passphrase,
+        device: Option<&nessa_vault::domain::DeviceKey>,
+    ) -> ChangePublication {
         if self.commit_first {
             assert_eq!(
-                self.inner.change_passphrase(k, p),
+                self.inner.change_passphrase(k, p, device),
                 ChangePublication::Committed
             );
         }
@@ -854,7 +882,7 @@ fn audit_panics_are_typed_without_poisoning_state_or_losing_commit_truth() {
             assert_eq!(vault.status(), Ok(Status::Locked));
         }
         let expected = if phase == 3 { NEW } else { OLD };
-        assert!(f.repo.unlock(&phrase(expected)).is_ok());
+        assert!(f.repo.unlock(&phrase(expected), None).is_ok());
     }
 }
 struct TerminalAudit {
@@ -949,13 +977,14 @@ fn shared_file_lock_prevents_an_old_key_writer_from_overwriting_changed_cipherte
         .create(
             &phrase(OLD),
             None,
+            None,
             &[(
                 entry("retained"),
                 Secret::new(b"original synthetic".to_vec()),
             )],
         )
         .unwrap();
-    let second = baseline.unlock(&phrase(OLD)).unwrap();
+    let second = baseline.unlock(&phrase(OLD), None).unwrap();
     let (started, waiting) = mpsc::sync_channel(1);
     let (resume, released) = mpsc::sync_channel(1);
     let changing = EncryptedFileVault::with_publication(
@@ -966,7 +995,7 @@ fn shared_file_lock_prevents_an_old_key_writer_from_overwriting_changed_cipherte
             resume: Mutex::new(released),
         }),
     );
-    let change = std::thread::spawn(move || changing.change_passphrase(&first, &phrase(NEW)));
+    let change = std::thread::spawn(move || changing.change_passphrase(&first, &phrase(NEW), None));
     waiting
         .recv_timeout(std::time::Duration::from_secs(10))
         .unwrap();
@@ -982,7 +1011,7 @@ fn shared_file_lock_prevents_an_old_key_writer_from_overwriting_changed_cipherte
     assert_eq!(change.join().unwrap(), ChangePublication::Committed);
     assert_eq!(competitor.join().unwrap(), Err(Failure::Unavailable));
     let repo = EncryptedFileVault::new(directory, Arc::new(OsEntropy));
-    let key = repo.unlock(&phrase(NEW)).unwrap();
+    let key = repo.unlock(&phrase(NEW), None).unwrap();
     assert_eq!(
         repo.read(&key, &entry("retained"))
             .unwrap()
@@ -995,11 +1024,11 @@ fn shared_file_lock_prevents_an_old_key_writer_from_overwriting_changed_cipherte
 #[test]
 fn weak_direct_repository_change_does_not_create_a_vault_directory() {
     let f = Fixture::new();
-    let key = f.repo.create(&phrase(OLD), None, &[]).unwrap();
+    let key = f.repo.create(&phrase(OLD), None, None, &[]).unwrap();
     let path = f.root.path().join("absent-vault");
     let repo = EncryptedFileVault::new(path.clone(), Arc::new(OsEntropy));
     assert_eq!(
-        repo.change_passphrase(&key, &phrase("aaaaaaaaaaaaaaa")),
+        repo.change_passphrase(&key, &phrase("aaaaaaaaaaaaaaa"), None),
         ChangePublication::Unchanged(Failure::PassphrasePolicy)
     );
     assert!(!path.exists());

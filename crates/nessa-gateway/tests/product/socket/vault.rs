@@ -1002,11 +1002,8 @@ impl nessa_vault::application::Repository for ChangeRepository {
     fn configured(&self) -> Result<bool, nessa_vault::domain::Failure> {
         self.inner.configured()
     }
-    fn unlock(
-        &self,
-        p: &nessa_vault::domain::Passphrase,
-    ) -> Result<nessa_vault::domain::VaultKey, nessa_vault::domain::Failure> {
-        self.inner.unlock(p)
+    fn unlock(&self, p: &nessa_vault::domain::Passphrase, device: Option<&nessa_vault::domain::DeviceKey>) -> Result<nessa_vault::domain::VaultKey, nessa_vault::domain::Failure> {
+        self.inner.unlock(p, device)
     }
     fn read(
         &self,
@@ -1030,11 +1027,7 @@ impl nessa_vault::application::Repository for ChangeRepository {
     ) -> Result<(), nessa_vault::domain::Failure> {
         self.inner.delete(k, n)
     }
-    fn change_passphrase(
-        &self,
-        _: &nessa_vault::domain::VaultKey,
-        _: &nessa_vault::domain::Passphrase,
-    ) -> nessa_vault::domain::ChangePublication {
+    fn change_passphrase(&self, _: &nessa_vault::domain::VaultKey, _: &nessa_vault::domain::Passphrase, _: Option<&nessa_vault::domain::DeviceKey>) -> nessa_vault::domain::ChangePublication {
         assert!(!self.panic, "synthetic repository panic after sealing");
         self.publication
     }

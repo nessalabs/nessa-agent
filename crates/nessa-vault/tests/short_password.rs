@@ -1,11 +1,11 @@
 use nessa_vault::{
     application::{
-        Audit, AuditRecord, Caller, Clock, Entropy, ObservationClock, Repository, Session,
-        TriesChange, Vault,
+        Audit, AuditRecord, Caller, Clock, Entropy, Lease, ObservationClock, Repository, Session,
+        Tries, TriesChange, Vault,
     },
     domain::{
-        ChangePublication, EntryName, Failure, Passphrase, RecoveryCode, RecoveryPublicKey, Secret,
-        Status,
+        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryCode,
+        RecoveryPublicKey, Secret, Status, VaultKey,
     },
     infrastructure::{
         load_or_make, EncryptedFileVault, FileAudit, FilePublication, NativeFilePublication,
@@ -926,12 +926,22 @@ fn beside(
     result: &'static str,
     then: Then,
 ) -> Arc<Vault> {
+    beside_with(computer, Arc::new(files_of(computer)), action, result, then)
+}
+fn files_of(computer: &Computer) -> EncryptedFileVault {
+    EncryptedFileVault::new(computer.directory.path().join("vault"), Arc::new(OsEntropy))
+        .with_recovery(computer.keys.clone(), Arc::new(Wall))
+}
+fn beside_with(
+    computer: &Computer,
+    files: Arc<dyn Repository>,
+    action: &'static str,
+    result: &'static str,
+    then: Then,
+) -> Arc<Vault> {
     let directory = computer.directory.path();
     Vault::new(
-        Arc::new(
-            EncryptedFileVault::new(directory.join("vault"), Arc::new(OsEntropy))
-                .with_recovery(computer.keys.clone(), Arc::new(Wall)),
-        ),
+        files,
         Arc::new(Meanwhile {
             file: FileAudit::new(directory.join("audit-beside"), Arc::new(Wall)),
             then: std::sync::Mutex::new(Some((action, result, then))),
@@ -948,6 +958,14 @@ fn caller() -> Caller {
 
 #[test]
 fn spec_vaultshort_007_two_processes_owe_one_wait() {
+    two_processes_owe_one_wait(30, |computer| Arc::new(files_of(computer)));
+    two_processes_owe_one_wait(60, |computer| {
+        Arc::new(NothingGivenBack {
+            inner: files_of(computer),
+        })
+    });
+}
+fn two_processes_owe_one_wait(seconds: u64, files: impl Fn(&Computer) -> Arc<dyn Repository>) {
     let (computer, session, _) = Computer::set_up(SHORT);
     computer.vault.lock(&session.lease()).unwrap();
     for _ in 0..nessa_vault::contract::FAILED_ATTEMPTS - 1 {
@@ -957,8 +975,9 @@ fn spec_vaultshort_007_two_processes_owe_one_wait() {
         );
     }
     let (first, lease) = (computer.vault.clone(), session.lease());
-    let second = beside(
+    let second = beside_with(
         &computer,
+        files(&computer),
         "unlock",
         "requested",
         Box::new(move || {
@@ -978,7 +997,7 @@ fn spec_vaultshort_007_two_processes_owe_one_wait() {
         second.unlock(&beside.lease(), phrase(SHORT)),
         Err(Failure::Cooldown)
     );
-    assert_eq!(second.standing().unwrap().retry_after_seconds, 30);
+    assert_eq!(second.standing().unwrap().retry_after_seconds, seconds);
 }
 
 #[test]
@@ -1001,6 +1020,115 @@ fn spec_vaultshort_014_a_code_change_without_a_record_locks_the_vault() {
     );
     assert_eq!(vault.status(), Ok(Status::Locked));
     vault.unlock_with_code(&lease, made).unwrap();
+}
+
+#[test]
+fn spec_vaultshort_014_a_code_change_lost_to_a_lock_is_recorded() {
+    let (computer, session, code) = Computer::set_up(SHORT);
+    computer.vault.lock(&session.lease()).unwrap();
+    let window = Arc::new(std::sync::OnceLock::<(Arc<Vault>, Lease)>::new());
+    let locked = window.clone();
+    let vault = beside(
+        &computer,
+        "recovery_code_changed",
+        "requested",
+        Box::new(move || {
+            let (vault, lease) = locked.get().unwrap();
+            assert_eq!(vault.lock(lease), Ok(Status::Locked));
+            Ok(())
+        }),
+    );
+    let owner = vault.session("beside".into(), caller());
+    let lease = owner.lease();
+    assert!(window.set((vault.clone(), lease.clone())).is_ok());
+    vault.unlock(&lease, phrase(SHORT)).unwrap();
+    let made = vault.make_recovery_code(&lease).unwrap();
+    assert_eq!(
+        vault.confirm_recovery_code(&lease, &made),
+        Err(Failure::Locked)
+    );
+    let journal = computer.directory.path().join("audit-beside/events.json");
+    assert!(std::fs::read_to_string(journal)
+        .unwrap()
+        .contains("not_published"));
+    vault.unlock_with_code(&lease, code).unwrap();
+}
+
+#[test]
+fn spec_vaultshort_009_a_stalled_key_store_holds_up_no_recovery_code() {
+    let (computer, session, code) = Computer::set_up(SHORT);
+    let lease = session.lease();
+    computer.vault.lock(&lease).unwrap();
+    computer.keys.feels(KeyStoreMood::Slow);
+    let (vault, asking) = (computer.vault.clone(), lease.clone());
+    let stalled = std::thread::spawn(move || vault.unlock(&asking, phrase(SHORT)));
+    computer.keys.wait_until_asked();
+    assert_eq!(computer.open(&session, SHORT), Err(Failure::Busy));
+    assert_eq!(computer.vault.standing().unwrap().status, Status::Locked);
+    assert_eq!(
+        computer.vault.unlock_with_code(&lease, code),
+        Ok(Status::Unlocked)
+    );
+    computer.holds_the_secret();
+    computer.keys.feels(KeyStoreMood::Working);
+    assert_eq!(stalled.join().unwrap(), Err(Failure::Busy));
+    assert_eq!(computer.vault.status(), Ok(Status::Unlocked));
+}
+
+#[test]
+fn spec_vaultshort_009_a_lock_ends_a_password_still_waiting_for_the_key_store() {
+    let (computer, session, _) = Computer::set_up(SHORT);
+    let lease = session.lease();
+    computer.vault.lock(&lease).unwrap();
+    computer.keys.feels(KeyStoreMood::Slow);
+    let (vault, asking) = (computer.vault.clone(), lease.clone());
+    let stalled = std::thread::spawn(move || vault.unlock(&asking, phrase(SHORT)));
+    computer.keys.wait_until_asked();
+    assert_eq!(computer.vault.lock(&lease), Ok(Status::Locked));
+    computer.keys.feels(KeyStoreMood::Working);
+    assert_eq!(stalled.join().unwrap(), Err(Failure::Busy));
+    assert_eq!(computer.vault.status(), Ok(Status::Locked));
+}
+
+/// The try can be added, and never taken back.
+struct NothingGivenBack {
+    inner: EncryptedFileVault,
+}
+impl Repository for NothingGivenBack {
+    nessa_vault::passes_on_locks!(inner);
+    fn change_tries(&self, change: TriesChange) -> Result<Tries, Failure> {
+        match change {
+            TriesChange::GiveBack(_) => Err(Failure::Unavailable),
+            _ => self.inner.change_tries(change),
+        }
+    }
+    fn configured(&self) -> Result<bool, Failure> {
+        self.inner.configured()
+    }
+    fn unlock(
+        &self,
+        passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+    ) -> Result<VaultKey, Failure> {
+        self.inner.unlock(passphrase, device)
+    }
+    fn change_passphrase(
+        &self,
+        key: &VaultKey,
+        passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+    ) -> ChangePublication {
+        self.inner.change_passphrase(key, passphrase, device)
+    }
+    fn read(&self, key: &VaultKey, name: &EntryName) -> Result<Option<Secret>, Failure> {
+        self.inner.read(key, name)
+    }
+    fn write(&self, key: &VaultKey, name: &EntryName, value: &[u8]) -> Result<(), Failure> {
+        self.inner.write(key, name, value)
+    }
+    fn delete(&self, key: &VaultKey, name: &EntryName) -> Result<(), Failure> {
+        self.inner.delete(key, name)
+    }
 }
 
 struct NoEvidence(AtomicBool);

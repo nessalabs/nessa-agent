@@ -17,8 +17,8 @@ export const probes = [
           "  /\\ saved' = Up1(saved)\n  /\\ waiting' = Due(Up1(saved))\n  /\\ owed' = Due(Up1(wrongs))",
         )
         .replace(
-          "  /\\ UNCHANGED <<saved, before, up>>\n\nRight ==",
-          "  /\\ UNCHANGED <<before, up>>\n\nRight ==",
+          "  /\\ UNCHANGED <<asking, saved, before, up>>\n\nRight ==",
+          "  /\\ UNCHANGED <<asking, before, up>>\n\nRight ==",
         ),
   },
   {
@@ -49,12 +49,22 @@ export const probes = [
   },
   {
     document,
+    name: "Hold the recovery code up while the key store is asked",
+    expectedRules: ["RecoveryNeverWaits"],
+    mutate: (spec) =>
+      spec.replace(
+        'RecoveryCode ==\n  /\\ up /\\ trying = "none"',
+        'RecoveryCode ==\n  /\\ up /\\ trying = "none" /\\ ~asking',
+      ),
+  },
+  {
+    document,
     name: "Forget wrong tries for a recovery code nobody checked",
     expectedRules: ["EveryWrongTryIsCounted"],
     mutate: (spec) =>
       spec.replace(
         "  /\\ UNCHANGED vars\n",
-        "  /\\ saved' = 0\n  /\\ UNCHANGED <<before, trying, waiting, up, wrongs, owed>>\n",
+        "  /\\ saved' = 0\n  /\\ UNCHANGED <<asking, before, trying, waiting, up, wrongs, owed>>\n",
       ),
   },
 ]

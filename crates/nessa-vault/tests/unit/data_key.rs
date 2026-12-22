@@ -32,7 +32,7 @@ fn spec_vaultshort_003_every_change_makes_a_new_data_key() {
         vault.make_code().unwrap(),
         vault.make_code().unwrap(),
     ];
-    let mut old = vec![vault.create(&phrase(LONG), None, &[]).unwrap()];
+    let mut old = vec![vault.create(&phrase(LONG), None, None, &[]).unwrap()];
     let mut changed = |key: VaultKey| {
         assert!(opens(&vault, &key));
         assert!(old.iter().all(|old| !opens(&vault, old)));
@@ -43,7 +43,7 @@ fn spec_vaultshort_003_every_change_makes_a_new_data_key() {
         key
     };
     let persons = RecoveryKey::of(&codes[2]).unwrap().public_key;
-    let mut key = vault.unlock(&phrase(LONG)).unwrap();
+    let mut key = vault.unlock(&phrase(LONG), None).unwrap();
     for change in [
         RecoveryChange::New(&codes[0]),
         RecoveryChange::New(&codes[1]),
@@ -55,11 +55,13 @@ fn spec_vaultshort_003_every_change_makes_a_new_data_key() {
         key = changed(next);
     }
     for password in [SHORT, LONG] {
+        let device = vault.key_to_lock(&phrase(password)).unwrap();
+        let device = device.as_ref();
         assert_eq!(
-            vault.change_passphrase(&key, &phrase(password)),
+            vault.change_passphrase(&key, &phrase(password), device),
             ChangePublication::Committed
         );
-        key = changed(vault.unlock(&phrase(password)).unwrap());
+        key = changed(vault.unlock(&phrase(password), device).unwrap());
     }
 }
 
@@ -68,8 +70,14 @@ fn spec_vaultshort_004_two_vaults_share_no_data_key() {
     let (_directory, vault) = repository();
     let (_other_directory, other) = repository();
     let code = vault.make_code().unwrap();
-    let key = vault.create(&phrase(SHORT), Some(&code), &[]).unwrap();
-    other.create(&phrase(SHORT), Some(&code), &[]).unwrap();
+    let device = vault.key_to_lock(&phrase(SHORT)).unwrap();
+    let key = vault
+        .create(&phrase(SHORT), device.as_ref(), Some(&code), &[])
+        .unwrap();
+    let device = other.key_to_lock(&phrase(SHORT)).unwrap();
+    other
+        .create(&phrase(SHORT), device.as_ref(), Some(&code), &[])
+        .unwrap();
     assert!(opens(&vault, &key));
     assert!(!opens(&other, &key));
 }

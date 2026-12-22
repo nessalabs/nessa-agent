@@ -24,6 +24,8 @@ pub enum KeyStoreMood {
 pub struct StandInDeviceKeys {
     mood: Mutex<KeyStoreMood>,
     changed: Condvar,
+    held: Mutex<bool>,
+    asked: Condvar,
     saved: Mutex<Option<Zeroizing<Vec<u8>>>>,
 }
 impl StandInDeviceKeys {
@@ -38,8 +40,15 @@ impl StandInDeviceKeys {
     pub fn saved(&self) -> Option<Zeroizing<Vec<u8>>> {
         self.saved.lock().unwrap().clone()
     }
+    /// Returns once a caller is held up by `Slow`.
+    pub fn wait_until_asked(&self) {
+        let held = self.held.lock().unwrap();
+        drop(self.asked.wait_while(held, |held| !*held).unwrap());
+    }
     fn answers(&self) -> Result<KeyStoreMood, Failure> {
         let mood = self.mood.lock().unwrap();
+        *self.held.lock().unwrap() = *mood == KeyStoreMood::Slow;
+        self.asked.notify_all();
         let mood = *self
             .changed
             .wait_while(mood, |mood| *mood == KeyStoreMood::Slow)
@@ -84,13 +93,38 @@ pub fn keeps_one_device_key(store: &dyn DeviceKeyStore, reopened: &dyn DeviceKey
 #[macro_export]
 macro_rules! passes_on_recovery {
     ($inner:ident) => {
+        $crate::passes_on_locks!($inner);
+        fn change_tries(
+            &self,
+            change: $crate::application::TriesChange,
+        ) -> Result<$crate::application::Tries, $crate::domain::Failure> {
+            self.$inner.change_tries(change)
+        }
+    };
+}
+/// `passes_on_recovery` for a stand-in that changes how tries are counted.
+#[macro_export]
+macro_rules! passes_on_locks {
+    ($inner:ident) => {
+        fn key_to_open(
+            &self,
+        ) -> Result<Option<$crate::domain::DeviceKey>, $crate::domain::Failure> {
+            self.$inner.key_to_open()
+        }
+        fn key_to_lock(
+            &self,
+            passphrase: &$crate::domain::Passphrase,
+        ) -> Result<Option<$crate::domain::DeviceKey>, $crate::domain::Failure> {
+            self.$inner.key_to_lock(passphrase)
+        }
         fn create(
             &self,
             passphrase: &$crate::domain::Passphrase,
+            device: Option<&$crate::domain::DeviceKey>,
             code: Option<&$crate::domain::RecoveryCode>,
             entries: &[($crate::domain::EntryName, $crate::domain::Secret)],
         ) -> Result<$crate::domain::VaultKey, $crate::domain::Failure> {
-            self.$inner.create(passphrase, code, entries)
+            self.$inner.create(passphrase, device, code, entries)
         }
         fn unlock_with_code(
             &self,
@@ -129,12 +163,6 @@ macro_rules! passes_on_recovery {
         }
         fn tries(&self) -> Result<$crate::application::Tries, $crate::domain::Failure> {
             self.$inner.tries()
-        }
-        fn change_tries(
-            &self,
-            change: $crate::application::TriesChange,
-        ) -> Result<$crate::application::Tries, $crate::domain::Failure> {
-            self.$inner.change_tries(change)
         }
     };
 }

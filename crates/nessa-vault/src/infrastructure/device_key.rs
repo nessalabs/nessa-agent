@@ -17,7 +17,7 @@ impl DeviceKeyStore for NoDeviceKeys {
 }
 
 /// The saved key, or a new one once the store gives back what it was handed. A
-/// saved key is never replaced. The caller holds the vault's file lock.
+/// saved key is never replaced. The caller holds the lock that makes this one step.
 pub fn load_or_make(
     store: &dyn DeviceKeyStore,
     entropy: &dyn Entropy,

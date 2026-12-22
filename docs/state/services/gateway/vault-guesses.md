@@ -42,7 +42,11 @@ because each device would otherwise bring its own free tries.
 ```mermaid
 stateDiagram-v2
     [*] --> Ready
-    Ready --> Trying: password typed / count one more, saved first
+    Ready --> Asking: password typed
+    Asking --> Trying: computer key fetched, or not needed / count one more, saved first
+    Asking --> Ready: key store has no answer, or a lock came first
+    Asking --> Ready: recovery code opens the vault / count back to zero
+    Asking --> Stopped: gateway stops
     Trying --> Ready: right / count back to zero
     Trying --> Ready: never judged / count as before
     Trying --> Ready: wrong, fewer than five so far
@@ -58,9 +62,11 @@ stateDiagram-v2
 
 | Event and order | What happens |
 | --- | --- |
-| A password is typed | The count goes up by one and is saved before the password is tried. If the save fails, nothing is tried. |
+| A password is typed | If the vault needs this computer's key, the key store is asked first, with nothing else held. A second password meanwhile answers `vault_busy`. |
+| The key store stalls | Only that password waits for it. The recovery code still opens the vault, and the vault's state is still answered. If the vault was opened or locked meanwhile, the password is not tried and answers `vault_busy`. |
+| The key is there, or not needed | The count goes up by one and is saved before the password is tried. If the save fails, nothing is tried. |
 | The gateway stops while trying | The try stays counted, whether or not anyone learned its answer. |
-| The vault file or computer key could not be read | The password was never judged, so the count goes back to what it was, unless the count was cleared meanwhile. |
+| The vault file could not be read | The password was never judged, so the count goes back to what it was, unless the count was cleared meanwhile. |
 | Two processes use one vault | They share the saved count, and each change to it is one locked step. A process that finds a count it did not know starts the whole wait. One that finds the count moved between being let in and adding its own try tries nothing and answers `vault_busy`. |
 | Fifth wrong try | Wait 30 seconds. Each later wrong try doubles the wait, up to one hour. |
 | The gateway starts with five or more counted | The whole current wait starts again. No wall clock is kept, so changing the computer's clock changes nothing. |
@@ -88,6 +94,7 @@ The computer key, not the wait, is what protects a copied vault.
 `EveryWrongTryIsCounted` compares the saved count with the wrong answers a
 person could have learned, including at the moment the gateway stops.
 `NoTryBeforeTheWaitEnds` says no password is tried while a wait is owed.
-`RecoveryNeverWaits` says the recovery code is taken whenever the vault is idle.
+`RecoveryNeverWaits` says the recovery code is taken whenever no password is
+being tried, also while the key store is asked for one.
 The model uses two free tries and a top count of four in place of five and
 twelve; the lengths of the waits are proved in `nessa-vault-core`.

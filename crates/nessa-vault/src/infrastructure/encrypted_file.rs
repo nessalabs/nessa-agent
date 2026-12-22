@@ -8,7 +8,7 @@ use crate::{
     application::{DeviceKeyStore, Entropy, ObservationClock, Repository, Tries, TriesChange},
     contract,
     domain::{
-        ChangePublication, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
+        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
         RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, VaultKey,
     },
 };
@@ -114,9 +114,11 @@ impl EncryptedFileVault {
         self.directory.join("entries.enc")
     }
     fn lock(&self) -> Result<File, Failure> {
+        self.lock_named("entries.lock")
+    }
+    fn lock_named(&self, name: &str) -> Result<File, Failure> {
         create_directory(&self.directory).map_err(io)?;
-        let file =
-            open(&self.directory.join("entries.lock"), OpenMode::OpenOrCreate).map_err(io)?;
+        let file = open(&self.directory.join(name), OpenMode::OpenOrCreate).map_err(io)?;
         file.lock().map_err(io)?;
         Ok(file)
     }
@@ -257,22 +259,18 @@ impl EncryptedFileVault {
     fn lock_password(
         &self,
         passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
         recovery: Option<RecoveryLock>,
     ) -> Result<(Header, VaultKey), Failure> {
         let device = match (passphrase.protection()?, &recovery) {
             (Protection::Alone, _) => None,
             (Protection::WithComputerKey, None) => return Err(Failure::RecoveryCodeNeeded),
-            (Protection::WithComputerKey, Some(_)) => Some(load_or_make(
-                self.device_keys.as_ref(),
-                self.entropy.as_ref(),
-            )?),
+            (Protection::WithComputerKey, Some(_)) => {
+                Some(device.ok_or(Failure::DeviceKeyUnavailable)?)
+            }
         };
         let salt = *self.random::<SALT>()?;
-        let wrapping = Self::derive(
-            passphrase,
-            &salt,
-            device.as_ref().map(|device| &*device.key),
-        )?;
+        let wrapping = Self::derive(passphrase, &salt, device.map(|device| &*device.key))?;
         match recovery {
             Some(recovery) => {
                 self.lock_with((&wrapping, device.map(|device| device.id), salt), recovery)
@@ -482,9 +480,32 @@ impl Repository for EncryptedFileVault {
     fn configured(&self) -> Result<bool, Failure> {
         Ok(self.load()?.is_some())
     }
+    fn key_to_open(&self) -> Result<Option<DeviceKey>, Failure> {
+        let Some(bytes) = self.load()? else {
+            return Ok(None);
+        };
+        match parse(&bytes)?.header {
+            Header::TwoLocks(locks) => locks
+                .password
+                .device
+                .map(|id| named(self.device_keys.as_ref(), &id))
+                .transpose(),
+            Header::PasswordOnly { .. } => Ok(None),
+        }
+    }
+    fn key_to_lock(&self, passphrase: &Passphrase) -> Result<Option<DeviceKey>, Failure> {
+        match passphrase.protection()? {
+            Protection::Alone => Ok(None),
+            Protection::WithComputerKey => {
+                let _making = self.lock_named("device-key.lock")?;
+                load_or_make(self.device_keys.as_ref(), self.entropy.as_ref()).map(Some)
+            }
+        }
+    }
     fn create(
         &self,
         passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
         code: Option<&RecoveryCode>,
         initial: &[(EntryName, Secret)],
     ) -> Result<VaultKey, Failure> {
@@ -503,14 +524,18 @@ impl Repository for EncryptedFileVault {
         let recovery = code
             .map(|code| self.recovery_lock(RecoveryKey::of(code)?.public_key, true))
             .transpose()?;
-        let (header, key) = self.lock_password(passphrase, recovery)?;
+        let (header, key) = self.lock_password(passphrase, device, recovery)?;
         let sealed = self.seal(&header, &entries, &key.data)?;
         self.start_count(&header)?;
         self.persist(&sealed, true)?;
         Self::entries(&self.required()?, &key.data)?;
         Ok(key)
     }
-    fn unlock(&self, passphrase: &Passphrase) -> Result<VaultKey, Failure> {
+    fn unlock(
+        &self,
+        passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+    ) -> Result<VaultKey, Failure> {
         let _lock = self.lock()?;
         let bytes = self.required()?;
         match parse(&bytes)?.header {
@@ -526,12 +551,12 @@ impl Repository for EncryptedFileVault {
                 let device = locks
                     .password
                     .device
-                    .map(|id| named(self.device_keys.as_ref(), &id))
+                    .map(|id| device.filter(|device| device.id == id).ok_or(Failure::Busy))
                     .transpose()?;
                 let wrapping = Self::derive(
                     passphrase,
                     &locks.password.salt,
-                    device.as_ref().map(|device| &*device.key),
+                    device.map(|device| &*device.key),
                 )?;
                 let data = Self::unwrap(&locks.password, &wrapping)?;
                 Self::entries(&bytes, &data).map_err(|_| Failure::Unavailable)?;
@@ -567,6 +592,7 @@ impl Repository for EncryptedFileVault {
         &self,
         current_key: &VaultKey,
         new_passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
     ) -> ChangePublication {
         let prepare = || {
             new_passphrase.protection()?;
@@ -575,7 +601,7 @@ impl Repository for EncryptedFileVault {
             let entries =
                 Self::entries(&previous, &current_key.data).map_err(|_| Failure::Unavailable)?;
             let recovery = parse(&previous)?.header.recovery();
-            let (header, key) = self.lock_password(new_passphrase, recovery)?;
+            let (header, key) = self.lock_password(new_passphrase, device, recovery)?;
             let prepared = self.prepared(&entries, &header, &key)?;
             self.start_count(&header)?;
             Ok((lock, prepared))

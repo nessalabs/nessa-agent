@@ -58,17 +58,29 @@ pub enum TriesChange {
     Clear,
 }
 /// One encrypted repository; adapters own bounded IO and cryptographic formats.
+/// Only the two `key_to_` calls and `keeps_device_keys` ask the key store, which
+/// can stall, so they are made with nothing else held.
 pub trait Repository: Send + Sync {
     fn configured(&self) -> Result<bool, Failure>;
-    /// Refuses an existing vault, and a short password without a code or key store.
+    /// This computer's key, when the vault's password needs it to open.
+    fn key_to_open(&self) -> Result<Option<DeviceKey>, Failure>;
+    /// This computer's key, made if it has none, when `passphrase` needs it.
+    fn key_to_lock(&self, passphrase: &Passphrase) -> Result<Option<DeviceKey>, Failure>;
+    /// Refuses an existing vault, and a short password without a code or `device`.
     fn create(
         &self,
         passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
         code: Option<&RecoveryCode>,
         entries: &[(EntryName, Secret)],
     ) -> Result<VaultKey, Failure>;
-    /// Only `WrongPassphrase` means the password was judged.
-    fn unlock(&self, passphrase: &Passphrase) -> Result<VaultKey, Failure>;
+    /// Only `WrongPassphrase` means the password was judged. `Busy` when the vault
+    /// no longer needs the `device` key that was fetched for it.
+    fn unlock(
+        &self,
+        passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+    ) -> Result<VaultKey, Failure>;
     fn unlock_with_code(&self, code: &RecoveryCode) -> Result<VaultKey, Failure>;
     /// Replace the password lock and the data key, preserving every entry. The
     /// caller seals shared key state before dispatch and never automatically retries.
@@ -76,6 +88,7 @@ pub trait Repository: Send + Sync {
         &self,
         current_key: &VaultKey,
         new_passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
     ) -> ChangePublication;
     fn make_code(&self) -> Result<RecoveryCode, Failure>;
     /// Replace the recovery lock and the data key, keeping the password.
@@ -92,8 +105,7 @@ pub trait Repository: Send + Sync {
         key: &VaultKey,
         public_key: &RecoveryPublicKey,
     ) -> Result<bool, Failure>;
-    /// Whether this computer can keep the key a short password needs. It asks the
-    /// key store, which can stall.
+    /// Whether this computer can keep the key a short password needs.
     fn keeps_device_keys(&self) -> bool;
     /// Kept across restarts for a vault with a short password.
     fn tries(&self) -> Result<Tries, Failure>;
