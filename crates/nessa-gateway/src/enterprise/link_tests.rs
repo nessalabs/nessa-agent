@@ -1846,6 +1846,88 @@ async fn spec_entid_005_first_sign_in_binds_and_second_org_same_person() {
 }
 
 #[tokio::test]
+async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted_or_suspended_person(
+) {
+    use super::application::EnterpriseLinkSignIn;
+    use nessa_auth::application::identity_verifier::{
+        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    };
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let change = |actor: Actor, change: Change| {
+        let authority = &setup.authority;
+        async move {
+            committed(
+                authority
+                    .apply_current(&enterprise("ent-e"), &actor, &change)
+                    .await,
+            );
+        }
+    };
+    let feed = IdentitySource {
+        membership: MembershipSource::Feed,
+        ..identity()
+    };
+    change(founder(), Change::SetIdentity { identity: feed }).await;
+    let caught_up = Change::SetDirectoryCaughtUp { caught_up: true };
+    change(Actor::Authority, caught_up).await;
+
+    let link = Arc::new(setup.link);
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    let sign_in = EnterpriseLinkSignIn::new(link.clone());
+    let carol = ExternalIdentity {
+        issuer: ISSUER.to_owned(),
+        subject: "carol-sub".to_owned(),
+        organization: "o1".to_owned(),
+        role: ExternalRole::Member,
+        issued_at: 100,
+        expires_at: 1_000,
+        profile: ExternalProfile {
+            display_name: Some("Carol".to_owned()),
+            email: None,
+        },
+    };
+    let fact = |listed: bool| Change::SyncPerson {
+        binding: binding("carol-sub"),
+        listed,
+        provider_role: None,
+        email: None,
+        display_name: PersonName::new("Carol").unwrap(),
+        cursor: None,
+        minted: PersonId::from_random([9; 17]),
+    };
+
+    for _ in 0..2 {
+        assert_eq!(
+            sign_in.sign_in(&carol, "nessa").await.unwrap(),
+            EnterpriseSignInOutcome::Unlisted
+        );
+    }
+
+    change(Actor::Authority, fact(true)).await;
+    let person = match sign_in.sign_in(&carol, "nessa").await.unwrap() {
+        EnterpriseSignInOutcome::Admitted(person) => person,
+        other => panic!("expected Admitted, got {other:?}"),
+    };
+
+    change(Actor::Authority, fact(false)).await;
+    assert_eq!(
+        sign_in.sign_in(&carol, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Refused
+    );
+
+    change(Actor::Authority, fact(true)).await;
+    let suspend = Change::Suspend {
+        person: PersonId::new(person.person_id.as_str()).unwrap(),
+    };
+    change(founder(), suspend).await;
+    assert_eq!(
+        sign_in.sign_in(&carol, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Refused
+    );
+}
+
+#[tokio::test]
 async fn spec_entid_006_remove_and_suspend_restore_notify_view_subscribers() {
     use super::application::{EnterpriseLinkSignIn, ViewCachePersonStandings};
     use nessa_auth::application::identity_verifier::{

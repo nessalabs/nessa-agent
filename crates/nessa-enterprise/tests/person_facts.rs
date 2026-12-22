@@ -8,8 +8,8 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     view_for, Actor, Binding, Change, ClientId, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, FeedCursor, Founder, IdentitySource, InviteId, Issuer, MembershipSource,
-    Milliseconds, OrgKeys, OrgName, PersonId, ProviderRole, Revision, ServedEnterprise, Standing,
-    Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
+    Milliseconds, OrgKeys, OrgName, PersonId, ProviderListing, ProviderRole, Revision,
+    ServedEnterprise, Standing, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -178,7 +178,7 @@ async fn prop_entid_010_admin_decisions_survive_provider_sync_and_resync() {
     let alice_rec = after_sync.person(&alice).unwrap();
     assert_eq!(alice_rec.standing(), Standing::Suspended);
     assert_eq!(alice_rec.admin_standing(), Standing::Suspended);
-    assert!(alice_rec.provider_listed());
+    assert_eq!(alice_rec.provider_listing(), ProviderListing::Listed);
     assert_eq!(alice_rec.provider_role(), Some(ProviderRole::Admin));
     assert_eq!(alice_rec.display_name().as_str(), "Alice Admin");
     assert_eq!(
@@ -216,7 +216,7 @@ async fn prop_entid_010_admin_decisions_survive_provider_sync_and_resync() {
     let after_restore = store.read(&enterprise).await.unwrap().unwrap();
     let alice_rec = after_restore.person(&alice).unwrap();
     assert_eq!(alice_rec.admin_standing(), Standing::Active);
-    assert!(!alice_rec.provider_listed());
+    assert_eq!(alice_rec.provider_listing(), ProviderListing::Delisted);
     assert_eq!(alice_rec.standing(), Standing::Suspended);
 
     assert!(matches!(
@@ -470,7 +470,8 @@ async fn follower_backed_first_time_bind_does_not_mark_unlisted_person_active() 
         .unwrap();
     let rec = store.read(&solo).await.unwrap().unwrap();
     let p = rec.person(&person).unwrap();
-    assert!(!p.provider_listed());
+    assert_eq!(p.provider_listing(), ProviderListing::Awaited);
+    assert!(p.awaits_listing());
     assert_eq!(p.standing(), Standing::Suspended);
     assert_eq!(p.email(), None);
     assert_ne!(p.display_name().as_str(), "Spoofed Name");
@@ -627,7 +628,7 @@ async fn disabling_follower_reconciles_unlisted_people() {
     ));
     let after = store.read(&solo).await.unwrap().unwrap();
     let carol_after = after.person(&carol).unwrap();
-    assert!(carol_after.provider_listed());
+    assert_eq!(carol_after.provider_listing(), ProviderListing::Listed);
     assert_eq!(carol_after.provider_role(), None);
     assert_eq!(carol_after.standing(), Standing::Active);
 }

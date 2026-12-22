@@ -1161,6 +1161,9 @@
         "standing": {
           "$ref": "#/$defs/Standing"
         },
+        "awaitsListing": {
+          "type": "boolean"
+        },
         "providerRole": {
           "oneOf": [
             {
@@ -1176,6 +1179,7 @@
         }
       },
       "required": [
+        "awaitsListing",
         "bindings",
         "changedAt",
         "displayName",

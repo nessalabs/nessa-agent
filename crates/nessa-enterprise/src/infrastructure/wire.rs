@@ -335,6 +335,7 @@ struct WirePerson {
     email: Option<String>,
     display_name: String,
     standing: String,
+    awaits_listing: bool,
     #[serde(deserialize_with = "nullable")]
     provider_role: Option<String>,
     changed_at: u64,
@@ -1350,6 +1351,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 email: person.email().map(|email| email.as_str().to_owned()),
                 display_name: person.display_name().as_str().to_owned(),
                 standing: person.standing().as_str().to_owned(),
+                awaits_listing: person.awaits_listing(),
                 provider_role: person.provider_role().map(|role| role.as_str().to_owned()),
                 changed_at: person.changed_at().get(),
             })
@@ -1482,7 +1484,11 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         .people
         .into_iter()
         .map(|person| {
-            Ok(ViewPerson::from_parts(
+            let standing = parse_enum(&Standing::ALL, &person.standing, Standing::as_str)?;
+            if person.awaits_listing && standing != Standing::Suspended {
+                return Err(malformed("awaitsListing"));
+            }
+            let found = ViewPerson::from_parts(
                 person_id(person.id)?,
                 {
                     if person.bindings.is_empty() {
@@ -1499,13 +1505,18 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
                     .map(|email| domain(VerifiedEmail::parse(&email)))
                     .transpose()?,
                 domain(PersonName::new(person.display_name))?,
-                parse_enum(&Standing::ALL, &person.standing, Standing::as_str)?,
+                standing,
                 person
                     .provider_role
                     .map(|role| parse_enum(&ProviderRole::ALL, &role, ProviderRole::as_str))
                     .transpose()?,
                 revision(person.changed_at)?,
-            ))
+            );
+            Ok(if person.awaits_listing {
+                found.awaiting_listing()
+            } else {
+                found
+            })
         })
         .collect::<Result<_, WireError>>()?;
     let memberships = wire

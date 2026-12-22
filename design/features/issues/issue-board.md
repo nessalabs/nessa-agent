@@ -22,7 +22,8 @@ An issue page lists the issues directly under it with how many are done,
 from the parent's own tally, including children closed long ago, which stay
 off the board (issues-sub-issues:
 `docs/state/services/desktop/workspace/issues-sub-issues.md`). The sidebar
-shows Tasks and each project with its open count (issues-counts:
+shows Tasks with the open count of every project, and lists the projects
+without counts (issues-counts:
 `docs/state/services/desktop/workspace/issues-counts.md`).
 
 ## Requirements
@@ -45,7 +46,7 @@ shows Tasks and each project with its open count (issues-counts:
 - **IBOARD-006**: An issue's page lists the issues directly under it with "k of n done" from the parent's own tally, ordered by status with closed ones last, a child closed long ago among them but not on the board, and a row opens that child's page; the rows and the tally follow when a child changes.
   Required scenarios: tally-follows-a-child-done, long-closed-child-is-listed-not-on-the-board, sub-issue-row-opens-its-page
   Tier: full
-- **IBOARD-007**: The Issues sidebar shows Tasks with the open count of every project and each project with its own, and a new task is counted in both.
+- **IBOARD-007**: The Issues sidebar shows Tasks with the open count of every project and lists each project without a count, and a new task in any project is counted in Tasks.
   Required scenarios: new-task-is-counted-in-the-sidebar
   Tier: full
 - **IBOARD-008**: The Issues layout is quiet: no right panel or its toggle, no key hints or ⌘↵ chips, and no empty-state subtext, such as a "No comments yet." line on a new task.
@@ -77,7 +78,7 @@ shows Tasks and each project with its open count (issues-counts:
 | stress-steps/issueBoard.mjs | two sub-tasks made on the gateway; rows and done tally follow the feed in the peek | IBOARD-006 tally-follows-a-child-done | window |
 | stress-steps/issueOwner.mjs | the window shows each new task with its number, the second higher | IBOARD-003 new-task-shows-its-number-and-lead (order is ISSUE-001) | window |
 | stress-steps/issueSidebar.mjs | the sidebar opens on Tasks | IBOARD-001 issues-layout-opens-on-tasks | window |
-| stress-steps/issueSidebar.mjs | a task made in a project's Tasks tab is counted in Tasks and in its project | IBOARD-007 new-task-is-counted-in-the-sidebar | window |
+| stress-steps/issueSidebar.mjs | a task made in a project's Tasks tab is counted in Tasks | IBOARD-007 new-task-is-counted-in-the-sidebar | window |
 | stress-steps/issueSidebar.mjs | the task's page opens from Tasks | IBOARD-002 page-back-returns-to-the-list | window |
 | stress-steps/issueSidebar.mjs | the sidebar has no Agents row | none: see assumptions | window |
 | stress-steps/projectTabs.mjs | a board column holds its cards and a click on a card opens it | IBOARD-002 board-columns-hold-their-cards, page-back-returns-to-the-list | window |

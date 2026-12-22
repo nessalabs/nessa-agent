@@ -2,8 +2,8 @@ use crate::domain::{
     Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
     DirectoryState, EnterpriseId, EnterpriseName, EnterpriseRecord, FeedCursor, ImpossibleAudit,
     Invite, InviteId, InviteState, ListedPerson, Milliseconds, OrgName, OrgRow, OrgState,
-    Permission, PersonId, PersonRecord, ProviderRole, Recovery, Refusal, ShareSubject, Standing,
-    VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+    Permission, PersonId, PersonRecord, ProviderListing, ProviderRole, Recovery, Refusal,
+    ShareSubject, Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
     acceptance_of, binding, counter, domain, identity, instant, milliseconds, org_keys,
@@ -61,7 +61,7 @@ struct StoredInvite {
 struct StoredPerson {
     id: String,
     bindings: Vec<WireBinding>,
-    provider_listed: bool,
+    provider_listing: String,
     provider_role: Option<String>,
     provider_email: Option<String>,
     provider_name: String,
@@ -409,7 +409,7 @@ fn stored_person(person: &PersonRecord) -> StoredPerson {
     StoredPerson {
         id: text(&person.id),
         bindings: person.bindings.iter().map(wire_binding).collect(),
-        provider_listed: person.provider_listed,
+        provider_listing: person.provider_listing.as_str().to_owned(),
         provider_role: person.provider_role.map(|role| role.as_str().to_owned()),
         provider_email: person.provider_email.as_ref().map(text),
         provider_name: text(&person.provider_name),
@@ -441,7 +441,11 @@ fn person(stored: StoredPerson) -> Decoded<PersonRecord> {
             .into_iter()
             .map(binding)
             .collect::<Result<_, _>>()?,
-        provider_listed: stored.provider_listed,
+        provider_listing: parse_enum(
+            &ProviderListing::ALL,
+            &stored.provider_listing,
+            ProviderListing::as_str,
+        )?,
         provider_role: provider_role(stored.provider_role)?,
         provider_email: email(stored.provider_email)?,
         provider_name: person_name(stored.provider_name)?,

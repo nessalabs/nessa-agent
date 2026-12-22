@@ -2302,6 +2302,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -2438,6 +2439,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               },
@@ -2453,6 +2455,7 @@
                 "email": null,
                 "displayName": "Zo\u00eb \u65e5\u672c",
                 "standing": "removed",
+                "awaitsListing": false,
                 "providerRole": "admin",
                 "changedAt": 3
               }
@@ -2512,12 +2515,286 @@
               }
             ]
           },
-          "signature": "pvpswwxAIPR3e2o71XcvmzuRk_TewxECyfTkHHObzXWUJD9IUx7HABQOJt6PZgkdNodKyApl0Liz4RMU1in5AA",
+          "signature": "jTgWoSSqUoqv-Vu3M3qrezWoIDE1QaDEs18NSj27fjk5X6swsoK4d3vAaQuqKot1ez4jBHZEjnEdpwkGGLwwBA",
           "rotations": []
         }
       },
       "schema": true,
       "decoder": true
+    },
+    {
+      "name": "a view of a suspended person the provider has not listed yet",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "suspended",
+                "awaitsListing": true,
+                "providerRole": null,
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a view of an active person who awaits a listing is refused (the schema cannot say)",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "awaitsListing": true,
+                "providerRole": null,
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": true,
+      "decoder": false
     },
     {
       "name": "a signed view carrying two TLS roots",
@@ -2588,6 +2865,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -2725,6 +3003,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -2859,6 +3138,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -2997,6 +3277,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -3134,6 +3415,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -3276,6 +3558,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -3411,6 +3694,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -3593,6 +3877,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -3738,6 +4023,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -3917,6 +4203,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4047,6 +4334,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4169,6 +4457,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4305,6 +4594,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4521,6 +4811,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4662,6 +4953,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4798,6 +5090,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               },
@@ -4813,6 +5106,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "removed",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -4949,6 +5243,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -5089,6 +5384,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -5687,6 +5983,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "gone",
+                "awaitsListing": false,
                 "providerRole": null,
                 "changedAt": 2
               }
@@ -6171,6 +6468,7 @@
             "email": "a@example.com",
             "displayName": "Ada",
             "standing": "active",
+            "awaitsListing": false,
             "providerRole": null,
             "changedAt": 2
           }
@@ -6231,7 +6529,7 @@
           }
         ]
       },
-      "canonical": "{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"authorityTlsRoots\":[\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"],\"carried\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"directoryCaughtUp\":true,\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"invites\":[{\"expiresAtMs\":5000,\"invite\":\"DW1HDNQZQT89SV32WMD41F51PW\",\"issuedBy\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"organizationName\":\"Org Three\"}],\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"providerRole\":null,\"standing\":\"active\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":{\"atRevision\":3,\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestedBy\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
+      "canonical": "{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"authorityTlsRoots\":[\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"],\"carried\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"directoryCaughtUp\":true,\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"invites\":[{\"expiresAtMs\":5000,\"invite\":\"DW1HDNQZQT89SV32WMD41F51PW\",\"issuedBy\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"organizationName\":\"Org Three\"}],\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"awaitsListing\":false,\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"providerRole\":null,\"standing\":\"active\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":{\"atRevision\":3,\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestedBy\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
     },
     {
       "name": "a rich view",
@@ -6297,6 +6595,7 @@
             "email": "a@example.com",
             "displayName": "Ada",
             "standing": "active",
+            "awaitsListing": false,
             "providerRole": null,
             "changedAt": 2
           },
@@ -6312,6 +6611,7 @@
             "email": null,
             "displayName": "Zo\u00eb \u65e5\u672c",
             "standing": "removed",
+            "awaitsListing": false,
             "providerRole": "admin",
             "changedAt": 3
           }
@@ -6371,7 +6671,7 @@
           }
         ]
       },
-      "canonical": "{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"authorityTlsRoots\":[\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"],\"carried\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"directoryCaughtUp\":true,\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"invites\":[{\"expiresAtMs\":5000,\"invite\":\"DW1HDNQZQT89SV32WMD41F51PW\",\"issuedBy\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"organizationName\":\"Org Three\"}],\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"organization\":\"o1\",\"person\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"providerRole\":null,\"standing\":\"active\"},{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-2\"}],\"changedAt\":3,\"displayName\":\"Zo\u00eb \u65e5\u672c\",\"email\":null,\"id\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\",\"providerRole\":\"admin\",\"standing\":\"removed\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":null,\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
+      "canonical": "{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"authorityTlsRoots\":[\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"],\"carried\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"directoryCaughtUp\":true,\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"invites\":[{\"expiresAtMs\":5000,\"invite\":\"DW1HDNQZQT89SV32WMD41F51PW\",\"issuedBy\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"organizationName\":\"Org Three\"}],\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"organization\":\"o1\",\"person\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"awaitsListing\":false,\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"providerRole\":null,\"standing\":\"active\"},{\"awaitsListing\":false,\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-2\"}],\"changedAt\":3,\"displayName\":\"Zo\u00eb \u65e5\u672c\",\"email\":null,\"id\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\",\"providerRole\":\"admin\",\"standing\":\"removed\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":null,\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
     },
     {
       "name": "a rotation",
@@ -6410,7 +6710,7 @@
     "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
     "domain": "nessa-enterprise-view/v1",
     "public": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
-    "signature": "pvpswwxAIPR3e2o71XcvmzuRk_TewxECyfTkHHObzXWUJD9IUx7HABQOJt6PZgkdNodKyApl0Liz4RMU1in5AA"
+    "signature": "jTgWoSSqUoqv-Vu3M3qrezWoIDE1QaDEs18NSj27fjk5X6swsoK4d3vAaQuqKot1ez4jBHZEjnEdpwkGGLwwBA"
   },
   "callerProofs": [
     {

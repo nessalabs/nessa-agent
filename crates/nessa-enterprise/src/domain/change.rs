@@ -3,7 +3,7 @@ use super::publication::{
 };
 use super::record::{
     Admins, DirectoryState, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow,
-    PersonRecord, Recovery, LEAVE_MARGIN_MS,
+    PersonRecord, ProviderListing, Recovery, LEAVE_MARGIN_MS,
 };
 use super::values::{
     AdminSet, Binding, EnterpriseId, FeedCursor, IdentitySource, InviteId, Milliseconds, OrgName,
@@ -645,7 +645,7 @@ fn set_policy(mut draft: EnterpriseRecord, policy: OrgPolicy) -> Step {
 fn reconcile_disabled_follower(draft: &mut EnterpriseRecord) {
     if !draft.identity.membership.has_follower() {
         for person in draft.people.values_mut() {
-            person.provider_listed = true;
+            person.provider_listing = ProviderListing::Listed;
             person.provider_role = None;
         }
     }
@@ -744,7 +744,11 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
         return Err(Refusal::StandingRelaxed);
     }
     let changed_at = draft.revision;
-    let provider_listed = !draft.identity.membership.has_follower();
+    let provider_listing = if draft.identity.membership.has_follower() {
+        ProviderListing::Awaited
+    } else {
+        ProviderListing::Listed
+    };
     for joining in to_adopt {
         let standing = held_people
             .get(&joining.person)
@@ -758,7 +762,7 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
             PersonRecord::from_split_parts(
                 joining.person.clone(),
                 BTreeSet::from([joining.binding.clone()]),
-                provider_listed,
+                provider_listing,
                 None,
                 None,
                 display_name,
@@ -1013,7 +1017,7 @@ fn bind(
         PersonRecord::from_split_parts(
             minted.clone(),
             BTreeSet::from([binding.clone()]),
-            false,
+            ProviderListing::Awaited,
             None,
             None,
             fallback_name,
@@ -1082,7 +1086,7 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
 fn upsert_provider_person(
     draft: &mut EnterpriseRecord,
     binding: &Binding,
-    listed: bool,
+    listing: ProviderListing,
     provider_role: Option<ProviderRole>,
     email: &Option<VerifiedEmail>,
     display_name: &PersonName,
@@ -1092,12 +1096,12 @@ fn upsert_provider_person(
     if let Some(id) = draft.resolve(binding).map(|person| person.id.clone()) {
         let mut changed = false;
         if let Some(record) = draft.people.get_mut(&id) {
-            if record.provider_listed != listed
+            if record.provider_listing != listing
                 || record.provider_role != provider_role
                 || record.provider_email != *email
                 || record.provider_name != *display_name
             {
-                record.provider_listed = listed;
+                record.provider_listing = listing;
                 record.provider_role = provider_role;
                 record.provider_email = email.clone();
                 record.provider_name = display_name.clone();
@@ -1115,7 +1119,7 @@ fn upsert_provider_person(
         PersonRecord::from_split_parts(
             minted.clone(),
             BTreeSet::from([binding.clone()]),
-            listed,
+            listing,
             provider_role,
             email.clone(),
             display_name.clone(),
@@ -1145,7 +1149,11 @@ fn sync_person(
     let (_, mut changed) = upsert_provider_person(
         &mut draft,
         binding,
-        listed,
+        if listed {
+            ProviderListing::Listed
+        } else {
+            ProviderListing::Delisted
+        },
         provider_role,
         email,
         display_name,
@@ -1183,7 +1191,7 @@ fn resync(
         let (id, _) = upsert_provider_person(
             &mut draft,
             &entry.binding,
-            true,
+            ProviderListing::Listed,
             entry.provider_role,
             &entry.email,
             &entry.display_name,
@@ -1195,13 +1203,13 @@ fn resync(
     let identity = draft.identity.clone();
     for (id, record) in &mut draft.people {
         if !seen.contains(id)
-            && record.provider_listed
+            && record.provider_listing == ProviderListing::Listed
             && record
                 .bindings
                 .iter()
                 .any(|binding| identity.holds(binding))
         {
-            record.provider_listed = false;
+            record.provider_listing = ProviderListing::Delisted;
             record.changed_at = changed_at;
         }
     }

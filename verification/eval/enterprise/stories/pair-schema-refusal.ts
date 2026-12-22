@@ -112,6 +112,7 @@ export default story(
       assert.ok(audited[0]!.epoch > started, "recreate epoch is above prior leader epoch")
       assert.match(audited[0]!.initiator ?? "", /^operator:.+/)
 
+      cell.emptyDataFolder()
       const fresh = await cell.provision(abort)
       assert.equal(
         fresh.status,

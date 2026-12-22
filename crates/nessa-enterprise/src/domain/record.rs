@@ -10,11 +10,30 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const LEAVE_MARGIN_MS: u64 = 2 * CLOCK_SKEW_MS;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProviderListing {
+    Awaited,
+    Listed,
+    Delisted,
+}
+
+impl ProviderListing {
+    pub const ALL: [Self; 3] = [Self::Awaited, Self::Listed, Self::Delisted];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Awaited => "awaited",
+            Self::Listed => "listed",
+            Self::Delisted => "delisted",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PersonRecord {
     pub(crate) id: PersonId,
     pub(crate) bindings: BTreeSet<Binding>,
-    pub(crate) provider_listed: bool,
+    pub(crate) provider_listing: ProviderListing,
     pub(crate) provider_role: Option<ProviderRole>,
     pub(crate) provider_email: Option<VerifiedEmail>,
     pub(crate) provider_name: PersonName,
@@ -35,7 +54,7 @@ impl PersonRecord {
         Self {
             id,
             bindings,
-            provider_listed: true,
+            provider_listing: ProviderListing::Listed,
             provider_role: None,
             provider_email: email,
             provider_name: display_name,
@@ -49,7 +68,7 @@ impl PersonRecord {
     pub fn from_split_parts(
         id: PersonId,
         bindings: BTreeSet<Binding>,
-        provider_listed: bool,
+        provider_listing: ProviderListing,
         provider_role: Option<ProviderRole>,
         provider_email: Option<VerifiedEmail>,
         provider_name: PersonName,
@@ -60,7 +79,7 @@ impl PersonRecord {
         Self {
             id,
             bindings,
-            provider_listed,
+            provider_listing,
             provider_role,
             provider_email,
             provider_name,
@@ -78,8 +97,8 @@ impl PersonRecord {
         self.bindings.iter()
     }
 
-    pub fn provider_listed(&self) -> bool {
-        self.provider_listed
+    pub fn provider_listing(&self) -> ProviderListing {
+        self.provider_listing
     }
 
     pub fn provider_role(&self) -> Option<ProviderRole> {
@@ -114,9 +133,15 @@ impl PersonRecord {
         match self.admin_standing {
             Standing::Removed => Standing::Removed,
             Standing::Suspended => Standing::Suspended,
-            Standing::Active if !self.provider_listed => Standing::Suspended,
-            Standing::Active => Standing::Active,
+            Standing::Active => match self.provider_listing {
+                ProviderListing::Listed => Standing::Active,
+                ProviderListing::Awaited | ProviderListing::Delisted => Standing::Suspended,
+            },
         }
+    }
+
+    pub fn awaits_listing(&self) -> bool {
+        self.admin_standing == Standing::Active && self.provider_listing == ProviderListing::Awaited
     }
 
     pub fn changed_at(&self) -> Revision {

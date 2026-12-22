@@ -57,10 +57,17 @@ removal would be final. So each writer gets its own fields.
 
 | Field | Writer |
 | --- | --- |
-| Provider listing (listed or not), provider role, provider name and email | the directory follower; the first bind for a source with no follower |
+| Provider listing (awaited, listed or delisted), provider role, provider name and email | the directory follower; the first bind for a source with no follower |
 | Admin standing (Active, Suspended, Removed), admin name | enterprise admins |
 | Effective standing and name (in the view) | derived by `view_for`: Removed if the admin removed; out if the admin suspended or the provider does not list; else Active. The admin's name, else the provider's |
+| Awaits its first listing (in the view) | derived by `view_for`: the admin has them Active and a sign-in made the record before the follower ever listed them |
 | Membership role, ended locally | the organization's registry |
+
+Awaited and delisted both have the person out, and the model treats them as
+one: not listed. Sign-in tells them apart. A person who awaits their first
+listing is asked to try again, and the follower is nudged. A person the
+provider delisted, or an admin suspended, is refused. No follower write brings
+a person back to awaited.
 
 A follower write is an authority change that never meets the last-admin
 rule, so the follower's cursor always advances. The role is the
