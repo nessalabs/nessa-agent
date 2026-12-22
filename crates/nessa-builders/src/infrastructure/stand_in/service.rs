@@ -26,6 +26,7 @@ pub enum Fault {
     AnswerLost,
     Malformed,
     SignedOut,
+    Forgotten,
 }
 
 struct Stored {
@@ -347,6 +348,15 @@ impl StandInService {
         Ok(stored.page.clone())
     }
 
+    pub fn accept(&self, page: &str, member: &str, account: &str) {
+        if let Ok(stored) = hold(&self.world).stored(page) {
+            for one in stored.people.iter_mut().filter(|one| one.member == member) {
+                one.account = Some(account.to_owned());
+                one.state = nessa_cloud_contract::MemberState::Joined;
+            }
+        }
+    }
+
     pub fn remove_release(&self, page: &str, release: &str) {
         if let Ok(stored) = hold(&self.world).stored(page) {
             stored.releases.retain(|one| one.release != release);
@@ -471,6 +481,7 @@ impl StandInPages {
             .flatten();
         match fault {
             Some(Fault::Offline) => return Served::NotSent,
+            Some(Fault::Forgotten) => return Served::Answered(Err(PagesProblem::NotFound)),
             Some(Fault::SignedOut) => return Served::Answered(Err(PagesProblem::NotConnected)),
             _ => {}
         }

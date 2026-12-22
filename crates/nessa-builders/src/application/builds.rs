@@ -127,6 +127,7 @@ impl PageBuilders {
                 }) => return Ok(taken),
                 Some(Remembered { plan, .. }) => (plan, None, true),
                 None => {
+                    self.is_new(caller, asked).await?;
                     let (plan, file) = self.plan_take(caller, page_id, over).await?;
                     let kept = self.begin(asked, &plan).await?;
                     let file = (kept.release == plan.release).then_some(file);
@@ -245,7 +246,7 @@ impl PageBuilders {
             release: plan.release,
             how,
         };
-        self.finish(asked, &taken).await?;
+        self.finish(asked, &taken).await;
         Ok(Some(taken))
     }
 
@@ -401,6 +402,7 @@ impl PageBuilders {
             }) => return Ok(taken),
             Some(Remembered { plan, .. }) => plan,
             None => {
+                self.is_new(caller, asked).await?;
                 let found = self
                     .parts
                     .pages
@@ -435,7 +437,7 @@ impl PageBuilders {
             release: plan.release,
             how: How::Made,
         };
-        self.finish(asked, &taken).await?;
+        self.finish(asked, &taken).await;
         Ok(taken)
     }
 

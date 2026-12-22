@@ -127,10 +127,6 @@ impl PageBuilders {
                 self.forget(kept).await?;
                 return Err(BuildersProblem::AnotherDraft);
             }
-            Err(PagesProblem::ReleaseGone) => {
-                self.forget(kept).await?;
-                return Err(BuildersProblem::ReleaseNotFound);
-            }
             Err(problem) => return Err(of_page(problem)),
         };
         Ok((page, made.release))

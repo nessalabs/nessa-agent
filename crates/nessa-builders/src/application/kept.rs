@@ -79,12 +79,21 @@ impl PageBuilders {
         Ok(asked.remembered::<Plan, serde::de::IgnoredAny>(&kept)?.plan)
     }
 
-    pub(super) async fn finish(
+    pub(super) async fn finish(&self, asked: &Asked, answer: &impl Serialize) {
+        if let Ok(answer) = text(answer) {
+            let _ = self.parts.requests.finish(&asked.key, &answer).await;
+        }
+    }
+
+    pub(super) async fn is_new(
         &self,
+        caller: &Caller,
         asked: &Asked,
-        answer: &impl Serialize,
     ) -> Result<(), BuildersProblem> {
-        self.parts.requests.finish(&asked.key, &text(answer)?).await
+        match self.parts.shelf.filed(caller, &asked.key).await? {
+            Some(_) => Err(BuildersProblem::RequestReused),
+            None => Ok(()),
+        }
     }
 
     pub(super) async fn forget(&self, asked: &Asked) -> Result<(), BuildersProblem> {

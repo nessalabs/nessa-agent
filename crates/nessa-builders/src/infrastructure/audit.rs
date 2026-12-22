@@ -131,13 +131,11 @@ fn target_json(action: &Action) -> Value {
             person,
             change,
             was,
-            account,
         } => json!({
             "pageId": page,
             "personId": person,
             "expectedChange": change,
             "roleBefore": was,
-            "accountId": account,
         }),
         Action::RestoreSave { page, save, change } => {
             json!({ "pageId": page, "saveId": save, "expectedChange": change })

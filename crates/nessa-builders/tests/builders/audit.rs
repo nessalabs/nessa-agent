@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_builders::application::{Action, AuditRecord, BuildersAudit, Outcome};
+use nessa_builders::application::{Action, AuditRecord, BuildersAudit, How, Outcome, TakenHow};
 use nessa_builders::domain::BuildersProblem;
 use nessa_builders::infrastructure::DurableBuildersAudit;
 use serde_json::{json, Value};
@@ -60,5 +60,55 @@ async fn a_record_that_cannot_be_kept_is_a_refusal() {
     assert_eq!(
         audit.record(&invited(Outcome::Requested)).await,
         Err(BuildersProblem::AuditUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn what_changed_is_written_down() {
+    let disk = tempfile::tempdir().unwrap();
+    let kept = disk.path().join("audit");
+    let audit = DurableBuildersAudit::new(kept.clone(), Arc::new(|| 7));
+    let mut record = invited(Outcome::Done {
+        result: Some("artifact-1@2".into()),
+        taken: Some(TakenHow {
+            release: "release_1".into(),
+            how: How::AlreadyIn,
+        }),
+        left: None,
+    });
+    record.action = Action::TakeIn {
+        page: "page_1".into(),
+        over: None,
+    };
+    audit.record(&record).await.unwrap();
+    record.operation_id = "operation-2".into();
+    record.action = Action::RemovePerson {
+        page: "page_1".into(),
+        person: "member_1".into(),
+        change: 3,
+        was: Some("edit"),
+    };
+    audit.record(&record).await.unwrap();
+    let read = |operation: &str| -> Value {
+        let file = kept.join(format!("page-builders-{operation}-done.json"));
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    };
+    assert_eq!(
+        read("operation-1")["detail"],
+        json!({
+            "result": "artifact-1@2",
+            "release": "release_1",
+            "how": "already_in",
+            "left": null,
+        })
+    );
+    assert_eq!(
+        read("operation-2")["target"],
+        json!({
+            "pageId": "page_1",
+            "personId": "member_1",
+            "expectedChange": 3,
+            "roleBefore": "edit",
+        })
     );
 }

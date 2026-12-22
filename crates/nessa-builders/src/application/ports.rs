@@ -299,7 +299,6 @@ pub enum Action {
         person: String,
         change: u64,
         was: Option<&'static str>,
-        account: Option<String>,
     },
     RestoreSave {
         page: String,

@@ -1,5 +1,5 @@
-use nessa_builders::application::{DraftAsk, KeptRequests};
-use nessa_builders::domain::{BuildersProblem, PagesProblem};
+use nessa_builders::application::{DraftAsk, KeptRequests, Source};
+use nessa_builders::domain::{digest_of, BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{Fault, StandInShelf};
 use nessa_cloud_contract::PageKind;
 
@@ -276,8 +276,8 @@ async fn spec_pagebuild_009_what_was_made_is_found_first() {
                 .await
         };
         *both.maya.requests.forget_answers.lock().unwrap() = true;
-        assert_eq!(copy().await, Err(BuildersProblem::StorageUnavailable));
-        assert_eq!(take().await, Err(BuildersProblem::StorageUnavailable));
+        copy().await.unwrap();
+        take().await.unwrap();
         *both.maya.requests.forget_answers.lock().unwrap() = false;
         both.service
             .change(&both.page, |page| page.options.copies = false);
@@ -383,6 +383,46 @@ async fn spec_pagebuild_003_a_late_retry_does_not_move_the_merge() {
 }
 
 #[tokio::test]
+async fn spec_pagebuild_003_a_refused_merge_does_not_wait() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana.shelf.edit("app", b"first+dana");
+        maya_publishes(&both, b"first+maya").await;
+        both.dana.shelf.edit_before_next_add(b"first+dana+more");
+        let builders = &both.dana.builders;
+        assert_eq!(
+            builders
+                .take_in(&caller(), "merge", &both.page, Some(2))
+                .await,
+            Err(BuildersProblem::NewerVersion { newest: 3 })
+        );
+        let standing = builders.standing(&caller(), &both.page).await.unwrap();
+        assert_eq!(standing.merging, None);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_009_a_forgotten_request_is_not_answered_with_another_release() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let maya = &both.maya;
+        let take = || async {
+            maya.builders
+                .take_in(&caller(), "take", &both.page, None)
+                .await
+        };
+        take().await.unwrap();
+        for one in 0..2_000 {
+            maya.requests
+                .begin(&format!("other-{one}"), "ask", "plan")
+                .await
+                .unwrap();
+        }
+        assert_eq!(take().await, Err(BuildersProblem::RequestReused));
+    }
+}
+
+#[tokio::test]
 async fn spec_pagebuild_002_an_old_release_that_was_removed_was_still_live() {
     for via in BOTH {
         let both = two_builders(via).await;
@@ -397,6 +437,14 @@ async fn spec_pagebuild_002_an_old_release_that_was_removed_was_still_live() {
             let page = both.page.clone();
             async move { dana.take_in(&caller(), request, &page, None).await }
         };
+        let source = Source {
+            artifact: "app".into(),
+            version: 1,
+            note: None,
+        };
+        dana.made(&both.page, &both.first, &digest_of(b"first"), source)
+            .await
+            .unwrap();
         let second = maya_publishes(&both, b"first+maya").await;
         both.service.remove_release(&both.page, &both.first);
         assert!(

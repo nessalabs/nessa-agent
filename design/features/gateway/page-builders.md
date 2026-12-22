@@ -59,7 +59,9 @@ The orders of steps are on two state pages:
   repeat does that same thing and gets the same answer, whatever happened to the
   page since. What was already made is found before anything is read again. A
   plan whose release or artifact is gone is dropped and decided again. The
-  newest 2,000 are kept. The same id for something else is refused.
+  newest 2,000 are kept. The same id for something else is refused. Not being
+  able to remember an answer never turns a change that was made into a failure:
+  the shelf or the service answers the repeat.
 - **Who published in between is one lookup.** It reads the page, its live release
   and the name on the list. Publishing and drafts use the same one. When the
   name can't be read the answer still says that the page changed.
@@ -92,7 +94,7 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-008**: A release is written down before the switch. After a stop or a lost answer the gateway knows its own release when it is live, and asking again publishes no second time.
   Required scenarios: written-before-the-switch, a-lost-answer-is-not-behind, the-record-survives-a-restart, a-record-that-cannot-be-written
 - **PAGEBUILD-009**: Taking the live version in makes the artifact the first time, and later adds it as the next version. The same request answers the same version, also after a lost answer.
-  Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-request-is-for-one-thing, two-windows-make-one-artifact, already-in-is-remembered, what-was-made-is-found-first, a-removed-release-does-not-block-a-request, a-deleted-artifact-does-not-block-a-request, a-refused-request-can-be-decided-again
+  Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-request-is-for-one-thing, two-windows-make-one-artifact, already-in-is-remembered, what-was-made-is-found-first, a-removed-release-does-not-block-a-request, a-deleted-artifact-does-not-block-a-request, a-refused-request-can-be-decided-again, a-forgotten-request-is-not-answered-with-another-release
 - **PAGEBUILD-010**: A page that is more than one file, too large, or whose bytes do not match their digest does not become an artifact, and nothing is written.
   Required scenarios: more-than-one-file, too-large, wrong-bytes
 - **PAGEBUILD-011**: Whatever follows # in a link is dropped before anything is sent, logged or recorded. A link that is not a page's own is refused and nothing is sent.
@@ -104,13 +106,13 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-014**: Each person on the list is shown as invited, joined or waiting for the key. When it is not known whether they have the key, they are shown as joined with no check code.
   Required scenarios: who-waits-for-the-key, key-state-not-known, a-public-page-has-no-key
 - **PAGEBUILD-015**: Removing someone is done when Nessa pages has closed it for them. The key is taken back after that, and a failure there does not undo the removal. When Nessa pages does not answer, the key stays theirs and the caller is told it is not confirmed; a repeat takes it back, unless they were invited again meanwhile. Whose key it is is read first, and without that nothing is removed.
-  Required scenarios: removed-then-the-key, the-key-cannot-be-taken-back, removal-not-answered, whose-key-it-is-comes-first, someone-invited-again-keeps-the-key, a-key-still-owed-is-taken-back-by-a-repeat
+  Required scenarios: removed-then-the-key, the-key-cannot-be-taken-back, removal-not-answered, whose-key-it-is-comes-first, someone-invited-again-keeps-the-key, a-key-still-owed-is-taken-back-by-a-repeat, someone-who-joined-meanwhile-loses-the-key, a-removal-whose-key-holder-is-not-known-says-so, a-key-is-owed-after-the-service-forgot
 - **PAGEBUILD-016**: The whole list of a page is answered whole or as not known, never cut short.
   Required scenarios: many-pages-of-people, a-page-of-the-list-fails, a-list-that-never-ends
 - **PAGEBUILD-017**: Putting an earlier copy back keeps the content it replaces as a copy and names it. A page changed meanwhile refuses it.
   Required scenarios: puts-a-copy-back, changed-meanwhile, a-copy-that-is-gone
 - **PAGEBUILD-018**: Every change is written to the audit log before it is asked for and after it ended, with who asked, the page and what happened, also when it was refused or not confirmed. If the first record can't be written, nothing is asked. If the last one can't, the answer is that it is not confirmed. An email address is not in it.
-  Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, an-ending-that-cannot-be-recorded-is-not-confirmed, the-role-before-stays-in-the-audit, no-email-in-the-audit
+  Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, an-ending-that-cannot-be-recorded-is-not-confirmed, the-role-before-stays-in-the-audit, a-role-that-was-not-known-stays-not-known, a-change-that-could-not-be-remembered-is-done, no-email-in-the-audit
 - **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
