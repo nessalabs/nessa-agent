@@ -103,6 +103,8 @@ models link back to the source that owns those decisions.
 - [Versions and agent edits of a live document](live-doc-versions.md)
 - [When a live document runs out of versions](live-doc-cap.md)
 - [Ask the agent to show a file its reply names](named-file-nudge.md)
+- [Let a new device into the account key](account-device-approval.md) (proposed)
+- [Keep, replace and re-lock the account key](account-key-keeping.md) (proposed)
 - [Index a catalogue's artifacts for the Library](artifact-index.md)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
 - [Settle a model change before an agent opens](model-change-settle.md)
