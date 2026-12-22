@@ -2,8 +2,8 @@ use crate::domain::{
     Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
     DirectoryState, EnterpriseId, EnterpriseName, EnterpriseRecord, FeedCursor, ImpossibleAudit,
     Invite, InviteId, InviteState, ListedPerson, Milliseconds, OrgName, OrgRow, OrgState,
-    Permission, PersonId, PersonRecord, ProviderRole, Recovery, Refusal, ShareSubject, Standing,
-    VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+    Permission, PersonId, PersonRecord, ProviderListing, ProviderRole, Recovery, Refusal,
+    ShareSubject, Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
     acceptance_of, binding, counter, domain, identity, instant, milliseconds, org_keys,
@@ -62,6 +62,8 @@ struct StoredPerson {
     id: String,
     bindings: Vec<WireBinding>,
     provider_listed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    awaits_listing: Option<bool>,
     provider_role: Option<String>,
     provider_email: Option<String>,
     provider_name: String,
@@ -409,7 +411,8 @@ fn stored_person(person: &PersonRecord) -> StoredPerson {
     StoredPerson {
         id: text(&person.id),
         bindings: person.bindings.iter().map(wire_binding).collect(),
-        provider_listed: person.provider_listed,
+        provider_listed: person.provider_listing == ProviderListing::Listed,
+        awaits_listing: (person.provider_listing == ProviderListing::Awaited).then_some(true),
         provider_role: person.provider_role.map(|role| role.as_str().to_owned()),
         provider_email: person.provider_email.as_ref().map(text),
         provider_name: text(&person.provider_name),
@@ -441,7 +444,12 @@ fn person(stored: StoredPerson) -> Decoded<PersonRecord> {
             .into_iter()
             .map(binding)
             .collect::<Result<_, _>>()?,
-        provider_listed: stored.provider_listed,
+        provider_listing: match (stored.provider_listed, stored.awaits_listing) {
+            (true, None) => ProviderListing::Listed,
+            (false, None) => ProviderListing::Delisted,
+            (false, Some(true)) => ProviderListing::Awaited,
+            (_, Some(_)) => return Err(CodecError("awaitsListing".to_owned())),
+        },
         provider_role: provider_role(stored.provider_role)?,
         provider_email: email(stored.provider_email)?,
         provider_name: person_name(stored.provider_name)?,
@@ -1682,6 +1690,37 @@ mod tests {
             serde_json::from_slice(&encode_record(&full()).unwrap()).unwrap();
         stored["people"][0]["standing"] = serde_json::json!("gone");
         assert!(decode_record(&serde_json::to_vec(&stored).unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_stored_person_says_awaits_listing_exactly_while_awaited() {
+        for (listing, listed, awaits) in [
+            (ProviderListing::Awaited, false, Some(true)),
+            (ProviderListing::Listed, true, None),
+            (ProviderListing::Delisted, false, None),
+        ] {
+            let mut record = full();
+            for person in record.people.values_mut() {
+                person.provider_listing = listing;
+            }
+            let bytes = encode_record(&record).unwrap();
+            assert_eq!(decode_record(&bytes).unwrap(), record);
+            let stored: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            let person = &stored["people"][0];
+            assert_eq!(person["providerListed"], listed);
+            assert_eq!(
+                person
+                    .get("awaitsListing")
+                    .and_then(serde_json::Value::as_bool),
+                awaits
+            );
+            for (listed, awaits) in [(true, true), (true, false), (false, false)] {
+                let mut changed = stored.clone();
+                changed["people"][0]["providerListed"] = serde_json::json!(listed);
+                changed["people"][0]["awaitsListing"] = serde_json::json!(awaits);
+                assert!(decode_record(&serde_json::to_vec(&changed).unwrap()).is_err());
+            }
+        }
     }
 
     #[test]

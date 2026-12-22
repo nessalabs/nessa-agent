@@ -51,16 +51,14 @@ export default story(
     const page = window.page
     await openTasks(page)
     await readsAs(page, ["Tasks, 1"], "with one task")
-    const labels = await sideCounts(page)
-    assert.ok(labels.includes(name), `the new project is listed with a count: ${labels}`)
+    const projectRow = (labels: readonly string[]) =>
+      labels.filter((label) => label.startsWith(name))
+    assert.deepEqual(projectRow(await sideCounts(page)), [name])
     await asApp(people, (client) =>
       client.issues.create({ projectId: other, title: "The second project's task" }),
     )
-    await readsAs(
-      page,
-      ["Tasks, 2", `${name}, 1 open`],
-      "after a task in the second project",
-    )
+    await readsAs(page, ["Tasks, 2"], "after a task in the second project")
+    assert.deepEqual(projectRow(await sideCounts(page)), [name])
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -1161,6 +1161,10 @@
         "standing": {
           "$ref": "#/$defs/Standing"
         },
+        "awaitsListing": {
+          "const": true,
+          "description": "Only on a suspended person the identity provider has never listed; left out for everyone else."
+        },
         "providerRole": {
           "oneOf": [
             {

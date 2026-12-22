@@ -40,7 +40,7 @@ async function answerCard(
   client: PersonClient,
   page: Page,
   conversationId: string,
-  button: "Always allow" | "Deny",
+  button: "Always allow reading wiki.test" | "Deny",
   abort: AbortSignal,
 ): Promise<string> {
   const review = await waitFor(
@@ -128,7 +128,7 @@ export default story(
         client,
         window.page,
         conversationId,
-        "Always allow",
+        "Always allow reading wiki.test",
         abort,
       )
       assert.ok(card.includes("wiki.test"), `the card names the site it reads: ${card}`)
