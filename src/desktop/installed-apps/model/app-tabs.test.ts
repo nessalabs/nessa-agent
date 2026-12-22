@@ -85,6 +85,8 @@ function advance(step: Step) {
     if (event.type === "pressed" && event.document === live) press = true
     if (event.type === "pressLapsed" && event.document === live) press = false
     if (event.type === "documentLeft") {
+      if (!effects.some((effect) => effect.kind === "asksDropped"))
+        broken.add("aLeftPageWaitsForNothing")
       press = false
       paid = []
     }

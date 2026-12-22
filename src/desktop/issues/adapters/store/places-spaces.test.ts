@@ -124,7 +124,12 @@ function stepWith(reduce: Reduce) {
     const before = world.places
     const after = reduce(before, action)
     const strayed = spaces.some((space) => {
-      const held = new Set(tabsOf(before, space).tabs.map((tab) => tab.id))
+      const parked = before.parking.parked.filter((each) => each.project === space)
+      const held = new Set(
+        [...tabsOf(before, space).tabs, ...parked.map(({ tab }) => tab)].map(
+          (tab) => tab.id,
+        ),
+      )
       return tabsOf(after, space).tabs.some(
         (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before.apps),
       )
@@ -158,7 +163,7 @@ function refused(places: PlacesState, action: Action): boolean {
     const stays = at.tab.kind === "chat" || at.tab.kind === "terminal"
     const into = stays ? at.project : action.payload.project
     const held = tabsOf(places, into).tabs.some(({ id }) => id === at.tab.id)
-    return !held && !mayOpen(into, at.tab.kind, places.apps)
+    return !held && into !== at.project && !mayOpen(into, at.tab.kind, places.apps)
   }
   const kind = placesActions.newTabAdded.match(action)
     ? "new"
@@ -173,17 +178,11 @@ function refused(places: PlacesState, action: Action): boolean {
             : placesActions.newTabChosen.match(action) &&
                 action.payload.choice.kind !== "lead"
               ? action.payload.choice.kind
-              : placesActions.newTaskAsked.match(action)
-                ? "tasks"
-                : placesActions.splitToTab.match(action)
-                  ? "chat"
-                  : null
+              : placesActions.splitToTab.match(action)
+                ? "chat"
+                : null
   if (kind === null) return false
-  const shown = places.shown.kind === "project" ? places.shown.project : null
-  const space = placesActions.newTaskAsked.match(action)
-    ? shown
-    : (action as Action & { payload: { project: string } }).payload.project
-  if (space === null) return false
+  const space = (action as Action & { payload: { project: string } }).payload.project
   const arrives = !tabsOf(places, space).tabs.some((tab) => tab.kind === kind)
   return arrives && !mayOpen(space, kind, places.apps)
 }
@@ -312,7 +311,6 @@ describe("[SPACE-003|property] refused moves", () => {
     expect(shownTab(showing)?.parked?.tab.id).toBe("web:1")
     for (const refusal of [
       placesActions.taskOpened({ project: librarySpace, issueId: "i" }),
-      placesActions.newTaskAsked(),
       placesActions.splitToTab({
         kind: "terminal",
         project: librarySpace,

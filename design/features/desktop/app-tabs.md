@@ -35,14 +35,19 @@ Sources:
 - A tab opened for an app comes to the front only while the app's page is what
   the person has in front of them. Otherwise it opens behind, and moves no
   focus.
-- An app's page in a pane keeps its pane. What it opens goes in a pane beside
-  it, or, when there is no room for one, behind in the app's place.
+- What an app's page in a pane opens goes in a pane beside it. When there is no
+  room for one, or the project shows one of its chats at a time, it comes to the
+  front of the app's place instead, and the project keeps its panes for when the
+  person returns.
+- What is already in a pane is brought forward there, not opened again.
 - A chat has one tab in the window. Opening it for an app moves that tab to
   the app's place, unless the person is reading it: then it stays where it is.
-  Opening it elsewhere moves it back.
+  Opening it elsewhere moves it back. A project's main chat always stays in its
+  project, so asking for it shows it there.
 - The person has no + in an app's place. They start chats and pages in their
   projects; an app's place holds what the app opened. A link opened there once
-  the app may no longer open pages opens as a loose tab.
+  the app may no longer open pages opens as a loose tab, and a tab the person
+  parked there can still come back.
 - Tabs are drawn only in the Issues layout. In the others an opening is
   refused, and the person is told where tabs show.
 - A chat the app has just started may be allowed before the window has listed
@@ -78,6 +83,7 @@ stateDiagram-v2
 | Ask with no press, or a second ask on one press | refused, `app_tab_needs_press`, nothing sent |
 | Press, 30 seconds, ask | refused, `app_tab_needs_press`, nothing sent |
 | Press, ask, the page is replaced, yes | nothing opens |
+| Yes to a chat the window hasn't listed, the page is replaced, the chat is listed | nothing opens |
 | Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |
 | Yes to a chat the window hasn't listed | it opens once it is listed, or the person is told it hasn't loaded |
@@ -91,8 +97,8 @@ stateDiagram-v2
   Required scenarios: opens-only-on-yes, one-ask-per-press, press-lapses, replaced-page-opens-nothing, refusal-names-why
 - **APPTAB-003**: A refused opening the person pressed for shows them the app's name and the reason in words: tabs are off for this app and where to turn them on, it asked for something outside its project, Nessa couldn't check, or this window's layout has no tabs. An opening nobody pressed for shows nothing.
   Required scenarios: person-told-why, unasked-is-quiet
-- **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page. A chat has one tab in the whole window. The app's page keeps running while another tab is in front.
-  Required scenarios: opens-in-the-apps-place, page-keeps-running, opened-behind, beside-the-pane, one-tab-per-chat
+- **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page where one fits. A chat has one tab in the whole window. The app's page keeps running while another tab is in front. Asking for a new task there starts one on the list of all tasks.
+  Required scenarios: opens-in-the-apps-place, page-keeps-running, opened-behind, beside-the-pane, one-tab-per-chat, main-chat-stays, new-task
 - **APPTAB-005** [property]: What a place may open is the last answer the app's open session got. When the session ends, as it does when the permission is turned off, the app is updated or it is uninstalled, the answer is forgotten. The place closes, with its tabs, when the app is uninstalled, or is unpinned and has no tabs.
   Required scenarios: permission-off-forgets, uninstall-closes-the-place, link-after-the-session
 

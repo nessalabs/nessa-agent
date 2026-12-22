@@ -28,6 +28,7 @@ export interface FrameTabs {
   open(tab: TabAsk, opens: readonly TabKind[]): void
   refused(code: string): void
   ended(): void
+  dropped(): void
 }
 
 export interface FrameBridge extends FrameBridgeLink {
@@ -96,6 +97,8 @@ export function frameBridge(
         tabs.refused(effect.code)
       } else if (effect.kind === "tabsEnded") {
         tabs.ended()
+      } else if (effect.kind === "asksDropped") {
+        tabs.dropped()
       } else if (effect.document === state.document) {
         post?.(
           effect.kind === "context"

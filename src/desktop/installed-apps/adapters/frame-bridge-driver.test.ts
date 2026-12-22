@@ -61,7 +61,7 @@ function world(issue?: () => Promise<{ credential: string }>) {
   return { sessions, issueCredential, connect, clients }
 }
 
-const noTabs = { open: () => {}, refused: () => {}, ended: () => {} }
+const noTabs = { open: () => {}, refused: () => {}, ended: () => {}, dropped: () => {} }
 
 function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
   const posted: unknown[] = []
@@ -301,6 +301,7 @@ describe("the app's own context", () => {
         open: (tab, opens) => told.push({ tab, opens }),
         refused: (code) => told.push(code),
         ended: () => told.push("ended"),
+        dropped: () => told.push("dropped"),
       },
       after,
     )
@@ -379,7 +380,7 @@ describe("the app's own context", () => {
     bridge.heard(1, "tab.open", askedPage)
     bridge.left()
     await settle()
-    expect(told).toEqual([])
+    expect(told).toEqual(["dropped"])
   })
 
   it("tells each document the app's project once it listens, and nothing secret", () => {

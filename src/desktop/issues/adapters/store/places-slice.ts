@@ -99,10 +99,12 @@ function change(
   project: string,
   next: (tabs: ProjectTabs) => ProjectTabs,
   shown: IssuesShown = { kind: "project", project },
+  returning: string | null = null,
 ): PlacesState {
   const before = tabsOf(state, project)
   const after = next(before)
-  if (!mayBecome(project, before, after, state.apps)) throw new OpeningRefused()
+  if (!mayBecome(project, before, after, state.apps, returning))
+    throw new OpeningRefused()
   const sameShown =
     state.shown.kind === shown.kind &&
     (shown.kind !== "project" ||
@@ -342,7 +344,10 @@ const placesSlice = createSlice({
     backToList: (state, { payload }: PayloadAction<Project>) =>
       change(state, payload.project, tabsModel.backToList),
     newTaskAsked: (state) => {
-      if (state.shown.kind === "project")
+      if (
+        state.shown.kind === "project" &&
+        mayOpen(state.shown.project, "tasks", state.apps)
+      )
         return {
           ...change(state, state.shown.project, tabsModel.backToList),
           creating: true,
@@ -483,10 +488,15 @@ const placesSlice = createSlice({
           : payload.project
       const tab = at.tab
       return {
-        ...change(state, home, (tabs) =>
-          tabs.tabs.some((each) => each.id === tab.id)
-            ? tabsModel.select(tabs, tab.id)
-            : { tabs: [...tabs.tabs, tab], front: tab.id },
+        ...change(
+          state,
+          home,
+          (tabs) =>
+            tabs.tabs.some((each) => each.id === tab.id)
+              ? tabsModel.select(tabs, tab.id)
+              : { tabs: [...tabs.tabs, tab], front: tab.id },
+          undefined,
+          home === at.project ? tab.id : null,
         ),
         parking: parkingModel.unpark(state.parking, payload.key),
       }
@@ -510,11 +520,6 @@ const placesSlice = createSlice({
       }>,
     ) => {
       const space = appSpaceOf(appId)
-      const inUse =
-        tab.kind === "chat" &&
-        !front &&
-        shownTab(state)?.tab?.id === tabsModel.chatTabId(tab.sessionId)
-      if (inUse) return state
       const opened = state.opened + 1
       const next = change(
         state,

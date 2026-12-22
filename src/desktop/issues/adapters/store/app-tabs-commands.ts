@@ -1,17 +1,19 @@
 import type { UnknownAction } from "@reduxjs/toolkit"
 import {
   canOpenBeside,
+  focusPane,
   openBeside,
+  openSession,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
-import {
-  paneIds,
-  type WorkspaceState,
-} from "../../../workspace/application/workspace-state"
+import type { WorkspaceState } from "../../../workspace/application/workspace-state"
 import type { ArrivingTab } from "../../model/project-tabs"
 import { appSpaceOf, type AppOpening } from "../../model/space"
+import { focusedPane, panesOf } from "../../../split-panes/model/pane-layout"
+import { paneItemOf } from "../../../workspace/model/pane-item"
 import { openPageBeside } from "./link-landing"
-import { placesActions, shownTab, type PlacesState } from "./places-slice"
+import { placesActions, shownTab } from "./places-slice"
+import { leadOf, splitStays } from "./project-tabs-root"
 
 export interface AppTabAsked {
   readonly appId: string
@@ -29,9 +31,6 @@ const openingOf: Readonly<Record<"page" | "chat", AppOpening>> = {
 const isListed = ({ sessions }: WorkspaceState, tab: AppTabAsked["tab"]) =>
   tab.kind === "page" || Object.hasOwn(sessions, tab.conversationId)
 
-const placesIn = (state: unknown) =>
-  (state as { issues: { places: PlacesState } }).issues.places
-
 export function answerAppOpenings(
   appId: string,
   opens: readonly ("page" | "chat")[],
@@ -42,41 +41,77 @@ export function answerAppOpenings(
   })
 }
 
+type Root = Parameters<typeof splitStays>[0]
+
+function pageInFront({ workspace, issues }: Root, { appId, inView }: AppTabAsked) {
+  if (inView === null || workspace.content !== "panes") return false
+  if (inView === "home") {
+    const shown = shownTab(issues.places)
+    return shown?.project === appSpaceOf(appId) && shown.tab === null
+  }
+  const item = workspace.panes && paneItemOf(focusedPane(workspace.panes).item)
+  return item?.kind === "app" && item.app.appId === appId
+}
+
+function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
+  const urls = new Map(
+    Object.values(issues.places.projects).flatMap(({ tabs }) =>
+      tabs.flatMap((each) =>
+        each.kind === "browser" ? [[each.id, each.url] as const] : [],
+      ),
+    ),
+  )
+  return (workspace.panes ? panesOf(workspace.panes) : []).find((pane) => {
+    const item = paneItemOf(pane.item)
+    return tab.kind === "chat"
+      ? item?.kind === "session" && item.sessionId === tab.conversationId
+      : item?.kind === "page" && urls.get(item.pageId) === tab.url
+  })
+}
+
+function isLead({ workspace }: Root, tab: AppTabAsked["tab"]): boolean {
+  if (tab.kind === "page") return false
+  const project = workspace.sessions[tab.conversationId]?.channelId
+  return project !== undefined && leadOf(workspace, project) === tab.conversationId
+}
+
 function besideThePage(tab: AppTabAsked["tab"]): WorkspaceCommand<boolean> {
   return (dispatch, getState) => {
     if (!dispatch(canOpenBeside())) return false
-    if (tab.kind === "page") {
-      const page = { url: tab.url, private: false, sessionId: null }
-      return dispatch(openPageBeside(page)) !== null
-    }
+    if (tab.kind === "page")
+      return (
+        dispatch(openPageBeside({ url: tab.url, private: false, sessionId: null })) !==
+        null
+      )
     const sessionId = tab.conversationId
+    if (!splitStays(getState() as unknown as Root, sessionId)) return false
     dispatch(openBeside({ sessionId, replace: false }))
-    return paneIds(getState().workspace.panes).includes(sessionId)
+    return true
   }
 }
 
 export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
   return (dispatch, getState, { newId }) => {
-    const { workspace } = getState()
-    if (!isListed(workspace, asked.tab)) return false
-    const tab: ArrivingTab =
-      asked.tab.kind === "page"
-        ? asked.tab
-        : { kind: "chat", sessionId: asked.tab.conversationId }
-    if (asked.inView === "pane" && dispatch(besideThePage(asked.tab))) return true
-    const shown = shownTab(placesIn(getState()))
+    const root = getState() as unknown as Root
+    const { appId, tab } = asked
+    if (!isListed(root.workspace, tab)) return false
+    const front = pageInFront(root, asked)
+    const lead = isLead(root, tab)
+    const pane = paneWith(root, tab)
+    if (!front && (lead || (pane && tab.kind === "chat"))) return true
+    if (front && pane) {
+      dispatch(focusPane({ pane: pane.key }))
+      return true
+    }
+    if (front && asked.inView === "pane" && dispatch(besideThePage(tab))) return true
+    if (lead && tab.kind === "chat") {
+      dispatch(openSession({ sessionId: tab.conversationId }))
+      return true
+    }
+    const arriving: ArrivingTab =
+      tab.kind === "page" ? tab : { kind: "chat", sessionId: tab.conversationId }
     dispatch(
-      placesActions.appTabOpened({
-        appId: asked.appId,
-        tab,
-        front:
-          asked.inView === "home" &&
-          workspace.content === "panes" &&
-          shown !== null &&
-          shown.project === appSpaceOf(asked.appId) &&
-          shown.tab === null,
-        draftId: newId(),
-      }),
+      placesActions.appTabOpened({ appId, tab: arriving, front, draftId: newId() }),
     )
     return true
   }

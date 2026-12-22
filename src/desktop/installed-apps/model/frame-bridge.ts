@@ -100,6 +100,7 @@ export type BridgeEffect =
     }
   | { readonly kind: "tabRefused"; readonly code: string }
   | { readonly kind: "tabsEnded" }
+  | { readonly kind: "asksDropped" }
 
 export function openBridge(
   appId: string,
@@ -296,7 +297,7 @@ export function bridgeStep(
           listening: false,
           pressed: false,
         },
-        [],
+        [{ kind: "asksDropped" }],
       ]
     case "pressed":
       return event.document === state.document && !state.pressed

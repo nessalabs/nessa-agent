@@ -68,7 +68,7 @@ function semesterNotes() {
     entrypoint: "index.html",
     icon: null,
     requestedCapabilities: ["create", "send", "tabs"],
-    views: [{ id: "home", title: "Semester", places: ["sidebar"] }],
+    views: [{ id: "home", title: "Semester", places: ["sidebar", "pane"] }],
     assets: [
       {
         path: "index.html",
@@ -100,7 +100,23 @@ export default story(
       ?.projectId
     assert.ok(project, "setup made the app's own project")
     const elsewhere = randomUUID()
-    await owner.conversation.create({ conversationId: elsewhere, agent: AGENT })
+    const made = (await owner.channels.list()).channels.find(
+      (channel) => channel.channelId === project,
+    )
+    assert.ok(made?.agent && made.model)
+    const { channelId } = await owner.channels.create({
+      requestId: randomUUID(),
+      name: "Bench",
+      agent: made.agent,
+      model: made.model,
+      coordinator: false,
+    })
+    await owner.conversation.create({
+      conversationId: elsewhere,
+      requestId: randomUUID(),
+      agent: AGENT,
+      channelId,
+    })
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
@@ -193,6 +209,32 @@ export default story(
       abort,
       "the second ask on one press to be refused",
     )
+
+    await page.locator(".issues-side").getByText("Bench", { exact: true }).first().click()
+    await row.hover()
+    await page.getByRole("button", { name: `Open ${TITLE} Beside` }).click()
+    const pane = page.locator(`[data-app-pane="${APP}"]`)
+    const beside = pane
+      .frameLocator(`iframe[data-mounted-app-frame="${APP}"]`)
+      .frameLocator("iframe")
+    const paneRun = await beside.locator("#run").textContent()
+    await waitFor(
+      async () => {
+        await beside.locator("#page").click()
+        return beside.locator("#said").textContent()
+      },
+      (text) => text?.includes("page+chat") === true,
+      abort,
+      "the page in the pane to be told its tab opened",
+    )
+    await page.locator("[data-pane-key]").nth(2).waitFor()
+    assert.equal(
+      await beside.locator("#run").textContent(),
+      paneRun,
+      "APPTAB-004 beside-the-pane: the asking page stays where it is",
+    )
+    await row.click()
+    await home.waitFor()
 
     await owner.apps.setPermission(APP, "tabs", false, randomUUID())
     await waitFor(

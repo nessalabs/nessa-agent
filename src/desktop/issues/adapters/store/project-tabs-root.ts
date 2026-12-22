@@ -194,10 +194,11 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     return project === null ? null : { kind: "page", project, pageId: item.pageId }
   }
   if (item.kind === "session") {
-    const place = chatPlace(issues.places, item.sessionId)
-    if (place !== null && homeOf(place) === "app")
-      return { kind: "chat", project: place, lead: false, sessionId: item.sessionId }
     const project = channelOfItem(workspace, item.sessionId)
+    const place = chatPlace(issues.places, item.sessionId)
+    const lead = project !== undefined && leadOf(workspace, project) === item.sessionId
+    if (!lead && place !== null && homeOf(place) === "app")
+      return { kind: "chat", project: place, lead, sessionId: item.sessionId }
     if (
       project === undefined ||
       isDefaultChannel(project) ||
@@ -207,7 +208,7 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
     return {
       kind: "chat",
       project,
-      lead: leadOf(workspace, project) === item.sessionId,
+      lead,
       sessionId: item.sessionId,
     }
   }
@@ -522,6 +523,11 @@ function coordinatorAlone(state: Root, action: Action): Action {
   const toLead = target.kind === "chat" && target.lead
   if (drawn.kind === "lead" ? toLead : !toLead) return action
   return placesActions.splitToTab(target)
+}
+
+export function splitStays(state: Root, sessionId: string): boolean {
+  const split = workspaceActions.openedBeside({ sessionId, room: undefined })
+  return coordinatorAlone(state, split) === split
 }
 
 const opensApp = isAnyOf(workspaceActions.openApp, workspaceActions.openedAppBeside)

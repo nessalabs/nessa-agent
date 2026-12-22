@@ -82,8 +82,9 @@ export function mayBecome(
   before: ProjectTabs,
   after: ProjectTabs,
   apps: AppOpenings,
+  returning: string | null = null,
 ): boolean {
   if (after.tabs === before.tabs) return true
-  const held = new Set(before.tabs.map((tab) => tab.id))
+  const held = new Set([...before.tabs.map((tab) => tab.id), returning])
   return after.tabs.every((tab) => held.has(tab.id) || mayOpen(id, tab.kind, apps))
 }

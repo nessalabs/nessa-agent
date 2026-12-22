@@ -43,6 +43,7 @@ export function useFrameBridge(
   }
   tabs.current = {
     refused,
+    dropped: stopWaiting,
     ended: () => {
       stopWaiting()
       appTabs.forget(appId)
@@ -66,6 +67,7 @@ export function useFrameBridge(
       open: (tab, opens) => tabs.current?.open(tab, opens),
       refused: (code) => tabs.current?.refused(code),
       ended: () => tabs.current?.ended(),
+      dropped: () => tabs.current?.dropped(),
     })
     setBridge(made)
     return () => {

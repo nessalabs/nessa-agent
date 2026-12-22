@@ -38,6 +38,7 @@ import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
 import { ProjectChats } from "./project-chats"
+import { openTabFrom } from "../adapters/store/link-landing"
 import { ProjectHistory } from "./project-history"
 import { NewTab } from "./new-tab"
 import { canPark, frontParked, heldBrowsers, parkingIn } from "../model/parked-tabs"
@@ -259,7 +260,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           />
         ) : front.kind === "history" ? (
           <ProjectHistory
-            onOpen={(url) => dispatch(issuesActions.browserOpened({ project, url }))}
+            onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}
           />
         ) : null}
         {[
