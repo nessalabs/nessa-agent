@@ -27,6 +27,7 @@ export type MakingView =
   | { readonly kind: "send" }
   | { readonly kind: "make_code" }
   | { readonly kind: "open_here" }
+  | { readonly kind: "check_replaced" }
   | {
       readonly kind: "problem"
       readonly refusal: CloudRefusal
@@ -45,7 +46,7 @@ export function makingView(
   const making = change.kind !== "none" && change.change.kind === "create"
   const busy = outcome.kind === "busy"
   if (standing && standing.kind !== "none" && !(making && busy))
-    return { kind: "open_here" }
+    return { kind: standing.kind === "replaced" ? "check_replaced" : "open_here" }
   if (busy || opening) return { kind: "working" }
   if (outcome.kind === "unsure") return problem(outcome.refusal, "retry")
   if (refusal) return problem(refusal, "read")

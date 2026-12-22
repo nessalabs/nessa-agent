@@ -1,14 +1,6 @@
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react"
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { VaultCodeField } from "../../../vault/settings"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   anyOf,
@@ -17,10 +9,18 @@ import {
   sawStanding,
   type OpeningView,
 } from "../model/opening"
-import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { onlyAbout, useAccountKey, type AccountKeyControls } from "./account-key"
+import { CodeForm, formId } from "./code-form"
 import { RestedButton } from "./rested-button"
 import { SharedNumber } from "./shared-number"
 import "./account-key.css"
+
+const opensThings = [
+  "ask_devices",
+  "confirm",
+  "stop_asking",
+  "use_recovery_code",
+] as const
 
 export function OpenHereDialog({
   account,
@@ -33,12 +33,16 @@ export function OpenHereDialog({
 }
 
 export function OpenHere({
-  controls: { heard, change, opening, send, retry, readAgain, dismiss },
+  controls,
   onClose,
 }: {
   controls: AccountKeyControls
   onClose: () => void
 }) {
+  const { heard, change, opening, send, retry, readAgain, dismiss } = onlyAbout(
+    controls,
+    opensThings,
+  )
   const id = useId()
   const [typing, setTyping] = useState(false)
   const [typed, setTyped] = useState("")
@@ -56,11 +60,6 @@ export function OpenHere({
   const busy = opening || asked?.busy === true
   const again = asked?.again !== undefined
   const shows = asked !== undefined && !["ask", "asking"].includes(asked.kind)
-  const submitCode = (event: FormEvent) => {
-    event.preventDefault()
-    if (!busy && !again && typed.trim() !== "")
-      send({ kind: "use_recovery_code", code: typed })
-  }
   const showCode = (next: boolean) => {
     dismiss()
     setTyped("")
@@ -101,7 +100,7 @@ export function OpenHere({
             </Button>
             <Button
               type="submit"
-              form={`${id}-form`}
+              form={formId(id)}
               disabled={busy || typed.trim() === ""}
             >
               {busy ? "Checking…" : "Open"}
@@ -159,17 +158,13 @@ export function OpenHere({
       {asked && (asked.alert || shows) ? (
         <div className="account-key-dialog">
           {asked.kind === "code" ? (
-            <form id={`${id}-form`} className="account-key-field" onSubmit={submitCode}>
-              <VaultCodeField
-                id={id}
-                value={typed}
-                disabled={busy || again}
-                onChange={setTyped}
-              />
-              <p id={`${id}-hint`} className="account-key-hint">
-                Capitals and dashes don’t matter.
-              </p>
-            </form>
+            <CodeForm
+              id={id}
+              value={typed}
+              disabled={busy || again}
+              onChange={setTyped}
+              onSubmit={() => send({ kind: "use_recovery_code", code: typed })}
+            />
           ) : null}
           {asked.kind === "compare" || asked.kind === "approving" ? (
             <SharedNumber number={asked.number} />
