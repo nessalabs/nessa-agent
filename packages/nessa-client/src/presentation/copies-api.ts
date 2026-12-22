@@ -17,19 +17,12 @@ import {
 import { checkedRequests } from "./checked-requests.js"
 
 export type CopiesApi = {
-  /** Read how far this computer's copies are. */
   status(): Promise<CopiesStatus>
-  /** Turn this computer's copies on or off. Off deletes them from Nessa Cloud. */
   set(params: CopiesSetParams): Promise<CopiesChangeResult>
-  /** Keep one artifact only on this computer, or copy it again. */
   setArtifact(params: CopiesSetArtifactParams): Promise<CopiesChangeResult>
-  /** List the computers whose copies the account can read. */
   computers(cursor?: string): Promise<CopiesComputersResult>
-  /** List one computer's copies. */
   list(params: CopiesListParams): Promise<CopiesListResult>
-  /** Ask which of up to 100 artifacts have a copy. */
   find(artifactIds: readonly string[]): Promise<CopiesFindResult>
-  /** Read one range of a copy, opened and checked by the gateway. */
   read(params: CopiesReadParams): Promise<CopiesReadResult>
 }
 
