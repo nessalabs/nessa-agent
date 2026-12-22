@@ -28,7 +28,7 @@ export async function openAppPage(
   appId: string,
 ): Promise<void> {
   await openAppsSettings(page, abort)
-  await page.locator(`${appCard(appId)} .settings-plugin-open`).click()
+  await page.locator(`${appCard(appId)} [data-slot="plugin-tile"]`).click()
   await page.locator(`[data-installed-app="${appId}"]`).waitFor()
 }
 
@@ -54,9 +54,9 @@ export async function offerApp(
 }
 
 export async function pressAdd(page: Page, appId: string, digest: string): Promise<void> {
-  await page
-    .locator(`[data-plugin="catalogue:${appId}:${digest}"] [data-plugin-add]`)
-    .click()
+  const id = `catalogue:${appId}:${digest}`
+  await page.locator(`[data-plugin="${id}"] [data-slot="plugin-tile"]`).click()
+  await page.locator(`[data-plugin-page="${id}"] [data-plugin-add]`).click()
 }
 
 export async function addApp(
@@ -80,9 +80,10 @@ export async function addApp(
     const accepted = asked.appConfirms[before]
     if (accepted.appId !== appId || accepted.digest !== digest)
       throw new Error(`the host was told ${JSON.stringify(accepted)}`)
-    await page.locator(appCard(appId)).waitFor()
+    await page.locator(`[data-installed-app="${appId}"]`).waitFor()
   }
   await settledApps(page, abort, `Add ${appId}`)
+  await openAppsSettings(page, abort)
   return digest
 }
 

@@ -25,50 +25,12 @@
 .settings-plugins-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
+  column-gap: 4px;
+  margin-inline: -10px;
 }
 
 .settings-plugin-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  align-content: start;
-  gap: 4px;
   min-width: 0;
-}
-
-.settings-plugin-open {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  box-sizing: border-box;
-  margin-inline: -10px;
-  padding: 10px;
-  border: 0;
-  border-radius: var(--desktop-radius-md);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.settings-plugin-open:focus-visible {
-  outline: var(--settings-focus-outline);
-  outline-offset: var(--settings-focus-offset);
-}
-
-.settings-plugin-open > svg {
-  flex: none;
-  color: var(--desktop-muted);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .settings-plugin-open:hover {
-    background: var(--desktop-hover);
-  }
 }
 
 .settings-plugins-again {
@@ -102,18 +64,13 @@
   color: var(--desktop-muted);
 }
 
-.settings-plugin-line[data-problem] {
-  color: var(--destructive);
-}
-
 .settings-plugins-note[data-plugins-refused] {
   color: var(--destructive);
 }
 
 .settings-plugin-card > .settings-plugins-note {
-  flex-basis: 100%;
   margin: 0 0 8px;
-  padding-inline-start: 44px;
+  padding-inline-start: 54px;
 }
 
 .settings-plugins-note {

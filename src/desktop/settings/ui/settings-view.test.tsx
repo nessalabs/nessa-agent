@@ -552,7 +552,7 @@ describe("Plugins", () => {
     act(async () =>
       document
         .querySelector<HTMLButtonElement>(
-          '[data-plugin="app:student-workspace"] .settings-plugin-open',
+          '[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]',
         )
         ?.click(),
     )

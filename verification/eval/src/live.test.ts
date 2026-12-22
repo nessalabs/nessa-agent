@@ -12,7 +12,7 @@ import {
   openSettingsTab,
   settingsPanel,
 } from "./window-settings.ts"
-import { offerApp } from "../desktop/pages/apps.ts"
+import { offerApp, pressAdd } from "../desktop/pages/apps.ts"
 import { browserSignedIn, principalOf } from "./person.ts"
 import { startWorld, systemWorldDependencies } from "./world.ts"
 import { waitFor } from "./wait.ts"
@@ -472,7 +472,7 @@ describe("a live world", { skip: noGateway }, () => {
         const host = hosted.host
         assert.ok(host)
         await openSettings(hosted.page, stop.signal, "Plugins")
-        await hosted.page.locator(`${card} [data-plugin-add]`).click()
+        await pressAdd(hosted.page, "hosted-app", offered)
         await hosted.page
           .locator('[data-setup-sheet="hosted-app"] [data-setup-accept]')
           .click()

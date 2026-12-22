@@ -32,7 +32,7 @@ Sources:
 - [Catalogue sections (#2443)](https://github.com/nessalabs/nessa-agent/issues/2443)
   and the Plugins mock's `plugins()` screen: Settings › Plugins shows
   Installed, then "Made by Nessa", then "From your team"; a card not yet
-  installed has a + and its page has Add.
+  installed shows a + and its page has Add.
 
 A person browses what they could add in Settings › Plugins: the apps Nessa
 ships and the versions their team approved, each once, apart from what is
@@ -437,7 +437,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: frame-gets-no-secret
 - **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has no menu: pressing it opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. An installed app is settled on its own page (PLUGIN-019). The page of every other card has one way on, the settings page that owns it today (MCP servers, Native hooks, Browser).
   Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
-- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
+- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed shows a + in place of the chevron and opens its page like any other, with no control of its own; its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to its page's name, or to the app's card under Installed when the person went back meanwhile. A window that cannot install apps shows a chevron in place of the + and no Add, and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
   Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
 - **PLUGIN-019**: An installed app's page in Settings › Plugins is where the person settles that app, and nothing in Workspace does. The page says who the app is by, its version, and the chats it keeps and runs. It opens or stops the app, shows it in the sidebar or takes it out, turns on and off each thing the app asks for on this computer (in the setup sheet's words, and only what it asks for), and uninstalls it. Uninstall says first that the app's project and chats go with it, and does nothing until the person says yes. An app whose setup did not finish says so and offers only Uninstall. One change runs at a time over all apps: a change asked for while another runs is not started. A change that fails says why on the page of the app it was made to, or on that app's card in the list, or under the list once the app has gone; the next change, and going to another page, clears it. An answer from a gateway since replaced changes nothing. When the app is uninstalled its page closes, and focus that went with it goes to the search. Nothing in Settings makes an app from a form: an app comes from the plugins offered (PLUGIN-018) or from a page an agent made. Keys for programs outside Nessa are in Settings › Advanced (OUTKEY-001).
   Required scenarios: app-page-settles-it, one-change-at-a-time, refusal-names-its-app, uninstall-asks-first, no-new-app-form
@@ -601,7 +601,7 @@ Cores, bounds and reused parts, before code.
   - Desktop: `src/desktop/settings/model/plugins.ts` gains the `catalogue`
     source (`absent | reading | unread` with its sentence `| read`
     entries), cards keyed `catalogue:<app>:<digest>`, a section per trust,
-    `+` and Add only for a card not installed. The reader is one hook,
+    `+` on, and Add on the page of, only a card not installed. The reader is one hook,
     `useAppCatalogue` (`src/desktop/installed-apps/ui/use-app-catalogue.ts`),
     over the adapter that already owns `apps.installed`
     (`adapters/installed-apps-gateway.ts`), registered as its own stream in
@@ -615,7 +615,7 @@ Cores, bounds and reused parts, before code.
     and `update` refuse one the window has since replaced, and a sheet still
     open for it closes. One add is one attempt, held by `useAppCatalogue`: a
     replaced gateway or leaving Plugins ends it, so its late answer or
-    refusal says and asks nothing and its hung read holds no +. A refusal is
+    refusal says and asks nothing and its hung read holds no Add. A refusal is
     said by its card or page and dropped once the plugin is installed; when
     the gateway installed it and only this computer's part failed
     (`AppNotPlacedError`), it says that. The sheet is drawn in the layer
@@ -1086,14 +1086,14 @@ Checks that have landed:
   `InstalledAppsProvider` (a refused or unanswered catalogue says so in its
   sentence; a replaced gateway's late answer draws nothing; Add opens the
   setup sheet with the trust tag, Cancel sends nothing and gives focus back;
-  the reviewed bytes and digest are installed and the card moves with focus;
+  the reviewed bytes and digest are installed and its page and, on Back, its card take the focus;
   the page becomes the installed app's; a version no longer offered is said;
   no sheet for a version read from a replaced gateway; a read a replaced
-  gateway refused, or never answers, says nothing and holds no + on the new
+  gateway refused, or never answers, says nothing and holds no Add on the new
   one; nothing is installed on a gateway the package was not read from; an
-  add under way and a refused one are said by the card or page pressed; a
+  add under way and a refused one are said by its page, or its card after Back; a
   plugin another window installed first is not refused; one this computer
-  could not finish is said to be installed; no + where apps cannot
+  could not finish is said to be installed; no Add where apps cannot
   be installed); `settings-view.test.tsx` (`sheet-every-step`: the setup and
   the update sheet are drawn in Settings' layer while it is open and in the
   window's otherwise, and stay answerable as it opens and closes); `stream-owners.test.mjs` (a second reader is refused); and

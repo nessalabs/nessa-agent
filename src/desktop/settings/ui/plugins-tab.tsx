@@ -12,6 +12,7 @@ import type { InstalledApp } from "@nessa/client"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
+import { PluginTile } from "@nessa-ui/react/plugin-tile"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import {
@@ -29,7 +30,6 @@ import { setupIsLive } from "../../installed-apps/model/setup-sheet"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import { MarkTile } from "../../ui/mark-tile"
-import { Working } from "../../ui/working"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
   addedPlugin,
@@ -198,7 +198,7 @@ export function PluginsTab() {
       const card = [
         ...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? []),
       ].find((each) => each.getAttribute("data-plugin") === focus.id)
-      if (card) card.querySelector<HTMLElement>(".settings-plugin-open")?.focus()
+      if (card) card.querySelector<HTMLElement>('[data-slot="plugin-tile"]')?.focus()
       else if (focusIsLost())
         list.current
           ?.querySelector<HTMLElement>('input[aria-label="Search plugins"]')
@@ -317,7 +317,7 @@ export function PluginsTab() {
                 key={card.id}
                 card={card}
                 attempt={attemptOn(card.id)}
-                onAdd={onAdd}
+                offered={onAdd !== undefined}
                 onOpen={() => go({ kind: "open", id: card.id })}
               />
             ))}
@@ -368,42 +368,25 @@ function PluginCardView({
   card,
   attempt,
   refused,
-  onAdd,
+  offered = false,
   onOpen,
 }: {
   card: PluginCard
   attempt: AttemptShown | undefined
   refused?: string
-  onAdd?: AddPlugin
+  offered?: boolean
   onOpen: () => void
 }) {
   return (
     <div className="settings-plugin-card" data-plugin={card.id}>
-      <button type="button" className="settings-plugin-open" onClick={onOpen}>
-        <MarkTile>
-          <DesktopIcon name={iconOf(card.kind, card)} />
-        </MarkTile>
-        <span className="settings-plugin-words">
-          <span className="settings-plugin-name">{card.name}</span>
-          <span
-            className="settings-plugin-line"
-            data-problem={card.attention || undefined}
-          >
-            {attempt?.adding ? "Adding…" : cardLine(card)}
-          </span>
-        </span>
-        {card.offer === undefined ? <DesktopIcon name="chevronRight" size={15} /> : null}
-      </button>
-      {card.offer !== undefined && onAdd ? (
-        <IconButton
-          icon={attempt?.adding ? <Working /> : "add"}
-          label={`Add ${card.name}`}
-          size="sm"
-          aria-busy={attempt?.adding || undefined}
-          onClick={(event) => onAdd(card, event.currentTarget)}
-          data-plugin-add=""
-        />
-      ) : null}
+      <PluginTile
+        icon={<DesktopIcon name={iconOf(card.kind, card)} />}
+        name={card.name}
+        description={attempt?.adding ? "Adding…" : cardLine(card)}
+        problem={card.attention}
+        installed={!offered}
+        onClick={onOpen}
+      />
       <Refusal words={attempt?.words ?? refused} />
     </div>
   )
