@@ -132,6 +132,21 @@ describe("one reusable vault dialog", () => {
     await settle()
     expect(controller.snapshot()).not.toHaveProperty("failure")
   })
+  it("[VAULTSCREEN-010|test|passing-refusal-goes] drops a refusal that was about the moment once the vault is read again", async () => {
+    const backend = source("locked")
+    const controller = new VaultController(backend)
+    void controller.ensure()
+    await settle()
+    vi.mocked(backend.unlock).mockRejectedValueOnce(
+      new VaultRefusal("vault_session_owned"),
+    )
+    await controller.submit("private test passphrase")
+    expect(controller.snapshot()).toMatchObject({ failure: "vault_session_owned" })
+    controller.refreshPending()
+    await settle()
+    expect(controller.snapshot()).toMatchObject({ kind: "unlock", busy: false })
+    expect(controller.snapshot()).not.toHaveProperty("failure")
+  })
   it("[VAULTSCREEN-010|test|form-stays-after-a-return] keeps the form when the vault cannot be read on a return", async () => {
     const backend = source("locked")
     const controller = new VaultController(backend)

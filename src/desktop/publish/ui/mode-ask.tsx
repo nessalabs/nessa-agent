@@ -93,12 +93,9 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
   const isElsewhere =
     page.access === "private" && openChange(change)?.kind !== "make_private"
   const others = people.filter((each) => each.role !== "owner")
-  const putAside = () => {
-    press.stopGoing()
-    dismiss()
-  }
+  useEffect(() => press.question(), [press])
   const aside = () => {
-    if (!isMoving(sharing)) putAside()
+    if (!isMoving(sharing)) dismiss()
     onDone()
   }
   const start = () => void press.goPrivate(leftOut)
@@ -156,7 +153,7 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
         ))}
       </div>
       <Fixed why={next.kind === "cannot" ? next.why : undefined} />
-      <SharingNote sharing={sharing} onAside={putAside} />
+      <SharingNote sharing={sharing} />
       {keyFirst.step}
     </ShareFrame>
   )

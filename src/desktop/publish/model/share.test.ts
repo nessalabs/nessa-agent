@@ -301,7 +301,7 @@ function worldWith(rule: Rule, putAsideStops = true, closingStops = false) {
       case "press": {
         if (state.presses === 2 || (open !== "none" && open !== "refused"))
           return undefined
-        const going = { leftOut }
+        const going = { pageId: "page", leftOut }
         const change = nextStepToPrivate(pageOf(state.seen), state.seen.people, leftOut)
         if (change.kind !== "send") return undefined
         const pressed = {
@@ -329,7 +329,9 @@ function worldWith(rule: Rule, putAsideStops = true, closingStops = false) {
         }
       }
       case "lost":
-        return open === "sending" ? { ...state, open: "unsure" } : undefined
+        return open === "sending"
+          ? { ...state, open: "unsure", going: state.closed ? null : state.going }
+          : undefined
       case "refused":
         if (open !== "sending") return undefined
         return { ...state, open: state.reached ? "unsure" : "refused" }

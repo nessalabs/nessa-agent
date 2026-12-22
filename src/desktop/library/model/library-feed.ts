@@ -133,7 +133,12 @@ function caughtUp(
   held: readonly LibraryRow[],
   wanted: number,
 ): boolean {
-  if (gateways.some((gateway) => gateway.next === "first" && gateway.refused === null))
+  if (
+    gateways.some(
+      ({ next, refused }) =>
+        refused === "stale-cursor" || (next === "first" && refused === null),
+    )
+  )
     return false
   return (
     drawnRows >= Math.min(held.length, wanted) ||

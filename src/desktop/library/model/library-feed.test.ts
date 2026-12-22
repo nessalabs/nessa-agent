@@ -93,6 +93,18 @@ describe("a refresh of a list that was scrolled", () => {
     expect(drawnIds(feed)).toEqual(["r1", "r2"])
   })
 
+  it("[LIBRARY-022|test|a-refresh-keeps-its-length] keeps the rows when the gateway's pages changed halfway", () => {
+    const feed = run([
+      ...scrolled,
+      kept,
+      ...read(1, 2, 4),
+      { type: "fetching", asked: 2, gatewayId: "a" },
+      { type: "refused", asked: 2, gatewayId: "a", refusal: "stale-cursor" },
+      kept,
+    ])
+    expect(drawnIds(feed)).toEqual(["r1", "r2", "r3"])
+  })
+
   it("[LIBRARY-022|test|a-refresh-keeps-its-length] reads on when the end is reached during the refresh", () => {
     const feed = run([
       ...scrolled,

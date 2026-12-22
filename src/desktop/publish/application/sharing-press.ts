@@ -1,9 +1,10 @@
 import type { HeldSource } from "../../cloud/application/held-source"
-import { maySend } from "../../cloud/model/held"
-import type { CloudRefusal } from "../../cloud/model/refusal"
+import { maySend, type HeldView } from "../../cloud/model/held"
+import { refusalOf, type CloudRefusal } from "../../cloud/model/refusal"
 import {
   afterGoingPrivate,
   nextStepToPrivate,
+  pageAwaits,
   type GoingPrivate,
   type ShareRead,
 } from "../model/share"
@@ -22,13 +23,16 @@ export interface SharingPress {
   readonly going: () => GoingPrivate | null
   readonly subscribe: (listener: () => void) => () => void
   readonly goPrivate: (leftOut: readonly string[]) => boolean
-  readonly stopGoing: () => void
+  readonly question: () => () => void
 }
+
+type Change = HeldView<ShareRead, PageChange>["change"]
 
 export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPress {
   const watchers = new Set<{ readonly shows: (change: PageChange) => boolean }>()
   const listeners = new Set<() => void>()
   let going: GoingPrivate | null = null
+  let questions = 0
   let letGo: (() => void) | undefined
   let tell: (end: UnseenEnd) => void = () => {}
   let last = held.view().change
@@ -38,43 +42,63 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
     going = next
     for (const listener of [...listeners]) listener()
   }
-  const standing = () => {
-    const { read } = held.view()
-    return read.kind === "read" ? read.value.standing : undefined
-  }
   const shownPage = () => {
     const { read } = held.view()
     if (read.kind !== "read" || read.value.standing.kind !== "page") return undefined
     return { page: read.value.standing.page, people: read.value.people ?? [] }
   }
-  const endUnseen = () => {
-    if (last.kind !== "refused" && last.kind !== "unsure") return
-    const { change, refusal } = last
-    const isLost = last.kind === "unsure"
-    const isShown = [...watchers].some(({ shows }) => shows(change))
-    if (isShown || (isLost && watchers.size > 0)) return
-    const at = standing()
-    const kind = going ? "make_private" : change.kind
-    setGoing(null)
+  const nameNow = () => {
+    const { read } = held.view()
+    if (read.kind !== "read") return undefined
+    const { standing } = read.value
+    return standing.kind === "page" ? standing.page.name : standing.offer.name
+  }
+  const wentThrough = (before: Change, now: Change) => {
+    if (before.kind !== "unsure" || now.kind !== "none") return true
+    const { read } = held.view()
+    return read.kind === "read" && !pageAwaits(read.value, before.change)
+  }
+  const changed = (before: Change, now: Change) => {
+    const wasGoing = going !== null
+    const isLost = now.kind === "unsure"
+    if (
+      now.kind === "refused" ||
+      (isLost && questions === 0) ||
+      !wentThrough(before, now)
+    )
+      setGoing(null)
+    if (now.kind !== "refused" && now.kind !== "unsure") return
+    const isShown = isLost
+      ? watchers.size > 0
+      : [...watchers].some(({ shows }) => shows(now.change))
+    if (isShown) return
     tell({
-      name: at?.kind === "page" ? at.page.name : at?.offer.name,
-      kind,
-      refusal,
+      name: nameNow(),
+      kind: wasGoing ? "make_private" : now.change.kind,
+      refusal: now.refusal,
       isLost,
     })
   }
+  const stopHalfway = (refusal: CloudRefusal) => {
+    setGoing(null)
+    if (questions === 0)
+      tell({ name: nameNow(), kind: "make_private", refusal, isLost: false })
+  }
   const goOn = () => {
+    if (!going) return
+    const { change, read } = held.view()
+    if (read.kind === "reading" || change.kind !== "none") return
+    if (read.kind === "failed") return stopHalfway(refusalOf(read.error))
     const shown = shownPage()
-    if (!going || !shown) return
-    const { change } = held.view()
+    if (shown?.page.pageId !== going.pageId) return setGoing(null)
     const after = afterGoingPrivate(going, shown.page, shown.people, change.kind)
-    if (after.kind === "send") held.send(after.change)
-    else if (after.kind !== "wait") setGoing(null)
+    if (after.kind === "wait") return
+    if (after.kind === "cannot") return stopHalfway(after.why)
+    if (after.kind !== "send" || !held.send(after.change)) setGoing(null)
   }
   const keepOpen = () => {
     const { change } = held.view()
-    const isOnItsWay = going !== null || !maySend(change)
-    if (isOnItsWay && change.kind !== "unsure") {
+    if (change.kind !== "unsure" && (going !== null || !maySend(change))) {
       letGo ??= held.open()
       return
     }
@@ -85,8 +109,9 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
   held.subscribe(() => {
     const { change } = held.view()
     if (change !== last) {
+      const before = last
       last = change
-      endUnseen()
+      changed(before, change)
     }
     goOn()
     keepOpen()
@@ -111,11 +136,17 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
       if (going || !shown) return false
       const next = nextStepToPrivate(shown.page, shown.people, leftOut)
       if (next.kind !== "send") return false
-      setGoing({ leftOut })
+      setGoing({ pageId: shown.page.pageId, leftOut })
       if (held.send(next.change)) return true
       setGoing(null)
       return false
     },
-    stopGoing: () => setGoing(null),
+    question: () => {
+      questions += 1
+      return () => {
+        questions -= 1
+        if (questions === 0 && held.view().change.kind === "unsure") setGoing(null)
+      }
+    },
   }
 }

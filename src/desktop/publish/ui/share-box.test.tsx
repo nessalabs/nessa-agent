@@ -293,6 +293,32 @@ describe("the Share box", () => {
       },
     )
 
+    it("[PAGEUI-003|test|closed-on-the-way] sends nothing more once a lost answer is put aside with the question closed", async () => {
+      window_ = shareWindow("app-unused")
+      await window_.show(<ShareBoxHost />)
+      await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+      await pick("Who can open it", "Only people you add")
+      await press("checkbox", "Maya")
+      const sent: string[] = []
+      let lose = () => {}
+      window_.replace({
+        change: (_, { kind }) =>
+          new Promise((_give, reject) => {
+            sent.push(kind)
+            lose = () => reject(new CloudRefused({ kind: "unanswered" }))
+          }),
+      })
+      await press("button", "Make private")
+      await settle()
+      await closeQuestion()
+      await act(async () => lose())
+      await press("button", "See what’s there now")
+      await settle()
+      await leave()
+      await settle()
+      expect(sent).toEqual(["remove_person"])
+    })
+
     it("[PAGEUI-005|test|told-after-closing] tells a refusal that nothing on the screen shows, once", async () => {
       window_ = shareWindow("app-unused")
       await showBoth()
