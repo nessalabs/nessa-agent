@@ -32,7 +32,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     "nessa_sdk=warn,nessa_sdk::timing=info,nessa_gateway_endpoint=error,",
     // Libraries it uses, quiet unless RUST_LOG asks for them.
     "nessa_agent_credentials=off,nessa_app_package=off,nessa_apps_core=off,nessa_auth=off,nessa_client_core=off,",
-    "nessa_account_key=off,nessa_builders=off,nessa_cloud_contract=off,nessa_cloud_sealing=off,nessa_hpke=off,",
+    "nessa_account_key=off,nessa_builders=off,nessa_cloud_contract=off,nessa_cloud_sealing=off,nessa_copies=off,nessa_hpke=off,",
     "nessa_device_client=off,nessa_eval_control=off,nessa_host_core=off,nessa_images=off,nessa_local_database=off,",
     "nessa_local_storage=off,nessa_policy_table=off,nessa_projection=off,nessa_protocol=off,nessa_ssh_forward=off,",
     "nessa_telemetry=warn,",
