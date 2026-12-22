@@ -578,9 +578,13 @@ async fn spec_copy_018_a_sign_out_waits_for_a_key_change_that_had_begun() {
         pause.go_on.notify_one();
     });
     out.unwrap();
-    let records = first.records();
-    let last = records.last().unwrap();
-    assert_eq!(last["outcome"], "done", "{last}");
+    let made: Vec<_> = first
+        .records()
+        .into_iter()
+        .filter(|one| one["action"] == "make-artifact-key" && one["outcome"] != "requested")
+        .map(|one| one["outcome"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(made, ["done", "done"]);
 }
 
 #[tokio::test]

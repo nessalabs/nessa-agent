@@ -9,7 +9,7 @@ use nessa_copies::application::{
     ArtifactCopyState as CopyState, ChangeProblem, CopiesState as State, CopiesStatus as Status,
     ReadProblem, StatusProblem,
 };
-use nessa_copies::domain::ByPerson;
+use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
 use nessa_protocol::product::generated::{
     ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult, CopiesErrorCode,
     CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult, CopiesReadParams,
