@@ -33,7 +33,7 @@
   flex: none;
   align-items: center;
   gap: 3px;
-  height: 46px;
+  height: var(--project-strip-height);
   padding: 0 10px 0 0;
   overflow-x: auto;
   scrollbar-width: none;

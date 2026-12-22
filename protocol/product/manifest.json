@@ -474,6 +474,12 @@
       "lane": "controls",
       "result": "ArtifactSaveResult"
     },
+    "tab.open": {
+      "params": "TabOpenParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "TabOpenResult"
+    },
     "record.list": {
       "params": "AppRecordListParams",
       "grant": "conversation.read",

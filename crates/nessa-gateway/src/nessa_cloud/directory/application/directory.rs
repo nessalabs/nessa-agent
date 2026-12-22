@@ -26,6 +26,12 @@ pub const REMOVE_DEADLINE: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_secs(60);
 const FALLBACK_NAME: &str = "Nessa";
 
+pub fn listed_name(machine: Option<String>) -> String {
+    machine
+        .filter(|name| validate_name(name).is_ok())
+        .unwrap_or_else(|| FALLBACK_NAME.to_owned())
+}
+
 pub struct DirectoryInputs {
     pub connections: Arc<NessaCloudConnections>,
     pub store: Arc<dyn DirectoryStore>,
@@ -182,12 +188,7 @@ impl NessaCloudDirectory {
             _ => return Err(NotListedReason::LinkingOff),
         };
         let relay = self.inputs.relay.clone().ok_or(NotListedReason::NoRelay)?;
-        let name = self
-            .inputs
-            .machine
-            .machine_name()
-            .filter(|name| validate_name(name).is_ok())
-            .unwrap_or_else(|| FALLBACK_NAME.to_owned());
+        let name = listed_name(self.inputs.machine.machine_name());
         Ok(ListingContent {
             user_id: connection.account().user_id().to_owned(),
             account_key: *connection.gateway_key().as_bytes(),

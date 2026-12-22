@@ -13,7 +13,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
 use zeroize::Zeroizing;
 
-use crate::application::{KeyDirectory, KeyServices, Session};
+use crate::application::{KeyDirectory, KeyServices, Session, SignedIn};
 use crate::domain::KeyServiceProblem;
 
 const MOST_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
@@ -26,6 +26,21 @@ pub struct ServiceAccess {
 
 pub trait ServiceAccesses: Send + Sync {
     fn access(&self, session: &Session) -> Option<ServiceAccess>;
+}
+
+pub struct SignedInAccess {
+    pub base: Url,
+    pub signed_in: Arc<SignedIn>,
+}
+
+impl ServiceAccesses for SignedInAccess {
+    fn access(&self, session: &Session) -> Option<ServiceAccess> {
+        let sign_in = self.signed_in.sign_in()?;
+        (sign_in.session == *session).then(|| ServiceAccess {
+            base: self.base.clone(),
+            token: sign_in.token,
+        })
+    }
 }
 
 pub struct HttpKeyServices {

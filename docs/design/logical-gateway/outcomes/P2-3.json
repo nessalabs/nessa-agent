@@ -301,6 +301,18 @@
     "note": "Plan item 1 names the GitHub outbox as a fenced write."
   },
   {
+    "id": "S18s",
+    "item": "`nessa-cloud/account-key.db` (encrypted, its key in the vault)",
+    "sites": ["crates/nessa-account-key/src/infrastructure/sqlite.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "What one device of a person knows about their account key. It belongs to that device and is never shared between replicas."
+  },
+  {
     "id": "S18j",
     "item": "`mcp-authorization/` + `mcp-authorization-audit.jsonl`",
     "sites": [

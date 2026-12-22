@@ -75,8 +75,7 @@ export function mayOpen(id: string, kind: OpenKind, apps: AppOpenings): boolean 
   if (space.kind !== "app") return opens[space.kind][kind]
   const { appId } = space
   const allowed = appId !== null && Object.hasOwn(apps, appId) ? (apps[appId] ?? []) : []
-  if (kind === "new") return allowed.length > 0
-  return allowed.includes(kind === "history" ? "browser" : kind)
+  return kind !== "new" && allowed.includes(kind === "history" ? "browser" : kind)
 }
 
 export function mayBecome(
@@ -84,8 +83,9 @@ export function mayBecome(
   before: ProjectTabs,
   after: ProjectTabs,
   apps: AppOpenings,
+  returning: string | null = null,
 ): boolean {
   if (after.tabs === before.tabs) return true
-  const held = new Set(before.tabs.map((tab) => tab.id))
+  const held = new Set([...before.tabs.map((tab) => tab.id), returning])
   return after.tabs.every((tab) => held.has(tab.id) || mayOpen(id, tab.kind, apps))
 }

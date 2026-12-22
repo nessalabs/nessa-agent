@@ -44,6 +44,7 @@ use nessa_types::app_identity::ExtensionAppId;
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
+use super::app_tabs::{self, TAB_OPEN};
 use super::session_journal::SocketJournal;
 use super::socket::{bounded_success, close_reason, close_session, failure, refused_with, send};
 use super::state::ProductRouteState;
@@ -54,7 +55,7 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 18] = [
+pub(super) const APP_METHODS: [&str; 19] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
@@ -69,6 +70,7 @@ pub(super) const APP_METHODS: [&str; 18] = [
     "issue.list",
     "issue.read",
     "artifact.save",
+    TAB_OPEN,
     "record.list",
     "record.read",
     "record.write",
@@ -325,16 +327,24 @@ pub(super) async fn serve<S>(
             failure(&frame.id, "forbidden")
         } else {
             let project = own_project(&state, &session).await;
-            match asks(&mut frame, project.as_deref()) {
+            let project = project.as_deref();
+            let asked = if frame.method == TAB_OPEN {
+                app_tabs::asks(&state, &session, &frame, project).await
+            } else {
+                asks(&mut frame, project)
+            };
+            match asked {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
-                    Ok(true) => {
-                        let project = project.as_deref();
-                        answer(&state, &session, &journal, frame, &client, project).await
-                    }
+                    Ok(true) => answer(&state, &session, &journal, frame, &client, project).await,
                     Ok(false) => {
                         journal.denied(session.app_identity(), &frame.method);
-                        failure(&frame.id, "forbidden")
+                        let code = if frame.method == TAB_OPEN {
+                            app_tabs::refusal(&state, &session, &asks).await
+                        } else {
+                            "forbidden"
+                        };
+                        failure(&frame.id, code)
                     }
                     Err(error) => {
                         refused(&journal, &session, &frame.method, error);
@@ -389,6 +399,9 @@ async fn dispatch(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
+    if frame.method == TAB_OPEN {
+        return app_tabs::answer(state, session, &frame.id).await;
+    }
     if frame.method == "artifact.save" {
         return super::app_artifacts::save(state, session, frame).await;
     }

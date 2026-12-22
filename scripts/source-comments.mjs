@@ -423,11 +423,9 @@ function addedLines(base, path) {
   const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
     encoding: "utf8",
   }).trim()
-  const diff = execFileSync(
-    "git",
-    ["diff", "--diff-algorithm=histogram", "-U0", fork, "--", path],
-    { encoding: "utf8" },
-  )
+  const diff = execFileSync("git", ["diff", "--histogram", "-U0", fork, "--", path], {
+    encoding: "utf8",
+  })
   const lines = new Set()
   for (const match of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gmu)) {
     const start = Number(match[1])
