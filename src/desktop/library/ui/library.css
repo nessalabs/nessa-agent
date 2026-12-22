@@ -573,3 +573,14 @@
 .library-tabs > .library-tab::after {
   height: 2px !important;
 }
+
+@media (max-width: 640px) {
+  .library-row-project {
+    display: none;
+  }
+
+  .library-row-when {
+    width: auto;
+    padding-left: 12px;
+  }
+}

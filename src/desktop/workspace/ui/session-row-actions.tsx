@@ -21,6 +21,9 @@ import {
 } from "../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/hooks"
 import { selectDeleteAsked, selectRenameDraft } from "../adapters/store/selectors"
+import { DeleteChat } from "../../pages-mock/delete-dialog"
+import { pagesMockOn } from "../../pages-mock/flag"
+import { tripSessionId } from "../../pages-mock/sample-ids"
 import { focusRowPlace, rowPlace, type RowPlace } from "./row-focus"
 import "./session-row-actions.css"
 
@@ -207,6 +210,7 @@ export function DeleteSessionHost() {
   const sessionId = useWorkspaceSelector(selectDeleteAsked)
   if (sessionId === null) return null
   const close = () => dispatch(deleteClosed())
+  if (pagesMockOn && sessionId === tripSessionId) return <DeleteChat onClose={close} />
   return (
     <Dialog
       open

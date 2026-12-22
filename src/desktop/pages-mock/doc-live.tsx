@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type RefObject } from "react"
 import type { DocumentEditorHandle } from "@nessa-ui/react/document-editor"
 import { lisbonNotes } from "./sample-ids"
-import { inkOf } from "./trip-app"
+import { softInkOf } from "./trip-app"
 
 const line = "Friday’s dinner is on Maya: bacalhau à Brás."
 const anchor = "Alfama is steep, so pack flat shoes."
@@ -9,6 +9,9 @@ const anchor = "Alfama is steep, so pack flat shoes."
 const places: Readonly<Record<string, readonly string[]>> = {
   Maya: [line, anchor],
   Tom: ["lovely and very full", "Sintra on Sunday"],
+  Priya: ["Check-in is from 15:00"],
+  Ken: ["about half an hour"],
+  Rita: ["Who cooks on Friday night"],
   Saurav: ["short walk from the cathedral", "hold bags from noon"],
 }
 
@@ -44,11 +47,14 @@ export function useDocTyping(
   }, [editor, surface, on])
 }
 
+const restAfter = 20
+
 interface Caret {
   readonly name: string
   readonly x: number
   readonly y: number
   readonly height: number
+  readonly moved: number
 }
 
 function caretAfter(
@@ -79,7 +85,7 @@ function caretOf(root: HTMLElement, name: string, turn: number): DOMRect | undef
     return caretAfter(root, anchor)
   }
   const quotes = places[name] ?? []
-  const quote = quotes[Math.floor(turn / 24) % Math.max(1, quotes.length)]
+  const quote = quotes[Math.floor(turn / 60) % Math.max(1, quotes.length)]
   return quote ? caretAfter(root, quote) : undefined
 }
 
@@ -91,9 +97,11 @@ export function DocCursors({
   names: readonly string[]
 }) {
   const [carets, setCarets] = useState<readonly Caret[]>([])
+  const [now, setNow] = useState(0)
   const listed = names.join(" ")
   useEffect(() => {
     let turn = 0
+    let last: readonly Caret[] = []
     const measure = () => {
       const root = surface.current
       if (!root) return
@@ -101,17 +109,16 @@ export function DocCursors({
       const box = root.getBoundingClientRect()
       const next = listed.split(" ").flatMap((name): Caret[] => {
         const rect = caretOf(root, name, turn)
-        return rect
-          ? [
-              {
-                name,
-                x: rect.right - box.left + root.scrollLeft,
-                y: rect.top - box.top + root.scrollTop,
-                height: rect.height,
-              },
-            ]
-          : []
+        if (!rect) return []
+        const x = rect.right - box.left + root.scrollLeft
+        const y = rect.top - box.top + root.scrollTop
+        const before = last.find((each) => each.name === name)
+        const still = before?.x === x && before.y === y
+        const moved = still ? before.moved : turn
+        return [{ name, x, y, height: rect.height, moved }]
       })
+      last = next
+      setNow(turn)
       setCarets(next)
     }
     measure()
@@ -124,9 +131,11 @@ export function DocCursors({
         <span
           key={caret.name}
           className="pm-caret"
+          data-name={caret.name}
+          data-resting={now - caret.moved > restAfter || undefined}
           style={
             {
-              "--ink": inkOf(caret.name),
+              "--ink": softInkOf(caret.name),
               height: caret.height,
               transform: `translate(${caret.x}px, ${caret.y}px)`,
             } as CSSProperties

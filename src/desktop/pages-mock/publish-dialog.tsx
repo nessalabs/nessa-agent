@@ -40,6 +40,7 @@ import {
   type Version,
 } from "./model"
 import { tripArtifactId } from "./sample-ids"
+import { DeletePage } from "./delete-dialog"
 import { approvalCode } from "./recovery-code"
 import "./publish.css"
 
@@ -48,7 +49,12 @@ const close = () => setMock({ dialog: null })
 export function PublishDialog() {
   const dialog = useMock((state) => state.dialog)
   const browsing = useMock((state) => state.browser !== null)
-  if (dialog === null || browsing) return null
+  const deleting = useMock((state) =>
+    state.published.find((each) => each.id === state.deleting),
+  )
+  if (browsing) return null
+  if (deleting) return <DeletePage key={deleting.id} item={deleting} />
+  if (dialog === null) return null
   if (dialog === "password") return <VaultPassword />
   if (dialog === "approve") return <ApproveComputer />
   return dialog === "doc" ? <DocShare /> : <AppPublish />
@@ -698,18 +704,18 @@ export function VersionRow({ version, live }: { version: Version; live: boolean 
 function Down() {
   return (
     <Frame
-      title="Trip planner is offline"
+      title="Trip planner isn’t published"
       footer={
         <>
           <Cancel label="Close" />
-          <Button variant="inverse" size="30" onClick={() => showScene("publish-live")}>
+          <Button variant="inverse" size="30" onClick={() => showScene("publish-new")}>
             Publish again
           </Button>
         </>
       }
     >
       <p className="pm-lead">
-        Its address is still yours. Everything in it comes back when you publish again.
+        Its page was deleted. Your own copy is still here, and you can publish it again.
       </p>
     </Frame>
   )
@@ -770,7 +776,7 @@ function ShelfFull() {
       <p className="pm-lead">
         {room > 0
           ? "There’s room for Trip planner now."
-          : "Take one down to make room for Trip planner. You can publish it again later."}
+          : "Delete one to make room for Trip planner. Your own copy stays in your Library."}
       </p>
       <ul className="pm-rows">
         {[...published].reverse().map((each) => (
@@ -786,11 +792,9 @@ function ShelfFull() {
               variant="tinted"
               size="28"
               disabled={room > 0}
-              onClick={() =>
-                setMock({ published: published.filter((one) => one.id !== each.id) })
-              }
+              onClick={() => setMock({ deleting: each.id })}
             >
-              Take down
+              Delete…
             </Button>
           </li>
         ))}

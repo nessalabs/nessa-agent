@@ -81,6 +81,16 @@ const inks: Readonly<Record<string, string>> = {
 
 export const inkOf = (name: string) => inks[name] ?? "#a35a00"
 
+const softInks: Readonly<Record<string, string>> = {
+  Maya: "#ff8fb4",
+  Tom: "#5fd3a6",
+  Priya: "#c69bff",
+  Saurav: "#8fb0ff",
+  Ken: "#b4bfd4",
+}
+
+export const softInkOf = (name: string) => softInks[name] ?? "#ffb87a"
+
 export function Face({ name, size = 22 }: { name: string; size?: number }) {
   return (
     <span
@@ -119,6 +129,8 @@ const paths: Readonly<Record<string, readonly Spot[]>> = {
   ],
 }
 
+const pointer = "M5.5 5.5 L16.5 9.6 L11.4 11.4 L9.6 16.5 Z"
+
 export function LiveCursor({ name, at }: { name: string; at: Spot }) {
   return (
     <span
@@ -126,18 +138,14 @@ export function LiveCursor({ name, at }: { name: string; at: Spot }) {
       aria-hidden="true"
       style={
         {
-          "--ink": inkOf(name),
+          "--ink": softInkOf(name),
           transform: `translate(${at.x}cqw, ${at.y}cqh)`,
         } as CSSProperties
       }
     >
-      <svg width="16" height="18" viewBox="0 0 16 18">
-        <path
-          d="M1 1l5.2 14.6 2.3-6 6-2.4z"
-          fill="var(--ink)"
-          stroke="#fff"
-          strokeWidth="1.2"
-        />
+      <svg width="22" height="22" viewBox="0 0 22 22">
+        <path className="trip-cursor-edge" d={pointer} />
+        <path className="trip-cursor-body" d={pointer} />
       </svg>
       <span>{name}</span>
     </span>

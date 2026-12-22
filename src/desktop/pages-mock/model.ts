@@ -139,6 +139,9 @@ export interface MockState {
   readonly guest: string
   readonly published: readonly PublishedItem[]
   readonly paused: boolean
+  readonly paid: boolean
+  readonly deleting: string | null
+  readonly erased: readonly string[]
   readonly keepCopies: boolean
   readonly library: LibraryMode
   readonly copyOpen: boolean
@@ -245,6 +248,9 @@ export const initial: MockState = {
     { id: "saurav", name: you, role: "owner", here: true },
     { id: "maya", name: "Maya", role: "edit", here: true },
     { id: "tom", name: "Tom", role: "comment", here: true, kind: "guest" },
+    { id: "priya", name: "Priya", role: "edit", here: true },
+    { id: "ken", name: "Ken", role: "comment", here: true, kind: "guest" },
+    { id: "rita", name: "Rita", role: "view", here: true, kind: "guest" },
   ],
   builders: [
     { id: "saurav", name: you, role: "owner", here: true },
@@ -255,6 +261,9 @@ export const initial: MockState = {
   guest: "",
   published: publishedSeven,
   paused: false,
+  paid: false,
+  deleting: null,
+  erased: [],
   keepCopies: true,
   library: "normal",
   copyOpen: false,

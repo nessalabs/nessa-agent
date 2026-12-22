@@ -1,4 +1,4 @@
-body {
+body:not(:has([role="menu"][data-state="open"])) {
   pointer-events: auto !important;
 }
 
@@ -353,38 +353,104 @@ a.pm-text {
   position: absolute;
   top: 0;
   left: 0;
-  width: 2px;
+  width: 3px;
+  border-radius: 3px;
   background: var(--ink);
+  transition: transform var(--desktop-fast) var(--desktop-out);
+}
+
+.pm-caret::before {
+  position: absolute;
+  top: -6px;
+  left: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: "";
 }
 
 .pm-caret b {
   position: absolute;
-  bottom: 100%;
-  left: 0;
-  padding: 1px 6px;
-  border-radius: 6px 6px 6px 0;
+  bottom: calc(100% - 4px);
+  left: -8px;
+  padding: 2px 9px;
+  border-radius: 12px;
   background: var(--ink);
-  color: #fff;
+  color: color-mix(in oklab, var(--ink) 28%, #000);
   font:
-    550 11px/1.4 "Geist Variable",
+    600 11px/1.45 "Geist Variable",
     sans-serif;
+  transform-origin: 9px calc(100% - 3px);
+  transition:
+    opacity var(--desktop-medium) var(--desktop-out),
+    transform var(--desktop-medium) var(--desktop-out);
   white-space: nowrap;
+}
+
+.pm-caret[data-resting] b {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-caret,
+  .pm-caret b {
+    transition: none;
+  }
 }
 
 .pm-here {
   display: flex;
   align-items: center;
-  margin-inline: 10px 4px;
+  margin-inline: 6px 2px;
+  padding: 4px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: inherit;
+}
+
+.pm-here:is(:hover, [data-state="open"]) {
+  background: var(--desktop-hover);
+}
+
+.pm-here:focus-visible {
+  outline: var(--desktop-focus-outline);
 }
 
 .pm-here > * {
   width: 24px;
   height: 24px;
-  box-shadow: 0 0 0 2px var(--background);
+  flex: none;
 }
 
 .pm-here > * + * {
-  margin-left: -6px;
+  margin-left: -11px;
+}
+
+.pm-here > :not(:last-child) {
+  mask: radial-gradient(circle 14px at 25px 12px, transparent 96%, #000);
+}
+
+.pm-here-more {
+  display: grid;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  place-items: center;
+}
+
+.pm-here-list {
+  min-width: 220px;
+}
+
+.pm-here-list small {
+  margin-left: auto;
+  padding-left: 20px;
+  color: var(--desktop-muted);
 }
 
 .pm-share {
@@ -858,21 +924,6 @@ a.pm-text {
   margin-inline-end: -6px;
 }
 
-.pm-mark {
-  display: inline-flex;
-  margin-right: 5px;
-  vertical-align: -2px;
-}
-
-.pm-mark svg {
-  width: 13px;
-  height: 13px;
-}
-
-.pm-mark[data-status="published"] {
-  color: var(--foreground);
-}
-
 .pm-code {
   margin: 0;
   font-size: 34px;
@@ -913,4 +964,62 @@ a.pm-text {
   min-height: 420px;
   border: 0;
   color-scheme: inherit;
+}
+
+.pm-delete-what {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.pm-delete-what + .pm-lead {
+  margin-top: 14px;
+}
+
+.pm-delete-what > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.pm-delete-what > .pm-row-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.pm-delete-what small {
+  color: var(--desktop-muted);
+}
+
+.pm-delete,
+.pm-delete:hover {
+  background: oklch(57.7% 0.22 27);
+  color: #fff;
+}
+
+.pm-delete:hover {
+  background: oklch(52% 0.21 27);
+}
+
+.pm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.pm-check .pm-row-text {
+  min-width: 0;
+}
+
+.pm-delete-row {
+  margin-top: 28px;
+}
+
+.library-filter-menu[data-state="closed"]:not(:has([data-chosen])) {
+  display: none;
 }

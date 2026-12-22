@@ -267,6 +267,16 @@
   margin-left: -6px;
 }
 
+.pm-room-bar .pm-faces .trip-face + .trip-face {
+  margin-left: -9px;
+}
+
+.pm-more-faces {
+  color: #5c6068;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .pm-room {
   position: absolute;
   z-index: 2;

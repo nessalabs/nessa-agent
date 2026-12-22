@@ -99,7 +99,7 @@ function General({ item }: { item: PublishedItem }) {
     together: true,
     remix: false,
   })
-  const [leaving, setLeaving] = useState(false)
+  const paid = useMock((state) => state.paid)
   return (
     <>
       <Address item={item} />
@@ -109,36 +109,23 @@ function General({ item }: { item: PublishedItem }) {
           onChoices={(change) => setChoices((now) => ({ ...now, ...change }))}
           remix
         />
-        <div className="pm-row">
-          <span className="pm-row-name">Made with Nessa badge</span>
-          <span className="pm-owner">On with the free plan</span>
-        </div>
-      </div>
-      <div className="pm-foot">
-        {leaving ? (
-          <>
-            <span>The link stops working for everyone. Everything in it is kept.</span>
-            <Button variant="tinted" size="28" onClick={() => setLeaving(false)}>
-              Keep it
-            </Button>
-            <Button
-              variant="danger"
-              size="28"
-              onClick={() => {
-                back()
-                setMock({
-                  published: mockState().published.filter((each) => each.id !== item.id),
-                })
-              }}
-            >
-              Take down
-            </Button>
-          </>
-        ) : (
-          <button type="button" className="pm-text" onClick={() => setLeaving(true)}>
-            Take down…
-          </button>
+        {paid ? null : (
+          <div className="pm-row">
+            <span className="pm-row-name">Made with Nessa badge</span>
+            <span className="pm-owner">Free plan only</span>
+          </div>
         )}
+      </div>
+      <div className="pm-row pm-delete-row">
+        <span className="pm-row-name">Delete this page</span>
+        <Button
+          variant="danger"
+          size="28"
+          className="pm-delete"
+          onClick={() => setMock({ deleting: item.id })}
+        >
+          Delete…
+        </Button>
       </div>
     </>
   )

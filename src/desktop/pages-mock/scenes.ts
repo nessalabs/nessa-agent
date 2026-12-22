@@ -10,7 +10,8 @@ import {
   type PageTab,
 } from "./model"
 
-export type Place = "chat" | "agent-ask" | "app" | "doc" | "library" | "settings"
+export type Place =
+  "chat" | "delete-chat" | "agent-ask" | "app" | "doc" | "library" | "settings"
 
 export interface Scene {
   readonly place: Place
@@ -117,6 +118,9 @@ export const scenes: Readonly<Record<string, Scene>> = {
     state: { ...fresh, step: "paused", dialog: "app", paused: true },
   },
 
+  "limits-paid": { place: "settings", state: { ...live, paid: true } },
+  "open-paid": browser("app", { guest: "Maya", paid: true }),
+
   "settings-all": {
     place: "settings",
     state: {
@@ -202,6 +206,11 @@ export const scenes: Readonly<Record<string, Scene>> = {
     },
   },
   "page-general": { place: "library", state: page("trip-planner", "general") },
+  "page-delete": {
+    place: "library",
+    state: { ...page("trip-planner", "general"), deleting: "trip-planner" },
+  },
+  "chat-delete": { place: "delete-chat", state: live },
   "page-visits": { place: "library", state: page("trip-planner", "visits") },
   "page-doc": { place: "library", state: page("lisbon-notes", "general") },
 

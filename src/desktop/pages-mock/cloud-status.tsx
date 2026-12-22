@@ -50,16 +50,15 @@ export function statusOf(state: MockState, artifactId: string): Status {
   return state.keepCopies && !state.unsynced.includes(artifactId) ? "synced" : "here"
 }
 
-export function CloudMark({ id }: { id: string }) {
-  const status = useMock((state) => statusOf(state, id))
-  if (!pagesMockOn) return null
-  const { name, icon: Icon } = places[status]
-  return (
-    <span className="pm-mark" title={name} data-status={status}>
-      <Icon aria-hidden="true" />
-      <span className="sr-only">{name}</span>
-    </span>
-  )
+export function CloudNote({ id }: { id: string }) {
+  const note = useMock((state) => {
+    const status = statusOf(state, id)
+    if (state.where === status || status === "synced") return null
+    if (status === "published") return "Published"
+    return state.keepCopies ? "Only here" : null
+  })
+  if (!pagesMockOn || note === null) return null
+  return <>{note} · </>
 }
 
 export function setSync(on: boolean) {
@@ -72,7 +71,7 @@ export function WhereFilter() {
   const web = useMock((state) => state.browser !== null)
   if (!pagesMockOn) return null
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -167,6 +166,7 @@ export function CloudItems({ id }: { id: string }) {
 }
 
 export function CloudUsage() {
+  const paid = useMock((state) => state.paid)
   const published = useMock((state) => state.published.length)
   const synced = useMock((state) =>
     state.keepCopies ? 146 - 3 * state.unsynced.length : 0,
@@ -179,14 +179,19 @@ export function CloudUsage() {
         <Meter
           label="Published"
           used={published}
-          limit={publishLimit}
+          limit={paid ? null : publishLimit}
           onOpen={() => showScene("library-published")}
         />
-        <Meter label="Live time" used={hours} limit={hoursLimit} unit=" hours" />
+        <Meter
+          label="Live time"
+          used={hours}
+          limit={paid ? null : hoursLimit}
+          unit=" hours"
+        />
         <Meter
           label="Synced"
           used={synced}
-          limit={megabytesLimit}
+          limit={paid ? null : megabytesLimit}
           unit=" MB"
           onOpen={() => showScene("library-synced")}
         />
@@ -211,7 +216,7 @@ function Meter({
 }: {
   label: string
   used: number
-  limit: number
+  limit: number | null
   unit?: string
   onOpen?: () => void
 }) {
@@ -224,11 +229,13 @@ function Meter({
       <strong>
         {used}{" "}
         <small>
-          of {limit}
+          {limit === null ? null : `of ${limit}`}
           {unit}
         </small>
       </strong>
-      <i style={{ "--used": `${(used / limit) * 100}%` } as CSSProperties} />
+      {limit === null ? null : (
+        <i style={{ "--used": `${(used / limit) * 100}%` } as CSSProperties} />
+      )}
     </>
   )
   return onOpen ? (

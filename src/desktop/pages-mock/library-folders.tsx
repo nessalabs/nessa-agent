@@ -57,6 +57,7 @@ export function useArranged<T extends { readonly artifactId: string }>(
   const all = useMock((state) => state)
   if (!pagesMockOn) return rows
   return rows.filter(({ artifactId }) => {
+    if (all.erased.includes(artifactId)) return false
     if (untitledIds.includes(artifactId) && !made.includes(artifactId)) return false
     if (all.browser !== null && statusOf(all, artifactId) === "here") return false
     if (where !== "any" && statusOf(all, artifactId) !== where) return false

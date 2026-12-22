@@ -23,7 +23,8 @@ import { Face, TripApp } from "./trip-app"
 import "./browser.css"
 
 const everyone = [you, "Tom"] as const
-const tomSees = [you, "Maya"] as const
+const stackShown = 3
+const tomSees = [you, "Maya", "Priya", "Ken", "Rita"] as const
 const nobody: readonly string[] = []
 
 const docPages: readonly BrowserPage[] = ["doc", "doc-join"]
@@ -33,6 +34,7 @@ const webPages: readonly BrowserPage[] = ["web", "web-locked", "sample"]
 export function BrowserStage() {
   const page = useMock((state) => state.browser)
   const address = useMock((state) => state.address)
+  const paid = useMock((state) => state.paid)
   if (page === null) return null
   const web = webPages.includes(page)
   const doc = docPages.includes(page)
@@ -81,7 +83,7 @@ export function BrowserStage() {
         </div>
         <div className="pm-content">
           <Page page={page} />
-          {web || page === "home" ? null : (
+          {web || page === "home" || paid ? null : (
             <MadeWithNessa quiet={endPages.includes(page)} />
           )}
         </div>
@@ -164,8 +166,8 @@ function Page({ page }: { page: BrowserPage }) {
       return (
         <Notice
           art={<Sheet />}
-          title="This page was taken down"
-          text="If its owner brings it back, this same link will work."
+          title="This page was deleted"
+          text="Ask the person who shared it if they have a new link."
         />
       )
     case "home":
@@ -439,7 +441,10 @@ function RoomBar({
           </>
         ) : (
           <>
-            <Faces names={[me, ...others]} size={24} />
+            <Faces names={[me, ...others].slice(0, stackShown)} size={24} />
+            {others.length >= stackShown ? (
+              <span className="pm-more-faces">+{others.length + 1 - stackShown}</span>
+            ) : null}
             {viewing ? "Viewing" : <UserPlus aria-hidden="true" />}
           </>
         )}

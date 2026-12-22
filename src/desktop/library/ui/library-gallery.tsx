@@ -6,7 +6,8 @@ import {
 } from "@nessa-ui/react/segmented-control"
 import { useNow } from "../../../clock"
 import { Movable, MoveItems, useArranged } from "../../pages-mock/library-folders"
-import { CloudItems, CloudMark, WhereFilter } from "../../pages-mock/cloud-status"
+import { CloudItems, CloudNote, WhereFilter } from "../../pages-mock/cloud-status"
+import { pagesMockOn } from "../../pages-mock/flag"
 import { useMock } from "../../pages-mock/model"
 import { useCardLocked, useCopyMeta } from "../../pages-mock/window-parts"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
@@ -138,7 +139,7 @@ function FilterMenu<T extends string>({
   onChoose: (value: T) => void
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -315,8 +316,12 @@ function ArtifactCard({
         <span className="library-card-text">
           <span className="library-card-title">{title}</span>
           <span className="library-card-meta">
-            <CloudMark id={row.artifactId} />
-            {copied ?? meta}
+            {copied ?? (
+              <>
+                <CloudNote id={row.artifactId} />
+                {meta}
+              </>
+            )}
           </span>
         </span>
       </button>
@@ -350,7 +355,7 @@ function ArtifactListRow({
         <span className="library-row-text">
           <span className="library-row-title">{title}</span>
           <span className="library-row-chat">
-            <CloudMark id={row.artifactId} />
+            <CloudNote id={row.artifactId} />
             {row.chatTitle ?? kindNames[row.kind]}
           </span>
         </span>
@@ -487,7 +492,7 @@ export function Thumb({ kind, title }: { kind: LibraryKind; title: string }): Re
 
 const kindIcons: Readonly<Record<LibraryKind, DesktopIconRole>> = {
   document: "file",
-  page: "site",
+  page: pagesMockOn ? "codeKind" : "site",
   dashboard: "dashboardKind",
   text: "textKind",
   word: "wordKind",

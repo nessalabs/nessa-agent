@@ -6,6 +6,8 @@ import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import {
   closeView,
   openArtifact,
+  deleteAsked,
+  deleteClosed,
   openSession,
 } from "../workspace/adapters/store/commands"
 import {
@@ -13,6 +15,13 @@ import {
   useWorkspaceSelector,
 } from "../workspace/adapters/store/hooks"
 import { useSidebarView } from "../workspace/ui/chrome/sidebar-view"
+import { DropdownMenuLabel } from "@nessa-ui/react/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../ui/menu"
 import { BrowserStage } from "./browser"
 import { pagesMockOn } from "./flag"
 import { showScene, startScenes } from "./driver"
@@ -41,6 +50,8 @@ export function PagesMockWindow() {
         void dispatch(openSession({ sessionId }))
         dispatch(openArtifact({ sessionId, artifactId }))
       },
+      askDelete: (sessionId) =>
+        dispatch(sessionId === null ? deleteClosed() : deleteAsked({ sessionId })),
       openChat: (sessionId) => void dispatch(openSession({ sessionId })),
       closeView: () => dispatch(closeView()),
       showLibrary: () => showing.current?.dispatch({ type: "showLibrary" }),
@@ -70,7 +81,7 @@ export function useDocTogether(mocked: boolean): readonly string[] {
   return mocked && live ? docOthers : alone
 }
 
-const docOthers = ["Maya", "Tom"] as const
+const docOthers = ["Maya", "Tom", "Priya", "Ken", "Rita"] as const
 
 export function MockTripPage() {
   const draft = useMock((state) => state.draft && state.dialog === null)
@@ -109,14 +120,48 @@ export function MockTripPage() {
   )
 }
 
+const stackShown = 3
+const doing: Readonly<Record<Member["role"], string>> = {
+  owner: "Owner",
+  edit: "Can edit",
+  comment: "Can comment",
+  view: "Can view",
+}
+
+function goToCaret(name: string) {
+  document
+    .querySelector(`.pm-caret[data-name="${name}"]`)
+    ?.scrollIntoView({ block: "center", behavior: "smooth" })
+}
+
 function Here({ members }: { members: readonly Member[] }) {
   const here = members.filter((member) => member.here && member.kind !== "agent")
+  const more = here.length - stackShown
   return (
-    <span className="pm-here" title={here.map((member) => member.name).join(", ")}>
-      {here.map((member) => (
-        <RandomAvatar key={member.id} seed={member.id} name={member.name} />
-      ))}
-    </span>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="pm-here"
+          aria-label={`${here.length} people here`}
+        >
+          {here.slice(0, stackShown).map((member) => (
+            <RandomAvatar key={member.id} seed={member.id} name={member.name} />
+          ))}
+          {more > 0 ? <span className="pm-here-more">+{more}</span> : null}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="pm-here-list">
+        <DropdownMenuLabel>{here.length} here now</DropdownMenuLabel>
+        {here.map((member) => (
+          <MenuItem key={member.id} onSelect={() => goToCaret(member.name)}>
+            <RandomAvatar className="pm-avatar" seed={member.id} name={member.name} />
+            <span>{member.name}</span>
+            <small>{member.name === you ? "You" : doing[member.role]}</small>
+          </MenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -260,6 +305,7 @@ export function MockCloudAccount({
   Group: (props: { title?: string; children: ReactNode }) => ReactNode
 }) {
   const paused = useMock((state) => state.paused)
+  const paid = useMock((state) => state.paid)
   return (
     <>
       <Group title="Nessa Cloud">
@@ -267,7 +313,9 @@ export function MockCloudAccount({
           <RandomAvatar className="pm-avatar" seed="saurav" name={you} />
           <span className="pm-row-text">
             <span className="pm-row-name">{you}</span>
-            <small>{paused ? "Publishing is paused" : "Free plan"}</small>
+            <small>
+              {paused ? "Publishing is paused" : paid ? "Paid plan" : "Free plan"}
+            </small>
           </span>
           <button type="button" className="pm-text">
             Sign out

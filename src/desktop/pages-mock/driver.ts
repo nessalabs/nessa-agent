@@ -11,6 +11,7 @@ export interface WindowHands {
   readonly openArtifact: (sessionId: string, artifactId: string) => void
   readonly closeView: () => void
   readonly openChat: (sessionId: string) => void
+  readonly askDelete: (sessionId: string | null) => void
   readonly openSettings: (page: string) => void
   readonly showLibrary: () => void
   readonly leaveLibrary: () => void
@@ -27,13 +28,16 @@ export function openMountedApp(appId: string) {
 
 function go(place: Place) {
   if (!hands) return
+  hands.askDelete(null)
   if (place !== "settings") hands.closeSettings()
   if (place === "library") {
     hands.closeView()
     hands.showLibrary()
   } else hands.leaveLibrary()
-  if (place === "chat" || place === "agent-ask") hands.closeView()
-  if (place === "chat") hands.openChat(tripSessionId)
+  if (place === "chat" || place === "agent-ask" || place === "delete-chat")
+    hands.closeView()
+  if (place === "chat" || place === "delete-chat") hands.openChat(tripSessionId)
+  if (place === "delete-chat") hands.askDelete(tripSessionId)
   if (place === "agent-ask") hands.openChat(askSessionId)
   if (place === "app") hands.openArtifact(tripSessionId, tripArtifactId)
   if (place === "doc") hands.openArtifact(tripSessionId, notesArtifactId)

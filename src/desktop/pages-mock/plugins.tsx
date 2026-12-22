@@ -18,7 +18,6 @@ import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-contex
 import {
   Group,
   ItemRow,
-  RowAction,
   SettingsPageChosen,
   Toggle,
   settingsHeadingId,
@@ -32,6 +31,7 @@ import {
   DropdownMenuTrigger,
   MenuItem,
 } from "../ui/menu"
+import { ConfirmDialog } from "./delete-dialog"
 import { openMountedApp } from "./driver"
 import { mockState, setMock, useMock } from "./model"
 import { Pick } from "./publish-dialog"
@@ -407,28 +407,28 @@ function PluginPage({ plugin }: { plugin: Plugin }) {
       {installed ? (
         <Group>
           <ItemRow
-            label={leaving ? `Remove ${plugin.name}?` : "Remove"}
-            detail={
-              leaving
-                ? isApp
-                  ? "Its project and chats go too. Saved artifacts stay in your Library."
-                  : "Chats that use it lose it right away."
-                : undefined
-            }
+            label={`Remove ${plugin.name}`}
             control={
-              leaving ? (
-                <span className="pm-plugin-leave">
-                  <RowAction onClick={() => setLeaving(false)}>Keep it</RowAction>
-                  <Button variant="danger" size="28" onClick={remove}>
-                    Remove
-                  </Button>
-                </span>
-              ) : (
-                <RowAction onClick={() => setLeaving(true)}>Remove…</RowAction>
-              )
+              <Button variant="danger" size="28" onClick={() => setLeaving(true)}>
+                Remove…
+              </Button>
             }
           />
         </Group>
+      ) : null}
+      {leaving ? (
+        <ConfirmDialog
+          title={`Remove ${plugin.name}?`}
+          action="Remove"
+          onConfirm={remove}
+          onClose={() => setLeaving(false)}
+        >
+          <p className="pm-lead">
+            {isApp
+              ? "Its project and chats are deleted. Artifacts you saved stay in your Library."
+              : "Chats that use it lose it right away. You can add it again later."}
+          </p>
+        </ConfirmDialog>
       ) : null}
     </Page>
   )

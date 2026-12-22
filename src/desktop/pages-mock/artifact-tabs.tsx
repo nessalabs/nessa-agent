@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
 import { ArrowLeft, RotateCw, X } from "lucide-react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem } from "../ui/menu"
@@ -15,7 +23,6 @@ import {
   firstArtifactChoices,
   type ArtifactChoices,
 } from "../workspace/model/chat-details"
-import { ArtifactDocument } from "../workspace/ui/artifacts/artifact-document"
 import { ArtifactGlyph } from "../workspace/ui/artifacts/artifact-glyph"
 import { Conversation } from "../workspace/ui/panes/conversation"
 import { useSidebarView } from "../workspace/ui/chrome/sidebar-view"
@@ -31,6 +38,10 @@ import {
 import { sintra } from "./own-tabs"
 import "../issues/ui/new-tab.css"
 import "./artifact-tabs.css"
+
+const ArtifactDocument = lazy(async () => ({
+  default: (await import("../workspace/ui/artifacts/artifact-document")).ArtifactDocument,
+}))
 
 const ignoreHeading = () => {}
 
@@ -279,29 +290,31 @@ function ArtifactPane({ tab }: { tab: ArtifactTab }) {
     [],
   )
   return (
-    <ArtifactDocument
-      sessionId={tab.sessionId}
-      artifactId={tab.id}
-      file={file}
-      choices={choices}
-      onChoices={onChoices}
-    >
-      {({ kind, actions, body, note }) => (
-        <div
-          className="artifact-view pm-tab-artifact"
-          data-artifact-width={kind === "document" ? "standard" : undefined}
-        >
-          <div className="pm-tab-bar">
-            {note}
-            <span className="artifact-toolbar-spacer" />
-            {actions}
+    <Suspense fallback={null}>
+      <ArtifactDocument
+        sessionId={tab.sessionId}
+        artifactId={tab.id}
+        file={file}
+        choices={choices}
+        onChoices={onChoices}
+      >
+        {({ kind, actions, body, note }) => (
+          <div
+            className="artifact-view pm-tab-artifact"
+            data-artifact-width={kind === "document" ? "standard" : undefined}
+          >
+            <div className="pm-tab-bar">
+              {note}
+              <span className="artifact-toolbar-spacer" />
+              {actions}
+            </div>
+            <div data-slot="focus-view-body" className="pm-tab-body">
+              {body}
+            </div>
           </div>
-          <div data-slot="focus-view-body" className="pm-tab-body">
-            {body}
-          </div>
-        </div>
-      )}
-    </ArtifactDocument>
+        )}
+      </ArtifactDocument>
+    </Suspense>
   )
 }
 
