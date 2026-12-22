@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { pickedCommands } from "../../installed-apps/adapters/picked-commands"
 import { act, useContext, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -520,6 +521,7 @@ describe("Plugins", () => {
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,
+    pickedCommands: pickedCommands(),
     installable: true,
     requestId: () => "r",
     listing: {

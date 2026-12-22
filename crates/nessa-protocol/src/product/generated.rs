@@ -4252,6 +4252,26 @@ pub struct AppView {
     pub places: Vec<AppViewPlace>,
     pub opens: AppViewOpens,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppCommandSubject {
+    #[serde(rename = "chat")]
+    Chat,
+}
+impl AppCommandSubject {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppCommand {
+    pub id: String,
+    pub title: String,
+    pub on: Vec<AppCommandSubject>,
+    pub view: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppReview {
@@ -4551,6 +4571,7 @@ pub struct InstalledApp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AppSource>,
     pub views: Vec<AppView>,
+    pub commands: Vec<AppCommand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

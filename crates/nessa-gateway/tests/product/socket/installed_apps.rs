@@ -358,6 +358,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+            "commands": [],
             "setup": { "step": "live", "trust": "local" },
         } })
     );
@@ -368,6 +369,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+            "commands": [],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
@@ -402,6 +404,76 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         json!({ "apps": [] })
     );
     assert_eq!(kept.0.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use nessa_apps_core::setup::SetupStep;
+    use nessa_types::app_identity::ExtensionAppId;
+
+    let (state, session, _kept, folder) =
+        owner(&["credential.manage"], MembershipRole::Admin).await;
+    let mut package = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "1",
+                "apps.starter",
+                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+            ),
+        )
+        .await,
+    )["package"]
+        .take();
+    let mut manifest: Value = serde_json::from_slice(
+        &STANDARD
+            .decode(package["manifest"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    let commands = json!([
+        { "id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "main" },
+        { "id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "main" },
+    ]);
+    manifest["commands"] = commands.clone();
+    package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
+    let reviewed = payload(
+        dispatch(
+            &state,
+            &session,
+            with("2", "apps.review", json!({ "package": package })),
+        )
+        .await,
+    );
+    let install = with(
+        "3",
+        "apps.install",
+        json!({
+            "requestId": "r1",
+            "package": package,
+            "reviewedDigest": reviewed["digest"],
+        }),
+    );
+    let installed = payload(dispatch(&state, &session, install).await);
+    assert_eq!(installed["app"]["commands"], commands);
+
+    let app = ExtensionAppId::new("notes").unwrap();
+    let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
+    let install_id = store.setup(&app).unwrap().unwrap().install_id;
+    let (conversations, _, _, _) = crate::conversation_test_support::fixture(
+        crate::conversation::application::ConversationLimits::default(),
+    );
+    let state = state.with_conversations(Arc::new(conversations));
+    for (step, listed) in [
+        (SetupStep::Project, json!([])),
+        (SetupStep::Live, commands),
+    ] {
+        store.record_step(&app, &install_id, step, None).unwrap();
+        let answer = payload(dispatch(&state, &session, request("4", "apps.installed")).await);
+        assert_eq!(answer["apps"][0]["commands"], listed, "{answer}");
+    }
 }
 
 #[tokio::test]
@@ -489,6 +561,25 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     }
     for (id, parses) in [("a", true), ("0-_", true), ("-a", false), ("A", false), ("a.b", false)] {
         assert_eq!(AppViewId::new(id).is_ok(), parses, "{id}");
+    }
+}
+
+#[test]
+fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let view = &schema["$defs"]["AppView"]["properties"];
+    let command = &schema["$defs"]["AppCommand"]["properties"];
+    for (checked, against) in [("id", "id"), ("view", "id"), ("title", "title")] {
+        for bound in ["maxLength", "pattern"] {
+            assert_eq!(command[checked][bound], view[against][bound], "{checked}");
+        }
     }
 }
 
@@ -1348,6 +1439,7 @@ mod credentials {
                     "packageVersion": "1.0.0",
                     "digest": local["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
                     "conversations": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
@@ -1357,6 +1449,7 @@ mod credentials {
                     "packageVersion": "1.0.0",
                     "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
                     "source": "apps.example.com",
                     "conversations": 0,
                     "running": 0,
@@ -1552,6 +1645,7 @@ mod credentials {
             "packageVersion": "1.0.0",
             "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },

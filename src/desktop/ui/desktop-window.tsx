@@ -32,6 +32,8 @@ import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
 import { paneViews } from "../installed-apps/model/app-views"
+import { chatCommandGroups } from "../installed-apps/model/chat-commands"
+import { ChatCommandsProvider } from "../workspace/ui/chat-commands"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
@@ -154,7 +156,7 @@ export function DesktopWindow({
   const connecting = useConnecting()
   const activeWorkspace = useActiveWorkspace()
   const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
-  const { listing, mountedApps } = useContext(InstalledAppsContext)
+  const { listing, mountedApps, pickedCommands } = useContext(InstalledAppsContext)
   const mountedAppIds = useMemo(
     () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
     [listing.kind, mountedApps],
@@ -162,6 +164,13 @@ export function DesktopWindow({
   const appPaneViews = useMemo(
     () => (listing.kind === "ready" ? paneViews(listing.apps) : []),
     [listing],
+  )
+  const chatCommands = useMemo(
+    () => ({
+      groups: listing.kind === "ready" ? chatCommandGroups(listing.apps) : [],
+      pick: pickedCommands.pick,
+    }),
+    [listing, pickedCommands],
   )
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
@@ -187,17 +196,19 @@ export function DesktopWindow({
             mountedAppIds={mountedAppIds}
             rows={sidebarRows}
           >
-            {layout === "sidebar" ? (
-              <SessionsInSidebar {...props} />
-            ) : layout === "issues" ? (
-              <SurfaceBoundary place="inline">
-                <Suspense fallback={null}>
-                  <issuesLayout.Surface {...props} />
-                </Suspense>
-              </SurfaceBoundary>
-            ) : (
-              <ThreeColumns {...props} />
-            )}
+            <ChatCommandsProvider commands={chatCommands}>
+              {layout === "sidebar" ? (
+                <SessionsInSidebar {...props} />
+              ) : layout === "issues" ? (
+                <SurfaceBoundary place="inline">
+                  <Suspense fallback={null}>
+                    <issuesLayout.Surface {...props} />
+                  </Suspense>
+                </SurfaceBoundary>
+              ) : (
+                <ThreeColumns {...props} />
+              )}
+            </ChatCommandsProvider>
           </PlaceContentProvider>
         </PlacesAttention>
       </div>

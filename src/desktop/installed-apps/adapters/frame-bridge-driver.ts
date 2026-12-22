@@ -11,14 +11,18 @@ import {
   type BridgeShown,
   type FrameCall,
 } from "../model/frame-bridge"
+import type { PickedCommand } from "../../workspace/model/chat-command"
 import { AppSessionClosed, type AppSessions } from "./app-sessions"
 
 const openReference = "reference.open"
 
 export const appContextNotification = "nessa/app-context"
 
+export const commandNotification = "nessa/command"
+
 export interface FrameBridge extends FrameBridgeLink {
   project(projectId: string | undefined): void
+  commandWaiting(): void
   end(): void
 }
 
@@ -41,6 +45,7 @@ export function frameBridge(
   shown: BridgeShown,
   sessions: AppSessions | undefined,
   holder: string,
+  takeCommand: () => PickedCommand | undefined = () => undefined,
 ): FrameBridge {
   let state = openBridge(appId, shown, { calls: pendingLimit, bytes: retainedBytesLimit })
   let post: ((message: unknown) => void) | undefined
@@ -80,6 +85,10 @@ export function frameBridge(
           (result) => answered(settled(call, result)),
           (cause: unknown) => answered({ kind: "error", code: refusalCode(cause) }),
         )
+      } else if (effect.kind === "command") {
+        const picked = takeCommand()
+        if (picked)
+          post?.({ jsonrpc: "2.0", method: commandNotification, params: picked })
       } else if (effect.document === state.document) {
         post?.(
           effect.kind === "context"
@@ -99,6 +108,7 @@ export function frameBridge(
       post = poster
     },
     listening: () => dispatch({ type: "documentListening", document: state.document }),
+    commandWaiting: () => dispatch({ type: "commandWaiting" }),
     project: (projectId) => dispatch({ type: "project", projectId }),
     heard: (id, method, params) =>
       dispatch({ type: "frameCall", document: state.document, id, method, params }),

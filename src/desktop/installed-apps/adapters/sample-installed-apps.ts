@@ -38,6 +38,11 @@ const labViews: readonly DeclaredView[] = [
   },
 ]
 
+const labCommands: InstalledApp["commands"] = [
+  { id: "note", title: "Add to lab notes", on: ["chat"], view: "main" },
+  { id: "compare", title: "Compare with results", on: ["chat"], view: "results" },
+]
+
 async function pageManifest(
   appId: string,
   html: string,
@@ -141,6 +146,7 @@ export function sampleInstalledApps({
       packageVersion: old.has(appId) ? "0.0.9" : review.packageVersion,
       digest: old.has(appId) ? OLD_DIGEST : review.digest,
       views: review.views,
+      commands: appId === LAB ? labCommands : [],
       ...(outdated.includes(appId)
         ? { setup: { step: "live" as const, trust: "nessa" as const } }
         : {}),

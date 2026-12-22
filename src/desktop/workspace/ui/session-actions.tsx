@@ -27,6 +27,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { MenuItem, MenuSeparator, MenuShortcut } from "../../ui/menu"
 import { isMac } from "../../adapters/platform"
 import { commandKey, commandLabel } from "../../model/keyboard"
+import { ChatCommandItems } from "./chat-commands"
 import { sharedHere, useSharePeople } from "./share-people"
 
 /**
@@ -189,6 +190,7 @@ export function SessionMenuItems({
           Delete…
         </MenuItem>
       ) : null}
+      <ChatCommandItems sessionId={sessionId} />
     </>
   )
 }

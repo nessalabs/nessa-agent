@@ -14,6 +14,7 @@ pub use application::version_policy::{
     AppVersionPolicyEvaluator, TeamRules, VersionAction, VersionDecision, VersionFacts,
 };
 pub use domain::asset_integrity::{verify_asset, AssetIntegrityError, VerifiedAsset};
+pub use domain::command::{AppCommand, CommandSubject, MAX_COMMANDS};
 pub use domain::desktop::{
     clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
     TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,

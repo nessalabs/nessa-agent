@@ -11069,6 +11069,50 @@
       },
       "required": ["id", "places", "opens"]
     },
+    "AppCommandSubject": {
+      "type": "string",
+      "enum": ["chat"],
+      "description": "The kind of thing in Nessa a command is for, by the kind of reference the page is told."
+    },
+    "AppCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Something a person can do to a thing in Nessa that an app adds. Nessa draws it. Picking it opens the view, whose page is told which thing. It allows the app nothing.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The command's name within its app, which the page is told."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "What Nessa calls the command, under the app's name."
+        },
+        "on": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/command.rs#CommandSubject",
+          "items": { "$ref": "#/$defs/AppCommandSubject" },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true,
+          "description": "The kinds of thing the command is for."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's view that opens, one a pane can show."
+        }
+      },
+      "required": ["id", "title", "on", "view"]
+    },
     "AppReview": {
       "type": "object",
       "additionalProperties": false,
@@ -11643,6 +11687,13 @@
           "maxItems": 4,
           "description": "The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own."
         },
+        "commands": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/command.rs#MAX_COMMANDS",
+          "items": { "$ref": "#/$defs/AppCommand" },
+          "maxItems": 8,
+          "description": "What the app adds to things in Nessa, as its package declares them. Empty until its setup has finished."
+        },
         "conversations": {
           "type": "integer",
           "minimum": 0,
@@ -11662,7 +11713,7 @@
           "description": "Where its setup stands. Absent when it could not be read."
         }
       },
-      "required": ["appId", "packageVersion", "digest", "views"]
+      "required": ["appId", "packageVersion", "digest", "views", "commands"]
     },
     "AppsSetMountedParams": {
       "type": "object",

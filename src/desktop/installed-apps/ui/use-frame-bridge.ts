@@ -8,17 +8,31 @@ export function useFrameBridge(
   view: string,
   place: AppViewPlace,
 ): FrameBridge | undefined {
-  const { appSessions, listing } = useContext(InstalledAppsContext)
+  const { appSessions, listing, pickedCommands } = useContext(InstalledAppsContext)
   const [bridge, setBridge] = useState<FrameBridge>()
   const projectId =
     listing.kind === "ready"
       ? listing.apps.find((app) => app.appId === appId)?.setup?.projectId
       : undefined
   useEffect(() => {
-    const made = frameBridge(appId, { view, place }, appSessions, crypto.randomUUID())
+    const page = { appId, view }
+    const inPane = place === "pane"
+    const made = frameBridge(
+      appId,
+      { view, place },
+      appSessions,
+      crypto.randomUUID(),
+      () => (inPane ? pickedCommands.take(page) : undefined),
+    )
+    const unwatch = inPane
+      ? pickedCommands.watch(page, () => made.commandWaiting())
+      : undefined
     setBridge(made)
-    return () => made.end()
-  }, [appId, view, place, appSessions])
+    return () => {
+      unwatch?.()
+      made.end()
+    }
+  }, [appId, view, place, appSessions, pickedCommands])
   useEffect(() => {
     bridge?.project(projectId)
   }, [bridge, projectId])
