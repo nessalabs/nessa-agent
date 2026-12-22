@@ -60,6 +60,11 @@ sequenceDiagram
 | Turning syncing on or off, with its password | Settings › Accounts |
 | Which artifact is open | not here; the workspace |
 
+A menu's items are written once and drawn as a dropdown or a right-click menu
+(`src/desktop/ui/menu`); the content around them says which. The design system
+draws that content itself in an open artifact's ⋯ menu, so the items there are
+wrapped in `DropdownMenuItems`.
+
 ## Requirements
 
 - **LIBACT-001** [property]: The open folder is one the last read of folders holds, opened from a screen that draws it. A name is typed only where folders are drawn. New folder goes to that screen first.
