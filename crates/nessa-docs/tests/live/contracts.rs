@@ -4,7 +4,7 @@ use nessa_docs::application::{
     DocLog, DocLogError, DocMerge, LogEntry, LoggedDoc, MergeRefusal, OwedRecord, Receipt,
     SavedChange,
 };
-use nessa_docs::domain::{Author, DocId, PersonId, RequestId, WriterId};
+use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId, RequestId, WriterId};
 use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
 use nessa_docs_core::edits::{locate, Splice, TextEdit, MAX_EDITS};
@@ -58,6 +58,15 @@ async fn log_contract(log: &dyn DocLog) {
     assert_eq!(log.holder(&doc, now.writer).await, Ok(None));
     assert_eq!(log.holder(&doc, WriterId::new(0)).await, Ok(None));
     assert_eq!(log.holder(&doc, WriterId::new(900)).await, Ok(None));
+    let theirs = WriterId::new(u32::MAX);
+    let mia = PersonId::new("mia");
+    for person in [&mia, &mia, &ana] {
+        let held = log.hold_outside_writer(&doc, now.session, theirs, person);
+        assert_eq!(held.await, Ok(mia.clone()));
+    }
+    assert_eq!(log.holder(&doc, theirs).await, Ok(Some(mia.clone())));
+    let late = log.hold_outside_writer(&doc, first.session, theirs, &mia);
+    assert_eq!(late.await, Err(DocLogError::Superseded));
 
     log.write(&doc, now.session, change(2, person("ana")))
         .await
@@ -129,10 +138,17 @@ async fn log_contract(log: &dyn DocLog) {
     let copied = log.claim(&doc).await.unwrap();
     assert_eq!((copied.head, copied.copied, copied.version), (3, 3, 6));
     assert_eq!(copied.changes, kept());
-    log.write(&doc, copied.session, change(4, person("ana")))
+    let from_outside = Author {
+        kind: AuthorKind::Outside,
+        ..person("mia")
+    };
+    log.write(&doc, copied.session, change(4, from_outside.clone()))
         .await
         .unwrap();
     assert_eq!(log.docs(None, 10).await, unsettled(true));
+    let copied = log.claim(&doc).await.unwrap();
+    assert_eq!(copied.changes[1].author, Some(from_outside));
+    assert_eq!(log.holder(&doc, theirs).await, Ok(Some(mia)));
 
     let owing = |head, owes| LogEntry {
         owes,

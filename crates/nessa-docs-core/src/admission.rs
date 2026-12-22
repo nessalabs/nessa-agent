@@ -2,6 +2,8 @@ pub const MAX_CONNECTIONS: usize = 64;
 pub const MAX_WAITING_EVENTS: usize = 256;
 pub const MAX_PRESENCE_BYTES: usize = 1024;
 pub const CHANGE_PER_DOCUMENT: usize = 2;
+pub const FIRST_OUTSIDE_WRITER: u32 = 1 << 31;
+pub const MAX_NEW_OUTSIDE_WRITERS: usize = 8;
 pub const COPY_AFTER_CHANGES: u64 = 512;
 pub const COPY_AFTER_BYTES: u64 = 1024 * 1024;
 
@@ -27,6 +29,10 @@ pub fn adds_only_as<W: Copy, P: PartialEq>(
     writers
         .iter()
         .all(|writer| holder(*writer).is_some_and(|held_by| held_by == *person))
+}
+
+pub fn is_outside(writer: u32) -> bool {
+    writer >= FIRST_OUTSIDE_WRITER
 }
 
 pub fn copy_is_due(changes: u64, bytes: u64) -> bool {

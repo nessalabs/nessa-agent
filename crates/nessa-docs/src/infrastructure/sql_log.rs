@@ -3,6 +3,7 @@ use crate::application::{
 };
 use crate::domain::{Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, WriterId};
 use async_trait::async_trait;
+use nessa_docs_core::admission::is_outside;
 use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use std::sync::Arc;
@@ -26,7 +27,7 @@ CREATE TABLE changes(
     doc TEXT NOT NULL,
     seq INTEGER NOT NULL,
     data BLOB NOT NULL,
-    author_kind TEXT CHECK(author_kind IN ('person', 'agent')),
+    author_kind TEXT CHECK(author_kind IN ('person', 'agent', 'outside')),
     author_person TEXT,
     author_surface TEXT,
     author_execution TEXT,
@@ -65,7 +66,7 @@ CREATE TABLE changes(
     doc text NOT NULL,
     seq bigint NOT NULL,
     data bytea NOT NULL,
-    author_kind text CHECK(author_kind IN ('person', 'agent')),
+    author_kind text CHECK(author_kind IN ('person', 'agent', 'outside')),
     author_person text,
     author_surface text,
     author_execution text,
@@ -181,6 +182,7 @@ fn author_columns(author: Option<&Author>) -> [Option<String>; 4] {
     let (kind, execution) = match &author.kind {
         AuthorKind::Person => ("person", None),
         AuthorKind::Agent { execution } => ("agent", Some(execution.clone())),
+        AuthorKind::Outside => ("outside", None),
     };
     [
         Some(kind.into()),
@@ -203,6 +205,7 @@ fn read_author(row: &Row, first: usize) -> Result<Option<Author>, Failure> {
             let kind = match (kind.as_str(), execution) {
                 ("person", None) => AuthorKind::Person,
                 ("agent", Some(execution)) => AuthorKind::Agent { execution },
+                ("outside", None) => AuthorKind::Outside,
                 _ => return Err(corrupt("an author of no known kind")),
             };
             (kind, person, surface)
@@ -375,11 +378,37 @@ impl DocLog for SqlDocLog {
                 params![doc],
             )?;
             let writer = row.get::<u32>(0)? - 1;
+            if is_outside(writer) {
+                return Err(corrupt("its writer numbers ran out"));
+            }
             tx.execute(
                 "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)",
                 params![doc, writer, person],
             )?;
             Ok(WriterId::new(writer))
+        })
+        .await
+    }
+
+    async fn hold_outside_writer(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        writer: WriterId,
+        person: &PersonId,
+    ) -> Result<PersonId, DocLogError> {
+        let person = person.to_string();
+        self.write_as(doc, session, move |tx, doc| {
+            tx.execute(
+                "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)
+                 ON CONFLICT(doc, writer) DO NOTHING",
+                params![doc, writer.get(), person],
+            )?;
+            let row = tx.query_one(
+                "SELECT person FROM writers WHERE doc = ? AND writer = ?",
+                params![doc, writer.get()],
+            )?;
+            Ok(PersonId::new(row.get::<String>(0)?))
         })
         .await
     }

@@ -17,6 +17,27 @@ pub struct AgentEdit {
     pub edits: Vec<TextEdit>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Outside {
+    Person(PersonId),
+    Several(PersonId),
+}
+
+impl Outside {
+    pub(super) fn person(&self) -> &PersonId {
+        match self {
+            Self::Person(person) | Self::Several(person) => person,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OutsidePresence {
+    pub person: PersonId,
+    pub writer: WriterId,
+    pub data: Option<Vec<u8>>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct LiveId {
     pub doc: DocId,
@@ -141,6 +162,34 @@ impl LiveDocs {
             Some(change) => session.change(live.writer, &change).await.map(Some),
             None => Ok(None),
         }
+    }
+
+    pub async fn carry(
+        &self,
+        live: &LiveId,
+        outside: &Outside,
+        change: &[u8],
+    ) -> Result<u64, DocRefusal> {
+        let slot = self.slot_of(live)?;
+        let mut session = slot.session.lock().await;
+        let session = joined(&mut session, live)?;
+        session.carry(live.writer, outside, change).await
+    }
+
+    pub async fn lacking(&self, live: &LiveId, have: &[u8]) -> Result<Vec<u8>, DocRefusal> {
+        let slot = self.slot_of(live)?;
+        let mut session = slot.session.lock().await;
+        joined(&mut session, live)?.lacking(have)
+    }
+
+    pub async fn show_outside(
+        &self,
+        live: &LiveId,
+        shown: OutsidePresence,
+    ) -> Result<(), DocRefusal> {
+        let slot = self.slot_of(live)?;
+        let mut session = slot.session.lock().await;
+        joined(&mut session, live)?.show_outside(live.writer, shown)
     }
 
     pub async fn presence(&self, live: &LiveId, data: Option<Vec<u8>>) -> Result<(), DocRefusal> {
