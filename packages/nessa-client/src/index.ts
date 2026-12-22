@@ -895,6 +895,14 @@ export {
 export { NessaBoatError } from "./presentation/boat-api.js"
 export type { AccountKeyApi } from "./presentation/account-key-api.js"
 export { NessaAccountKeyError } from "./presentation/account-key-api.js"
+export type { DocsApi, DocsListener, JoinedDoc } from "./presentation/docs-api.js"
+export { NessaDocError } from "./presentation/docs-api.js"
+export {
+  DocEndReason,
+  DocErrorCode,
+  DocPersonKind,
+  type DocPerson,
+} from "./generated/product.js"
 export type { CopiesApi } from "./presentation/copies-api.js"
 export { copiesBounds, NessaCopiesError } from "./presentation/copies-api.js"
 export type { PagesApi, PagesFailure } from "./presentation/pages-api.js"

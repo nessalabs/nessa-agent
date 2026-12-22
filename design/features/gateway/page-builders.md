@@ -97,7 +97,7 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-009**: Taking the live version in makes the artifact the first time, and later adds it as the next version. The same request answers the same version, also after a lost answer.
   Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-request-is-for-one-thing, two-windows-make-one-artifact, already-in-is-remembered, what-was-made-is-found-first, a-removed-release-does-not-block-a-request, a-deleted-artifact-does-not-block-a-request, a-refused-request-can-be-decided-again, a-forgotten-request-is-not-answered-with-another-release
 - **PAGEBUILD-010**: A page that is more than one file, too large, or whose bytes do not match their digest does not become an artifact, and nothing is written.
-  Required scenarios: more-than-one-file, too-large, wrong-bytes
+  Required scenarios: more-than-one-file, too-large, wrong-bytes, wrong-bytes-on-a-private-page
 - **PAGEBUILD-011**: Whatever follows # in a link is dropped before anything is sent, logged or recorded. A link that is not a page's own is refused and nothing is sent.
   Required scenarios: the-name-after-the-hash-goes-nowhere, not-a-page-link
 - **PAGEBUILD-012**: A copy is a new artifact with no page. When the owner does not allow copies the answer is `copies_off` and nothing is made.

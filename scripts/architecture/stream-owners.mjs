@@ -62,6 +62,19 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "a live document's joins, changes and events",
+    owners: {
+      "src/desktop/": "src/desktop/live-docs/adapters/gateway/doc-session.ts",
+      "src/": null,
+    },
+    fakes: ["src/desktop/live-docs/testing/docs-room.ts"],
+    patterns: [
+      /["'`]doc\.(?:join|part|change|presence|done|leave|changed|ended)["'`]/,
+      /\bProductMethod\s*\.\s*Doc(?:Join|Part|Change|Presence|Done|Leave)\b/,
+      /\bdocs\s*\??\.\s*(?:join|state|change|presence|follow|leave)\s*\(/,
+    ],
+  },
+  {
     stream: "the one issue view",
     owners: { "src/desktop/": "src/desktop/issues/ui/issue-detail.tsx" },
     fakes: [],

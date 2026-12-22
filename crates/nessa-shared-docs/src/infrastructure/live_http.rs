@@ -165,7 +165,7 @@ impl PagePeople for HttpLive {
             let people: MemberPage = asked.map_err(|_| NotKnown)?;
             for member in people.items {
                 match (member.role, member.state, member.account) {
-                    (PageRole::Owner, ..) => {}
+                    (PageRole::Owner, _, owner) => found.owner = owner,
                     (_, MemberState::Joined, Some(account)) => {
                         found.accounts.insert(account);
                     }
