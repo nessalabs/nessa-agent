@@ -45,9 +45,8 @@ impl SharedDocuments {
         mut signed_in: watch::Receiver<u64>,
     ) -> Result<Self, ServiceProblem> {
         let mut keys_replaced = parts.account_keys.keys_replaced();
-        let live = Arc::new(HttpLive::new(parts.sessions.clone(), parts.access)?);
-        let keys: Arc<dyn PageKeys> =
-            Arc::new(AccountPageKeys::new(parts.account_keys, parts.sessions));
+        let live = Arc::new(HttpLive::new(parts.sessions, parts.access)?);
+        let keys: Arc<dyn PageKeys> = Arc::new(AccountPageKeys::new(parts.account_keys));
         let docs = Arc::new(SharedDocs::new(SharedDocPorts {
             live: live.clone(),
             keys: keys.clone(),

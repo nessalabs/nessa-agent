@@ -10,6 +10,7 @@ import type { ChordEvent } from "../../../model/keyboard"
 export const pageOpenLink = "ui/open-link"
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
+export const pageActivated = "ui/activated"
 export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
 export const keyboardReturned = "nessa/keyboard-returned"
@@ -20,6 +21,7 @@ export const pageListening = "nessa/ready"
 export interface FrameBridgeLink {
   opened(post: (message: unknown) => void): void
   listening(): void
+  pressed(): void
   heard(id: unknown, method: unknown, params: unknown): void
   left(): void
 }
@@ -135,6 +137,9 @@ if(field&&field.isConnected)field.focus({preventScroll:true})
 window.addEventListener("pointerdown",function(event){
 field=null;
 if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+window.addEventListener("keydown",function(event){
+if(event.isTrusted&&!event.repeat&&(event.key==="Enter"||event.key===" "))host.postMessage({jsonrpc:"2.0",method:"${pageActivated}",params:{proof:proof}},"*")
 },true);
 window.addEventListener("focus",function(){
 host.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
@@ -391,7 +396,11 @@ export function SandboxedDocumentFrame({
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
       } else if (message.method === pagePressed) {
-        if (proven(message.params)) guard.current?.pressed()
+        if (!proven(message.params)) return
+        guard.current?.pressed()
+        callbacks.current.bridge?.pressed()
+      } else if (message.method === pageActivated) {
+        if (proven(message.params)) callbacks.current.bridge?.pressed()
       } else if (message.method === pageFocused) {
         guard.current?.focused(event.timeStamp)
       } else if (message.method === pageKey) {

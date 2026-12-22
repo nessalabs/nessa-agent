@@ -128,7 +128,7 @@ impl Person {
         let services = HttpKeyServices::new(self.clone()).unwrap();
         let keys = device.keys_over(services.of(&session));
         if keys.status().await.unwrap().status == Status::NoneYet {
-            keys.create(caller()).await.unwrap();
+            keys.create(support::order(&keys)).await.unwrap();
             keys.keep_up().await.unwrap();
         }
         Arc::new(keys)
@@ -232,7 +232,7 @@ impl Owner {
             document_bytes: 1 << 20,
         }));
         let account_keys = person.account_keys().await;
-        let keys = Arc::new(AccountPageKeys::new(account_keys, person.clone()));
+        let keys = Arc::new(AccountPageKeys::new(account_keys));
         let ports = ports_over(person.live(), keys.clone(), &docs, &Arc::default());
         let shared = SharedDoc {
             page: page.page.clone(),

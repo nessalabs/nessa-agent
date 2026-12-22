@@ -44,7 +44,8 @@ import {
 } from "../model/project-tabs"
 import { useStripShown } from "./strip-shown"
 import { useTabLabel } from "./tab-label"
-import type { WithIssues } from "./issues-selector"
+import { selectMayOpen } from "../adapters/store/places-slice"
+import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { dragRow, type RowDrop } from "./recents-drag"
 
 export function GeneralTabs({ active }: { active: boolean }) {
@@ -393,7 +394,16 @@ export function TitlebarNewTab() {
   )
   const project = shown.kind === "project" ? shown.project : null
   const strip = useStripShown(project)
-  if (strip || shown.kind === "page" || shown.kind === "projects" || shown.kind === "all")
+  const mayAdd = useIssuesSelector(
+    (root) => project === null || selectMayOpen(root, project, "new"),
+  )
+  if (
+    !mayAdd ||
+    strip ||
+    shown.kind === "page" ||
+    shown.kind === "projects" ||
+    shown.kind === "all"
+  )
     return null
   return (
     <AddButton

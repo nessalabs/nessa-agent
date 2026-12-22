@@ -1,7 +1,7 @@
 use crate::application::{KeyKeeper, KeyProblem, PageKeys, SharedPages};
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeys, Initiator, KeyReaders, KeySecret, Sessions, StillReads,
+    AccountKeys, Initiator, KeyReaders, KeySecret, Order, StillReads,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_cloud_contract::{KeyRef, KeyUse, Mode};
@@ -10,12 +10,15 @@ use std::sync::Arc;
 
 pub struct AccountPageKeys {
     keys: Arc<AccountKeys>,
-    sessions: Arc<dyn Sessions>,
 }
 
 impl AccountPageKeys {
-    pub fn new(keys: Arc<AccountKeys>, sessions: Arc<dyn Sessions>) -> Self {
-        Self { keys, sessions }
+    pub fn new(keys: Arc<AccountKeys>) -> Self {
+        Self { keys }
+    }
+
+    fn order(&self, by: Initiator) -> Result<Order, KeyProblem> {
+        self.keys.admits(by).map_err(problem)
     }
 }
 
@@ -36,15 +39,16 @@ fn problem(problem: AccountKeyProblem) -> KeyProblem {
 #[async_trait]
 impl PageKeys for AccountPageKeys {
     async fn key_for(&self, key: &str) -> Result<KeySecret, KeyProblem> {
-        let by = Initiator::Upkeep;
+        let by = self.order(Initiator::Upkeep)?;
         let found = self.keys.artifact_key_for(by, key, KeyUse::Page).await;
         found.map_err(problem)
     }
 
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
-        let session = self.sessions.current().ok_or(KeyProblem::Later)?;
+        let order = self.order(Initiator::Upkeep)?;
+        let owner = &order.session().account;
         self.keys
-            .open_artifact_key(&session.account, &key.key, KeyUse::Page, Some(key.version))
+            .open_artifact_key(owner, &key.key, KeyUse::Page, Some(key.version))
             .await
             .map_err(problem)
     }
@@ -55,9 +59,8 @@ impl PageKeys for AccountPageKeys {
     }
 
     async fn share(&self, key: &str, account: &str) -> Result<(), KeyProblem> {
-        let shared = self
-            .keys
-            .share_artifact_key(Initiator::Upkeep, key, account);
+        let by = self.order(Initiator::Upkeep)?;
+        let shared = self.keys.share_artifact_key(by, key, account);
         shared.await.map_err(problem)
     }
 
@@ -67,6 +70,7 @@ impl PageKeys for AccountPageKeys {
         key: &str,
         account: &str,
     ) -> Result<(), KeyProblem> {
+        let by = self.order(by)?;
         let stopped = self.keys.stop_sharing_artifact_key(by, key, account);
         stopped.await.map_err(problem)
     }

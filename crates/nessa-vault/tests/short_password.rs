@@ -694,20 +694,28 @@ fn spec_vaultshort_010_the_mark_follows_the_account() {
             .unwrap()
             .account_needs_locking
     };
+    let opened = computer.vault.unlocked_generation().unwrap();
     assert_eq!(computer.vault.account_locked(&persons_key), Ok(false));
     assert!(needs());
     assert_eq!(computer.vault.account_locked(&lock.public_key), Ok(true));
     assert!(!needs());
     computer
         .vault
-        .use_persons_code(&lease, persons_key)
+        .use_persons_code(&lease, opened, persons_key)
         .unwrap();
     assert!(!needs());
     let second = computer.code(&session);
     assert!(needs());
+    assert_eq!(
+        computer
+            .vault
+            .use_persons_code(&lease, opened + 1, persons_key),
+        Err(Failure::Locked)
+    );
+    assert!(needs());
     computer
         .vault
-        .use_persons_code(&lease, persons_key)
+        .use_persons_code(&lease, opened, persons_key)
         .unwrap();
     assert!(needs());
     assert_eq!(
@@ -829,6 +837,7 @@ fn spec_vaultshort_007_a_change_to_a_short_password_starts_a_count() {
 fn spec_vaultshort_010_only_an_authenticated_public_half_is_answered() {
     let (computer, session, _) = Computer::set_up(LONG);
     let lease = session.lease();
+    let opened = computer.vault.unlocked_generation().unwrap();
     let other = RecoveryKey::of(&RecoveryCode::from_random([5; 16].into()))
         .unwrap()
         .public_key;
@@ -837,14 +846,14 @@ fn spec_vaultshort_010_only_an_authenticated_public_half_is_answered() {
     computer.put("entries.enc", &bytes);
     assert_eq!(computer.vault.recovery(), Err(Failure::Unavailable));
     assert_eq!(
-        computer.vault.use_persons_code(&lease, other),
+        computer.vault.use_persons_code(&lease, opened, other),
         Err(Failure::Unavailable)
     );
     computer.vault.lock(&lease).unwrap();
     let records = computer.records();
     assert_eq!(computer.vault.recovery(), Err(Failure::Locked));
     assert_eq!(
-        computer.vault.use_persons_code(&lease, other),
+        computer.vault.use_persons_code(&lease, opened, other),
         Err(Failure::Locked)
     );
     assert_eq!(computer.records(), records);

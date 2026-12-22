@@ -11,7 +11,7 @@ use super::{
     keys::{Here, MOST_TRIES},
     line::{Line, Recorded},
     lists::{Before, List},
-    AccountKeys, Action, Caller, Initiator, KeySecret, Person, Trust,
+    AccountKeys, Action, Initiator, KeySecret, Order, Person, Trust,
 };
 use crate::domain::{check_code, earlier_secret, halves_of, AccountKeyProblem, KeyServiceProblem};
 
@@ -112,11 +112,11 @@ impl AccountKeys {
 
     pub async fn artifact_key_for(
         &self,
-        initiator: Initiator,
+        order: Order,
         key: &str,
         made_for: KeyUse,
     ) -> Result<KeySecret, AccountKeyProblem> {
-        let here = self.here().await?;
+        let (here, by) = self.here_for(&order).await?;
         if let Some(found) = self.newest_own_key(&here, key, made_for).await? {
             return Ok(found);
         }
@@ -125,7 +125,7 @@ impl AccountKeys {
             key: key.to_owned(),
         };
         let made = self
-            .audited(&here.line, initiator, action, async |on| {
+            .audited(&here.line, by, action, async |on| {
                 match self.make_version(&on, &here, first, &[]).await {
                     Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
                         Ok(())
@@ -432,14 +432,14 @@ impl AccountKeys {
 
     pub async fn trust_person_again(
         &self,
-        caller: Caller,
+        order: Order,
         person: &str,
         code: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let here = self.here().await?;
+        let (here, by) = self.here_for(&order).await?;
         self.audited(
             &here.line,
-            Initiator::Person(caller),
+            by,
             Action::TrustPersonAgain {
                 person: person.to_owned(),
             },
@@ -455,14 +455,14 @@ impl AccountKeys {
 
     pub async fn share_artifact_key(
         &self,
-        initiator: Initiator,
+        order: Order,
         key: &str,
         person: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let here = self.here().await?;
+        let (here, by) = self.here_for(&order).await?;
         self.audited(
             &here.line,
-            initiator,
+            by,
             Action::ShareArtifactKey {
                 key: key.to_owned(),
                 person: person.to_owned(),
@@ -479,14 +479,14 @@ impl AccountKeys {
 
     pub async fn stop_sharing_artifact_key(
         &self,
-        initiator: Initiator,
+        order: Order,
         key: &str,
         person: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let here = self.here().await?;
+        let (here, by) = self.here_for(&order).await?;
         self.audited(
             &here.line,
-            initiator,
+            by,
             Action::StopSharingArtifactKey {
                 key: key.to_owned(),
                 person: person.to_owned(),
