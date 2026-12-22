@@ -6,6 +6,7 @@ import { AccessRow, SwitchRow } from "./access-rows"
 import { AddressField, type AddressFault } from "./address-field"
 import { SharingNote, isBusy, isMoving } from "./change-note"
 import { FrameCancel, ShareFrame } from "./share-frame"
+import { useKeyFirst } from "./key-first"
 import type { Sharing } from "./use-sharing"
 
 type RefusedAddress = { readonly name: string; readonly fault: AddressFault }
@@ -46,7 +47,6 @@ export function FirstPublish({
   const [together, setTogether] = useState(offer.rules.together)
   const { field, good, aboutAddress } = useAddress(sharing, offer.address)
   const isPublic = access === "public"
-  const busy = isBusy(sharing)
   const { artifact, version, name, kind, rules } = offer
   const publish = () =>
     sharing.send({
@@ -56,6 +56,8 @@ export function FirstPublish({
       to: isPublic ? { access: "public", name: field.name } : { access: "private" },
       rules: { ...rules, together },
     })
+  const keyFirst = useKeyFirst(artifact.gatewayId, publish)
+  const busy = keyFirst.isAsking || isBusy(sharing)
   return (
     <ShareFrame
       title={`Publish ${name}`}
@@ -67,7 +69,7 @@ export function FirstPublish({
             variant="inverse"
             size="30"
             disabled={busy || (isPublic && !good)}
-            onClick={publish}
+            onClick={isPublic ? publish : keyFirst.start}
           >
             {isMoving(sharing) ? "Publishing…" : "Publish"}
           </Button>
@@ -96,6 +98,7 @@ export function FirstPublish({
         <p className="publish-note">People who open the app can also read its code.</p>
       ) : null}
       {aboutAddress ? null : <SharingNote sharing={sharing} />}
+      {keyFirst.step}
     </ShareFrame>
   )
 }

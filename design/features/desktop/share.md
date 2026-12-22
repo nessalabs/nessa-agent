@@ -64,6 +64,7 @@ stateDiagram-v2
 | Which screen a standing shows, and the next step to private | `publish/model/share.ts` |
 | Who may change a page | the gateway, through Cedar; these screens show the same controls to a builder and say its refusal |
 | Whether an agent may publish | the approval in the conversation, answered in its card |
+| Whether this computer holds the account key, and how it gets it | `AccountKeyStep` in `account-key` |
 | Words for a refusal | `publish/ui/refusal-words.ts` |
 | Which page's settings the Library shows | the sidebar's view, in its `LibraryOpening` |
 
@@ -87,6 +88,8 @@ stateDiagram-v2
   Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place, settings-in-tabs
 - **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
   Required scenarios: ask-in-agents, ask-card, ask-from-gateway, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes, person-publishes-through-the-gateway-once
+- **PAGEUI-010**: Publishing for the people added, and making a page private, first see that this computer holds the account key, through the account key's own step. Nothing is sent, and nobody is removed, unless that step ended as ready. A public page never asks for it. A gateway that still finds no key says so in words of its own.
+  Required scenarios: publish-opens-the-key, key-put-off, private-asks-for-the-key-in-the-window
 
 ## Alternatives
 

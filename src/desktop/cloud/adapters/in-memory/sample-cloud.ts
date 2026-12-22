@@ -61,6 +61,7 @@ const noCopies: Scene = { keeping: false, key: "none" }
 const scenes = {
   "publish-chat": unpublished,
   "publish-new": unpublished,
+  "publish-new-computer": { ...unpublished, key: "locked" },
   "publish-live": live,
   "publish-update": ready,
   "publish-versions": live,
