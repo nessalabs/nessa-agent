@@ -26,6 +26,7 @@ import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
+import { probes as pagePublish } from "./probes/page-publish.mjs"
 import { probes as copyFollower } from "./probes/copy-follower.mjs"
 import { probes as liveDoc } from "./probes/live-doc.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
@@ -212,6 +213,7 @@ const probes = [
   ...midTurnInput,
   ...publishFile,
   ...artifactEdits,
+  ...pagePublish,
   ...copyFollower,
   ...liveDoc,
   ...artifactView,

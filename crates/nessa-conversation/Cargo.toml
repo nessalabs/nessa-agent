@@ -34,6 +34,7 @@ nessa-local-database = { path = "../nessa-local-database", features = ["encrypti
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-projection = { path = "../nessa-projection" }
 nessa-protocol = { path = "../nessa-protocol" }
+nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }

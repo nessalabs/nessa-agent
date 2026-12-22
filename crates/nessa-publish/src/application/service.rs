@@ -1,0 +1,368 @@
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use nessa_cloud_contract::{Page, PageRole, PageStanding};
+use tokio::sync::OwnedMutexGuard;
+
+use super::{
+    sightings::{Sight, Sightings},
+    turns::Turns,
+    Accounts, After, ArtifactVersions, AuditRecord, Builders, Caller, Found, FoundLive, Ledger,
+    LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses, Session,
+    SharedContent,
+};
+use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
+
+const PAUSES: [Duration; 2] = [Duration::from_millis(400), Duration::from_millis(1600)];
+
+#[derive(Clone)]
+pub struct World {
+    pub accounts: Arc<dyn Accounts>,
+    pub artifacts: Arc<dyn ArtifactVersions>,
+    pub keys: Arc<dyn PageKeys>,
+    pub builders: Arc<dyn Builders>,
+    pub shared: Arc<dyn SharedContent>,
+    pub ledger: Arc<dyn Ledger>,
+    pub audit: Arc<dyn PagesAudit>,
+    pub pauses: Arc<dyn Pauses>,
+    pub entropy: Arc<dyn nessa_cloud_sealing::Entropy>,
+}
+
+pub struct Pages {
+    pub(super) world: World,
+    turns: Turns,
+    pub(super) sightings: Sightings,
+}
+
+#[derive(Clone)]
+pub(super) struct Acting<'a> {
+    pub(super) caller: &'a Caller,
+    pub(super) session: &'a Session,
+    pub(super) operation: &'a str,
+    pub(super) page: Option<&'a str>,
+    pub(super) decided_on: Option<u64>,
+    pub(super) found: Option<Found>,
+    pub(super) act: &'a PageAct,
+    pub(super) again: bool,
+}
+
+impl Acting<'_> {
+    fn known(&self, problem: PageProblem) -> PageProblem {
+        match problem {
+            PageProblem::Unavailable
+            | PageProblem::StorageUnavailable
+            | PageProblem::AuditUnavailable
+                if self.again =>
+            {
+                PageProblem::Unconfirmed
+            }
+            problem => problem,
+        }
+    }
+}
+
+fn unread(problem: PageProblem) -> PageProblem {
+    match problem {
+        PageProblem::StorageUnavailable => PageProblem::Unconfirmed,
+        problem => problem,
+    }
+}
+
+impl Pages {
+    pub fn new(world: World) -> Self {
+        Self {
+            world,
+            turns: Turns::default(),
+            sightings: Sightings::default(),
+        }
+    }
+
+    pub(super) async fn session(&self) -> Result<Session, PageProblem> {
+        Ok(self.world.accounts.session().await?)
+    }
+
+    pub(super) async fn session_to_change(&self) -> Result<Session, PageProblem> {
+        self.session().await.map_err(unread)
+    }
+
+    pub(super) async fn turn_of_artifact(
+        &self,
+        session: &Session,
+        artifact: &str,
+    ) -> OwnedMutexGuard<()> {
+        self.turns.take(&session.account.id, artifact).await
+    }
+
+    pub(super) async fn turn_of_page(
+        &self,
+        session: &Session,
+        page: &str,
+    ) -> Result<(OwnedMutexGuard<()>, Option<PageRecord>), PageProblem> {
+        let account = &session.account.id;
+        let ledger = &self.world.ledger;
+        let unread = |problem: LedgerUnavailable| unread(problem.into());
+        let record = ledger.page(account, page).await.map_err(unread)?;
+        let turn = match &record {
+            Some(record) => self.turns.take(account, &record.artifact).await,
+            None => self.turns.take(account, page).await,
+        };
+        Ok((turn, ledger.page(account, page).await.map_err(unread)?))
+    }
+
+    pub(super) async fn answered<Answer, Call, Calling>(
+        &self,
+        again: bool,
+        call: Call,
+    ) -> Result<Result<Answer, Refused>, PageProblem>
+    where
+        Call: Fn() -> Calling + Send + Sync,
+        Calling: Future<Output = Result<Answer, ServiceProblem>> + Send,
+        Answer: Send,
+    {
+        let mut pauses = PAUSES.iter();
+        let mut lost = again;
+        loop {
+            match call().await {
+                Ok(answer) => return Ok(Ok(answer)),
+                Err(ServiceProblem::Refused(refusal)) => {
+                    return Ok(Err(Refused {
+                        refusal,
+                        maybe_done: lost,
+                    }))
+                }
+                Err(ServiceProblem::Lost) => lost = true,
+                Err(ServiceProblem::NotSent) => {}
+            }
+            match pauses.next() {
+                Some(pause) => self.world.pauses.pause(*pause).await,
+                None if lost => return Err(PageProblem::Unconfirmed),
+                None => return Err(PageProblem::Unavailable),
+            }
+        }
+    }
+
+    pub(super) async fn read<Answer, Call, Calling>(
+        &self,
+        call: Call,
+    ) -> Result<Answer, PageProblem>
+    where
+        Call: Fn() -> Calling + Send + Sync,
+        Calling: Future<Output = Result<Answer, ServiceProblem>> + Send,
+        Answer: Send,
+    {
+        match self.answered(false, call).await {
+            Ok(answer) => answer.map_err(Refused::unseen),
+            Err(PageProblem::Unconfirmed) => Err(PageProblem::Unavailable),
+            Err(problem) => Err(problem),
+        }
+    }
+
+    pub(super) async fn read_page(
+        &self,
+        session: &Session,
+        page: &str,
+    ) -> Result<Page, PageProblem> {
+        self.read(|| session.pages.read_page(page)).await
+    }
+
+    pub(super) async fn elsewhere(
+        &self,
+        session: &Session,
+        page: &str,
+    ) -> Result<Box<Elsewhere>, PageProblem> {
+        let (seen, page) = self
+            .sighted(
+                session,
+                || self.read_page(session, page),
+                |page| {
+                    vec![Sight {
+                        page: page.clone(),
+                        live: None,
+                    }]
+                },
+            )
+            .await?;
+        let (release, at_ms) = match &page.standing {
+            PageStanding::Live { release, since_ms } => (Some(release.clone()), Some(*since_ms)),
+            _ => (None, None),
+        };
+        let by = match &release {
+            Some(release) => self
+                .find_release(session, &page.page, release)
+                .await
+                .ok()
+                .flatten()
+                .map(|found| found.created_by),
+            None => None,
+        };
+        Ok(Box::new(Elsewhere {
+            seen,
+            change: page.revision,
+            release,
+            by,
+            at_ms,
+        }))
+    }
+
+    pub(super) async fn title(
+        &self,
+        caller: &Caller,
+        record: Option<&PageRecord>,
+    ) -> Option<String> {
+        match record {
+            Some(record) => self
+                .world
+                .artifacts
+                .title(caller, &record.artifact)
+                .await
+                .unwrap_or_default(),
+            None => None,
+        }
+    }
+
+    pub(super) async fn view(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        page: Page,
+        live: Option<nessa_cloud_contract::LivePage>,
+        seen: u64,
+    ) -> Result<PageView, PageProblem> {
+        let account = &session.account.id;
+        let record = self.world.ledger.page(account, &page.page).await?;
+        let title = self.title(caller, record.as_ref()).await;
+        let artifact_version = match (&record, &page.standing) {
+            (Some(record), PageStanding::Live { release, .. }) => self
+                .world
+                .ledger
+                .releases(account, &page.page)
+                .await?
+                .into_iter()
+                .find(|note| note.release == *release && note.artifact == record.artifact)
+                .map(|note| note.made_from.version),
+            _ => None,
+        };
+        let role = match (live.as_ref().and_then(|live| live.role), &record) {
+            (Some(role), _) => role,
+            (None, Some(record)) => record.role,
+            (None, None) => self
+                .read(|| session.pages.live_page(&page.page))
+                .await?
+                .role
+                .unwrap_or(PageRole::View),
+        };
+        Ok(PageView {
+            url: link(&page, title.as_deref()),
+            badge: session.account.badge,
+            access_fixed: live
+                .as_ref()
+                .is_some_and(|live| self.world.shared.stays(&page, live)),
+            page,
+            live,
+            record,
+            title,
+            artifact_version,
+            role,
+            seen,
+        })
+    }
+
+    pub(super) async fn look(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        page: &str,
+    ) -> Result<PageView, PageProblem> {
+        let (seen, sight) = self
+            .sighted(
+                session,
+                || async {
+                    Ok(Sight {
+                        page: self.read_page(session, page).await?,
+                        live: Some(self.read(|| session.pages.live_page(page)).await?),
+                    })
+                },
+                |sight| vec![sight.clone()],
+            )
+            .await?;
+        self.view(caller, session, sight.page, sight.live, seen)
+            .await
+    }
+
+    async fn found(&self, acting: &Acting<'_>) -> Option<Found> {
+        let pages = &acting.session.pages;
+        let page = pages.read_page(acting.page?).await.ok()?;
+        let live = match acting.act {
+            PageAct::SetLive { .. } => pages.live_page(&page.page).await.ok(),
+            _ => None,
+        };
+        Some(Found {
+            change: page.revision,
+            mode: page.mode,
+            url: page.url,
+            options: page.options,
+            standing: page.standing,
+            live: live.map(|live| FoundLive {
+                change: live.revision,
+                together: live.together,
+                anyone: live.anyone,
+            }),
+        })
+    }
+
+    pub(super) async fn asked<'a>(&self, acting: Acting<'a>) -> Result<Acting<'a>, PageProblem> {
+        let held = self
+            .world
+            .ledger
+            .request(acting.operation)
+            .await
+            .map_err(|problem| unread(problem.into()))?;
+        let acting = Acting {
+            again: held.is_some_and(|held| held.account == acting.session.account.id),
+            found: self.found(&acting).await,
+            ..acting
+        };
+        self.record(&acting, Outcome::Requested)
+            .await
+            .map_err(|problem| acting.known(problem))?;
+        Ok(acting)
+    }
+
+    pub(super) async fn ended<Answer>(
+        &self,
+        acting: &Acting<'_>,
+        ended: Result<Answer, PageProblem>,
+        after: impl Fn(&Answer) -> After,
+    ) -> Result<Answer, PageProblem> {
+        let ended = ended.map_err(|problem| acting.known(problem));
+        let outcome = match &ended {
+            Ok(answer) => Outcome::Done(after(answer)),
+            Err(problem) => Outcome::Failed {
+                cause: problem.cause(),
+            },
+        };
+        match (ended, self.record(acting, outcome).await) {
+            (Ok(_), Err(_)) => Err(PageProblem::Unconfirmed),
+            (ended, _) => ended,
+        }
+    }
+
+    pub async fn note(&self, record: &AuditRecord) -> Result<(), PageProblem> {
+        Ok(self.world.audit.record(record).await?)
+    }
+
+    async fn record(&self, acting: &Acting<'_>, outcome: Outcome) -> Result<(), PageProblem> {
+        let record = AuditRecord {
+            operation: acting.operation.to_owned(),
+            account: acting.session.account.id.clone(),
+            caller: acting.caller.clone(),
+            page: acting.page.map(str::to_owned),
+            decided_on: acting.decided_on,
+            found: acting.found.clone(),
+            act: acting.act.clone(),
+            outcome,
+        };
+        self.note(&record).await
+    }
+}

@@ -98,14 +98,14 @@ struct Admitted {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Reached {
+pub(super) enum Reached {
     By(LibraryReach),
     Not,
     Unsure,
 }
 
 #[derive(Default)]
-struct Admissions {
+pub(super) struct Admissions {
     decided: HashMap<ConversationId, Option<Admitted>>,
     owners: HashMap<ArtifactOwner, Reached>,
     unsure: bool,
@@ -385,7 +385,7 @@ impl ConversationService {
         }))
     }
 
-    fn owned_reach(
+    pub(super) fn owned_reach(
         &self,
         caller: &ConversationCaller,
         owner: &ArtifactOwner,

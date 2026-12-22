@@ -5502,6 +5502,73 @@
         }
       ]
     },
+    "ConversationPublishAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What an agent asks to publish, as the gateway checked it. Allowing it publishes exactly this and nothing else.",
+      "properties": {
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "The version it publishes."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The artifact's name."
+        },
+        "kind": { "$ref": "#/$defs/PageKind", "description": "What the page is." },
+        "access": {
+          "$ref": "#/$defs/PageAccess",
+          "description": "Who can open it. For an update, what the page already is."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "The first part of its address. Present for a first public publish."
+        },
+        "together": {
+          "type": "boolean",
+          "description": "Whether people use it together, live."
+        },
+        "pageId": {
+          "$ref": "#/$defs/CloudPageId",
+          "description": "The page it updates. Absent for a first publish."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "pattern": "^https?://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "description": "Where it opens. For a first public publish, where it is expected to: the answer names the real one. Absent for a first private publish."
+        },
+        "takenDown": {
+          "type": "boolean",
+          "description": "Whether the page is taken down now, so that allowing it puts the page online again."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the agent says changed. It is kept with the release and shown in the page's releases here."
+        }
+      },
+      "required": [
+        "artifactId",
+        "version",
+        "title",
+        "kind",
+        "access",
+        "together",
+        "takenDown"
+      ]
+    },
     "ConversationPermission": {
       "type": "object",
       "additionalProperties": false,
@@ -5576,6 +5643,10 @@
         "browser": {
           "$ref": "#/$defs/ConversationBrowserAsk",
           "description": "Present for a review of one of Nessa's browser tools: what it would read, open or do, as the gateway checks it. A surface words the card from this, never from argumentsJson."
+        },
+        "publish": {
+          "$ref": "#/$defs/ConversationPublishAsk",
+          "description": "Present for an agent's request to publish a page: exactly what allowing it publishes. A surface words the card from this, never from argumentsJson."
         }
       },
       "required": [
@@ -28347,6 +28418,8 @@
         "person_not_found",
         "draft_not_found",
         "stale_change",
+        "access_changed",
+        "shared_content_stays",
         "address_taken",
         "not_publishable",
         "copies_off",
@@ -28364,7 +28437,7 @@
         "page_storage_unavailable",
         "page_audit_unavailable"
       ],
-      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, so nothing was sent. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large and page_limit_reached: one of the plan's limits, on pages, publishes a day or saved content, does not allow it; nessaCloud.usage says what they are, and how much is left of pages and today's publishes. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, which can't be moved between public and private yet; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large and page_limit_reached: one of the plan's limits, on pages, publishes a day or saved content, does not allow it; nessaCloud.usage says what they are, and how much is left of pages and today's publishes. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "PageAccess": {
       "type": "string",
@@ -28409,7 +28482,7 @@
           "minLength": 1,
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "pattern": "^https://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "pattern": "^https?://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
           "description": "The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #."
         },
         "state": { "$ref": "#/$defs/PageState", "description": "Whether it opens." },
@@ -28475,6 +28548,11 @@
       "enum": ["edit", "comment", "view"],
       "description": "What people who are not on the list may do on a public page. A public doc only has view."
     },
+    "PageAccessFixed": {
+      "type": "string",
+      "enum": ["shared_content"],
+      "description": "Why a page can't be switched between public and private."
+    },
     "PageLive": {
       "type": "object",
       "additionalProperties": false,
@@ -28519,6 +28597,10 @@
           "type": "boolean",
           "description": "Whether Nessa's servers can unlock it. Absent while public, when there is nothing to unlock."
         },
+        "accessFixed": {
+          "$ref": "#/$defs/PageAccessFixed",
+          "description": "Why page.setAccess would refuse to switch it between public and private. shared_content: it is an app with shared content, which can't be moved yet. Absent when it can be switched."
+        },
         "draft": {
           "$ref": "#/$defs/PageDraft",
           "description": "The draft open for testing. Absent when there is none."
@@ -28540,7 +28622,7 @@
           "minLength": 1,
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "pattern": "^https://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "pattern": "^https?://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
           "description": "Where builders and testers open it."
         },
         "artifactId": {
@@ -29245,7 +29327,7 @@
           "minLength": 1,
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "pattern": "^https://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "pattern": "^https?://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
           "description": "The page's link. Whatever follows # is dropped before the link is sent, recorded or logged."
         },
         "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where to put it." }
@@ -29830,7 +29912,7 @@
     "CopiesListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List what one computer has copied, the most recently changed first. It answers from Nessa Cloud, whether or not that computer is on.",
+      "description": "List what one computer has copied, in a fixed order. It answers from Nessa Cloud, whether or not that computer is on.",
       "properties": {
         "computerId": { "$ref": "#/$defs/CloudDeviceId", "description": "The computer." },
         "cursor": {
@@ -29851,13 +29933,19 @@
           "items": { "$ref": "#/$defs/CopyRow" },
           "description": "These copies."
         },
+        "unreadable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "How many copies in this part of the list could not be opened on this computer. They are left out of copies."
+        },
         "next": {
           "$ref": "#/$defs/ListCursor",
           "description": "Present when later rows may remain: pass it as cursor for the next page.",
           "x-continues": "copies"
         }
       },
-      "required": ["copies"],
+      "required": ["copies", "unreadable"],
       "x-pageBytes": 49152
     },
     "ArtifactCopyState": {

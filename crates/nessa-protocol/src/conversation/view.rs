@@ -560,6 +560,39 @@ pub struct ConversationPermission {
     pub deadline: Option<ConversationPermissionDeadline>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser: Option<ConversationBrowserAsk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publish: Option<ConversationPublishAsk>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationPublishAsk {
+    pub artifact_id: String,
+    pub version: u32,
+    pub title: String,
+    pub kind: ConversationPublishKind,
+    pub access: ConversationPublishAccess,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub together: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    pub taken_down: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationPublishKind {
+    App,
+    Doc,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationPublishAccess {
+    Public,
+    Private,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

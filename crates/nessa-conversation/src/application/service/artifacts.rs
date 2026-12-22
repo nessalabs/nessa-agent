@@ -707,7 +707,7 @@ impl ConversationService {
                 caller.action_id.clone(),
             )
             .and_then(|person| match person.principal_id == save.person {
-                true => person.actor().map_err(ConversationError::from),
+                true => person.actor(),
                 false => Err(ConversationError::NotFound),
             })
         };

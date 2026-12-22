@@ -16,7 +16,7 @@ use crate::application::{
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
-    PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -135,6 +135,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Showing the person your work\n\
 - Use `whoami` to inspect your current chat, model and subagents. Read earlier messages with `read_transcript`, search words and tool activity with `search_transcript`, and fetch a referenced upload with `read_attachment`. Follow next or nextOffset until absent. Forks carry earlier text only.\n\
 - Call `publish_file` with a file's path to show the person a file you made; its description says which files. It appears in the chat as a card and in Outputs. Change a markdown or HTML document with `edit_artifact` and its artifactId, never by publishing a new file over it: that is refused unless you mean to replace all of it. Read one with `read_artifact`; `list_artifacts` finds the chat's artifacts in a later turn. When the person asks about an artifact, the message names it, its version and any passage they selected or comment they asked from: read it, change it with `edit_artifact`, and answer a comment with `reply_to_artifact_comment` (`list_artifact_comments` shows the threads); pass the thread's commentId to `edit_artifact` for a change made for it.\n\n\
+- When the person asks to publish or share an HTML page or a markdown document on the web, or to update its published page, call `publish_page` with its artifactId. They see a card and answer it; never say it is published before the tool answers, and give them the url it answers.\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
@@ -537,6 +538,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain([super::plan_tool::definition()])
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
+        .chain(super::page_tools::definitions())
         .chain(self.transcript_tools.iter().cloned())
         .chain(super::browser_tools::definitions())
         .collect()
@@ -596,6 +598,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             } else if super::artifact_tools::is_artifact_tool(&tool) {
                 match super::artifact_tools::run(service, source, call, tool, arguments, stop).await
                 {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if tool == PUBLISH_PAGE_TOOL {
+                match super::page_tools::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -3119,6 +3126,9 @@ mod tests {
                 "set_change_guide" => {
                     parse::<super::super::change_tools::SetGuide>(arguments).map(|_| ())
                 }
+                "publish_page" => {
+                    parse::<super::super::page_tools::PublishPage>(arguments).map(|_| ())
+                }
                 "publish_file" => parse::<Publish>(arguments).map(|_| ()),
                 "edit_artifact" => {
                     parse::<super::super::artifact_tools::EditArtifact>(arguments).map(|_| ())
@@ -3609,6 +3619,7 @@ mod tests {
                 "edit_artifact",
                 "list_artifact_comments",
                 "reply_to_artifact_comment",
+                "publish_page",
                 "whoami",
                 "read_transcript",
                 "search_transcript",

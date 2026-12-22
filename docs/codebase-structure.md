@@ -2996,6 +2996,20 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `nessa-server/src/composition/account_key.rs` composes it. Rules:
   [account-key-connection.md](../design/features/gateway/account-key-connection.md).
 
+## Publishing pages
+
+- `crates/nessa-publish-core`: the decisions of a publish and the bounds of a page's
+  name and note, with no I/O. `publish_proofs.rs` holds the Kani proofs.
+- `crates/nessa-publish`: publishing, going back, access and take-down for pages on
+  Nessa pages. `application/` has the steps and ports, `infrastructure/` the HTTP
+  client, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
+  both.
+- `crates/nessa-gateway/src/nessa_cloud/publish`: the signed-in account, artifacts,
+  audit files and the agent's question. `product/publish.rs` is the wire, and
+  `crates/nessa-server/src/composition/pages.rs` builds it.
+- `crates/nessa-conversation/src/application/agent_pages.rs` is the port behind the
+  `publish_page` tool; `service/publish_page.rs` asks the person.
+
 ## Reusable local vault
 
 - `crates/nessa-vault-core`: password, waiting and recovery-code rules, no I/O, with

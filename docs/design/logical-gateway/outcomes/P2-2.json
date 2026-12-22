@@ -149,6 +149,22 @@
     "note": "Which files this process has written and not yet recorded, so its own sweep leaves them; the records that name a file are durable."
   },
   {
+    "id": "S18t",
+    "item": "Pages being changed now (in memory, `Turns`)",
+    "sites": ["crates/nessa-publish/src/application/turns.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Makes calls about one page wait for each other in this process. What was asked and what happened is in the pages ledger (S22), and Nessa pages refuses a change made from an old look."
+  },
+  {
+    "id": "S18u",
+    "item": "What was last told about each page (in memory, `Sightings`)",
+    "sites": ["crates/nessa-publish/src/application/sightings.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Keeps a slow reading of a page from being told as newer than one that came back before it. Holds one entry per page read since the start. The numbers themselves are in the pages ledger (S22); after a restart no older reading is still on its way."
+  },
+  {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
     "sites": [
@@ -1215,6 +1231,17 @@
     ],
     "text": "Per replica",
     "note": "Each process watches its own term: when the lease is lost or cannot be renewed in time it stops every leader job and exits, and the supervisor starts it again as a new incarnation that waits its turn."
+  },
+  {
+    "id": "S22",
+    "item": "`pages/pages.sqlite3` `SqliteLedger` (which artifact is which page, and each publish asked for)",
+    "sites": [
+      "crates/nessa-publish/src/infrastructure/ledger.rs",
+      "crates/nessa-server/src/composition/pages.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "Publishing needs a person's own Nessa Cloud sign-in, which only a personal gateway has. A Postgres adapter behind the same `Ledger` port would lift this."
   },
   {
     "id": "A44",

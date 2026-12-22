@@ -3,13 +3,10 @@ use std::sync::{Arc, RwLock};
 use async_trait::async_trait;
 use nessa_auth::{
     application::{
-        ports::{
-            AccessError, AccessReader, Clock, PolicyEvaluator, PortFuture, SessionEvidence,
-            SessionVerifier, VerifiedSessionCredential,
-        },
+        ports::{AccessError, AccessReader, Clock, PolicyEvaluator, SessionEvidence},
         session::ResumeSession,
     },
-    domain::{AudienceId, CredentialId, Resource},
+    domain::{AudienceId, Resource},
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
@@ -19,32 +16,9 @@ use crate::external_events::{
     application::{AdmissionFailure, EventBinding},
     domain::EventId,
 };
+use crate::nessa_cloud::infrastructure::KnownCredential;
 use crate::nessa_cloud::webhooks::application::{HooksTurnAdmitter, TurnAdmissionError};
 use crate::nessa_cloud::webhooks::domain::{HookCreator, HookId};
-
-struct VaultAuthenticatedHookVerifier {
-    expected_audience: AudienceId,
-}
-
-impl SessionVerifier for VaultAuthenticatedHookVerifier {
-    fn verify_session<'a>(
-        &'a self,
-        evidence: &'a SessionEvidence,
-        audience: &'a AudienceId,
-    ) -> PortFuture<'a, VerifiedSessionCredential> {
-        let expected = self.expected_audience.clone();
-        Box::pin(async move {
-            if audience != &expected {
-                return Err(AccessError::IdentityMismatch);
-            }
-            let raw = std::str::from_utf8(evidence.expose_bytes())
-                .map_err(|_| AccessError::InvalidCredential)?;
-            let credential_id =
-                CredentialId::new(raw).map_err(|_| AccessError::InvalidCredential)?;
-            Ok(VerifiedSessionCredential { credential_id })
-        })
-    }
-}
 
 pub struct EventBindingTurnAdmitter {
     audience: AudienceId,
@@ -110,7 +84,7 @@ impl HooksTurnAdmitter for EventBindingTurnAdmitter {
 
         let evidence = SessionEvidence::new(creator.credential_id.as_bytes().to_vec())
             .map_err(|_| TurnAdmissionError::UnauthorizedCreator)?;
-        let verifier = VaultAuthenticatedHookVerifier {
+        let verifier = KnownCredential {
             expected_audience: self.audience.clone(),
         };
         let (session, _) = ResumeSession {
