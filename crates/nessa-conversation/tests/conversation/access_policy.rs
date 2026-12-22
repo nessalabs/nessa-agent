@@ -291,6 +291,10 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                     owner: &owner,
                 }
             }
+            AccessAction::ArtifactEdit => AccessResource::Artifact {
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
             AccessAction::CloseCreated => AccessResource::created(&live, Some("creator")),
             AccessAction::SettingChange => AccessResource::Setting {
                 organization: &org,
@@ -4523,5 +4527,77 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
             matches!(decision, ToolDecision::Refuse { .. }),
             "[DHLP-003|tool-cedar] helper must be refused {name}"
         );
+    }
+}
+
+#[test]
+fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
+    use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+    let policy = policy().with_groups(std::sync::Arc::new(Closures));
+    let home = organization("org");
+    let elsewhere = organization("elsewhere");
+    let person = |who: &str| Owner::person(home.clone(), principal(who));
+    let team = Owner::new(home.clone(), OwnerRef::Group(GroupId::new("team").unwrap()));
+    let (nessa, notes) = (
+        AppNamespace::DEFAULT,
+        AppNamespace::extension("notes").unwrap(),
+    );
+    for (action, id) in [
+        (AccessAction::ArtifactRead, "owner.own_artifact_read"),
+        (AccessAction::ArtifactEdit, "owner.artifact_edit"),
+    ] {
+        let ask = |organization, who: &str, through, owner: &Owner, app| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::Person {
+                    organization,
+                    principal: &principal(who),
+                    app_namespace: through,
+                },
+                action,
+                resource: AccessResource::Artifact {
+                    owner,
+                    app_namespace: app,
+                },
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            })
+        };
+        let permitted = Some(&[id.to_owned()][..]);
+        let mine = person("owner");
+        assert_eq!(
+            allowed_by(&ask(&home, "owner", &nessa, &mine, &nessa)),
+            permitted
+        );
+        assert_eq!(
+            allowed_by(&ask(&home, "owner", &notes, &mine, &notes)),
+            permitted
+        );
+        assert_eq!(
+            allowed_by(&ask(&home, "owner", &nessa, &team, &nessa)),
+            permitted
+        );
+        for (organization, who, through, owner, app) in [
+            (&home, "kai", &nessa, &mine, &nessa),
+            (&home, "kai", &nessa, &team, &nessa),
+            (&elsewhere, "owner", &nessa, &mine, &nessa),
+            (&home, "owner", &notes, &mine, &nessa),
+            (&home, "owner", &nessa, &mine, &notes),
+        ] {
+            assert!(!allowed(&ask(organization, who, through, owner, app)));
+        }
+        assert!(matches!(
+            ask(&home, "broken", &nessa, &team, &nessa),
+            AccessDecision::Deny(AccessDenial::Unavailable)
+        ));
+        assert!(!allowed(&paired(
+            &policy,
+            action,
+            AccessResource::Artifact {
+                owner: &mine,
+                app_namespace: &nessa,
+            },
+            &Paired::default()
+        )));
     }
 }

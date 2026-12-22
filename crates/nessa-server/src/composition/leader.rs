@@ -93,6 +93,13 @@ pub(crate) const ARTIFACT_COMMENTS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::ArtifactComments, path, error),
 };
 
+pub(crate) const ARTIFACTS: SqlStoreSpec = SqlStoreSpec {
+    name: "artifacts",
+    file: "artifacts.sqlite3",
+    schema: nessa_artifacts::infrastructure::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::Artifacts, path, error),
+};
+
 pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
     name: "enterprise",
     file: "enterprise-authority.sqlite3",
@@ -126,13 +133,14 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 9] = [
+const SQL_STORES: [SqlStoreSpec; 10] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
     CONNECTOR_CREDENTIALS,
     SECRETS,
     ARTIFACT_COMMENTS,
+    ARTIFACTS,
     ENTERPRISE,
     ENTERPRISE_OF_ONE,
     ENTERPRISE_LINK,
@@ -390,7 +398,7 @@ fn local_sql_floor(auth: Option<&Path>) -> Result<u64, RunError> {
     })
 }
 
-async fn lead_locally(
+pub(super) async fn lead_locally(
     namespace: Option<&Path>,
     auth: Option<&Path>,
     ttl: Duration,
