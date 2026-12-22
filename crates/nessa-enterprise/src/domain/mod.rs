@@ -38,7 +38,8 @@ pub use publication::{
 };
 pub use record::{
     Admins, DirectoryState, EnterpriseOfOne, EnterpriseRecord, Founder, Invite, InviteState,
-    InviteStatus, OrgRow, PersonRecord, Recovery, ServedEnterprise, LEAVE_MARGIN_MS,
+    InviteStatus, OrgRow, PersonRecord, ProviderListing, Recovery, ServedEnterprise,
+    LEAVE_MARGIN_MS,
 };
 pub use values::{
     AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName, FeedCursor,

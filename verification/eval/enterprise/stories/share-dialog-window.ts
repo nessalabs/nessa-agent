@@ -92,6 +92,7 @@ const SESSION_READY = {
   methods: [
     "server.health",
     "channel.list",
+    "apps.installed",
     "auth.session",
     "agents.list",
     "agents.subscribe",
@@ -296,6 +297,8 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         return { ok: true, payload: { ok: true, runtimeStatus: "ready", uptimeMs: 1 } }
       case "channel.list":
         return { ok: true, payload: { channels: [], complete: true } }
+      case "apps.installed":
+        return { ok: true, payload: { apps: [] } }
       case "auth.session":
         return { ok: true, payload: SESSION_READY }
       case "agents.describe":

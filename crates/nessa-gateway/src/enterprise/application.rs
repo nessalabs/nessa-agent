@@ -506,7 +506,7 @@ impl EnterpriseLinkSignIn {
         match person.standing() {
             Standing::Removed => EnterpriseSignInOutcome::Refused,
             Standing::Suspended => {
-                if view.identity().membership.has_follower() {
+                if person.awaits_listing() {
                     EnterpriseSignInOutcome::Unlisted
                 } else {
                     EnterpriseSignInOutcome::Refused

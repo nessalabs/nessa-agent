@@ -20,6 +20,7 @@ pub struct ViewPerson {
     pub(crate) email: Option<VerifiedEmail>,
     pub(crate) display_name: PersonName,
     pub(crate) standing: Standing,
+    pub(crate) awaits_listing: bool,
     pub(crate) provider_role: Option<ProviderRole>,
     pub(crate) changed_at: Revision,
 }
@@ -32,6 +33,7 @@ impl ViewPerson {
             email: record.email().cloned(),
             display_name: record.display_name().clone(),
             standing: record.standing(),
+            awaits_listing: record.awaits_listing(),
             provider_role: record.provider_role(),
             changed_at: record.changed_at,
         }
@@ -52,6 +54,7 @@ impl ViewPerson {
             email,
             display_name,
             standing,
+            awaits_listing: false,
             provider_role,
             changed_at,
         }
@@ -73,8 +76,18 @@ impl ViewPerson {
         &self.display_name
     }
 
+    pub(crate) fn awaiting_listing(mut self) -> Self {
+        self.standing = Standing::Suspended;
+        self.awaits_listing = true;
+        self
+    }
+
     pub fn standing(&self) -> Standing {
         self.standing
+    }
+
+    pub fn awaits_listing(&self) -> bool {
+        self.awaits_listing
     }
 
     pub fn provider_role(&self) -> Option<ProviderRole> {

@@ -190,6 +190,10 @@ export default story(
       await card.waitFor({ state: "detached", timeout: STEP_MS })
       await decide.waitFor({ state: "detached", timeout: STEP_MS })
 
+      const why = view.locator("[data-decisions-why]")
+      await why.waitFor({ state: "visible", timeout: STEP_MS })
+      await why.press("Escape")
+      await why.waitFor({ state: "detached", timeout: STEP_MS })
       await window.page.keyboard.press("Escape")
       await view.waitFor({ state: "detached", timeout: STEP_MS })
 

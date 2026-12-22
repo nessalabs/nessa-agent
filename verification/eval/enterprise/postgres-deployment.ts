@@ -67,6 +67,7 @@ export type PostgresDeployment = {
   readonly ttlMs: number
   readonly kms: FakeKmsHandle
   provision(abort: AbortSignal): Promise<DeploymentCommandResult>
+  emptyDataFolder(): void
   start(
     slot: string,
     abort: AbortSignal,
@@ -351,6 +352,11 @@ export async function startPostgresDeployment(options: {
     return command(["auth", "init", "--local", "--owner-token-file", tokenFile], abort)
   }
 
+  const emptyDataFolder: PostgresDeployment["emptyDataFolder"] = () => {
+    rmSync(data, { recursive: true, force: true })
+    mkdirSync(data, { mode: 0o700 })
+  }
+
   const start: PostgresDeployment["start"] = async (slot, _abort, extraEnv) => {
     const port = await freePort()
     const url = `http://127.0.0.1:${port}`
@@ -568,6 +574,7 @@ export async function startPostgresDeployment(options: {
     ttlMs: Number(LEASE_TTL_MS),
     kms: activeKms,
     provision,
+    emptyDataFolder,
     start,
     leader,
     command,
