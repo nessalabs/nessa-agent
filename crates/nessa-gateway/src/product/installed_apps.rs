@@ -944,6 +944,7 @@ fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
             .map(wire_capability)
             .collect(),
         desktop: entry.desktop.into_iter().map(wire_desktop).collect(),
+        replaces: entry.replaces,
     })
 }
 

@@ -4426,7 +4426,7 @@ export interface AppsReadParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
 }
-/** One version the person could add (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
+/** One version the person could add, or update an installed app to (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
 export interface AppCatalogueEntry {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
@@ -4444,11 +4444,13 @@ export interface AppCatalogueEntry {
   requestedCapabilities: AppCapability[]
   /** What the version asks for on this computer, in a fixed order. */
   desktop: AppDesktopRequest[]
+  /** The digest of the installed version this one updates (apps.update). Absent for an app that is not installed, which this version would add (apps.install). */
+  replaces?: AppDigest
 }
 /** Why a version is on offer: made by Nessa, or approved by your team. */
 export const AppCatalogueTrust = { Nessa: "nessa", Team: "team" } as const
 export type AppCatalogueTrust = (typeof AppCatalogueTrust)[keyof typeof AppCatalogueTrust]
-/** The versions the person could add (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an app installed at any version. Empty means nothing to add. */
+/** The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update. */
 export interface AppsCatalogueResult {
   /** The versions on offer. */
   entries: AppCatalogueEntry[]
@@ -10782,7 +10784,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 372,
+  maxReadyMethods: 373,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,

@@ -1181,3 +1181,155 @@ it("[PLUGIN-019|test|asked-for-nothing] says so for a plugin that asked for noth
   )
   expect(host.querySelector('[role="switch"]')).toBeNull()
 })
+
+function shippedNewer(overrides: Partial<InstalledAppsGateway> = {}) {
+  let held = {
+    appId: "student-workspace",
+    packageVersion: "0.0.9",
+    digest: "c".repeat(64),
+    setup: { step: "live", trust: "nessa" },
+  } as InstalledApp
+  return offering([studentEntry], {
+    installed: vi.fn(async () => [held]),
+    catalogue: vi.fn(async () =>
+      held.digest === studentEntry.digest
+        ? []
+        : [{ ...studentEntry, replaces: held.digest }],
+    ),
+    catalogueRead: vi.fn(async () => packageOf(studentEntry)),
+    update: vi.fn(async () => {
+      held = {
+        ...held,
+        packageVersion: studentEntry.packageVersion,
+        digest: studentEntry.digest,
+      }
+      return {
+        kind: "updated" as const,
+        app: held,
+        review: packageOf(studentEntry).review,
+      }
+    }),
+    ...overrides,
+  })
+}
+
+const updateButton = () =>
+  host.querySelector<HTMLButtonElement>("[data-plugin-page] [data-plugin-update]")
+
+it("[PLUGIN-020|test|update-pressed-not-automatic] updates an app Nessa made to the shipped version when Update is pressed", async () => {
+  const gateway = shippedNewer()
+  await drawCatalogue(gateway)
+  const card = () => host.querySelector('[data-plugin="app:student-workspace"]')
+  expect(card()?.textContent).toContain("Update available")
+  expect(section("nessa")).toEqual([])
+  await open("app:student-workspace")
+  const page = () => host.querySelector("[data-plugin-page]")
+  expect(page()?.textContent).toContain("Version 0.1.0 is ready.")
+  expect(gateway.update).not.toHaveBeenCalled()
+
+  await act(async () => updateButton()?.click())
+  await settle()
+  await settle()
+  expect(gateway.catalogueRead).toHaveBeenCalledWith(
+    "student-workspace",
+    studentEntry.digest,
+  )
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+  expect(gateway.update).toHaveBeenCalledWith(packageOf(studentEntry).package, "r")
+  expect(gateway.install).not.toHaveBeenCalled()
+  expect(page()?.getAttribute("data-plugin-page")).toBe("app:student-workspace")
+  expect(updateButton()).toBeNull()
+  expect(page()?.textContent).not.toContain("is ready")
+  expect(document.activeElement).toBe(page()?.querySelector("#settings-heading"))
+  await act(async () => back())
+  expect(card()?.textContent).toContain("Ready")
+})
+
+it("[PLUGIN-020|test|update-pressed-not-automatic] shows an update under way on its page and on its card", async () => {
+  await drawCatalogue(shippedNewer({ catalogueRead: pending }))
+  await open("app:student-workspace")
+  const line = host.querySelector(".settings-plugin-about")?.textContent
+  await act(async () => updateButton()?.click())
+  expect(updateButton()?.textContent).toBe("Updating…")
+  expect(host.querySelector(".settings-plugin-about")?.textContent).toBe(line)
+  await act(async () => back())
+  expect(openButton("app:student-workspace")?.textContent).toContain("Updating…")
+})
+
+it("[PLUGIN-020|test|update-refusal-said] says a refused update on the app's page and keeps Update there", async () => {
+  const gateway = shippedNewer({
+    update: vi.fn(() => Promise.reject(new Error("closed"))),
+  })
+  await drawCatalogue(gateway)
+  await open("app:student-workspace")
+  await act(async () => updateButton()?.click())
+  await settle()
+  await settle()
+  expect(refusals()).toHaveLength(1)
+  expect(updateButton()?.textContent).toBe("Update")
+  expect(document.activeElement).toBe(updateButton())
+})
+
+it("[PLUGIN-020|test|update-pressed-not-automatic] has no Update where apps cannot be installed, and says where to", async () => {
+  await drawCatalogue(shippedNewer(), false)
+  await open("app:student-workspace")
+  expect(updateButton()).toBeNull()
+  expect(host.querySelector("[data-plugin-page]")?.textContent).toContain(
+    "Version 0.1.0 is ready. Update it in the Nessa desktop app.",
+  )
+})
+
+it("[PLUGIN-020|test|updates-in-place] asks on the setup sheet when the version asks for more, and Cancel updates nothing", async () => {
+  const review = packageOf(studentEntry).review
+  const gateway = shippedNewer()
+  const update = gateway.update
+  const asking = shippedNewer({
+    update: vi.fn(async (pkg, requestId, approval) =>
+      approval === undefined
+        ? ({ kind: "asked", review, turnedOff: [], added: [] } as const)
+        : update(pkg, requestId, approval),
+    ),
+    installed: gateway.installed,
+    catalogue: gateway.catalogue,
+  })
+  await drawCatalogue(asking)
+  await open("app:student-workspace")
+  const press = async () => {
+    await act(async () => updateButton()?.click())
+    await vi.waitFor(async () => {
+      await settle()
+      expect(sheet()).not.toBeNull()
+    })
+  }
+  await press()
+  await answer("cancel")
+  expect(asking.update).toHaveBeenCalledTimes(1)
+  expect(update).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(updateButton())
+  expect(refusals()).toEqual([])
+  await press()
+  await answer("accept")
+  await settle()
+  expect(update).toHaveBeenCalledTimes(1)
+  expect(updateButton()).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector("#settings-heading"))
+})
+
+it("[PLUGIN-020|test|update-refusal-said] still says an answer was lost when the update turns out to have landed", async () => {
+  const landed = shippedNewer()
+  const gateway = shippedNewer({
+    installed: landed.installed,
+    catalogue: landed.catalogue,
+    update: vi.fn(async (pkg, requestId) => {
+      await landed.update(pkg, requestId)
+      throw new Error("closed")
+    }),
+  })
+  await drawCatalogue(gateway)
+  await open("app:student-workspace")
+  await act(async () => updateButton()?.click())
+  await settle()
+  await settle()
+  expect(updateButton()).toBeNull()
+  expect(refusals()).toHaveLength(1)
+})

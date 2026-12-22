@@ -78,6 +78,8 @@ const kindIcons: Record<PluginPartKind, DesktopIconRole> = {
 
 const addedElsewhere = "Plugins are added in the Nessa desktop app."
 
+const updatedElsewhere = "Update it in the Nessa desktop app."
+
 const iconOf = (kind: PluginPartKind, of: { readonly place?: PluginPart["place"] }) =>
   of.place ? serverIcons[of.place] : kindIcons[kind]
 
@@ -92,9 +94,9 @@ function useAppsReading(): Reading<InstalledAppFacts> {
       kind: "read",
       items: listing.apps.map((app) => ({
         appId: app.appId,
-        digest: app.digest,
         name: appName(app.appId),
         version: app.packageVersion,
+        digest: app.digest,
         ...(app.source === undefined ? {} : { source: app.source }),
         ...(app.setup === undefined ? {} : { trust: app.setup.trust }),
         live: setupIsLive(app.setup),
@@ -155,7 +157,7 @@ export function PluginsTab() {
   const listing = pluginsListing(sources)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
-  const { add, attempt, dismiss } = catalogue
+  const { add, update, attempt, dismiss } = catalogue
   const attempted = attemptShown(listing, attempt)
   const settled = attempt !== undefined && attempted === undefined
   useEffect(() => {
@@ -209,6 +211,13 @@ export function PluginsTab() {
       dispatch({ kind: "add", id: card.id })
       void add({ ...offer, name: card.name })
     })
+  const onUpdate =
+    update &&
+    ((card: PluginCard, control: HTMLButtonElement) => {
+      if (attempted?.adding || card.update === undefined) return
+      control.focus()
+      void update({ ...card.update, name: card.name })
+    })
   const attemptOn = (id: string) => (attempted?.card === id ? attempted : undefined)
   if (shown)
     return (
@@ -216,6 +225,7 @@ export function PluginsTab() {
         card={shown}
         attempt={attemptOn(shown.id)}
         onAdd={onAdd}
+        onUpdate={onUpdate}
         heading={heading}
         onBack={() => go({ kind: "back" })}
         onOwner={() => openTab(shown.owner)}
@@ -375,7 +385,11 @@ function PluginCardView({
             className="settings-plugin-line"
             data-problem={card.attention || undefined}
           >
-            {attempt?.adding ? "Adding…" : cardLine(card)}
+            {attempt?.adding
+              ? attempt.updates
+                ? "Updating…"
+                : "Adding…"
+              : cardLine(card)}
           </span>
         </span>
       </button>
@@ -420,6 +434,7 @@ function PluginPage({
   attempt,
   heading,
   onAdd,
+  onUpdate,
   onBack,
   onOwner,
 }: {
@@ -427,9 +442,14 @@ function PluginPage({
   attempt: AttemptShown | undefined
   heading: RefObject<HTMLHeadingElement | null>
   onAdd: AddPlugin | undefined
+  onUpdate: AddPlugin | undefined
   onBack: () => void
   onOwner: () => void
 }) {
+  const current = card.update === undefined
+  useEffect(() => {
+    if (current && focusIsLost()) heading.current?.focus()
+  }, [current, heading])
   return (
     <div className="settings-plugin-page" data-plugin-page={card.id}>
       <Breadcrumb
@@ -466,8 +486,27 @@ function PluginPage({
             {attempt?.adding ? "Adding…" : "Add"}
           </Button>
         ) : null}
+        {card.update && onUpdate ? (
+          <Button
+            size="sm"
+            aria-busy={attempt?.adding || undefined}
+            onClick={(event) => onUpdate(card, event.currentTarget)}
+            data-plugin-update=""
+          >
+            {attempt?.adding ? "Updating…" : "Update"}
+          </Button>
+        ) : null}
       </div>
       <Refusal words={attempt?.words} />
+      {card.update ? (
+        <p className="settings-plugin-about">
+          {`Version ${card.update.version} is ready. ${
+            onUpdate
+              ? "Updating stops any chats it has running. Its data stays."
+              : updatedElsewhere
+          }`}
+        </p>
+      ) : null}
       {card.offer?.description === undefined ? null : (
         <p className="settings-plugin-about">{card.offer.description}</p>
       )}

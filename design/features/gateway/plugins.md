@@ -372,8 +372,9 @@ trust tag, and the app then shows under Installed.
   version has no manifest field for either, so its name is its id and it
   has no description. Its parts are what it asks for in Nessa
   (`requestedCapabilities`) and on this computer (`desktop`). A version
-  both shipped and approved is listed once, as Nessa. An app installed at
-  any version is left out. The answer is one frame: an approval is refused
+  both shipped and approved is listed once, as Nessa. An installed app is
+  left out, except for the shipped version it could update to (PLUGIN-020).
+  The answer is one frame: an approval is refused
   `app_team_rules_full` when the catalogue with it would not fit, counting
   `MAX_SHIPPED_VERSIONS` (8) shipped versions at their largest, however few
   this Nessa ships, and every approval with the new one, installed or
@@ -386,6 +387,13 @@ trust tag, and the app then shows under Installed.
   answers `AppsPackageResult` for a listed entry the way `apps.read` answers
   an installed app (inline or a transfer), and `app_not_installed` for
   anything not listed.
+- Update is not a new path either (PLUGIN-020). The offer is told by digest,
+  not by comparing versions: a version is any text its author wrote, so
+  "newer" is not something Nessa can read from it. An older Nessa on the same
+  data would therefore offer its older version; the page names the version
+  and nothing installs unasked. A team's versions are not offered as updates:
+  a team can approve several at once and nothing says which is meant to
+  follow which.
 - Add is not a new install path. The window reads the entry with
   `apps.catalogueRead`, shows the setup sheet from its review (trust tag
   included), and on the person's yes sends `apps.install` with that package
@@ -442,10 +450,12 @@ trust tag, and the app then shows under Installed.
   Required scenarios: frame-gets-no-secret
 - **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
   Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
-- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
+- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no installed app except to update it (PLUGIN-020). Every approved version names a source (PLUGIN-006), so each reviews as approved by the team wherever it is shown. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
   Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
 - **PLUGIN-019**: An installed plugin's page in Settings › Plugins shows what it asked for in Nessa and whether each is on, as the setup sheet draws them: critical ones each on a card of their own, never folded, the rest one line each. The gateway answers it for one plugin (`apps.permissions`), from the installed package's requests and the store's `turned_off`, and is the one owner of both; the installed apps listing does not carry them, so it holds as many apps as before. A switch changes one permission (`apps.setPermission`) and shows the gateway's answer, never a guess: while a change is on its way that switch waits and no second change is sent, and a change that failed says so and leaves the switch as the gateway last answered. A change ends the plugin's sign-ins and stops the chats it is running, on or off, and the page says so before the switches. A page of the plugin that is already open is refused while its permission is off and works again once it is on, also when that was its only one. A plugin that runs its own program on this computer is handed a new sign-in after a change, and one is issued each time it is started, since the gateway may have ended the kept one from another window. A plugin that asked for nothing says so. Permissions that could not be read say so in place of the switches, never as off. What it may do on this computer stays with the computer (PLUGIN-004) and is not changed here.
   Required scenarios: page-shows-what-is-on, critical-never-folded, off-ends-its-reach, on-again-gives-it-back, one-change-at-a-time, failed-change-keeps-the-answer, unread-is-not-off, asked-for-nothing, not-asked-for-refused
+- **PLUGIN-020**: An installed app Nessa made is offered the version this Nessa ships. `apps.catalogue` also lists the shipped version of an app that is live, not being removed, was installed as made by Nessa and is held at another digest, and says in `replaces` which version that is; no other installed app is listed, so a team version, a local app and an app whose setup has not finished are offered nothing. The offer is never drawn as something to add: the app's card under Installed says "Update available" and its page names the version and has Update. Nothing updates until the person presses it. Update reads the version (`apps.catalogueRead`) and sends it to `apps.update`, which decides as for any update: it installs on its check, or asks on the setup sheet first when the version asks for more. The app keeps its install, project, place, permissions turned off, chats and records; an answer still running in one of its chats stops, and the page says so before it is pressed. A refused update is said on the app it was for, and the installed version stays; an update whose answer was lost is said too, even when it turns out to have landed, since this computer's part was not done. Only a version no longer offered is not said once the app stopped offering it. A window that cannot install apps says where to update.
+  Required scenarios: shipped-version-offered, only-nessa-made-is-offered, updates-in-place, update-pressed-not-automatic, update-refusal-said
 
 ## Model rules
 
@@ -494,9 +504,10 @@ trust tag, and the app then shows under Installed.
   (`update_proofs.rs`, over `trust_of` and every triple of Cedar answers:
   `install` denied is always blocked, made by Nessa needs `install` and
   `madeByNessa` allowed) and
-  `proof_plugin_018_catalogue_lists_each_version_once_and_no_installed_app`
-  (`catalogue_proofs.rs`, over three candidates and an installed app: no
-  installed app id is offered, no (app, digest) twice, a pair with a Nessa
+  `proof_plugin_018_020_catalogue_lists_each_version_once_and_an_installed_app_only_to_update`
+  (`catalogue_proofs.rs`, over three candidates and an installed app: the
+  installed app is offered exactly its shipped version, when it is live, made
+  by Nessa and held at another digest; no (app, digest) twice, a pair with a Nessa
   copy is Nessa's, a pair with a blocked copy is absent, every vouched
   version of an app not installed is offered), each with a `kani::cover!`
   per branch;
@@ -571,7 +582,8 @@ Cores, bounds and reused parts, before code.
     O((s + a) log(s + a) + i log i) with a at most `MAX_APPROVED_VERSIONS`
     and i installs: one sort by app and digest puts each version's copies
     together, a blocked copy first and then a Nessa one, and the first copy
-    of each is kept if it is vouched for and its app is not installed.
+    of each is kept if it is vouched for and its app is not installed, or is
+    a shipped version the installed app updates to (PLUGIN-020).
     Trust answers are inputs, so the core decides no policy. The gateway
     sorts what is offered by name then version for the answer.
   - `nessa-app-package`: `infrastructure/shipped.rs` bundles each listed
@@ -1053,6 +1065,23 @@ Checks that have landed:
   `..._a_source_blocked_before_add_installs_nothing`,
   `..._an_app_another_window_added_is_not_added_again`).
 
+- PLUGIN-020 (`shipped-version-offered`, `only-nessa-made-is-offered`,
+  `updates-in-place`): the `catalogue_proofs.rs` proof above;
+  `spec_plugin_020_only_a_live_app_nessa_made_is_offered_the_version_nessa_ships`
+  in `nessa-apps-core` (each reason alone leaves the app out);
+  `spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_updates_in_place`
+  in `tests/installed_apps/mod.rs` through the real store and policy (offered
+  only while another version is held, installed without asking, with the
+  install, project, place, trust and turned-off permissions kept). Records across an update are
+  `spec_plugrec_005_kept_over_update`.
+- PLUGIN-020 (`update-pressed-not-automatic`, `update-refusal-said`, and
+  `only-nessa-made-is-offered` on the desktop): `plugins.test.ts` (which
+  installed app carries an update, its words, and an attempt drawn on the
+  app's card); `plugins-tab.test.tsx` through the real
+  `InstalledAppsProvider` (nothing is sent before Update; the version read is
+  the one sent; the button goes and focus stays on the page; a refusal is
+  said there; no button where apps cannot be installed); and the eval story
+  `verification/eval/desktop/stories/plugins-shipped-update.ts`.
 - PLUGIN-018 (`catalogue-unread-said`, `add-through-setup-sheet`, the
   desktop): `apps-api.test.ts` (approving carries the bytes and withdrawing
   does not; `apps.catalogue`; `apps.catalogueRead` inline and by transfer,

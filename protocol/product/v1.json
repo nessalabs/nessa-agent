@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 372,
+          "maxItems": 373,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11884,7 +11884,7 @@
     "AppCatalogueEntry": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One version the person could add (apps.catalogue): made by Nessa, or approved by this gateway's admins.",
+      "description": "One version the person could add, or update an installed app to (apps.catalogue): made by Nessa, or approved by this gateway's admins.",
       "properties": {
         "appId": {
           "type": "string",
@@ -11938,6 +11938,10 @@
           "maxItems": 3,
           "uniqueItems": true,
           "description": "What the version asks for on this computer, in a fixed order."
+        },
+        "replaces": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The digest of the installed version this one updates (apps.update). Absent for an app that is not installed, which this version would add (apps.install)."
         }
       },
       "required": [
@@ -11958,7 +11962,7 @@
     "AppsCatalogueResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The versions the person could add (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an app installed at any version. Empty means nothing to add.",
+      "description": "The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update.",
       "properties": {
         "entries": {
           "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_CATALOGUE_ENTRIES",

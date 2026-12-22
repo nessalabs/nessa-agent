@@ -389,7 +389,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   page turns what it asked for in Nessa on or off (PLUGIN-019) through
   `installed-apps/ui/app-permissions.tsx`, over the states in
   `installed-apps/model/app-permissions.ts`; the cards it shares with the
-  setup sheet are `installed-apps/ui/ask-cards.tsx`. A card's page
+  setup sheet are `installed-apps/ui/ask-cards.tsx`. An installed app
+  Nessa made takes the version Nessa ships from `useAppCatalogue` too
+  (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
+  Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in
