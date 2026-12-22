@@ -165,6 +165,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             call_pill::call_pill_read,
             call_pill::call_pill_press,
             call_pill::call_pill_drag,
+            installed_apps::installed_app_from_folder,
             installed_apps::installed_app_accept,
             installed_apps::installed_app_place,
             installed_apps::installed_app_credential,

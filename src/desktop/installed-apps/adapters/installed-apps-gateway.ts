@@ -3,6 +3,7 @@ import {
   type AppCapability,
   type AppCatalogueEntry,
   type AppPackage,
+  type AppPermissions,
   type AppSetupChoice,
   type AppReview,
   type AppsApi,
@@ -28,6 +29,7 @@ export interface InstalledAppsClient {
     | "catalogueRead"
     | "uninstall"
     | "setMounted"
+    | "permissions"
     | "setPermission"
     | "issueCredential"
     | "revokeCredentials"
@@ -59,6 +61,7 @@ export interface InstalledAppsGateway {
   catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  permissions(appId: string): Promise<AppPermissions>
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -92,6 +95,7 @@ export function installedAppsGateway(
       (await connected()).apps.uninstall(appId, requestId),
     setMounted: async (appId, sidebar, requestId) =>
       (await connected()).apps.setMounted(appId, sidebar, requestId),
+    permissions: async (appId) => (await connected()).apps.permissions(appId),
     setPermission: async (appId, permission, on, requestId) =>
       (await connected()).apps.setPermission(appId, permission, on, requestId),
     issueCredential: async (appId, requestId) =>
@@ -112,10 +116,22 @@ export class AppNotPlacedError extends Error {
   }
 }
 
+export class AppSignedOutError extends Error {
+  readonly appId: string
+
+  constructor(appId: string, cause: unknown) {
+    super("The permission changed; the app was not signed in again", { cause })
+    this.name = "AppSignedOutError"
+    this.appId = appId
+  }
+}
+
 /** What a refusal means to the person, in a sentence; generic otherwise. */
 export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
     return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
+  if (cause instanceof AppSignedOutError)
+    return `The change is saved, but ${appName(cause.appId)} couldn’t sign in to Nessa again. Turn the switch off and on again.`
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_package_invalid":
@@ -169,6 +185,23 @@ export function addRefusalWords(cause: unknown, name: string): string {
   }
 }
 
+const folderWords: Readonly<Record<string, string>> = {
+  app_folder_no_app:
+    "There’s no app in that folder. An app’s folder has a file named manifest.json.",
+  app_folder_invalid: "The manifest.json in that folder isn’t one Nessa can read.",
+  app_folder_changed:
+    "The app’s files have changed since its manifest.json was made. Build the app again, then add it.",
+  app_folder_missing_file: "The app’s folder is missing a file its manifest.json names.",
+  app_folder_too_large: "This app is too large to install here.",
+  app_folder_unreadable: "Nessa couldn’t read that folder.",
+}
+
+export function folderRefusalWords(cause: unknown): string {
+  return typeof cause === "string" && Object.hasOwn(folderWords, cause)
+    ? (folderWords[cause] ?? refusalWords(cause))
+    : refusalWords(cause)
+}
+
 export class GatewayReplacedError extends Error {
   constructor() {
     super("The gateway this change was made on has been replaced")
@@ -179,8 +212,11 @@ export class GatewayReplacedError extends Error {
 export type AppChangeGateway = Pick<
   InstalledAppsGateway,
   | "read"
+  | "review"
+  | "installed"
   | "catalogueRead"
   | "uninstall"
+  | "setPermission"
   | "issueCredential"
   | "revokeCredentials"
   | "stop"
@@ -205,6 +241,9 @@ export function whileLive(
   return {
     ensureLive,
     read: (...args) => checked(gateway.read(...args)),
+    review: (...args) => checked(gateway.review(...args)),
+    installed: (...args) => checked(gateway.installed(...args)),
+    setPermission: (...args) => checked(gateway.setPermission(...args)),
     catalogueRead: (...args) => checked(gateway.catalogueRead(...args)),
     uninstall: (...args) => checked(gateway.uninstall(...args)),
     issueCredential: (...args) => checked(gateway.issueCredential(...args)),

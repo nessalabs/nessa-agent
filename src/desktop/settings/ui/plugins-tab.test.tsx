@@ -12,6 +12,7 @@ import {
 import {
   InstalledAppsContext,
   InstalledAppsProvider,
+  type ChooseAppFolder,
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
 import { unownedAppChanges } from "../../installed-apps/ui/use-app-changes-owner"
@@ -119,8 +120,11 @@ const hookGateway: NativeHooksGateway = {
   set: pending,
 }
 
+const asksNothing = async () => ({ requested: [], turnedOff: [] })
+
 const emptyCatalogue = {
   catalogue: async () => [],
+  permissions: asksNothing,
 } as Partial<InstalledAppsGateway> as InstalledAppsGateway
 
 function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
@@ -632,6 +636,7 @@ function offering(
   const installed = new Map<string, InstalledApp>()
   const gateway = {
     installed: vi.fn(async () => [...installed.values()]),
+    permissions: asksNothing,
     catalogue: vi.fn(async () => entries.filter((each) => !installed.has(each.appId))),
     catalogueRead: vi.fn(async (appId: string, digest: string) => {
       const entry = entries.find(
@@ -662,8 +667,10 @@ function Catalogued({
   gateway,
   installable = true,
   elsewhere = false,
+  chooseAppFolder,
 }: {
   gateway: InstalledAppsGateway | undefined
+  chooseAppFolder?: ChooseAppFolder
   installable?: boolean
   elsewhere?: boolean
 }) {
@@ -671,6 +678,7 @@ function Catalogued({
     <InstalledAppsProvider
       gateway={gateway}
       installable={installable}
+      chooseAppFolder={chooseAppFolder}
       requestId={() => "r"}
     >
       {elsewhere ? null : <PluginsTab />}
@@ -1478,3 +1486,103 @@ it.each([
     expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
   },
 )
+
+async function addFrom(folder: ChooseAppFolder, gateway: InstalledAppsGateway) {
+  await act(async () =>
+    root.render(<Catalogued gateway={gateway} chooseAppFolder={folder} />),
+  )
+  await settle()
+  await openAddMenu()
+  await act(async () => addItem("folder")?.click())
+  await settle()
+  await settle()
+}
+
+async function openAddMenu() {
+  await act(async () => host.querySelector("input")?.focus())
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>("[data-plugins-add]")
+      ?.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      ),
+  )
+}
+
+const addItem = (what: "folder" | "server") =>
+  document.querySelector<HTMLElement>(`[data-plugins-add-${what}]`)
+
+const refusedWords = () => host.querySelector("[data-plugins-refused]")?.textContent
+
+it("[PLUGIN-021|test|folder-through-setup-sheet] adds an app from a folder through the setup sheet, as a local app", async () => {
+  const local = { ...labEntry, trust: "local" as const }
+  const { package: pkg, review } = packageOf(labEntry)
+  const gateway = offering([labEntry], {
+    review: vi.fn(async () => ({ ...review, trust: local.trust })),
+  })
+  await addFrom(async () => pkg, gateway)
+  await vi.waitFor(async () => {
+    await settle()
+    expect(sheet()).not.toBeNull()
+  })
+  expect(sheet()?.querySelector("[data-setup-trust]")?.textContent).toContain("Local app")
+  expect(gateway.install).not.toHaveBeenCalled()
+  await answer("accept")
+  await settle()
+  expect(gateway.install).toHaveBeenCalledWith(pkg, labEntry.digest, "r", {
+    turnedOff: [],
+    mountedSidebar: false,
+  })
+  expect(installedCards()).toEqual(["app:lab-notes"])
+  expect(refusedWords()).toBeUndefined()
+})
+
+it("[PLUGIN-021|test|folder-updates-installed] updates an app that is already installed", async () => {
+  const { package: pkg, review } = packageOf(labEntry)
+  const app = {
+    appId: "lab-notes",
+    packageVersion: "0.4.1",
+    digest: "d".repeat(64),
+    setup: { step: "live", trust: "local" },
+  } as InstalledApp
+  const update = vi.fn(async () => ({ kind: "updated" as const, app, review }))
+  const gateway = offering([labEntry], {
+    review: vi.fn(async () => review),
+    installed: vi.fn(async () => [app]),
+    update,
+  })
+  await addFrom(async () => pkg, gateway)
+  expect(update).toHaveBeenCalledWith(pkg, "r")
+  expect(gateway.install).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-021|test|folder-refusal-said] says why a folder holds no app, and nothing when the picker is cancelled", async () => {
+  const review = vi.fn()
+  const gateway = offering([labEntry], { review })
+  await addFrom(async () => Promise.reject("app_folder_no_app"), gateway)
+  expect(refusedWords()).toBe(
+    "There’s no app in that folder. An app’s folder has a file named manifest.json.",
+  )
+  await addFrom(async () => null, gateway)
+  expect(refusedWords()).toBeUndefined()
+  expect(review).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-021|test|replaced-gateway-changes-nothing] reads no folder into a gateway that replaced the one asked", async () => {
+  let choose: (pkg: CheckedAppPackage["package"]) => void = () => {}
+  const first = offering([labEntry], { review: vi.fn() })
+  await addFrom(
+    () =>
+      new Promise((resolve) => {
+        choose = resolve
+      }),
+    first,
+  )
+  const second = offering([labEntry], { review: vi.fn() })
+  await drawCatalogue(second)
+  await act(async () => choose(packageOf(labEntry).package))
+  await settle()
+  expect(first.review).not.toHaveBeenCalled()
+  expect(second.review).not.toHaveBeenCalled()
+  expect(refusedWords()).toBeUndefined()
+})

@@ -187,7 +187,14 @@ export async function settledApps(
 }
 
 export function grantSwitches(page: Page, appId: string): Locator {
-  return page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+  return askSwitch(page, appId, "localCode", "notifications", "tray")
+}
+
+export function askSwitch(page: Page, appId: string, ...asks: string[]): Locator {
+  const rows = asks.map((ask) => `[data-installed-app-ask="${ask}"]`).join(", ")
+  return page
+    .locator(`[data-installed-app-grants="${appId}"] :is(${rows})`)
+    .getByRole("switch")
 }
 
 export async function switchedOn(item: Locator): Promise<boolean> {

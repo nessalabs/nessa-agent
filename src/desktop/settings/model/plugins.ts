@@ -93,6 +93,7 @@ export interface CookieHelperFacts {
 export interface PluginSources {
   readonly app: Reading<InstalledAppFacts>
   readonly mcpServer: McpServersReading
+  readonly workspace?: string
   readonly hooks: Reading<HooksFacts>
   readonly cookieHelper: Reading<CookieHelperFacts>
   readonly catalogue: CatalogueReading
@@ -128,6 +129,7 @@ export interface PluginCard {
   readonly attention: boolean
   readonly author: string
   readonly settledBy?: PluginSettledBy
+  readonly workspace?: string
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
   readonly offer?: PluginOffer
@@ -243,7 +245,12 @@ function offeredDetail(server: ListedRow["server"]): string {
     : `${rowDetail(server)} · ${sentences.notOffered}`
 }
 
-function serverCard(key: string, rows: readonly ListedRow[], author: string): PluginCard {
+function serverCard(
+  key: string,
+  rows: readonly ListedRow[],
+  author: string,
+  workspace: string | undefined,
+): PluginCard {
   const [first] = rows as [ListedRow, ...ListedRow[]]
   const shared = rows.length > 1
   const attention =
@@ -258,6 +265,7 @@ function serverCard(key: string, rows: readonly ListedRow[], author: string): Pl
         : sentences.notOffered,
     attention: attention !== undefined,
     author,
+    ...(workspace === undefined ? {} : { workspace }),
     place: serverPlace(first.server),
     parts: [
       {
@@ -277,12 +285,16 @@ function serverCard(key: string, rows: readonly ListedRow[], author: string): Pl
 function serverCards(
   groups: readonly ServerGroup[],
   managed: readonly ListedRow[],
+  workspace: string | undefined,
 ): PluginCard[] {
+  const author = workspace === undefined ? "On this gateway" : `In ${workspace}`
   return [
     ...groups.map((group) =>
-      serverCard(`name:${group.name}`, group.rows, "On this gateway"),
+      serverCard(`name:${group.name}`, group.rows, author, workspace),
     ),
-    ...(managed.length === 0 ? [] : [serverCard("managed", managed, "By Nessa")]),
+    ...(managed.length === 0
+      ? []
+      : [serverCard("managed", managed, "By Nessa", workspace)]),
   ]
 }
 
@@ -319,7 +331,11 @@ function cardsOf(sources: PluginSources, kind: PluginKind): PluginCard[] {
       return sources.app.kind === "read" ? sources.app.items.map(appCard) : []
     case "mcpServer":
       return sources.mcpServer.kind === "read"
-        ? serverCards(sources.mcpServer.groups, sources.mcpServer.managed)
+        ? serverCards(
+            sources.mcpServer.groups,
+            sources.mcpServer.managed,
+            sources.workspace,
+          )
         : []
     case "hooks":
       return sources.hooks.kind === "read" ? sources.hooks.items.map(hooksCard) : []
@@ -393,7 +409,8 @@ export function offerSections(offers: readonly PluginCard[]): readonly OfferSect
 
 export function cardLine(card: PluginCard): string {
   if (card.offer?.description !== undefined) return card.offer.description
-  return `${pluginKindWords[card.kind].one} · ${card.state}`
+  const line = `${pluginKindWords[card.kind].one} · ${card.state}`
+  return card.workspace === undefined ? line : `${line} · ${card.workspace}`
 }
 
 function words(query: string): string[] {

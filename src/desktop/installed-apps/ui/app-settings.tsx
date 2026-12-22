@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react"
-import type { InstalledApp } from "@nessa/client"
+import { useContext, useEffect, useState } from "react"
+import type { AppPermissions, InstalledApp } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import { installedAppGrants, type DesktopGrant } from "../../../host"
+import { installedAppGrants } from "../../../host"
 import { Group, ItemRow, RowAction, Toggle } from "../../settings/ui/settings-controls"
-import { chatsLine, runningChange } from "../model/app-changes"
+import { chatsLine, runningChange, type AppChange } from "../model/app-changes"
 import { namedAsk, setupIsLive, unfinishedSetup } from "../model/setup-sheet"
+import { InstalledAppsContext } from "./installed-apps-context"
 import type { AppChangesHeld } from "./use-app-changes"
 
 export function AppRunButton({
@@ -68,8 +69,7 @@ export function AppSettings({
   const [asking, setAsking] = useState(false)
   const live = setupIsLive(app.setup)
   const change = runningChange(changes.state, appId)
-  const heldBy = (own: typeof change) =>
-    changes.state.running !== undefined && change !== own
+  const heldBy = (own: AppChange) => changes.state.running !== undefined && change !== own
   return (
     <div
       className="settings-installed-app"
@@ -93,14 +93,7 @@ export function AppSettings({
           />
         </Group>
       ) : null}
-      {live ? (
-        <AppGrants
-          appId={appId}
-          ended={changes.state.ended}
-          disabled={heldBy("grant")}
-          turn={(request, on) => changes.turnGrant(appId, request, on)}
-        />
-      ) : null}
+      {live ? <AppMay app={app} changes={changes} heldBy={heldBy} /> : null}
       <Group>
         <ItemRow
           label={`Uninstall ${name}`}
@@ -147,54 +140,89 @@ export function AppSettings({
   )
 }
 
-type Grants = Awaited<ReturnType<typeof installedAppGrants>>
+interface AppMayAnswer {
+  readonly inNessa: AppPermissions | undefined
+  readonly here: Awaited<ReturnType<typeof installedAppGrants>> | undefined
+}
 
-function AppGrants({
-  appId,
-  ended,
-  disabled,
-  turn,
+const valueOf = <T,>(settled: PromiseSettledResult<T>): T | undefined =>
+  settled.status === "fulfilled" ? settled.value : undefined
+
+function AppMay({
+  app,
+  changes,
+  heldBy,
 }: {
-  appId: string
-  ended: number
-  disabled: boolean
-  turn: (request: DesktopGrant, on: boolean) => void
+  app: InstalledApp
+  changes: AppChangesHeld
+  heldBy: (own: AppChange) => boolean
 }) {
-  const [grants, setGrants] = useState<Grants>()
+  const { appId, digest } = app
+  const { ended } = changes.state
+  const { gateway } = useContext(InstalledAppsContext)
+  const [answer, setAnswer] = useState<AppMayAnswer>()
   useEffect(() => {
+    if (!gateway) return
     let current = true
-    void installedAppGrants(appId).then(
-      (read) => {
-        if (current) setGrants(read)
+    void Promise.allSettled([gateway.permissions(appId), installedAppGrants(appId)]).then(
+      ([inNessa, here]) => {
+        if (current) setAnswer({ inNessa: valueOf(inNessa), here: valueOf(here) })
       },
-      () => undefined,
     )
     return () => {
       current = false
     }
-  }, [appId, ended])
-  if (!grants || grants.requested.length === 0) return null
+  }, [gateway, appId, digest, ended])
+  if (!answer) return null
+  const { inNessa, here } = answer
+  const rows = [
+    ...(inNessa?.requested ?? []).map((ask) => ({
+      ask,
+      on: !inNessa?.turnedOff.includes(ask),
+      held: heldBy("permission"),
+      turn: (on: boolean) => changes.turnPermission(appId, ask, on),
+    })),
+    ...(here?.requested ?? []).map((ask) => ({
+      ask,
+      on: here?.granted.includes(ask) ?? false,
+      held: heldBy("grant"),
+      turn: (on: boolean) => changes.turnGrant(appId, ask, on),
+    })),
+  ]
   return (
-    <div className="settings-section" data-installed-app-grants={appId}>
-      <Group title="It can">
-        {grants.requested.map((request) => {
-          const { label, caution } = namedAsk(request)
-          return (
-            <ItemRow
-              key={request}
-              label={label}
-              detail={caution}
-              control={
-                <Toggle
-                  checked={grants.granted.includes(request)}
-                  disabled={disabled}
-                  onChange={(on) => turn(request, on)}
+    <>
+      {rows.length === 0 ? null : (
+        <div className="settings-section" data-installed-app-grants={appId}>
+          <Group
+            title="It can"
+            note={
+              app.running ? "Changing this stops the chats it is running." : undefined
+            }
+          >
+            {rows.map(({ ask, on, held, turn }) => {
+              const { label, caution } = namedAsk(ask)
+              return (
+                <ItemRow
+                  key={ask}
+                  label={label}
+                  detail={caution}
+                  control={<Toggle checked={on} disabled={held} onChange={turn} />}
+                  data-installed-app-ask={ask}
                 />
-              }
-            />
-          )
-        })}
-      </Group>
-    </div>
+              )
+            })}
+          </Group>
+        </div>
+      )}
+      {inNessa ? null : (
+        <p
+          className="settings-plugins-note"
+          role="status"
+          data-installed-app-may-unread=""
+        >
+          Couldn’t read what it may do in Nessa.
+        </p>
+      )}
+    </>
   )
 }

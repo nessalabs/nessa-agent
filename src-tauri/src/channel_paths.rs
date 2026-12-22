@@ -62,17 +62,19 @@ async fn answered<T: Send + 'static>(
 /// The folder the person chose for a channel; `None` when they cancelled.
 #[tauri::command]
 pub async fn choose_channel_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let chosen = answered(|done| {
-        app.dialog()
-            .file()
-            .set_title("Where the channel's agents work")
-            .pick_folder(done)
-    })
-    .await?;
-    Ok(match chosen {
-        Some(folder) => texts(vec![folder])?.pop(),
-        None => None,
-    })
+    choose_folder(&app, "Where the channel's agents work")
+        .await?
+        .map(|folder| folder.into_os_string().into_string())
+        .transpose()
+        .map_err(|_| "the picker answered with a path that is not text".to_string())
+}
+
+pub(crate) async fn choose_folder(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, String> {
+    answered(|done| app.dialog().file().set_title(title).pick_folder(done))
+        .await?
+        .map(FilePath::into_path)
+        .transpose()
+        .map_err(|error| format!("the picker answered with no path: {error}"))
 }
 
 /// Files, or folders, the person chose to attach to a channel; empty when

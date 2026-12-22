@@ -226,6 +226,12 @@ impl PackageManifest {
         self.source.as_ref()
     }
 
+    pub fn declared(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.assets
+            .iter()
+            .map(|(path, asset)| (path.as_str(), asset.size_bytes))
+    }
+
     pub fn digest(&self) -> String {
         use sha2::{Digest, Sha256};
         hex::encode(Sha256::digest(&self.json))

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { InstalledApp } from "@nessa/client"
+import type { AppCapability, InstalledApp } from "@nessa/client"
 import {
   onInstalledAppsChanged,
   removeInstalledApp,
@@ -8,8 +8,13 @@ import {
   stopInstalledApp,
   type DesktopGrant,
 } from "../../../host"
-import type { AppChangeGateway } from "../adapters/installed-apps-gateway"
 import {
+  AppSignedOutError,
+  GatewayReplacedError,
+  type AppChangeGateway,
+} from "../adapters/installed-apps-gateway"
+import {
+  appMayRun,
   appSignsIn,
   handAppCredential,
   openStandaloneApp,
@@ -25,6 +30,7 @@ export interface AppChangesHeld {
   readonly stop: (appId: string) => void
   readonly pin: (appId: string, sidebar: boolean) => void
   readonly turnGrant: (appId: string, request: DesktopGrant, on: boolean) => void
+  readonly turnPermission: (appId: string, permission: AppCapability, on: boolean) => void
   readonly uninstall: (appId: string) => void
 }
 
@@ -54,6 +60,24 @@ async function changeGrant(
   const { package: pkg, review } = await gateway.read(appId)
   if (appSignsIn(review))
     await handAppCredential(gateway, appId, pkg, review.digest, requestId)
+}
+
+async function changePermission(
+  gateway: AppChangeGateway,
+  requestId: () => string,
+  appId: string,
+  permission: AppCapability,
+  on: boolean,
+): Promise<void> {
+  await gateway.setPermission(appId, permission, on, requestId())
+  try {
+    const { package: pkg, review } = await gateway.read(appId)
+    if (appSignsIn(review) && (await appMayRun(appId)))
+      await handAppCredential(gateway, appId, pkg, review.digest, requestId)
+  } catch (cause) {
+    if (cause instanceof GatewayReplacedError) throw cause
+    throw new AppSignedOutError(appId, cause)
+  }
 }
 
 function useRunningApps(): readonly string[] {
@@ -104,6 +128,10 @@ export function useAppChanges(): AppChangesHeld {
       turnGrant: (appId, request, on) =>
         void run({ appId, change: "grant" }, (from) =>
           changeGrant(from, requestId, appId, request, on),
+        ),
+      turnPermission: (appId, permission, on) =>
+        void run({ appId, change: "permission" }, (from) =>
+          changePermission(from, requestId, appId, permission, on).finally(refresh),
         ),
       uninstall: (appId) =>
         void run({ appId, change: "uninstall" }, async (from) => {

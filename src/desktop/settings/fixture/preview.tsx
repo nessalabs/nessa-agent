@@ -709,6 +709,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                 <InstalledAppsProvider
                                   gateway={pluginsAppsFixture}
                                   installable={pluginsPreview ? true : undefined}
+                                  chooseAppFolder={
+                                    pluginsPreview ? async () => null : undefined
+                                  }
                                   outsideKeys={
                                     view === "outside-apps"
                                       ? outsideKeysFixture

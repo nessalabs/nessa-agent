@@ -28,6 +28,7 @@ pub use domain::view::{
 };
 pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
 pub use infrastructure::desktop_call::parse_call;
+pub use infrastructure::folder::{read_package_folder, FolderRefusal, APP_MANIFEST};
 pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};
 pub use infrastructure::inline::{
     admit_inline_package, encode_inline_package, fits_inline, scaffold_inline_package,

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   NessaRpcError,
   type AppCapability,
+  type AppPermissions,
   type AppUpdate,
   type AppUpdateApproval,
   type AppServerRuntime,
@@ -175,7 +176,14 @@ function keeping() {
       installed.set(appId, updated)
       return updated
     }),
-    setPermission: vi.fn(async () => [] as AppCapability[]),
+    permissions: vi.fn(async (_appId: string): Promise<AppPermissions> => ({
+      requested: [],
+      turnedOff: [],
+    })),
+    setPermission: vi.fn(
+      async (_appId: string, _permission: AppCapability, _on: boolean) =>
+        [] as AppCapability[],
+    ),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
       appId,
@@ -581,6 +589,102 @@ it("shows switches only for what an app asks for on this computer, and turns the
     '[data-installed-app-grants="notes"] [role="switch"]',
   )
   expect(after[0]?.getAttribute("aria-checked")).toBe("false")
+})
+
+function asking(gateway: ReturnType<typeof keeping>) {
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+    views: [wholeAppView],
+    running: 1,
+  })
+  const off = new Set<AppCapability>(["send"])
+  gateway.permissions.mockImplementation(async () => ({
+    requested: ["list", "send", "readOthers"],
+    turnedOff: [...off],
+  }))
+  gateway.setPermission.mockImplementation(async (_appId, permission, on) => {
+    if (on) off.delete(permission)
+    else off.add(permission)
+    return [...off]
+  })
+}
+
+const ask = (name: string) =>
+  container.querySelector<HTMLElement>(
+    `[data-installed-app-ask="${name}"] [role="switch"]`,
+  )
+
+const turned = (...names: string[]) =>
+  names.map((name) => ask(name)?.getAttribute("aria-checked"))
+
+it("[PLUGIN-020|test|settled-by-the-gateway] turns what an app may do in Nessa through the gateway, beside what it may do here", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  host.installedAppGrants.mockResolvedValue({
+    requested: ["notifications"],
+    granted: ["notifications"],
+  })
+  draw(gateway)
+  await settle()
+  expect(turned("list", "send", "readOthers", "notifications")).toEqual([
+    "true",
+    "false",
+    "true",
+    "true",
+  ])
+  const page = container.querySelector('[data-installed-app-grants="notes"]')
+  expect(page?.textContent).toContain("Read your other projects and chats")
+  expect(page?.textContent).toContain("Only if you trust where it came from")
+  expect(page?.textContent).toContain("Changing this stops the chats it is running.")
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(gateway.setPermission).toHaveBeenCalledWith("notes", "list", false, "req")
+  await act(async () => ask("send")?.click())
+  await settle()
+  expect(gateway.setPermission).toHaveBeenLastCalledWith("notes", "send", true, "req")
+  expect(turned("list", "send")).toEqual(["false", "true"])
+  expect(host.setInstalledAppGrant).not.toHaveBeenCalled()
+  expect(gateway.issueCredential).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-020|test|signed-in-again] signs a program in again after its permission changes, and says when it can't", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  gateway.servers_.set("notes", "node")
+  draw(gateway)
+  await settle()
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(gateway.setPermission.mock.invocationCallOrder[0]).toBeLessThan(
+    gateway.issueCredential.mock.invocationCallOrder[0] ?? 0,
+  )
+  expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
+    "notes",
+    "secret-for-notes",
+    1,
+  )
+  host.handInstalledAppCredential.mockRejectedValueOnce(new Error("disk"))
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(turned("list")).toEqual(["true"])
+  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBe(
+    "The change is saved, but Notes couldn’t sign in to Nessa again. Turn the switch off and on again.",
+  )
+})
+
+it("[PLUGIN-020|test|unread-permissions-said] says what it may do in Nessa could not be read, and still shows what it may do here", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  gateway.permissions.mockRejectedValue(new Error("gone"))
+  host.installedAppGrants.mockResolvedValue({ requested: ["tray"], granted: [] })
+  draw(gateway)
+  await settle()
+  expect(turned("list", "tray")).toEqual([undefined, "false"])
+  expect(container.querySelector("[data-installed-app-may-unread]")?.textContent).toBe(
+    "Couldn’t read what it may do in Nessa.",
+  )
 })
 
 it("says why a switch did not turn, and shows what the host holds after", async () => {

@@ -473,6 +473,21 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     ).toEqual(["managed", "remote", "local"])
   })
 
+  it("[PLUGIN-017|unit|server-names-its-workspace] names the workspace on each MCP server's card and on no other", () => {
+    const listing = pluginsListing({ ...full, workspace: "Acme" })
+    const lines = new Map(listing.cards.map((card) => [card.name, cardLine(card)]))
+    expect(lines.get("sentry")).toBe(`MCP server · ${sentences.notOffered} · Acme`)
+    expect(lines.get("Nessa")).toBe(`MCP server · ${sentences.managed} · Acme`)
+    expect(lines.get("Claude hooks")).toBe("Hooks · On")
+    expect(lines.get("Student workspace")).toBe("App · Ready")
+    const named = (name: string) => listing.cards.find((card) => card.name === name)
+    expect(named("sentry")?.author).toBe("In Acme")
+    expect(named("Nessa")?.author).toBe("By Nessa")
+    expect(
+      searchPlugins(listing.cards, "acme").every((card) => card.kind === "mcpServer"),
+    ).toBe(true)
+  })
+
   it("[PLUGIN-017|unit|one-name-one-card] lists servers stored under one name as one card naming each", () => {
     const cards = pluginsListing(full).cards
     const github = cards.filter((card) => card.name === "github")

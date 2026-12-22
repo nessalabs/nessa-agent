@@ -4133,6 +4133,20 @@ export interface AppsSetMountedParams {
   /** True to pin the app in the sidebar; false to unpin it. */
   sidebar: boolean
 }
+/** Read what an installed app may do in Nessa (apps.permissions). */
+export interface AppsPermissionsParams {
+  /** The installed app. */
+  appId: string
+}
+/** What an installed app's version asks for in Nessa, and which of it the person has turned off (apps.permissions). */
+export interface AppsPermissionsResult {
+  /** The installed app. */
+  appId: string
+  /** Every permission the installed version asks for. */
+  requested: AppCapability[]
+  /** The requested permissions that are turned off. */
+  turnedOff: AppCapability[]
+}
 /** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
 export interface AppsSetPermissionParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -11891,7 +11905,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 431,
+  maxReadyMethods: 432,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12259,6 +12273,7 @@ export const ProductMethod = {
   AppsApproveVersion: "apps.approveVersion",
   AppsBlockSource: "apps.blockSource",
   AppsSetMounted: "apps.setMounted",
+  AppsPermissions: "apps.permissions",
   AppsSetPermission: "apps.setPermission",
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
@@ -12719,6 +12734,7 @@ export const productReadyMethods = [
   "apps.approveVersion",
   "apps.blockSource",
   "apps.setMounted",
+  "apps.permissions",
   "apps.setPermission",
   "apps.issueCredential",
   "apps.revokeCredentials",
@@ -13154,6 +13170,7 @@ export const productMethodGrants = {
   "apps.approveVersion": "org.policy.set",
   "apps.blockSource": "org.policy.set",
   "apps.setMounted": "credential.manage",
+  "apps.permissions": "credential.manage",
   "apps.setPermission": "credential.manage",
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",

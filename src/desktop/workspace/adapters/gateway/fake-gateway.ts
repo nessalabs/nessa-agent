@@ -1500,6 +1500,10 @@ function fakeApps(): import("@nessa/client").AppsApi {
       mounted.delete(appId)
       if (!installed.delete(appId)) throw new Error("app_not_installed")
     },
+    permissions: async (appId) => {
+      if (!installed.has(appId)) throw new Error("app_not_installed")
+      return { requested: [], turnedOff: [] }
+    },
     setPermission: async (appId) => {
       throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
     },

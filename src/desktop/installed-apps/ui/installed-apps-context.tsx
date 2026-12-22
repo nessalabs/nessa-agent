@@ -16,6 +16,7 @@ import {
   canInstallApps,
   installedAppGrants,
   keepOnlyInstalledApps,
+  type HostAppPackage,
 } from "../../../host"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import {
@@ -56,6 +57,7 @@ export interface InstalledAppsContextValue {
   readonly appSessions: AppSessions | undefined
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
+  readonly chooseAppFolder?: ChooseAppFolder
   /** A fresh request id per change, so a retried change is the same one. */
   readonly requestId: () => string
   readonly listing: InstalledAppsListing
@@ -75,6 +77,8 @@ export interface InstalledAppsContextValue {
   readonly showSheetIn: (layer: HTMLElement | null) => void
   readonly changes: AppChangesOwner
 }
+
+export type ChooseAppFolder = () => Promise<HostAppPackage | null>
 
 const readingApps: InstalledAppsListing = { kind: "reading" }
 const noApps: InstalledAppsListing = { kind: "ready", apps: [] }
@@ -116,6 +120,7 @@ export function InstalledAppsProvider({
   appSessions,
   requestId,
   installable,
+  chooseAppFolder,
   children,
 }: {
   gateway: InstalledAppsGateway | undefined
@@ -124,6 +129,7 @@ export function InstalledAppsProvider({
   appSessions?: AppSessions
   requestId?: () => string
   installable?: boolean
+  chooseAppFolder?: ChooseAppFolder
   children: ReactNode
 }) {
   const canInstall = installable ?? canInstallApps()
@@ -389,6 +395,7 @@ export function InstalledAppsProvider({
       sandbox,
       appSessions,
       installable: canInstall,
+      ...(chooseAppFolder ? { chooseAppFolder } : {}),
       requestId: makeRequestId,
       listing,
       mountedApps,
@@ -406,6 +413,7 @@ export function InstalledAppsProvider({
       sandbox,
       appSessions,
       canInstall,
+      chooseAppFolder,
       makeRequestId,
       listing,
       mountedApps,
