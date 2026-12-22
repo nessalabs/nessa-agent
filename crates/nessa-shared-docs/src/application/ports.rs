@@ -1,6 +1,7 @@
 use super::locked::Bytes;
 use async_trait::async_trait;
 use nessa_account_key::application::{Initiator, KeySecret};
+use nessa_auth::domain::OrganizationId;
 use nessa_cloud_contract::{
     ChangePart, KeyRef, LiveMessage, LiveMessageRequest, LivePage, Person, Refusal, RoomKeyRequest,
     UploadedContent,
@@ -54,6 +55,7 @@ pub trait LiveService: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyProblem {
     Later,
+    NotFound,
     PersonChanged,
     Refused,
 }
@@ -63,6 +65,10 @@ pub trait PageKeys: Send + Sync {
     async fn key_for(&self, key: &str) -> Result<KeySecret, KeyProblem>;
 
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem>;
+
+    async fn open_of(&self, owner: &str, key: &KeyRef) -> Result<KeySecret, KeyProblem>;
+
+    async fn check_code(&self, account: &str) -> Result<String, KeyProblem>;
 
     async fn readers(&self, key: &str) -> Result<BTreeSet<String>, KeyProblem>;
 
@@ -77,6 +83,7 @@ pub struct NotKnown;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JoinedPeople {
+    pub owner: Option<String>,
     pub accounts: BTreeSet<String>,
     pub still_invited: usize,
 }
@@ -88,7 +95,7 @@ pub trait PagePeople: Send + Sync {
 
 #[async_trait]
 pub trait LocalNames: Send + Sync {
-    async fn name_of(&self, author: &Author) -> Option<String>;
+    async fn name_of(&self, organization: &OrganizationId, author: &Author) -> Option<String>;
 }
 
 pub struct AppChange {
