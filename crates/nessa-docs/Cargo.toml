@@ -7,7 +7,9 @@ publish = false
 description = "Live documents: one session per open Markdown document merges, saves and shows changes, and makes its versions"
 
 [dependencies]
+nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-sdk = { path = "../nessa-sdk" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
@@ -16,6 +18,8 @@ tracing = "0.1"
 yrs = "0.28.2"
 
 [dev-dependencies]
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 tempfile = "3"

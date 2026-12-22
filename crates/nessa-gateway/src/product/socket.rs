@@ -911,6 +911,7 @@ struct Places<'a> {
     close: Option<(&'a std::sync::Weak<()>, u64)>,
     window: Option<&'a WindowSlot>,
     terminals: Option<&'a crate::terminal::TerminalLink>,
+    docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
@@ -939,9 +940,7 @@ enum WireResponse {
     WindowCommand {
         payload: Box<WorkspaceCommand>,
     },
-    /// A terminal event for this connection (`terminal.output`,
-    /// `terminal.listed`), numbered the same way.
-    Terminal {
+    Pushed {
         name: &'static str,
         payload: Box<serde_json::Value>,
     },
@@ -1323,8 +1322,6 @@ async fn serve_authenticated<S>(
     // loop, on its own slot (#979).
     let mut close: Option<SessionCloseReason> = None;
     let (refusal_send, refusal_receive) = mpsc::channel(REFUSAL_LANE);
-    // Room for every ordinary slot's response and every app call's, which
-    // share it: a full queue closes the socket.
     let (ordinary_send, ordinary_receive) = mpsc::channel(limits.ordinary_lane());
     let (record_send, record_receive) = mpsc::channel(RECORD_LANE);
     let mut writer = tokio::spawn(write_authenticated(
@@ -1435,6 +1432,14 @@ async fn serve_authenticated<S>(
         None => (None, None),
     };
     let terminals = Arc::new(terminals);
+    let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
+    let docs = docs.map(|hub| {
+        let (desk, signals) = hub.connect(super::docs::owner(&session));
+        let forward = forward_doc_signals(signals, ordinary_send.clone());
+        (desk, tokio::spawn(forward))
+    });
+    let (docs, docs_task) = docs.unzip();
+    let docs = docs.map(Arc::new);
     let record_slots = Arc::new(Semaphore::new(RECORD_SLOT));
     let app_slots = Arc::new(Semaphore::new(limits.app_calls_per_socket()));
     let app_mounts = Arc::new(Mutex::new(HashMap::new()));
@@ -1838,6 +1843,7 @@ async fn serve_authenticated<S>(
         let request_connected = Arc::downgrade(&connected);
         let request_window = std::sync::Arc::downgrade(&window);
         let request_terminals = std::sync::Arc::downgrade(&terminals);
+        let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
         let task = tokio::spawn(async move {
@@ -1896,6 +1902,7 @@ async fn serve_authenticated<S>(
                         close: close.as_ref().map(|s| (&request_connected, s.revision)),
                         window: window.as_deref().and_then(Option::as_ref),
                         terminals: terminals.as_deref().and_then(Option::as_ref),
+                        docs: request_docs.as_deref(),
                         client: Some(&request_client),
                         journal: Some(&request_journal),
                     },
@@ -1968,6 +1975,11 @@ async fn serve_authenticated<S>(
         let _ = task.await;
     }
     drop(terminals);
+    if let Some(task) = docs_task {
+        task.abort();
+        let _ = task.await;
+    }
+    drop(docs);
     drop(ordinary_send);
     drop(record_send);
     if !writer_finished {
@@ -2026,7 +2038,7 @@ async fn send_browser_signal(
         return false;
     };
     let queued = QueuedResponse {
-        message: WireResponse::Terminal {
+        message: WireResponse::Pushed {
             name: "browser.agent",
             payload: Box::new(serde_json::json!({
                 "tab": signal.tab,
@@ -2053,7 +2065,7 @@ impl Drop for BrowserAgentReset {
             return;
         };
         let _ = self.send.try_send(QueuedResponse {
-            message: WireResponse::Terminal {
+            message: WireResponse::Pushed {
                 name: "browser.agent",
                 payload: Box::new(serde_json::json!({
                     "tab": "",
@@ -2235,6 +2247,30 @@ async fn forward_rule_changes(
     }
 }
 
+async fn forward_doc_signals(
+    mut signals: crate::live_docs::DocSignals,
+    send: mpsc::Sender<QueuedResponse>,
+) {
+    let slots = Arc::new(Semaphore::new(crate::live_docs::DOC_EVENT_SLOTS));
+    while let Some(crate::live_docs::DocSignal { name, payload }) = signals.recv().await {
+        let Ok(permit) = slots.clone().acquire_owned().await else {
+            break;
+        };
+        let queued = QueuedResponse {
+            message: WireResponse::Pushed {
+                name,
+                payload: Box::new(payload),
+            },
+            _slot: Arc::new(permit),
+            _record_work: None,
+            _mount: None,
+        };
+        if send.send(queued).await.is_err() {
+            break;
+        }
+    }
+}
+
 /// Send each terminal event for this connection, in the order its views
 /// were given them. A `Listed` reads the owner's list as it is now.
 async fn forward_terminal_signals(
@@ -2278,7 +2314,7 @@ async fn forward_terminal_signals(
             break;
         };
         let queued = QueuedResponse {
-            message: WireResponse::Terminal {
+            message: WireResponse::Pushed {
                 name,
                 payload: Box::new(payload),
             },
@@ -2552,7 +2588,7 @@ fn fitted_review_set(reviews: Vec<PermissionReviewNotice>) -> PermissionReviewWa
 /// is unchanged. `None` when the numbering is spent: the socket keeps going,
 /// and a later change of the set is sent with a number if one remains.
 fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Option<WireResponse> {
-    if let WireResponse::Terminal { name, payload } = &message {
+    if let WireResponse::Pushed { name, payload } = &message {
         let seq = sequence.next()?;
         let frame = EventFrame::push(name, payload.as_ref(), seq, 0).ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
@@ -3777,7 +3813,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DocPresence
         | ProductMethod::DocDone
         | ProductMethod::DocLeave => {
-            Box::pin(async move { super::docs::dispatch(state, session, frame).await })
+            Box::pin(async move { super::docs::dispatch(state, session, frame, places.docs).await })
         }
         ProductMethod::PageList
         | ProductMethod::PageFind
@@ -4536,7 +4572,7 @@ async fn send_queued<S: Sink<Message> + Unpin>(
         WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
-        | WireResponse::Terminal { .. }
+        | WireResponse::Pushed { .. }
         | WireResponse::RuleChanged { .. } => Err(()),
     }
 }
@@ -4582,7 +4618,7 @@ async fn send_record_queued<S: Sink<Message> + Unpin>(
         | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
-        | WireResponse::Terminal { .. }
+        | WireResponse::Pushed { .. }
         | WireResponse::RuleChanged { .. }) => {
             drop((slot, record_work, mount));
             return missed_record_deadline(
@@ -4920,6 +4956,9 @@ mod tests {
     }
     mod publish_tests {
         include!("../../tests/product/socket/publish.rs");
+    }
+    mod live_docs_tests {
+        include!("../../tests/product/socket/live_docs.rs");
     }
     mod not_available_tests {
         include!("../../tests/product/socket/not_available.rs");
