@@ -14,9 +14,9 @@ model:
   config: tla/services/gateway/PageDraft.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T09:47:42.567Z
+  date: 2026-12-22T11:20:47.596Z
   config: tla/services/gateway/PageDraft.cfg
-  modelDigest: 51623e5ef5e1f438ec1e0dc64b45194e660451ca8e0e3c79f7a1597a7b1531f7
+  modelDigest: 394bb6d4b6a8411a26d228ec6886dac63d582b2351c995f7b959d095f8a86074
   states: 1025
   held:
     - DraftSeen

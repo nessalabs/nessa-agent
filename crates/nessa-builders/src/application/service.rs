@@ -3,8 +3,8 @@ use std::sync::Arc;
 use ring::rand::{SecureRandom, SystemRandom};
 
 use super::{
-    Action, AuditRecord, BuildersAudit, Caller, Outcome, PageKeys, Pages, ReleaseMaker,
-    ReleaseRecords, Shelf,
+    Action, AuditRecord, BuildersAudit, Caller, KeptRequests, Outcome, PageKeys, Pages,
+    ReleaseMaker, ReleaseRecords, Shelf,
 };
 use crate::domain::{BuildersProblem, PageHosts};
 
@@ -16,6 +16,7 @@ pub struct BuildersParts {
     pub records: Arc<dyn ReleaseRecords>,
     pub keys: Arc<dyn PageKeys>,
     pub maker: Arc<dyn ReleaseMaker>,
+    pub requests: Arc<dyn KeptRequests>,
     pub audit: Arc<dyn BuildersAudit>,
     pub hosts: PageHosts,
     pub most_file_bytes: u64,
@@ -85,7 +86,7 @@ impl PageBuilders {
             },
         };
         let kept = self.parts.audit.record(&record).await;
-        let done = ended?;
-        kept.map(|()| done.answer)
+        kept.map_err(|_| BuildersProblem::AuditUnfinished)?;
+        Ok(ended?.answer)
     }
 }

@@ -11,8 +11,10 @@ fn proof_pagebuild_002_unpublished_work_is_only_covered_when_named() {
         (TakeDecision::Add { over, merge }, Some(here)) => {
             assert_eq!(over, here.newest);
             assert!(!here.has_live);
-            assert_eq!(merge, !here.was_live);
-            if merge {
+            if here.was_live {
+                assert_eq!(merge, here.waiting);
+            } else {
+                assert_eq!(merge, Some(here.newest));
                 assert_eq!(ask, TakeAsk::Over(here.newest));
             }
         }
@@ -30,8 +32,14 @@ fn proof_pagebuild_002_unpublished_work_is_only_covered_when_named() {
     }
     kani::cover!(matches!(decision, TakeDecision::Create));
     kani::cover!(matches!(decision, TakeDecision::AlreadyIn(_)));
-    kani::cover!(matches!(decision, TakeDecision::Add { merge: true, .. }));
-    kani::cover!(matches!(decision, TakeDecision::Add { merge: false, .. }));
+    kani::cover!(matches!(decision, TakeDecision::Add { merge: None, .. }));
+    kani::cover!(
+        here.is_some_and(|here| here.was_live && here.waiting.is_some())
+            && matches!(decision, TakeDecision::Add { .. })
+    );
+    kani::cover!(
+        here.is_some_and(|here| !here.was_live) && matches!(decision, TakeDecision::Add { .. })
+    );
     kani::cover!(matches!(decision, TakeDecision::Unpublished));
     kani::cover!(matches!(decision, TakeDecision::Stale(_)));
 }

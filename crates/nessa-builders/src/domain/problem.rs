@@ -79,6 +79,7 @@ pub enum BuildersProblem {
     VaultLocked,
     StorageUnavailable,
     AuditUnavailable,
+    AuditUnfinished,
 }
 
 impl From<PagesProblem> for BuildersProblem {
@@ -114,6 +115,7 @@ impl BuildersProblem {
             Self::VaultLocked => "vault_locked",
             Self::StorageUnavailable => "storage_unavailable",
             Self::AuditUnavailable => "audit_unavailable",
+            Self::AuditUnfinished => "audit_unfinished",
         }
     }
 }

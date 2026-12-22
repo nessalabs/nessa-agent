@@ -9,9 +9,11 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 use super::not_available::refuse;
-use super::page_builds::{asked, caller, code_of, request_fits};
+use super::page_builds::{asked, caller, code_of, cursor_fits, cut, ids_fit, request_fits};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
+
+const MOST_PERSON_NAME_BYTES: usize = 320;
 
 fn cloud_role(role: PageInviteRole) -> InviteRole {
     match role {
@@ -31,7 +33,7 @@ fn shown(person: PersonHere) -> PagePerson {
     };
     PagePerson {
         person_id: member.member,
-        name,
+        name: cut(&name, MOST_PERSON_NAME_BYTES).to_owned(),
         email: member.email,
         role: match member.role {
             CloudPageRole::Owner => PageRole::Owner,
@@ -69,6 +71,8 @@ pub(super) async fn dispatch(
     let answered = match frame.method.as_str() {
         "page.people" => {
             asked::<PagePeopleParams>(frame.params, async |params| {
+                ids_fit(&[&params.page_id])?;
+                cursor_fits(params.cursor.as_deref())?;
                 let listed = builders
                     .people(&params.page_id, params.cursor.as_deref())
                     .await
@@ -86,6 +90,7 @@ pub(super) async fn dispatch(
         "page.invite" => {
             asked::<PageInviteParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id])?;
                 if !email_fits(&params.email) {
                     return Err(PageErrorCode::InvalidRequest);
                 }
@@ -106,6 +111,7 @@ pub(super) async fn dispatch(
         "page.setRole" => {
             asked::<PageSetRoleParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id, &params.person_id])?;
                 let person = builders
                     .set_role(
                         &caller,
@@ -124,6 +130,7 @@ pub(super) async fn dispatch(
         "page.removePerson" => {
             asked::<PageRemovePersonParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id, &params.person_id])?;
                 builders
                     .remove_person(
                         &caller,
@@ -161,12 +168,13 @@ fn person_answer(id: &str, request_id: String, person: PersonHere) -> OutgoingMe
 
 fn email_fits(email: &str) -> bool {
     let plain = |part: &str, most: usize| {
-        (1..=most).contains(&part.len())
+        (1..=most).contains(&part.chars().count())
             && !part
                 .chars()
                 .any(|one| one.is_whitespace() || one.is_control() || one == '@')
     };
-    email
-        .split_once('@')
-        .is_some_and(|(name, host)| plain(name, 64) && plain(host, 255))
+    email.len() <= 320
+        && email
+            .split_once('@')
+            .is_some_and(|(name, host)| plain(name, 64) && plain(host, 255))
 }

@@ -3,6 +3,9 @@ use nessa_cloud_contract::{
     RemoveMemberRequest,
 };
 
+use serde::{Deserialize, Serialize};
+
+use super::kept::Asked;
 use super::service::{Done, PageBuilders, MOST_PAGES};
 use super::standing::of_page;
 use super::{Action, Caller, Handed};
@@ -35,6 +38,23 @@ fn role_slug(role: InviteRole) -> &'static str {
         InviteRole::Edit => "edit",
         InviteRole::Build => "build",
     }
+}
+
+fn page_role_slug(role: PageRole) -> &'static str {
+    match role {
+        PageRole::Owner => "owner",
+        PageRole::Build => role_slug(InviteRole::Build),
+        PageRole::Edit => role_slug(InviteRole::Edit),
+        PageRole::Comment => role_slug(InviteRole::Comment),
+        PageRole::View => role_slug(InviteRole::View),
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+enum KeyHolder {
+    Account(String),
+    NoAccountYet,
+    NotOnTheList,
 }
 
 fn of_person(problem: PagesProblem) -> BuildersProblem {
@@ -156,9 +176,17 @@ impl PageBuilders {
         change: u64,
         role: InviteRole,
     ) -> Result<PersonHere, BuildersProblem> {
+        let was = self.everyone(page).await.and_then(|people| {
+            people
+                .into_iter()
+                .find(|member| member.member == person)
+                .map(|member| page_role_slug(member.role))
+        });
         let action = Action::SetRole {
             page: page.to_owned(),
             person: person.to_owned(),
+            change,
+            was,
             role: role_slug(role),
         };
         self.audited(caller, request, action, async {
@@ -178,6 +206,28 @@ impl PageBuilders {
         .await
     }
 
+    async fn key_holder(
+        &self,
+        asked: &Asked,
+        page: &str,
+        person: &str,
+    ) -> Result<KeyHolder, BuildersProblem> {
+        if let Some(kept) = self.recall::<KeyHolder, ()>(asked).await? {
+            return Ok(kept.plan);
+        }
+        let everyone = self
+            .everyone(page)
+            .await
+            .ok_or(BuildersProblem::Pages(PagesProblem::Unavailable))?;
+        let holder = match everyone.into_iter().find(|member| member.member == person) {
+            None => KeyHolder::NotOnTheList,
+            Some(member) => member
+                .account
+                .map_or(KeyHolder::NoAccountYet, KeyHolder::Account),
+        };
+        self.begin(asked, &holder).await
+    }
+
     pub async fn remove_person(
         &self,
         caller: &Caller,
@@ -189,14 +239,11 @@ impl PageBuilders {
         let action = Action::RemovePerson {
             page: page.to_owned(),
             person: person.to_owned(),
+            change,
         };
+        let asked_here = Asked::new(caller, request, &action)?;
         self.audited(caller, request, action, async {
-            let account = self.everyone(page).await.and_then(|people| {
-                people
-                    .into_iter()
-                    .find(|member| member.member == person)
-                    .and_then(|member| member.account)
-            });
+            let holder = self.key_holder(&asked_here, page, person).await?;
             let asked = RemoveMemberRequest {
                 request_id: request_id_for("remove_person", page, request),
                 revision: change,
@@ -206,9 +253,12 @@ impl PageBuilders {
                 .remove(page, person, &asked)
                 .await
                 .map_err(of_person)?;
-            let left = match account {
-                Some(account) => self.parts.keys.take_back(page, &account).await.err(),
-                None => None,
+            let left = match holder {
+                KeyHolder::Account(account) => {
+                    self.parts.keys.take_back(page, &account).await.err()
+                }
+                KeyHolder::NoAccountYet => None,
+                KeyHolder::NotOnTheList => Some("key_holder_not_known"),
             };
             Ok(Done {
                 answer: (),

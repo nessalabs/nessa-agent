@@ -1,8 +1,12 @@
 use async_trait::async_trait;
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore};
 
-use crate::application::{ReleaseRecord, ReleaseRecords, Source};
+use crate::application::{
+    KeptRequest, KeptRequests, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
+};
 use crate::domain::BuildersProblem;
+
+const MOST_KEPT_REQUESTS: i64 = 2_000;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "page_release_records",
@@ -11,24 +15,46 @@ CREATE TABLE release_records(
     page TEXT NOT NULL,
     release TEXT NOT NULL,
     digest TEXT NOT NULL,
-    taken INTEGER NOT NULL CHECK(taken IN (0, 1)),
-    merges INTEGER,
     artifact TEXT,
     version INTEGER,
     note TEXT,
     PRIMARY KEY(page, release),
-    CHECK((artifact IS NULL) = (version IS NULL)));",
+    CHECK((artifact IS NULL) = (version IS NULL)));
+CREATE TABLE taken_records(
+    page TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    release TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    merges INTEGER,
+    PRIMARY KEY(page, artifact, release));
+CREATE TABLE kept_requests(
+    key TEXT PRIMARY KEY,
+    seq INTEGER NOT NULL UNIQUE,
+    ask TEXT NOT NULL,
+    plan TEXT NOT NULL,
+    answer TEXT);",
     postgres: "CREATE TABLE release_records(
     page text NOT NULL,
     release text NOT NULL,
     digest text NOT NULL,
-    taken bigint NOT NULL CHECK(taken IN (0, 1)),
-    merges bigint,
     artifact text,
     version bigint,
     note text,
     PRIMARY KEY(page, release),
-    CHECK((artifact IS NULL) = (version IS NULL)));",
+    CHECK((artifact IS NULL) = (version IS NULL)));
+CREATE TABLE taken_records(
+    page text NOT NULL,
+    artifact text NOT NULL,
+    release text NOT NULL,
+    digest text NOT NULL,
+    merges bigint,
+    PRIMARY KEY(page, artifact, release));
+CREATE TABLE kept_requests(
+    key text PRIMARY KEY,
+    seq bigint NOT NULL UNIQUE,
+    ask text NOT NULL,
+    plan text NOT NULL,
+    answer text);",
 };
 
 #[derive(Clone)]
@@ -64,14 +90,12 @@ fn number(value: Option<i64>) -> Result<Option<u32>, SqlError> {
 }
 
 fn record(row: &Row) -> Result<ReleaseRecord, SqlError> {
-    let artifact: Option<String> = row.get(4)?;
-    let version = number(row.get(5)?)?;
-    let note: Option<String> = row.get(6)?;
+    let artifact: Option<String> = row.get(2)?;
+    let version = number(row.get(3)?)?;
+    let note: Option<String> = row.get(4)?;
     Ok(ReleaseRecord {
         release: row.get(0)?,
         digest: row.get(1)?,
-        taken: row.get::<i64>(2)? == 1,
-        merges: number(row.get(3)?)?,
         source: artifact.zip(version).map(|(artifact, version)| Source {
             artifact,
             version,
@@ -87,7 +111,7 @@ impl ReleaseRecords for SqlReleaseRecords {
         self.run(move |store| {
             store.read(|tx| {
                 tx.query(
-                    "SELECT release, digest, taken, merges, artifact, version, note \
+                    "SELECT release, digest, artifact, version, note \
                      FROM release_records WHERE page = ?1 ORDER BY release",
                     params![page],
                 )?
@@ -104,21 +128,68 @@ impl ReleaseRecords for SqlReleaseRecords {
         let record = record.clone();
         self.run(move |store| {
             store.write(|tx| {
-                let taken = i64::from(record.taken);
-                let merges = record.merges.map(i64::from);
                 let artifact = record.source.as_ref().map(|source| source.artifact.clone());
-                let version = record.source.as_ref().map(|source| i64::from(source.version));
+                let version = record
+                    .source
+                    .as_ref()
+                    .map(|source| i64::from(source.version));
                 let note = record.source.and_then(|source| source.note);
                 tx.execute(
-                    "INSERT INTO release_records(page, release, digest, taken, merges, artifact, version, note) \
-                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+                    "INSERT INTO release_records(page, release, digest, artifact, version, note) \
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6) \
                      ON CONFLICT(page, release) DO UPDATE SET \
-                     merges = CASE WHEN excluded.taken = 1 THEN excluded.merges ELSE release_records.merges END, \
-                     taken = CASE WHEN excluded.taken = 1 THEN 1 ELSE release_records.taken END, \
                      artifact = COALESCE(release_records.artifact, excluded.artifact), \
                      version = COALESCE(release_records.version, excluded.version), \
                      note = COALESCE(release_records.note, excluded.note)",
-                    params![page, record.release, record.digest, taken, merges, artifact, version, note],
+                    params![page, record.release, record.digest, artifact, version, note],
+                )?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn taken(&self, page: &str, artifact: &str) -> Result<Vec<TakenRecord>, BuildersProblem> {
+        let page = page.to_owned();
+        let artifact = artifact.to_owned();
+        self.run(move |store| {
+            store.read(|tx| {
+                tx.query(
+                    "SELECT release, digest, merges FROM taken_records \
+                     WHERE page = ?1 AND artifact = ?2 ORDER BY release",
+                    params![page, artifact],
+                )?
+                .iter()
+                .map(|row| {
+                    Ok(TakenRecord {
+                        artifact: artifact.clone(),
+                        release: row.get(0)?,
+                        digest: row.get(1)?,
+                        merges: number(row.get(2)?)?,
+                    })
+                })
+                .collect()
+            })
+        })
+        .await
+    }
+
+    async fn keep_taken(&self, page: &str, record: &TakenRecord) -> Result<(), BuildersProblem> {
+        let page = page.to_owned();
+        let record = record.clone();
+        self.run(move |store| {
+            store.write(|tx| {
+                tx.execute(
+                    "INSERT INTO taken_records(page, artifact, release, digest, merges) \
+                     VALUES(?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT(page, artifact, release) DO UPDATE SET merges = excluded.merges",
+                    params![
+                        page,
+                        record.artifact,
+                        record.release,
+                        record.digest,
+                        record.merges.map(i64::from)
+                    ],
                 )?;
                 Ok(())
             })
@@ -130,7 +201,96 @@ impl ReleaseRecords for SqlReleaseRecords {
         let page = page.to_owned();
         self.run(move |store| {
             store.write(|tx| {
-                tx.execute("DELETE FROM release_records WHERE page = ?1", params![page])?;
+                tx.execute(
+                    "DELETE FROM release_records WHERE page = ?1",
+                    params![page.clone()],
+                )?;
+                tx.execute("DELETE FROM taken_records WHERE page = ?1", params![page])?;
+                Ok(())
+            })
+        })
+        .await
+    }
+}
+
+fn kept(row: &Row) -> Result<KeptRequest, SqlError> {
+    Ok(KeptRequest {
+        ask: row.get(0)?,
+        plan: row.get(1)?,
+        answer: row.get(2)?,
+    })
+}
+
+const KEPT: &str = "SELECT ask, plan, answer FROM kept_requests WHERE key = ?1";
+
+#[async_trait]
+impl KeptRequests for SqlReleaseRecords {
+    async fn find(&self, key: &str) -> Result<Option<KeptRequest>, BuildersProblem> {
+        let key = key.to_owned();
+        self.run(move |store| {
+            store.read(|tx| tx.query(KEPT, params![key])?.first().map(kept).transpose())
+        })
+        .await
+    }
+
+    async fn begin(
+        &self,
+        key: &str,
+        ask: &str,
+        plan: &str,
+    ) -> Result<KeptRequest, BuildersProblem> {
+        let begun = KeptRequest {
+            ask: ask.to_owned(),
+            plan: plan.to_owned(),
+            answer: None,
+        };
+        let key = key.to_owned();
+        self.run(move |store| {
+            store.write(|tx| {
+                if let Some(row) = tx.query(KEPT, params![key.clone()])?.first() {
+                    return kept(row);
+                }
+                let last: i64 = tx
+                    .query("SELECT COALESCE(MAX(seq), 0) FROM kept_requests", params![])?
+                    .first()
+                    .map_or(Ok(0), |row| row.get(0))?;
+                tx.execute(
+                    "INSERT INTO kept_requests(key, seq, ask, plan) VALUES(?1, ?2, ?3, ?4)",
+                    params![key.clone(), last + 1, begun.ask.clone(), begun.plan.clone()],
+                )?;
+                tx.execute(
+                    "DELETE FROM kept_requests WHERE seq <= ?1",
+                    params![last + 1 - MOST_KEPT_REQUESTS],
+                )?;
+                Ok(begun.clone())
+            })
+        })
+        .await
+    }
+
+    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem> {
+        let key = key.to_owned();
+        let answer = answer.to_owned();
+        self.run(move |store| {
+            store.write(|tx| {
+                tx.execute(
+                    "UPDATE kept_requests SET answer = ?2 WHERE key = ?1",
+                    params![key.clone(), answer.clone()],
+                )?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn forget(&self, key: &str) -> Result<(), BuildersProblem> {
+        let key = key.to_owned();
+        self.run(move |store| {
+            store.write(|tx| {
+                tx.execute(
+                    "DELETE FROM kept_requests WHERE key = ?1",
+                    params![key.clone()],
+                )?;
                 Ok(())
             })
         })

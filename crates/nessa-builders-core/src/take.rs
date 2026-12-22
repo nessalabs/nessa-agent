@@ -4,6 +4,7 @@ pub struct Here<V> {
     pub newest: V,
     pub has_live: bool,
     pub was_live: bool,
+    pub waiting: Option<V>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +19,7 @@ pub enum TakeAsk<V> {
 pub enum TakeDecision<V> {
     Create,
     AlreadyIn(V),
-    Add { over: V, merge: bool },
+    Add { over: V, merge: Option<V> },
     Unpublished,
     Stale(V),
 }
@@ -38,11 +39,11 @@ pub fn decide_take<V: Copy + PartialEq>(here: Option<Here<V>>, ask: TakeAsk<V>) 
     match (here.was_live, ask) {
         (true, _) => TakeDecision::Add {
             over: here.newest,
-            merge: false,
+            merge: here.waiting,
         },
         (false, TakeAsk::Over(_)) => TakeDecision::Add {
             over: here.newest,
-            merge: true,
+            merge: Some(here.newest),
         },
         (false, TakeAsk::Unasked) => TakeDecision::Unpublished,
     }

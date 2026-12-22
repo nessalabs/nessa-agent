@@ -3,7 +3,7 @@ use nessa_cloud_contract::{Member, Page, PageStanding, ReleaseSummary};
 
 use super::people::member_of;
 use super::service::{PageBuilders, MOST_PAGES};
-use super::{Caller, ReleaseRecord, Source, VersionHere};
+use super::{Caller, ReleaseRecord, Source, TakenRecord, VersionHere};
 use crate::domain::{BuildersProblem, PagesProblem, Published};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,19 +25,33 @@ pub(super) fn of_page(problem: PagesProblem) -> BuildersProblem {
     }
 }
 
-fn known(records: &[ReleaseRecord]) -> Vec<Known<&str>> {
-    records
+fn known(taken: &[TakenRecord]) -> Vec<Known<&str>> {
+    taken
         .iter()
         .map(|record| Known {
             digest: record.digest.as_str(),
-            taken: record.taken,
+            taken: true,
         })
         .collect()
+}
+
+pub(super) fn waiting(versions: &[VersionHere], taken: &[TakenRecord]) -> Option<u32> {
+    let newest = versions.first()?;
+    let merges = taken.iter().find_map(|record| {
+        (record.digest == newest.digest)
+            .then_some(record.merges)
+            .flatten()
+    });
+    merging(
+        &newest.digest,
+        merges.map(|version| (&newest.digest, version)),
+    )
 }
 
 pub(super) fn has(
     versions: &[VersionHere],
     records: &[ReleaseRecord],
+    taken: &[TakenRecord],
     release: Option<&str>,
 ) -> bool {
     let digest = records
@@ -47,7 +61,7 @@ pub(super) fn has(
     has_release(
         versions.iter().map(|version| version.digest.as_str()),
         digest.as_ref(),
-        &known(records),
+        &known(taken),
     )
 }
 
@@ -135,20 +149,16 @@ impl PageBuilders {
         };
         let versions = self.parts.shelf.versions(caller, &artifact).await?;
         let newest = versions.first();
-        let taken_over = records.iter().find_map(|record| {
-            let version = record.merges?;
-            (Some(&record.digest) == newest.map(|newest| &newest.digest))
-                .then_some((&record.digest, version))
-        });
+        let taken = self.parts.records.taken(page_id, &artifact).await?;
         let published = match newest {
             Some(newest) => self.was_live(page_id, newest, &records).await?,
             None => false,
         };
         Ok(StandingHere {
             newest: newest.map(|newest| newest.number),
-            has_live: live.is_none() || has(&versions, &records, live.as_deref()),
+            has_live: live.is_none() || has(&versions, &records, &taken, live.as_deref()),
             published,
-            merging: newest.and_then(|newest| merging(&newest.digest, taken_over)),
+            merging: waiting(&versions, &taken),
             artifact: Some(artifact),
             live: live_here,
             you,
@@ -167,7 +177,8 @@ impl PageBuilders {
         };
         let records = self.parts.records.of(&page.page).await?;
         let versions = self.up_to(caller, artifact, version).await?;
-        if has(&versions, &records, Some(&live)) {
+        let taken = self.parts.records.taken(&page.page, artifact).await?;
+        if has(&versions, &records, &taken, Some(&live)) {
             return Ok(());
         }
         Err(self.behind(page, live).await)
@@ -183,15 +194,26 @@ impl PageBuilders {
             .draft
             .as_ref()
             .map(|draft| (draft.release.as_str(), draft.over.as_deref()));
+        let is_the_draft = draft.is_some_and(|(current, _)| current == release);
+        let was_live = !is_the_draft
+            && self
+                .every_release(&page.page)
+                .await?
+                .iter()
+                .any(|one| one.release == release && one.last_live_at_ms.is_some());
         let decision = decide_release(
             &release,
             draft
                 .as_ref()
                 .map(|(release, over)| (release, over.as_ref())),
             live.as_deref().as_ref(),
+            was_live,
         );
         match (decision, live) {
-            (ReleaseDecision::Go, _) | (ReleaseDecision::Behind, None) => Ok(()),
+            (ReleaseDecision::Go, _) => Ok(()),
+            (ReleaseDecision::NotTheDraft, _) | (ReleaseDecision::Behind, None) => {
+                Err(BuildersProblem::AnotherDraft)
+            }
             (ReleaseDecision::Behind, Some(live)) => Err(self.behind(page, live).await),
         }
     }
@@ -210,8 +232,6 @@ impl PageBuilders {
                 &ReleaseRecord {
                     release: release.to_owned(),
                     digest: digest.to_owned(),
-                    taken: false,
-                    merges: None,
                     source: Some(source),
                 },
             )

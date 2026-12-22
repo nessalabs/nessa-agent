@@ -35,6 +35,7 @@ impl PageBuilders {
         let action = Action::RestoreSave {
             page: page.to_owned(),
             save: save.to_owned(),
+            change,
         };
         self.audited(caller, request, action, async {
             let live = self.parts.pages.live_page(page).await.map_err(of_page)?;

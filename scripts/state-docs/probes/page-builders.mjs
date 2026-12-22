@@ -63,6 +63,19 @@ export const probes = [
     ["     /\\ known' = known \\cup {r}\n", "     /\\ UNCHANGED known\n"],
   ),
   probe(
+    builders,
+    "Forget the version that waits to be merged when another live version comes in",
+    ["NothingHidden"],
+    ["Carried == Waiting", "Carried == 0"],
+  ),
+  probe(
+    draft,
+    "Put a draft live that was closed or replaced",
+    ["NothingLost"],
+    ["MayGo(r) == page.draft = r /\\ HasLive", "MayGo(r) == page.draft = r => HasLive"],
+    ["Len(made) < MaxMade", "Len(made) < 1"],
+  ),
+  probe(
     draft,
     "Replace whatever draft is there",
     ["DraftSeen"],

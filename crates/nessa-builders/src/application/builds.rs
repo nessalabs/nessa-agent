@@ -1,17 +1,50 @@
 use nessa_builders_core::{decide_take, Here, TakeAsk, TakeDecision};
 use nessa_cloud_contract::{Page, PageKind, PrivateIndex, PublicFile, Release, ReleaseContent};
+use serde::{Deserialize, Serialize};
 
+use super::kept::{Asked, Remembered};
 use super::service::{Done, PageBuilders};
-use super::standing::{has, of_page};
-use super::{Action, Added, Caller, Filed, Place, ReleaseRecord};
+use super::standing::{has, of_page, waiting};
+use super::{Action, Added, Caller, Filed, Made, Place, ReleaseRecord, TakenRecord};
 use crate::domain::{digest_of, plain_file, start_file, BuildersProblem, NewFile, PagesProblem};
 
 const MOST_INDEX_BYTES: u64 = 1024 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+const MOST_TAKES: usize = 2;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Taken {
     pub filed: Filed,
     pub release: String,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Step {
+    Make,
+    Add {
+        artifact: String,
+        over: u32,
+        merge: Option<u32>,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+struct TakePlan {
+    release: String,
+    step: Step,
+}
+
+enum Next {
+    Already(Filed),
+    Do(Step),
+}
+
+#[derive(Serialize, Deserialize)]
+struct CopyPlan {
+    kind: PageKind,
+    release: String,
+    digest: String,
+    bytes: u64,
 }
 
 fn new_file(kind: PageKind, address: &str, bytes: Vec<u8>) -> NewFile {
@@ -44,8 +77,9 @@ impl PageBuilders {
             page: page_id.to_owned(),
             over,
         };
+        let asked = Asked::new(caller, request, &action)?;
         self.audited(caller, request, action, async {
-            let taken = self.take(caller, request, page_id, over).await?;
+            let taken = self.take(caller, &asked, page_id, over).await?;
             let result = format!("{}@{}", taken.filed.artifact, taken.filed.version);
             Ok(Done::with(taken, result))
         })
@@ -55,102 +89,159 @@ impl PageBuilders {
     async fn take(
         &self,
         caller: &Caller,
-        request: &str,
+        asked: &Asked,
         page_id: &str,
         over: Option<u32>,
     ) -> Result<Taken, BuildersProblem> {
-        let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
-        let release_id = self
-            .live_release(&page)
-            .await?
-            .ok_or(BuildersProblem::ReleaseNotFound)?;
-        let release = self
-            .parts
-            .pages
-            .release(page_id, &release_id)
-            .await
-            .map_err(of_page)?;
-        let file = new_file(
-            page.kind,
-            &page.address,
-            self.main_bytes(&page, &release).await?,
-        );
-        let mut record = ReleaseRecord {
-            release: release_id.clone(),
-            digest: file.digest.clone(),
-            taken: false,
-            merges: None,
-            source: None,
-        };
-        let artifact = self.parts.shelf.artifact_of(caller, page_id).await?;
-        let versions = match &artifact {
-            Some(artifact) => self.parts.shelf.versions(caller, artifact).await?,
-            None => Vec::new(),
-        };
-        let mut records = self.parts.records.of(page_id).await?;
-        if !records.iter().any(|known| known.release == release_id) {
-            records.push(record.clone());
+        if let Some(kept) = self.recall::<TakePlan, Taken>(asked).await? {
+            if let Some(taken) = kept.answer {
+                return Ok(taken);
+            }
+            let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
+            let file = self.file_of(&page, &kept.plan.release).await?;
+            if let Some(taken) = self
+                .carry_out(caller, asked, page_id, kept.plan, file)
+                .await?
+            {
+                return Ok(taken);
+            }
         }
+        for _ in 0..MOST_TAKES {
+            let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
+            let release = self
+                .live_release(&page)
+                .await?
+                .ok_or(BuildersProblem::ReleaseNotFound)?;
+            let file = self.file_of(&page, &release).await?;
+            let step = match self
+                .next_step(caller, page_id, &release, &file.digest, over)
+                .await?
+            {
+                Next::Already(filed) => return Ok(Taken { filed, release }),
+                Next::Do(step) => step,
+            };
+            let plan = TakePlan { release, step };
+            let kept = self.begin(asked, &plan).await?;
+            let file = if kept.release == plan.release {
+                file
+            } else {
+                self.file_of(&page, &kept.release).await?
+            };
+            if let Some(taken) = self.carry_out(caller, asked, page_id, kept, file).await? {
+                return Ok(taken);
+            }
+        }
+        Err(BuildersProblem::StorageUnavailable)
+    }
+
+    async fn next_step(
+        &self,
+        caller: &Caller,
+        page_id: &str,
+        release: &str,
+        digest: &str,
+        over: Option<u32>,
+    ) -> Result<Next, BuildersProblem> {
+        self.parts
+            .records
+            .keep(
+                page_id,
+                &ReleaseRecord {
+                    release: release.to_owned(),
+                    digest: digest.to_owned(),
+                    source: None,
+                },
+            )
+            .await?;
+        let Some(artifact) = self.parts.shelf.artifact_of(caller, page_id).await? else {
+            return Ok(Next::Do(Step::Make));
+        };
+        let versions = self.parts.shelf.versions(caller, &artifact).await?;
+        let records = self.parts.records.of(page_id).await?;
+        let taken = self.parts.records.taken(page_id, &artifact).await?;
         let here = match versions.first() {
             Some(newest) => Some(Here {
                 newest: newest.number,
-                has_live: has(&versions, &records, Some(&release_id)),
+                has_live: has(&versions, &records, &taken, Some(release)),
                 was_live: self.was_live(page_id, newest, &records).await?,
+                waiting: waiting(&versions, &taken),
             }),
             None => None,
         };
-        let filed = match (
-            decide_take(here, over.map_or(TakeAsk::Unasked, TakeAsk::Over)),
-            artifact,
-        ) {
-            (TakeDecision::Create, _) | (_, None) => {
-                self.parts.records.keep(page_id, &record).await?;
-                let filed = self
-                    .parts
-                    .shelf
-                    .make(caller, request, &Place::default(), file)
-                    .await?;
-                self.parts
-                    .shelf
-                    .link(caller, page_id, &filed.artifact)
-                    .await?;
-                filed
-            }
-            (TakeDecision::AlreadyIn(newest), Some(artifact)) => {
-                self.parts.records.keep(page_id, &record).await?;
+        match decide_take(here, over.map_or(TakeAsk::Unasked, TakeAsk::Over)) {
+            TakeDecision::Create => Err(BuildersProblem::ArtifactNotFound),
+            TakeDecision::AlreadyIn(newest) => {
                 let version = versions
                     .iter()
-                    .find(|version| version.digest == file.digest)
+                    .find(|version| version.digest == digest)
                     .map_or(newest, |version| version.number);
-                Filed { artifact, version }
+                Ok(Next::Already(Filed { artifact, version }))
             }
-            (TakeDecision::Add { over, merge }, Some(artifact)) => {
-                record.taken = true;
-                record.merges = merge.then_some(over);
-                self.parts.records.keep(page_id, &record).await?;
-                match self
-                    .parts
-                    .shelf
-                    .add(caller, request, &artifact, over, file)
-                    .await?
-                {
+            TakeDecision::Add { over, merge } => Ok(Next::Do(Step::Add {
+                artifact,
+                over,
+                merge,
+            })),
+            TakeDecision::Unpublished => Err(BuildersProblem::UnpublishedVersions),
+            TakeDecision::Stale(newest) => Err(BuildersProblem::NewerVersion { newest }),
+        }
+    }
+
+    async fn carry_out(
+        &self,
+        caller: &Caller,
+        asked: &Asked,
+        page_id: &str,
+        plan: TakePlan,
+        file: NewFile,
+    ) -> Result<Option<Taken>, BuildersProblem> {
+        let shelf = &self.parts.shelf;
+        let filed = match plan.step {
+            Step::Make => match shelf.make_for(caller, &asked.key, page_id, file).await? {
+                Made::Filed(filed) => filed,
+                Made::AlreadyThere { .. } => {
+                    self.forget(asked).await?;
+                    return Ok(None);
+                }
+            },
+            Step::Add {
+                artifact,
+                over,
+                merge,
+            } => {
+                let record = TakenRecord {
+                    artifact: artifact.clone(),
+                    release: plan.release.clone(),
+                    digest: file.digest.clone(),
+                    merges: merge,
+                };
+                self.parts.records.keep_taken(page_id, &record).await?;
+                match shelf.add(caller, &asked.key, &artifact, over, file).await? {
                     Added::Filed(filed) => filed,
                     Added::Stale { newest } => {
+                        self.forget(asked).await?;
                         return Err(BuildersProblem::NewerVersion { newest });
                     }
                 }
             }
-            (TakeDecision::Unpublished, Some(_)) => {
-                return Err(BuildersProblem::UnpublishedVersions);
-            }
-            (TakeDecision::Stale(newest), Some(_)) => {
-                return Err(BuildersProblem::NewerVersion { newest });
-            }
         };
-        Ok(Taken {
+        let taken = Taken {
             filed,
-            release: release_id,
-        })
+            release: plan.release,
+        };
+        self.finish(asked, &taken).await?;
+        Ok(Some(taken))
+    }
+
+    async fn file_of(&self, page: &Page, release: &str) -> Result<NewFile, BuildersProblem> {
+        let release = self
+            .parts
+            .pages
+            .release(&page.page, release)
+            .await
+            .map_err(of_page)?;
+        let bytes = self.main_bytes(page, &release).await?;
+        Ok(new_file(page.kind, &page.address, bytes))
     }
 
     async fn main_bytes(&self, page: &Page, release: &Release) -> Result<Vec<u8>, BuildersProblem> {
@@ -214,35 +305,67 @@ impl PageBuilders {
             .ok_or(BuildersProblem::InvalidLink)?;
         let action = Action::Copy {
             address: address.clone(),
+            place: place.clone(),
         };
+        let asked = Asked::new(caller, request, &action)?;
         self.audited(caller, request, action, async {
-            let found = self
-                .parts
-                .pages
-                .page_to_copy(&address)
-                .await
-                .map_err(of_page)?;
-            let ReleaseContent::Public { files } = &found.release.content else {
-                return Err(BuildersProblem::Pages(PagesProblem::Malformed));
-            };
-            let file = plain_file(found.kind, files, self.parts.most_file_bytes)?;
-            let bytes = self
-                .parts
-                .pages
-                .file_to_copy(&address, &found.release.release, &file.digest, file.bytes)
-                .await
-                .map_err(of_page)?;
-            let file = new_file(found.kind, &address, matching(bytes, &file.digest)?);
-            let filed = self.parts.shelf.make(caller, request, place, file).await?;
-            let result = format!("{}@{}", filed.artifact, filed.version);
-            Ok(Done::with(
-                Taken {
-                    filed,
-                    release: found.release.release,
-                },
-                result,
-            ))
+            let taken = self.make_copy(caller, &asked, &address, place).await?;
+            let result = format!("{}@{}", taken.filed.artifact, taken.filed.version);
+            Ok(Done::with(taken, result))
         })
         .await
+    }
+
+    async fn make_copy(
+        &self,
+        caller: &Caller,
+        asked: &Asked,
+        address: &str,
+        place: &Place,
+    ) -> Result<Taken, BuildersProblem> {
+        let plan = match self.recall::<CopyPlan, Taken>(asked).await? {
+            Some(Remembered {
+                answer: Some(taken),
+                ..
+            }) => return Ok(taken),
+            Some(Remembered { plan, .. }) => plan,
+            None => {
+                let found = self
+                    .parts
+                    .pages
+                    .page_to_copy(address)
+                    .await
+                    .map_err(of_page)?;
+                let ReleaseContent::Public { files } = &found.release.content else {
+                    return Err(BuildersProblem::Pages(PagesProblem::Malformed));
+                };
+                let file = plain_file(found.kind, files, self.parts.most_file_bytes)?;
+                let plan = CopyPlan {
+                    kind: found.kind,
+                    release: found.release.release.clone(),
+                    digest: file.digest.clone(),
+                    bytes: file.bytes,
+                };
+                self.begin(asked, &plan).await?
+            }
+        };
+        let bytes = self
+            .parts
+            .pages
+            .file_to_copy(address, &plan.release, &plan.digest, plan.bytes)
+            .await
+            .map_err(of_page)?;
+        let file = new_file(plan.kind, address, matching(bytes, &plan.digest)?);
+        let filed = self
+            .parts
+            .shelf
+            .make(caller, &asked.key, place, file)
+            .await?;
+        let taken = Taken {
+            filed,
+            release: plan.release,
+        };
+        self.finish(asked, &taken).await?;
+        Ok(taken)
     }
 }

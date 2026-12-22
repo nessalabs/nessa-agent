@@ -28,6 +28,7 @@ Replaces(b) == op[b].saw = page.draft
 Already(b) == page.draft = op[b].r
 Closes(b) == op[b].r = page.draft
 HasLive == page.over = page.live
+MayGo(r) == page.draft = r /\ HasLive
 Unmoved(b) == op[b].at = page.live
 
 \* A new release, tried as the draft. It has in it what was live when it began.
@@ -59,10 +60,13 @@ Close(b) ==
      ELSE UNCHANGED <<page, unseen>>
   /\ UNCHANGED <<made, lost>>
 
-\* Any builder may put the draft live, also one they did not make.
+\* Any builder may put the draft live, also one they did not make. The window
+\* they press it in can be old, so they may name any draft there ever was.
 WantLive(b) ==
-  /\ op[b].k = "idle" /\ page.draft # 0 /\ HasLive
-  /\ op' = [op EXCEPT ![b] = [k |-> "live", r |-> page.draft, saw |-> 0, at |-> page.live]]
+  /\ op[b].k = "idle"
+  /\ \E r \in 1..Len(made) :
+       /\ MayGo(r)
+       /\ op' = [op EXCEPT ![b] = [k |-> "live", r |-> r, saw |-> 0, at |-> page.live]]
   /\ UNCHANGED <<page, made, count, unseen, lost>>
 
 GoLive(b) ==

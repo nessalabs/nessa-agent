@@ -7,6 +7,8 @@ use nessa_cloud_contract::{
     RestoreSaveRequest, SavePage, SetDraftRequest,
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::domain::{BuildersProblem, NewFile, PagesProblem};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,7 +88,7 @@ pub trait Pages: Send + Sync {
     ) -> Result<ReplacedContent, PagesProblem>;
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Place {
     pub folder: Option<String>,
     pub project: Option<String>,
@@ -98,10 +100,16 @@ pub struct VersionHere {
     pub digest: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Filed {
     pub artifact: String,
     pub version: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Made {
+    Filed(Filed),
+    AlreadyThere { artifact: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,12 +140,13 @@ pub trait Shelf: Send + Sync {
         file: NewFile,
     ) -> Result<Filed, BuildersProblem>;
 
-    async fn link(
+    async fn make_for(
         &self,
         caller: &Caller,
+        request: &str,
         page: &str,
-        artifact: &str,
-    ) -> Result<(), BuildersProblem>;
+        file: NewFile,
+    ) -> Result<Made, BuildersProblem>;
 
     async fn add(
         &self,
@@ -160,9 +169,15 @@ pub struct Source {
 pub struct ReleaseRecord {
     pub release: String,
     pub digest: String,
-    pub taken: bool,
-    pub merges: Option<u32>,
     pub source: Option<Source>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenRecord {
+    pub artifact: String,
+    pub release: String,
+    pub digest: String,
+    pub merges: Option<u32>,
 }
 
 #[async_trait]
@@ -171,7 +186,30 @@ pub trait ReleaseRecords: Send + Sync {
 
     async fn keep(&self, page: &str, record: &ReleaseRecord) -> Result<(), BuildersProblem>;
 
+    async fn taken(&self, page: &str, artifact: &str) -> Result<Vec<TakenRecord>, BuildersProblem>;
+
+    async fn keep_taken(&self, page: &str, record: &TakenRecord) -> Result<(), BuildersProblem>;
+
     async fn forget(&self, page: &str) -> Result<(), BuildersProblem>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptRequest {
+    pub ask: String,
+    pub plan: String,
+    pub answer: Option<String>,
+}
+
+#[async_trait]
+pub trait KeptRequests: Send + Sync {
+    async fn find(&self, key: &str) -> Result<Option<KeptRequest>, BuildersProblem>;
+
+    async fn begin(&self, key: &str, ask: &str, plan: &str)
+        -> Result<KeptRequest, BuildersProblem>;
+
+    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem>;
+
+    async fn forget(&self, key: &str) -> Result<(), BuildersProblem>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -213,7 +251,7 @@ pub trait ReleaseMaker: Send + Sync {
     ) -> Result<MadeRelease, BuildersProblem>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum Action {
     TakeIn {
         page: String,
@@ -221,6 +259,7 @@ pub enum Action {
     },
     Copy {
         address: String,
+        place: Place,
     },
     SetDraft {
         page: String,
@@ -239,16 +278,36 @@ pub enum Action {
     SetRole {
         page: String,
         person: String,
+        change: u64,
+        was: Option<&'static str>,
         role: &'static str,
     },
     RemovePerson {
         page: String,
         person: String,
+        change: u64,
     },
     RestoreSave {
         page: String,
         save: String,
+        change: u64,
     },
+}
+
+impl Action {
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::TakeIn { .. } => "take-in",
+            Self::Copy { .. } => "copy",
+            Self::SetDraft { .. } => "set-draft",
+            Self::CloseDraft { .. } => "close-draft",
+            Self::Invite { .. } => "invite",
+            Self::SetRole { .. } => "set-role",
+            Self::RemovePerson { .. } => "remove-person",
+            Self::RestoreSave { .. } => "restore-save",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -79,18 +79,21 @@ impl Gateway {
         let disk = tempfile::tempdir().unwrap();
         let private = disk.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let records = nessa_sql::SqlStore::sqlite(
-            &private.join("records.db"),
-            SCHEMA,
-            nessa_deployment::Epoch::new(1).unwrap(),
-        )
-        .unwrap();
+        let records = SqlReleaseRecords::new(
+            nessa_sql::SqlStore::sqlite(
+                &private.join("records.db"),
+                SCHEMA,
+                nessa_deployment::Epoch::new(1).unwrap(),
+            )
+            .unwrap(),
+        );
         let pages = service.as_account(account);
         let shelf = StandInShelf::new();
         let builders = Arc::new(PageBuilders::new(BuildersParts {
             pages: Arc::new(WirePages::new(Arc::new(StandInWire::new(pages.clone())))),
             shelf: shelf.clone(),
-            records: Arc::new(SqlReleaseRecords::new(records)),
+            records: Arc::new(records.clone()),
+            requests: Arc::new(records),
             keys: StandInKeys::new(Handed::NoKeyNeeded),
             maker: StandInMaker::new(pages.clone(), shelf.clone()),
             audit: Arc::new(DurableBuildersAudit::new(
@@ -418,4 +421,47 @@ async fn an_answer_that_got_lost_is_unconfirmed_and_a_read_is_unavailable() {
     dana.pages.fail_next("members", [Fault::Offline]);
     let unread = dana.ask("page.people", json!({"pageId": page})).await;
     assert_eq!(unread.unwrap_err(), "nessa_cloud_upstream_unavailable");
+}
+
+#[tokio::test]
+async fn a_long_name_still_fits_the_answer() {
+    let (service, page, dana) = owned_page().await;
+    let name = "名".repeat(200);
+    service.join(&page, "user_maya", &name, CloudPageRole::Build);
+    let listed = dana
+        .ask("page.people", json!({"pageId": page}))
+        .await
+        .unwrap();
+    let shown = listed["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|person| person["name"].as_str())
+        .find(|shown| shown.starts_with('名'))
+        .unwrap()
+        .to_owned();
+    assert_eq!(shown.len(), 318);
+    assert!(name.starts_with(&shown));
+}
+
+#[tokio::test]
+async fn an_id_that_is_none_is_refused_before_it_is_recorded() {
+    let (_, _, dana) = owned_page().await;
+    for (method, params) in [
+        (
+            "page.checkOut",
+            json!({"requestId": "one", "pageId": "maya@example.com"}),
+        ),
+        (
+            "page.removePerson",
+            json!({"requestId": "one", "pageId": "page_1", "personId": "maya@example.com", "expectedPersonChange": 1}),
+        ),
+        (
+            "page.copy",
+            json!({"requestId": "one", "url": "https://trip-planner-dana.nessa.page", "place": {"folderId": "maya@example.com"}}),
+        ),
+    ] {
+        assert_eq!(dana.ask(method, params).await.unwrap_err(), "invalid_request");
+    }
+    assert!(!dana.disk.path().join("audit").exists());
 }

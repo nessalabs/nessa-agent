@@ -38,12 +38,43 @@ pub(super) fn caller(session: &AuthenticatedSession) -> Caller {
     }
 }
 
+const MOST_NAME_BYTES: usize = 200;
+
+fn known(fits: bool) -> Result<(), PageErrorCode> {
+    fits.then_some(()).ok_or(PageErrorCode::InvalidRequest)
+}
+
 pub(super) fn request_fits(request: &str) -> Result<(), PageErrorCode> {
-    if (1..=256).contains(&request.len()) {
-        Ok(())
-    } else {
-        Err(PageErrorCode::InvalidRequest)
+    known((1..=256).contains(&request.len()))
+}
+
+pub(super) fn ids_fit(ids: &[&str]) -> Result<(), PageErrorCode> {
+    known(ids.iter().all(|id| {
+        (1..=64).contains(&id.len())
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    }))
+}
+
+pub(super) fn cursor_fits(cursor: Option<&str>) -> Result<(), PageErrorCode> {
+    known(cursor.is_none_or(|cursor| {
+        (1..=512).contains(&cursor.len())
+            && cursor
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    }))
+}
+
+pub(super) fn cut(name: &str, most_bytes: usize) -> &str {
+    if name.len() <= most_bytes {
+        return name;
     }
+    let end = (0..=most_bytes)
+        .rev()
+        .find(|at| name.is_char_boundary(*at))
+        .unwrap_or(0);
+    &name[..end]
 }
 
 pub(super) async fn asked<Params: DeserializeOwned>(
@@ -81,6 +112,7 @@ pub(super) fn code_of(problem: BuildersProblem) -> PageErrorCode {
         BuildersProblem::VaultLocked => PageErrorCode::VaultLocked,
         BuildersProblem::StorageUnavailable => PageErrorCode::PageStorageUnavailable,
         BuildersProblem::AuditUnavailable => PageErrorCode::PageAuditUnavailable,
+        BuildersProblem::AuditUnfinished => PageErrorCode::PublishUnconfirmed,
     }
 }
 
@@ -107,7 +139,8 @@ fn cloud_code(problem: &PagesProblem) -> PageErrorCode {
 
 fn shown(save: Save) -> PageSave {
     PageSave {
-        by: Some(save.by_name).filter(|name| save.replaced && !name.is_empty()),
+        by: Some(cut(&save.by_name, MOST_NAME_BYTES).to_owned())
+            .filter(|name| save.replaced && !name.is_empty()),
         save_id: save.save,
         at: save.at_ms,
     }
@@ -117,7 +150,9 @@ fn live(published: Published) -> PageLiveRelease {
     PageLiveRelease {
         release: published.release,
         person_id: published.person,
-        by: published.by,
+        by: published
+            .by
+            .map(|name| cut(&name, MOST_NAME_BYTES).to_owned()),
         at: published.at_ms,
     }
 }
@@ -130,8 +165,9 @@ fn version(number: u64) -> Result<u32, PageErrorCode> {
 }
 
 fn place(place: ArtifactPlace) -> Result<Place, PageErrorCode> {
-    if place.folder_id.is_some() && place.channel_id.is_some() {
-        return Err(PageErrorCode::InvalidRequest);
+    known(place.folder_id.is_none() || place.channel_id.is_none())?;
+    for id in [&place.folder_id, &place.channel_id].into_iter().flatten() {
+        ids_fit(&[id])?;
     }
     Ok(Place {
         folder: place.folder_id,
@@ -165,12 +201,10 @@ pub(super) async fn dispatch(
     };
     let id = frame.id.clone();
     let makes_an_artifact = matches!(frame.method.as_str(), "page.copy" | "page.checkOut");
-    if makes_an_artifact
-        && admit_grant(state, session, "conversation.write")
-            .await
-            .is_err()
-    {
-        return failure(&id, "forbidden");
+    if makes_an_artifact {
+        if let Err(code) = admit_grant(state, session, "conversation.write").await {
+            return failure(&id, code);
+        }
     }
     let caller = caller(session);
     let builders = &routes.builders;
@@ -184,6 +218,7 @@ pub(super) async fn dispatch(
     let answered = match frame.method.as_str() {
         "page.standing" => {
             asked::<PageStandingParams>(frame.params, async |params| {
+                ids_fit(&[&params.page_id])?;
                 let seen = routes.views.view(&params.page_id).await?.summary.seen;
                 let here = builders
                     .standing(&caller, &params.page_id)
@@ -209,6 +244,7 @@ pub(super) async fn dispatch(
         "page.checkOut" => {
             asked::<PageCheckOutParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id])?;
                 let over = params.over.map(version).transpose()?;
                 let taken = builders
                     .take_in(&caller, &params.request_id, &params.page_id, over)
@@ -237,6 +273,10 @@ pub(super) async fn dispatch(
         "page.publishDraft" => {
             asked::<PagePublishDraftParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id, &params.artifact_id])?;
+                if let Some(replaces) = &params.replaces {
+                    ids_fit(&[replaces])?;
+                }
                 let ask = DraftAsk {
                     page: params.page_id,
                     artifact: params.artifact_id,
@@ -261,6 +301,7 @@ pub(super) async fn dispatch(
         "page.closeDraft" => {
             asked::<PageCloseDraftParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id, &params.release])?;
                 builders
                     .close_draft(
                         &caller,
@@ -283,6 +324,8 @@ pub(super) async fn dispatch(
         }
         "page.saves" => {
             asked::<PageSavesParams>(frame.params, async |params| {
+                ids_fit(&[&params.page_id])?;
+                cursor_fits(params.cursor.as_deref())?;
                 let listed = builders
                     .saves(&params.page_id, params.cursor.as_deref())
                     .await
@@ -300,6 +343,7 @@ pub(super) async fn dispatch(
         "page.restoreSave" => {
             asked::<PageRestoreSaveParams>(frame.params, async |params| {
                 request_fits(&params.request_id)?;
+                ids_fit(&[&params.page_id, &params.save_id])?;
                 let put = builders
                     .restore_save(
                         &caller,

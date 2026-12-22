@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_builders::application::{
     AuditRecord, BuildersAudit, BuildersParts, Caller, Handed, Outcome, PageBuilders, Pages,
-    ReleaseMaker, ReleaseRecord, ReleaseRecords, Source,
+    ReleaseMaker, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
 };
 use nessa_builders::domain::{digest_of, BuildersProblem, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
@@ -79,8 +79,19 @@ impl ReleaseRecords for Records {
         self.kept.keep(page, record).await
     }
 
+    async fn taken(&self, page: &str, artifact: &str) -> Result<Vec<TakenRecord>, BuildersProblem> {
+        self.kept.taken(page, artifact).await
+    }
+
+    async fn keep_taken(&self, page: &str, record: &TakenRecord) -> Result<(), BuildersProblem> {
+        if *self.broken.lock().unwrap() {
+            return Err(BuildersProblem::StorageUnavailable);
+        }
+        self.kept.keep_taken(page, record).await
+    }
+
     async fn forget(&self, page: &str) -> Result<(), BuildersProblem> {
-        self.kept.forget(page).await
+        ReleaseRecords::forget(&self.kept, page).await
     }
 }
 
@@ -124,6 +135,16 @@ impl Nessa {
         )
     }
 
+    pub fn holding(
+        service: &Arc<StandInService>,
+        account: &str,
+        shelf: Arc<StandInShelf>,
+        via: Via,
+    ) -> Self {
+        let disk = tempfile::tempdir().unwrap();
+        Self::on(disk, service.as_account(account), shelf, via)
+    }
+
     fn on(disk: TempDir, pages: Arc<StandInPages>, shelf: Arc<StandInShelf>, via: Via) -> Self {
         let cloud: Arc<dyn Pages> = match via {
             Via::Direct => pages.clone(),
@@ -135,6 +156,7 @@ impl Nessa {
             kept: open_records(&disk),
             broken: Mutex::new(false),
         });
+        let requests = Arc::new(records.kept.clone());
         let maker = StandInMaker::new(pages.clone(), shelf.clone());
         let builders = PageBuilders::new(BuildersParts {
             pages: cloud.clone(),
@@ -142,6 +164,7 @@ impl Nessa {
             records: records.clone(),
             keys: keys.clone(),
             maker: maker.clone(),
+            requests,
             audit: audit.clone(),
             hosts: PageHosts::new("nessa.page"),
             most_file_bytes: MOST_FILE_BYTES,

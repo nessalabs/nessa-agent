@@ -14,6 +14,12 @@ pub fn digest_of(bytes: &[u8]) -> String {
 }
 
 #[must_use]
+pub fn request_key(organization: &str, principal: &str, action: &str, request: &str) -> String {
+    let named = format!("{organization}\0{principal}\0{action}\0{request}");
+    hex(digest(&SHA256, named.as_bytes()).as_ref())
+}
+
+#[must_use]
 pub fn request_id_for(action: &str, page: &str, request: &str) -> String {
     let named = format!("{action}\0{page}\0{request}");
     format!(

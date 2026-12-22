@@ -3,10 +3,12 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{KeyRef, PageKind};
+use tokio::sync::Barrier;
 
 use super::{hold, StandInPages, StandInService};
 use crate::application::{
-    Added, Caller, Filed, Handed, MadeRelease, PageKeys, Place, ReleaseMaker, Shelf, VersionHere,
+    Added, Caller, Filed, Handed, Made, MadeRelease, PageKeys, Place, ReleaseMaker, Shelf,
+    VersionHere,
 };
 use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile};
 
@@ -21,20 +23,57 @@ struct Kept {
 struct Library {
     artifacts: BTreeMap<String, Kept>,
     links: BTreeMap<String, String>,
-    requests: BTreeMap<String, Filed>,
+    requests: BTreeMap<String, (String, Filed)>,
     before_add: Option<Vec<u8>>,
     unavailable: bool,
 }
 
-#[derive(Default)]
+impl Library {
+    fn answered(&self, request: &str, asked: &str) -> Result<Option<Filed>, BuildersProblem> {
+        match self.requests.get(request) {
+            None => Ok(None),
+            Some((before, filed)) if before == asked => Ok(Some(filed.clone())),
+            Some(_) => Err(BuildersProblem::RequestReused),
+        }
+    }
+
+    fn make(&mut self, request: &str, digest: String, place: Place, file: NewFile) -> Filed {
+        let artifact = format!("artifact-{}", self.artifacts.len() + 1);
+        self.artifacts.insert(
+            artifact.clone(),
+            Kept {
+                name: file.name,
+                place,
+                versions: vec![file.bytes],
+            },
+        );
+        let filed = Filed {
+            artifact,
+            version: 1,
+        };
+        self.requests
+            .insert(request.to_owned(), (digest, filed.clone()));
+        filed
+    }
+}
+
 pub struct StandInShelf {
+    first_takes: Barrier,
     library: Mutex<Library>,
 }
 
 impl StandInShelf {
     #[must_use]
     pub fn new() -> Arc<Self> {
-        Arc::default()
+        Self::waiting_for(1)
+    }
+
+    #[must_use]
+    pub fn waiting_for(first_takes: usize) -> Arc<Self> {
+        Arc::new(Self {
+            first_takes: Barrier::new(first_takes),
+            library: Mutex::default(),
+        })
     }
 
     pub fn put(&self, artifact: &str, page: Option<&str>, bytes: &[u8]) {
@@ -88,6 +127,11 @@ impl StandInShelf {
             .iter()
             .map(|(id, kept)| (id.clone(), kept.name.clone(), kept.place.clone()))
             .collect()
+    }
+
+    pub fn remove(&self, artifact: &str) {
+        let mut library = hold(&self.library);
+        library.links.retain(|_, linked| linked != artifact);
     }
 
     pub fn linked(&self, page: &str) -> Option<String> {
@@ -144,31 +188,36 @@ impl Shelf for StandInShelf {
         file: NewFile,
     ) -> Result<Filed, BuildersProblem> {
         let mut library = self.open()?;
-        if let Some(filed) = library.requests.get(request) {
-            return Ok(filed.clone());
+        let digest = digest_of(&file.bytes);
+        if let Some(filed) = library.answered(request, &digest)? {
+            return Ok(filed);
         }
-        let artifact = format!("artifact-{}", library.artifacts.len() + 1);
-        library.artifacts.insert(
-            artifact.clone(),
-            Kept {
-                name: file.name,
-                place: place.clone(),
-                versions: vec![file.bytes],
-            },
-        );
-        let filed = Filed {
-            artifact,
-            version: 1,
-        };
-        library.requests.insert(request.to_owned(), filed.clone());
-        Ok(filed)
+        Ok(library.make(request, digest, place.clone(), file))
     }
 
-    async fn link(&self, _: &Caller, page: &str, artifact: &str) -> Result<(), BuildersProblem> {
-        self.open()?
+    async fn make_for(
+        &self,
+        _: &Caller,
+        request: &str,
+        page: &str,
+        file: NewFile,
+    ) -> Result<Made, BuildersProblem> {
+        self.first_takes.wait().await;
+        let mut library = self.open()?;
+        let digest = digest_of(&file.bytes);
+        if let Some(filed) = library.answered(request, &digest)? {
+            return Ok(Made::Filed(filed));
+        }
+        if let Some(artifact) = library.links.get(page) {
+            return Ok(Made::AlreadyThere {
+                artifact: artifact.clone(),
+            });
+        }
+        let filed = library.make(request, digest, Place::default(), file);
+        library
             .links
-            .insert(page.to_owned(), artifact.to_owned());
-        Ok(())
+            .insert(page.to_owned(), filed.artifact.clone());
+        Ok(Made::Filed(filed))
     }
 
     async fn add(
@@ -180,8 +229,9 @@ impl Shelf for StandInShelf {
         file: NewFile,
     ) -> Result<Added, BuildersProblem> {
         let mut library = self.open()?;
-        if let Some(filed) = library.requests.get(request) {
-            return Ok(Added::Filed(filed.clone()));
+        let asked = format!("{artifact} {over} {}", digest_of(&file.bytes));
+        if let Some(filed) = library.answered(request, &asked)? {
+            return Ok(Added::Filed(filed));
         }
         let first = library.before_add.take();
         let kept = library
@@ -198,7 +248,9 @@ impl Shelf for StandInShelf {
             artifact: artifact.to_owned(),
             version: newest + 1,
         };
-        library.requests.insert(request.to_owned(), filed.clone());
+        library
+            .requests
+            .insert(request.to_owned(), (asked, filed.clone()));
         Ok(Added::Filed(filed))
     }
 }

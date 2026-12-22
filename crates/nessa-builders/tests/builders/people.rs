@@ -197,6 +197,71 @@ async fn spec_pagebuild_015_removal_not_answered() {
         );
         assert!(both.dana.keys.taken_back().is_empty());
         remove().await.unwrap();
+        assert_eq!(
+            both.dana.keys.taken_back(),
+            [(both.page.clone(), "user_ravi".to_owned())]
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_whose_key_it_is_comes_first() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        both.dana.pages.fail_next("members", [Fault::Offline]);
+        let refused = both
+            .dana
+            .builders
+            .remove_person(&caller(), "one", &both.page, &ravi, 1)
+            .await;
+        assert_eq!(
+            refused,
+            Err(BuildersProblem::Pages(PagesProblem::Unavailable))
+        );
+        assert!(both
+            .dana
+            .pages
+            .calls()
+            .iter()
+            .all(|(name, _)| *name != "remove"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_018_an_ending_that_cannot_be_recorded_is_not_confirmed() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let from = both.dana.audit.records().len() + 1;
+        *both.dana.audit.fail_from.lock().unwrap() = Some(from);
+        let invite = || {
+            let builders = &both.dana.builders;
+            let page = both.page.clone();
+            async move {
+                builders
+                    .invite(
+                        &caller(),
+                        "ravi",
+                        &page,
+                        "ravi@example.com",
+                        InviteRole::View,
+                    )
+                    .await
+            }
+        };
+        assert_eq!(invite().await, Err(BuildersProblem::AuditUnfinished));
+        *both.dana.audit.fail_from.lock().unwrap() = None;
+        invite().await.unwrap();
+        let emails = both.service.emails(&both.page);
+        assert_eq!(
+            emails
+                .iter()
+                .filter(|email| *email == "ravi@example.com")
+                .count(),
+            1
+        );
     }
 }
 

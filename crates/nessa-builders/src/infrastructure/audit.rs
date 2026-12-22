@@ -29,7 +29,8 @@ impl BuildersAudit for DurableBuildersAudit {
         let directory = self.directory.clone();
         let (step, detail) = outcome_json(&record.outcome);
         let name = format!("page-builders-{}-{step}", record.operation_id);
-        let (action, target) = action_json(&record.action);
+        let action = record.action.name();
+        let target = target_json(&record.action);
         let value = json!({
             "recordId": name,
             "observedAtMs": (self.now)(),
@@ -71,38 +72,47 @@ fn outcome_json(outcome: &Outcome) -> (&'static str, Value) {
     }
 }
 
-fn action_json(action: &Action) -> (&'static str, Value) {
+fn target_json(action: &Action) -> Value {
     match action {
-        Action::TakeIn { page, over } => ("take-in", json!({ "pageId": page, "over": over })),
-        Action::Copy { address } => ("copy", json!({ "address": address })),
+        Action::TakeIn { page, over } => json!({ "pageId": page, "over": over }),
+        Action::Copy { address, place } => json!({
+            "address": address,
+            "folderId": place.folder,
+            "projectId": place.project,
+        }),
         Action::SetDraft {
             page,
             artifact,
             version,
             replaces,
-        } => (
-            "set-draft",
-            json!({
-                "pageId": page,
-                "artifactId": artifact,
-                "version": version,
-                "replaces": replaces,
-            }),
-        ),
-        Action::CloseDraft { page, release } => {
-            ("close-draft", json!({ "pageId": page, "release": release }))
-        }
-        Action::Invite { page, role } => ("invite", json!({ "pageId": page, "role": role })),
-        Action::SetRole { page, person, role } => (
-            "set-role",
-            json!({ "pageId": page, "personId": person, "role": role }),
-        ),
-        Action::RemovePerson { page, person } => (
-            "remove-person",
-            json!({ "pageId": page, "personId": person }),
-        ),
-        Action::RestoreSave { page, save } => {
-            ("restore-save", json!({ "pageId": page, "saveId": save }))
+        } => json!({
+            "pageId": page,
+            "artifactId": artifact,
+            "version": version,
+            "replaces": replaces,
+        }),
+        Action::CloseDraft { page, release } => json!({ "pageId": page, "release": release }),
+        Action::Invite { page, role } => json!({ "pageId": page, "role": role }),
+        Action::SetRole {
+            page,
+            person,
+            change,
+            was,
+            role,
+        } => json!({
+            "pageId": page,
+            "personId": person,
+            "expectedChange": change,
+            "roleBefore": was,
+            "role": role,
+        }),
+        Action::RemovePerson {
+            page,
+            person,
+            change,
+        } => json!({ "pageId": page, "personId": person, "expectedChange": change }),
+        Action::RestoreSave { page, save, change } => {
+            json!({ "pageId": page, "saveId": save, "expectedChange": change })
         }
     }
 }
