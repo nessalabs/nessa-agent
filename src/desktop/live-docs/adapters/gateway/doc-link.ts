@@ -6,7 +6,6 @@ export interface DocClient {
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-/** The gateway's live documents while the window is connected to it, else undefined. */
 export interface DocLink {
   follow(listener: (docs: DocsApi | undefined) => void): () => void
 }

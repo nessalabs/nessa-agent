@@ -23,12 +23,7 @@ export interface GatewayDocOptions {
   readonly artifactId: string
   readonly link: DocLink
   readonly after: (ms: number, run: () => void) => () => void
-  /** Joins several Yjs updates into one, as `mergeUpdates` of Yjs does. */
   readonly merge: (updates: Uint8Array[]) => Uint8Array
-  /**
-   * Something typed was not saved. While the document is open, it starts over
-   * without it. Also told after `leave`.
-   */
   readonly notSaved: (reason: NotSaved) => void
 }
 
@@ -73,7 +68,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
         void save(effect.round, effect.liveId, effect.updates)
         break
       case "leave":
-        docs?.leave(effect.liveId).catch(ignore)
+        void leave(effect.liveId)
         break
       case "wait": {
         const { timer, round, ms } = effect
@@ -88,7 +83,12 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
         break
       }
       case "tell":
-        if (!quiet || effect.said.say === "not_saved") tell(effect.said)
+        if (quiet && effect.said.say !== "not_saved") break
+        try {
+          tell(effect.said)
+        } catch (cause) {
+          console.error("A live document's listener failed", cause)
+        }
     }
   }
 
@@ -128,12 +128,26 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
     }
   }
 
+  const leave = async (liveId: string, tries = LEAVE_TRIES) => {
+    try {
+      await docs?.leave(liveId)
+    } catch (cause) {
+      if (saveFailure(cause) !== "again" || !answered(cause) || tries === 1) return
+      after(LEAVE_WAIT_MS, () => void leave(liveId, tries - 1))
+    }
+  }
+
   const save = async (round: number, liveId: string, updates: readonly Uint8Array[]) => {
     const to = docs
     if (to === undefined) return
+    let update: Uint8Array
     try {
-      const update =
-        updates.length > 1 ? merge([...updates]) : (updates[0] ?? new Uint8Array())
+      update = updates.length > 1 ? merge([...updates]) : (updates[0] ?? new Uint8Array())
+    } catch {
+      dispatch({ type: "save_failed", round, why: "apart" })
+      return
+    }
+    try {
       const seq = await to.change(liveId, update)
       dispatch({ type: "saved", round, seq })
     } catch (cause) {
@@ -162,7 +176,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
           dispatch({ type: "presence", liveId, person: person(writer, by, at), here }),
         ended: (liveId, reason) =>
           dispatch({ type: "over", liveId, reason: overReasons[reason] }),
-        unreadable: () => dispatch({ type: "linked" }),
+        unreadable: () => dispatch({ type: "unsure" }),
       })
     }
     docs = next ?? docs
@@ -193,7 +207,14 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   }
 }
 
+const LEAVE_TRIES = 5
+const LEAVE_WAIT_MS = 1_000
+
 function ignore() {}
+
+function answered(cause: unknown): boolean {
+  return cause instanceof NessaDocError && cause.refusal !== undefined
+}
 
 function person(writer: number, by: WirePerson, at?: Uint8Array): DocPerson {
   const key = String(writer)

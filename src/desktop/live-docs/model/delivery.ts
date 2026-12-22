@@ -46,26 +46,24 @@ export type Phase =
 
 export interface Delivery {
   readonly phase: Phase
-  /** Grows with each connection to the document, so a late answer is known. */
   readonly round: number
   readonly linked: boolean
   readonly unsaved: readonly Uint8Array[]
-  /** How many of the unsaved changes go out one by one, to find the refused one. */
   readonly alone: number
   readonly tries: number
   readonly misses: number
-  /** The local text can't be saved, so the next join replaces it. */
-  readonly startOver: boolean
+  readonly startOver?: Refused
   readonly leaving: boolean
 }
 
 export type JoinFailure = "no_access" | "failed" | "later"
-export type SaveFailure = Refused | "missing" | "again"
+export type SaveFailure = Refused | "missing" | "again" | "apart"
 export type Timer = "retry" | "steady" | "gap" | "linger"
 
 export type DeliveryEvent =
   | { readonly type: "linked" }
   | { readonly type: "unlinked" }
+  | { readonly type: "unsure" }
   | { readonly type: "typed"; readonly data: Uint8Array }
   | { readonly type: "left" }
   | { readonly type: "opened"; readonly round: number; readonly liveId: string }
@@ -129,13 +127,11 @@ export const newDelivery: Delivery = {
   alone: 0,
   tries: 0,
   misses: 0,
-  startOver: false,
   leaving: false,
 }
 
 const tell = (said: Said): DeliveryEffect => ({ do: "tell", said })
 
-/** O(1) for typing and answers, O(p) for p people here, O(u) for u unsaved changes. */
 export function deliveryStep(state: Delivery, event: DeliveryEvent): Step {
   const { phase } = state
   if (
@@ -152,8 +148,10 @@ export function deliveryStep(state: Delivery, event: DeliveryEvent): Step {
     }
     case "unlinked":
       return again({ ...state, linked: false, tries: 0 }, [])
+    case "unsure":
+      return isLive(phase) ? again(state, []) : [state, []]
     case "typed":
-      if (state.leaving || state.startOver) return [state, []]
+      if (state.leaving) return [state, []]
       return send({ ...state, unsaved: [...state.unsaved, event.data] }, [])
     case "left": {
       const leaving = { ...state, leaving: true }
@@ -213,7 +211,7 @@ function leaveOld({ phase }: Delivery): readonly DeliveryEffect[] {
 function join(state: Delivery): Step {
   return [
     { ...state, phase: { at: "joining", over: [] } },
-    [{ do: "join", round: state.round, whole: state.startOver }],
+    [{ do: "join", round: state.round, whole: state.startOver !== undefined }],
   ]
 }
 
@@ -236,19 +234,21 @@ function again(state: Delivery, before: readonly DeliveryEffect[]): Step {
   return [next, [...effects, { do: "wait", timer: "retry", round: next.round, ms }]]
 }
 
+function discard(state: Delivery, reason: NotSaved): Step {
+  if (state.unsaved.length === 0) return [state, []]
+  return [
+    { ...state, unsaved: [], alone: 0, misses: 0 },
+    [tell({ say: "not_saved", reason })],
+  ]
+}
+
 function end(state: Delivery, reason?: DocEnded): Step {
-  const effects = [...leaveOld(state)]
+  const [rest, said] = discard(state, state.startOver ?? reason ?? "unreachable")
+  const effects = [...leaveOld(state), ...said]
   if (reason !== undefined && !state.leaving) {
     effects.push(tell({ say: "ended", reason }))
   }
-  if (state.leaving && state.unsaved.length > 0 && reason !== "deleted") {
-    const why = reason === "no_access" ? reason : "unreachable"
-    effects.push(tell({ say: "not_saved", reason: why }))
-  }
-  return [
-    { ...state, phase: { at: "ended" }, round: state.round + 1, unsaved: [] },
-    effects,
-  ]
+  return [{ ...rest, phase: { at: "ended" }, round: state.round + 1 }, effects]
 }
 
 function send(state: Delivery, before: readonly DeliveryEffect[]): Step {
@@ -274,22 +274,25 @@ function send(state: Delivery, before: readonly DeliveryEffect[]): Step {
   return [{ ...state, phase: { ...phase, sending: count } }, [...before, save]]
 }
 
-function joined(state: Delivery, opened: Opened): Step {
-  const { phase } = state
-  if (phase.at !== "reading") return [state, []]
+function joined(before: Delivery, opened: Opened): Step {
+  const { phase, startOver } = before
+  if (phase.at !== "reading") return [before, []]
   const { heard, ...live } = phase
+  const [state, said] =
+    startOver === undefined ? [before, []] : discard(before, startOver)
   let together: Delivery = {
     ...state,
-    startOver: false,
+    startOver: undefined,
     phase: { ...live, at: "together", upTo: opened.head, later: [], sending: 0 },
   }
   const effects: DeliveryEffect[] = [
+    ...said,
     { do: "wait", timer: "steady", round: state.round, ms: STEADY_MS },
   ]
   if (!state.leaving) {
     const { writer, canWrite, state: update } = opened
-    const { startOver } = state
-    effects.push(tell({ say: "joined", joined: { writer, canWrite, update, startOver } }))
+    const joined = { writer, canWrite, update, startOver: startOver !== undefined }
+    effects.push(tell({ say: "joined", joined }))
     effects.push(...heard.map(({ data }) => tell({ say: "changed", update: data })))
     effects.push(tell({ say: "people", people: live.people }))
     effects.push(tell({ say: "status", status: "together" }))
@@ -302,7 +305,6 @@ function joined(state: Delivery, opened: Opened): Step {
   return send(together, effects)
 }
 
-/** Counts a change in, and waits for one that is missing before it. */
 function count(state: Delivery, seq: number): Step {
   const { phase } = state
   if (phase.at !== "together" || seq <= phase.upTo) return [state, []]
@@ -340,31 +342,21 @@ function notSaved(state: Delivery, why: SaveFailure): Step {
   const { phase } = state
   if (phase.at !== "together" || phase.sending === 0) return [state, []]
   if (why === "again") return again(state, [])
-  if (why === "missing") {
-    if (state.misses === 0) return again({ ...state, misses: 1 }, [])
-    return lose(state, "rejected")
-  }
+  if (why === "missing" && state.misses === 0) return again({ ...state, misses: 1 }, [])
   if (why !== "read_only" && phase.sending > 1) {
     return send({ ...state, alone: phase.sending, phase: { ...phase, sending: 0 } }, [])
   }
-  return lose(state, why)
+  return lose(state, why === "missing" || why === "apart" ? "rejected" : why)
 }
 
 function lose(state: Delivery, reason: Refused): Step {
-  const lost: Delivery = {
-    ...state,
-    unsaved: [],
-    alone: 0,
-    misses: 0,
-    startOver: true,
-  }
-  const said = [tell({ say: "not_saved", reason })]
-  if (state.leaving) {
-    const [ended, effects] = end(lost)
-    return [ended, [...said, ...effects]]
-  }
-  if (reason === "read_only") said.unshift(tell({ say: "access", canWrite: false }))
-  return again(lost, said)
+  if (state.leaving) return end({ ...state, startOver: reason })
+  const [rest, said] = discard(state, reason)
+  const before =
+    reason === "read_only"
+      ? [tell({ say: "access", canWrite: false }), ...said]
+      : [...said]
+  return again({ ...rest, startOver: reason }, before)
 }
 
 function changed(
@@ -420,7 +412,8 @@ function timer(
       return [{ ...state, tries: 0 }, []]
     case "gap":
       if (phase.at !== "together" || phase.later.length === 0) return [state, []]
-      return again(state, [])
+      if (phase.piece === undefined) return again(state, [])
+      return [state, [{ do: "wait", timer: "gap", round, ms: GAP_MS }]]
   }
 }
 

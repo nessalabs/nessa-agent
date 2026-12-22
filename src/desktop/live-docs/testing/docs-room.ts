@@ -22,7 +22,6 @@ export const unanswered = () => new NessaDocError(new Error("The answer was lost
 
 export type Fault = "refuse" | "lose_answer" | "fail"
 
-/** One live document in memory. A change is one byte, and its text is a set of bytes. */
 export class DocsRoom {
   readonly log: number[] = []
   readonly calls: string[] = []
@@ -31,7 +30,6 @@ export class DocsRoom {
   private writers = 0
   private faults: { method: string; fault: Fault; code: string }[] = []
 
-  /** The next call of `method` meets this. */
   next(method: string, fault: Fault, code: string = DocErrorCode.TemporarilyUnavailable) {
     this.faults.push({ method, fault, code })
   }
@@ -45,6 +43,10 @@ export class DocsRoom {
       }
     }
     return seq
+  }
+
+  unreadable() {
+    for (const desk of this.desks) desk.listener()?.unreadable()
   }
 
   end(reason: DocEndReason) {

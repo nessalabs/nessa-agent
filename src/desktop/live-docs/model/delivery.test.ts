@@ -179,7 +179,6 @@ const stepWorld =
         const typed = {
           ...world,
           typed: [...world.typed, id],
-          lost: world.desk.startOver ? [...world.lost, id] : world.lost,
           view: [...world.view, id],
         }
         return on(typed, { type: "typed", data: Uint8Array.of(id) })
@@ -281,9 +280,9 @@ const stepWorld =
 const invariants: Invariant<World>[] = [
   {
     name: "TypingIsKept",
-    check: ({ desk, log, typed, lost, ended }) => {
+    check: ({ desk, log, typed, lost }) => {
       const held = [...log, ...lost, ...ids(desk.unsaved)]
-      return ended || typed.every((id) => held.includes(id))
+      return typed.every((id) => held.includes(id))
     },
   },
   {
@@ -348,6 +347,7 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
     ["one fault", 1, 0],
     ["one refusal", 0, 1],
     ["a fault and a refusal", 1, 1],
+    ["two refusals", 0, 2],
   ])(
     "keeps every rule with %s",
     (_, faults, refusals) => {
@@ -504,7 +504,7 @@ describe("a document's delivery", () => {
     )
     expect(saves(effects).map(ids)).toEqual([[1], [2, 3], [2], [3]])
     expect(told(effects)).toContainEqual({ say: "not_saved", reason: "too_large" })
-    expect(state).toMatchObject({ unsaved: [], startOver: true })
+    expect(state).toMatchObject({ unsaved: [], startOver: "too_large" })
     expect(effects).toContainEqual({ do: "join", round: 1, whole: true })
   })
 
@@ -514,6 +514,91 @@ describe("a document's delivery", () => {
       { say: "access", canWrite: false },
       { say: "not_saved", reason: "read_only" },
     ])
+  })
+
+  it("[DOCWIRE-003|test|missing-twice] takes a change that stays refused as missing alone", () => {
+    const again: DeliveryEvent[] = [
+      { type: "opened", round: 2, liveId: "live-2" },
+      { type: "joined", round: 2, opened },
+    ]
+    const [, effects] = run(
+      [
+        { type: "unlinked" },
+        typed(1),
+        typed(2),
+        { type: "linked" },
+        { type: "opened", round: 1, liveId: "live-1" },
+        { type: "joined", round: 1, opened },
+        { type: "save_failed", round: 1, why: "missing" },
+        ...again,
+        { type: "save_failed", round: 2, why: "missing" },
+        { type: "saved", round: 2, seq: 4 },
+        { type: "save_failed", round: 2, why: "missing" },
+      ],
+      together(),
+    )
+    expect(saves(effects).map(ids)).toEqual([[1, 2], [1, 2], [1], [2]])
+    expect(told(effects)).not.toContainEqual(
+      expect.objectContaining({ say: "not_saved" }),
+    )
+  })
+
+  it("[DOCWIRE-003|test|typed-while-starting-over] says so when more was typed before it started over", () => {
+    const [state, effects] = run([typed(1), refused("too_large"), typed(2)], together())
+    const lost = { say: "not_saved", reason: "too_large" }
+    expect(told(effects).filter(({ say }) => say === "not_saved")).toEqual([lost])
+    const join: DeliveryEvent[] = [
+      { type: "opened", round: 1, liveId: "live-1" },
+      { type: "joined", round: 1, opened },
+    ]
+    expect(told(run(join, state)[1])[0]).toEqual(lost)
+    expect(told(run([{ type: "left" }], state)[1])).toEqual([])
+  })
+
+  it.each(["no_access", "deleted"] as const)(
+    "[DOCWIRE-006|test|ends-with-typing] says what is lost when the document ends with %s",
+    (reason) => {
+      const [, effects] = run(
+        [typed(1), { type: "over", liveId: live, reason }],
+        together(),
+      )
+      expect(told(effects)).toEqual([
+        { say: "not_saved", reason },
+        { say: "ended", reason },
+      ])
+    },
+  )
+
+  it("[DOCWIRE-004|test|still-arriving] waits on while a missing change is arriving in pieces", () => {
+    const gap: DeliveryEvent = { type: "timer", timer: "gap", round: 0 }
+    const [state] = run(
+      [changed(4, 1, true), typed(1), { type: "saved", round: 0, seq: 5 }],
+      together(),
+    )
+    const [waiting, effects] = run([gap], state)
+    expect(effects).toEqual([expect.objectContaining({ timer: "gap" })])
+    expect(run([changed(4, 2), gap], waiting)[0].phase.at).toBe("together")
+  })
+
+  it("[DOCWIRE-005|test|unreadable] waits longer each time something can't be read", () => {
+    let state = together()
+    let waits = 0
+    for (let time = 0; time < 5; time += 1) {
+      const [next, effects] = run([{ type: "unsure" }], state)
+      waits += effects.filter((one) => one.do === "wait").length
+      const { round } = next
+      state = run(
+        [
+          { type: "timer", timer: "retry", round },
+          { type: "opened", round, liveId: `live-${round}` },
+          { type: "joined", round, opened },
+        ],
+        next,
+      )[0]
+    }
+    expect(waits).toBe(4)
+    const steady: DeliveryEvent = { type: "timer", timer: "steady", round: state.round }
+    expect(run([steady, { type: "unsure" }], state)[0].phase.at).toBe("joining")
   })
 
   it("[DOCWIRE-004|test|a-missing-change] joins again when a change stays missing", () => {

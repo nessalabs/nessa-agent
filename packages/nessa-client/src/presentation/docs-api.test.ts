@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from "vitest"
 import { NessaRpcError } from "../application/rpc-error.js"
 import { DocErrorCode } from "../generated/product.js"
-import { createDocsApi, NessaDocError, type DocsListener } from "./docs-api.js"
+import { productShape } from "../protocol/product-shape.js"
+import { toBase64 } from "./transfers.js"
+import {
+  createDocsApi,
+  docPieceBytes,
+  NessaDocError,
+  type DocsListener,
+} from "./docs-api.js"
 
 const liveId = "0123456789abcdef0123456789abcdef"
-const piece = 32 * 1024
+const piece = docPieceBytes
 const by = { kind: "person", name: "Ana", person: "person-1" }
 
 function wire(answer: (method: string, params: never) => unknown) {
@@ -20,6 +27,16 @@ function wire(answer: (method: string, params: never) => unknown) {
 }
 
 describe("live documents API", () => {
+  it.each([
+    ["DocChangeParams", "data"],
+    ["DocJoinParams", "have"],
+    ["DocPartResult", "data"],
+    ["DocChanged", "data"],
+  ])("sends pieces as large as the protocol's %s.%s takes", (name, field) => {
+    const longest = productShape(name)?.properties?.[field]?.maxLength
+    expect(toBase64(new Uint8Array(docPieceBytes)).length).toBe(longest)
+  })
+
   it("joins, and reads every part once and in order", async () => {
     const parts = ["AQ==", "Ag==", "Aw==", "BA==", "BQ==", "Bg=="]
     const session = wire((method, { part }: { part: number }) =>
@@ -105,6 +122,7 @@ describe("live documents API", () => {
     tell("doc.presence", { liveId, writerId: 6, by, here: true, data: "" })
     tell("doc.ended", { liveId, reason: "reload" })
     tell("doc.changed", { liveId, seq: "three" })
+    tell("doc.presence", { liveId, writerId: 6, by: { kind: "robot" } })
     expect(listener.changed).toHaveBeenCalledWith({
       liveId,
       seq: 3,

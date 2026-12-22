@@ -68,6 +68,10 @@ async function openWindow(room: DocsRoom, name: string, time: Clock = clock()) {
   const text = new Set<number>()
   const heard: string[] = []
   const lost: NotSaved[] = []
+  const failing = new Set<string>()
+  const mayFail = (what: string) => {
+    if (failing.delete(what)) throw new Error(what)
+  }
   let people: readonly DocPerson[] = []
   let writer: number | undefined
   const session = gatewayDocSession({
@@ -78,8 +82,14 @@ async function openWindow(room: DocsRoom, name: string, time: Clock = clock()) {
       retryMs: 100,
     }),
     after: time.after,
-    merge: joinBytes,
-    notSaved: (reason) => lost.push(reason),
+    merge: (updates) => {
+      mayFail("merge")
+      return joinBytes(updates)
+    },
+    notSaved: (reason) => {
+      lost.push(reason)
+      mayFail("notSaved")
+    },
   })
   const doc: DocConnection = session.open({
     have: () => (writer === undefined ? undefined : Uint8Array.from(text)),
@@ -104,6 +114,7 @@ async function openWindow(room: DocsRoom, name: string, time: Clock = clock()) {
     doc,
     heard,
     lost,
+    failing,
     people: () => people,
     writer: () => writer,
     text: () => [...text].sort(),
@@ -315,5 +326,81 @@ describe("a document over the gateway", () => {
     await settle()
     const carets = docs.calls.filter((call) => call.startsWith("presence"))
     expect(carets).toEqual(["presence 1", "presence 4"])
+  })
+
+  it("[DOCWIRE-005|test|a-listener-that-fails] goes on when a listener fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    ana.failing.add("notSaved")
+    docs.next("change", "refuse", DocErrorCode.TooLarge)
+    await ana.type(2)
+    await ana.type(3)
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(docs.log).toEqual([1, 3])
+    error.mockRestore()
+  })
+
+  it("[DOCWIRE-002|test|can-not-merge] sends the changes one by one when they can't be merged", async () => {
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    ana.failing.add("merge")
+    ana.doc.change(Uint8Array.of(2))
+    ana.doc.change(Uint8Array.of(3))
+    ana.doc.change(Uint8Array.of(4))
+    await settle()
+    expect(docs.log).toEqual([1, 2, 3, 4])
+    expect(docs.calls.filter((call) => call.startsWith("change"))).toEqual([
+      "change 2",
+      "change 3",
+      "change 4",
+    ])
+  })
+
+  it("[DOCWIRE-006|test|leaves-when-busy] asks again when the gateway is too busy to be left", async () => {
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    docs.next("leave", "refuse")
+    ana.doc.leave()
+    await settle()
+    expect(docs.desks.length).toBe(1)
+    await ana.time.pass(1_000)
+    expect(docs.desks).toEqual([])
+    expect(ana.time.waiting()).toBe(0)
+  })
+
+  it("[DOCWIRE-005|test|unreadable] joins again after something it can't read", async () => {
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    docs.unreadable()
+    await settle()
+    expect(ana.heard.slice(-3)).toEqual(["away", "joined", "together"])
+  })
+
+  it("[DOCWIRE-001|test|another-connection] goes on over a new connection when one is closed", async () => {
+    const docs = room(1)
+    const time = clock()
+    const first = connection(docs.client("Ana"))
+    const second = connection(docs.client("Ana"))
+    let connects = 0
+    const shown: (DocsApi | undefined)[] = []
+    const stop = gatewayDocLink({
+      connected: async () => {
+        connects += 1
+        if (connects === 2) throw new Error("Not there yet")
+        return connects === 1 ? first.client : second.client
+      },
+      after: time.after,
+      retryMs: 100,
+    }).follow((docs) => shown.push(docs))
+    await settle()
+    await first.become("closed")
+    expect(first.followed()).toBe(0)
+    await time.pass(100)
+    await time.pass(100)
+    expect(shown).toEqual([first.client.docs, undefined, second.client.docs])
+    stop()
+    expect(second.followed()).toBe(0)
+    expect(time.waiting()).toBe(0)
   })
 })
