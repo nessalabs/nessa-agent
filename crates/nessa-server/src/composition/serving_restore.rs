@@ -56,7 +56,7 @@ pub(crate) fn install_serving_stores_audited(
     let conversations = namespace.join("conversations");
     create_directory(&conversations).map_err(|error| error.to_string())?;
     create_directory(&conversations.join("sessions")).map_err(|error| error.to_string())?;
-    begin_install(namespace, &conversations, live)?;
+    begin_install(namespace, live)?;
     install_metadata(&conversations.join("metadata.sqlite3"), live)?;
     let serving = conversations.join("sessions").join("records.sqlite3");
     let canonical = live
@@ -66,12 +66,10 @@ pub(crate) fn install_serving_stores_audited(
     if canonical.is_file() && !serving.exists() {
         publish_copy(&canonical, &serving, || Ok(None))?;
     }
-    for (store, directory, name, adopt) in WHOLE_DATABASES {
-        let image = live.join("records").join(store.as_str()).join(name);
+    for database in &WHOLE_DATABASES {
+        let image = database.image(live);
         if image.is_file() {
-            let directory = namespace.join(directory);
-            nessa_local_storage::create_directory(&directory).map_err(|error| error.to_string())?;
-            publish_prepared(&image, &directory.join(name), adopt)?;
+            publish_prepared(&image, &database.serving(namespace), database.adopt)?;
         }
     }
     for id in servable {
@@ -88,23 +86,97 @@ pub(crate) fn install_serving_stores_audited(
     write_install_marker(&conversations, live)
 }
 
-fn begin_install(namespace: &Path, conversations: &Path, live: &Path) -> Result<(), String> {
-    let digest = journal_digest(live).unwrap_or_default();
-    let begun = conversations.join("restore-installing.txt");
-    if fs::read_to_string(&begun).is_ok_and(|text| text == digest) {
-        return Ok(());
+pub(crate) fn serving_namespace_is_foreign(namespace: &Path, live: &Path) -> bool {
+    if restore_install_matches(namespace, live) {
+        return false;
     }
-    for (store, directory, name, _) in WHOLE_DATABASES {
-        let image = live.join("records").join(store.as_str()).join(name);
-        if image.is_file() && namespace.join(directory).join(name).exists() {
+    let digest = journal_digest(live).unwrap_or_default();
+    let conversations = namespace.join("conversations");
+    let session_files = [
+        conversations.join("metadata.sqlite3"),
+        conversations.join("sessions").join("records.sqlite3"),
+    ];
+    let begun = |directory: &str| install_begun(&namespace.join(directory), &digest);
+    (!begun("conversations") && session_files.iter().any(|file| file.is_file()))
+        || WHOLE_DATABASES.iter().any(|database| {
+            !begun(database.directory) && holds_rows(&database.serving(namespace), database.rows)
+        })
+}
+
+fn holds_rows(database: &Path, tables: &[&str]) -> bool {
+    if !database.exists() {
+        return false;
+    }
+    let empty = |connection: Connection| {
+        tables.iter().all(|table| {
+            connection.query_row(
+                &format!("SELECT NOT EXISTS (SELECT 1 FROM {table})"),
+                [],
+                |row| row.get::<_, bool>(0),
+            ) == Ok(true)
+        })
+    };
+    !Connection::open_with_flags(
+        database,
+        nessa_local_database::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .is_ok_and(empty)
+}
+
+const BEGUN: &str = "restore-installing.txt";
+const SETTLED: &str = "restore-settled.txt";
+
+fn install_begun(directory: &Path, digest: &str) -> bool {
+    fs::read_to_string(directory.join(BEGUN)).is_ok_and(|text| text == digest)
+}
+
+fn mark(directory: &Path, name: &str, digest: &str) -> Result<(), String> {
+    let partial = directory.join(format!("{name}.partial"));
+    fs::write(&partial, digest).map_err(|error| error.to_string())?;
+    fs::rename(&partial, directory.join(name)).map_err(|error| error.to_string())
+}
+
+fn begin_install(namespace: &Path, live: &Path) -> Result<(), String> {
+    let digest = journal_digest(live).unwrap_or_default();
+    for database in &WHOLE_DATABASES {
+        let directory = namespace.join(database.directory);
+        let serving = database.serving(namespace);
+        if !install_begun(&directory, &digest) && holds_rows(&serving, database.rows) {
             return Err(format!(
-                "this gateway already has its own {directory}/{name}"
+                "this gateway already has its own {}/{}",
+                database.directory, database.name
             ));
         }
     }
-    let partial = conversations.join("restore-installing.partial");
-    fs::write(&partial, digest).map_err(|error| error.to_string())?;
-    fs::rename(&partial, &begun).map_err(|error| error.to_string())
+    for name in ["conversations", "auth"] {
+        let directory = namespace.join(name);
+        create_directory(&directory).map_err(|error| error.to_string())?;
+        if install_begun(&directory, &digest) {
+            continue;
+        }
+        for database in WHOLE_DATABASES
+            .iter()
+            .filter(|database| database.directory == name && database.image(live).is_file())
+        {
+            remove_database(&database.serving(namespace))?;
+        }
+        mark(&directory, BEGUN, &digest)?;
+    }
+    Ok(())
+}
+
+fn remove_database(path: &Path) -> Result<(), String> {
+    for suffix in ["-wal", "-shm", ""] {
+        let mut file = path.as_os_str().to_owned();
+        file.push(suffix);
+        match fs::remove_file(PathBuf::from(file)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                return Err(error.to_string());
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Copy one fetched conversation into the session database the service reads.
@@ -203,6 +275,11 @@ pub(crate) fn settle_restored_artifacts(
     artifacts: &SqlArtifactRecords,
     owner: Option<&Owner>,
 ) -> Result<(), String> {
+    let auth = namespace.join("auth");
+    let digest = fs::read_to_string(auth.join(BEGUN)).ok();
+    if digest.is_some() && fs::read_to_string(auth.join(SETTLED)).ok() == digest {
+        return Ok(());
+    }
     let fenced = fenced_chats(&namespace.join("conversations").join("metadata.sqlite3"))?;
     let by = ActionContext::new(
         owner.map_or("restored", |owner| owner.subject().id()),
@@ -217,7 +294,11 @@ pub(crate) fn settle_restored_artifacts(
         });
     artifacts
         .restored(&fenced, owner, &by, at_ms)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    match (owner, digest) {
+        (Some(_), Some(digest)) => mark(&auth, SETTLED, &digest),
+        _ => Ok(()),
+    }
 }
 
 fn fenced_chats(catalogue: &Path) -> Result<Vec<FencedChat>, String> {
@@ -345,28 +426,51 @@ fn publish_prepared(
 
 type Adopt = fn(&Path) -> Result<(), String>;
 
-const WHOLE_DATABASES: [(StoreKind, &str, &str, Adopt); 3] = [
-    (
-        StoreKind::Channels,
-        "conversations",
-        "channels.sqlite3",
-        |_| Ok(()),
-    ),
-    (
-        StoreKind::Artifacts,
-        "auth",
-        "artifacts.sqlite3",
-        |_| Ok(()),
-    ),
-    (
-        StoreKind::Issues,
-        "conversations",
-        "issues.sqlite3",
-        |path| {
+struct WholeDatabase {
+    store: StoreKind,
+    directory: &'static str,
+    name: &'static str,
+    rows: &'static [&'static str],
+    adopt: Adopt,
+}
+
+impl WholeDatabase {
+    fn image(&self, live: &Path) -> PathBuf {
+        live.join("records")
+            .join(self.store.as_str())
+            .join(self.name)
+    }
+
+    fn serving(&self, namespace: &Path) -> PathBuf {
+        namespace.join(self.directory).join(self.name)
+    }
+}
+
+const WHOLE_DATABASES: [WholeDatabase; 3] = [
+    WholeDatabase {
+        store: StoreKind::Channels,
+        directory: "conversations",
+        name: "channels.sqlite3",
+        rows: &["channels"],
+        adopt: |_| Ok(()),
+    },
+    WholeDatabase {
+        store: StoreKind::Artifacts,
+        directory: "auth",
+        name: "artifacts.sqlite3",
+        rows: &["artifacts", "audit"],
+        adopt: |_| Ok(()),
+    },
+    WholeDatabase {
+        store: StoreKind::Issues,
+        directory: "conversations",
+        name: "issues.sqlite3",
+        rows: &["issues"],
+        adopt: |path| {
             nessa_issues::infrastructure::LocalIssueStore::renew_incarnation(path)
                 .map_err(|error| error.to_string())
         },
-    ),
+    },
 ];
 
 const INSTALL_HEADER: &str = "nessa-restore-install/1";

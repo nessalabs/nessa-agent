@@ -3,7 +3,9 @@ use nessa_artifacts::{
         ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactStoreError,
         RecordsError,
     },
-    application::{ArtifactWrite, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written},
+    application::{
+        ArtifactWrite, VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat, Written,
+    },
     domain::{Refusal, WholeWriter},
     infrastructure::{
         ArtifactFiles, BytesFault, Faults, FaultyBytes, FaultyRecords, MemoryBytes, MemoryRecords,
@@ -254,10 +256,7 @@ pub fn replacement() -> ArtifactReplacement {
 
 pub fn revise(id: ArtifactId, base: u32) -> ArtifactWrite {
     ArtifactWrite {
-        target: WriteTarget::Artifact {
-            id,
-            conversation: None,
-        },
+        target: WriteTarget::Artifact { id, chat: None },
         ask: VersionAsk::Whole {
             base,
             by: WholeWriter::Agent,
@@ -280,13 +279,20 @@ pub fn asked_for(write: ArtifactWrite, request: &str, ask: &str) -> ArtifactWrit
 }
 
 pub fn from_chat(write: ArtifactWrite, chat_number: u8) -> ArtifactWrite {
+    from_chat_of(write, chat_number, ann().owner)
+}
+
+pub fn from_chat_of(write: ArtifactWrite, chat_number: u8, owner: Owner) -> ArtifactWrite {
     let WriteTarget::Artifact { id, .. } = write.target else {
         panic!("only a write to one artifact is moved to a chat")
     };
     ArtifactWrite {
         target: WriteTarget::Artifact {
             id,
-            conversation: Some(chat(chat_number)),
+            chat: Some(WritingChat {
+                conversation: chat(chat_number),
+                owner,
+            }),
         },
         ..write
     }

@@ -102,8 +102,8 @@ stateDiagram-v2
   the session lock only while that lease is live (`lease_ended`) and the
   store holds the thread (`comment_target_gone`), so a process left from an
   earlier delivery writes nothing. An edit names the thread with
-  `edit_artifact`'s `commentId`; the thread check runs inside the version
-  record's commit, under the session lock, and the new version records the
+  `edit_artifact`'s `commentId`; the thread check runs in the transaction
+  that records the version, under the session lock, and the new version records the
   thread (`commentId` on the version), which is where the thread's "Edited"
   rows are read from. The ask tells the agent to answer in the thread and keep
   its chat reply to one line, since the thread holds the answer. The

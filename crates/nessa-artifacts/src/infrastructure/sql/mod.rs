@@ -9,7 +9,8 @@ use crate::application::{
     owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
     AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
     FacetsBound, FencedChat, LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked,
-    OpenedMark, Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, Written,
+    OpenedMark, Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -403,11 +404,8 @@ fn write(
     write: &ArtifactWrite,
     file: &StoredFile,
 ) -> Result<Written, RecordsError> {
-    let conversation = match &write.target {
-        WriteTarget::Named { conversation, .. } => Some(conversation),
-        WriteTarget::Artifact { conversation, .. } => conversation.as_ref(),
-        WriteTarget::Unlinked { .. } => None,
-    };
+    let chat = write.target.chat();
+    let conversation = chat.map(|(conversation, _)| conversation);
     let scope = match (&write.target, conversation) {
         (_, Some(conversation)) => chat_scope(conversation),
         (WriteTarget::Unlinked { owner, .. } | WriteTarget::Named { owner, .. }, None) => {
@@ -415,33 +413,18 @@ fn write(
         }
         (WriteTarget::Artifact { id, .. }, None) => artifact_scope(id),
     };
-    let chat_gone = if matches!(
-        write.target,
-        WriteTarget::Artifact {
-            conversation: None,
-            ..
-        }
-    ) {
-        false
-    } else {
-        lock_scope(tx, &scope)?
+    let chat_gone = match write.target {
+        WriteTarget::Artifact { chat: None, .. } => false,
+        _ => lock_scope(tx, &scope)?,
     };
-    if let (
-        false,
-        WriteTarget::Named {
-            conversation,
-            owner,
-            ..
-        },
-    ) = (chat_gone, &write.target)
-    {
+    if let (false, Some((conversation, owner))) = (chat_gone, chat) {
         let event = Event {
             conversation: Some(conversation),
             chat_deleted: false,
             by: &write.version.author,
             at_ms: write.version.recorded_at_ms,
         };
-        follow_chat(tx, conversation, &owner.owner, &event)?;
+        follow_chat(tx, conversation, owner, &event)?;
     }
     let named = match &write.target {
         WriteTarget::Named {
@@ -463,7 +446,7 @@ fn write(
     if let (
         WriteTarget::Artifact {
             id,
-            conversation: Some(conversation),
+            chat: Some(WritingChat { conversation, .. }),
         },
         Some(_),
     ) = (&write.target, &head)

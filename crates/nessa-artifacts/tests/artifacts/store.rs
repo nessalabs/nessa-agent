@@ -885,6 +885,26 @@ async fn spec_artstore_012_a_write_finishes_a_move_that_stopped() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_012_a_write_to_one_artifact_finishes_a_move_that_stopped() {
+    for world in worlds() {
+        let made = world.publish(1, "made.txt", "one").await;
+        let other = world.publish(1, "other.txt", "one").await;
+        world
+            .store
+            .write(
+                b"two".to_vec(),
+                from_chat_of(revise(made.id, 1), 1, team().owner),
+            )
+            .await
+            .unwrap();
+        for id in [made.id, other.id] {
+            let artifact = world.store.artifact(id).await.unwrap().unwrap();
+            assert_eq!(artifact.owner, team(), "{}", world.kind);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_012_a_deletion_finishes_a_move_that_stopped() {
     for world in worlds() {
         let made = world.publish(1, "made.txt", "one").await;

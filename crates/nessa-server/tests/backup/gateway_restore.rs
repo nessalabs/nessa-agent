@@ -1531,6 +1531,14 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
 }
 
 async fn restored(root: &std::path::Path) -> tempfile::TempDir {
+    let gateway_root = tempfile::tempdir().unwrap();
+    nessa_local_storage::create_directory(&gateway_root.path().join("gateway")).unwrap();
+    let (code, text) = restore_into(root, gateway_root.path()).await;
+    assert_eq!(code, 0, "{text}");
+    gateway_root
+}
+
+async fn restore_into(root: &std::path::Path, gateway_root: &std::path::Path) -> (u8, String) {
     let inventory = FileDeletionLog::open(root.join("backup")).unwrap();
     let published = tempfile::tempdir().unwrap();
     capture_namespace(
@@ -1551,10 +1559,8 @@ async fn restored(root: &std::path::Path) -> tempfile::TempDir {
             .write_all(&inventory.key().0)
             .unwrap();
     }
-    let gateway_root = tempfile::tempdir().unwrap();
-    let destination = gateway_root.path().join("tree");
-    let gateway = gateway_root.path().join("gateway");
-    nessa_local_storage::create_directory(&gateway).unwrap();
+    let destination = gateway_root.join("tree");
+    let gateway = gateway_root.join("gateway");
     let (code, text) = run(&[
         arg("stage"),
         arg("--bundle"),
@@ -1565,15 +1571,13 @@ async fn restored(root: &std::path::Path) -> tempfile::TempDir {
         destination.as_os_str().to_os_string(),
     ]);
     assert_eq!(code, 0, "{text}");
-    let (code, text) = run(&[
+    run(&[
         arg("accept"),
         arg("--destination"),
         destination.as_os_str().to_os_string(),
         arg("--namespace"),
         gateway.as_os_str().to_os_string(),
-    ]);
-    assert_eq!(code, 0, "{text}");
-    gateway_root
+    ])
 }
 
 #[tokio::test]
@@ -1637,34 +1641,58 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
 }
 
 #[tokio::test]
-async fn spec_artstore_014_a_restore_over_a_gateways_own_artifacts_is_refused() {
+async fn spec_artstore_014_a_restore_goes_into_a_prepared_gateway_and_never_over_its_artifacts() {
     let source = tempfile::tempdir().unwrap();
-    let auth = source.path().join("auth");
-    nessa_local_storage::create_directory(&auth).unwrap();
-    let open = |place: &std::path::Path| {
-        nessa_local_database::rusqlite::Connection::open(place)
-            .unwrap()
-            .execute_batch("CREATE TABLE kept (id TEXT NOT NULL);")
-            .unwrap();
-    };
-    open(&auth.join("artifacts.sqlite3"));
-    let gateway_root = restored(source.path()).await;
-    let gateway = gateway_root.path().join("gateway");
-    nessa_local_storage::create_directory(&gateway.join("auth")).unwrap();
-    open(&gateway.join("auth").join("artifacts.sqlite3"));
+    nessa_local_storage::create_directory(&source.path().join("auth")).unwrap();
+    nessa_local_database::rusqlite::Connection::open(source.path().join("auth/artifacts.sqlite3"))
+        .unwrap()
+        .execute_batch("CREATE TABLE kept (id TEXT NOT NULL);")
+        .unwrap();
+    for used in [false, true] {
+        let gateway_root = tempfile::tempdir().unwrap();
+        let gateway = gateway_root.path().join("gateway");
+        nessa_local_storage::create_directory(&gateway).unwrap();
+        let auth = gateway.join("auth");
+        let hour = std::time::Duration::from_secs(3600);
+        drop(
+            lead_locally(Some(&gateway), Some(&auth), hour)
+                .await
+                .unwrap(),
+        );
+        let database = || {
+            nessa_local_database::rusqlite::Connection::open(auth.join("artifacts.sqlite3"))
+                .unwrap()
+        };
+        if used {
+            database()
+                .execute(
+                    "INSERT INTO audit VALUES (1, 'a', 1, 'created', NULL, 0, 'p', 's', 'r', 1, NULL, NULL)",
+                    [],
+                )
+                .unwrap();
+        }
+        let (code, text) = restore_into(source.path(), gateway_root.path()).await;
+        assert_eq!(code == 0, !used, "{text}");
+        if used {
+            continue;
+        }
+        startup_authority(&gateway).unwrap().unwrap();
+        database().prepare("SELECT id FROM kept").unwrap();
 
-    let refused = startup_authority(&gateway).unwrap_err().to_string();
-    assert!(
-        refused.contains("already has its own auth/artifacts.sqlite3"),
-        "{refused}"
-    );
-    assert!(startup_authority(&gateway).is_err());
-
-    std::fs::remove_file(gateway.join("auth").join("artifacts.sqlite3")).unwrap();
-    startup_authority(&gateway).unwrap().unwrap();
-    assert!(gateway.join("auth").join("artifacts.sqlite3").is_file());
-    std::fs::remove_file(gateway.join("conversations").join("restore-install.txt")).unwrap();
-    startup_authority(&gateway).unwrap().unwrap();
+        std::fs::remove_file(gateway.join("conversations/restore-install.txt")).unwrap();
+        startup_authority(&gateway).unwrap().unwrap();
+        for marker in [
+            "auth/restore-installing.txt",
+            "conversations/restore-install.txt",
+        ] {
+            std::fs::remove_file(gateway.join(marker)).unwrap();
+        }
+        let refused = startup_authority(&gateway).unwrap_err().to_string();
+        assert!(
+            refused.contains("already has its own auth/artifacts.sqlite3"),
+            "{refused}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1820,4 +1848,24 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
         .unwrap()
         .unwrap();
     assert!(bound.deletion().unwrap().takes_artifacts());
+
+    let team = Owner::new(
+        OrganizationId::new("org-new").unwrap(),
+        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap()),
+    );
+    artifacts
+        .move_owner(
+            chat(1),
+            team,
+            ActionContext::new("person-new", "panel", "transfer").unwrap(),
+            3,
+        )
+        .await
+        .unwrap();
+    drop(bound);
+    std::fs::remove_dir_all(gateway.join("conversations")).unwrap();
+    startup_authority(&gateway).unwrap().unwrap();
+    bind_installed_owner(&gateway, "org-new", "person-new", Some(&served)).unwrap();
+    assert_eq!(owner_of(1).await.as_deref(), Some("team"));
+    assert_eq!(owner_of(3).await.as_deref(), Some("person-new"));
 }

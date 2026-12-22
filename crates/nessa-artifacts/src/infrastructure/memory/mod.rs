@@ -5,7 +5,8 @@ use crate::application::{
     owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
     LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released,
-    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written,
+    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat,
+    Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -191,19 +192,14 @@ impl State {
     }
 
     fn write(&mut self, write: ArtifactWrite, file: StoredFile) -> Result<Written, RecordsError> {
-        if let WriteTarget::Named {
-            conversation,
-            owner,
-            ..
-        } = &write.target
-        {
+        if let Some((conversation, owner)) = write.target.chat() {
             let event = Event {
                 conversation: Some(conversation),
                 chat_deleted: false,
                 by: &write.version.author,
                 at_ms: write.version.recorded_at_ms,
             };
-            self.move_owner(conversation, &owner.owner, &event)?;
+            self.move_owner(conversation, owner, &event)?;
         }
         let (scope, conversation, found) = match &write.target {
             WriteTarget::Named {
@@ -220,16 +216,13 @@ impl State {
             WriteTarget::Unlinked { owner, .. } => (Scope::Owner(owner.clone()), None, None),
             WriteTarget::Artifact {
                 id,
-                conversation: Some(conversation),
+                chat: Some(WritingChat { conversation, .. }),
             } => (
                 Scope::Chat(conversation.clone()),
                 Some(conversation.clone()),
                 self.link_of(conversation, id).map(|_| *id),
             ),
-            WriteTarget::Artifact {
-                id,
-                conversation: None,
-            } => (
+            WriteTarget::Artifact { id, chat: None } => (
                 Scope::Artifact(*id),
                 None,
                 self.get(id).is_some().then_some(*id),

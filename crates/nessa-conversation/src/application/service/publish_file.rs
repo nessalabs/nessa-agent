@@ -6,7 +6,7 @@ use crate::application::{
 use nessa_artifacts::{
     application::{
         ArtifactOwner, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk, VersionDraft,
-        WriteTarget, Written,
+        WriteTarget, WritingChat, Written,
     },
     domain::{Refusal, WholeWriter},
 };
@@ -353,7 +353,10 @@ impl ConversationService {
                     },
                     Some(id) => WriteTarget::Artifact {
                         id,
-                        conversation: Some(source.source.clone()),
+                        chat: Some(WritingChat {
+                            conversation: source.source.clone(),
+                            owner: owner.owner,
+                        }),
                     },
                 },
                 ask,

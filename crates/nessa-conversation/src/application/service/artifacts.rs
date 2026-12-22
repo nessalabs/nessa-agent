@@ -12,7 +12,7 @@ use nessa_artifacts::{
     application::{
         Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
         ChatArtifacts, LinkedArtifact, RecordsError, VersionAsk, VersionDraft, WriteRequest,
-        WriteTarget, Written,
+        WriteTarget, WritingChat, Written,
     },
     domain::{CommentId, CommentRefusal, Refusal, WholeWriter},
 };
@@ -601,14 +601,17 @@ impl ConversationService {
                 None
             };
             let placed = store.place(content).await.map_err(store_error)?;
-            let _admitted = self
+            let admitted = self
                 .admit_change(AccessAction::ArtifactRevise, &id, &caller)
                 .await?;
             placed
                 .record(ArtifactWrite {
                     target: WriteTarget::Artifact {
                         id: ask.artifact,
-                        conversation: Some(id.clone()),
+                        chat: Some(WritingChat {
+                            conversation: id.clone(),
+                            owner: admitted.record.owner().clone(),
+                        }),
                     },
                     ask: VersionAsk::Whole {
                         base: ask.base_version,
@@ -808,10 +811,13 @@ impl ConversationService {
         if changed.is_empty() || changed.len() > MAX_DOCUMENT_BYTES {
             return Err(EditArtifactError::TooLarge);
         }
-        self.write_under_lease(&source, &live, changed, |_| ArtifactWrite {
+        self.write_under_lease(&source, &live, changed, |owner| ArtifactWrite {
             target: WriteTarget::Artifact {
                 id: artifact,
-                conversation: Some(source.source.clone()),
+                chat: Some(WritingChat {
+                    conversation: source.source.clone(),
+                    owner: owner.owner,
+                }),
             },
             ask: VersionAsk::Patch {
                 from: newest.number,

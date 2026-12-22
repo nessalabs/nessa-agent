@@ -74,7 +74,7 @@ stateDiagram-v2
 Status: built. One chat's writes (publish, edit, revise) take turns: each
 holds the chat's publish slot from reading the newest version to answering.
 An edit applies its edits to the newest version's bytes as read from the held
-file and writes the result as a patch `from` that version; the session lock
+file and writes the result as a patch `from` that version; the store
 refuses it if the newest is no longer that version (`publish_unavailable`).
 A document larger than 8 MiB (`artifact.document_bytes`) is not read: an
 agent's edit or replacement is refused `too_large`, a person's replacing

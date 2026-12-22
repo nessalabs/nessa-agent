@@ -13,8 +13,8 @@ use nessa_local_storage::create_directory;
 use super::backup_output::print;
 use super::serving_restore::{
     deletion_fenced, exclude_deleted_streams, install_serving_stores_audited,
-    merge_published_session, namespace_is_restore_root, remove_imported_stream,
-    restore_install_matches, serving_has_stream,
+    merge_published_session, namespace_is_restore_root, remove_imported_stream, serving_has_stream,
+    serving_namespace_is_foreign,
 };
 use crate::conversation::application::{ConversationError, OpenPreparation};
 use crate::core::RunError;
@@ -469,12 +469,6 @@ impl FetchProgress for CommandProgress<'_> {
             self.failed = true;
         }
     }
-}
-
-fn serving_namespace_is_foreign(namespace: &Path, live: &Path) -> bool {
-    let metadata = namespace.join("conversations/metadata.sqlite3");
-    let sessions = namespace.join("conversations/sessions/records.sqlite3");
-    (metadata.is_file() || sessions.is_file()) && !restore_install_matches(namespace, live)
 }
 
 fn already_accepted(live: &Path, audit: &FileRestoreAudit<WallClock>) -> Result<(), RestoreFault> {
