@@ -29,10 +29,10 @@ not say that a change is done and then show the old state.
 - `held` is the last value read and the state of the one change a screen may
   have open: none, sending, unsure, confirming or refused.
 - A press is one `send`. Its id is made once and goes with every retry.
-- "The answer was lost" covers an unanswered call and an answer that cannot be
-  read. In both, the change may have happened.
+- "The answer was lost" covers an unanswered call, an answer that cannot
+  be read and an outage of the cloud. In each, the change may have happened.
 - A stand-in's weather is what every call to it meets: fine, slow, offline,
-  absent, malformed, lost or refused.
+  absent, malformed, lost, in an outage or refused.
 
 ```mermaid
 stateDiagram-v2
@@ -40,7 +40,7 @@ stateDiagram-v2
     none --> sending: press
     refused --> sending: press
     sending --> confirming: done
-    sending --> unsure: lost or unreadable answer
+    sending --> unsure: lost or unreadable answer, or an outage
     sending --> refused: refused
     unsure --> sending: retry, same id
     sending --> unsure: a retry was refused, the first send is still open
