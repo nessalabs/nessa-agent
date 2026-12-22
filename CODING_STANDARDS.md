@@ -981,7 +981,9 @@ WKWebView, so Chrome alone is not evidence.
   of known cost shows the measurement itself is working.
 - **A pull request that changes UI, gateway, ACP, or MCP behavior shows the
   evaluation run.** The body carries the `eval:` total for the stories that
-  cover the change and every line that did not pass. A story reported as not
+  cover the change, names each rule it needed with the engine it passed on, and
+  quotes every line that did not pass. A needed rule with no passed receipt is
+  listed as not run. A story reported as not
   reached, or over budget before it started, did not run and is listed as not
   run. Live provider checks that need an owner credential stay separate
   (`pnpm agent:e2e`).
@@ -1023,7 +1025,8 @@ standing uncovered beside the sliding Agents overview on ⌘B, were both this.
   webview, the change lands at once; `nessa/one-surface` refuses a
   `startViewTransition` anywhere else.
 - **The check is per frame, in a real browser.** The `COVER-001` story runs the
-  see-through sampler over each action that moves a cover. A new cover, or a new way to move one, adds its action there.
+  see-through sampler over the actions that move a cover. It does not sample the
+  Agents overview opening yet: check that one by hand. A new cover, or a new way to move one, adds its action there.
 
 Review asks, of any change that draws something over something else or moves
 it: is it a cover; is it opaque on its first frame; does anything under it

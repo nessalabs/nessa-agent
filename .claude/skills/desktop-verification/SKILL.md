@@ -87,7 +87,9 @@ the stories that cover the change; run them all once on the final tree. The
   story never ran. Run it alone.
 - A failure that main has too is reported as inherited, with main's run. It
   still leaves the screen unproven: look at that screen yourself.
-- perf: report max and median, and attribute every over-budget frame before
+- perf: `PERFBUDGET-001` prints its frame numbers only when it fails. When it
+  passes, report the pass and how many runs. For a perf claim, measure and
+  report max and median, and attribute every over-budget frame before
   proposing a fix.
 
 ## 4. WebKit
@@ -134,7 +136,7 @@ Report against [evidence and closure](../../../CODING_STANDARDS.md#evidence-and-
 - the exact tree (`git rev-parse HEAD` plus "with uncommitted changes to …"),
   engines, sizes, and the commands run;
 - per check: held / failed / could not run, with the failing lines verbatim;
-- perf: the table (max, median, over-50 per row, runs, throttle, calibration
+- for a perf claim or a perf failure: the table (max, median, over-50 per row, runs, throttle, calibration
   ratio), and attribution for any over-budget frame;
 - for a fix: the revert probe — failing before, holding after;
 - what was checked by hand, and what was not run or not reached and why;
@@ -150,6 +152,7 @@ The lines that prove the check go on the pull request, in the description and
 in one comment. Screenshots stay local: never commit them or put them in a pull
 request; describe what a shot showed in words instead.
 
-Quote only the short lines: the `eval:` total, each line that did not pass, and
-the assertion lines from a revert probe. Leave out the JSON document and the
+Quote only the short lines: the `eval:` total, each needed rule with the engine
+it passed on or "not run", each line that did not pass, and the assertion lines
+from a revert probe. Leave out the JSON document and the
 server warmup.
