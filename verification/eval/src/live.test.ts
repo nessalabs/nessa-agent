@@ -2,12 +2,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, test } from "node:test"
-import type { Page } from "playwright"
 import { UndeclaredError, type Person } from "./api.ts"
 import { absences, systemCapabilityEnv } from "./capabilities.ts"
 import { mock, person } from "./fixtures.ts"
 import { gateway } from "./gateway.ts"
-import { advancedMode, openSettingsTab, settingsPanel } from "./window-settings.ts"
+import {
+  advancedMode,
+  openSettings,
+  openSettingsTab,
+  settingsPanel,
+} from "./window-settings.ts"
+import { offerApp, pressAdd } from "../desktop/pages/apps.ts"
 import { browserSignedIn, principalOf } from "./person.ts"
 import { startWorld, systemWorldDependencies } from "./world.ts"
 import { waitFor } from "./wait.ts"
@@ -454,21 +459,20 @@ describe("a live world", { skip: noGateway }, () => {
       const limit = setTimeout(() => stop.abort(), 120_000)
       try {
         const owner = world.person("owner")
-        const create = async (page: Page, appId: string) => {
-          await openSettingsTab(page, stop.signal, "Workspace", "Apps")
-          await page.locator("[data-create-app-id]:enabled").fill(appId)
-          await page.locator("[data-create-app]").click()
-        }
+        const offered = await offerApp(await owner.client(), "hosted-app")
+        const card = `[data-plugin="catalogue:hosted-app:${offered}"]`
         const served = await owner.window("chromium")
         assert.equal(served.host, undefined)
-        await create(served.page, "served-app")
-        await served.page.locator("[data-create-app]:enabled").waitFor()
+        await openSettings(served.page, stop.signal, "Plugins")
+        await served.page.locator(card).waitFor()
+        assert.equal(await served.page.locator("[data-plugin-add]").count(), 0)
         await served.close()
 
         const hosted = await owner.window("chromium", { host: "desktop" })
         const host = hosted.host
         assert.ok(host)
-        await create(hosted.page, "hosted-app")
+        await openSettings(hosted.page, stop.signal, "Plugins")
+        await pressAdd(hosted.page, "hosted-app", offered)
         await hosted.page
           .locator('[data-setup-sheet="hosted-app"] [data-setup-accept]')
           .click()

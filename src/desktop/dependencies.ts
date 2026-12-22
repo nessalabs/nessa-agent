@@ -297,7 +297,6 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly libraryFolders: FolderSource | undefined
   /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
-  /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
   /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
@@ -314,7 +313,6 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * connects with, which each bridged session presents again.
    */
   readonly reached: ReachedGateways<unknown> | undefined
-  /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
   readonly github: GithubGateway | undefined

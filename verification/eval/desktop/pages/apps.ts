@@ -1,7 +1,9 @@
 import type { Locator, Page } from "playwright"
-import type { DesktopHost, Person, Window } from "../../src/api.ts"
+import { randomUUID } from "node:crypto"
+import type { DesktopHost, Person, PersonClient, Window } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
-import { openSettingsTab, settingsPanel } from "../../src/window-settings.ts"
+import { openSettings, settingsPanel } from "../../src/window-settings.ts"
+import { changedStarter } from "../apps.ts"
 
 export async function hostWindow(
   person: Person,
@@ -14,20 +16,59 @@ export async function hostWindow(
 }
 
 export async function openAppsSettings(page: Page, abort: AbortSignal): Promise<void> {
-  await openSettingsTab(page, abort, "Workspace", "Apps")
-  await page.locator("[data-create-app-id]:enabled").waitFor()
+  await openSettings(page, abort, "Plugins")
+  await page.locator(`${settingsPanel} [data-plugins]`).waitFor()
 }
 
-export async function createApp(
+export const appCard = (appId: string) => `${settingsPanel} [data-plugin="app:${appId}"]`
+
+export async function openAppPage(
+  page: Page,
+  abort: AbortSignal,
+  appId: string,
+): Promise<void> {
+  await openAppsSettings(page, abort)
+  await page.locator(`${appCard(appId)} [data-slot="plugin-tile"]`).click()
+  await page.locator(`[data-installed-app="${appId}"]`).waitFor()
+}
+
+export async function offerApp(
+  owner: PersonClient,
+  appId: string,
+  runtime?: "node",
+): Promise<string> {
+  const { package: pkg, review } = await changedStarter(
+    owner,
+    appId,
+    "1.0.0",
+    (manifest) => ({ ...manifest, source: "apps.example.com" }),
+    runtime,
+  )
+  await owner.apps.approveVersion(
+    appId,
+    review.digest,
+    { approved: true, package: pkg },
+    randomUUID(),
+  )
+  return review.digest
+}
+
+export async function pressAdd(page: Page, appId: string, digest: string): Promise<void> {
+  const id = `catalogue:${appId}:${digest}`
+  await page.locator(`[data-plugin="${id}"] [data-slot="plugin-tile"]`).click()
+  await page.locator(`[data-plugin-page="${id}"] [data-plugin-add]`).click()
+}
+
+export async function addApp(
   page: Page,
   host: DesktopHost,
   appId: string,
+  offered: string,
   install: boolean,
   abort: AbortSignal,
 ): Promise<string> {
   const before = (await host.asked()).appConfirms.length
-  await page.locator("[data-create-app-id]").fill(appId)
-  await page.locator("[data-create-app]").click()
+  await pressAdd(page, appId, offered)
   const digest = await answerSetup(page, abort, appId, install)
   if (install) {
     const asked = await waitFor(
@@ -39,9 +80,23 @@ export async function createApp(
     const accepted = asked.appConfirms[before]
     if (accepted.appId !== appId || accepted.digest !== digest)
       throw new Error(`the host was told ${JSON.stringify(accepted)}`)
+    await page.locator(`[data-installed-app="${appId}"]`).waitFor()
   }
-  await settledApps(page, abort, `Create ${appId}`)
+  await settledApps(page, abort, `Add ${appId}`)
+  await openAppsSettings(page, abort)
   return digest
+}
+
+export async function uninstallApp(
+  page: Page,
+  abort: AbortSignal,
+  appId: string,
+): Promise<void> {
+  await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
+  await page.locator(`[data-uninstall-app="${appId}"] [data-uninstall-confirm]`).click()
+  await page.locator(`${settingsPanel} [data-plugins]`).waitFor()
+  await page.locator(appCard(appId)).waitFor({ state: "detached" })
+  await settledApps(page, abort, `Uninstall ${appId}`)
 }
 
 export async function sheetCoveredBy(
@@ -118,21 +173,17 @@ export async function settledApps(
   what: string,
 ): Promise<void> {
   const working = page.locator(
-    `${settingsPanel} :is([data-create-app], [data-installed-app-open], [data-installed-app-stop])`,
-    { hasText: /…$/ },
-  )
-  const held = page.locator(
-    `${settingsPanel} :is([data-installed-app-grants] [role="switch"], [data-installed-app-uninstall]):disabled`,
+    `${settingsPanel} :is([data-installed-app-changing], [data-plugin-add][aria-busy])`,
   )
   await waitFor(
-    async () => (await working.count()) + (await held.count()),
+    () => working.count(),
     (count) => count === 0,
     abort,
     `${what} to finish`,
   )
-  const said = page.locator('[data-installed-apps-said="problem"]')
+  const said = page.locator(`${settingsPanel} [data-plugins-refused]`)
   if ((await said.count()) > 0)
-    throw new Error(`${what} ended in a refusal: ${await said.innerText()}`)
+    throw new Error(`${what} ended in a refusal: ${await said.first().innerText()}`)
 }
 
 export function grantSwitches(page: Page, appId: string): Locator {

@@ -16,8 +16,11 @@ import {
   AppNotPlacedError,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
-import { InstalledAppsProvider } from "./installed-apps-context"
-import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
+import { InstalledAppsContext, InstalledAppsProvider } from "./installed-apps-context"
+import { AppRunButton, AppSettings, AppStanding } from "./app-settings"
+import { useAppCatalogue } from "./use-app-catalogue"
+import { useAppChanges } from "./use-app-changes"
+import { useInstallPage } from "./use-install-page"
 import { wholeAppView } from "../model/app-views"
 
 const DIGEST = "a".repeat(64)
@@ -119,12 +122,6 @@ function keeping() {
   const installed = new Map<string, InstalledApp>()
   const servers = new Map<string, AppServerRuntime>()
   const gateway = {
-    starter: vi.fn(async (appId: string, version: string, server?: AppServerRuntime) => {
-      if (appId === "Nope")
-        throw new NessaRpcError("app_package_invalid", "invalid", undefined)
-      if (server) servers.set(appId, server)
-      return checked(appId, version, server)
-    }),
     pageStarter: vi.fn(async (appId: string, version: string) => checked(appId, version)),
     review: vi.fn(async () => checked("x", "1").review),
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
@@ -164,7 +161,9 @@ function keeping() {
       installed.delete(appId)
     }),
     catalogue: vi.fn(async () => []),
-    catalogueRead: vi.fn(async (appId: string) => checked(appId, "1.0.0")),
+    catalogueRead: vi.fn(async (appId: string, _digest: string) =>
+      checked(appId, "1.0.0", servers.get(appId)),
+    ),
     setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
       const current = installed.get(appId) ?? {
         appId,
@@ -201,24 +200,60 @@ async function settle() {
   for (let i = 0; i < 5; i++) await act(async () => await Promise.resolve())
 }
 
+let add: ReturnType<typeof useAppCatalogue>["add"]
+
+function Apps() {
+  const { listing } = React.useContext(InstalledAppsContext)
+  const changes = useAppChanges()
+  const catalogue = useAppCatalogue()
+  add = catalogue.add
+  const { refused } = changes.state
+  return (
+    <>
+      {listing.kind === "ready"
+        ? listing.apps.map((app) => (
+            <section key={app.appId} data-app-page={app.appId}>
+              <AppStanding app={app} />
+              <AppRunButton app={app} changes={changes} />
+              <AppSettings app={app} name={app.appId} changes={changes} />
+            </section>
+          ))
+        : null}
+      {refused ? <p data-refused={refused.appId}>{refused.words}</p> : null}
+    </>
+  )
+}
+
+async function addNotes(gateway: ReturnType<typeof keeping>, server?: AppServerRuntime) {
+  if (server) gateway.servers_.set("notes", server)
+  if (!add) throw new Error("this window cannot add apps")
+  act(() => void add?.({ appId: "notes", digest: DIGEST, name: "Notes" }))
+  await answerSheets()
+}
+
+const standing = (appId: string) =>
+  container.querySelector(`[data-installed-app-standing="${appId}"]`)?.textContent ?? ""
+
+async function uninstall(appId: string) {
+  act(() =>
+    container
+      .querySelector<HTMLButtonElement>(`[data-installed-app-uninstall="${appId}"]`)
+      ?.click(),
+  )
+  act(() =>
+    document.querySelector<HTMLButtonElement>("[data-uninstall-confirm]")?.click(),
+  )
+  await settle()
+}
+
 function draw(gateway: InstalledAppsGateway) {
   act(() =>
     root.render(
       <InstalledAppsProvider gateway={gateway} requestId={() => "req"}>
-        <InstalledAppsTab />
+        <Apps />
       </InstalledAppsProvider>,
     ),
   )
-}
-
-function type(selector: string, value: string) {
-  const input = container.querySelector<HTMLInputElement>(selector)
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
-  if (!input || !setter) throw new Error(`no field ${selector}`)
-  act(() => {
-    setter.call(input, value)
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-  })
 }
 
 async function answerSheets() {
@@ -245,8 +280,7 @@ it("[PLUGIN-004|unit|cancel-keeps-nothing] installs nothing when the person canc
   const gateway = keeping()
   draw(gateway)
   await settle()
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
+  await addNotes(gateway)
   expect(sheetsShown).toEqual(["notes"])
   expect(host.acceptAppSetup).not.toHaveBeenCalled()
   expect(gateway.install).not.toHaveBeenCalled()
@@ -260,8 +294,7 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
   setUpAnswer = true
   draw(gateway)
   await settle()
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
+  await addNotes(gateway)
   expect(gateway.install).toHaveBeenCalledTimes(1)
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
     expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
@@ -272,9 +305,6 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
     host.acceptAppSetup.mock.invocationCallOrder[0] ?? 0,
   )
   expect(container.querySelector('[data-installed-app="notes"]')).not.toBeNull()
-  expect(container.querySelector<HTMLInputElement>("[data-create-app-id]")?.value).toBe(
-    "",
-  )
 
   await press('[data-installed-app-open="notes"]')
   expect(host.openInstalledApp).toHaveBeenCalledWith(
@@ -283,7 +313,7 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
     "a".repeat(64),
   )
 
-  await press('[data-installed-app-uninstall="notes"]')
+  await uninstall("notes")
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
   expect(gateway.uninstall).toHaveBeenCalledWith("notes", "req")
   expect(host.removeInstalledApp).toHaveBeenCalledWith("notes")
@@ -300,66 +330,16 @@ it("keeps only the launchers of apps the gateway lists after each read", async (
   await settle()
   expect(host.keepOnlyInstalledApps).toHaveBeenLastCalledWith(["notes"])
 
-  await press('[data-installed-app-uninstall="notes"]')
+  await uninstall("notes")
   expect(host.keepOnlyInstalledApps).toHaveBeenLastCalledWith([])
-
-  // While a read is out nothing can change: no row and no Create to press.
-  let answer: (apps: InstalledApp[]) => void = () => undefined
-  gateway.installed.mockImplementationOnce(
-    () => new Promise<InstalledApp[]>((resolve) => (answer = resolve)),
-  )
-  act(() => root.unmount())
-  root = createRoot(container)
-  draw(gateway)
-  await settle()
-  expect(
-    container.querySelector<HTMLInputElement>("[data-create-app-id]")?.disabled,
-  ).toBe(true)
-  answer([])
-  await settle()
-  expect(
-    container.querySelector<HTMLInputElement>("[data-create-app-id]")?.disabled,
-  ).toBe(false)
 })
-
-it("says why the gateway refused a new app", async () => {
-  const gateway = keeping()
-  draw(gateway)
-  await settle()
-  type("[data-create-app-id]", "Nope")
-  await press("[data-create-app]")
-  expect(
-    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
-  ).toContain("isn’t a valid app id")
-})
-
-async function pickKind(value: string) {
-  const trigger = container.querySelector<HTMLElement>(
-    "[data-choice-trigger][data-create-app-kind], [data-create-app-kind] [data-choice-trigger]",
-  )
-  if (!trigger) throw new Error("no kind menu")
-  await act(async () => {
-    trigger.focus()
-    trigger.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-    )
-  })
-  const option = document.querySelector<HTMLElement>(
-    `[role="menuitemradio"][data-value="${value}"]`,
-  )
-  if (!option) throw new Error(`no kind ${value}`)
-  await act(async () => option.click())
-}
 
 it("hands a new app with a server its credential, and only that app", async () => {
   const gateway = keeping()
   setUpAnswer = true
   draw(gateway)
   await settle()
-  await pickKind("bun")
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
-  expect(gateway.starter).toHaveBeenCalledWith("notes", "1.0.0", "bun")
+  await addNotes(gateway, "bun")
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
     expect.objectContaining({ server: { entry: "server/main.mjs", runtime: "bun" } }),
     expect.anything(),
@@ -400,9 +380,7 @@ it("[PLUGIN-004|unit|all-gateway-asks-off] opens a server app whose person turne
   setUpAnswer = true
   draw(gateway)
   await settle()
-  await pickKind("bun")
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
+  await addNotes(gateway, "bun")
   expect(container.textContent).not.toContain("App requests no capabilities")
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
@@ -415,9 +393,7 @@ it("issues no credential under a server the host says is running", async () => {
   setUpAnswer = true
   draw(gateway)
   await settle()
-  await pickKind("node")
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
+  await addNotes(gateway, "node")
   expect(gateway.issueCredential).toHaveBeenCalledTimes(1)
   // Opened from the Dock a moment ago: the list has not caught up, the host
   // has. Issuing would end the credential that server signed in with.
@@ -432,9 +408,7 @@ it("starts again an app opened while its credential was replaced", async () => {
   setUpAnswer = true
   draw(gateway)
   await settle()
-  await pickKind("node")
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
+  await addNotes(gateway, "node")
   host.stopInstalledApp.mockClear()
   // Not running when asked; opened from the Dock while the new one was
   // issued, so it started with the one issuing ended.
@@ -455,9 +429,7 @@ it("hands a page no credential", async () => {
   setUpAnswer = true
   draw(gateway)
   await settle()
-  type("[data-create-app-id]", "notes")
-  await press("[data-create-app]")
-  expect(gateway.starter).toHaveBeenCalledWith("notes", "1.0.0", undefined)
+  await addNotes(gateway)
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
@@ -485,7 +457,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   draw(gateway)
   await settle()
   const notes = container.querySelector('[data-installed-app="notes"]')
-  expect(notes?.textContent).toContain("3 chats, 2 running")
+  expect(standing("notes")).toContain("3 chats, 2 running")
   // No window open, but its chats run: it can be stopped.
   expect(notes?.hasAttribute("data-installed-app-running")).toBe(true)
   // An app with no chats says nothing about them.
@@ -498,9 +470,8 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
   expect(gateway.stop).toHaveBeenCalledWith("notes", "req")
   await settle()
-  const after = container.querySelector('[data-installed-app="notes"]')
-  expect(after?.textContent).toContain("3 chats")
-  expect(after?.textContent).not.toContain("running")
+  expect(standing("notes")).toContain("3 chats")
+  expect(standing("notes")).not.toContain("running")
   expect(container.querySelector('[data-installed-app-open="notes"]')).not.toBeNull()
 })
 
@@ -517,16 +488,14 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
   host.runningInstalledApps.mockResolvedValue(["notes"])
   draw(gateway)
   await settle()
-  expect(container.querySelector('[data-installed-app="notes"]')?.textContent).toContain(
-    "1 chat",
-  )
+  expect(standing("notes")).toContain("1 chat")
   // The count may predate a chat the app started since: Stop still asks.
   await press('[data-installed-app-stop="notes"]')
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
   expect(gateway.stop).toHaveBeenCalledWith("notes", "req")
 })
 
-it("installs a published page through the same steps as New app, and nothing on Cancel", async () => {
+it("installs a published page through the same steps as Add, and nothing on Cancel", async () => {
   const gateway = keeping()
   let install: ReturnType<typeof useInstallPage>
   const installing = (appId: string, page: string) => {
@@ -641,9 +610,7 @@ it("says why a switch did not turn, and shows what the host holds after", async 
   expect(notices()?.getAttribute("aria-checked")).toBe("true")
   await act(async () => notices()?.click())
   await settle()
-  expect(
-    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
-  ).toBeTruthy()
+  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBeTruthy()
   expect(notices()?.getAttribute("aria-checked")).toBe("false")
 })
 
@@ -708,16 +675,14 @@ it("hands no credential to a program this computer has not let run, and asks bef
   await settle()
   expect(host.setInstalledAppGrant).toHaveBeenLastCalledWith("notes", "localCode", false)
   expect(gateway.revokeCredentials).toHaveBeenCalledWith("notes", expect.any(String))
-  expect(
-    container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
-  ).toBeTruthy()
+  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBeTruthy()
   expect(program()?.getAttribute("aria-checked")).toBe("false")
 })
 
 it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: off kept off, computer told, pinned where asked", async () => {
   const gateway = keeping()
   const asking = checked("notes", "1.0.0")
-  gateway.starter.mockResolvedValueOnce({
+  gateway.catalogueRead.mockResolvedValueOnce({
     ...asking,
     review: {
       ...asking.review,
@@ -728,9 +693,7 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
   })
   draw(gateway)
   await settle()
-  type("[data-create-app-id]", "notes")
-  const create = container.querySelector<HTMLButtonElement>("[data-create-app]")
-  act(() => create?.click())
+  act(() => void add?.({ appId: "notes", digest: DIGEST, name: "Notes" }))
   await settle()
   expect(document.querySelector('[data-setup-trust="local"]')?.textContent).toBe(
     "Local app · not checked by Nessa",
@@ -779,7 +742,7 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
   await settle()
   const notes = container.querySelector('[data-installed-app="notes"]')
   expect(notes?.hasAttribute("data-installed-app-unset")).toBe(true)
-  expect(notes?.textContent).toContain("Setup didn’t finish")
+  expect(standing("notes")).toContain("Setup didn’t finish")
   expect(container.querySelector('[data-installed-app-open="notes"]')).toBeNull()
   expect(container.querySelector('[data-installed-app-mount="notes"]')).toBeNull()
   expect(container.querySelector('[data-installed-app-uninstall="notes"]')).not.toBeNull()
@@ -1003,4 +966,107 @@ it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed 
   const refused = probe.install?.("notes", "PGgxPg==").catch((cause: unknown) => cause)
   await settle()
   expect(await refused).toBeInstanceOf(AppNotPlacedError)
+})
+
+const notes = (over: Partial<InstalledApp> = {}): InstalledApp => ({
+  appId: "notes",
+  packageVersion: "1.0.0",
+  digest: DIGEST,
+  views: [wholeAppView],
+  ...over,
+})
+
+const refused = () => container.querySelector("[data-refused]")
+
+it("[PLUGIN-019|test|uninstall-asks-first] uninstalls only on the person's yes, having said what goes with the app", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes())
+  draw(gateway)
+  await settle()
+  await press('[data-installed-app-uninstall="notes"]')
+  const dialog = document.querySelector("[data-uninstall-app]")
+  expect(dialog?.textContent).toContain("Uninstall notes?")
+  expect(dialog?.textContent).toContain("Its project and chats are deleted, for good.")
+  expect(gateway.uninstall).not.toHaveBeenCalled()
+  act(() => document.querySelector<HTMLButtonElement>("[data-uninstall-cancel]")?.click())
+  await settle()
+  expect(gateway.uninstall).not.toHaveBeenCalled()
+  expect(host.stopInstalledApp).not.toHaveBeenCalled()
+  await uninstall("notes")
+  expect(gateway.uninstall).toHaveBeenCalledTimes(1)
+  expect(container.querySelector('[data-app-page="notes"]')).toBeNull()
+})
+
+it("[PLUGIN-019|test|app-page-settles-it] shows the app in the sidebar and takes it out again", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes())
+  draw(gateway)
+  await settle()
+  const pinned = () =>
+    container.querySelector<HTMLElement>(
+      '[data-installed-app-mount="notes"] [role="switch"]',
+    )
+  expect(pinned()?.getAttribute("aria-checked")).toBe("false")
+  act(() => pinned()?.click())
+  await settle()
+  expect(gateway.setMounted).toHaveBeenLastCalledWith("notes", true, "req")
+  expect(pinned()?.getAttribute("aria-checked")).toBe("true")
+  act(() => pinned()?.click())
+  await settle()
+  expect(gateway.setMounted).toHaveBeenLastCalledWith("notes", false, "req")
+  expect(pinned()?.getAttribute("aria-checked")).toBe("false")
+})
+
+it("[PLUGIN-019|test|one-change-at-a-time] starts no second change, of this app or another, while one runs", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes({ running: 1, conversations: 1 }))
+  gateway.installed_.set("maps", notes({ appId: "maps" }))
+  let end: () => void = () => undefined
+  gateway.stop.mockImplementationOnce(
+    () => new Promise<number>((resolve) => (end = () => resolve(1))),
+  )
+  draw(gateway)
+  await settle()
+  await press('[data-installed-app-stop="notes"]')
+  await press('[data-installed-app-stop="notes"]')
+  await press('[data-installed-app-open="maps"]')
+  expect(container.querySelector('[data-installed-app-stop="notes"]')?.textContent).toBe(
+    "Stopping…",
+  )
+  expect(gateway.stop).toHaveBeenCalledTimes(1)
+  expect(host.openInstalledApp).not.toHaveBeenCalled()
+  for (const each of container.querySelectorAll('[role="switch"]'))
+    expect(each.hasAttribute("disabled")).toBe(true)
+  end()
+  await settle()
+  await press('[data-installed-app-open="maps"]')
+  expect(host.openInstalledApp).toHaveBeenCalledTimes(1)
+})
+
+it("[PLUGIN-019|test|refusal-names-its-app] says a refusal against its app until the next change, and nothing of a replaced gateway's", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", notes())
+  host.openInstalledApp.mockRejectedValueOnce(new Error("no display"))
+  draw(gateway)
+  await settle()
+  await press('[data-installed-app-open="notes"]')
+  expect(refused()?.getAttribute("data-refused")).toBe("notes")
+  expect(refused()?.textContent).toBe("That didn’t work. Try again.")
+  await press('[data-installed-app-open="notes"]')
+  expect(refused()).toBeNull()
+
+  let refuse: (cause: Error) => void = () => undefined
+  gateway.read.mockImplementationOnce(
+    () => new Promise<CheckedAppPackage>((_, reject) => (refuse = reject)),
+  )
+  await press('[data-installed-app-open="notes"]')
+  const second = keeping()
+  second.installed_.set("notes", notes())
+  draw(second)
+  await settle()
+  refuse(new Error("closed"))
+  await settle()
+  expect(refused()).toBeNull()
+  await press('[data-installed-app-open="notes"]')
+  expect(second.read).toHaveBeenCalledTimes(1)
 })

@@ -256,6 +256,18 @@ export function publishContract(
       expect(await pageOf(world)).toMatchObject({ state: "live", url: live.url })
     })
 
+    it("[CLOUDUI-010|test|down-other-mode] a page taken down is up again in the mode it is changed to", async () => {
+      const world = make("published")
+      await change(world, { kind: "take_down" })
+      await change(world, { kind: "make_private" })
+      expect(await pageOf(world)).toMatchObject({ state: "live", access: "private" })
+      await change(world, { kind: "take_down" })
+      await change(world, { kind: "make_public", name: "trip-again" })
+      expect(await pageOf(world)).toMatchObject({ state: "live", access: "public" })
+      const [place] = await world.source.publishedAmong([world.artifact])
+      expect(place?.[1].url).toBe((await pageOf(world)).url)
+    })
+
     it("[CLOUDUI-010|test|deleted-page] a deleted page is gone and its artifact can be published", async () => {
       const world = make("published")
       const { pageId } = await pageOf(world)

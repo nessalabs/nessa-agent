@@ -22,13 +22,13 @@ function within(abort: AbortSignal): AbortSignal {
 }
 
 function openButton(card: string): string {
-  return `[data-plugin="${card}"] .settings-plugin-open`
+  return `[data-plugin="${card}"] [data-slot="plugin-tile"]`
 }
 
 async function focused(page: Page): Promise<Focused> {
   return page.evaluate(() => {
     const active = document.activeElement
-    const open = active?.closest(".settings-plugin-open")
+    const open = active?.closest('[data-slot="plugin-tile"]')
     return {
       id: active?.id ?? "",
       openOf: open?.closest("[data-plugin]")?.getAttribute("data-plugin") ?? null,

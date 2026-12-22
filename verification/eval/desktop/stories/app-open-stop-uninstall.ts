@@ -3,7 +3,16 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { auditRecords } from "../records/audit.ts"
 import { audited } from "../apps.ts"
-import { createApp, hostWindow, openAppsSettings } from "../pages/apps.ts"
+import {
+  addApp,
+  appCard,
+  hostWindow,
+  offerApp,
+  openAppPage,
+  openAppsSettings,
+  settledApps,
+  uninstallApp,
+} from "../pages/apps.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 
 export default story(
@@ -25,14 +34,16 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
-    const { window, host } = await hostWindow(people.owner, abort)
-    const page = window.page
     const suffix = randomUUID().slice(0, 8)
     const appId = `running-${suffix}`
     const kept = `kept-${suffix}`
-    const digest = await createApp(page, host, appId, true, abort)
-    await createApp(page, host, kept, true, abort)
-    await page.locator(`[data-installed-app="${kept}"]`).waitFor()
+    const offered = await offerApp(owner, appId)
+    const keptOffered = await offerApp(owner, kept)
+    const { window, host } = await hostWindow(people.owner, abort)
+    const page = window.page
+    const digest = await addApp(page, host, appId, offered, true, abort)
+    await addApp(page, host, kept, keptOffered, true, abort)
+    await openAppPage(page, abort, appId)
 
     await page.locator(`[data-installed-app-open="${appId}"]`).click()
     const opened = await waitFor(
@@ -53,8 +64,8 @@ export default story(
     await page.locator(`[data-installed-app-stop="${appId}"]`).click()
     await page.locator(`[data-installed-app-open="${appId}"]`).waitFor()
 
-    await page.locator(`[data-installed-app-uninstall="${appId}"]`).click()
-    await page.locator(`[data-installed-app="${appId}"]`).waitFor({ state: "detached" })
+    await settledApps(page, abort, "Stop")
+    await uninstallApp(page, abort, appId)
     assert.deepEqual(
       (await owner.apps.installed()).map((app) => app.appId),
       [kept],
@@ -75,7 +86,7 @@ export default story(
     await closeSettings(page, abort)
     await owner.apps.uninstall(kept, randomUUID())
     await openAppsSettings(page, abort)
-    await page.locator(`[data-installed-app="${kept}"]`).waitFor({ state: "detached" })
+    await page.locator(appCard(kept)).waitFor({ state: "detached" })
     await waitFor(
       () => host.asked(),
       (asked) => asked.appRemoved.includes(kept),

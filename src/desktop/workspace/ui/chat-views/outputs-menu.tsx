@@ -7,7 +7,7 @@ import {
   AppNotPlacedError,
   refusalWords,
 } from "../../../installed-apps/adapters/installed-apps-gateway"
-import { useInstallPage } from "../../../installed-apps/ui/installed-apps-tab"
+import { useInstallPage } from "../../../installed-apps/ui/use-install-page"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { MenuItem, MenuSeparator } from "../../../ui/menu"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"

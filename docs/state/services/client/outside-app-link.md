@@ -35,7 +35,7 @@ modelCheck:
 # Link a program outside Nessa with a key
 
 `packages/nessa-client/examples/outside-dashboard` is a small program that
-works on its own and, given a key from Settings › Apps › Outside apps
+works on its own and, given a key from Settings › Advanced › Outside apps
 (`NESSA_KEY`), also shows what Nessa says. It uses the same `@nessa/client`
 as everything else.
 
