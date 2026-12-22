@@ -64,7 +64,7 @@ in that area's feature file.
   and each person, and is only sent back to refuse a stale change. `seen` is
   this gateway's count for a page and orders its answers in a window, whichever
   part changed. G1 mints it, for the page's settings, draft and server unlock
-  alike.
+  alike. People on a page's list are ordered by their own `change`.
 - **The recovery code (G2).** The vault owns it, when it was made and whether an
   older one still works. `accountKey.*` never answers one.
 - **Live doc capacity (G5).** `doc.change`, `doc.presence`, `doc.done` and

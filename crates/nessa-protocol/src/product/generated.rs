@@ -12389,6 +12389,7 @@ pub struct PageChangeResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageChangedDetails {
+    pub seen: u64,
     pub change: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<CloudReleaseId>,
@@ -12695,7 +12696,7 @@ pub struct PageRestoreSaveResult {
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced: Option<PageSave>,
-    pub live: PageLive,
+    pub page: Page,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
