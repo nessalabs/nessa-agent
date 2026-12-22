@@ -140,7 +140,9 @@ and the screens do not depend on how:
   newer version is saved, the page has an ordinary version ready to publish.
 - **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. A
   checkout, for `merge` too, sends the `access` that the change carries, which
-  is what the screen showed, and never one read again at the press. The same
+  is what the screen showed, and never one read again at the press. Until
+  `page.checkOut` takes it, the adapter reads the page first and refuses with
+  `changed_since` when the two differ. The same
   request answers with the same artifact and version however often it is sent.
 - **Who published first.** `clash` names both people by id as well as by name, so
   their pictures match the ones in the list of people.
