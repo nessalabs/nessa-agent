@@ -75,7 +75,7 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
         item: &Item,
         copied_at_ms: Option<u64>,
         note: Option<CopyNote>,
-    ) -> Result<(), StoreProblem> {
+    ) -> Result<Item, StoreProblem> {
         self.call(
             self.store
                 .write_item(account, run, item, copied_at_ms, note),

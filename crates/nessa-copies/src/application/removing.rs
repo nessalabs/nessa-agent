@@ -15,7 +15,7 @@ impl Copies {
             fact: item.fact.before_removing(),
             ..item.clone()
         };
-        self.keep(&signed_in.account, run, &leaving).await?;
+        let leaving = self.keep(&signed_in.account, run, &leaving).await?;
         service
             .start_copy(signed_in, &place, run, &self.request_id()?)
             .await?;
