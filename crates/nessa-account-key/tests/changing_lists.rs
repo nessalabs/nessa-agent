@@ -564,3 +564,37 @@ async fn spec_acctkey_017_sharing_never_puts_an_older_key_in_the_place_of_one_it
     ));
     assert_eq!(cloud.service.versions(&id), before);
 }
+
+#[tokio::test]
+async fn spec_acctkey_017_a_person_is_not_trusted_again_while_a_list_with_them_is_sent() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let friend = cloud.first_device(2, 4, 2).await;
+    let id = laptop.new_key().await.key.key;
+    let code = friend.keys().check_code(&friend.account).await.unwrap();
+    let (service, keys) = Meddler::over(&laptop);
+    let sending = service.stop("change", 1);
+    let trusted = std::cell::Cell::new(false);
+    let (shared, (), ()) = tokio::join!(
+        keys.share_artifact_key(by_person(), &id, &friend.account),
+        async {
+            sending.reached.notified().await;
+            for _ in 0..1_000 {
+                tokio::task::yield_now().await;
+            }
+            assert!(!trusted.get());
+            sending.go_on.notify_one();
+        },
+        async {
+            for _ in 0..100 {
+                tokio::task::yield_now().await;
+            }
+            keys.trust_person_again(caller(), &friend.account, &code)
+                .await
+                .unwrap();
+            trusted.set(true);
+        }
+    );
+    assert_eq!(shared, Ok(()));
+    assert!(trusted.get());
+}

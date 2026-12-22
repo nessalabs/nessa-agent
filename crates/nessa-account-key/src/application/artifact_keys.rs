@@ -363,7 +363,11 @@ impl AccountKeys {
                 }
             }
             if known.as_ref() == Some(&key) {
-                return Ok(key);
+                let still = people.person(here.line.generation, account, person);
+                if here.line.store(still).await? == known {
+                    return Ok(key);
+                }
+                continue;
             }
             let action = Action::TrustPerson {
                 person: person.to_owned(),
@@ -440,6 +444,7 @@ impl AccountKeys {
                 person: person.to_owned(),
             },
             async |_| {
+                let _turn = self.lists.lock().await;
                 self.read_person(&here, person, Word::Compared(code))
                     .await?;
                 Ok(())
