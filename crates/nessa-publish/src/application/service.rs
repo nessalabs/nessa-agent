@@ -6,9 +6,11 @@ use nessa_cloud_contract::{Page, PageRole, PageStanding};
 use tokio::sync::OwnedMutexGuard;
 
 use super::{
-    turns::Turns, Accounts, After, ArtifactVersions, AuditRecord, Builders, Caller, Found,
-    FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses,
-    Session, SharedContent,
+    sightings::{Sight, Sightings},
+    turns::Turns,
+    Accounts, After, ArtifactVersions, AuditRecord, Builders, Caller, Found, FoundLive, Ledger,
+    LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses, Session,
+    SharedContent,
 };
 use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
 
@@ -30,6 +32,7 @@ pub struct World {
 pub struct Pages {
     pub(super) world: World,
     turns: Turns,
+    pub(super) sightings: Sightings,
 }
 
 #[derive(Clone)]
@@ -71,6 +74,7 @@ impl Pages {
         Self {
             world,
             turns: Turns::default(),
+            sightings: Sightings::default(),
         }
     }
 
@@ -80,10 +84,6 @@ impl Pages {
 
     pub(super) async fn session_to_change(&self) -> Result<Session, PageProblem> {
         self.session().await.map_err(unread)
-    }
-
-    pub(super) async fn seen(&self, session: &Session) -> Result<u64, PageProblem> {
-        Ok(self.world.ledger.next_seen(&session.account.id).await?)
     }
 
     pub(super) async fn turn_of_artifact(
@@ -171,17 +171,18 @@ impl Pages {
         session: &Session,
         page: &str,
     ) -> Result<Box<Elsewhere>, PageProblem> {
-        let seen = self.seen(session).await?;
-        let page = self.read_page(session, page).await?;
-        self.elsewhere_at(session, &page, seen).await
-    }
-
-    pub(super) async fn elsewhere_at(
-        &self,
-        session: &Session,
-        page: &Page,
-        seen: u64,
-    ) -> Result<Box<Elsewhere>, PageProblem> {
+        let (seen, page) = self
+            .sighted(
+                session,
+                || self.read_page(session, page),
+                |page| {
+                    vec![Sight {
+                        page: page.clone(),
+                        live: None,
+                    }]
+                },
+            )
+            .await?;
         let (release, at_ms) = match &page.standing {
             PageStanding::Live { release, since_ms } => (Some(release.clone()), Some(*since_ms)),
             _ => (None, None),
@@ -273,20 +274,20 @@ impl Pages {
         session: &Session,
         page: &str,
     ) -> Result<PageView, PageProblem> {
-        let seen = self.seen(session).await?;
-        let page = self.read_page(session, page).await?;
-        self.whole_view(caller, session, page, seen).await
-    }
-
-    pub(super) async fn whole_view(
-        &self,
-        caller: &Caller,
-        session: &Session,
-        page: Page,
-        seen: u64,
-    ) -> Result<PageView, PageProblem> {
-        let live = self.read(|| session.pages.live_page(&page.page)).await?;
-        self.view(caller, session, page, Some(live), seen).await
+        let (seen, sight) = self
+            .sighted(
+                session,
+                || async {
+                    Ok(Sight {
+                        page: self.read_page(session, page).await?,
+                        live: Some(self.read(|| session.pages.live_page(page)).await?),
+                    })
+                },
+                |sight| vec![sight.clone()],
+            )
+            .await?;
+        self.view(caller, session, sight.page, sight.live, seen)
+            .await
     }
 
     async fn found(&self, acting: &Acting<'_>) -> Option<Found> {

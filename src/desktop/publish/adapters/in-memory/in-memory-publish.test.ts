@@ -78,7 +78,12 @@ describe("the publishing stand-in", () => {
     })
     let heard = 0
     source.follow(() => (heard += 1))
-    await source.change("press-2", { kind: "merge", pageId, overClash: 1 })
+    await source.change("press-2", {
+      kind: "merge",
+      pageId,
+      overClash: 1,
+      access: "public",
+    })
     expect((await source.clash(pageId))?.merge).toEqual({ kind: "merging" })
     passTime()
     expect(heard).toBe(2)
@@ -135,7 +140,12 @@ describe("the publishing stand-in", () => {
     })
     expect((await refusalFrom(live)).kind).toBe("changed_since")
     expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
-    await source.change("press-4", { kind: "merge", pageId, overClash: 1 })
+    await source.change("press-4", {
+      kind: "merge",
+      pageId,
+      overClash: 1,
+      access: "public",
+    })
     passTime()
     expect((await source.clash(pageId))?.merge.kind).toBe("merged")
     const old = source.change("press-5", {
@@ -180,7 +190,7 @@ describe("the publishing stand-in", () => {
     const { source } = worldOf("build-invited")
     expect(await source.page(pageId)).not.toHaveProperty("artifact")
     expect(await source.page(pageId)).not.toHaveProperty("ready")
-    const live = { kind: "live", pageId } as const
+    const live = { kind: "live", pageId, access: "public" } as const
     const { artifact, version } = await source.bring("press-1", live)
     const page = await source.page(pageId)
     expect(page).toMatchObject({ artifact, liveVersion: version })
@@ -190,7 +200,7 @@ describe("the publishing stand-in", () => {
 
   it("[BUILDUI-005|test|unpublished-versions] the app is not brought over changes that were never published", async () => {
     const { source } = worldOf("build-member")
-    const bringing = source.bring("press-1", { kind: "live", pageId })
+    const bringing = source.bring("press-1", { kind: "live", pageId, access: "public" })
     expect(await refusalFrom(bringing)).toEqual({ kind: "unpublished_versions" })
   })
 
@@ -207,8 +217,18 @@ describe("the publishing stand-in", () => {
   it("[BUILDUI-002|test|merge-failed] a merge that failed can be asked for again", async () => {
     const { source, passTime } = worldOf("build-merge-failed")
     expect((await source.clash(pageId))?.merge.kind).toBe("failed")
-    await source.change("press-1", { kind: "merge", pageId, overClash: 1 })
-    const again = source.change("press-2", { kind: "merge", pageId, overClash: 1 })
+    await source.change("press-1", {
+      kind: "merge",
+      pageId,
+      overClash: 1,
+      access: "public",
+    })
+    const again = source.change("press-2", {
+      kind: "merge",
+      pageId,
+      overClash: 1,
+      access: "public",
+    })
     expect(await refusalFrom(again)).toEqual({ kind: "changed_since" })
     passTime()
     expect((await source.clash(pageId))?.merge.kind).toBe("merged")

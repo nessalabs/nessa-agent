@@ -135,6 +135,14 @@
     "note": "Makes calls about one page wait for each other in this process. What was asked and what happened is in the pages ledger (S22), and Nessa pages refuses a change made from an old look."
   },
   {
+    "id": "S18u",
+    "item": "What was last told about each page (in memory, `Sightings`)",
+    "sites": ["crates/nessa-publish/src/application/sightings.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Keeps a slow reading of a page from being told as newer than one that came back before it. Holds one entry per page read since the start. The numbers themselves are in the pages ledger (S22); after a restart no older reading is still on its way."
+  },
+  {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
     "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],

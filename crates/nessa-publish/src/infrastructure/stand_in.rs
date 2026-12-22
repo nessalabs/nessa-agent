@@ -11,6 +11,8 @@ use nessa_cloud_contract::{
 };
 
 use crate::application::PagesService;
+use tokio::sync::oneshot;
+
 use crate::domain::{digest, mode_of, ServiceProblem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,6 +43,12 @@ pub enum Fault {
     Refused(Refusal),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stage {
+    Asked,
+    Answered,
+}
+
 struct Held {
     page: Page,
     name: Option<String>,
@@ -66,6 +74,7 @@ struct World {
     answered: HashMap<String, (String, Result<Page, Box<Refusal>>)>,
     live_answered: HashMap<String, (String, LivePage)>,
     faults: HashMap<Operation, VecDeque<Fault>>,
+    waits: HashMap<(Operation, Stage), oneshot::Receiver<()>>,
     late: Vec<Call>,
     calls: Vec<Operation>,
     switches: Vec<(String, String)>,
@@ -127,6 +136,7 @@ impl PagesStandIn {
                 answered: HashMap::new(),
                 live_answered: HashMap::new(),
                 faults: HashMap::new(),
+                waits: HashMap::new(),
                 late: Vec::new(),
                 calls: Vec::new(),
                 switches: Vec::new(),
@@ -194,6 +204,19 @@ impl PagesStandIn {
             .iter()
             .find(|held| held.release == release)
             .cloned()
+    }
+
+    pub fn wait_once(&self, operation: Operation, stage: Stage) -> oneshot::Sender<()> {
+        let (go_on, waits) = oneshot::channel();
+        self.world().waits.insert((operation, stage), waits);
+        go_on
+    }
+
+    async fn waited(&self, operation: Operation, stage: Stage) {
+        let waits = self.world().waits.remove(&(operation, stage));
+        if let Some(waits) = waits {
+            let _ = waits.await;
+        }
     }
 
     pub fn stop(&self, page: &str) {
@@ -625,7 +648,8 @@ impl PagesService for PagesStandIn {
     }
 
     async fn list_pages(&self, after: Option<&str>) -> Result<PagePage, ServiceProblem> {
-        self.arrive(Operation::ListPages, None, |world| {
+        self.waited(Operation::ListPages, Stage::Asked).await;
+        let answer = self.arrive(Operation::ListPages, None, |world| {
             let from: usize = after.and_then(|after| after.parse().ok()).unwrap_or(0);
             let items: Vec<Page> = world
                 .pages
@@ -640,13 +664,18 @@ impl PagesService for PagesStandIn {
                 next: (end < world.pages.len()).then(|| end.to_string()),
                 items,
             })
-        })
+        });
+        self.waited(Operation::ListPages, Stage::Answered).await;
+        answer
     }
 
     async fn read_page(&self, page: &str) -> Result<Page, ServiceProblem> {
-        self.arrive(Operation::Read, None, |world| {
+        self.waited(Operation::Read, Stage::Asked).await;
+        let answer = self.arrive(Operation::Read, None, |world| {
             world.held(page).map(|held| held.page.clone())
-        })
+        });
+        self.waited(Operation::Read, Stage::Answered).await;
+        answer
     }
 
     async fn switch_page(

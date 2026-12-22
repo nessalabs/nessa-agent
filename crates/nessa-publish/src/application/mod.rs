@@ -7,6 +7,7 @@ mod publishing;
 mod reading;
 mod requests;
 mod service;
+mod sightings;
 mod switching;
 mod turns;
 mod view;

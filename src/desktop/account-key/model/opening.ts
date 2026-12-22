@@ -76,8 +76,7 @@ export function openingView(
           ? "read"
           : undefined,
   }
-  if (typing || (standing.kind === "locked" && devices.length === 0))
-    return { ...base, kind: "code" }
+  if (typing) return { ...base, kind: "code" }
   if (standing.kind === "locked") return { ...base, kind: "ask" }
   const { number, requestId, confirmed } = standing
   if (number === undefined) return { ...base, kind: "asking" }
@@ -109,5 +108,6 @@ function alertFor(
 }
 
 export function anyOf(devices: readonly string[]): string {
+  if (devices.length === 0) return "one of your other devices"
   return new Intl.ListFormat("en", { type: "disjunction" }).format(devices)
 }

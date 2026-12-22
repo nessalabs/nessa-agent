@@ -7,7 +7,7 @@ use nessa_publish::{
         After, ArtifactProblem, ChangeAsk, KeyProblem, LiveSettings, Outcome, PageView, SetAccess,
     },
     domain::PageProblem,
-    infrastructure::stand_in::{Fault, Operation},
+    infrastructure::stand_in::{Fault, Operation, Stage},
 };
 
 fn live(view: &PageView) -> String {
@@ -350,6 +350,65 @@ async fn spec_pagepub_012_an_answer_from_before_a_change_never_has_the_higher_nu
     assert!(down.seen > read.seen);
     let listed = fixture.pages.list(&caller(), None).await.unwrap();
     assert!(listed.pages[0].seen > down.seen);
+}
+
+#[tokio::test]
+async fn spec_pagepub_012_a_slow_answer_never_has_a_higher_number_than_a_newer_page() {
+    for operation in [Operation::Read, Operation::ListPages] {
+        for stage in [Stage::Asked, Stage::Answered] {
+            let fixture = fixture();
+            let view = fixture.published("planner", public("trip")).await;
+            let page = &view.page.page;
+            let go_on = fixture.cloud.wait_once(operation, stage);
+            let owner = caller();
+            let slow = async {
+                match operation {
+                    Operation::Read => fixture.pages.page(&owner, page).await.unwrap(),
+                    _ => fixture.pages.list(&owner, None).await.unwrap().pages[0].clone(),
+                }
+            };
+            let quick = async {
+                let mut quick = vec![fixture.pages.page(&owner, page).await.unwrap()];
+                fixture.cloud.touch(page);
+                if stage == Stage::Answered {
+                    quick.push(fixture.pages.page(&owner, page).await.unwrap());
+                }
+                go_on.send(()).unwrap();
+                quick
+            };
+            let (slow, mut told) = tokio::join!(slow, quick);
+            told.push(slow);
+            told.sort_by_key(|view| view.seen);
+            let changes: Vec<u64> = told.iter().map(|view| view.page.revision).collect();
+            assert!(changes.is_sorted(), "{operation:?} {stage:?} {changes:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_009_a_change_somebody_else_made_is_not_told_as_ones_own() {
+    let fixture = fixture();
+    let owner = caller();
+    let view = fixture.published("planner", public("trip")).await;
+    let settings = LiveSettings {
+        together: true,
+        anyone: None,
+    };
+    let mut live = ask("request_live", &view);
+    live.change = view.live.as_ref().unwrap().revision;
+    fixture
+        .pages
+        .set_live(&owner, &live, settings)
+        .await
+        .unwrap();
+    live.request = "request_live_too".to_owned();
+    let told = fixture.pages.set_live(&owner, &live, settings).await;
+    assert_eq!(told.unwrap_err().cause(), "stale_change");
+    let down = ask("request_down", &view);
+    fixture.pages.take_down(&owner, &down).await.unwrap();
+    let down = ask("request_down_too", &view);
+    let told = fixture.pages.take_down(&owner, &down).await;
+    assert_eq!(told.unwrap_err().cause(), "stale_change");
 }
 
 #[tokio::test]
