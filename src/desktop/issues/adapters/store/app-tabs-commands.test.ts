@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { followWorkspace, loadWorkspace } from "../../../workspace/adapters/store/commands"
+import {
+  followWorkspace,
+  loadWorkspace,
+} from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { fakeSource, settle, summary, testStore } from "../../../workspace/testing"
 import { leadTab } from "../../model/project-tabs"
