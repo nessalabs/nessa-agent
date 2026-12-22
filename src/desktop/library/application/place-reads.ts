@@ -25,7 +25,9 @@ export function placeReads<V>(
       const { known, asking } = epoch
       const askFor = async (batch: readonly ArtifactRef[]) => {
         try {
-          const answer = await ask(batch)
+          const answer = await new Promise<ReadonlyMap<string, V>>((resolve) =>
+            resolve(ask(batch)),
+          )
           for (const each of batch) {
             const key = artifactRefKey(each)
             known.set(key, answer.get(key) ?? null)

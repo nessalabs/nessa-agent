@@ -59,7 +59,7 @@ sequenceDiagram
 | Whether a change may be sent, and its id | `cloud/model/held.ts` |
 | Whether syncing is on | the copies source (`standing`) |
 | Turning syncing on or off, with its password | Settings › Accounts |
-| Where the Library should open, until its page takes it | `ui/library-provider.tsx` |
+| Where the Library was asked to open, for this visit | `workspace/model/sidebar-view.ts` |
 | Which artifact is open | not here; the workspace |
 
 A menu's items are written once and drawn as a dropdown or a right-click menu
@@ -75,16 +75,16 @@ wrapped in `DropdownMenuItems`.
   Required scenarios: folders-of-a-place, narrowed-is-flat, hidden-only-by-its-tile
 - **LIBACT-003** [property]: A finished move is never shown undone, whatever order the change, the listings and other windows' moves arrive in.
   Required scenarios: every-order-of-moves, no-memory-is-caught, early-listing-is-caught
-- **LIBACT-004**: An artifact can go to a folder on its own computer that is in no project or in the artifact's project, and out of its folder. Something shared by another person cannot be moved. Deleting a folder keeps its artifacts. Every one of these works by pointer and by keyboard, and focus stays in the list.
-  Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, folders-by-pointer-and-keyboard
+- **LIBACT-004**: An artifact can go to a folder on its own computer that is in no project or in the artifact's project, and out of its folder. Something shared by another person cannot be moved. Deleting a folder keeps its artifacts. Every one of these works by pointer and by keyboard, and focus stays in the list. A refused change says so, also to a person who has left the Library.
+  Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, refused-after-leaving, folders-by-pointer-and-keyboard
 - **LIBACT-005**: The line under a title says "Published" when the artifact is online, or "Only here" when syncing is on and this one is not synced. It says nothing when it is synced, when the Where filter already says so, when the state is not known, or when another person shared it. No icon says it.
   Required scenarios: one-word, shared-rows
-- **LIBACT-006**: Where lists published, synced or only-here artifacts. Only the choices whose part is there are offered. A place that was not read is never shown as an empty list, a read that failed says so with a way to try again, and no further page is listed until the rows on screen have a place. Places are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
-  Required scenarios: unknown-is-not-nothing, syncing-known, one-part-only, failed-again, only-new-rows, late-answer-after-a-change, asked-and-not-there, where-filter-and-one-menu
+- **LIBACT-006**: Where lists published, synced or only-here artifacts. Only the choices whose part is there are offered. A place that was not read is never shown as an empty list, a read that failed while Where is chosen says so with a way to try again, and no further page is listed until the rows on screen have a place. Places are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
+  Required scenarios: unknown-is-not-nothing, syncing-known, one-part-only, failed-again, only-new-rows, pages-wait-for-places, late-answer-after-a-change, asked-and-not-there, where-filter-and-one-menu
 - **LIBACT-007**: Right-click on a card and its ⋯ button offer the same actions, and only those its state allows.
   Required scenarios: menu-by-state, same-menu-by-right-click
 - **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen and nothing else narrowing it. Opened any other way, it starts on Recents each time.
-  Required scenarios: open-filtered
+  Required scenarios: open-filtered, opened-from-elsewhere
 
 ## Cost
 
@@ -102,6 +102,13 @@ the window, so a rare place can read the whole listing, a page at a time.
 - The Library's buttons show a ring when the keyboard reaches them.
 
 ## Limits
+
+- With Where on Anywhere, a place that could not be read again leaves the last
+  word it knew, and says nothing.
+- Leaving a new folder's name unchanged, or pressing Escape, still makes "New
+  folder". It can be renamed or deleted at once.
+- On a phone, a folder inside a project shows the project as its way back, not
+  the Library as well.
 
 - With several computers connected, New folder makes it on the first one the
   window can read, which is this computer when it is one of them. An artifact on

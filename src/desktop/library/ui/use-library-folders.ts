@@ -25,7 +25,7 @@ import {
 } from "../model/library-folders"
 import { sameFolder, type FolderRef } from "../model/library-place"
 import type { LibraryRow } from "../model/library-row"
-import { readFailure, useChangeFailure } from "./change-failure"
+import { readFailure, useChangeFailure, useSettled } from "./change-failure"
 import type { LibraryFeedView } from "./use-library-feed"
 import { useFolderSource, type PlaceControl } from "./library-provider"
 
@@ -71,12 +71,13 @@ export function useLibraryFolders(
   const latest = useRef({ asked: feed.asked, refresh })
   latest.current = { asked: feed.asked, refresh }
 
+  const told = useChangeFailure("library:folders", titleOf)
   const held = useHeld<readonly LibraryFolder[], FolderChange>("library-folders", {
     read: () => (source ? source.folders() : Promise.resolve(noFolders)),
     ...(source
       ? {
           change: async (requestId, change) => {
-            await source.change(requestId, change)
+            await told(change, () => source.change(requestId, change))
             const { asked } = latest.current
             if (change.kind === "move")
               setMoved((before) => movedAway(before, change, asked))
@@ -99,7 +100,7 @@ export function useLibraryFolders(
     dismiss()
     latest.current.refresh()
   }, [dismiss])
-  useChangeFailure("library:folders", change, titleOf, settle)
+  useSettled(change, settle)
 
   const read = held.read.kind === "read" ? held.read.value : undefined
   useEffect(() => {

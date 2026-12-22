@@ -58,7 +58,7 @@ export function LibraryResults({
   }
   const focus = useFocusKept(useMemo(() => rows.map(rowKey), [rows]))
   const loading = reading(feed)
-  const unread = places.unread && (shelf.whereUnknown || places.busy)
+  const unread = places.unread && (place.where !== "any" || places.busy)
   return (
     <>
       {rows.length === 0 &&
@@ -115,7 +115,7 @@ function emptyWords({ narrowed, place }: LibraryShelf): string {
   return place.folder === null ? "No artifacts yet." : "This folder is empty."
 }
 
-function FeedFoot({
+export function FeedFoot({
   feed,
   waiting,
   onMore,

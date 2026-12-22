@@ -57,6 +57,15 @@ export default story(
     await menuItem(page, "Copy link").waitFor()
     await page.keyboard.press("Escape")
 
+    await page.locator(".library-search input").fill("nothing is called this")
+    await page.getByText("Nothing matches.").waitFor()
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("nessa:open-library", { detail: { where: "published" } }),
+      ),
+    )
+    await waitForCards(page, published, abort, "opened on Published, search cleared")
+
     for (const [scene, folders] of [
       ["library-all&cloudWeather=offline", 1],
       ["library-all&cloudWeather=absent", 0],

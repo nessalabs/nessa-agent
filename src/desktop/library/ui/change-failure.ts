@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useCallback, useEffect } from "react"
 import { refusalOf, type CloudRefusal } from "../../cloud/model/refusal"
 import type { Shown } from "../../teams/model/team-reads"
 import type { HeldChange } from "../../cloud/model/held"
@@ -34,16 +34,26 @@ export function readFailure(read: Shown<unknown>): "absent" | "failed" | undefin
 
 export function useChangeFailure<C>(
   key: string,
-  change: HeldChange<C>,
   titleOf: (change: C) => string,
-  settle: () => void,
-) {
+): (change: C, run: () => Promise<void>) => Promise<void> {
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
+  return useCallback(
+    async (change, run) => {
+      resolve(key)
+      try {
+        await run()
+      } catch (error) {
+        raise({ key, title: titleOf(change), body: refusalWords(refusalOf(error)) })
+        throw error
+      }
+    },
+    [key, titleOf, raise, resolve],
+  )
+}
+
+export function useSettled<C>(change: HeldChange<C>, settle: () => void) {
   useEffect(() => {
-    if (change.kind === "sending") resolve(key)
-    if (change.kind !== "refused" && change.kind !== "unsure") return
-    raise({ key, title: titleOf(change.change), body: refusalWords(change.refusal) })
-    settle()
-  }, [change, key, titleOf, raise, resolve, settle])
+    if (change.kind === "refused" || change.kind === "unsure") settle()
+  }, [change, settle])
 }

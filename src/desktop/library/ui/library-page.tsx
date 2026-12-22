@@ -86,7 +86,7 @@ export function LibraryPage() {
     setTyped("")
     setQuestion(everything)
   }, [setTyped])
-  const control = useLibraryPlace(clear)
+  const control = useLibraryPlace(sidebar?.state.library, clear)
   const [place, go] = control
   const { tab, project, folder } = place
   const [layout, setLayout] = layoutPreference.usePreference()

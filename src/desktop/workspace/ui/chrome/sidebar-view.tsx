@@ -14,7 +14,7 @@ import {
 import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
-import { openLibraryEventName } from "../../../library/open-library"
+import { libraryToOpen, openLibraryEventName } from "../../../library/open-library"
 import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
@@ -97,7 +97,10 @@ export function useSidebarViewState(
       const place = placeToOpen(event)
       if (place) dispatch({ type: "pick", place })
     }
-    const showLibrary = () => dispatch({ type: "showLibrary" })
+    const showLibrary = (event: Event) => {
+      const at = libraryToOpen(event)
+      if (at) dispatch({ type: "showLibrary", at: { ...at } })
+    }
     window.addEventListener(openPlaceEventName, open)
     window.addEventListener(openLibraryEventName, showLibrary)
     return () => {

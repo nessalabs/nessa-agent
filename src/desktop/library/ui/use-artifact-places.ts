@@ -13,7 +13,7 @@ import {
   type PlacesKnown,
 } from "../model/library-where"
 import type { LibraryRow } from "../model/library-row"
-import { readFailure, useChangeFailure } from "./change-failure"
+import { readFailure, useChangeFailure, useSettled } from "./change-failure"
 
 export interface ArtifactPlaces {
   readonly offered: boolean
@@ -64,13 +64,14 @@ export function useArtifactPlaces(rows: readonly LibraryRow[]): ArtifactPlaces {
         }
       : {}),
   })
+  const told = useChangeFailure("library:sync", titleOf)
   const states = useHeld<Answered<CopyState>, CopiesChange>("library-copies", {
     read: () => (copyReads ? copyReads.read() : Promise.resolve(nothing)),
     ...(copies && copyReads
       ? {
           change: async (requestId, change) => {
             try {
-              await copies.change(requestId, change)
+              await told(change, () => copies.change(requestId, change))
             } finally {
               copyReads.forget()
             }
@@ -94,7 +95,7 @@ export function useArtifactPlaces(rows: readonly LibraryRow[]): ArtifactPlaces {
     if (pageReads) rereadPages()
     if (copyReads) reread()
   }, [pageReads, rereadPages, copyReads, reread, refsKey])
-  useChangeFailure("library:sync", states.change, titleOf, dismiss)
+  useSettled(states.change, dismiss)
   const retry = useCallback(() => {
     rereadPages()
     reread()
