@@ -43,6 +43,7 @@ describe("copies API", () => {
   it("refuses an answer that is not a status", async () => {
     const api = createCopiesApi({ request: async () => ({ ...off, state: "lost" }) })
     await expect(api.status()).rejects.toThrow(NessaCopiesError)
+    await expect(api.status()).rejects.toMatchObject({ isMalformed: true })
   })
 
   it("names the refusal and never the cause's own words", async () => {
@@ -58,6 +59,7 @@ describe("copies API", () => {
     })
     await expect(refused("something_else")).rejects.toMatchObject({
       refusal: undefined,
+      isMalformed: false,
       message: "Copies unavailable",
     })
   })

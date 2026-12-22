@@ -14,6 +14,7 @@ import {
   type CopiesSetParams,
   type CopiesStatus,
 } from "../generated/product.js"
+import { NessaAnswerShapeError } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type CopiesApi = {
@@ -28,6 +29,7 @@ export type CopiesApi = {
 
 export class NessaCopiesError extends Error {
   readonly refusal: CopiesErrorCode | undefined
+  readonly isMalformed: boolean
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -35,6 +37,7 @@ export class NessaCopiesError extends Error {
     super(refusal ? `Copies refused (${refusal})` : "Copies unavailable")
     this.name = "NessaCopiesError"
     this.refusal = refusal
+    this.isMalformed = cause instanceof NessaAnswerShapeError
   }
 }
 
