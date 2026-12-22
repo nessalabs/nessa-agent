@@ -1,6 +1,6 @@
 use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
 use nessa_copies::application::{CopyRows, ReadProblem, MOST_READ_BYTES};
-use nessa_copies::domain::KeyProblem;
+use nessa_copies::domain::{KeyProblem, SignedIn, Span};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 
@@ -166,8 +166,26 @@ async fn a_version_reads_the_same_while_its_copy_is_replaced() {
     copies
         .departing(&signed_in(ME, DESK), crate::world::by())
         .await;
+    laptop.clock.advance(10 * 1000);
     let gone = reader.read(DESK, "a", 1, 0).await;
     assert_eq!(gone, Err(ReadProblem::CopyNotFound));
+}
+
+#[tokio::test]
+async fn reading_a_long_copy_asks_the_cloud_once_for_each_part() {
+    let desk = World::new();
+    let long = pattern(9 * MIB);
+    desk.source.write(PERSON, "a", long.clone());
+    let copies = turn_on(&desk).await;
+    let laptop = laptop(&desk);
+    let reader = laptop.reader();
+    let calls = || desk.cloud.faults.calls();
+    let before = calls();
+    assert!(content(&reader, DESK, "a", 1).await == long);
+    assert_eq!(calls() - before, 3);
+    desk.source.write(PERSON, "a", b"newer".to_vec());
+    settle(&copies).await;
+    assert_eq!(content(&reader, DESK, "a", 2).await, b"newer");
 }
 
 #[tokio::test]
@@ -229,10 +247,70 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
     assert_eq!(laptop.store.faults.calls(), seen);
     reader.forget();
     assert_eq!(reading.await.unwrap().unwrap(), b"x");
-    for calls in [2, 1] {
+    for calls in [2, 0] {
         let before = (desk.keys.faults.calls(), desk.cloud.faults.calls());
         reader.read(DESK, "a", 1, 0).await.unwrap();
         let after = (desk.keys.faults.calls(), desk.cloud.faults.calls());
         assert_eq!((after.0 - before.0, after.1 - before.1), (calls, calls));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_under_way_shows_nothing_after_the_sign_in_or_the_vault_went() {
+    for (now, answer) in [
+        (Ok(None), ReadProblem::NotConnected),
+        (Err(KeyProblem::VaultLocked), ReadProblem::VaultLocked),
+        (
+            Ok(Some(signed_in("another", LAPTOP))),
+            ReadProblem::NotConnected,
+        ),
+        (Ok(again(0, 1)), ReadProblem::NotConnected),
+        (Ok(again(1, 0)), ReadProblem::VaultLocked),
+    ] {
+        let desk = World::new();
+        desk.source.write(PERSON, "a", b"x".to_vec());
+        turn_on(&desk).await;
+        let laptop = laptop(&desk);
+        let reader = Arc::new(laptop.reader());
+        reader.read(DESK, "a", 1, 0).await.unwrap();
+        reader.forget();
+        let slow = Fault::Slow(std::time::Duration::from_secs(30));
+        desk.cloud.faults.break_next(1, slow);
+        let reading = tokio::spawn({
+            let reader = reader.clone();
+            async move { reader.read(DESK, "a", 1, 0).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        laptop.sign_ins.set(now);
+        reader.forget();
+        assert_eq!(reading.await.unwrap(), Err(answer));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn computers_asked_for_before_a_switch_are_not_shown_after_it() {
+    let desk = World::new();
+    desk.source.write(PERSON, "a", b"x".to_vec());
+    turn_on(&desk).await;
+    let laptop = laptop(&desk);
+    let reader = Arc::new(laptop.reader());
+    assert_eq!(reader.computers(None).await.unwrap().0.len(), 1);
+    let slow = Fault::Slow(std::time::Duration::from_secs(30));
+    desk.cloud.faults.break_next(1, slow);
+    let asked = tokio::spawn({
+        let reader = reader.clone();
+        async move { reader.computers(None).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let another = signed_in("another", LAPTOP);
+    laptop.sign_ins.set(Ok(Some(another)));
+    let answer = asked.await.unwrap();
+    assert_eq!(answer.err(), Some(ReadProblem::NotConnected));
+}
+
+fn again(vault: u64, sign_in: u64) -> Option<SignedIn> {
+    Some(SignedIn {
+        span: Span { vault, sign_in },
+        ..signed_in(crate::world::ME, LAPTOP)
+    })
 }

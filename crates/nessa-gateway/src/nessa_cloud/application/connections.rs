@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use base64::Engine as _;
+use futures_util::future::join_all;
 use nessa_auth::application::ports::Clock;
 use zeroize::Zeroizing;
 
@@ -81,7 +82,7 @@ pub struct NessaCloudConnections {
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
     watchers: Arc<StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>>,
-    departure: StdMutex<Option<std::sync::Weak<dyn CloudDeparture>>>,
+    departures: StdMutex<Vec<std::sync::Weak<dyn CloudDeparture>>>,
 }
 
 impl NessaCloudConnections {
@@ -110,15 +111,17 @@ impl NessaCloudConnections {
                 slot: AttemptSlot::Idle,
             })),
             watchers: Arc::new(StdMutex::new(Vec::new())),
-            departure: StdMutex::new(None),
+            departures: StdMutex::new(Vec::new()),
         }
     }
 
-    pub fn set_departure(&self, departure: std::sync::Weak<dyn CloudDeparture>) {
-        *self
-            .departure
+    pub fn add_departure(&self, departure: std::sync::Weak<dyn CloudDeparture>) {
+        let mut guard = self
+            .departures
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(departure);
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.retain(|existing| existing.strong_count() > 0);
+        guard.push(departure);
     }
 
     pub fn add_watcher(&self, watcher: std::sync::Weak<dyn CloudConnectionWatcher>) {
@@ -395,15 +398,20 @@ impl NessaCloudConnections {
             .await
             .map_err(|_| CloudError::AuditUnavailable)?;
 
-        let departure = self
-            .departure
+        let told = TellsWatchers(&self.watchers);
+        let departures: Vec<_> = self
+            .departures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-            .and_then(std::sync::Weak::upgrade);
-        if let Some(departure) = departure {
-            departure.departing(generation, &connection, &caller).await;
-        }
+            .iter()
+            .filter_map(std::sync::Weak::upgrade)
+            .collect();
+        join_all(
+            departures
+                .iter()
+                .map(|departure| departure.departing(generation, &connection, &caller)),
+        )
+        .await;
 
         if self.access.generation() != Some(generation) {
             let _ = self
@@ -418,7 +426,7 @@ impl NessaCloudConnections {
         }
 
         let deleted = self.store.delete(generation).await;
-        notify_watchers(&self.watchers);
+        drop(told);
         if let Err(store_error) = deleted {
             let _ = self
                 .audit
@@ -783,6 +791,14 @@ fn lock_tracker(mutex: &StdMutex<AttemptTracker>) -> std::sync::MutexGuard<'_, A
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+struct TellsWatchers<'a>(&'a StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>);
+
+impl Drop for TellsWatchers<'_> {
+    fn drop(&mut self) {
+        notify_watchers(self.0);
+    }
 }
 
 fn notify_watchers(watchers: &StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>) {

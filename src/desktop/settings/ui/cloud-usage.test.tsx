@@ -15,11 +15,8 @@ import {
   type CopiesStanding,
 } from "../../cloud"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
-import {
-  EnvironmentScope,
-  EnvironmentsProvider,
-  type SettingsEnvironments,
-} from "./environment-context"
+import { EnvironmentScope } from "./environment-context"
+import { EnvironmentsProvider, type SettingsEnvironments } from "./environments-provider"
 import { NessaCloudRow } from "./nessa-cloud-row"
 import { testStore } from "../../workspace/testing"
 import type { PublishSource } from "../../publish/application/ports"

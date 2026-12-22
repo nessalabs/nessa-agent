@@ -329,3 +329,27 @@ it("writes any thrown value, follows causes without looping, and stops at a dept
     "(a value that cannot be written as text)",
   )
 })
+
+it("draws an overlay's failure in the layer its surface was given", async () => {
+  const layer = document.createElement("div")
+  document.body.append(layer)
+  const surface = lazySurface<{ word: string }>("Word", () =>
+    Promise.reject(new TypeError("no")),
+  )
+  const close = vi.fn()
+  await surface.preload()
+  await act(async () =>
+    root.render(
+      <SurfaceBoundary place="overlay" onClose={close} container={layer}>
+        <Suspense fallback={null}>
+          <surface.Surface word="ready" />
+        </Suspense>
+      </SurfaceBoundary>,
+    ),
+  )
+  await vi.waitFor(() =>
+    expect(layer.querySelector('[data-surface-load="failed"]')).not.toBeNull(),
+  )
+  expect(host.querySelector("[data-surface-load]")).toBeNull()
+  layer.remove()
+})

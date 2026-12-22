@@ -14,6 +14,12 @@ pub struct SignIn {
     pub token: Zeroizing<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignInSpan {
+    pub generation: u64,
+    pub changes: u64,
+}
+
 #[async_trait]
 pub trait SignIns: Send + Sync {
     fn generation(&self) -> Option<u64>;
@@ -99,12 +105,20 @@ impl SignedIn {
 
     #[must_use]
     pub fn sign_in(&self) -> Option<SignIn> {
+        self.sign_in_and_span().map(|(sign_in, _)| sign_in)
+    }
+
+    #[must_use]
+    pub fn sign_in_and_span(&self) -> Option<(SignIn, SignInSpan)> {
         let generation = self.generation()?;
         let state = hold(&self.state);
         let held = state.held.as_ref()?;
-        (held.generation == generation)
-            .then(|| held.sign_in.clone())
-            .flatten()
+        let sign_in = held.sign_in.clone()?;
+        let span = SignInSpan {
+            generation,
+            changes: state.changes,
+        };
+        (held.generation == generation).then_some((sign_in, span))
     }
 }
 

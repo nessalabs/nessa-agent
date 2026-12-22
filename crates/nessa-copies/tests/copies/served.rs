@@ -8,7 +8,7 @@ use nessa_cloud_contract::{
     RemoveCopyRequest, SaveCopyRequest, StartCopiesRequest, StartCopyRequest, StopCopiesRequest,
 };
 use nessa_copies::application::{CopyService, NewPart};
-use nessa_copies::domain::{CloudProblem, Place, SignedIn};
+use nessa_copies::domain::{CloudProblem, Place, SignedIn, Span};
 use nessa_copies::stand_ins::StandInCloud;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -47,6 +47,7 @@ fn me(headers: &HeaderMap, gateway: &str) -> SignedIn {
         gateway: gateway.into(),
         base: "https://pages.invalid".parse().unwrap(),
         token: String::new().into(),
+        span: Span::default(),
     }
 }
 

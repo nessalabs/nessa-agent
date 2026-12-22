@@ -2,8 +2,8 @@ use crate::{comments, support::*};
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
     application::{
-        ArtifactOwner, ArtifactWrite, AuditAction, ChatArtifacts, VersionAsk, WriteRequest,
-        WriteTarget,
+        ArtifactOwner, ArtifactWrite, AuditAction, Changed, ChatArtifacts, VersionAsk,
+        WriteRequest, WriteTarget,
     },
     domain::{
         BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
@@ -1440,5 +1440,50 @@ async fn spec_artstore_011_an_artifact_belongs_to_the_app_it_was_made_through() 
             .unwrap();
         assert_eq!(read(theirs.id).await, None);
         assert_eq!(read(ours.id).await, Some(ann()), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_copy_022_an_owners_artifacts_are_walked_once_each_through_every_app() {
+    for world in worlds() {
+        let notes = ArtifactOwner {
+            app: AppNamespace::extension("notes").unwrap(),
+            ..ann()
+        };
+        let mut mine = Vec::new();
+        for n in 0..7 {
+            let owner = if n % 2 == 0 { ann() } else { notes.clone() };
+            let write = publish_as(1, &format!("{n}.txt"), owner);
+            let written = world.store.write(b"mine".to_vec(), write).await.unwrap();
+            mine.push((written.id.to_string(), written.id));
+        }
+        let theirs = publish_as(2, "team.txt", team());
+        world.store.write(b"theirs".to_vec(), theirs).await.unwrap();
+        mine.sort_by(|a, b| a.0.cmp(&b.0));
+        let gone = mine.remove(3).1;
+        world.store.delete(gone, by("delete"), 9).await.unwrap();
+        let changed = mine[0].1;
+        world
+            .store
+            .write(b"more".to_vec(), revise(changed, 1))
+            .await
+            .unwrap();
+        let mut walked = Vec::new();
+        loop {
+            let after = walked.last().map(|one: &Changed| one.id);
+            let page = world.store.owned(ann().owner, after, 2).await.unwrap();
+            assert!(page.len() <= 2, "{}", world.kind);
+            if page.is_empty() {
+                break;
+            }
+            walked.extend(page);
+        }
+        let ids: Vec<_> = walked.iter().map(|one| one.id).collect();
+        let expected: Vec<_> = mine.iter().map(|one| one.1).collect();
+        assert_eq!(ids, expected, "{}", world.kind);
+        for one in walked {
+            let artifact = world.store.artifact(one.id).await.unwrap().unwrap();
+            assert_eq!(one.change, artifact.change, "{}", world.kind);
+        }
     }
 }

@@ -2,7 +2,7 @@ use crate::served::{refusal, router, serve, Served};
 use crate::world::{by, content, settle, World, DESK, LAPTOP, ME, PERSON};
 use axum::Router;
 use nessa_copies::application::{Copies, CopyReader, CopyService, NewPart};
-use nessa_copies::domain::{CloudProblem, Place, SignedIn};
+use nessa_copies::domain::{CloudProblem, Place, SignedIn, Span};
 use nessa_copies::infrastructure::HttpCopyService;
 use nessa_copies::stand_ins::StandInSignIns;
 use std::sync::Arc;
@@ -14,6 +14,7 @@ fn over_http(served: &Served, gateway: &str) -> SignedIn {
         gateway: gateway.into(),
         base: served.base.clone(),
         token: ME.to_owned().into(),
+        span: Span::default(),
     }
 }
 
