@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { expect, it, vi } from "vitest"
 import { VaultProvider, useVaultUnlock } from "./provider"
+import { VaultDialog } from "./dialog"
 import { VaultRefusal, type VaultState } from "../application/ports"
 import { standingAt, vaultAt } from "../testing/standing"
 vi.mock("./dialog", () => ({
@@ -44,7 +45,7 @@ it("keeps the mounted dialog subscribed after StrictMode replay and a later tran
     await act(async () =>
       root.render(
         <StrictMode>
-          <VaultProvider source={source} autoUnlock>
+          <VaultProvider dialog={VaultDialog} source={source} autoUnlock>
             <ProtectedUse />
           </VaultProvider>
         </StrictMode>,
@@ -71,7 +72,7 @@ it("places protected-use dialogs in their surface layer and cancels when that re
   document.body.append(layer)
   const root = createRoot(container)
   const view = (shown: boolean) => (
-    <VaultProvider source={source}>
+    <VaultProvider dialog={VaultDialog} source={source}>
       <PortalContainerProvider container={layer}>
         {shown ? <ProtectedUse /> : null}
       </PortalContainerProvider>

@@ -7,11 +7,12 @@ import {
   useEffect,
   useMemo,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
 } from "react"
 import { VaultController } from "../application/controller"
 import type { BiometricStatus, VaultSource, VaultStatus } from "../application/ports"
-import { VaultDialog } from "./dialog"
+import type { VaultDialogProps } from "./dialog"
 import { usePortalContainer } from "@nessa-ui/react/lib/portal-container"
 const VaultContext = createContext({
   source: undefined as VaultSource | undefined,
@@ -26,15 +27,17 @@ const VaultContext = createContext({
  * cryptographic admission. Native composition supplies its app-owned source. */
 export function VaultProvider({
   source,
+  dialog,
   autoUnlock = false,
   children,
 }: {
   source: VaultSource | undefined
+  dialog: ComponentType<VaultDialogProps>
   autoUnlock?: boolean
   children: ReactNode
 }) {
   return source ? (
-    <MountedVault source={source} autoUnlock={autoUnlock}>
+    <MountedVault source={source} dialog={dialog} autoUnlock={autoUnlock}>
       {children}
     </MountedVault>
   ) : (
@@ -43,10 +46,12 @@ export function VaultProvider({
 }
 function MountedVault({
   source,
+  dialog: Dialog,
   autoUnlock,
   children,
 }: {
   source: VaultSource
+  dialog: ComponentType<VaultDialogProps>
   autoUnlock: boolean
   children: ReactNode
 }) {
@@ -133,12 +138,7 @@ function MountedVault({
     <VaultContext.Provider value={context}>
       {children}
       {view.kind !== "closed" ? (
-        <VaultDialog
-          view={view}
-          source={source}
-          container={container}
-          actions={controller}
-        />
+        <Dialog view={view} source={source} container={container} actions={controller} />
       ) : null}
     </VaultContext.Provider>
   )

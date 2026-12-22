@@ -68,11 +68,16 @@ struct OneKey;
 
 #[async_trait]
 impl PageKeys for OneKey {
-    async fn ready(&self, _caller: &Caller) -> Result<(), KeyProblem> {
+    async fn ready(&self, _caller: &Caller, _account: &str) -> Result<(), KeyProblem> {
         Ok(())
     }
 
-    async fn key_for_room(&self, _caller: &Caller, _room: &str) -> Result<KeySecret, KeyProblem> {
+    async fn key_for_room(
+        &self,
+        _caller: &Caller,
+        _account: &str,
+        _room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
         Ok(KeySecret {
             key: KeyRef {
                 key: "key_00000000000000000000000000000001".into(),

@@ -71,6 +71,55 @@ async fn spec_acctkey_013_a_crash_at_any_write_or_answer_leaves_a_key_to_go_on_f
 }
 
 #[tokio::test]
+async fn spec_acctkey_013_a_code_made_after_a_failed_try_is_the_one_that_works() {
+    let cloud = Cloud::new();
+    let mut laptop = cloud.device(1, 1, Some(1));
+    cloud.service.hold_back_saves(true);
+    assert!(laptop.keys().create(order(laptop.keys())).await.is_err());
+    cloud.service.hold_back_saves(false);
+    laptop.vault.new_code(2);
+    laptop.restart();
+    laptop.keys().create(order(laptop.keys())).await.unwrap();
+    let stored = cloud.service.history(&account(1)).pop().unwrap();
+    assert_eq!(code_of(&stored).unwrap(), Some(halves(2)));
+    let new = cloud.device(1, 2, None);
+    assert_eq!(
+        new.keys().recover(order(new.keys()), "code 1").await,
+        Err(AccountKeyProblem::RecoveryCodeWrong)
+    );
+    new.keys()
+        .recover(order(new.keys()), "code 2")
+        .await
+        .unwrap();
+    assert_eq!(new.secret(), laptop.secret());
+}
+
+#[tokio::test]
+async fn spec_acctkey_013_a_failed_try_that_arrives_late_is_still_this_devices_key() {
+    let cloud = Cloud::new();
+    let mut laptop = cloud.device(1, 1, Some(1));
+    cloud.service.hold_back_saves(true);
+    assert!(laptop.keys().create(order(laptop.keys())).await.is_err());
+    laptop.vault.new_code(2);
+    assert!(laptop.keys().create(order(laptop.keys())).await.is_err());
+    cloud.service.hold_back_saves(false);
+    let first = cloud.service.held_back().remove(0);
+    assert_eq!(code_of(&first).unwrap(), Some(halves(1)));
+    cloud.service.replace_account(&account(1), vec![first]);
+    laptop.restart();
+    while laptop.keys().keep_up().await != Ok(Upkept::Resting) {}
+    assert_eq!(laptop.keys().status().await.unwrap().status, Status::Ready);
+    assert!(laptop.vault.code().unwrap().needs_locking);
+    laptop
+        .keys()
+        .replace_code(order(laptop.keys()), Some("code 1"))
+        .await
+        .unwrap();
+    let stored = cloud.service.history(&account(1)).pop().unwrap();
+    assert_eq!(code_of(&stored).unwrap(), Some(halves(2)));
+}
+
+#[tokio::test]
 async fn spec_acctkey_014_losing_every_device_takes_the_recovery_code() {
     let cloud = Cloud::new();
     let lost = cloud.first_device(1, 1, 1).await;

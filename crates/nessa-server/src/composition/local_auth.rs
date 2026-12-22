@@ -1441,6 +1441,7 @@ pub(super) async fn product_state(
             if let Some(pages) = super::pages::compose(
                 directory,
                 connections,
+                product.accounts.account_key.as_deref(),
                 pages_url,
                 shared_service.clone(),
                 Approvers {

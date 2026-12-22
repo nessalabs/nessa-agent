@@ -34,7 +34,7 @@ import { describedAgentsByGateway } from "./settings/adapters/described-agents"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
-} from "./settings/ui/environment-context"
+} from "./settings/ui/environments-provider"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
@@ -54,7 +54,7 @@ import {
   enterpriseGateway,
   type EnterpriseClient,
   type EnterpriseGateway,
-} from "./settings/enterprise"
+} from "./settings/enterprise/adapters/enterprise-gateway"
 import {
   usageGateway,
   type UsageClient,

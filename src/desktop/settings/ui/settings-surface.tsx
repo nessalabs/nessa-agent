@@ -1,18 +1,22 @@
 import type { HostKind } from "../../../host/features"
-import type { SettingsTabId } from "../model/settings-catalogue"
+import { isSettingsTab } from "../model/settings-catalogue"
 import { SettingsLayout } from "./settings-layout"
 import { LeaveSettings } from "./settings-wiring"
 import { useSettingsSurface } from "./use-settings-surface"
 
-export default function SettingsSurface(props: {
+export default function SettingsSurface({
+  tab: asked,
+  ...props
+}: {
   hostKind: HostKind
   browserSurface: boolean
-  tab?: SettingsTabId
+  tab?: unknown
   onClose: () => void
 }) {
+  const tab = isSettingsTab(asked) ? asked : undefined
   return (
     <LeaveSettings.Provider value={props.onClose}>
-      <SettingsLayout {...useSettingsSurface(props)} />
+      <SettingsLayout {...useSettingsSurface({ ...props, tab })} />
     </LeaveSettings.Provider>
   )
 }

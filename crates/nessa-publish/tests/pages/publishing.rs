@@ -413,7 +413,9 @@ async fn spec_pagepub_005_the_service_cannot_talk_a_private_page_into_the_open()
 #[tokio::test]
 async fn spec_pagepub_005_without_a_key_nothing_private_is_sent() {
     let fixture = fixture();
-    *fixture.keys.0.lock().unwrap() = Some(nessa_publish::application::KeyProblem::Missing);
+    fixture
+        .keys
+        .fail(Some(nessa_publish::application::KeyProblem::Missing));
     assert_eq!(
         fixture
             .pages

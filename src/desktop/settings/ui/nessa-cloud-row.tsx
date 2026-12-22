@@ -5,7 +5,7 @@ import {
   type NessaCloudStatus,
 } from "@nessa/client"
 import { useVisibilityPoll } from "../../../clock"
-import { WhoCanUnlockRow } from "../../account-key"
+import { WhoCanUnlockRow } from "../../account-key/ui/who-can-unlock-row"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import {
   nessaCloudDetail,

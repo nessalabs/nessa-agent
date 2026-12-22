@@ -172,6 +172,9 @@ pub struct KeySecret {
 pub enum KeyProblem {
     Missing,
     Locked,
+    NotConnected,
+    StorageUnavailable,
+    AuditUnavailable,
     Unavailable,
 }
 
@@ -180,6 +183,9 @@ impl From<KeyProblem> for PageProblem {
         match problem {
             KeyProblem::Missing => Self::AccountKeyMissing,
             KeyProblem::Locked => Self::Locked,
+            KeyProblem::NotConnected => Self::NotConnected,
+            KeyProblem::StorageUnavailable => Self::StorageUnavailable,
+            KeyProblem::AuditUnavailable => Self::AuditUnavailable,
             KeyProblem::Unavailable => Self::Unavailable,
         }
     }
@@ -187,9 +193,14 @@ impl From<KeyProblem> for PageProblem {
 
 #[async_trait]
 pub trait PageKeys: Send + Sync {
-    async fn ready(&self, caller: &Caller) -> Result<(), KeyProblem>;
+    async fn ready(&self, caller: &Caller, account: &str) -> Result<(), KeyProblem>;
 
-    async fn key_for_room(&self, caller: &Caller, room: &str) -> Result<KeySecret, KeyProblem>;
+    async fn key_for_room(
+        &self,
+        caller: &Caller,
+        account: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

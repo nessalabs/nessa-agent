@@ -17,7 +17,9 @@ import {
 import { standInWorld } from "../../cloud/testing/stand-in-world"
 import { VaultProvider } from "../../../vault"
 import { PretendVault, pretendCode } from "../../../vault/testing/pretend-vault"
-import { AccountKeyStep, type AccountKeyStepEnd } from ".."
+import { VaultDialog } from "../../../vault/ui/dialog"
+import type { AccountKeyStepEnd } from ".."
+import { AccountKeyStep } from "./account-key-step"
 
 let host: HTMLElement
 let root: Root
@@ -67,7 +69,7 @@ async function starts(
   await act(async () =>
     root.render(
       <StrictMode>
-        <VaultProvider source={vault}>
+        <VaultProvider dialog={VaultDialog} source={vault}>
           <CloudProvider sources={sources} newId={newId}>
             <AccountKeyStep account="me" onEnd={(end) => ends.push(end)} />
           </CloudProvider>
