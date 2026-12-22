@@ -10,6 +10,7 @@ use zeroize::Zeroizing;
 
 #[derive(Default)]
 struct Kept {
+    owner: String,
     versions: BTreeMap<String, u32>,
     changed: BTreeMap<String, KeyProblem>,
     readers: BTreeMap<String, BTreeSet<String>>,
@@ -31,6 +32,10 @@ impl StandInKeys {
 
     pub fn fail_next(&self, problem: KeyProblem) {
         self.lock().problems.push_back(problem);
+    }
+
+    pub fn owned_by(&self, owner: &str) {
+        owner.clone_into(&mut self.lock().owner);
     }
 
     pub fn made(&self) -> Vec<String> {
@@ -91,6 +96,21 @@ impl PageKeys for StandInKeys {
             return Err(KeyProblem::Later);
         }
         Ok(secret(key))
+    }
+
+    async fn open_of(&self, owner: &str, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
+        if self.call()?.owner != owner {
+            return Err(KeyProblem::NotFound);
+        }
+        self.open(key).await
+    }
+
+    async fn check_code(&self, account: &str) -> Result<String, KeyProblem> {
+        let kept = self.call()?;
+        match kept.changed.get(account) {
+            Some(problem) => Err(*problem),
+            None => Ok(format!("code of {account}")),
+        }
     }
 
     async fn readers(&self, key: &str) -> Result<BTreeSet<String>, KeyProblem> {

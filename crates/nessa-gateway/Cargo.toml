@@ -180,6 +180,7 @@ tower = { version = "0.5", features = ["util"] }
 nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
+nessa-shared-docs = { path = "../nessa-shared-docs", features = ["stand-in"] }
 # Actual native-session tests share the existing paired gateway process fixture.
 nessa-device-client = { path = "../nessa-device-client" }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.

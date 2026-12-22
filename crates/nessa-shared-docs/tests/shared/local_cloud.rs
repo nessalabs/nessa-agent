@@ -5,7 +5,7 @@ use nessa_account_key::application::{
     AccountKeys, Initiator, KeySecret, KeyServices, Session, Sessions, Status,
 };
 use nessa_account_key::infrastructure::http::{HttpKeyServices, ServiceAccess, ServiceAccesses};
-use nessa_cloud_contract::{EndReason, KeyRef, KeyUse, MemberPage, Mode, Page, PageRole};
+use nessa_cloud_contract::{EndReason, KeyRef, MemberPage, Mode, Page, PageRole};
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId};
 use nessa_docs::infrastructure::YrsMerge;
@@ -173,11 +173,17 @@ impl PageKeys for BobsKeys {
     }
 
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
-        let version = Some(key.version);
-        let opened = self
-            .0
-            .open_artifact_key(OWNER, &key.key, KeyUse::Page, version);
-        opened.await.map_err(|_| KeyProblem::Later)
+        self.open_of(OWNER, key).await
+    }
+
+    async fn open_of(&self, owner: &str, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
+        AccountPageKeys::new(self.0.clone())
+            .open_of(owner, key)
+            .await
+    }
+
+    async fn check_code(&self, _account: &str) -> Result<String, KeyProblem> {
+        Err(KeyProblem::Refused)
     }
 
     async fn readers(&self, _key: &str) -> Result<BTreeSet<String>, KeyProblem> {

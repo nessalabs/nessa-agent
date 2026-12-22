@@ -36,7 +36,6 @@ use nessa_gateway::nessa_cloud::{
     },
 };
 
-use nessa_gateway::product::AccountKeyRoutes;
 use url::Url;
 
 use super::local_auth::{conversation_root, SystemClock};
@@ -48,7 +47,7 @@ pub(super) struct NessaCloudComposition {
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) pages_url: Url,
-    pub(super) account_key: Option<Arc<AccountKeyRoutes>>,
+    pub(super) account_key: Option<super::account_key::AccountKey>,
     pub(super) copies: Option<Arc<CopyKeeper>>,
     pub(super) copied_artifacts: Arc<StoredArtifacts>,
 }
@@ -163,7 +162,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
                     config: &config,
                 })
             });
-            account_key = account.map(|account| account.routes);
+            account_key = account;
             let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
                 connections: connections.clone(),
                 store: Arc::new(VaultDirectoryStore(vault.clone())),

@@ -287,9 +287,13 @@ impl Pages {
                 together: first.together,
                 anyone: first.anyone,
             };
-            self.answered(again, || session.pages.change_live_settings(page, &call))
-                .await?
-                .map_err(Refused::unseen)?;
+            let answered = self
+                .answered(again, || session.pages.change_live_settings(page, &call))
+                .await;
+            self.world.shared.live_changed(page);
+            answered?.map_err(Refused::unseen)?;
+        } else if again {
+            self.world.shared.live_changed(page);
         }
         Ok(mine)
     }

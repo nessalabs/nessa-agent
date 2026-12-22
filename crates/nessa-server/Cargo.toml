@@ -50,6 +50,7 @@ nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-publish = { path = "../nessa-publish" }
+nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-webhooks = { path = "../nessa-webhooks" }
@@ -127,7 +128,6 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
-nessa-shared-docs = { path = "../nessa-shared-docs" }
 hex = "0.4"
 nessa-docs-core = { path = "../nessa-docs-core" }
 jsonschema = { version = "0.60.2", default-features = false }
