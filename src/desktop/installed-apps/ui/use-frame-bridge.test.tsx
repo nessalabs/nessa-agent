@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { guardFrameFocus } from "../../widgets/app/adapters/dom/frame-focus"
 import { act, StrictMode, useContext, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -109,6 +110,7 @@ it("[PLUGCMD-003|unit|removed-command-is-not-told] tells nothing of a command an
   commands.pick(page, picked)
   await show(["pane"], notes([]))
   expect(heard("pane")).toEqual(["nessa/app-context"])
+  expect(commands.openPass(page)).toBeUndefined()
 })
 
 it("[PLUGCMD-003|unit|closed-page-drops-its-pick] drops a pick whose pane closed before the page was loaded", async () => {
@@ -149,4 +151,52 @@ it("forgets what was picked when the window goes to another gateway", async () =
   expect(held.at(-1)).toBe(held[0])
   await shown(gateway())
   expect(held.at(-1)?.take(page)).toBeUndefined()
+})
+
+it("[APPREF-004|test|acting-elsewhere-ends-it] ends what a pick lets a page open when the person presses or types, not while its key is held", async () => {
+  const held: ReturnType<typeof pickedCommands>[] = []
+  function Read() {
+    held.push(useContext(InstalledAppsContext).pickedCommands)
+    return null
+  }
+  await act(async () =>
+    root.render(
+      <InstalledAppsProvider gateway={undefined} installable={false}>
+        <Read />
+      </InstalledAppsProvider>,
+    ),
+  )
+  const picks = held.at(-1)
+  const mayStillOpen = (act: () => void) => {
+    picks?.pick(page, picked)
+    picks?.take(page)
+    act()
+    return picks?.openPass(page) !== undefined
+  }
+  const mayOpenAfter = (event: Event) => mayStillOpen(() => window.dispatchEvent(event))
+  expect(mayOpenAfter(new KeyboardEvent("keydown", { repeat: true }))).toBe(true)
+  expect(mayOpenAfter(new KeyboardEvent("keydown"))).toBe(false)
+  expect(mayOpenAfter(new Event("pointerdown"))).toBe(false)
+
+  const field = document.createElement("input")
+  const plain = document.createElement("iframe")
+  const guardedPage = document.createElement("iframe")
+  document.body.append(field, plain, guardedPage)
+  const guard = guardFrameFocus(guardedPage, {
+    held: () => {},
+    returned: () => {},
+    keepsTaking: () => {},
+  })
+  const goInto = (element: HTMLElement) => {
+    element.focus()
+    window.dispatchEvent(new Event("blur"))
+    field.focus()
+    window.dispatchEvent(new Event("focus"))
+  }
+  expect(mayStillOpen(() => goInto(field))).toBe(true)
+  expect(mayStillOpen(() => goInto(guardedPage))).toBe(true)
+  expect(mayStillOpen(() => goInto(plain))).toBe(false)
+  expect(mayStillOpen(() => guard.pressed())).toBe(false)
+  guard.end()
+  for (const each of [field, plain, guardedPage]) each.remove()
 })

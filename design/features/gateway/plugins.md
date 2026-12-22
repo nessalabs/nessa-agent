@@ -253,7 +253,9 @@ trust tag, and the app then shows under Installed.
   bytes that are not the listed digest). The first entry is Student workspace, the package in
   `packages/nessa-client/examples/student-workspace` (one 642 KB page,
   inside the 2 MiB, 8-file profile). The second is Experiments, built in
-  nessa-extensions and copied to `crates/nessa-app-package/shipped/experiments`. Its manifest names no `source`, so no
+  nessa-extensions and copied to `crates/nessa-app-package/shipped/experiments`. The third is
+  [Side chat](../desktop/side-chat.md), the package in
+  `packages/nessa-client/examples/side-chat`. A shipped manifest names no `source`, so no
   domain block reaches it. Cedar is still the one trust decision: the
   `NessaAppVersion::Version` entity gains `shipped`, true when the version's
   app id and digest are a listed pair, and a `madeByNessa` action that

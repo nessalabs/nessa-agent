@@ -52,4 +52,38 @@ describe("commands picked and not yet told", () => {
     commands.pick(page, picked("c2"))
     expect(waiting).toHaveBeenCalledTimes(1)
   })
+
+  it("[APPREF-004|unit|pick-lets-its-page-open, one-pick-opens-once] lets the page it was picked for open one thing, once it is told", () => {
+    const commands = pickedCommands()
+    expect(commands.openPass(page)).toBeUndefined()
+    commands.pick(page, picked("c1"))
+    expect(commands.openPass(page)).toBeUndefined()
+    commands.take(page)
+    expect(commands.openPass(page)).toBeDefined()
+    expect(commands.openPass(other)).toBeUndefined()
+    commands.settled(other)
+    expect(commands.openPass(page)).toBeDefined()
+    commands.settled(page)
+    expect(commands.openPass(page)).toBeUndefined()
+  })
+
+  it("[APPREF-004|unit|acting-elsewhere-ends-it] ends that when the person acts, picks again, or closes the page", async () => {
+    const commands = pickedCommands()
+    const pickAndTell = (at: typeof page) => {
+      commands.pick(at, picked("c1"))
+      commands.take(at)
+      expect(commands.openPass(at)).toBeDefined()
+    }
+    pickAndTell(page)
+    commands.personActed()
+    expect(commands.openPass(page)).toBeUndefined()
+    pickAndTell(page)
+    pickAndTell(other)
+    expect(commands.openPass(page)).toBeUndefined()
+    const close = commands.watch(page, () => {})
+    pickAndTell(page)
+    close()
+    await Promise.resolve()
+    expect(commands.openPass(page)).toBeUndefined()
+  })
 })

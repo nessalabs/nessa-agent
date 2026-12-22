@@ -135,7 +135,7 @@ function sampleParts(
     }),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
-      installed: ["student-workspace", "lab-notes"],
+      installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: ["student-workspace"],
     }),
     ...(scene ? { cloud: sampleCloud(scene, { now, after }) } : {}),

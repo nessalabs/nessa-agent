@@ -29,7 +29,10 @@ import {
   type SheetEvent,
 } from "../model/setup-sheet"
 import { asksForSidebar } from "../model/app-views"
-import { giveKeyboardBack } from "../../widgets/app/adapters/dom/frame-focus"
+import {
+  giveKeyboardBack,
+  watchFramesEntered,
+} from "../../widgets/app/adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import {
   AppNotPlacedError,
@@ -390,6 +393,19 @@ export function InstalledAppsProvider({
   )
 
   const picks = useMemo(() => ({ gateway, made: pickedCommands() }), [gateway]).made
+  useEffect(() => {
+    const acted = (event: Event) => {
+      if (!(event instanceof KeyboardEvent && event.repeat)) picks.personActed()
+    }
+    window.addEventListener("pointerdown", acted, true)
+    window.addEventListener("keydown", acted, true)
+    const unwatch = watchFramesEntered(document, () => picks.personActed())
+    return () => {
+      unwatch()
+      window.removeEventListener("pointerdown", acted, true)
+      window.removeEventListener("keydown", acted, true)
+    }
+  }, [picks])
 
   const appChanges = useAppChangesOwner(gateway, markChanged)
   const mountedApps = useMemo(

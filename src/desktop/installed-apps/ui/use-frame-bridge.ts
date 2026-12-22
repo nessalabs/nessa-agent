@@ -88,7 +88,9 @@ export function useFrameBridge(
       },
       () => {
         const picked = inPane ? pickedCommands.take(page) : undefined
-        return picked && declared.current.includes(picked.id) ? picked : undefined
+        if (picked && declared.current.includes(picked.id)) return picked
+        if (picked) pickedCommands.settled(page)
+        return undefined
       },
     )
     const unwatch = inPane

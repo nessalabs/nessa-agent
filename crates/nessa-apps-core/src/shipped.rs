@@ -21,6 +21,12 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
         description:
             "Say what to improve and how to measure it. An agent tries changes and keeps what helps.",
     },
+    ShippedVersion {
+        app: "side-chat",
+        digest: "ec357465c900c67d5cfa4342cf30698d9c893b130c3a81a1f5946c04c931ad80",
+        name: "Side chat",
+        description: "Ask on the side. Opens a copy of a chat beside it and leaves the chat as it was.",
+    },
 ];
 
 pub const MAX_SHIPPED_VERSIONS: usize = 8;

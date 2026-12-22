@@ -315,4 +315,58 @@ describe("a press in the page (APPPANE-003)", () => {
     )
     expect(asked).toHaveLength(1)
   })
+
+  it("[APPREF-004|test|pick-lets-its-page-open, newer-pick-stops-an-older-ask] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {
+    const asked: (() => string | undefined)[] = []
+    const opened: unknown[][] = []
+    const first = {}
+    let pass: object | undefined = first
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>hi</p>"
+          title="Page"
+          sandbox={sandbox}
+          onOpen={(...asks) => {
+            opened.push(asks)
+            return undefined
+          }}
+          openPass={() => pass}
+          bridge={{
+            ...recorder().link,
+            open: (_id, _reference, show) => asked.push(show),
+          }}
+        />,
+      ),
+    )
+    proofGiven()
+    const reference = { kind: "chat", conversationId: "c1" }
+    const ask = (id: number) =>
+      say({
+        jsonrpc: "2.0",
+        id,
+        method: pageOpen,
+        params: { ...reference, opens: "here" },
+      })
+    ask(1)
+    expect(asked).toHaveLength(1)
+    pass = undefined
+    expect(asked[0]?.()).toBe("not_focused")
+    ask(2)
+    expect(asked).toHaveLength(1)
+    pass = first
+    container.setAttribute("inert", "")
+    expect(asked[0]?.()).toBe("not_focused")
+    container.removeAttribute("inert")
+    const elsewhere = document.createElement("iframe")
+    container.append(elsewhere)
+    elsewhere.focus()
+    expect(asked[0]?.()).toBe("not_focused")
+    elsewhere.remove()
+    pass = {}
+    expect(asked[0]?.()).toBe("not_focused")
+    pass = first
+    expect(asked[0]?.()).toBeUndefined()
+    expect(opened).toEqual([[reference, "here"]])
+  })
 })
