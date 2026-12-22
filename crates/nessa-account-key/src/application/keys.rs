@@ -8,10 +8,10 @@ use nessa_cloud_sealing::{
 };
 use tokio::sync::{watch, Mutex};
 
-use super::line::{Line, Ready, Recorded};
+use super::line::{Line, Pauses, Ready, Recorded};
 use super::{
-    AccountKeyAudit, Action, AuditRecord, Caller, Clock, Initiator, JoiningView, KeptStore,
-    KeyReaders, KeyServices, KeysSeen, LockedCopies, Outcome, PeopleStore, RecoveryCodes, Sessions,
+    AccountKeyAudit, Action, AuditRecord, Clock, Initiator, JoiningView, KeptStore, KeyReaders,
+    KeyServices, KeysSeen, LockedCopies, Outcome, PeopleStore, RecoveryCodes, Session, Sessions,
     StoreProblem,
 };
 use crate::domain::{
@@ -58,12 +58,27 @@ pub struct DeviceView {
     pub this: bool,
 }
 
+#[derive(Clone, Debug)]
+pub struct Order {
+    initiator: Initiator,
+    generation: u64,
+    session: Session,
+}
+
+impl Order {
+    #[must_use]
+    pub fn session(&self) -> &Session {
+        &self.session
+    }
+}
+
 pub struct AccountKeys {
     pub(super) world: World,
     pub(super) turn: Mutex<()>,
     pub(super) lists: Mutex<()>,
     pub(super) last_failed: std::sync::Mutex<Option<String>>,
     ready: Arc<Ready>,
+    pauses: Arc<Pauses>,
     replaced: watch::Sender<u64>,
 }
 
@@ -140,6 +155,7 @@ impl AccountKeys {
             lists: Mutex::new(()),
             last_failed: std::sync::Mutex::default(),
             ready: Arc::new(Ready::new()),
+            pauses: Arc::new(Pauses::new()),
             replaced: watch::Sender::new(0),
         }
     }
@@ -154,6 +170,10 @@ impl AccountKeys {
         self.replaced.subscribe()
     }
 
+    pub(super) fn pause_left_ms(&self, account: &str) -> u64 {
+        self.pauses.left_ms(account)
+    }
+
     pub(super) fn tells_replaced(&self) {
         self.replaced.send_modify(|times| *times += 1);
     }
@@ -166,17 +186,57 @@ impl AccountKeys {
         opened
     }
 
+    pub fn admits(&self, initiator: Initiator) -> Result<Order, AccountKeyProblem> {
+        let (generation, session) = self.present()?;
+        Ok(Order {
+            initiator,
+            generation,
+            session,
+        })
+    }
+
+    pub fn still(&self, order: &Order) -> Result<(), AccountKeyProblem> {
+        let (generation, session) = self.present()?;
+        if generation != order.generation {
+            Err(AccountKeyProblem::VaultLocked)
+        } else if session != order.session {
+            Err(AccountKeyProblem::NotConnected)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn present(&self) -> Result<(u64, Session), AccountKeyProblem> {
+        let generation = self.world.kept.generation();
+        let session = self.world.sessions.current();
+        Ok((
+            generation.ok_or(AccountKeyProblem::VaultLocked)?,
+            session.ok_or(AccountKeyProblem::NotConnected)?,
+        ))
+    }
+
+    pub(super) async fn open_for(
+        &self,
+        order: Order,
+    ) -> Result<(Open, Initiator), AccountKeyProblem> {
+        self.still(&order)?;
+        let open = self.open().await?;
+        self.still(&order)?;
+        Ok((open, order.initiator))
+    }
+
+    pub(super) async fn here_for(
+        &self,
+        order: Order,
+    ) -> Result<(Here, Initiator), AccountKeyProblem> {
+        self.still(&order)?;
+        let here = self.here().await?;
+        self.still(&order)?;
+        Ok((here, order.initiator))
+    }
+
     async fn open_now(&self) -> Result<Open, AccountKeyProblem> {
-        let generation = self
-            .world
-            .kept
-            .generation()
-            .ok_or(AccountKeyProblem::VaultLocked)?;
-        let session = self
-            .world
-            .sessions
-            .current()
-            .ok_or(AccountKeyProblem::NotConnected)?;
+        let (generation, session) = self.present()?;
         let line = Line {
             directory: self.world.services.of(&session),
             session,
@@ -184,6 +244,7 @@ impl AccountKeys {
             sessions: self.world.sessions.clone(),
             kept: self.world.kept.clone(),
             ready: self.ready.clone(),
+            pauses: self.pauses.clone(),
         };
         let account = &line.session.account;
         let kept = match line.store(line.kept.load(generation, account)).await? {
@@ -556,97 +617,87 @@ impl AccountKeys {
         Ok(secret)
     }
 
-    pub async fn create(&self, caller: Caller) -> Result<(), AccountKeyProblem> {
+    pub async fn create(&self, order: Order) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(order).await?;
         let line = open.line.clone();
-        self.audited(
-            &line,
-            Initiator::Person(caller),
-            Action::MakeAccountKey,
-            async |on| {
-                if self.refresh(&mut open).await?.is_some() {
-                    return Err(AccountKeyProblem::AlreadyExists);
+        self.audited(&line, by, Action::MakeAccountKey, async |on| {
+            if self.refresh(&mut open).await?.is_some() {
+                return Err(AccountKeyProblem::AlreadyExists);
+            }
+            if open.line.account_key().await?.is_some() {
+                return Err(AccountKeyProblem::AlreadyExists);
+            }
+            let code = self.world.codes.current(open.line.generation);
+            let code = open
+                .line
+                .store(code)
+                .await?
+                .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
+            let secret = self.first_secret(&mut open).await?;
+            let mine = public_half(&open.kept.sealing)?;
+            let draft = first_record(
+                &*self.world.entropy,
+                &line.session.account,
+                &secret,
+                (&line.session.device, &mine),
+                &code.half,
+            )?;
+            match self.send(&on, &mut open, draft, &secret).await? {
+                Some(made) => {
+                    open.kept.settled = Some(Settled {
+                        version: made.version(),
+                        server_access: made.has_servers(),
+                        doubts: open.kept.doubts,
+                    });
+                    self.save(&open).await
                 }
-                if open.line.account_key().await?.is_some() {
-                    return Err(AccountKeyProblem::AlreadyExists);
-                }
-                let code = self.world.codes.current(open.line.generation);
-                let code = open
-                    .line
-                    .store(code)
-                    .await?
-                    .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-                let secret = self.first_secret(&mut open).await?;
-                let mine = public_half(&open.kept.sealing)?;
-                let draft = first_record(
-                    &*self.world.entropy,
-                    &line.session.account,
-                    &secret,
-                    (&line.session.device, &mine),
-                    &code.half,
-                )?;
-                match self.send(&on, &mut open, draft, &secret).await? {
-                    Some(made) => {
-                        open.kept.settled = Some(Settled {
-                            version: made.version(),
-                            server_access: made.has_servers(),
-                            doubts: open.kept.doubts,
-                        });
-                        self.save(&open).await
-                    }
-                    None => match self.refresh(&mut open).await? {
-                        Some(_) => Ok(()),
-                        None => Err(AccountKeyProblem::AlreadyExists),
-                    },
-                }
-            },
-        )
+                None => match self.refresh(&mut open).await? {
+                    Some(_) => Ok(()),
+                    None => Err(AccountKeyProblem::AlreadyExists),
+                },
+            }
+        })
         .await
     }
 
-    pub async fn recover(&self, caller: Caller, typed: &str) -> Result<(), AccountKeyProblem> {
+    pub async fn recover(&self, order: Order, typed: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(order).await?;
         let line = open.line.clone();
-        self.audited(
-            &line,
-            Initiator::Person(caller),
-            Action::Recover,
-            async |on| {
-                let code = self
-                    .world
-                    .codes
-                    .read(typed)
-                    .ok_or(AccountKeyProblem::RecoveryCodeWrong)?;
-                if self.refresh(&mut open).await?.is_some() {
-                    return Err(AccountKeyProblem::AlreadyExists);
+        self.audited(&line, by, Action::Recover, async |on| {
+            let code = self
+                .world
+                .codes
+                .read(typed)
+                .ok_or(AccountKeyProblem::RecoveryCodeWrong)?;
+            if self.refresh(&mut open).await?.is_some() {
+                return Err(AccountKeyProblem::AlreadyExists);
+            }
+            let mine = public_half(&open.kept.sealing)?;
+            for _ in 0..MOST_TRIES {
+                let record = open
+                    .line
+                    .account_key()
+                    .await?
+                    .ok_or(AccountKeyProblem::Missing)?;
+                if !open.kept.takes(&accepted(&record)) {
+                    return Err(KeyServiceProblem::Unavailable.into());
                 }
-                let mine = public_half(&open.kept.sealing)?;
-                for _ in 0..MOST_TRIES {
-                    let record = open
-                        .line
-                        .account_key()
-                        .await?
-                        .ok_or(AccountKeyProblem::Missing)?;
-                    if !open.kept.takes(&accepted(&record)) {
-                        return Err(KeyServiceProblem::Unavailable.into());
-                    }
-                    let secret = opened_with_code(&record, &line.session.account, &code)?;
-                    let draft = with_device(
-                        &*self.world.entropy,
-                        &record,
-                        &secret,
-                        &line.session.device,
-                        &mine,
-                    )?;
-                    if self.send(&on, &mut open, draft, &secret).await?.is_some() {
-                        return Ok(());
-                    }
+                let secret = opened_with_code(&record, &line.session.account, &code)?;
+                let draft = with_device(
+                    &*self.world.entropy,
+                    &record,
+                    &secret,
+                    &line.session.device,
+                    &mine,
+                )?;
+                if self.send(&on, &mut open, draft, &secret).await?.is_some() {
+                    return Ok(());
                 }
-                Err(KeyServiceProblem::Unavailable.into())
-            },
-        )
+            }
+            Err(KeyServiceProblem::Unavailable.into())
+        })
         .await
     }
 
@@ -662,17 +713,13 @@ impl AccountKeys {
             .collect())
     }
 
-    pub async fn remove_device(
-        &self,
-        caller: Caller,
-        device: &str,
-    ) -> Result<(), AccountKeyProblem> {
+    pub async fn remove_device(&self, order: Order, device: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(order).await?;
         let line = open.line.clone();
         self.audited(
             &line,
-            Initiator::Person(caller),
+            by,
             Action::RemoveDevice {
                 device: device.to_owned(),
             },
@@ -696,17 +743,13 @@ impl AccountKeys {
         .await
     }
 
-    pub async fn set_server_access(
-        &self,
-        caller: Caller,
-        on: bool,
-    ) -> Result<(), AccountKeyProblem> {
+    pub async fn set_server_access(&self, order: Order, on: bool) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let mut open = self.open().await?;
+        let (mut open, by) = self.open_for(order).await?;
         let line = open.line.clone();
         self.audited(
             &line,
-            Initiator::Person(caller),
+            by,
             Action::SetServerAccess { on },
             async |recorded| {
                 if on {

@@ -12,7 +12,7 @@ pub use letting_in::{may_answer, LettingIn};
 pub use lock_again::{
     next_lock_again_step, CopyLock, KeyVersionLock, LockAgain, LockAgainStep, Wanted,
 };
-pub use pace::{Ended, Pace};
+pub use pace::{Ended, Pace, ServicePause};
 pub use reading::{read_record, Offered, Reading, Seen};
 pub use upkeep::{next_upkeep_step, StoredRecovery, Upkeep, UpkeepStep};
 

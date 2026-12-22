@@ -25,6 +25,8 @@ type Answer<Value> = Result<Value, KeyServiceProblem>;
 
 const PAGE: usize = 2;
 
+pub const SLOWED_SECONDS: u32 = 5;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Offline,
@@ -94,6 +96,7 @@ pub struct StandInDirectory {
     calls: AtomicUsize,
     pause: Mutex<Option<Arc<Pause>>>,
     pause_read: Mutex<Option<Arc<Pause>>>,
+    pause_account_key: Mutex<Option<Arc<Pause>>>,
     at_read: Mutex<Option<Hook>>,
 }
 
@@ -135,6 +138,7 @@ impl StandInKeyService {
             calls: AtomicUsize::new(0),
             pause: Mutex::default(),
             pause_read: Mutex::default(),
+            pause_account_key: Mutex::default(),
             at_read: Mutex::default(),
         })
     }
@@ -210,6 +214,12 @@ impl StandInDirectory {
         pause
     }
 
+    pub fn pause_at_account_key(&self) -> Arc<Pause> {
+        let pause = Arc::new(Pause::default());
+        *hold(&self.pause_account_key) = Some(pause.clone());
+        pause
+    }
+
     pub fn server_locks(&self) -> usize {
         self.server_locks.load(Ordering::SeqCst)
     }
@@ -254,7 +264,11 @@ impl StandInDirectory {
         match fault {
             Some(Fault::Offline) => return Err(KeyServiceProblem::Unavailable),
             Some(Fault::Malformed) => return Err(KeyServiceProblem::Malformed),
-            Some(Fault::SlowDown) => return Err(KeyServiceProblem::SlowDown { seconds: 1 }),
+            Some(Fault::SlowDown) => {
+                return Err(KeyServiceProblem::SlowDown {
+                    seconds: SLOWED_SECONDS,
+                })
+            }
             Some(Fault::SignedOut) => return Err(KeyServiceProblem::SignInRequired),
             Some(Fault::AnswerLost) | None => {}
         }
@@ -559,6 +573,7 @@ impl KeyServices for AlwaysTo {
 #[async_trait]
 impl KeyDirectory for StandInDirectory {
     async fn account_key(&self) -> Answer<Option<AccountKey>> {
+        waits(&self.pause_account_key).await;
         let lie = hold(&self.lie).clone();
         self.answers(|stored, _| {
             let history = stored.accounts.get(&self.account);

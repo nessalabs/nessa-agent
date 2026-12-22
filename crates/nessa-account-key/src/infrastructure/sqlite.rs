@@ -119,10 +119,6 @@ impl EncryptedStore {
         .await
         .map_err(unavailable)?
     }
-
-    fn opened(&self) -> Result<u64, StoreProblem> {
-        self.vault.unlocked_generation().ok_or(StoreProblem::Locked)
-    }
 }
 
 #[async_trait]
@@ -280,18 +276,23 @@ fn list_in(on: &Transaction<'_>, name: &ListName) -> Result<Option<KeySeen>, Sto
 
 #[async_trait]
 impl KeysSeen for EncryptedStore {
-    async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem> {
+    async fn newest(
+        &self,
+        generation: u64,
+        key: SeenKey<'_>,
+    ) -> Result<Option<KeySeen>, StoreProblem> {
         let name = list_name(key);
-        self.run(self.opened()?, move |on| list_in(on, &name)).await
+        self.run(generation, move |on| list_in(on, &name)).await
     }
 
     async fn keep_the_newer(
         &self,
+        generation: u64,
         key: SeenKey<'_>,
         seen: KeySeen,
     ) -> Result<KeySeen, StoreProblem> {
         let name = list_name(key);
-        self.run(self.opened()?, move |on| {
+        self.run(generation, move |on| {
             if let Some(kept) = list_in(on, &name)? {
                 if kept == seen || !seen.may_be_after(&kept) {
                     return Ok(kept);

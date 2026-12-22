@@ -101,10 +101,15 @@ pub struct SeenKey<'a> {
 
 #[async_trait]
 pub trait KeysSeen: Send + Sync {
-    async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem>;
+    async fn newest(
+        &self,
+        generation: u64,
+        key: SeenKey<'_>,
+    ) -> Result<Option<KeySeen>, StoreProblem>;
 
     async fn keep_the_newer(
         &self,
+        generation: u64,
         key: SeenKey<'_>,
         seen: KeySeen,
     ) -> Result<KeySeen, StoreProblem>;

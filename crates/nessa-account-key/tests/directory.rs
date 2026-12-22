@@ -6,7 +6,7 @@ use axum::routing::any;
 use axum::Router;
 use nessa_account_key::application::{Initiator, KeyDirectory, Session, Status, Upkept};
 use nessa_account_key::domain::{Kept, KeyServiceProblem};
-use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory};
+use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory, SLOWED_SECONDS};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
     AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef, KeyUse,
@@ -15,7 +15,7 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{approval_promise, to_text, ApprovalNonce, Asking};
 use support::served::{over_http, serve, served, signed_in_as, TOKEN};
-use support::{account, caller, device, Cloud, OsEntropy};
+use support::{account, device, order, order_by, Cloud, OsEntropy};
 
 fn request(number: u8) -> String {
     format!("request_{number:032x}")
@@ -34,7 +34,7 @@ async fn an_account_key_is_stored_once_and_changed_by_revision() {
         assert_eq!(to.account_key().await, Ok(None));
         assert_eq!(to.account_public_key(&account(1), None).await, Ok(None));
         let keys = laptop.keys_over(to.clone());
-        keys.create(caller()).await.unwrap();
+        keys.create(order(&keys)).await.unwrap();
         let stored = to.account_key().await.unwrap().unwrap();
         assert_eq!(
             to.account_public_key(&account(1), Some(1)).await,
@@ -161,7 +161,11 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
             made.push(
                 laptop
                     .keys()
-                    .artifact_key_for(Initiator::Upkeep, &support::key_id(), KeyUse::Copy)
+                    .artifact_key_for(
+                        order_by(laptop.keys(), Initiator::Upkeep),
+                        &support::key_id(),
+                        KeyUse::Copy,
+                    )
                     .await
                     .unwrap()
                     .key,
@@ -236,7 +240,12 @@ async fn every_failure_reads_the_same_over_the_network() {
             (Fault::Offline, KeyServiceProblem::Unavailable),
             (Fault::AnswerLost, KeyServiceProblem::Unavailable),
             (Fault::Malformed, KeyServiceProblem::Malformed),
-            (Fault::SlowDown, KeyServiceProblem::SlowDown { seconds: 1 }),
+            (
+                Fault::SlowDown,
+                KeyServiceProblem::SlowDown {
+                    seconds: SLOWED_SECONDS,
+                },
+            ),
             (Fault::SignedOut, KeyServiceProblem::SignInRequired),
         ] {
             stand_in.fail_next([fault]);
@@ -302,12 +311,16 @@ async fn a_whole_life_runs_over_the_network() {
     let desktop = cloud.device(1, 2, None);
     let here = laptop.keys_over(served(laptop.directory.clone()).await);
     let there = desktop.keys_over(served(desktop.directory.clone()).await);
-    here.create(caller()).await.unwrap();
+    here.create(order(&here)).await.unwrap();
     let key = here
-        .artifact_key_for(Initiator::Upkeep, &support::key_id(), KeyUse::Copy)
+        .artifact_key_for(
+            order_by(&here, Initiator::Upkeep),
+            &support::key_id(),
+            KeyUse::Copy,
+        )
         .await
         .unwrap();
-    let asked = there.ask_to_be_let_in(caller()).await.unwrap();
+    let asked = there.ask_to_be_let_in(order(&there)).await.unwrap();
     here.approvals().await.unwrap();
     let number = there
         .status()
@@ -318,16 +331,19 @@ async fn a_whole_life_runs_over_the_network() {
         .number
         .unwrap();
     here.approvals().await.unwrap();
-    here.let_in(caller(), &asked.approval, &number)
+    here.let_in(order(&here), &asked.approval, &number)
         .await
         .unwrap();
     there
-        .confirm_number(caller(), &asked.approval, &number)
+        .confirm_number(order(&there), &asked.approval, &number)
         .await
         .unwrap();
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
     assert_eq!(there.status().await.unwrap().status, Status::Ready);
-    there.remove_device(caller(), &laptop.name).await.unwrap();
+    there
+        .remove_device(order(&there), &laptop.name)
+        .await
+        .unwrap();
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
     assert_eq!(here.status().await.unwrap().status, Status::Missing);
     let opened = there

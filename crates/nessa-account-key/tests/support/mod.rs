@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Initiator,
-    KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, LockedCopies, Outcome,
-    PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads, StoreProblem,
-    Trust, VaultCode, World,
+    KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, LockedCopies, Order,
+    Outcome, PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads,
+    StoreProblem, Trust, VaultCode, World,
 };
 use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{
@@ -44,6 +44,14 @@ pub fn caller() -> Caller {
 
 pub fn by_person() -> Initiator {
     Initiator::Person(caller())
+}
+
+pub fn order(keys: &AccountKeys) -> Order {
+    order_by(keys, by_person())
+}
+
+pub fn order_by(keys: &AccountKeys, initiator: Initiator) -> Order {
+    keys.admits(initiator).unwrap()
 }
 
 pub struct OsEntropy;
@@ -232,12 +240,18 @@ fn seen_name(key: SeenKey<'_>) -> [String; 3] {
 
 #[async_trait]
 impl KeysSeen for Vault {
-    async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem> {
+    async fn newest(
+        &self,
+        generation: u64,
+        key: SeenKey<'_>,
+    ) -> Result<Option<KeySeen>, StoreProblem> {
+        self.opened(generation)?;
         Ok(self.keys_seen.lock().unwrap().get(&seen_name(key)).cloned())
     }
 
     async fn keep_the_newer(
         &self,
+        generation: u64,
         key: SeenKey<'_>,
         seen: KeySeen,
     ) -> Result<KeySeen, StoreProblem> {
@@ -246,6 +260,7 @@ impl KeysSeen for Vault {
             pause.reached.notify_one();
             pause.go_on.notified().await;
         }
+        self.opened(generation)?;
         let mut all = self.keys_seen.lock().unwrap();
         let kept = all.entry(seen_name(key)).or_insert_with(|| seen.clone());
         if seen.may_be_after(kept) {
@@ -397,6 +412,7 @@ impl KeyReaders for Readers {
 pub struct Audit {
     pub records: Mutex<Vec<AuditRecord>>,
     pub full: AtomicBool,
+    pub loses_next_end: AtomicBool,
     pub at_next: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub at_end: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -411,6 +427,9 @@ impl AccountKeyAudit for Audit {
             at_next();
         }
         if record.outcome != Outcome::Requested {
+            if self.loses_next_end.swap(false, Ordering::SeqCst) {
+                return Err(AuditUnavailable);
+            }
             if let Some(at_end) = self.at_end.lock().unwrap().take() {
                 at_end();
             }
@@ -472,7 +491,7 @@ impl Cloud {
 
     pub async fn first_device(&self, person: u8, number: u8, code: u8) -> Device {
         let device = self.device(person, number, Some(code));
-        device.keys().create(caller()).await.unwrap();
+        device.keys().create(order(device.keys())).await.unwrap();
         device.keys().keep_up().await.unwrap();
         device
     }
@@ -529,7 +548,7 @@ impl Device {
 
     pub async fn key(&self, id: &str) -> Result<KeySecret, AccountKeyProblem> {
         self.keys()
-            .artifact_key_for(Initiator::Upkeep, id, KeyUse::Copy)
+            .artifact_key_for(order_by(self.keys(), Initiator::Upkeep), id, KeyUse::Copy)
             .await
     }
 
@@ -575,7 +594,11 @@ impl Device {
 }
 
 pub async fn numbers(on: &Device, new: &Device) -> (String, String, String) {
-    let asked = new.keys().ask_to_be_let_in(caller()).await.unwrap();
+    let asked = new
+        .keys()
+        .ask_to_be_let_in(order(new.keys()))
+        .await
+        .unwrap();
     assert_eq!(asked.number, None);
     let listed = on.keys().approvals().await.unwrap();
     let mine = listed
@@ -600,10 +623,13 @@ pub async fn lets_in(on: &Device, new: &Device) {
     let (approval, here, there) = numbers(on, new).await;
     assert_eq!(here, there);
     new.keys()
-        .confirm_number(caller(), &approval, &there)
+        .confirm_number(order(new.keys()), &approval, &there)
         .await
         .unwrap();
-    on.keys().let_in(caller(), &approval, &here).await.unwrap();
+    on.keys()
+        .let_in(order(on.keys()), &approval, &here)
+        .await
+        .unwrap();
     new.keys().status().await.unwrap();
 }
 

@@ -11,7 +11,7 @@ use super::{
     keys::{hold, Here},
     line::Recorded,
     lists::{has_servers, owner_version, Before, Changing, List},
-    AccountKeys, Action, Initiator, Person, StillReads,
+    AccountKeys, Action, Initiator, Order, Person, StillReads,
 };
 use crate::domain::{has_hex, new_id, AccountKeyProblem, KeyServiceProblem};
 
@@ -69,14 +69,14 @@ impl AccountKeys {
 
     pub async fn remove_artifact_key(
         &self,
-        initiator: Initiator,
+        order: Order,
         key: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let here = self.here().await?;
+        let (here, by) = self.here_for(order).await?;
         let action = Action::RemoveArtifactKey {
             key: key.to_owned(),
         };
-        self.audited(&here.line, initiator, action, async |on| {
+        self.audited(&here.line, by, action, async |on| {
             let Some(mut versions) = self.owned_keys(&here).await?.remove(key) else {
                 return Ok(());
             };

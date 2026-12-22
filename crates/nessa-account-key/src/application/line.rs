@@ -1,12 +1,15 @@
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
+use nessa_account_key_core::ServicePause;
 use nessa_cloud_contract::{
     AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
     AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
     LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, RemoveArtifactKeyRequest,
     SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
 };
+use nessa_timer::clock;
 use tokio::sync::watch;
 
 use super::{keys::hold, KeptStore, KeyDirectory, Session, Sessions, StoreProblem};
@@ -19,6 +22,40 @@ pub(super) struct Recorded(());
 impl Recorded {
     pub(super) fn after_the_audit() -> Self {
         Self(())
+    }
+}
+
+pub(super) struct Pauses {
+    began: clock::Instant,
+    asked: Mutex<BTreeMap<String, ServicePause>>,
+}
+
+impl Pauses {
+    pub(super) fn new() -> Self {
+        Self {
+            began: clock::now(),
+            asked: Mutex::default(),
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        let since = clock::now().saturating_duration_since(self.began);
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn hears(&self, account: &str, seconds: u32) {
+        let now_ms = self.now_ms();
+        let mut asked = hold(&self.asked);
+        asked.retain(|_, pause| pause.left_ms(now_ms) > 0);
+        let pause = asked.entry(account.to_owned()).or_default();
+        *pause = pause.asked(u64::from(seconds) * 1_000, now_ms);
+    }
+
+    pub(super) fn left_ms(&self, account: &str) -> u64 {
+        let asked = hold(&self.asked);
+        asked
+            .get(account)
+            .map_or(0, |pause| pause.left_ms(self.now_ms()))
     }
 }
 
@@ -74,6 +111,7 @@ pub(super) struct Line {
     pub(super) sessions: Arc<dyn Sessions>,
     pub(super) kept: Arc<dyn KeptStore>,
     pub(super) ready: Arc<Ready>,
+    pub(super) pauses: Arc<Pauses>,
 }
 
 impl Line {
@@ -100,6 +138,9 @@ impl Line {
     ) -> Answer<Value> {
         self.still()?;
         let answer = call.await;
+        if let Err(KeyServiceProblem::SlowDown { seconds }) = &answer {
+            self.pauses.hears(&self.session.account, *seconds);
+        }
         self.still()?;
         Ok(answer?)
     }

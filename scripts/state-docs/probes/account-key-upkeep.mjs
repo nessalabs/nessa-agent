@@ -18,8 +18,7 @@ const reaches = (witness, name) => ({
   document: upkeep,
   name,
   expectedRules: ["NeverRushed"],
-  mutate: (spec) =>
-    replaceOnce(spec, "NeverRushed ==", `NeverRushed == ${witness} /\\`),
+  mutate: (spec) => replaceOnce(spec, "NeverRushed ==", `NeverRushed == ${witness} /\\`),
 })
 
 export const probes = [
@@ -32,15 +31,33 @@ export const probes = [
   without("CheckWhichOpening", "Keep the person held for a vault that was opened again", [
     "WorksOnlyForThePresent",
   ]),
-  without("TakeTheSignalFirst", "Clear the signal when a run ends", ["KnownWorkIsPickedUp"]),
+  without("CarryWhoAsked", "Make a waiting change for whoever is signed in by then", [
+    "ChangesTheAskersOnly",
+  ]),
+  without("TakeTheSignalFirst", "Clear the signal when a run ends", [
+    "KnownWorkIsPickedUp",
+  ]),
   without("PauseAfterFailure", "Run again right after a failure", ["NeverRushed"]),
   without("KeepTheServicesPause", "Let a signal cut a pause the service asked for", [
     "NeverRushed",
   ]),
-  without("IgnoreAnothersRun", "Let the last person's run decide when the next one starts", [
-    "KnownWorkIsPickedUp",
-    "PauseIsForThePresent",
+  without("HearEveryAnswer", "Miss the pause named in the answer to a person's change", [
+    "NeverRushed",
   ]),
-  reaches("NeverHeldAgain", "Another person is worked for once the vault is opened again"),
+  without(
+    "KeepThePauseWithTheAccount",
+    "Forget the service's pause when the vault is opened again",
+    ["NeverRushed"],
+  ),
+  without(
+    "IgnoreAnothersRun",
+    "Let the last person's run decide when the next one starts",
+    ["PauseIsForThePresent"],
+  ),
+  reaches(
+    "NeverHeldAgain",
+    "Another person is worked for once the vault is opened again",
+  ),
+  reaches("NeverPausedForTwo", "The service's pause can last for two accounts at once"),
   reaches("NeverDoneAfterFailing", "Work can be waiting with a signal after a failure"),
 ]

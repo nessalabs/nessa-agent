@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::{
-    AccountKeeper, Caller, Change, ChangeProblem, Status, StatusView,
+    AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Initiator, Status, StatusView,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
@@ -15,6 +15,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use zeroize::Zeroizing;
 
 use super::{
+    id_page::page,
     not_available::refuse,
     socket::{failure, success},
     state::ProductRouteState,
@@ -75,10 +76,10 @@ async fn answer(
             Ok(success(&id, &status(view)))
         }
         ProductParams::AccountKeyApprovals(asked) => {
-            approvals(routes, a_cursor(asked.cursor)?, &id).await
+            approvals(routes, session, a_cursor(asked.cursor)?, &id).await
         }
         ProductParams::AccountKeyDevices(asked) => {
-            devices(routes, a_cursor(asked.cursor)?, &id).await
+            devices(routes, session, a_cursor(asked.cursor)?, &id).await
         }
         params => {
             let (request_id, change) =
@@ -187,47 +188,52 @@ fn a_code(text: Zeroizing<String>) -> Option<Zeroizing<String>> {
 
 async fn approvals(
     routes: &AccountKeyRoutes,
+    session: &AuthenticatedSession,
     after: Option<String>,
     id: &str,
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
+    let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
     let waiting = routes.keeper.approvals().await.map_err(code_of)?;
-    let shown = waiting
-        .into_iter()
-        .filter_map(|one| Some((one.number.clone()?, one)))
-        .collect();
-    let (rows, next) = page(shown, after, |(_, one)| {
-        format!("{:016x}-{}", one.expires_at_ms, one.approval)
-    });
-    let ids: Vec<&str> = rows.iter().map(|(_, one)| one.device.as_str()).collect();
+    let ids: Vec<&str> = waiting.iter().map(|one| one.device.as_str()).collect();
     let names = routes.devices.named(&ids).await;
-    let approvals = rows
+    routes.keeper.still(&order).map_err(code_of)?;
+    let rows = waiting
         .into_iter()
         .zip(names)
-        .map(|((number, one), named)| AccountApproval {
-            approval_id: one.approval,
-            device_name: named.name,
-            kind: kind(named.kind),
-            number,
-            asked_at: one.expires_at_ms.saturating_sub(APPROVAL_LASTS_MS),
-            expires_at: one.expires_at_ms,
+        .filter_map(|(one, named)| {
+            let place = format!("{:016x}-{}", one.expires_at_ms, one.approval);
+            let row = AccountApproval {
+                approval_id: one.approval,
+                device_name: named.name,
+                kind: kind(named.kind),
+                number: one.number?,
+                asked_at: one.expires_at_ms.saturating_sub(APPROVAL_LASTS_MS),
+                expires_at: one.expires_at_ms,
+            };
+            Some((place, row))
         })
         .collect();
+    let (approvals, next) = page(id, "approvals", rows, after.as_deref(), PAGE_ROWS)
+        .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;
     Ok(success(id, &AccountKeyApprovalsResult { approvals, next }))
 }
 
 async fn devices(
     routes: &AccountKeyRoutes,
+    session: &AuthenticatedSession,
     after: Option<String>,
     id: &str,
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
+    let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
     let holding = routes.keeper.devices().await.map_err(code_of)?;
-    let (rows, next) = page(holding, after, |one| one.device.clone());
+    let (rows, next) = the_page_after(holding, after.as_deref());
     let others: Vec<&str> = rows
         .iter()
         .filter(|one| !one.this)
         .map(|one| one.device.as_str())
         .collect();
     let mut names = routes.devices.named(&others).await.into_iter();
+    routes.keeper.still(&order).map_err(code_of)?;
     let devices = rows
         .iter()
         .filter_map(|one| {
@@ -254,18 +260,19 @@ fn a_cursor(cursor: Option<String>) -> Result<Option<String>, AccountKeyErrorCod
         .transpose()
 }
 
-pub(super) fn page<Row>(
-    mut rows: Vec<Row>,
-    after: Option<String>,
-    place: impl Fn(&Row) -> String,
-) -> (Vec<Row>, Option<String>) {
-    if let Some(after) = after {
-        rows.retain(|row| place(row) > after);
-    }
-    rows.sort_by_key(&place);
+pub(super) fn the_page_after(
+    mut oldest_first: Vec<DeviceView>,
+    after: Option<&str>,
+) -> (Vec<DeviceView>, Option<String>) {
+    let is_after = |one: &DeviceView| Some(one.device.as_str()) == after;
+    let start = oldest_first
+        .iter()
+        .position(is_after)
+        .map_or(0, |at| at + 1);
+    let mut rows = oldest_first.split_off(start);
     let more = rows.len() > PAGE_ROWS;
     rows.truncate(PAGE_ROWS);
-    let next = rows.last().filter(|_| more).map(&place);
+    let next = rows.last().filter(|_| more).map(|one| one.device.clone());
     (rows, next)
 }
 
@@ -293,6 +300,10 @@ fn status(view: StatusView) -> AccountKeyStatus {
             expires_at: joining.expires_at_ms,
         }),
     }
+}
+
+fn by(session: &AuthenticatedSession) -> Initiator {
+    Initiator::Person(caller(session))
 }
 
 fn caller(session: &AuthenticatedSession) -> Caller {

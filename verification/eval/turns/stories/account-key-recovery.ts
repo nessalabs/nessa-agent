@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { gateway, realTimer, story, waitFor } from "../../src/index.ts"
 import { writeCloudConfig } from "../../desktop/nessa-cloud-config.ts"
 import { PretendKeyService } from "../../desktop/pretend-key-service.ts"
 
@@ -76,7 +76,7 @@ export default story(
         res.writeHead(404).end()
         return
       }
-      const issuedAtMs = Date.now()
+      const issuedAtMs = realTimer().wallNow!()
       const claims = {
         kind: "account",
         account: ACCOUNT,

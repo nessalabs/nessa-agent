@@ -4,16 +4,33 @@ use ring::digest::{digest, SHA256};
 
 const MOST_REQUESTS: usize = 256;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Request {
+    pub(super) account: String,
+    pub(super) principal: String,
+    pub(super) id: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Asked {
-    New,
-    DoneBefore,
-    ForSomethingElse,
+pub(super) enum Before {
+    Never,
+    NotKnown,
+    Refused,
+    Done,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct ForSomethingElse;
+
+struct Asked {
+    request: Request,
+    what: [u8; 32],
+    ended: Before,
 }
 
 #[derive(Default)]
 pub(super) struct Requests {
-    done: VecDeque<([String; 3], [u8; 32])>,
+    asked: VecDeque<Asked>,
 }
 
 pub(super) fn digest_of(what: &str) -> [u8; 32] {
@@ -23,18 +40,32 @@ pub(super) fn digest_of(what: &str) -> [u8; 32] {
 }
 
 impl Requests {
-    pub(super) fn asked(&self, by: &[String; 3], what: &[u8; 32]) -> Asked {
-        match self.done.iter().find(|(asked_by, _)| asked_by == by) {
-            None => Asked::New,
-            Some((_, done)) if done == what => Asked::DoneBefore,
-            Some(_) => Asked::ForSomethingElse,
+    pub(super) fn starts(
+        &mut self,
+        request: &Request,
+        what: [u8; 32],
+    ) -> Result<Before, ForSomethingElse> {
+        if let Some(asked) = self.asked.iter().find(|one| one.request == *request) {
+            return if asked.what == what {
+                Ok(asked.ended)
+            } else {
+                Err(ForSomethingElse)
+            };
         }
+        if self.asked.len() == MOST_REQUESTS {
+            self.asked.pop_front();
+        }
+        self.asked.push_back(Asked {
+            request: request.clone(),
+            what,
+            ended: Before::NotKnown,
+        });
+        Ok(Before::Never)
     }
 
-    pub(super) fn done(&mut self, by: [String; 3], what: [u8; 32]) {
-        if self.done.len() == MOST_REQUESTS {
-            self.done.pop_front();
+    pub(super) fn ends(&mut self, request: &Request, ended: Before) {
+        if let Some(asked) = self.asked.iter_mut().find(|one| one.request == *request) {
+            asked.ended = ended;
         }
-        self.done.push_back((by, what));
     }
 }

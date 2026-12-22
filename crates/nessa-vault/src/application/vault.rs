@@ -463,7 +463,7 @@ impl Vault {
                 return Ok(status);
             }
         }
-        let changed = self.change_recovery(lease, RecoveryChange::New(typed));
+        let changed = self.change_recovery(lease, None, RecoveryChange::New(typed));
         if matches!(changed, Ok(()) | Err(Failure::RecoveryCodeNotConfirmed)) {
             lease.0.forget_code();
         }
@@ -472,15 +472,21 @@ impl Vault {
     pub fn use_persons_code(
         &self,
         lease: &Lease,
+        generation: u64,
         public_key: RecoveryPublicKey,
     ) -> Result<(), Failure> {
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
         if self.owned(lease)?.map(|lock| lock.public_key) == Some(public_key) {
             return Ok(());
         }
-        self.change_recovery(lease, RecoveryChange::Shared(public_key))
+        self.change_recovery(lease, Some(generation), RecoveryChange::Shared(public_key))
     }
-    fn change_recovery(&self, lease: &Lease, change: RecoveryChange<'_>) -> Result<(), Failure> {
+    fn change_recovery(
+        &self,
+        lease: &Lease,
+        generation: Option<u64>,
+        change: RecoveryChange<'_>,
+    ) -> Result<(), Failure> {
         let cause = match change {
             RecoveryChange::New(_) => "typed_back",
             RecoveryChange::Shared(_) => "set_on_another_computer",
@@ -498,7 +504,8 @@ impl Vault {
         let open = (Status::Unlocked, Status::Unlocked);
         row(open, "requested")?;
         let mut state = self.state()?;
-        let owns = Self::live(&mut state).is_some_and(|owner| Arc::ptr_eq(&owner, &lease.0));
+        let owns = Self::live(&mut state).is_some_and(|owner| Arc::ptr_eq(&owner, &lease.0))
+            && generation.is_none_or(|expected| expected == state.generation);
         let Some(unlocked) = state.unlocked.as_mut().filter(|_| owns) else {
             drop(state);
             row((Status::Locked, Status::Locked), "not_published")?;
