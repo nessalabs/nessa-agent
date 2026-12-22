@@ -32,12 +32,14 @@ import {
 
 const student: InstalledAppFacts = {
   appId: "student-workspace",
+  digest: "a".repeat(64),
   name: "Student workspace",
   version: "1.3.0",
   live: true,
 }
 const butler: InstalledAppFacts = {
   appId: "repo-butler",
+  digest: "b".repeat(64),
   name: "Repo butler",
   version: "0.1.0",
   source: "butler.example.com",

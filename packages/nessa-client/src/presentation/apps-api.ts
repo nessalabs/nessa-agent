@@ -16,6 +16,7 @@ import {
   type AppsPackageResult,
   type AppsRevokeCredentialsResult,
   type AppsSetMountedResult,
+  type AppsPermissionsResult,
   type AppsSetPermissionResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
@@ -138,6 +139,7 @@ export type AppsApi = {
     requestId: string,
   ): Promise<readonly string[]>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -334,6 +336,10 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       }
       return installedApp(answer.app)
     },
+    permissions: async (appId) =>
+      (await session.request(ProductMethod.AppsPermissions, {
+        appId,
+      })) as AppsPermissionsResult,
     setPermission: async (appId, permission, on, requestId) =>
       echoed(
         (await session.request(ProductMethod.AppsSetPermission, {

@@ -110,6 +110,7 @@ export function sampleInstalledApps({
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
+  const turnedOff = new Map<string, readonly AppCapability[]>([[LAB, ["allChats"]]])
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([
@@ -206,8 +207,21 @@ export function sampleInstalledApps({
       else mounted.delete(appId)
       return listed(appId)
     },
-    setPermission: async () => {
-      throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
+    permissions: async (appId) => ({
+      requested: (await installedPackage(appId)).review.requestedCapabilities,
+      turnedOff: [...(turnedOff.get(appId) ?? [])],
+    }),
+    setPermission: async (appId, permission, on) => {
+      const { review } = await installedPackage(appId)
+      if (!review.requestedCapabilities.includes(permission))
+        throw new NessaRpcError(
+          "app_permission_not_requested",
+          "App did not ask for that permission",
+        )
+      const others = (turnedOff.get(appId) ?? []).filter((each) => each !== permission)
+      const off = on ? others : [...others, permission]
+      turnedOff.set(appId, off)
+      return off
     },
     issueCredential: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")

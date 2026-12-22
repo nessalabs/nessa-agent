@@ -512,6 +512,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "apps.permissions": {
+    "readOnly": true,
+    "destructive": false
+  },
   "apps.setPermission": {
     "readOnly": false,
     "destructive": false

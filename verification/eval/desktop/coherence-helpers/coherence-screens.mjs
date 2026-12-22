@@ -1093,6 +1093,23 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-permissions",
+    page: "/settings-preview.html?view=plugins&apps=lab",
+    ready: '[data-plugin="app:lab-notes"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
+      await page.locator('[data-app-permission="allChats"]').waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/model/app-permissions.ts",
+      "src/desktop/installed-apps/ui/app-permissions.",
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/use-app-permissions.ts",
+      "src/desktop/settings/ui/plugins-tab.",
+    ],
+  },
+  {
     name: "settings-plugins-catalogue",
     page: "/settings-preview.html?view=plugins&apps=none",
     ready: '[data-plugins-section="team"] [data-plugin-add]',
@@ -1138,6 +1155,7 @@ export const screens = [
     },
     sources: [
       "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/settings/ui/settings-layout.tsx",
@@ -1155,6 +1173,7 @@ export const screens = [
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/settings/ui/settings.css",
     ],
@@ -2565,6 +2584,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2577,6 +2597,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2589,6 +2610,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2601,6 +2623,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2613,6 +2636,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",

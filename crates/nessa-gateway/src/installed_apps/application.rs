@@ -99,6 +99,7 @@ pub enum AppsError {
     TeamRulesFull,
     SourceMissing,
     RequestConflict,
+    PermissionNotRequested,
 }
 
 /// The most apps one gateway keeps: as many as `apps.installed` answers
@@ -410,6 +411,12 @@ pub struct Installed {
     pub source: Option<String>,
     pub views: Vec<AppView>,
     pub mounted_sidebar: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppPermissions {
+    pub requested: Vec<AppCapability>,
+    pub turned_off: Vec<AppCapability>,
 }
 
 /// The store could not do what was asked.
@@ -1157,6 +1164,25 @@ impl InstalledApps {
         Ok(issued)
     }
 
+    pub async fn permissions(&self, app: ExtensionAppId) -> Result<AppPermissions, AppsError> {
+        self.with_store(move |store| {
+            let setup = store.setup(&app)?.ok_or(StoreRefusal::NotInstalled)?;
+            let manifest = store.manifest(&app)?.ok_or(StoreRefusal::NotInstalled)?;
+            let requested = requested_of(&manifest);
+            let turned_off = requested
+                .iter()
+                .copied()
+                .filter(|each| setup.turned_off.iter().any(|name| name == each.as_str()))
+                .collect();
+            Ok(AppPermissions {
+                requested,
+                turned_off,
+            })
+        })
+        .await?
+        .map_err(store_error)
+    }
+
     pub async fn set_permission(
         &self,
         caller: AppsCaller,
@@ -1167,16 +1193,11 @@ impl InstalledApps {
         on: bool,
     ) -> Result<AppSetup, AppsError> {
         let _change = self.changes.lock().await;
-        let held = app.clone();
-        let before = self
-            .with_store(move |store| store.setup(&held))
-            .await?
-            .map_err(store_error)?
-            .ok_or(AppsError::NotInstalled)?;
-        let before = !before
-            .turned_off
-            .iter()
-            .any(|name| name == permission.as_str());
+        let held = self.permissions(app.clone()).await?;
+        if !held.requested.contains(&permission) {
+            return Err(AppsError::PermissionNotRequested);
+        }
+        let before = !held.turned_off.contains(&permission);
         let operation_id = Uuid::new_v4().to_string();
         self.record(
             &operation_id,
@@ -2701,6 +2722,7 @@ pub fn reason(error: AppsError) -> &'static str {
         AppsError::TeamRulesFull => "team_rules_full",
         AppsError::SourceMissing => "source_missing",
         AppsError::RequestConflict => "request_conflict",
+        AppsError::PermissionNotRequested => "permission_not_requested",
     }
 }
 

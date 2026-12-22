@@ -109,6 +109,7 @@ const hookGateway: NativeHooksGateway = {
 
 const emptyCatalogue = {
   catalogue: async () => [],
+  permissions: async () => ({ requested: [], turnedOff: [] }),
 } as Partial<InstalledAppsGateway> as InstalledAppsGateway
 
 function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
@@ -606,6 +607,7 @@ function offering(
       installed.set(entry.appId, app)
       return app
     }),
+    permissions: async () => ({ requested: [], turnedOff: [] }),
     ...overrides,
   }
   return gateway as typeof gateway & InstalledAppsGateway
@@ -994,4 +996,129 @@ it("[PLUGIN-018|test|add-through-setup-sheet] says the plugin is installed when 
     "Student workspace is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.",
   )
   expect(refusals()).toHaveLength(1)
+})
+
+function permitting(
+  permissions: InstalledAppsGateway["permissions"],
+  setPermission: InstalledAppsGateway["setPermission"] = pending,
+) {
+  return {
+    installed: async () => [student],
+    catalogue: async () => [],
+    permissions: vi.fn(permissions),
+    setPermission: vi.fn(setPermission),
+  } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+}
+
+const permission = (name: string) =>
+  host.querySelector<HTMLElement>(`[data-app-permission="${name}"]`)
+const switchOf = (name: string) =>
+  permission(name)?.querySelector<HTMLButtonElement>('[role="switch"]')
+const isOn = (name: string) => switchOf(name)?.getAttribute("aria-checked")
+const press = (name: string) => act(async () => switchOf(name)?.click())
+
+async function openStudent(gateway: InstalledAppsGateway) {
+  await drawCatalogue(gateway)
+  await open("app:student-workspace")
+}
+
+const everyNormalAsk = [
+  "list",
+  "read",
+  "create",
+  "subscribe",
+  "stop",
+  "send",
+  "tabs",
+] as const
+
+it("[PLUGIN-019|test|critical-never-folded] draws each permission on its own, critical ones on cards of their own", async () => {
+  await openStudent(
+    permitting(async () => ({
+      requested: [...everyNormalAsk, "github", "allChats"],
+      turnedOff: ["allChats", "send"],
+    })),
+  )
+  expect(everyNormalAsk.map(isOn)).toEqual(
+    everyNormalAsk.map((n) => String(n !== "send")),
+  )
+  expect([isOn("github"), isOn("allChats")]).toEqual(["true", "false"])
+  for (const name of ["github", "allChats"]) {
+    const card = permission(name)?.closest('[data-tone="critical"]')
+    expect(card?.querySelectorAll("[data-app-permission]")).toHaveLength(1)
+  }
+  expect(permission("list")?.closest('[data-tone="critical"]')).toBeNull()
+  const page = host.querySelector('[data-app-permissions="read"]')
+  expect(page?.firstElementChild?.textContent).toContain(
+    "out and stops the chats it is running",
+  )
+})
+
+it("[PLUGIN-019|test|one-change-at-a-time] waits for the gateway's answer and sends no second change", async () => {
+  let answer: (off: ["send"]) => void = () => {}
+  let off: readonly "send"[] = []
+  const gateway = permitting(
+    async () => ({ requested: ["list", "send"], turnedOff: [...off] }),
+    () => new Promise((resolve) => (answer = resolve)),
+  )
+  await openStudent(gateway)
+  switchOf("send")?.focus()
+  await press("send")
+  await press("send")
+  await press("list")
+  expect(gateway.setPermission).toHaveBeenCalledExactlyOnceWith(
+    "student-workspace",
+    "send",
+    false,
+    "r",
+  )
+  expect(isOn("send")).toBe("true")
+  expect(permission("send")?.getAttribute("aria-busy")).toBe("true")
+  expect(permission("list")?.getAttribute("aria-busy")).toBeNull()
+  off = ["send"]
+  await act(async () => answer(["send"]))
+  expect(isOn("send")).toBe("false")
+  expect(permission("send")?.getAttribute("aria-busy")).toBeNull()
+  expect(document.activeElement).toBe(switchOf("send"))
+  expect(gateway.permissions).toHaveBeenCalledTimes(2)
+})
+
+it("[PLUGIN-019|test|failed-change-keeps-the-answer] says a change failed and shows what the gateway holds", async () => {
+  await openStudent(
+    permitting(
+      async () => ({ requested: ["send"], turnedOff: [] }),
+      async () => {
+        throw new NessaRpcError("apps_audit_unavailable", "no", undefined)
+      },
+    ),
+  )
+  await press("send")
+  expect(isOn("send")).toBe("true")
+  expect(permission("send")?.querySelector('[role="alert"]')?.textContent).toBe(
+    "Apps aren’t available on this gateway right now.",
+  )
+})
+
+it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads again when asked", async () => {
+  let fails = true
+  await openStudent(
+    permitting(async () => {
+      if (fails) throw new Error("gone")
+      return { requested: ["send"], turnedOff: [] }
+    }),
+  )
+  const unread = host.querySelector('[data-app-permissions="unread"]')
+  expect(unread?.textContent).toContain("Couldn’t read these")
+  expect(host.querySelector('[role="switch"]')).toBeNull()
+  fails = false
+  await act(async () => unread?.querySelector("button")?.click())
+  expect(isOn("send")).toBe("true")
+})
+
+it("[PLUGIN-019|test|asked-for-nothing] says so for a plugin that asked for nothing", async () => {
+  await openStudent(permitting(async () => ({ requested: [], turnedOff: [] })))
+  expect(host.querySelector('[data-app-permissions="none"]')?.textContent).toContain(
+    "asks for nothing in Nessa.",
+  )
+  expect(host.querySelector('[role="switch"]')).toBeNull()
 })

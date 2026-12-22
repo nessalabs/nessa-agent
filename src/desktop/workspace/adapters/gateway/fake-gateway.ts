@@ -1432,6 +1432,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
   return {
     trusted: async () => [],
     untrust: async () => false,
+    permissions: async () => ({ requested: [], turnedOff: [] }),
     starter: async (appId, packageVersion) => checked(appId, packageVersion),
     pageStarter: async (appId, packageVersion) => checked(appId, packageVersion),
     review: async (pkg) => unpack(pkg).review,

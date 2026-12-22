@@ -1,0 +1,19 @@
+.app-permissions {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 4);
+}
+
+.app-permissions-note,
+.app-permissions-failed {
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+}
+
+.app-permissions-note {
+  color: var(--desktop-muted);
+}
+
+.app-permissions-failed {
+  color: var(--destructive);
+}

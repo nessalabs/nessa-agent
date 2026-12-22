@@ -125,9 +125,17 @@ export function namedAsk(name: string): NamedAsk {
   return critical ? { label, caution: detail ?? CRITICAL_WORDS } : { label }
 }
 
-export interface AskLine {
-  readonly name: AskName
+export interface AskLine<Name extends AskName = AskName> {
+  readonly name: Name
   readonly facts: AskFacts
+}
+
+export function asksByWeight<Name extends AskName>(asks: readonly Name[]) {
+  const lines: AskLine<Name>[] = asks.map((name) => ({ name, facts: askFacts(name) }))
+  return {
+    critical: lines.filter((line) => line.facts.critical),
+    normal: lines.filter((line) => !line.facts.critical),
+  }
 }
 
 export interface SheetLayout {
@@ -144,9 +152,7 @@ export interface SheetLayout {
 }
 
 export function sheetLayout(asks: readonly AskName[]): SheetLayout {
-  const lines: AskLine[] = asks.map((name) => ({ name, facts: askFacts(name) }))
-  const critical = lines.filter((line) => line.facts.critical)
-  const normal = lines.filter((line) => !line.facts.critical)
+  const { critical, normal } = asksByWeight(asks)
   if (normal.length <= FOLD_AFTER)
     return { critical, normal: { kind: "flat", lines: normal } }
   const groups: { name: string; lines: AskLine[] }[] = []

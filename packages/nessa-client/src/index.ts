@@ -359,6 +359,7 @@ export {
   AppServerRuntime,
   type AppServer,
   type AppsIssueCredentialResult,
+  type AppsPermissionsResult,
   type InstalledApp,
 } from "./generated/product.js"
 export { type VoiceApi } from "./presentation/voice-api.js"

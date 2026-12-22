@@ -13,6 +13,7 @@ import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { AppPermissions } from "../../installed-apps/ui/app-permissions"
 import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
@@ -91,6 +92,7 @@ function useAppsReading(): Reading<InstalledAppFacts> {
       kind: "read",
       items: listing.apps.map((app) => ({
         appId: app.appId,
+        digest: app.digest,
         name: appName(app.appId),
         version: app.packageVersion,
         ...(app.source === undefined ? {} : { source: app.source }),
@@ -493,6 +495,17 @@ function PluginPage({
           ))}
         </section>
       ))}
+      {card.app === undefined ? null : (
+        <section className="settings-plugin-parts">
+          <h3 className="settings-plugin-parts-heading">{pluginPartWords.askInNessa}</h3>
+          <AppPermissions
+            key={card.app.appId}
+            appId={card.app.appId}
+            digest={card.app.digest}
+            name={card.name}
+          />
+        </section>
+      )}
     </div>
   )
 }

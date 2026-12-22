@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 371,
+          "maxItems": 372,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11611,6 +11611,46 @@
       },
       "required": ["requestId", "appId", "sidebar"]
     },
+    "AppsPermissionsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read what one installed app asked for in Nessa and what the person turned off (apps.permissions).",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app."
+        }
+      },
+      "required": ["appId"]
+    },
+    "AppsPermissionsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An installed app's permissions in Nessa, as they stand.",
+      "properties": {
+        "requested": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 14,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
+        },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 14,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "Which of those the person turned off."
+        }
+      },
+      "required": ["requested", "turnedOff"]
+    },
     "AppsSetPermissionParams": {
       "type": "object",
       "additionalProperties": false,
@@ -12441,9 +12481,10 @@
         "app_blocked",
         "app_team_rules_full",
         "app_source_missing",
-        "app_request_conflict"
+        "app_request_conflict",
+        "app_permission_not_requested"
       ],
-      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id."
+      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id. app_permission_not_requested: apps.setPermission named a permission the installed package does not ask for; nothing was changed."
     },
     "McpServersRevokeParams": {
       "type": "object",

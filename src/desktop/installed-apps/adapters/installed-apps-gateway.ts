@@ -13,6 +13,7 @@ import {
   type AppServerRuntime,
   type AppsApi,
   type AppsIssueCredentialResult,
+  type AppsPermissionsResult,
   type AppUpdate,
   type AppUpdateApproval,
   type CheckedAppPackage,
@@ -35,6 +36,7 @@ export interface InstalledAppsClient {
     | "catalogueRead"
     | "uninstall"
     | "setMounted"
+    | "permissions"
     | "setPermission"
     | "issueCredential"
     | "revokeCredentials"
@@ -71,6 +73,7 @@ export interface InstalledAppsGateway {
   catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -106,6 +109,7 @@ export function installedAppsGateway(
       (await connected()).apps.uninstall(appId, requestId),
     setMounted: async (appId, sidebar, requestId) =>
       (await connected()).apps.setMounted(appId, sidebar, requestId),
+    permissions: async (appId) => (await connected()).apps.permissions(appId),
     setPermission: async (appId, permission, on, requestId) =>
       (await connected()).apps.setPermission(appId, permission, on, requestId),
     issueCredential: async (appId, requestId) =>
@@ -146,6 +150,8 @@ export function refusalWords(cause: unknown): string {
       return "You have as many apps as Nessa keeps. Uninstall one first."
     case "app_not_installed":
       return "This app isn’t installed any more."
+    case "app_permission_not_requested":
+      return "This app doesn’t ask for that any more."
     case "apps_not_configured":
     case "apps_storage_unavailable":
     case "apps_audit_unavailable":

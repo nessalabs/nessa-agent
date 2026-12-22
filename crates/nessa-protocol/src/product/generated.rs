@@ -4537,6 +4537,17 @@ pub struct AppsSetMountedParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsPermissionsParams {
+    pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsPermissionsResult {
+    pub requested: Vec<AppCapability>,
+    pub turned_off: Vec<AppCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsSetPermissionParams {
     pub request_id: String,
     pub app_id: String,
@@ -4809,6 +4820,8 @@ pub enum AppsErrorCode {
     AppSourceMissing,
     #[serde(rename = "app_request_conflict")]
     AppRequestConflict,
+    #[serde(rename = "app_permission_not_requested")]
+    AppPermissionNotRequested,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4833,6 +4846,7 @@ impl AppsErrorCode {
             Self::AppTeamRulesFull => "app_team_rules_full",
             Self::AppSourceMissing => "app_source_missing",
             Self::AppRequestConflict => "app_request_conflict",
+            Self::AppPermissionNotRequested => "app_permission_not_requested",
         }
     }
 }
@@ -12094,6 +12108,7 @@ pub mod product_method {
     pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
     pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
     pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
+    pub const APPS_PERMISSIONS: &str = "apps.permissions";
     pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
     pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
@@ -12542,7 +12557,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 371
+                items.len() <= 372
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12703,6 +12718,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.approveVersion",
     "apps.blockSource",
     "apps.setMounted",
+    "apps.permissions",
     "apps.setPermission",
     "apps.issueCredential",
     "apps.revokeCredentials",
@@ -13142,6 +13158,7 @@ pub enum ProductMethod {
     AppsApproveVersion,
     AppsBlockSource,
     AppsSetMounted,
+    AppsPermissions,
     AppsSetPermission,
     AppsIssueCredential,
     AppsRevokeCredentials,
@@ -13519,6 +13536,7 @@ impl ProductMethod {
         ProductMethod::AppsApproveVersion,
         ProductMethod::AppsBlockSource,
         ProductMethod::AppsSetMounted,
+        ProductMethod::AppsPermissions,
         ProductMethod::AppsSetPermission,
         ProductMethod::AppsIssueCredential,
         ProductMethod::AppsRevokeCredentials,
@@ -13901,6 +13919,7 @@ impl ProductMethod {
             "apps.approveVersion" => Some(ProductMethod::AppsApproveVersion),
             "apps.blockSource" => Some(ProductMethod::AppsBlockSource),
             "apps.setMounted" => Some(ProductMethod::AppsSetMounted),
+            "apps.permissions" => Some(ProductMethod::AppsPermissions),
             "apps.setPermission" => Some(ProductMethod::AppsSetPermission),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
             "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
@@ -14286,6 +14305,7 @@ impl ProductMethod {
             ProductMethod::AppsApproveVersion => "apps.approveVersion",
             ProductMethod::AppsBlockSource => "apps.blockSource",
             ProductMethod::AppsSetMounted => "apps.setMounted",
+            ProductMethod::AppsPermissions => "apps.permissions",
             ProductMethod::AppsSetPermission => "apps.setPermission",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
             ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
@@ -14665,6 +14685,7 @@ impl ProductMethod {
             ProductMethod::AppsApproveVersion => Some("org.policy.set"),
             ProductMethod::AppsBlockSource => Some("org.policy.set"),
             ProductMethod::AppsSetMounted => Some("credential.manage"),
+            ProductMethod::AppsPermissions => Some("credential.manage"),
             ProductMethod::AppsSetPermission => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
             ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
@@ -15045,6 +15066,7 @@ impl ProductMethod {
             ProductMethod::AppsApproveVersion => false,
             ProductMethod::AppsBlockSource => false,
             ProductMethod::AppsSetMounted => false,
+            ProductMethod::AppsPermissions => false,
             ProductMethod::AppsSetPermission => false,
             ProductMethod::AppsIssueCredential => false,
             ProductMethod::AppsRevokeCredentials => false,
@@ -15423,6 +15445,7 @@ impl ProductMethod {
             ProductMethod::AppsApproveVersion => ProductLane::Requests,
             ProductMethod::AppsBlockSource => ProductLane::Requests,
             ProductMethod::AppsSetMounted => ProductLane::Requests,
+            ProductMethod::AppsPermissions => ProductLane::Requests,
             ProductMethod::AppsSetPermission => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
             ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
@@ -15816,6 +15839,7 @@ impl ProductMethod {
             ProductMethod::AppsApproveVersion => Some(&["AppsApproveVersionResult"]),
             ProductMethod::AppsBlockSource => Some(&["AppsBlockSourceResult"]),
             ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
+            ProductMethod::AppsPermissions => Some(&["AppsPermissionsResult"]),
             ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
             ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
             ProductMethod::AppsRevokeCredentials => Some(&["AppsRevokeCredentialsResult"]),
@@ -16501,6 +16525,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsPermissions => ProductParams::AppsPermissions(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsSetPermission => ProductParams::AppsSetPermission(
@@ -17413,6 +17440,7 @@ pub enum ProductParams {
     AppsApproveVersion(AppsApproveVersionParams),
     AppsBlockSource(AppsBlockSourceParams),
     AppsSetMounted(AppsSetMountedParams),
+    AppsPermissions(AppsPermissionsParams),
     AppsSetPermission(AppsSetPermissionParams),
     AppsIssueCredential(AppsIssueCredentialParams),
     AppsRevokeCredentials(AppsRevokeCredentialsParams),
@@ -17809,6 +17837,7 @@ impl ProductParams {
             ProductParams::AppsApproveVersion(_) => ProductMethod::AppsApproveVersion,
             ProductParams::AppsBlockSource(_) => ProductMethod::AppsBlockSource,
             ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
+            ProductParams::AppsPermissions(_) => ProductMethod::AppsPermissions,
             ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
             ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,

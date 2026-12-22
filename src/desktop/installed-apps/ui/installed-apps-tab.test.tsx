@@ -176,6 +176,7 @@ function keeping() {
       installed.set(appId, updated)
       return updated
     }),
+    permissions: vi.fn(async () => ({ requested: [], turnedOff: [] })),
     setPermission: vi.fn(async () => [] as AppCapability[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,

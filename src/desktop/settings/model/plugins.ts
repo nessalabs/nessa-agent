@@ -64,6 +64,7 @@ export type Reading<T> =
 
 export interface InstalledAppFacts {
   readonly appId: string
+  readonly digest: string
   readonly name: string
   readonly version: string
   readonly source?: string
@@ -123,6 +124,7 @@ export interface PluginCard {
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
   readonly offer?: PluginOffer
+  readonly app?: { readonly appId: string; readonly digest: string }
 }
 
 export type CatalogueStanding =
@@ -167,6 +169,7 @@ function appCard(app: InstalledAppFacts): PluginCard {
     attention: !app.live,
     author: appAuthor(app.trust, app.source),
     parts: [appParts(app)],
+    app: { appId: app.appId, digest: app.digest },
   })
 }
 

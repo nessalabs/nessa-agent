@@ -71,9 +71,10 @@ A page sends the person to another tab through `SettingsOpenTab`
 (`openTab` in `use-settings-surface.ts`): it selects the tab's category and
 tab as a search hit does, without marking a search result. Settings ›
 Plugins (PLUGIN-017, `ui/plugins-tab.tsx`) uses it to send each card on to
-the page that owns it. Plugins only reads its sources; the one change it
-starts is adding a plugin it offers (PLUGIN-018), which the installed apps'
-setup sheet asks about and installs. `openTab` and a search hit's `go` select through one step; only
+the page that owns it. Plugins only reads its sources, and starts two
+changes: adding a plugin it offers (PLUGIN-018), which the installed apps'
+setup sheet asks about and installs, and turning a permission of an
+installed one on or off (PLUGIN-019). `openTab` and a search hit's `go` select through one step; only
 `go` marks the result picked. A page that drills into an item of its own
 claims the page header with `useOwnHeader` (`SettingsOwnHeader`): while it
 holds it, the masthead and the bar's small title are not drawn, and the

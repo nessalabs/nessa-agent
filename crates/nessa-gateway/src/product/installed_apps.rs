@@ -50,12 +50,13 @@ use nessa_protocol::product::generated::{
     AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult,
     AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode, AppsInstallParams,
     AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
-    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
-    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
-    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
-    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
-    AppsUninstallResult, AppsUpdateParams, AppsUpdateResult, InstalledApp,
+    AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult, AppsReadParams,
+    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
+    AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
+    AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
+    AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
+    AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
+    AppsUpdateParams, AppsUpdateResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
@@ -462,6 +463,25 @@ pub(super) async fn dispatch(
                         },
                     )
                 }
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.permissions" => {
+            let Some(app) = decode::<AppsPermissionsParams>(&frame)
+                .and_then(|params| ExtensionAppId::new(params.app_id).ok())
+            else {
+                return failure(&id, "invalid_request");
+            };
+            let wire =
+                |held: Vec<GrantedCapability>| held.into_iter().map(wire_capability).collect();
+            match apps.permissions(app).await {
+                Ok(held) => success(
+                    &id,
+                    &AppsPermissionsResult {
+                        requested: wire(held.requested),
+                        turned_off: wire(held.turned_off),
+                    },
+                ),
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
@@ -1015,6 +1035,7 @@ pub(super) fn code(error: AppsError) -> AppsErrorCode {
         AppsError::TeamRulesFull => AppsErrorCode::AppTeamRulesFull,
         AppsError::SourceMissing => AppsErrorCode::AppSourceMissing,
         AppsError::RequestConflict => AppsErrorCode::AppRequestConflict,
+        AppsError::PermissionNotRequested => AppsErrorCode::AppPermissionNotRequested,
     }
 }
 

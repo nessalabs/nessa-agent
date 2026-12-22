@@ -1043,6 +1043,13 @@
       "destructive": false
     },
     {
+      "name": "apps.permissions",
+      "params": "AppsPermissionsParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "apps.setPermission",
       "params": "AppsSetPermissionParams",
       "grant": "credential.manage",
