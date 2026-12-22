@@ -1,0 +1,215 @@
+import { PageErrorCode } from "@nessa/client"
+import { describe, expect, it } from "vitest"
+import {
+  sampleCloud,
+  sampleCloudScene,
+} from "../../../cloud/adapters/in-memory/sample-cloud"
+import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
+import { refusalOf } from "../../../cloud/model/refusal"
+import { tripArtifacts } from "../../../workspace/sample"
+import {
+  pageGateway,
+  usedLittle,
+  type PageGatewayAnswers,
+} from "../../testing/page-gateway"
+import { publishContract } from "../../testing/publish-contract"
+import { asPublishClient, gatewayPublish } from "./gateway-publish"
+
+const trip = { gatewayId: "local", artifactId: tripArtifacts.trip }
+
+function worldOf(name: string) {
+  const world = standInWorld()
+  const scene = sampleCloudScene(`?cloud=${name}`)
+  const cloud = scene && sampleCloud(scene, world.ports).publish
+  if (!cloud) throw new Error(`${name} has no publishing`)
+  const gateway = pageGateway(cloud, [trip], testNow)
+  const source = gatewayPublish({
+    clientOf: async () => gateway.client,
+    now: () => testNow,
+    changes: [],
+  })
+  return { ...world, source, gateway, cloud }
+}
+
+const worlds = {
+  published: "app-unused",
+  unpublished: "publish-new",
+  shared: "publish-live",
+  clashing: "build-merge",
+}
+
+publishContract("publishing through the gateway", (artifact) => {
+  const world = worldOf(worlds[artifact])
+  return {
+    ...world,
+    artifact: trip,
+    pageId: world.gateway.wirePage("page-trip-planner"),
+    takenName: "lisbon-notes",
+    freeName: "lisbon-with-friends",
+    refused: { kind: "paused" },
+  }
+})
+
+function gatewayWorld(name = "publish-live", over: Partial<PageGatewayAnswers> = {}) {
+  const world = worldOf(name)
+  const pageId = world.gateway.wirePage("page-trip-planner")
+  world.gateway.set(over)
+  return { ...world, pageId }
+}
+
+const refusedBy = async (run: Promise<unknown>) =>
+  run.then(
+    () => undefined,
+    (cause: unknown) => refusalOf(cause),
+  )
+
+const methodsOf = ({ gateway }: ReturnType<typeof gatewayWorld>) =>
+  gateway.sent.map(({ method }) => method)
+
+describe("what only a gateway can answer", () => {
+  it("[CLOUDUI-012|test|refusals-told-apart] every refusal of the gateway has its own meaning, and none reads as a lost answer", async () => {
+    for (const code of Object.values(PageErrorCode)) {
+      const { source, pageId } = gatewayWorld("publish-live", {
+        refuse: { "page.read": code },
+      })
+      const refusal = await refusedBy(source.page(pageId))
+      expect(refusal, code).toBeDefined()
+      expect(refusal?.kind === "unanswered", code).toBe(
+        code === PageErrorCode.PublishUnconfirmed,
+      )
+    }
+  })
+
+  it("[CLOUDUI-012|test|stops] signed out, no username, paused and full are told before the press", async () => {
+    const stoppedWith = async (over: Partial<PageGatewayAnswers>) => {
+      const standing = await gatewayWorld("publish-new", over).source.standing(trip)
+      return standing.kind === "no_page" ? standing.stopped : undefined
+    }
+    expect(await stoppedWith({})).toBeUndefined()
+    expect(
+      await stoppedWith({
+        refuse: { "page.find": PageErrorCode.NessaCloudNotConnected },
+      }),
+    ).toEqual({ kind: "signed_out" })
+    expect(
+      await stoppedWith({ refuse: { "page.find": PageErrorCode.UsernameNeeded } }),
+    ).toEqual({ kind: "username_needed" })
+    expect(await stoppedWith({ usage: { ...usedLittle, publishing: "paused" } })).toEqual(
+      {
+        kind: "paused",
+      },
+    )
+    expect(
+      await stoppedWith({ usage: { ...usedLittle, pages: { used: 10, limit: 10 } } }),
+    ).toEqual({ kind: "limit_reached", limit: "published_pages", most: 10 })
+    expect(
+      await stoppedWith({
+        usage: { ...usedLittle, publishesToday: { used: 50, limit: 50 } },
+      }),
+    ).toEqual({ kind: "limit_reached", limit: "publishes_today", most: 50 })
+  })
+
+  it("[CLOUDUI-012|test|same-press] a retry sends the same call, also after the page moved on", async () => {
+    const world = gatewayWorld("build-merge", {
+      refuse: { "conversation.send": "internal" },
+    })
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
+    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("unanswered")
+    const asked = gateway.sent.filter(({ method }) => method === "conversation.send")
+    expect(asked).toHaveLength(1)
+    const other = { kind: "take_down", pageId, over: 1 } as const
+    expect((await refusedBy(source.change("press-1", other)))?.kind).toBe("not_allowed")
+  })
+
+  it("[CLOUDUI-013|test|merge-asks-the-chat] a merge lays the live version over yours and asks the app's chat once", async () => {
+    const world = gatewayWorld("build-merge")
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    await source.change("press-1", {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+    })
+    const order = methodsOf(world).filter(
+      (each) => each === "page.checkOut" || each === "conversation.send",
+    )
+    expect(order).toEqual(["page.checkOut", "conversation.send"])
+    expect(gateway.said).toHaveLength(1)
+    expect(gateway.said[0]?.executionId).toBe("press-1")
+    expect(gateway.said[0]?.text).toContain("Don’t publish it")
+    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+  })
+
+  it("[CLOUDUI-013|test|merge-stopped] a chat that stopped without a merged version can be asked again, without taking the live version twice", async () => {
+    const world = gatewayWorld("build-merge", {
+      standing: { hasLive: true, newest: 6, merging: 4 },
+      isChatRunning: false,
+    })
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    expect(clash?.merge.kind).toBe("failed")
+    const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
+    await source.change("press-2", merge)
+    expect(methodsOf(world)).not.toContain("page.checkOut")
+    expect(gateway.said[0]?.text).toContain("Version 6 is what people see now")
+    expect(gateway.said[0]?.text).toContain("version 4 has my change")
+    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+    gateway.set({ isChatRunning: true })
+    expect((await refusedBy(source.change("press-3", merge)))?.kind).toBe("changed_since")
+  })
+
+  it("[CLOUDUI-013|test|merge-superseded] someone publishing again during a merge needs the live version once more", async () => {
+    const world = gatewayWorld("build-merge", {
+      standing: { hasLive: false, newest: 6, merging: 4 },
+    })
+    expect((await world.source.clash(world.pageId))?.merge.kind).toBe("not_started")
+  })
+
+  it("[CLOUDUI-012|test|not-yet] a page still opens where the gateway cannot compare versions yet", async () => {
+    const { source, pageId } = gatewayWorld("publish-live", {
+      refuse: { "page.standing": PageErrorCode.NotAvailableYet },
+    })
+    expect(await source.clash(pageId)).toBeNull()
+    expect((await source.page(pageId)).name).toBeTruthy()
+  })
+
+  it("[CLOUDUI-012|test|no-client] a gateway that cannot be reached or has no pages says which", async () => {
+    const sourceOver = (clientOf: () => Promise<never>) =>
+      gatewayPublish({ clientOf, now: () => testNow, changes: [] })
+    const lost = sourceOver(() => Promise.reject(new Error("closed")))
+    expect((await refusedBy(lost.standing(trip)))?.kind).toBe("offline")
+    const older = sourceOver(async () => asPublishClient({}) as never)
+    expect((await refusedBy(older.standing(trip)))?.kind).toBe("not_available")
+  })
+
+  it("[CLOUDUI-012|test|follows] a change here and every outside sign ask for a read, until it is let go", async () => {
+    const { gateway, pageId } = gatewayWorld()
+    let sign: () => void = () => undefined
+    let isFollowed = true
+    const source = gatewayPublish({
+      clientOf: async () => gateway.client,
+      now: () => testNow,
+      changes: [
+        (changed) => {
+          sign = changed
+          return () => {
+            isFollowed = false
+          }
+        },
+      ],
+    })
+    let reads = 0
+    const stop = source.follow(() => {
+      reads += 1
+    })
+    sign()
+    expect(reads).toBe(1)
+    const { change: over } = await source.page(pageId)
+    await source.change("press-1", { kind: "take_down", pageId, over })
+    expect(reads).toBe(2)
+    stop()
+    expect(isFollowed).toBe(false)
+  })
+})

@@ -185,14 +185,27 @@ export function clashingVersion(
   }
 }
 
+export interface AroundClash {
+  readonly here: ArtifactHere | undefined
+  readonly lastLive: WireRelease | undefined
+  readonly isMerging: boolean
+}
+
+function mergeOf(
+  { merging, hasLive }: PageStandingResult,
+  isMerging: boolean,
+): PageClash["merge"] {
+  if (merging === undefined || !hasLive) return { kind: "not_started" }
+  return { kind: isMerging ? "merging" : "failed" }
+}
+
 export function clashOf(
   standing: PageStandingResult,
-  here: ArtifactHere | undefined,
-  lastLive: WireRelease | undefined,
+  { here, lastLive, isMerging }: AroundClash,
 ): PageClash | null {
   const clashing = clashingVersion(standing)
   if (!clashing || !isClashing(standing) || !here) return null
-  const { live, merging, you } = standing
+  const { live, you } = standing
   return {
     change: clashing.change,
     theirs: {
@@ -201,7 +214,7 @@ export function clashOf(
       at: live.at ?? lastLive?.lastLiveAt ?? here.recordedAt,
     },
     yours: { personId: you ?? "you", at: here.recordedAt },
-    merge: { kind: merging === undefined ? "not_started" : "merging" },
+    merge: mergeOf(standing, isMerging),
   }
 }
 

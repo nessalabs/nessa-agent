@@ -4,7 +4,16 @@ import {
   pageShown,
   type CloudAccountKeyClient,
 } from "./cloud/adapters/gateway/account-key"
-import { gatewayUsage, windowReturns } from "./cloud/adapters/gateway/usage"
+import { gatewayUsage } from "./cloud/adapters/gateway/usage"
+import {
+  cloudChangesMs,
+  everySoOften,
+  windowReturns,
+} from "./cloud/adapters/gateway/follow"
+import {
+  asPublishClient,
+  gatewayPublish,
+} from "./publish/adapters/gateway/gateway-publish"
 import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
@@ -703,6 +712,13 @@ export function createDesktopDependencies(
         (ms) => new Promise((resolve) => after(ms, resolve)),
       )
     : sampleArtifacts
+  const publish = source
+    ? gatewayPublish({
+        clientOf: async (gatewayId) => asPublishClient(await clientOf(gatewayId)),
+        now,
+        changes: [windowReturns(window), everySoOften(after, cloudChangesMs)],
+      })
+    : undefined
   const artifactDrafts = artifacts
     ? createArtifactDrafts({
         store: draftStoreHere(),
@@ -912,7 +928,7 @@ export function createDesktopDependencies(
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    ...(source ? {} : { cloud: samples?.cloud }),
+    cloud: publish ? { publish } : samples?.cloud,
     libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??

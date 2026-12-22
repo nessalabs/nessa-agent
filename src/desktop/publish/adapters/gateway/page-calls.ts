@@ -1,8 +1,22 @@
-import type { PagesApi, PageStandingResult } from "@nessa/client"
+import type {
+  ArtifactsApi,
+  NessaCloudApi,
+  PagesApi,
+  PageStandingResult,
+} from "@nessa/client"
 import { CloudRefused } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { FirstPublish, PageChange } from "../../model/page-change"
+import { artifactHere, type ArtifactHere } from "./artifact-here"
+import { askForMerge, isChatRunning, type MergeChatClient } from "./merge-chat"
 import { clashingVersion } from "./page-views"
+
+export interface PublishClient {
+  readonly pages: PagesApi
+  readonly artifacts: Pick<ArtifactsApi, "library">
+  readonly nessaCloud: Pick<NessaCloudApi, "status" | "usage">
+  readonly conversation: MergeChatClient
+}
 
 export type PageCall = (requestId: string) => Promise<unknown>
 
@@ -34,11 +48,46 @@ async function artifactOf(pages: PagesApi, pageId: string): Promise<string> {
 function seenClash(standing: PageStandingResult, overClash: number): number {
   const clashing = clashingVersion(standing)
   if (clashing?.change !== overClash) throw new CloudRefused({ kind: "changed_since" })
-  if (standing.merging !== undefined) throw new CloudRefused({ kind: "not_allowed" })
   return clashing.over
 }
 
-export async function pageCall(pages: PagesApi, change: PageChange): Promise<PageCall> {
+async function chatArtifact(
+  { artifacts }: PublishClient,
+  artifactId: string | undefined,
+): Promise<ArtifactHere> {
+  const here =
+    artifactId === undefined ? undefined : await artifactHere(artifacts, artifactId)
+  if (!here) throw new CloudRefused({ kind: "gone" })
+  return here
+}
+
+async function mergeCall(
+  client: PublishClient,
+  pageId: string,
+  overClash: number,
+): Promise<PageCall> {
+  const { pages, conversation } = client
+  const standing = await pages.standing({ pageId })
+  const over = seenClash(standing, overClash)
+  const here = await chatArtifact(client, standing.artifactId)
+  const { merging, hasLive } = standing
+  if (merging !== undefined && hasLive) {
+    if (await isChatRunning(conversation, here))
+      throw new CloudRefused({ kind: "changed_since" })
+    return (requestId) =>
+      askForMerge(conversation, here, { theirs: over, yours: merging }, requestId)
+  }
+  return async (requestId) => {
+    const { version } = await pages.checkOut({ requestId, pageId, over })
+    await askForMerge(conversation, here, { theirs: version, yours: over }, requestId)
+  }
+}
+
+export async function pageCall(
+  client: PublishClient,
+  change: PageChange,
+): Promise<PageCall> {
+  const { pages } = client
   if (change.kind === "publish") {
     const first = firstOf(change)
     return (requestId) => pages.publish({ requestId, ...first })
@@ -130,9 +179,7 @@ export async function pageCall(pages: PagesApi, change: PageChange): Promise<Pag
       const { releaseId: release } = change
       return (requestId) => pages.closeDraft({ requestId, pageId, release })
     }
-    case "merge": {
-      const over = seenClash(await pages.standing({ pageId }), change.overClash)
-      return (requestId) => pages.checkOut({ requestId, pageId, over })
-    }
+    case "merge":
+      return mergeCall(client, pageId, change.overClash)
   }
 }
