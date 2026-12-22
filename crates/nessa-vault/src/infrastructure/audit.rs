@@ -1,7 +1,7 @@
 use crate::{
-    application::{Audit, AuditRecord, ObservationClock},
+    application::{is_known, Audit, AuditRecord, ObservationClock, Row},
     contract,
-    domain::{EntryName, Failure, Status},
+    domain::Failure,
 };
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use serde::{Deserialize, Serialize};
@@ -83,8 +83,8 @@ impl Audit for FileAudit {
             principal: record.caller.principal.clone(),
             credential: record.caller.credential.clone(),
             action: record.action.into(),
-            before: state(record.before).into(),
-            after: state(record.after).into(),
+            before: record.before.name().into(),
+            after: record.after.name().into(),
             cause: record.cause.into(),
             result: record.result.into(),
         });
@@ -105,16 +105,7 @@ impl Audit for FileAudit {
 fn problem(_: std::io::Error) -> Failure {
     Failure::AuditUnavailable
 }
-fn state(status: Status) -> &'static str {
-    match status {
-        Status::Unconfigured => "unconfigured",
-        Status::Locked => "locked",
-        Status::Unlocked => "unlocked",
-    }
-}
 
-/// Validate retained evidence before retention can discard or rewrite it. This
-/// owns row semantics for both restored and newly appended observations. Durable
 /// sequence orders writes; concurrent operations and UTC time need not be ordered.
 fn validate(rows: &[Stored]) -> Result<(), Failure> {
     let mut identities = std::collections::BTreeMap::new();
@@ -140,55 +131,14 @@ fn validate(rows: &[Stored]) -> Result<(), Failure> {
         {
             return Err(Failure::AuditUnavailable);
         }
-        let valid = match row.action.as_str() {
-            "setup" | "unlock" if row.target.is_none() => {
-                match (row.cause.as_str(), row.result.as_str()) {
-                    ("explicit_request", "requested") => row.before == row.after,
-                    ("verified_receipt", "published") => row.after == "unlocked",
-                    ("connection_closed" | "explicit_lock", "not_published") => true,
-                    (
-                        "verification_failed",
-                        "wrong_passphrase_or_ciphertext"
-                        | "already_configured"
-                        | "capacity"
-                        | "unavailable",
-                    ) => true,
-                    _ => false,
-                }
-            }
-            "passphrase_change" if row.target.is_none() => {
-                match (row.cause.as_str(), row.result.as_str()) {
-                    ("explicit_request", "requested") => {
-                        row.before == "unlocked" && row.after == "unlocked"
-                    }
-                    ("encrypted_receipt", "committed")
-                    | ("storage_refused" | "audit_refused", "unchanged")
-                    | ("storage_unavailable", "not_confirmed") => {
-                        row.before == "locked" && row.after == "locked"
-                    }
-                    _ => false,
-                }
-            }
-            "lock" => {
-                row.target.is_none()
-                    && row.before == "unlocked"
-                    && row.after == "locked"
-                    && matches!(row.cause.as_str(), "explicit_request" | "connection_closed")
-                    && row.result == "key_cleared"
-            }
-            "entry_saved" | "entry_deleted" => {
-                row.target
-                    .as_ref()
-                    .is_some_and(|target| EntryName::new(target.as_str()).is_ok())
-                    && row.before == "unlocked"
-                    && row.after == "unlocked"
-                    && matches!(
-                        (row.cause.as_str(), row.result.as_str()),
-                        ("internal_consumer", "requested") | ("encrypted_receipt", "committed")
-                    )
-            }
-            _ => false,
-        };
+        let valid = is_known(&Row {
+            action: &row.action,
+            before: &row.before,
+            after: &row.after,
+            cause: &row.cause,
+            result: &row.result,
+            target: row.target.as_deref(),
+        });
         if !valid {
             return Err(Failure::AuditUnavailable);
         }

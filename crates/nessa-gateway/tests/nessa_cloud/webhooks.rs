@@ -57,8 +57,7 @@ use crate::nessa_cloud::{
             MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS, MAX_EXTRACTED_EVENT_BYTES,
         },
         infrastructure::{
-            compute_key_id, inbox_keypair_from_secret_bytes, open_hpke_raw,
-            open_sealed_request_envelope, seal_hpke_raw_with_ephemeral,
+            compute_key_id, inbox_keypair_from_secret_bytes, open_sealed_request_envelope,
             seal_request_envelope_for_test, verify_and_extract_delivery, BinaryWsStreamConnector,
             EnvelopeAadInput, HpkeHooksCrypto, SealedRequestEnvelope, SignedHooksHttpClient,
             VaultCloudWebhooksStore, ENVELOPE_INFO, MAX_DECOMPRESSED_ENVELOPE_BYTES,
@@ -772,7 +771,7 @@ fn spec_nchook_001_hpke_envelope_roundtrip_and_reference_vector() {
 
     let aad = b"nessa-hooks-v1-vector-aad";
     let plaintext = b"hello from rfc9180 dhkem-x25519 chacha20poly1305";
-    let sealed = seal_hpke_raw_with_ephemeral(
+    let sealed = nessa_hpke::seal(
         &ephemeral_sk,
         keypair.public_key(),
         ENVELOPE_INFO,
@@ -782,7 +781,7 @@ fn spec_nchook_001_hpke_envelope_roundtrip_and_reference_vector() {
     .unwrap();
     let mut encapped = [0u8; 32];
     encapped.copy_from_slice(&sealed[..32]);
-    let opened = open_hpke_raw(
+    let opened = nessa_hpke::open(
         &encapped,
         keypair.secret_key(),
         ENVELOPE_INFO,

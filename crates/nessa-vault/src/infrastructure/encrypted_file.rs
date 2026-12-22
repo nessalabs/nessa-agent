@@ -1,7 +1,16 @@
+use super::{
+    device_key::{load_or_make, named, NoDeviceKeys},
+    file_tries::{changed, FileTries},
+    layout::{parse, Header, Locks, Parsed, PasswordLock, NONCE, SALT, WRAPPED},
+    recovery_key::RecoveryKey,
+};
 use crate::{
-    application::{Entropy, Repository},
+    application::{DeviceKeyStore, Entropy, ObservationClock, Repository, Tries, TriesChange},
     contract,
-    domain::{ChangePublication, EntryName, Failure, Passphrase, Secret, VaultKey},
+    domain::{
+        ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
+        RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, VaultKey,
+    },
 };
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -10,17 +19,17 @@ use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
 };
 use nessa_local_storage::{create_directory, open, OpenMode, PrivateTempFile};
+use nessa_vault_core::protection::Protection;
 use std::{
     collections::BTreeMap,
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 use zeroize::Zeroizing;
-const MAGIC: &[u8] = b"NESSAVAULT01";
-const SALT: usize = 16;
-const NONCE: usize = 24;
+const RECOVERY_USE: &[u8] = b"nessa vault recovery lock v1";
+type Entries = BTreeMap<EntryName, Secret>;
 /// Native entropy, supplied at composition rather than selected by application code.
 pub struct OsEntropy;
 impl Entropy for OsEntropy {
@@ -62,10 +71,22 @@ pub struct EncryptedFileVault {
     directory: PathBuf,
     entropy: Arc<dyn Entropy>,
     publication: Arc<dyn FilePublication>,
+    device_keys: Arc<dyn DeviceKeyStore>,
+    clock: Option<Arc<dyn ObservationClock>>,
+    tries: Mutex<Tries>,
 }
 impl EncryptedFileVault {
     pub fn new(directory: PathBuf, entropy: Arc<dyn Entropy>) -> Self {
         Self::with_publication(directory, entropy, Arc::new(NativeFilePublication))
+    }
+    pub fn with_recovery(
+        mut self,
+        device_keys: Arc<dyn DeviceKeyStore>,
+        clock: Arc<dyn ObservationClock>,
+    ) -> Self {
+        self.device_keys = device_keys;
+        self.clock = Some(clock);
+        self
     }
     /// Inject ciphertext publication effects, preserving the same repository rules.
     pub fn with_publication(
@@ -77,15 +98,23 @@ impl EncryptedFileVault {
             directory,
             entropy,
             publication,
+            device_keys: Arc::new(NoDeviceKeys),
+            clock: None,
+            tries: Mutex::new(Tries {
+                wrong: 0,
+                cleared: 0,
+            }),
         }
     }
     fn path(&self) -> PathBuf {
         self.directory.join("entries.enc")
     }
     fn lock(&self) -> Result<File, Failure> {
+        self.lock_named("entries.lock")
+    }
+    fn lock_named(&self, name: &str) -> Result<File, Failure> {
         create_directory(&self.directory).map_err(io)?;
-        let file =
-            open(&self.directory.join("entries.lock"), OpenMode::OpenOrCreate).map_err(io)?;
+        let file = open(&self.directory.join(name), OpenMode::OpenOrCreate).map_err(io)?;
         file.lock().map_err(io)?;
         Ok(file)
     }
@@ -103,18 +132,22 @@ impl EncryptedFileVault {
             .take((contract::MAXIMUM_FILE_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
             .map_err(io)?;
-        if bytes.len() > contract::MAXIMUM_FILE_BYTES
-            || bytes.len() < MAGIC.len() + SALT + NONCE + 16
-            || !bytes.starts_with(MAGIC)
-        {
-            return Err(Failure::Unavailable);
-        }
+        parse(&bytes)?;
         Ok(bytes)
     }
     fn required(&self) -> Result<Vec<u8>, Failure> {
         self.load()?.ok_or(Failure::Unavailable)
     }
-    fn derive(passphrase: &Passphrase, salt: &[u8]) -> Result<VaultKey, Failure> {
+    fn random<const N: usize>(&self) -> Result<Zeroizing<[u8; N]>, Failure> {
+        let mut bytes = Zeroizing::new([0; N]);
+        self.entropy.fill(bytes.as_mut())?;
+        Ok(bytes)
+    }
+    fn derive(
+        passphrase: &Passphrase,
+        salt: &[u8; SALT],
+        device_key: Option<&[u8; 32]>,
+    ) -> Result<Zeroizing<[u8; 32]>, Failure> {
         let params = Params::new(
             contract::KDF_MEMORY_KI_B as u32,
             contract::KDF_ITERATIONS as u32,
@@ -126,27 +159,139 @@ impl EncryptedFileVault {
         // Own the scratch allocation so it is erased on success, error and unwind.
         let mut memory = Zeroizing::new(vec![Block::default(); params.block_count()]);
         let mut key = Zeroizing::new([0; 32]);
-        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-            .hash_password_into_with_memory(passphrase.bytes(), salt, &mut *key, &mut *memory)
-            .map_err(|_| Failure::Unavailable)?;
-        Ok(VaultKey(key))
+        match device_key {
+            Some(secret) => {
+                Argon2::new_with_secret(secret, Algorithm::Argon2id, Version::V0x13, params)
+                    .map_err(|_| Failure::Unavailable)?
+            }
+            None => Argon2::new(Algorithm::Argon2id, Version::V0x13, params),
+        }
+        .hash_password_into_with_memory(passphrase.bytes(), salt, &mut *key, &mut *memory)
+        .map_err(|_| Failure::Unavailable)?;
+        Ok(key)
     }
-    fn entries(bytes: &[u8], key: &VaultKey) -> Result<BTreeMap<EntryName, Secret>, Failure> {
-        let boundary = MAGIC.len() + SALT;
-        let nonce = XNonce::from_slice(&bytes[boundary..boundary + NONCE]);
-        let cipher =
-            XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| Failure::Unavailable)?;
-        let plaintext = Zeroizing::new(
-            cipher
-                .decrypt(
-                    nonce,
-                    Payload {
-                        msg: &bytes[boundary + NONCE..],
-                        aad: &bytes[..boundary],
-                    },
-                )
-                .map_err(|_| Failure::WrongPassphrase)?,
-        );
+    fn decrypt(
+        key: &[u8; 32],
+        nonce: &[u8; NONCE],
+        aad: &[u8],
+        msg: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, Failure> {
+        XChaCha20Poly1305::new_from_slice(key)
+            .map_err(|_| Failure::Unavailable)?
+            .decrypt(XNonce::from_slice(nonce), Payload { msg, aad })
+            .map(Zeroizing::new)
+            .map_err(|_| Failure::WrongPassphrase)
+    }
+    fn encrypt(
+        key: &[u8; 32],
+        nonce: &[u8; NONCE],
+        aad: &[u8],
+        msg: &[u8],
+    ) -> Result<Vec<u8>, Failure> {
+        XChaCha20Poly1305::new_from_slice(key)
+            .map_err(|_| Failure::Unavailable)?
+            .encrypt(XNonce::from_slice(nonce), Payload { msg, aad })
+            .map_err(|_| Failure::Unavailable)
+    }
+    fn wrap(
+        &self,
+        wrapping: &[u8; 32],
+        device: Option<[u8; 16]>,
+        salt: [u8; SALT],
+        data: &[u8; 32],
+    ) -> Result<PasswordLock, Failure> {
+        let nonce = *self.random::<NONCE>()?;
+        let bound = PasswordLock::bound(device.as_ref(), &salt);
+        let wrapped: [u8; WRAPPED] = Self::encrypt(wrapping, &nonce, &bound, data)?
+            .try_into()
+            .map_err(|_| Failure::Unavailable)?;
+        Ok(PasswordLock {
+            device,
+            salt,
+            nonce,
+            wrapped,
+        })
+    }
+    fn unwrap(lock: &PasswordLock, wrapping: &[u8; 32]) -> Result<Zeroizing<[u8; 32]>, Failure> {
+        let bound = PasswordLock::bound(lock.device.as_ref(), &lock.salt);
+        data_key(&Self::decrypt(
+            wrapping,
+            &lock.nonce,
+            &bound,
+            &lock.wrapped,
+        )?)
+    }
+    fn lock_with(
+        &self,
+        password: (&[u8; 32], Option<[u8; 16]>, [u8; SALT]),
+        recovery: RecoveryLock,
+    ) -> Result<(Header, VaultKey), Failure> {
+        let (wrapping, device, salt) = password;
+        let data = self.random::<32>()?;
+        let sealed = nessa_hpke::seal(
+            &*self.random::<32>()?,
+            &recovery.public_key.0,
+            RECOVERY_USE,
+            &Header::recovery_bound(&recovery.public_key),
+            data.as_ref(),
+        )
+        .map_err(|_| Failure::Unavailable)?
+        .try_into()
+        .map_err(|_| Failure::Unavailable)?;
+        let locks = Locks {
+            password: self.wrap(wrapping, device, salt, &data)?,
+            recovery,
+            sealed,
+        };
+        let key = VaultKey {
+            data,
+            password: Some(Zeroizing::new(*wrapping)),
+        };
+        Ok((Header::TwoLocks(Box::new(locks)), key))
+    }
+    fn lock_password(
+        &self,
+        passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+        recovery: Option<RecoveryLock>,
+    ) -> Result<(Header, VaultKey), Failure> {
+        let device = match (passphrase.protection()?, &recovery) {
+            (Protection::Alone, _) => None,
+            (Protection::WithComputerKey, None) => return Err(Failure::RecoveryCodeNeeded),
+            (Protection::WithComputerKey, Some(_)) => {
+                Some(device.ok_or(Failure::DeviceKeyUnavailable)?)
+            }
+        };
+        let salt = *self.random::<SALT>()?;
+        let wrapping = Self::derive(passphrase, &salt, device.map(|device| &*device.key))?;
+        match recovery {
+            Some(recovery) => {
+                self.lock_with((&wrapping, device.map(|device| device.id), salt), recovery)
+            }
+            None => Ok((
+                Header::PasswordOnly { salt },
+                VaultKey {
+                    data: wrapping.clone(),
+                    password: Some(wrapping),
+                },
+            )),
+        }
+    }
+    fn recovery_lock(
+        &self,
+        public_key: RecoveryPublicKey,
+        account_needs_locking: bool,
+    ) -> Result<RecoveryLock, Failure> {
+        let clock = self.clock.as_ref().ok_or(Failure::Unavailable)?;
+        Ok(RecoveryLock {
+            public_key,
+            account_needs_locking,
+            set_at_unix_ms: clock.unix_millis()?,
+        })
+    }
+    fn entries(bytes: &[u8], key: &[u8; 32]) -> Result<Entries, Failure> {
+        let file = parse(bytes)?;
+        let plaintext = Self::decrypt(key, &file.nonce, file.bound, file.entries)?;
         let encoded: BTreeMap<String, SecretText> =
             serde_json::from_slice(&plaintext).map_err(|_| Failure::Unavailable)?;
         if encoded.len() > contract::MAXIMUM_ENTRIES {
@@ -168,12 +313,7 @@ impl EncryptedFileVault {
         }
         Ok(entries)
     }
-    fn seal(
-        &self,
-        salt: &[u8],
-        entries: &BTreeMap<EntryName, Secret>,
-        key: &VaultKey,
-    ) -> Result<Vec<u8>, Failure> {
+    fn seal(&self, header: &Header, entries: &Entries, key: &[u8; 32]) -> Result<Vec<u8>, Failure> {
         if entries.len() > contract::MAXIMUM_ENTRIES
             || entries
                 .values()
@@ -197,21 +337,9 @@ impl EncryptedFileVault {
             .collect();
         let plaintext =
             Zeroizing::new(serde_json::to_vec(&exposed).map_err(|_| Failure::Unavailable)?);
-        let mut bytes = MAGIC.to_vec();
-        bytes.extend_from_slice(salt);
-        let mut nonce = [0; NONCE];
-        self.entropy.fill(&mut nonce)?;
-        let cipher =
-            XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| Failure::Unavailable)?;
-        let ciphertext = cipher
-            .encrypt(
-                XNonce::from_slice(&nonce),
-                Payload {
-                    msg: &plaintext,
-                    aad: &bytes,
-                },
-            )
-            .map_err(|_| Failure::Unavailable)?;
+        let mut bytes = header.encode();
+        let nonce = *self.random::<NONCE>()?;
+        let ciphertext = Self::encrypt(key, &nonce, &bytes, &plaintext)?;
         bytes.extend_from_slice(&nonce);
         bytes.extend_from_slice(&ciphertext);
         if bytes.len() > contract::MAXIMUM_FILE_BYTES {
@@ -232,17 +360,13 @@ impl EncryptedFileVault {
         }
         Ok(())
     }
-    fn prepared_change(
+    fn prepared(
         &self,
-        current_key: &VaultKey,
-        new_passphrase: &Passphrase,
+        entries: &Entries,
+        header: &Header,
+        key: &VaultKey,
     ) -> Result<(PrivateTempFile, Vec<u8>), Failure> {
-        let previous = self.required()?;
-        let entries = Self::entries(&previous, current_key).map_err(|_| Failure::Unavailable)?;
-        let mut salt = [0; SALT];
-        self.entropy.fill(&mut salt)?;
-        let new_key = Self::derive(new_passphrase, &salt)?;
-        let bytes = self.seal(&salt, &entries, &new_key)?;
+        let bytes = self.seal(header, entries, &key.data)?;
         let mut temporary = self.publication.prepare(&self.directory, &bytes)?;
         temporary
             .as_file_mut()
@@ -252,17 +376,35 @@ impl EncryptedFileVault {
         if prepared != bytes {
             return Err(Failure::Unavailable);
         }
-        let verified = Self::entries(&prepared, &new_key).map_err(|_| Failure::Unavailable)?;
-        if verified.len() != entries.len()
-            || verified.iter().zip(entries.iter()).any(
+        let verified = Self::entries(&prepared, &key.data).map_err(|_| Failure::Unavailable)?;
+        let same = verified.len() == entries.len()
+            && verified.iter().zip(entries.iter()).all(
                 |((actual_name, actual), (expected_name, expected))| {
-                    actual_name != expected_name || actual.as_slice() != expected.as_slice()
+                    actual_name == expected_name && actual.as_slice() == expected.as_slice()
                 },
-            )
-        {
+            );
+        if !same || !Self::opens(&parse(&prepared)?, key)? {
             return Err(Failure::Unavailable);
         }
         Ok((temporary, bytes))
+    }
+    fn opens(file: &Parsed<'_>, key: &VaultKey) -> Result<bool, Failure> {
+        let (Header::TwoLocks(locks), Some(wrapping)) = (&file.header, &key.password) else {
+            return Ok(true);
+        };
+        Ok(Self::unwrap(&locks.password, wrapping)
+            .map_err(|_| Failure::Unavailable)?
+            .as_ref()
+            == key.data.as_ref())
+    }
+    fn replace(&self, temporary: PrivateTempFile, bytes: &[u8]) -> Result<(), Failure> {
+        self.publication.replace(temporary, &self.path())?;
+        self.publication.sync(&self.directory)?;
+        if self.required()? == bytes {
+            Ok(())
+        } else {
+            Err(Failure::Unavailable)
+        }
     }
     fn modify(
         &self,
@@ -272,7 +414,7 @@ impl EncryptedFileVault {
     ) -> Result<(), Failure> {
         let _lock = self.lock()?;
         let previous = self.required()?;
-        let mut entries = Self::entries(&previous, key).map_err(|_| Failure::Unavailable)?;
+        let mut entries = Self::entries(&previous, &key.data).map_err(|_| Failure::Unavailable)?;
         match value {
             Some(value) => {
                 entries.insert(name.clone(), Secret::new(value.to_vec()));
@@ -283,9 +425,41 @@ impl EncryptedFileVault {
                 }
             }
         }
-        let bytes = self.seal(&previous[MAGIC.len()..MAGIC.len() + SALT], &entries, key)?;
+        let bytes = self.seal(&parse(&previous)?.header, &entries, &key.data)?;
         self.persist(&bytes, false)
     }
+    fn saved_tries(&self) -> Result<Option<FileTries>, Failure> {
+        let short = match self.load()? {
+            Some(bytes) => matches!(
+                parse(&bytes)?.header,
+                Header::TwoLocks(locks) if locks.password.device.is_some()
+            ),
+            None => false,
+        };
+        Ok(short.then(|| self.file_tries()))
+    }
+    fn file_tries(&self) -> FileTries {
+        FileTries {
+            directory: self.directory.clone(),
+            worst: contract::waits().worst(),
+        }
+    }
+    fn start_count(&self, header: &Header) -> Result<(), Failure> {
+        match header {
+            Header::TwoLocks(locks) if locks.password.device.is_some() => {
+                self.file_tries().change(TriesChange::Clear).map(|_| ())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+fn data_key(bytes: &[u8]) -> Result<Zeroizing<[u8; 32]>, Failure> {
+    let mut key = Zeroizing::new([0; 32]);
+    if bytes.len() != key.len() {
+        return Err(Failure::Unavailable);
+    }
+    key.copy_from_slice(bytes);
+    Ok(key)
 }
 fn io(_: std::io::Error) -> Failure {
     Failure::Unavailable
@@ -294,75 +468,229 @@ impl Repository for EncryptedFileVault {
     fn configured(&self) -> Result<bool, Failure> {
         Ok(self.load()?.is_some())
     }
+    fn key_to_open(&self) -> Result<Option<DeviceKey>, Failure> {
+        let Some(bytes) = self.load()? else {
+            return Ok(None);
+        };
+        match parse(&bytes)?.header {
+            Header::TwoLocks(locks) => locks
+                .password
+                .device
+                .map(|id| named(self.device_keys.as_ref(), &id))
+                .transpose(),
+            Header::PasswordOnly { .. } => Ok(None),
+        }
+    }
+    fn key_to_lock(&self, passphrase: &Passphrase) -> Result<Option<DeviceKey>, Failure> {
+        match passphrase.protection()? {
+            Protection::Alone => Ok(None),
+            Protection::WithComputerKey => {
+                let _making = self.lock_named("device-key.lock")?;
+                load_or_make(self.device_keys.as_ref(), self.entropy.as_ref()).map(Some)
+            }
+        }
+    }
     fn create(
         &self,
         passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+        code: Option<&RecoveryCode>,
         initial: &[(EntryName, Secret)],
     ) -> Result<VaultKey, Failure> {
-        passphrase.validate_setup()?;
+        passphrase.protection()?;
         let _lock = self.lock()?;
         if self.load()?.is_some() {
             return Err(Failure::AlreadyConfigured);
         }
-        let mut salt = [0; SALT];
-        self.entropy.fill(&mut salt)?;
-        let key = Self::derive(passphrase, &salt)?;
-        let entries: BTreeMap<_, _> = initial
+        let entries: Entries = initial
             .iter()
             .map(|(name, bytes)| (name.clone(), bytes.clone()))
             .collect();
         if entries.len() != initial.len() {
             return Err(Failure::InvalidEntry);
         }
-        let sealed = self.seal(&salt, &entries, &key)?;
+        let recovery = code
+            .map(|code| self.recovery_lock(RecoveryKey::of(code)?.public_key, true))
+            .transpose()?;
+        let (header, key) = self.lock_password(passphrase, device, recovery)?;
+        let sealed = self.seal(&header, &entries, &key.data)?;
+        self.start_count(&header)?;
         self.persist(&sealed, true)?;
-        Self::entries(&self.required()?, &key)?;
+        Self::entries(&self.required()?, &key.data)?;
         Ok(key)
     }
-    fn unlock(&self, passphrase: &Passphrase) -> Result<VaultKey, Failure> {
+    fn unlock(
+        &self,
+        passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
+    ) -> Result<VaultKey, Failure> {
         let _lock = self.lock()?;
         let bytes = self.required()?;
-        let key = Self::derive(passphrase, &bytes[MAGIC.len()..MAGIC.len() + SALT])?;
-        Self::entries(&bytes, &key)?;
-        Ok(key)
+        match parse(&bytes)?.header {
+            Header::PasswordOnly { salt } => {
+                let data = Self::derive(passphrase, &salt, None)?;
+                Self::entries(&bytes, &data)?;
+                Ok(VaultKey {
+                    password: passphrase.is_long().then(|| data.clone()),
+                    data,
+                })
+            }
+            Header::TwoLocks(locks) => {
+                let device = locks
+                    .password
+                    .device
+                    .map(|id| device.filter(|device| device.id == id).ok_or(Failure::Busy))
+                    .transpose()?;
+                let wrapping = Self::derive(
+                    passphrase,
+                    &locks.password.salt,
+                    device.map(|device| &*device.key),
+                )?;
+                let data = Self::unwrap(&locks.password, &wrapping)?;
+                Self::entries(&bytes, &data).map_err(|_| Failure::Unavailable)?;
+                Ok(VaultKey {
+                    data,
+                    password: Some(wrapping),
+                })
+            }
+        }
+    }
+    fn unlock_with_code(&self, code: &RecoveryCode) -> Result<VaultKey, Failure> {
+        let _lock = self.lock()?;
+        let bytes = self.required()?;
+        let Header::TwoLocks(locks) = parse(&bytes)?.header else {
+            return Err(Failure::WrongRecoveryCode);
+        };
+        let recovery = RecoveryKey::of(code)?;
+        let data = recovery
+            .open(
+                RECOVERY_USE,
+                &Header::recovery_bound(&recovery.public_key),
+                &locks.sealed,
+            )
+            .ok_or(Failure::WrongRecoveryCode)?;
+        let data = data_key(&data)?;
+        Self::entries(&bytes, &data).map_err(|_| Failure::Unavailable)?;
+        Ok(VaultKey {
+            data,
+            password: None,
+        })
     }
     fn change_passphrase(
         &self,
         current_key: &VaultKey,
         new_passphrase: &Passphrase,
+        device: Option<&DeviceKey>,
     ) -> ChangePublication {
-        if let Err(problem) = new_passphrase.validate_setup() {
-            return ChangePublication::Unchanged(problem);
+        let prepare = || {
+            new_passphrase.protection()?;
+            let lock = self.lock()?;
+            let previous = self.required()?;
+            let entries =
+                Self::entries(&previous, &current_key.data).map_err(|_| Failure::Unavailable)?;
+            let recovery = parse(&previous)?.header.recovery();
+            let (header, key) = self.lock_password(new_passphrase, device, recovery)?;
+            let prepared = self.prepared(&entries, &header, &key)?;
+            self.start_count(&header)?;
+            Ok((lock, prepared))
+        };
+        match prepare() {
+            Err(problem) => ChangePublication::Unchanged(problem),
+            Ok((_lock, (temporary, bytes))) => match self.replace(temporary, &bytes) {
+                Ok(()) => ChangePublication::Committed,
+                Err(problem) => ChangePublication::Uncertain(problem),
+            },
         }
-        let _lock = match self.lock() {
-            Ok(lock) => lock,
-            Err(problem) => return ChangePublication::Unchanged(problem),
-        };
-        let (temporary, bytes) = match self.prepared_change(current_key, new_passphrase) {
-            Ok(prepared) => prepared,
-            Err(problem) => return ChangePublication::Unchanged(problem),
-        };
-        // From this call onward, an IO failure cannot prove that the old file won.
-        let receipt = self
-            .publication
-            .replace(temporary, &self.path())
-            .and_then(|()| self.publication.sync(&self.directory))
-            .and_then(|()| self.required())
-            .and_then(|actual| {
-                if actual == bytes {
-                    Ok(())
-                } else {
-                    Err(Failure::Unavailable)
+    }
+    fn make_code(&self) -> Result<RecoveryCode, Failure> {
+        Ok(RecoveryCode::from_random(self.random()?))
+    }
+    fn change_recovery(&self, key: &VaultKey, change: RecoveryChange<'_>) -> RecoveryPublication {
+        let prepare = || {
+            let wrapping = key.password.as_ref().ok_or(Failure::PasswordChangeNeeded)?;
+            let lock = self.lock()?;
+            let previous = self.required()?;
+            let entries = Self::entries(&previous, &key.data).map_err(|_| Failure::Unavailable)?;
+            let (device, salt, owed) = match parse(&previous)?.header {
+                Header::PasswordOnly { salt } => (None, salt, false),
+                Header::TwoLocks(locks) => (
+                    locks.password.device,
+                    locks.password.salt,
+                    locks.recovery.account_needs_locking,
+                ),
+            };
+            let recovery = match change {
+                RecoveryChange::New(code) => {
+                    self.recovery_lock(RecoveryKey::of(code)?.public_key, true)?
                 }
-            });
-        match receipt {
-            Ok(()) => ChangePublication::Committed,
-            Err(problem) => ChangePublication::Uncertain(problem),
+                RecoveryChange::Shared(public_key) => self.recovery_lock(public_key, owed)?,
+            };
+            let (header, key) = self.lock_with((wrapping, device, salt), recovery)?;
+            Ok((lock, self.prepared(&entries, &header, &key)?, key))
+        };
+        match prepare() {
+            Err(problem) => RecoveryPublication::Unchanged(problem),
+            Ok((_lock, (temporary, bytes), key)) => match self.replace(temporary, &bytes) {
+                Ok(()) => RecoveryPublication::Committed(key),
+                Err(_) => RecoveryPublication::Uncertain,
+            },
         }
+    }
+    fn recovery_set_at(&self) -> Result<Option<u64>, Failure> {
+        let Some(bytes) = self.load()? else {
+            return Ok(None);
+        };
+        Ok(parse(&bytes)?
+            .header
+            .recovery()
+            .map(|lock| lock.set_at_unix_ms))
+    }
+    fn recovery(&self, key: &VaultKey) -> Result<Option<RecoveryLock>, Failure> {
+        let bytes = self.required()?;
+        Self::entries(&bytes, &key.data).map_err(|_| Failure::Unavailable)?;
+        Ok(parse(&bytes)?.header.recovery())
+    }
+    fn account_locked(
+        &self,
+        key: &VaultKey,
+        public_key: &RecoveryPublicKey,
+    ) -> Result<bool, Failure> {
+        let _lock = self.lock()?;
+        let previous = self.required()?;
+        let entries = Self::entries(&previous, &key.data).map_err(|_| Failure::Unavailable)?;
+        let Header::TwoLocks(mut locks) = parse(&previous)?.header else {
+            return Ok(false);
+        };
+        if locks.recovery.public_key != *public_key {
+            return Ok(false);
+        }
+        if locks.recovery.account_needs_locking {
+            locks.recovery.account_needs_locking = false;
+            let bytes = self.seal(&Header::TwoLocks(locks), &entries, &key.data)?;
+            self.persist(&bytes, false)?;
+        }
+        Ok(true)
+    }
+    fn keeps_device_keys(&self) -> bool {
+        self.clock.is_some() && self.device_keys.load().is_ok()
+    }
+    fn tries(&self) -> Result<Tries, Failure> {
+        match self.saved_tries()? {
+            Some(saved) => saved.read(),
+            None => Ok(*self.tries.lock().map_err(|_| Failure::Unavailable)?),
+        }
+    }
+    fn change_tries(&self, change: TriesChange) -> Result<Tries, Failure> {
+        if let Some(saved) = self.saved_tries()? {
+            return saved.change(change);
+        }
+        let mut tries = self.tries.lock().map_err(|_| Failure::Unavailable)?;
+        *tries = changed(*tries, change);
+        Ok(*tries)
     }
     fn read(&self, key: &VaultKey, name: &EntryName) -> Result<Option<Secret>, Failure> {
         let _lock = self.lock()?;
-        Ok(Self::entries(&self.required()?, key)
+        Ok(Self::entries(&self.required()?, &key.data)
             .map_err(|_| Failure::Unavailable)?
             .remove(name))
     }
@@ -385,3 +713,7 @@ impl<'de> serde::Deserialize<'de> for SecretText {
         )))
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/data_key.rs"]
+mod data_key_tests;

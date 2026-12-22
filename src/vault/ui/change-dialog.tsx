@@ -96,7 +96,7 @@ export function VaultChangeDialog({
               }}
             />
             <p id={`${id}-hint`} className="vault-hint">
-              Use {contract.minimumSetupCharacters}+ characters. Use unique words, not
+              Use {contract.minimumAloneCharacters}+ characters. Use unique words, not
               common passwords. Copied credentials and old backups aren’t revoked.
             </p>
             {mismatch ? <p role="alert">The passphrases don't match.</p> : null}
@@ -109,7 +109,7 @@ export function VaultChangeDialog({
                 type="submit"
                 disabled={
                   busy ||
-                  Array.from(passphrase).length < contract.minimumSetupCharacters ||
+                  Array.from(passphrase).length < contract.minimumAloneCharacters ||
                   new TextEncoder().encode(passphrase).length >
                     contract.maximumPassphraseBytes
                 }
