@@ -18,8 +18,8 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     Acceptance, Actor, Binding, Change, ClientId, Directory, EnterpriseId, EnterpriseName,
     EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
-    JoiningPeople, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState, PersonId,
-    PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
+    JoiningPeople, ListedPerson, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState,
+    PersonId, PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
     LEAVE_MARGIN_MS, MAX_PUBLISHED_PEOPLE,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
@@ -1908,6 +1908,26 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
         EnterpriseSignInOutcome::Unlisted
     );
 
+    let carol_id = link
+        .cache()
+        .held()
+        .unwrap()
+        .people()
+        .iter()
+        .find(|person| person.bindings().any(|each| each == &binding("carol-sub")))
+        .unwrap()
+        .id()
+        .clone();
+    let suspend_awaited = Change::Suspend {
+        person: carol_id.clone(),
+    };
+    change(founder(), suspend_awaited).await;
+    assert_eq!(
+        sign_in.sign_in(&carol, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Refused
+    );
+    change(founder(), Change::Restore { person: carol_id }).await;
+
     change(Actor::Authority, fact(true)).await;
     let person = match sign_in.sign_in(&carol, "nessa").await.unwrap() {
         EnterpriseSignInOutcome::Admitted(person) => person,
@@ -1915,6 +1935,24 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
     };
 
     change(Actor::Authority, fact(false)).await;
+    assert_eq!(
+        sign_in.sign_in(&carol, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Refused
+    );
+
+    change(Actor::Authority, fact(true)).await;
+    let resync = Change::Resync {
+        listed: vec![ListedPerson {
+            binding: binding("sub-1"),
+            provider_role: None,
+            email: None,
+            display_name: PersonName::new("Founder").unwrap(),
+            minted: PersonId::from_random([8; 17]),
+        }],
+        cursor: None,
+        taken_at_ms: Milliseconds::new(1_000).unwrap(),
+    };
+    change(Actor::Authority, resync).await;
     assert_eq!(
         sign_in.sign_in(&carol, "nessa").await.unwrap(),
         EnterpriseSignInOutcome::Refused
