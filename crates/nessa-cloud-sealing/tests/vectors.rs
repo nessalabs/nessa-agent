@@ -32,7 +32,7 @@ impl Entropy for Dry {
     }
 }
 
-const CHECKED: [(&str, &str); 24] = [
+const CHECKED: [(&str, &str); 25] = [
     ("makes", "device_from_seed"),
     ("makes", "introduce_device"),
     ("makes", "check_code"),
@@ -57,6 +57,7 @@ const CHECKED: [(&str, &str); 24] = [
     ("opens", "check_next_account_key"),
     ("opens", "check_artifact_key"),
     ("opens", "check_copy"),
+    ("opens", "check_signature"),
 ];
 
 const LEFT_OUT: [(&str, &str); 4] = [
@@ -658,15 +659,13 @@ fn a_key_that_signs_everything_signs_nothing() {
 }
 
 #[test]
-fn a_signature_the_service_takes_is_taken_here() {
-    let key =
-        nessa_cloud_sealing::from_text_32("6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw").unwrap();
-    let signature = from_text(
-        "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABbeaHWA5vLHevg1P3gQ6y4QIDBWlRJ694nox_agqK4CQ",
-    )
-    .unwrap();
-    assert!(signed_by(&key, b"nessa", &signature));
-    assert!(!signed_by(&key, b"nessb", &signature));
+fn only_a_signature_every_check_takes_counts() {
+    for (name, input, output) in cases("opens", "check_signature") {
+        let key = nessa_cloud_sealing::from_text_32(text(&input["by"])).unwrap();
+        let signature = from_text(text(&input["signature"])).unwrap();
+        let taken = signed_by(&key, text(&input["statement"]).as_bytes(), &signature);
+        assert_eq!(taken, output == "signed", "{name}");
+    }
 }
 
 #[test]
