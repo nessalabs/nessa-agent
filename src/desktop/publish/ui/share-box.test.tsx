@@ -9,6 +9,9 @@ import {
   type SidebarViewEvent,
 } from "../../workspace/model/sidebar-view"
 import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
+import { VaultProvider } from "../../../vault"
+import { PretendVault } from "../../../vault/testing/pretend-vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { ArtifactDraft } from "./artifact-draft"
 import { ArtifactSharing } from "./artifact-sharing"
 import { ShareAction } from "./share-action"
@@ -192,6 +195,99 @@ describe("the Share box", () => {
     expect(changes()).toHaveLength(1)
   })
 
+  describe("with the vault locked", () => {
+    const locked = () => Promise.reject(new CloudRefused({ kind: "locked" }))
+    const unlockWith = async (password: string) => {
+      const field = document.querySelector<HTMLInputElement>("[data-vault-dialog] input")
+      if (!field) throw new Error(`No vault dialog in: ${said()}`)
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+          field,
+          password,
+        )
+        field.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      const [form] = document.querySelectorAll("[data-vault-dialog] form")
+      await act(async () => (form as HTMLFormElement).requestSubmit())
+      await settle()
+    }
+    async function lockedWindow() {
+      window_ = shareWindow("publish-new")
+      const vault = new PretendVault("7391", 1)
+      await window_.show(
+        <VaultProvider source={vault} dialog={VaultDialog}>
+          <ShareBoxHost />
+        </VaultProvider>,
+      )
+      return vault
+    }
+    const open = () =>
+      act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+
+    it("[PAGEUI-011|test|unlock-to-read] unlocks from the box and then shows the page", async () => {
+      const vault = await lockedWindow()
+      const { standing } = window_.source
+      window_.replace({
+        standing: (artifact) =>
+          vault.state === "unlocked" ? standing(artifact) : locked(),
+      })
+      await open()
+      expect(said()).toContain("Unlock your Nessa vault first.")
+      expect(maybe("button", "Try again")).toBeUndefined()
+      await press("button", "Unlock")
+      await press("button", "Later")
+      await settle()
+      expect(said()).toContain("Unlock your Nessa vault first.")
+      await press("button", "Unlock")
+      await unlockWith("7391")
+      expect(vault.state).toBe("unlocked")
+      expect(said()).toContain("Publish Trip planner")
+      expect(changes()).toEqual([])
+    })
+
+    it("[PAGEUI-011|test|unlock-after-a-press] sends nothing by itself after a refused press is unlocked", async () => {
+      const vault = await lockedWindow()
+      const { change } = window_.source
+      window_.replace({
+        change: (id, next) => (vault.state === "unlocked" ? change(id, next) : locked()),
+      })
+      await open()
+      await press("button", "Publish")
+      expect(said()).toContain("Unlock your Nessa vault first.")
+      await press("button", "Unlock")
+      await unlockWith("7391")
+      expect(said()).not.toContain("Unlock your Nessa vault first.")
+      expect(changes()).toEqual([])
+      await press("button", "Publish")
+      expect(changes().map(({ kind }) => kind)).toEqual(["publish"])
+    })
+
+    it("[PAGEUI-011|test|unlock-and-retry] retries the same press when its answer was lost before the vault locked", async () => {
+      const vault = await lockedWindow()
+      const { change } = window_.source
+      const ids: string[] = []
+      window_.replace({
+        change: (id, next) => {
+          ids.push(id)
+          if (ids.length === 1)
+            return Promise.reject(new CloudRefused({ kind: "unanswered" }))
+          return vault.state === "unlocked" ? change(id, next) : locked()
+        },
+      })
+      await open()
+      await press("button", "Publish")
+      await press("button", "Try again")
+      expect(said()).toContain(
+        "this may have gone through. Unlock your Nessa vault first.",
+      )
+      await press("button", "Unlock")
+      await unlockWith("7391")
+      expect(new Set(ids).size).toBe(1)
+      expect(ids).toHaveLength(3)
+      expect(changes().map(({ kind }) => kind)).toEqual(["publish"])
+    })
+  })
+
   it("[PAGEUI-002|test|address-faults] says what is wrong with an address and holds Publish", async () => {
     await opened("publish-new")
     for (const [typed, fault] of [
@@ -257,7 +353,7 @@ describe("the Share box", () => {
   })
 
   it("[PAGEUI-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
-    const why = "Changing this isn’t available yet for apps with shared content."
+    const why = "This can’t be changed right now for an app with shared content."
     await opened("publish-live")
     expect(isOff("button", "Who can open it: Anyone with the link")).toBe(true)
     expect(said()).toContain(why)

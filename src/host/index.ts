@@ -28,7 +28,6 @@ export {
   acceptAppSetup,
   handInstalledAppCredential,
   installedAppGrants,
-  installedAppHasCredential,
   keepOnlyInstalledApps,
   onInstalledAppsChanged,
   openInstalledApp,

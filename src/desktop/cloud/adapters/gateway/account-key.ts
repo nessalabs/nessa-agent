@@ -1,16 +1,14 @@
 import {
+  AccountDeviceKind,
   AccountKeyErrorCode,
   AccountKeyState,
   NessaAccountKeyError,
   type AccountApproval,
+  type AccountDevice,
   type AccountKeyApi,
 } from "@nessa/client"
 import type { AccountKeySource, UsageSource } from "../../application/ports"
-import type {
-  AccountKeyChange,
-  AccountKeyStanding,
-  KeyRequest,
-} from "../../model/account-key"
+import type { AccountKeyStanding, KeyDevice, KeyRequest } from "../../model/account-key"
 import {
   CloudRefused,
   mayHaveHappened,
@@ -19,7 +17,7 @@ import {
 } from "../../model/refusal"
 
 export interface CloudAccountKeyClient {
-  readonly accountKey?: Omit<AccountKeyApi, "devices" | "removeDevice">
+  readonly accountKey?: AccountKeyApi
 }
 
 export const askedPollMs = 3_000
@@ -119,21 +117,47 @@ export function gatewayAccountKey({
     }
   }
 
+  const follow = (changed: () => void) => {
+    const tell = () => changed()
+    followers.add(tell)
+    if (followers.size === 1) watch()
+    return () => {
+      if (followers.delete(tell) && followers.size === 0) stop()
+    }
+  }
+
   return {
     standing,
+    devices: () => ask(devicesOf, { kind: "malformed" }),
     change: async (requestId, change) => {
-      await ask((api) => send(api, requestId, change), {
-        kind: ["use_recovery_code", "replace_code"].includes(change.kind)
-          ? "wrong_code"
-          : "not_allowed",
-      })
+      await ask(
+        async (api) => {
+          const { send } = await import("./account-key-changes")
+          return send(api, requestId, change)
+        },
+        {
+          kind: ["use_recovery_code", "replace_code", "remove_device"].includes(
+            change.kind,
+          )
+            ? "wrong_code"
+            : "not_allowed",
+        },
+      )
     },
-    follow: (changed) => {
-      const tell = () => changed()
-      followers.add(tell)
-      if (followers.size === 1) watch()
+    follow,
+    followDevices: (changed) => {
+      let stopTimer = () => {}
+      const wait = () => {
+        stopTimer = after(quietPollMs, () => {
+          wait()
+          if (visible()) changed()
+        })
+      }
+      const stops = [follow(changed), ...returns.map((returned) => returned(changed))]
+      wait()
       return () => {
-        if (followers.delete(tell) && followers.size === 0) stop()
+        stopTimer()
+        stops.forEach((stopOne) => stopOne())
       }
     },
   }
@@ -226,16 +250,42 @@ async function standingOf(api: Api): Promise<AccountKeyStanding> {
 }
 
 async function requestsOf(api: Api): Promise<readonly KeyRequest[]> {
-  const found = new Map<string, KeyRequest>()
+  const all = await everyPage(async (after) => {
+    const { approvals, next } = await api.approvals(after)
+    return { rows: approvals.map(requestOf), next }
+  })
+  return [...new Map(all.map((each) => [each.requestId, each])).values()]
+}
+
+async function devicesOf(api: Api): Promise<readonly KeyDevice[]> {
+  const all = await everyPage(async (after) => {
+    const { devices, next } = await api.devices(after)
+    return { rows: devices.map(deviceOf), next }
+  })
+  return [...new Map(all.map((each) => [each.deviceId, each])).values()]
+}
+
+async function everyPage<T>(
+  read: (after: string | undefined) => Promise<{ rows: readonly T[]; next?: string }>,
+): Promise<readonly T[]> {
+  const all: T[] = []
   let next: string | undefined
   for (let page = 0; page < mostPages; page += 1) {
-    const answer = await api.approvals(next)
-    for (const approval of answer.approvals)
-      found.set(approval.approvalId, requestOf(approval))
+    const answer = await read(next)
+    all.push(...answer.rows)
     next = answer.next
     if (next === undefined) break
   }
-  return [...found.values()]
+  return all
+}
+
+function deviceOf(device: AccountDevice): KeyDevice {
+  return {
+    deviceId: device.deviceId,
+    name: device.name,
+    kind: device.kind === AccountDeviceKind.Server ? "server" : "computer",
+    here: device.thisDevice,
+  }
 }
 
 function requestOf(approval: AccountApproval): KeyRequest {
@@ -245,44 +295,6 @@ function requestOf(approval: AccountApproval): KeyRequest {
     number: approval.number,
     at: approval.askedAt,
     until: approval.expiresAt,
-  }
-}
-
-function send(api: Api, requestId: string, change: AccountKeyChange): Promise<unknown> {
-  switch (change.kind) {
-    case "create":
-      return api.create({ requestId })
-    case "ask_devices":
-      return api.requestApproval({ requestId })
-    case "confirm":
-      return api.confirmRequest({
-        requestId,
-        approvalId: change.requestId,
-        number: change.number,
-      })
-    case "stop_asking":
-      return api.cancelRequest({ requestId })
-    case "use_recovery_code":
-      return api.recover({ requestId, recoveryCode: change.code })
-    case "accept_replaced":
-      return api.acceptReplaced({ requestId, version: change.version })
-    case "replace_code":
-      return api.replaceCode({
-        requestId,
-        ...(change.old === "lost" ? {} : { code: change.old.typed }),
-      })
-    case "approve":
-      return api.approve({
-        requestId,
-        approvalId: change.requestId,
-        number: change.number,
-      })
-    case "turn_away":
-      return api.deny({ requestId, approvalId: change.requestId })
-    case "let_servers_unlock":
-      return api.setServerAccess({ requestId, on: true, confirmed: change.understood })
-    case "stop_servers":
-      return api.setServerAccess({ requestId, on: false, confirmed: false })
   }
 }
 
@@ -300,7 +312,7 @@ const refusals: Readonly<
   [AccountKeyErrorCode.ApprovalNumberWrong]: { kind: "wrong_code" },
   [AccountKeyErrorCode.RecoveryCodeMissing]: { kind: "recovery_code_missing" },
   [AccountKeyErrorCode.RecoveryCodeWrong]: { kind: "wrong_code" },
-  [AccountKeyErrorCode.RecoveryCodeNeeded]: { kind: "wrong_code" },
+  [AccountKeyErrorCode.RecoveryCodeNeeded]: { kind: "recovery_code_needed" },
   [AccountKeyErrorCode.AccountKeyReplaced]: { kind: "changed_since" },
   [AccountKeyErrorCode.DeviceNotFound]: { kind: "gone" },
   [AccountKeyErrorCode.LastDevice]: { kind: "not_allowed" },

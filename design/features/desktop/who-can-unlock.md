@@ -85,6 +85,36 @@ stateDiagram-v2
 Taking the key back leaves only this computer in. The others are let in again with
 the number, because nobody can tell which of them a thief holds.
 
+## Your computers
+
+"Your computers" lists what can open the person's things, this computer first. Every
+other one can be removed with the recovery code. This computer can't be removed here:
+it would lock itself out.
+
+```mermaid
+stateDiagram-v2
+    [*] --> List
+    List --> Remove: Remove…
+    Remove --> List: back
+    Remove --> Remove: wrong code, or a lost answer sent again
+    Remove --> List: a later read no longer names it
+    List --> [*]: Done
+    Remove --> [*]: closed
+    List --> [*]: this computer lost the key
+```
+
+A computer that got in with only the recovery code, and was never compared with this
+one, is [left out too](../gateway/account-key.md). The question says so before anything
+is sent.
+
+A yes whose answer was lost may still let that computer in, so the gateway refuses
+"Not me" after it. The approval then says to remove the computer from this list, and
+the gateway lists it from the moment the yes was sent.
+
+Two computers with the same name also show the end of their ids. The key's state says
+nothing about which computers have it, so an open list is read again by itself every
+30 seconds, when the window comes back, and after each change.
+
 ## Making the key
 
 A person has no account key until something needs one: syncing, or a private page.
@@ -142,6 +172,7 @@ If not, the step says to make the code on that computer.
 | Whether the question about a replaced key comes up by itself | `askingReplacedReducer` in `src/desktop/account-key/model/replaced.ts` |
 | Which dialog a change in flight belongs to | that dialog: each has its own `useAccountKey`, and reads only the kinds of change it sends |
 | What the step does next | `src/desktop/account-key/model/making.ts` |
+| Which computers have the key, and whether one may be removed | the gateway's `accountKey.devices` and `accountKey.removeDevice` |
 | What each standing says and offers | `src/desktop/account-key/model/` |
 | Which request a dialog is about | the open dialog, fixed until it closes |
 
@@ -180,8 +211,8 @@ happened the first time.
   Required scenarios: lost-answer, sign-in-renewed
 - **ACCOUNTKEY-004**: A new computer opens things only after the person said that both numbers match and the other device approved. A different number stops asking.
   Required scenarios: ask-and-compare, different-number, nobody-answered, names-unknown
-- **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody.
-  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway, own-gateway, workspace-switched
+- **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody. Screen readers reach the question also when an artifact or another dialog was already open.
+  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway, own-gateway, workspace-switched, above-an-open-screen, above-an-artifact-in-the-window, above-an-artifact-in-the-window-webkit
 - **ACCOUNTKEY-006**: The recovery code opens things on a new computer. A wrong one can be corrected, and closing forgets it.
   Required scenarios: code-opens, wrong-code, wrong-code-after-lost-answer
 - **ACCOUNTKEY-007**: The screens show in the app's window from the built-in sample account.
@@ -202,6 +233,8 @@ happened the first time.
   Required scenarios: every-order, is-caught, asks-once, it-was-me, put-off, take-it-back, replaced-again, left-out, lost-yes, lost-approval, lost-take-back, one-at-a-time, replaced-in-the-window
 - **ACCOUNTKEY-015** [property]: Until a new recovery code is in place, the screen says that the old one still counts. Switching without the old code is sent only from the screen that says that the other devices will ask.
   Required scenarios: every-order, is-caught, with-the-old-one, lost-the-old-one, after-a-new-code, locked-half-way, through-the-gateway
+- **ACCOUNTKEY-016** [property]: Removing goes to the computer named on the screen, only with the recovery code, and counts as done only when a later read no longer names it.
+  Required scenarios: every-order, is-caught, every-computer, same-name, with-the-code, another-computer, lost-removal, failed-read, removed-elsewhere, failed-yes, removed-in-the-window, removed-in-webkit, through-the-gateway
 
 ## Alternatives
 
@@ -220,8 +253,8 @@ happened the first time.
 - [x] A story in Chromium and coherence screens.
 - [x] The step that makes the key, and the sync switch in front of it.
 - [x] A replaced key, and a new recovery code with or without the old one.
-- [ ] The list of the person's computers, and removing one with the recovery code.
-- [ ] Private pages in the Share box go through the step.
+- [x] The list of the person's computers, and removing one with the recovery code.
+- [x] Private pages in the Share box go through the step.
 - [ ] Turning syncing on against a real gateway, with its copies adapter.
 
 ## Verification
@@ -236,6 +269,8 @@ happened the first time.
 - `src/desktop/account-key/model/replaced.test.ts` goes through every order of
   answers, losses and presses for a replaced key and a new code, with broken screens
   that it has to catch.
+- `src/desktop/account-key/model/computers.test.ts` goes through every order of reads,
+  answers, losses, presses and removals elsewhere, with broken lists that it has to catch.
 - `verification/eval/desktop/stories/account-key-new-code.ts` switches codes against a
   real gateway. It then puts back what the computer held before, so the gateway meets a
   key that was replaced without the code, and answers yes and no.

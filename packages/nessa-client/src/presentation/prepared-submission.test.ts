@@ -112,6 +112,31 @@ it.each(["", "A".repeat(32), "a".repeat(31), "x".repeat(32), Object("a".repeat(3
   },
 )
 
+it.each(["queued", "steering"] as const)(
+  "%s carries the decided question it follows up on, on every attempt",
+  async (mode) => {
+    const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => ({
+      executionId: fields.executionId,
+      disposition: "queued",
+    }))
+    const api = createConversationApi({ request }, () => "generated")
+    const followUpOf = "c".repeat(32)
+    const prepared = api.prepare(first, "Change of plan", [], [], { mode, followUpOf })
+    await api.submit(prepared)
+    await api.submit(prepared)
+    expect(request.mock.calls[0]?.[1]).toMatchObject({ followUpOf })
+    expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
+  },
+)
+
+it.each([
+  { followUpOf: "" },
+  { followUpOf: "x".repeat(32) },
+  { followUpOf: "c".repeat(32), expectedAskId: "a".repeat(32) },
+])("rejects a follow-up of %o before submission", (named) => {
+  expect(() => prepareSubmission({ ...intent, ...named })).toThrow(TypeError)
+})
+
 it("fills optional identities once and preserves queued and steering modes (PS2)", async () => {
   let next = 0
   const request = vi.fn(async (_method: string, fields: Record<string, unknown>) => ({

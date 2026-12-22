@@ -137,6 +137,8 @@ chat links to them.
   Required scenarios: facets-name-each-kind-and-app-that-exists
 - **ARTSTORE-023**: A group that owns an artifact is not deleted, whether or not a chat links to it. A store that cannot answer keeps the group.
   Required scenarios: a-group-that-owns-an-artifact-without-a-chat-is-kept
+- **ARTSTORE-027**: Whoever follows the store is told after each change of an artifact, also when its answer was lost or its caller left. Reading tells nothing. Several changes can come as one, and what changed is not said, so a follower compares change numbers.
+  Required scenarios: every-change-is-told, a-lost-answer-is-told, a-change-whose-caller-left-is-told-when-it-lands
 
 ## Bounds
 

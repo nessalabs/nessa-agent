@@ -383,7 +383,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   source in `adapters/cookie-helpers-source.ts` that `main.tsx` passes to
   composition only in the desktop app) and sends
   each card that is not an app on to the page that owns it
-  (`SettingsOpenTab`). An installed app's page (PLUGIN-019) is
+  (`SettingsOpenTab`). An installed app's page (PLUGIN-022) is
   `installed-apps/ui/app-settings.tsx`, over `installed-apps/model/app-changes.ts`. What the person
   could add (PLUGIN-018) is read by `useAppCatalogue` in
   `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
@@ -391,7 +391,13 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   asks for (APPTAB) go through its frame bridge: `installed-apps/model/app-tabs.ts`
   reads the ask and words a refusal, the gateway's `product/app_tabs.rs` answers
   it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
-  A card's page
+  An installed app's page turns what it asked for in Nessa on or off
+  (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
+  in `installed-apps/model/app-permissions.ts`; the cards it shares with the
+  setup sheet are `installed-apps/ui/ask-cards.tsx`. An installed app
+  Nessa made takes the version Nessa ships from `useAppCatalogue` too
+  (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
+  Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in
@@ -3172,6 +3178,8 @@ charts are [carrying edits](state/services/gateway/shared-doc.md),
 | `crates/nessa-shared-docs/src/domain` | What each refusal and end asks for, and a key's name |
 | `crates/nessa-shared-docs/src/infrastructure` | The live service over HTTP and a socket, and the account key |
 | `crates/nessa-shared-docs/src/stand_ins` | The live service and the other ports in memory, with faults a test can order |
+| `crates/nessa-gateway/src/nessa_cloud/shared_docs` | Which pages are followed, read from the publishing ledger and the artifact store, settling one for publishing, and `BuilderKeys` for the people who build together |
+| `crates/nessa-server/src/composition/shared_docs.rs` | Starting it, once the account key, the live documents and the ledger are there |
 
 ## Building one app together
 

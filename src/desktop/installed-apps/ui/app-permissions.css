@@ -1,0 +1,29 @@
+.app-permissions {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 4);
+  margin-top: 12px;
+}
+
+.app-permissions:focus {
+  outline: none;
+}
+
+.app-permissions-note,
+.app-permissions-failed {
+  margin: 0;
+  font-size: var(--desktop-text-footnote);
+}
+
+.app-permissions-note {
+  color: var(--desktop-muted);
+}
+
+.app-permissions-failed {
+  color: var(--foreground);
+}
+
+.app-permissions .settings-button[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}

@@ -332,14 +332,16 @@ export default function DecisionsSurface({
               {modal ? null : <TalkThroughButton />}
             </div>
             <ScreeningLine />
-            <Queue
-              shown={shown}
-              answered={viewer.answered}
-              viewer={viewer}
-              front={overview ? undefined : decision?.ask.askId}
-              onGo={goTo}
-            />
-            <HelperRows />
+            <div className="decisions-view-lists">
+              <Queue
+                shown={shown}
+                answered={viewer.answered}
+                viewer={viewer}
+                front={overview ? undefined : decision?.ask.askId}
+                onGo={goTo}
+              />
+              <HelperRows />
+            </div>
           </div>
         </aside>
         <section

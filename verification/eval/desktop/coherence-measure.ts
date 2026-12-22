@@ -339,7 +339,9 @@ export function collectRows({
     const dismiss = (control: Element) =>
       control.matches(".desktop-notice [data-notice-dismiss]")
     const field = (control: Element) =>
-      control.matches('input[type="text"], input[type="number"], input:not([type])')
+      control.matches(
+        'input[type="text"], input[type="number"], input:not([type]), textarea',
+      )
     const actions = controls.filter(
       (control) =>
         !main(control) && !disclosure(control) && !dismiss(control) && !field(control),

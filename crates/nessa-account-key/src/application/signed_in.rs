@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 use zeroize::Zeroizing;
 
 use super::{keys::hold, Session, Sessions, StoreProblem};
@@ -42,6 +42,7 @@ pub struct SignedIn {
     sign_ins: Arc<dyn SignIns>,
     state: Mutex<State>,
     changed: Notify,
+    known: watch::Sender<u64>,
 }
 
 impl SignedIn {
@@ -51,6 +52,7 @@ impl SignedIn {
             sign_ins,
             state: Mutex::default(),
             changed: Notify::new(),
+            known: watch::Sender::default(),
         }
     }
 
@@ -66,6 +68,10 @@ impl SignedIn {
             state.held = None;
         }
         self.changed.notify_one();
+    }
+
+    pub fn known_again(&self) -> watch::Receiver<u64> {
+        self.known.subscribe()
     }
 
     pub(super) async fn changed(&self) {
@@ -98,6 +104,8 @@ impl SignedIn {
             let mut state = hold(&self.state);
             if state.changes == changes {
                 state.held = Some(held);
+                drop(state);
+                self.known.send_modify(|times| *times += 1);
             }
         }
         Err(StoreProblem::Unavailable)

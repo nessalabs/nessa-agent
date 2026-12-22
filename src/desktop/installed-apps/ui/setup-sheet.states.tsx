@@ -53,6 +53,7 @@ export const BigApp = sheet(
       "issues",
       "artifacts",
       "readOthers",
+      "allChats",
       "github",
     ],
     ["notifications", "localCode"],

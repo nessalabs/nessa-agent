@@ -1,23 +1,19 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { AppCapability, InstalledApp } from "@nessa/client"
+import type { InstalledApp } from "@nessa/client"
 import {
   onInstalledAppsChanged,
   removeInstalledApp,
   runningInstalledApps,
   setInstalledAppGrant,
-  stopInstalledApp,
   type DesktopGrant,
 } from "../../../host"
+import type { AppChangeGateway } from "../adapters/installed-apps-gateway"
 import {
-  AppSignedOutError,
-  GatewayReplacedError,
-  type AppChangeGateway,
-} from "../adapters/installed-apps-gateway"
-import {
-  appMayRun,
   appSignsIn,
+  endAppCredentials,
   handAppCredential,
   openStandaloneApp,
+  stopStandaloneApp,
 } from "../adapters/open-standalone-app"
 import type { AppChanges } from "../model/app-changes"
 import { InstalledAppsContext } from "./installed-apps-context"
@@ -30,7 +26,6 @@ export interface AppChangesHeld {
   readonly stop: (appId: string) => void
   readonly pin: (appId: string, sidebar: boolean) => void
   readonly turnGrant: (appId: string, request: DesktopGrant, on: boolean) => void
-  readonly turnPermission: (appId: string, permission: AppCapability, on: boolean) => void
   readonly uninstall: (appId: string) => void
 }
 
@@ -50,7 +45,7 @@ async function changeGrant(
 ): Promise<void> {
   if (request === "localCode" && !on) {
     const turned = await failureOf(setInstalledAppGrant(appId, request, on))
-    const revoked = await failureOf(gateway.revokeCredentials(appId, requestId()))
+    const revoked = await failureOf(endAppCredentials(gateway, appId, requestId))
     const failed = turned ?? revoked
     if (failed !== undefined) throw failed
     return
@@ -60,30 +55,6 @@ async function changeGrant(
   const { package: pkg, review } = await gateway.read(appId)
   if (appSignsIn(review))
     await handAppCredential(gateway, appId, pkg, review.digest, requestId)
-}
-
-async function changePermission(
-  gateway: AppChangeGateway,
-  requestId: () => string,
-  appId: string,
-  permission: AppCapability,
-  on: boolean,
-): Promise<void> {
-  const { package: pkg, review } = await gateway.read(appId)
-  const signsIn = appSignsIn(review) && (await appMayRun(appId))
-  gateway.ensureLive()
-  const refused = await failureOf(
-    gateway.setPermission(appId, permission, on, requestId()),
-  )
-  gateway.ensureLive()
-  if (signsIn)
-    try {
-      await handAppCredential(gateway, appId, pkg, review.digest, requestId)
-    } catch (cause) {
-      if (cause instanceof GatewayReplacedError) throw cause
-      throw new AppSignedOutError(appId, cause)
-    }
-  if (refused !== undefined) throw refused
 }
 
 function useRunningApps(): readonly string[] {
@@ -126,7 +97,7 @@ export function useAppChanges(): AppChangesHeld {
         ),
       stop: (appId) =>
         void run({ appId, change: "stop" }, async (from) => {
-          await stopInstalledApp(appId)
+          await stopStandaloneApp(appId)
           await from.stop(appId, requestId()).finally(refresh)
         }),
       pin: (appId, sidebar) =>
@@ -135,13 +106,9 @@ export function useAppChanges(): AppChangesHeld {
         void run({ appId, change: "grant" }, (from) =>
           changeGrant(from, requestId, appId, request, on),
         ),
-      turnPermission: (appId, permission, on) =>
-        void run({ appId, change: "permission" }, (from) =>
-          changePermission(from, requestId, appId, permission, on).finally(refresh),
-        ),
       uninstall: (appId) =>
         void run({ appId, change: "uninstall" }, async (from) => {
-          await stopInstalledApp(appId)
+          await stopStandaloneApp(appId)
           await from.uninstall(appId, requestId()).finally(refresh)
           await removeInstalledApp(appId)
         }),

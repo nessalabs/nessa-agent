@@ -1,10 +1,10 @@
 import { quotedMessageOf } from "../../model/quoted-selections"
 import { SentQuoteChips } from "../../../ui/composer-quotes"
-import { Fragment, memo, type ReactNode } from "react"
+import { Fragment, memo, useId, type ReactNode } from "react"
 import { PlanInChat } from "./plan-in-chat"
 import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
-import { KeptState } from "@nessa-ui/react/lib/kept-state"
+import { KeptState, useKeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import { DesktopIcon } from "../../../ui/icons"
 import { openSettings, useUsageAccess } from "../../../settings"
@@ -43,10 +43,17 @@ import {
   type TurnTerminal,
 } from "../../model/transcript"
 import { reportVerb, threadReportOf } from "../../model/thread-report"
+import { appName } from "../../../installed-apps/model/app-name"
+import { openingOf } from "../../model/long-message"
 import { nudgeList } from "../../model/named-file-nudge"
 import { retryCaptionText, type RetryCaption } from "../../model/retry"
 import { ChatPill } from "./chat-pill"
-import { MessageCaption, useRetryEntry, type CaptionEntry } from "./message-caption"
+import {
+  CaptionDisclosure,
+  MessageCaption,
+  useRetryEntry,
+  type CaptionEntry,
+} from "./message-caption"
 import { AgentProse, RichText } from "./rich-text"
 import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
@@ -245,17 +252,19 @@ export const Message = memo(function Message({
         {message.delivery?.state === "sending" && message.attempt && message.selection ? (
           <SwitchingRow sessionId={sessionId} target={message.selection} />
         ) : null}
-        <UserCaption message={message} />
         {threadAsk ? (
-          <ThreadAskRow
-            sessionId={sessionId}
-            ask={threadAsk}
-            text={message.parts
-              .flatMap((part) => (part.kind === "text" ? [part.text] : []))
-              .join(" ")}
-          />
+          <>
+            <UserCaption message={message} />
+            <ThreadAskRow
+              sessionId={sessionId}
+              ask={threadAsk}
+              text={message.parts
+                .flatMap((part) => (part.kind === "text" ? [part.text] : []))
+                .join(" ")}
+            />
+          </>
         ) : (
-          <SentBody sessionId={sessionId} message={message} />
+          <SentWords sessionId={sessionId} message={message} />
         )}
         {(message.delivery?.state === "failed" ||
           message.delivery?.state === "waiting") &&
@@ -386,7 +395,7 @@ export const Message = memo(function Message({
  * The line above the person's message (`MessageCaption`): which agent or app
  * sent it, when not the person, and where the gateway's retries of it stand.
  */
-function UserCaption({ message }: { message: TurnMessage }) {
+function UserCaption({ message, fold }: { message: TurnMessage; fold?: CaptionEntry }) {
   const retry = useRetryEntry(
     message.retry?.phase === "failed" ? undefined : message.retry,
   )
@@ -401,6 +410,12 @@ function UserCaption({ message }: { message: TurnMessage }) {
         </>
       ),
     })
+  else if (message.plugin !== undefined)
+    entries.push({
+      key: "plugin",
+      data: { "data-message-plugin": message.plugin },
+      node: <span>Sent by {appName(message.plugin)}, a plugin</span>,
+    })
   else if (message.app)
     entries.push({
       key: "app",
@@ -411,6 +426,7 @@ function UserCaption({ message }: { message: TurnMessage }) {
         </span>
       ),
     })
+  if (fold) entries.push(fold)
   if (retry.entry) entries.push(retry.entry)
   return <MessageCaption entries={entries} details={retry.details} />
 }
@@ -586,7 +602,55 @@ function LocalImages({
   )
 }
 
-function SentBody({ sessionId, message }: { sessionId: string; message: TurnMessage }) {
+function SentWords({ sessionId, message }: { sessionId: string; message: TurnMessage }) {
+  const [open, setOpen] = useKeptState("long:open", false)
+  const id = useId()
+  const written = message.agent ?? message.plugin ?? message.app
+  const long =
+    written !== undefined &&
+    message.parts.some(
+      (part) =>
+        part.kind === "text" &&
+        openingOf(quotedMessageOf(part.text)?.text ?? part.text) !== null,
+    )
+  return (
+    <>
+      <UserCaption
+        message={message}
+        fold={
+          long
+            ? {
+                key: "fold",
+                data: { "data-long-message": open ? "open" : "folded" },
+                node: (
+                  <CaptionDisclosure
+                    open={open}
+                    controls={id}
+                    onToggle={() => setOpen((was) => !was)}
+                  >
+                    {open ? "Show less" : "Show all"}
+                  </CaptionDisclosure>
+                ),
+              }
+            : undefined
+        }
+      />
+      <SentBody sessionId={sessionId} message={message} id={id} folded={long && !open} />
+    </>
+  )
+}
+
+function SentBody({
+  sessionId,
+  message,
+  id,
+  folded,
+}: {
+  sessionId: string
+  message: TurnMessage
+  id: string
+  folded: boolean
+}) {
   const parts = message.parts.map((part) =>
     part.kind === "text"
       ? { part, quoted: quotedMessageOf(part.text) }
@@ -602,14 +666,15 @@ function SentBody({ sessionId, message }: { sessionId: string; message: TurnMess
     <>
       {passages.length ? <SentQuoteChips passages={passages} /> : null}
       {shown || message.localImages?.length ? (
-        <div className="workspace-bubble">
+        <div id={id} className="workspace-bubble">
           {parts.map(({ part, quoted }, index) => {
             if (part.kind === "attachments")
               return (
                 <SentImages key={index} sessionId={sessionId} content={part.content} />
               )
             if (part.kind !== "text") return null
-            const text = quoted ? quoted.text : part.text
+            const whole = quoted ? quoted.text : part.text
+            const text = folded ? (openingOf(whole) ?? whole) : whole
             return text ? (
               <p key={index}>
                 <RichText text={text} />

@@ -193,7 +193,7 @@ impl Copies {
             fact: item.fact.compared(false).before_saving(),
             ..item
         };
-        self.keep(&place.owner, run, &item).await?;
+        let item = self.keep(&place.owner, run, &item).await?;
         let trust_cloud = item.fact.there != There::Leaving;
         let sent = self
             .send_with(&signed_in, run, &item, planned, (key.clone(), trust_cloud))

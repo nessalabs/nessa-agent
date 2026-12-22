@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { DesktopIcon } from "../../../ui/icons"
@@ -7,11 +7,12 @@ import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import { sentBackByHelper } from "../../model/decisions"
 import {
   showAnywayWords,
-  type ChangeAnswer,
   type HelperAnswer,
   type HelperReturn,
 } from "../../model/decision-insights"
 import { useHelperQueue, useInsightsSource } from "./decision-ports"
+import { changeOfPlan } from "../../model/follow-up"
+import { useFollowUp, type FollowUp } from "../chrome/follow-up"
 import { nearest, useRemovalFocus, type RemovalFocus } from "./removal-focus"
 import { ShowAnywayButton, ShowAnywayStatus, useShowAnyway } from "./show-anyway"
 
@@ -39,13 +40,21 @@ export function HelperRows() {
     back !== undefined &&
     !queue.returned.some((each) => each.askId === back.from) &&
     waiting.some((each) => each.ask.askId === back.askId)
+  const [changed, setChanged] = useState<string>()
+  const answeredFocus = useRemovalFocus(
+    queue.answered.map((each) => each.askId),
+    (at) =>
+      nearest("[data-decisions-helper-change]", at) ?? nearest("[data-decisions-row]", 0),
+  )
+  const changeSent =
+    changed !== undefined && !queue.answered.some((each) => each.askId === changed)
   const focus = useRemovalFocus(
     queue.returned.map((each) => each.askId),
     (at) =>
       nearest("[data-decisions-helper-show]", at) ?? nearest("[data-decisions-row]", 0),
   )
   const listed = queue.answered.length + queue.returned.length
-  if (!listed && !queue.failed && !shownAgain) return null
+  if (!listed && !queue.failed && !shownAgain && !changeSent) return null
   return (
     <div
       className="decisions-view-list decisions-view-helper"
@@ -55,9 +64,23 @@ export function HelperRows() {
         <>
           <p className="decisions-view-list-label">Decided for you</p>
           {queue.answered.map((each) => (
-            <AnsweredRow key={`${each.sessionId} ${each.askId}`} answer={each} />
+            <AnsweredRow
+              key={`${each.sessionId} ${each.askId}`}
+              answer={each}
+              focus={answeredFocus(each.askId)}
+              onSent={() => setChanged(each.askId)}
+            />
           ))}
         </>
+      ) : null}
+      {changeSent ? (
+        <p
+          className="decisions-view-helper-note"
+          role="status"
+          data-decisions-helper-changed=""
+        >
+          Your change is with the agent.
+        </p>
       ) : null}
       {queue.returned.length ? (
         <>
@@ -102,47 +125,54 @@ export function HelperRows() {
   )
 }
 
-const failureWords: Readonly<Record<Exclude<ChangeAnswer, "sent">, string>> = {
-  gone: "The agent has moved on; it is no longer waiting.",
-  refused: "That is not yours to change.",
-  unavailable: "That did not send. Try again.",
+const failureWords: Readonly<Record<NonNullable<FollowUp["failed"]>, string>> = {
+  gone: "That chat is archived or deleted, or the question is gone.",
+  unconfirmed: "It is not clear that arrived. Check the chat, or try again.",
+  refused: "That did not send. Try again.",
 }
 
-function AnsweredRow({ answer }: { answer: HelperAnswer }) {
+function AnsweredRow({
+  answer,
+  focus,
+  onSent,
+}: {
+  answer: HelperAnswer
+  focus: RemovalFocus
+  onSent: () => void
+}) {
   const source = useInsightsSource()
+  const followUp = useFollowUp(answer.sessionId, answer.askId)
   const [changing, setChanging] = useState(false)
   const [words, setWords] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<Exclude<ChangeAnswer, "sent">>()
-  if (!source) return null
+  const delivered = () => {
+    onSent()
+    source?.readQueueAgain()
+  }
+  const onDelivered = useEffectEvent(delivered)
+  useEffect(() => {
+    if (followUp.delivered) onDelivered()
+  }, [followUp.delivered])
   const send = () => {
     const text = words.trim()
-    if (!text || busy) return
-    setBusy(true)
-    setFailed(undefined)
-    source.changeAnswer(answer.sessionId, answer.askId, text).then(
-      (result) => {
-        setBusy(false)
-        if (result === "sent") setChanging(false)
-        else setFailed(result)
-      },
-      () => {
-        setBusy(false)
-        setFailed("unavailable")
-      },
-    )
+    if (!text || followUp.busy) return
+    void followUp.send(changeOfPlan(text, answer)).then((sent) => {
+      if (!sent) return
+      setChanging(false)
+      if (sent === "delivered") delivered()
+    })
   }
   return (
     <div
       className="decisions-view-row decisions-view-helper-row"
       data-decisions-helper-answered={answer.askId}
+      {...focus}
     >
       <span className="decisions-view-row-text">
         <span className="decisions-view-row-q">{answer.question}</span>
         <span className="decisions-view-row-sub">
           <b>{answer.answer}</b> · {answer.why}
         </span>
-        {changing ? null : (
+        {changing || followUp.queued ? null : (
           <Button
             variant="plain"
             size="24"
@@ -168,7 +198,7 @@ function AnsweredRow({ answer }: { answer: HelperAnswer }) {
               placeholder="Change of plan…"
               autoFocus
               value={words}
-              disabled={busy}
+              disabled={followUp.busy}
               data-decisions-change-input=""
               onChange={(event) => setWords(event.target.value)}
               onKeyDown={(event) => {
@@ -184,15 +214,17 @@ function AnsweredRow({ answer }: { answer: HelperAnswer }) {
               size="icon-sm"
               className="decisions-view-change-send"
               aria-label="Send the change"
-              disabled={busy || !words.trim()}
+              disabled={followUp.busy || !words.trim()}
             >
               <DesktopIcon name="send" />
             </Button>
           </form>
         ) : null}
-        {failed ? (
+        {followUp.queued || followUp.failed ? (
           <span className="decisions-view-row-sub" role="status">
-            {failureWords[failed]}
+            {followUp.failed
+              ? failureWords[followUp.failed]
+              : "Your change goes to the agent after this turn."}
           </span>
         ) : null}
       </span>

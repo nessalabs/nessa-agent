@@ -1,4 +1,4 @@
-import type { DecisionSettings, ReplyStyles } from "@nessa/client"
+import type { ReplyStyles } from "@nessa/client"
 import {
   createAgentDescriptions,
   windowAgents,
@@ -13,10 +13,15 @@ import {
   environmentChatSettings,
   registryEnvironments,
 } from "../adapters/environment-settings-gateway"
+import type {
+  DecisionSettingsGateway,
+  EasyChoiceSettings,
+} from "../adapters/decision-settings-gateway"
 import {
   inMemoryEnvironmentSettings,
   type InMemoryEnvironmentSettings,
 } from "../adapters/in-memory-environment-settings"
+import type { EnvironmentList } from "../application/environment-settings"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
@@ -26,12 +31,35 @@ export interface EnvironmentsFixture {
   readonly registry: GatewayRegistryPort
   readonly workspace: ActiveWorkspacePort
   readonly source: SettingsEnvironments
-  readonly decisions: InMemoryEnvironmentSettings<DecisionSettings>
+  readonly decisions: InMemoryEnvironmentSettings<EasyChoiceSettings>
   descriptionsOf(id: string): AgentDescriptions
   setOnline(id: string, online: boolean): void
 }
 
 const updatedAtMs = 1_700_000_000_000
+
+const easy = (easyChoices: EasyChoiceSettings["easyChoices"]): EasyChoiceSettings => ({
+  easyChoices,
+  easyAfterSeconds: 300,
+  screen: true,
+  rev: 1,
+})
+
+export function soleEnvironment(
+  decisionSettings: DecisionSettingsGateway,
+): SettingsEnvironments {
+  const environments: EnvironmentList = {
+    list: () => [{ id: "local", name: "This Mac", online: true, keepsPeople: true }],
+    subscribe: () => () => {},
+  }
+  const gatewaysOf = () => ({ decisionSettings }) as WorkspaceSettingsGateways
+  return {
+    environments,
+    descriptionsOf: () => windowAgents,
+    gatewaysOf,
+    chat: environmentChatSettings(environments, gatewaysOf),
+  }
+}
 
 export function environmentsFixture(
   gateways: (id: string) => Partial<WorkspaceSettingsGateways> = () => ({}),
@@ -76,10 +104,10 @@ export function environmentsFixture(
     reconnect: () => {},
     dispose: () => {},
   }
-  const decisions = inMemoryEnvironmentSettings<DecisionSettings>({
-    local: { autoPick: true, autoPickAfterSeconds: 300 },
-    box: { autoPick: false, autoPickAfterSeconds: 300 },
-    "org:acme": { autoPick: true, autoPickAfterSeconds: 300 },
+  const decisions = inMemoryEnvironmentSettings<EasyChoiceSettings>({
+    local: easy("wait"),
+    box: easy("you"),
+    "org:acme": easy("wait"),
   })
   const replies = inMemoryEnvironmentSettings<ReplyStyles["nessa"]>({
     local: {},
@@ -100,7 +128,7 @@ export function environmentsFixture(
     const next = {
       decisionSettings: {
         read: () => decisions.read(id),
-        set: (settings: DecisionSettings) => decisions.change(id, settings),
+        set: (settings: EasyChoiceSettings) => decisions.change(id, settings),
       },
       replyStyle: {
         read: async () => styles(await replies.read(id)),

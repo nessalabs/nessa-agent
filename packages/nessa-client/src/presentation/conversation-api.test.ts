@@ -1878,31 +1878,51 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
     await expect(listing({ ...summary, ask: bad }).list(), name).rejects.toThrow()
 })
 
-it("reads and keeps the caller's decision settings, and refuses a wait out of bounds", async () => {
-  const hour = { autoPick: false, autoPickAfterSeconds: 3600 }
-  const request = vi.fn().mockResolvedValue(hour)
+it("reads the caller's helper settings, and refuses a wait out of bounds", async () => {
+  const flags = {
+    screen: true,
+    sendBack: false,
+    easyChoices: "helper",
+    easyAfterSeconds: 3600,
+    askWhy: true,
+    ruleQuestions: true,
+  }
+  const kept = { defaults: flags, rev: 4 }
+  const request = vi.fn().mockResolvedValue(kept)
   const api = createConversationApi({ request }, () => "unused")
-  await expect(api.decisionSettings()).resolves.toEqual(hour)
-  await expect(api.setDecisionSettings(hour)).resolves.toEqual(hour)
+  await expect(api.decisionHelperSettings()).resolves.toEqual(kept)
+  await expect(api.decisionHelperSettings("payments")).resolves.toEqual(kept)
   expect(request.mock.calls).toEqual([
-    ["conversation.decisionSettings", {}],
-    ["conversation.setDecisionSettings", hour],
+    ["decision.helperSettings", {}],
+    ["decision.helperSettings", { projectId: "payments" }],
   ])
+  await expect(api.decisionHelperSettings("")).rejects.toThrow(TypeError)
   for (const bad of [
-    { autoPick: true, autoPickAfterSeconds: 59 },
-    { autoPick: true, autoPickAfterSeconds: 86_401 },
-    { autoPick: true, autoPickAfterSeconds: 90.5 },
-    { autoPick: "yes", autoPickAfterSeconds: 300 },
-    { autoPick: true, autoPickAfterSeconds: 300, extra: 1 },
+    { easyAfterSeconds: 59 },
+    { easyAfterSeconds: 86_401 },
+    { easyAfterSeconds: 90.5 },
+    { easyChoices: "always" },
   ]) {
+    request.mockResolvedValueOnce({ defaults: { ...flags, ...bad }, rev: 4 })
+    await expect(api.decisionHelperSettings(), JSON.stringify(bad)).rejects.toThrow()
+    request.mockResolvedValueOnce({ helper: kept })
     await expect(
-      api.setDecisionSettings(bad as never),
+      api.setDecisionHelper({
+        change: {
+          kind: "setEasyChoices",
+          easyChoices: "wait",
+          easyAfterSeconds: 300,
+          ...bad,
+        } as never,
+        baseRev: 4,
+      }),
       JSON.stringify(bad),
     ).rejects.toThrow()
-    request.mockResolvedValueOnce(bad)
-    await expect(api.decisionSettings(), JSON.stringify(bad)).rejects.toThrow()
+    request.mockReset().mockResolvedValue(kept)
   }
-  expect(request).toHaveBeenCalledTimes(2 + 5)
+  const { easyChoices: _, ...levelless } = flags
+  request.mockResolvedValueOnce({ defaults: levelless, rev: 4 })
+  await expect(api.decisionHelperSettings()).rejects.toThrow()
 })
 
 it("reads a chat's decisions newest first, and refuses an outcome the ask could not have", async () => {
@@ -3305,7 +3325,8 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
       defaults: {
         screen: true,
         sendBack: false,
-        answer: false,
+        easyChoices: "wait" as const,
+        easyAfterSeconds: 300,
         askWhy: true,
         ruleQuestions: true,
       },
@@ -3410,14 +3431,16 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
       defaults: {
         screen: true,
         sendBack: false,
-        answer: false,
+        easyChoices: "wait" as const,
+        easyAfterSeconds: 300,
         askWhy: true,
         ruleQuestions: true,
       },
       own: {
         screen: true,
         sendBack: true,
-        answer: false,
+        easyChoices: "wait" as const,
+        easyAfterSeconds: 300,
         askWhy: true,
         ruleQuestions: false,
       },

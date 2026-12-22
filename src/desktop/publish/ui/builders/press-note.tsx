@@ -1,4 +1,5 @@
 import type { HeldChange } from "../../../cloud/model/held"
+import { TryAgain } from "../try-again"
 import type { PressedNote } from "./use-building"
 
 export function isBusy({ kind }: HeldChange<unknown>): boolean {
@@ -42,13 +43,11 @@ function NoteActions({
   className,
 }: NoteProps & { className: string }) {
   if (!note) return null
-  const { about, again, aside } = note
+  const { about, again, aside, refusal } = note
   return (
     <>
-      {again && !(isRetriedBelow && about === "press") ? (
-        <button type="button" className={className} onClick={again}>
-          Try again
-        </button>
+      {again && (refusal.kind === "locked" || !(isRetriedBelow && about === "press")) ? (
+        <TryAgain refusal={refusal} onAgain={again} className={className} />
       ) : null}
       {aside ? (
         <button type="button" className={className} onClick={aside}>

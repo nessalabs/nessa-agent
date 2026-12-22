@@ -1,19 +1,71 @@
 //! The conversation open here now, and the turn it is running.
-use super::{ConversationService, LiveConversation};
+use super::{ConversationError, ConversationService, LiveConversation};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
-    sessions::{CurrentLease, InvocationRecord, SessionSnapshot},
+    sessions::{CurrentLease, InvocationRecord, SessionSnapshot, SubmissionEffect},
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
+use nessa_sdk::domain::agent_execution::executions::{
+    ExecutionId, Initiation, Initiator, InvocationStage,
+};
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
-use std::sync::Arc;
+use nessa_sdk::domain::agent_execution::prompts::MessageSender;
+use std::{collections::HashSet, sync::Arc};
 
 impl ConversationService {
     /// Conversation `id`, open here now; `None` when it is not.
     pub(super) async fn live(&self, id: &ConversationId) -> Option<Arc<LiveConversation>> {
         let slot = self.inner.conversations.lock().await.get(id).cloned()?;
         slot.value.get()?.as_ref().ok().cloned()
+    }
+
+    pub(super) async fn owner_alone_asked(
+        &self,
+        thread: &ConversationId,
+        snapshot: &SessionSnapshot,
+        turn: &ExecutionId,
+        acting: &str,
+        initiator: &Initiator,
+    ) -> Result<bool, ConversationError> {
+        if !matches!(initiator, Initiator::Owner) {
+            return Ok(false);
+        }
+        let mut seen = HashSet::new();
+        let mut next = Some(turn.clone());
+        while let Some(turn) = next {
+            if another_plugin_reached(snapshot, &turn, acting)? {
+                return Ok(false);
+            }
+            next = self.carried_on_from(thread, snapshot, &turn).await?;
+            if !seen.insert(turn) {
+                return Err(ConversationError::Unavailable);
+            }
+        }
+        Ok(true)
+    }
+
+    async fn carried_on_from(
+        &self,
+        thread: &ConversationId,
+        snapshot: &SessionSnapshot,
+        turn: &ExecutionId,
+    ) -> Result<Option<ExecutionId>, ConversationError> {
+        let resumed = snapshot
+            .invocations
+            .iter()
+            .find(|record| &record.request.execution_id == turn)
+            .and_then(|record| record.resumed_from.clone());
+        if resumed.is_some() {
+            return Ok(resumed);
+        }
+        let Some(store) = self.scheduled_messages() else {
+            return Ok(None);
+        };
+        store
+            .continued_from(&thread.to_string(), turn.as_str())
+            .await?
+            .map(|id| ExecutionId::new(id).map_err(|_| ConversationError::Unavailable))
+            .transpose()
     }
 }
 
@@ -51,4 +103,41 @@ pub(super) fn running_invocation(snapshot: &SessionSnapshot) -> Option<&Invocati
                 .last()
                 .is_some_and(|event| event.stage == InvocationStage::Running)
     })
+}
+
+fn another_plugin_reached(
+    snapshot: &SessionSnapshot,
+    turn: &ExecutionId,
+    acting: &str,
+) -> Result<bool, ConversationError> {
+    for record in &snapshot.invocations {
+        if !matches!(
+            record.request.user_message.sender(),
+            MessageSender::Plugin(_)
+        ) || record.actor.principal_id() == acting
+        {
+            continue;
+        }
+        let id = &record.request.execution_id;
+        if !record
+            .scheduling
+            .iter()
+            .any(|event| event.target.as_ref() == Some(turn))
+        {
+            continue;
+        }
+        let effect = snapshot
+            .submission_effect(id)
+            .map_err(|_| ConversationError::Unavailable)?;
+        if matches!(
+            effect,
+            Some((
+                _,
+                SubmissionEffect::Injected { .. } | SubmissionEffect::Unconfirmed
+            ))
+        ) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

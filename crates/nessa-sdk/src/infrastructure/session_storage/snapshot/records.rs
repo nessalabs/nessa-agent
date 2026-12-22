@@ -38,6 +38,7 @@ use crate::domain::{
     common::value_objects::{ImageMediaType, MediaType, Sha256Digest},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_types::app_identity::ExtensionAppId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -280,6 +281,9 @@ pub(super) struct Metadata {
     /// (`deserialize_with` keeps serde from reading its absence as `None`).
     #[serde(deserialize_with = "Option::deserialize")]
     pub(super) user_app: Option<App>,
+    /// The installed plugin that wrote the message; absent when none did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) user_plugin: Option<String>,
     /// Application-generated continuation, never simultaneously an app message.
     pub(super) user_internal: bool,
     /// What apps gave the model with this message; empty when none did.
@@ -600,7 +604,11 @@ impl From<&InvocationRecord> for Metadata {
             user_app: match value.request.user_message.sender() {
                 MessageSender::Person | MessageSender::Internal => None,
                 MessageSender::App(app) => Some(app.into()),
-                MessageSender::Agent(_) => None,
+                MessageSender::Agent(_) | MessageSender::Plugin(_) => None,
+            },
+            user_plugin: match value.request.user_message.sender() {
+                MessageSender::Plugin(plugin) => Some(plugin.as_str().to_owned()),
+                _ => None,
             },
             user_internal: matches!(value.request.user_message.sender(), MessageSender::Internal),
             user_app_model_context: value
@@ -804,14 +812,23 @@ impl Metadata {
         let initiation = self.initiation.decode()?;
         // Agent sender origin has one stored owner: the initiation. Internal
         // input and app messages cannot also claim that agent origin.
-        let sender = match (initiation.initiator(), self.user_internal, self.user_app) {
-            (Initiator::Agent(source), false, None) => MessageSender::Agent(source.clone()),
-            (Initiator::Agent(_), _, _) | (_, true, Some(_)) => {
-                return Err(corrupt("input has two senders"))
+        let sender = match (
+            initiation.initiator(),
+            self.user_internal,
+            self.user_app,
+            self.user_plugin,
+        ) {
+            (Initiator::Agent(source), false, None, None) => MessageSender::Agent(source.clone()),
+            (Initiator::Agent(_), ..)
+            | (_, true, Some(_), _)
+            | (_, true, _, Some(_))
+            | (_, _, Some(_), Some(_)) => return Err(corrupt("input has two senders")),
+            (_, false, None, None) => MessageSender::Person,
+            (_, true, None, None) => MessageSender::Internal,
+            (_, false, Some(app), None) => MessageSender::App(app.decode()?),
+            (_, false, None, Some(plugin)) => {
+                MessageSender::Plugin(ExtensionAppId::new(plugin).map_err(corrupt)?)
             }
-            (_, false, None) => MessageSender::Person,
-            (_, true, None) => MessageSender::Internal,
-            (_, false, Some(app)) => MessageSender::App(app.decode()?),
         };
         Ok(InvocationRecord {
             decline: self.decline.map(SavedDecline::decode).transpose()?,

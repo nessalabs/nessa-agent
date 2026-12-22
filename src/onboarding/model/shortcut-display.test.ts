@@ -6,9 +6,9 @@ import {
   formatAccelerator,
   heldAcceleratorKeys,
   NOTHING_HELD,
-  summonAccelerator,
   type HeldKeys,
 } from "./shortcut-display"
+import { summonAccelerator } from "./summon-accelerator"
 
 const bundled = defaults as ShortcutsDocument
 

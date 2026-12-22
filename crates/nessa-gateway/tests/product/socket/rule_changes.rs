@@ -588,8 +588,10 @@ async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
         .is_none());
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn serve_session_delivers_rule_change_immediately_after_ready() {
+pub(super) fn stored_conversations() -> (
+    tempfile::TempDir,
+    Arc<crate::conversation::application::ConversationService>,
+) {
     let dir = tempfile::tempdir().unwrap();
     let private = dir.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -633,6 +635,12 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
         )
         .unwrap(),
     );
+    (dir, service)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn serve_session_delivers_rule_change_immediately_after_ready() {
+    let (_dir, service) = stored_conversations();
     let (state, _) = rule_change_authorized_fixture();
     let state = state.with_conversations(Arc::clone(&service));
     let (inner_socket, mut peer) = test_socket(None);

@@ -137,7 +137,7 @@ impl Copies {
             fact: item.fact.before_saving(),
             ..item.clone()
         };
-        self.keep(account, run, &sending).await?;
+        let sending = self.keep(account, run, &sending).await?;
         let key = match self.ports.keys.key_for(&key_id).await {
             Err(KeyProblem::NotFound) => {
                 let without_key = Item {

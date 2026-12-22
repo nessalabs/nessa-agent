@@ -6,7 +6,7 @@ import { durationToken } from "../../../adapters/motion"
  * (`docs/design/transcript-tool-disclosure-scroll.md`).
  */
 const disclosureControl =
-  '[data-slot="tool-trace-line"], [data-slot="tool-trace-step"], [data-slot="tool-trace-earlier"]'
+  '[data-slot="tool-trace-line"], [data-slot="tool-trace-step"], [data-slot="tool-trace-earlier"], .workspace-message-caption-button'
 
 /** A transition or animation on the trace, including its open and its rows. */
 function traceMoving(trace: Element): boolean {

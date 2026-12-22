@@ -71,6 +71,10 @@
   color: var(--desktop-muted);
 }
 
+.settings-plugin-part .settings-plugin-line {
+  white-space: normal;
+}
+
 .settings-plugin-line[data-problem],
 .settings-plugins-note[data-plugins-refused] {
   color: var(--destructive);

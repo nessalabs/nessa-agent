@@ -56,8 +56,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: replacement-needs-replace
 - **ARTIFACT-005**: A person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version.
   Required scenarios: edit-done-new-version
-- **ARTIFACT-006**: A stale commit on the desktop merges block by block with the newest version: clean blocks merge, deletions included, conflicting blocks are shown inline, and "Keep mine" replaces only those blocks, audited.
-  Required scenarios: stale-merges-and-shows-conflicts
+- **ARTIFACT-006**: A stale commit on the desktop merges block by block with the newest version: clean blocks merge, deletions included, conflicting blocks are shown inline, and "Keep mine" replaces only those blocks, audited. A draft starts from the version its open editor was loaded with, however late the typing starts, so an agent's version that arrives in between is merged and never saved over.
+  Required scenarios: stale-merges-and-shows-conflicts, typing-after-an-agents-edit-keeps-both
 - **ARTIFACT-007**: An artifact holding 200 versions refuses another with `version_cap`, and the window says so.
   Required scenarios: version-cap
 - **ARTIFACT-008**: Deleting an artifact names it by id and removes every version of it and nothing of another artifact, even one with the same bytes, from every chat that shows it; its comments go with it, and a comment racing the delete is refused or goes with it.

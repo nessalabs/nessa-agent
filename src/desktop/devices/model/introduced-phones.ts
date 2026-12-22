@@ -1,5 +1,4 @@
-import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
-import { noticeText } from "../../settings/model/linked-device-words"
+import type { Approval, Outcome } from "../../settings/model/linked-devices"
 
 export interface IntroducedPhone {
   readonly invitationId: string
@@ -58,21 +57,8 @@ export function allowShown(
   return requestExpired(phone, now) ? { kind: "expired" } : step
 }
 
-export type AllowAnswer =
-  { readonly done: true } | { readonly done: false; readonly sentence: string }
-
-export function allowAnswer(outcome: Outcome<Approval>): AllowAnswer {
-  if (!outcome.ok) return { done: false, sentence: noticeText[outcome.failure.kind] }
-  const stopped = outcome.value.activationStopped
-  if (stopped === "retryable") return { done: false, sentence: noticeText.tryAgain }
-  if (stopped === "permanent") return { done: false, sentence: noticeText.pairAgain }
-  return { done: true }
-}
-
-export function declineAnswer(outcome: Outcome<Enrollment>): AllowAnswer {
-  return outcome.ok
-    ? { done: true }
-    : { done: false, sentence: noticeText[outcome.failure.kind] }
+export function allowed(outcome: Outcome<Approval>): boolean {
+  return outcome.ok && outcome.value.activationStopped === undefined
 }
 
 export const allowPhoneText = {

@@ -229,6 +229,12 @@ pub trait KeyTurn: Send + Sync {
     async fn take_back(&self, caller: &Caller, account: &str) -> Result<(), &'static str>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Locked<'a> {
+    Index,
+    File { path: &'a str },
+}
+
 #[async_trait]
 pub trait PageKeys: Send + Sync {
     async fn handed(&self, page: &str) -> Handed;
@@ -239,9 +245,9 @@ pub trait PageKeys: Send + Sync {
 
     async fn open(
         &self,
-        page: &str,
+        page: &Page,
         key: &KeyRef,
-        digest: &str,
+        what: Locked<'_>,
         locked: Vec<u8>,
     ) -> Result<Vec<u8>, BuildersProblem>;
 }

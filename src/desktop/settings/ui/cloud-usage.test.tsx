@@ -93,6 +93,8 @@ function cloud() {
   let tellCopies = () => {}
   const sources: CloudSources = {
     accountKey: {
+      devices: async () => [],
+      followDevices: () => () => {},
       standing: async () => ({ kind: "open", servers: "only_me", requests: [] }),
       follow: () => () => {},
       change: async () => {},
@@ -622,6 +624,8 @@ describe("turning syncing on without a key", () => {
     const part = cloud()
     const made: string[] = []
     const accountKey: AccountKeySource = {
+      devices: async () => [],
+      followDevices: () => () => {},
       standing: async () =>
         made.length > 0 && !refusal
           ? { kind: "open", servers: "only_me", requests: [] }
@@ -682,6 +686,8 @@ describe("who can unlock things in Accounts", () => {
     const part = cloud()
     const sent: string[] = []
     const accountKey: AccountKeySource = {
+      devices: async () => [],
+      followDevices: () => () => {},
       standing: async () => ({ kind: "open", servers: "servers", requests: [] }),
       follow: () => () => {},
       change: async (id) => {

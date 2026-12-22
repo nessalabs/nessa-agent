@@ -230,6 +230,12 @@
   opacity: 0;
 }
 
+@container workspace-pane (width < 480px) {
+  .workspace-pane-actions [data-chat-command-button] {
+    display: none;
+  }
+}
+
 .workspace-pane-body {
   position: relative;
   display: flex;

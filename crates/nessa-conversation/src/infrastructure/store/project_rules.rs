@@ -4,6 +4,7 @@ use crate::application::{
     ProjectRuleWrite, ProjectRuleWriteOutcome, StoredHelperSettings, StoredProjectRule,
     StoredProjectRuleHistoryEntry, StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource,
 };
+use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::project_rules::{
     next_rule_transition, normalize_topic_key, RuleMutationKind, RuleState, RuleWriteError,
     MAX_PROJECT_RULES, MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
@@ -1286,7 +1287,8 @@ pub(super) fn waiting_ask_conversations_in_project(
 struct HelperSettingsRow {
     screen: i64,
     send_back: i64,
-    answer: i64,
+    easy_choices: String,
+    easy_after_seconds: i64,
     ask_why: i64,
     rule_questions: i64,
     agent: Option<String>,
@@ -1302,7 +1304,7 @@ fn read_helper_row(
 ) -> Result<Option<(HelperSettingsFlags, u64)>, ConversationError> {
     let row = connection
         .prepare_cached(
-            "SELECT screen, send_back, answer, ask_why, rule_questions, agent, model, rev
+            "SELECT screen, send_back, easy_choices, easy_after_seconds, ask_why, rule_questions, agent, model, rev
              FROM helper_settings
              WHERE organization_id = ?1 AND owner_id = ?2 AND project_id = ?3",
         )
@@ -1311,12 +1313,13 @@ fn read_helper_row(
             Ok(HelperSettingsRow {
                 screen: row.get(0)?,
                 send_back: row.get(1)?,
-                answer: row.get(2)?,
-                ask_why: row.get(3)?,
-                rule_questions: row.get(4)?,
-                agent: row.get(5)?,
-                model: row.get(6)?,
-                rev: row.get(7)?,
+                easy_choices: row.get(2)?,
+                easy_after_seconds: row.get(3)?,
+                ask_why: row.get(4)?,
+                rule_questions: row.get(5)?,
+                agent: row.get(6)?,
+                model: row.get(7)?,
+                rev: row.get(8)?,
             })
         })
         .optional()
@@ -1327,7 +1330,10 @@ fn read_helper_row(
             HelperSettingsFlags {
                 screen: row.screen != 0,
                 send_back: row.send_back != 0,
-                answer: row.answer != 0,
+                easy_choices: EasyChoices::named(&row.easy_choices)
+                    .ok_or(ConversationError::Unavailable)?,
+                easy_after_seconds: u32::try_from(row.easy_after_seconds)
+                    .map_err(|_| ConversationError::Unavailable)?,
                 ask_why: row.ask_why != 0,
                 rule_questions: row.rule_questions != 0,
                 agent: row.agent,
@@ -1384,7 +1390,19 @@ pub(super) fn update_helper_settings(
     match (project_id, change) {
         (None, HelperSettingsChange::Set { key, value }) => {
             let mut next = current.defaults.clone();
-            apply_flag_change(&mut next, key, value)?;
+            apply_flag_change(&mut next, key, value);
+            upsert_helper_row(&tx, organization, owner, "", &next, next_rev)?;
+        }
+        (
+            None,
+            HelperSettingsChange::SetEasyChoices {
+                level,
+                after_seconds,
+            },
+        ) => {
+            let mut next = current.defaults.clone();
+            next.easy_choices = level;
+            next.easy_after_seconds = after_seconds;
             upsert_helper_row(&tx, organization, owner, "", &next, next_rev)?;
         }
         (None, HelperSettingsChange::SetModel { agent, model }) => {
@@ -1424,7 +1442,22 @@ pub(super) fn update_helper_settings(
                 .own
                 .clone()
                 .unwrap_or_else(|| current.defaults.clone());
-            apply_flag_change(&mut next, key, value)?;
+            apply_flag_change(&mut next, key, value);
+            upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
+        }
+        (
+            Some(project),
+            HelperSettingsChange::SetEasyChoices {
+                level,
+                after_seconds,
+            },
+        ) => {
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
+            next.easy_choices = level;
+            next.easy_after_seconds = after_seconds;
             upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
         }
         (Some(project), HelperSettingsChange::SetModel { agent, model }) => {
@@ -1452,24 +1485,13 @@ pub(super) fn update_helper_settings(
     Ok(updated)
 }
 
-fn apply_flag_change(
-    flags: &mut HelperSettingsFlags,
-    key: HelperSettingsKey,
-    value: bool,
-) -> Result<(), ConversationError> {
+fn apply_flag_change(flags: &mut HelperSettingsFlags, key: HelperSettingsKey, value: bool) {
     match key {
         HelperSettingsKey::Screen => flags.screen = value,
         HelperSettingsKey::SendBack => flags.send_back = value,
-        HelperSettingsKey::Answer => {
-            if value {
-                return Err(ConversationError::HelperAnswerDisabled);
-            }
-            flags.answer = false;
-        }
         HelperSettingsKey::AskWhy => flags.ask_why = value,
         HelperSettingsKey::RuleQuestions => flags.rule_questions = value,
     }
-    Ok(())
 }
 
 fn upsert_helper_row(
@@ -1484,14 +1506,16 @@ fn upsert_helper_row(
         .prepare_cached(
             "INSERT INTO helper_settings (
                 organization_id, owner_id, project_id, rev,
-                screen, send_back, answer, ask_why, rule_questions, agent, model
+                screen, send_back, easy_choices, easy_after_seconds, ask_why, rule_questions,
+                agent, model
              )
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT (organization_id, owner_id, project_id) DO UPDATE SET
                  rev = excluded.rev,
                  screen = excluded.screen,
                  send_back = excluded.send_back,
-                 answer = excluded.answer,
+                 easy_choices = excluded.easy_choices,
+                 easy_after_seconds = excluded.easy_after_seconds,
                  ask_why = excluded.ask_why,
                  rule_questions = excluded.rule_questions,
                  agent = excluded.agent,
@@ -1505,7 +1529,8 @@ fn upsert_helper_row(
             to_i64(rev)?,
             i64::from(flags.screen),
             i64::from(flags.send_back),
-            i64::from(flags.answer),
+            flags.easy_choices.name(),
+            i64::from(flags.easy_after_seconds),
             i64::from(flags.ask_why),
             i64::from(flags.rule_questions),
             flags.agent.as_deref(),

@@ -9,10 +9,12 @@ import { outcomeOf, refusalText } from "./refusals"
 
 export type Unlocker = "only_me" | "servers"
 
-export interface HeardStanding {
-  readonly value: AccountKeyStanding | undefined
+export interface Heard<T> {
+  readonly value: T | undefined
   readonly refusal: CloudRefusal | undefined
 }
+
+export type HeardStanding = Heard<AccountKeyStanding>
 
 export type WhoCanUnlock =
   | { readonly kind: "nothing" }

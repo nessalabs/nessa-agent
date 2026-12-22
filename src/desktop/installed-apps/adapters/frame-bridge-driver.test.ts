@@ -4,6 +4,7 @@ import { appSessions, type AppSessionClient } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
 import { frameBridge, pressLastsMs, type After } from "./frame-bridge-driver"
+import { pickedCommands } from "./picked-commands"
 
 const shown = { view: "main", place: "pane" } as const
 
@@ -73,6 +74,55 @@ function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
+  it("[APPREF-001|test|gateway-admits-before-the-window-shows] asks on the app's session before the window shows a reference", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    const reference = { kind: "chat", conversationId: "c1" }
+    const shows: number[] = []
+    const show = (id: number, code?: string) =>
+      bridge.open(id, reference, () => {
+        shows.push(id)
+        return code
+      })
+    show(1)
+    expect(shows).toEqual([])
+    await settle()
+    expect(clients[0]?.calls).toEqual([["reference.open", reference]])
+    expect(posted).toEqual([{ jsonrpc: "2.0", id: 1, result: {} }])
+    show(2, "not_focused")
+    await settle()
+    expect(posted.at(-1)).toMatchObject({ id: 2, error: { message: "not_focused" } })
+    expect(shows).toEqual([1, 2])
+    bridge.heard(3, "reference.open", { ...reference })
+    await settle()
+    expect(shows).toEqual([1, 2])
+    show(4)
+    bridge.left()
+    await settle()
+    expect(shows).toEqual([1, 2])
+  })
+
+  it("[APPREF-001|test|gateway-admits-before-the-window-shows] shows nothing the gateway refuses", async () => {
+    const show = vi.fn()
+    const posted: unknown[] = []
+    const bridge = frameBridge(
+      "notes",
+      shown,
+      {
+        want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
+        release: () => false,
+        call: () => Promise.reject(new NessaRpcError("not_found", "", undefined)),
+      },
+      "a",
+      noTabs,
+    )
+    bridge.opened((message) => posted.push(message))
+    bridge.open(1, { kind: "chat", conversationId: "c1" }, show)
+    await settle()
+    expect(posted).toMatchObject([{ id: 1, error: { message: "not_found" } }])
+    expect(show).not.toHaveBeenCalled()
+  })
+
   it("issues the app's credential, relays the call on the app's session, and posts the answer", async () => {
     const { sessions, issueCredential, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
@@ -281,6 +331,71 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
   })
 })
 
+describe("a command the person picked", () => {
+  const page = { appId: "student-workspace", view: "main" }
+  const picked = (conversationId: string) => ({
+    id: "side-chat",
+    reference: { kind: "chat" as const, conversationId },
+  })
+  const told = (conversationId: string) => ({
+    jsonrpc: "2.0",
+    method: "nessa/command",
+    params: picked(conversationId),
+  })
+
+  function listeningTo(commands = pickedCommands()) {
+    const posted: { method: string }[] = []
+    const { sessions } = world()
+    const bridge = frameBridge(page.appId, shown, sessions, "a", noTabs, () =>
+      commands.take(page),
+    )
+    commands.watch(page, () => bridge.commandWaiting())
+    const poster = (message: unknown) => posted.push(message as { method: string })
+    bridge.opened(poster)
+    return { bridge, commands, posted, poster }
+  }
+
+  it("[PLUGCMD-003|unit|told-after-context] waits for the page to listen, and follows its view and place", () => {
+    const { bridge, commands, posted } = listeningTo()
+    commands.pick(page, picked("c1"))
+    expect(posted).toEqual([])
+    bridge.listening()
+    expect(posted.map((each) => each.method)).toEqual([
+      "nessa/app-context",
+      "nessa/command",
+    ])
+    expect(posted[1]).toEqual(told("c1"))
+  })
+
+  it("[PLUGCMD-003|unit|told-once] tells a page once, also when it listens again or is loaded again", () => {
+    const { bridge, commands, posted, poster } = listeningTo()
+    commands.pick(page, picked("c1"))
+    bridge.listening()
+    bridge.listening()
+    bridge.left()
+    bridge.opened(poster)
+    bridge.listening()
+    expect(posted.filter((each) => each.method === "nessa/command")).toEqual([told("c1")])
+  })
+
+  it("[PLUGCMD-003|unit|open-view-is-told] tells a page that already listens, each time", () => {
+    const { bridge, commands, posted } = listeningTo()
+    bridge.listening()
+    commands.pick(page, picked("c1"))
+    commands.pick(page, picked("c2"))
+    expect(posted.slice(1)).toEqual([told("c1"), told("c2")])
+  })
+
+  it("keeps a pick for the page that replaces one that left before it listened", () => {
+    const { bridge, commands, posted, poster } = listeningTo()
+    commands.pick(page, picked("c1"))
+    bridge.left()
+    bridge.opened(poster)
+    bridge.listening()
+    expect(posted.at(-1)).toEqual(told("c1"))
+  })
+})
+
 describe("the app's own context", () => {
   const context = {
     jsonrpc: "2.0",
@@ -303,6 +418,7 @@ describe("the app's own context", () => {
         ended: () => told.push("ended"),
         dropped: () => told.push("dropped"),
       },
+      undefined,
       after,
     )
     bridge.opened((message) => posted.push(message))

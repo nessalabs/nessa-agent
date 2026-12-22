@@ -17,7 +17,7 @@ import {
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import { VoiceKeyDialog } from "../../settings/ui/voice-key-dialog"
+import { VoiceKeyDialog } from "../../settings/ui/voice-key-button"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import type { WatchedVoiceKey } from "../adapters/watched-voice-key"
 import type { VoiceDecisionsSession } from "../application/ports"

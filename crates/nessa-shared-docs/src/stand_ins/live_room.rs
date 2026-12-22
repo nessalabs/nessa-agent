@@ -38,6 +38,7 @@ pub(super) struct Room {
     pub(super) key: Option<KeyRef>,
     pub(super) generation: u64,
     pub(super) head: u64,
+    pub(super) begins: u64,
     pub(super) changes: Vec<Kept>,
     pub(super) saved: Option<SavedContent>,
     pub(super) contents: HashMap<String, Vec<u8>>,
@@ -73,6 +74,7 @@ impl Room {
             key: None,
             generation: 1,
             head: 0,
+            begins: 0,
             changes: Vec::new(),
             saved: None,
             contents: HashMap::new(),
@@ -123,7 +125,7 @@ impl Room {
         }
         let here = held.filter(|held| held.room == self.id && held.generation == self.generation);
         let start_over = here.is_none();
-        let order = here.map_or(0, |held| held.order);
+        let order = here.map_or(0, |held| held.order).max(self.begins);
         let through = self.saved.as_ref().map_or(0, |saved| saved.through);
         let saved = self.saved.clone().filter(|_| order < through);
         let left_out = self.leaves_out;
@@ -245,6 +247,17 @@ impl Room {
         self.changes.retain(|change| change.order > saved.through);
         self.saved = Some(saved);
         Ok(())
+    }
+
+    pub(super) fn put_back_unsaved(&mut self) {
+        self.generation += 1;
+        self.begins = self.head + 1;
+        self.head = self.begins;
+        for change in &mut self.changes {
+            self.head += 1;
+            change.order = self.head;
+        }
+        self.end(EndReason::Replaced);
     }
 
     pub(super) fn end(&mut self, reason: EndReason) {

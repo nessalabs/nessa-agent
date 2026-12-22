@@ -13,6 +13,7 @@ mod turns;
 mod view;
 
 pub use changes::{ChangeAsk, LiveSettings, SetAccess};
+pub use files::{open_part, private_version, Part, Version};
 pub use first::PublishFirst;
 pub use offer::Offer;
 pub use ports::{

@@ -17,7 +17,7 @@ use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 
 use crate::application::version_policy::TeamRules;
 use crate::{
-    parse_manifest, AppView, PackageError, PackageManifest, VerifiedPackage, MAX_FILES,
+    parse_manifest, AppCommand, AppView, PackageError, PackageManifest, VerifiedPackage, MAX_FILES,
     MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 
@@ -296,6 +296,7 @@ pub struct InstalledApp {
     digest: String,
     source: Option<AppSource>,
     views: Vec<AppView>,
+    commands: Vec<AppCommand>,
     mounted_sidebar: bool,
 }
 
@@ -322,6 +323,10 @@ impl InstalledApp {
         &self.views
     }
 
+    pub fn commands(&self) -> &[AppCommand] {
+        &self.commands
+    }
+
     pub fn mounted_sidebar(&self) -> bool {
         self.mounted_sidebar
     }
@@ -333,6 +338,7 @@ impl InstalledApp {
             digest: manifest.digest(),
             source: manifest.source().cloned(),
             views: manifest.views().to_vec(),
+            commands: manifest.commands().to_vec(),
             mounted_sidebar,
         }
     }

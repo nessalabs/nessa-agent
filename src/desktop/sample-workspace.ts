@@ -20,6 +20,7 @@ import {
   inMemoryTerminals,
   inMemorySource,
   learnFixtureAgents,
+  sampleAnsweredSession,
   sampleAppSession,
   sampleArtifactDigest,
   sampleArtifactSeeds,
@@ -131,7 +132,10 @@ function sampleParts(
     }),
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
-    decisionInsights: sampleDecisionInsights({ now }),
+    decisionInsights: sampleDecisionInsights({
+      now,
+      answeredIn: { sessionId: sampleAnsweredSession, onFollowUp: source.onFollowUp },
+    }),
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
     artifacts,
@@ -145,7 +149,7 @@ function sampleParts(
       : {}),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
-      installed: ["student-workspace", "lab-notes"],
+      installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: ["student-workspace"],
     }),
     ...(scene ? { cloud: sampleCloud(scene, { now, after }) } : {}),

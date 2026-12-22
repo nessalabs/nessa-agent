@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { pickedCommands } from "../../installed-apps/adapters/picked-commands"
 import { act, useContext, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -521,6 +522,7 @@ describe("Plugins", () => {
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,
+    pickedCommands: pickedCommands(),
     installable: true,
     requestId: () => "r",
     listing: {
@@ -531,6 +533,8 @@ describe("Plugins", () => {
           packageVersion: "1.3.0",
           digest: "a".repeat(64),
           setup: { step: "live", trust: "local" },
+          views: [],
+          commands: [],
         } as InstalledApp,
       ],
     },
@@ -671,6 +675,7 @@ describe("the app setup sheet", () => {
           kind: "asked",
           review: pageApp.review,
           turnedOff: [],
+          added: [],
         })),
       } as Partial<InstalledAppsGateway> as InstalledAppsGateway
       await drawn(gateway)
@@ -723,7 +728,7 @@ describe("the app setup sheet", () => {
     })
     expect(update).toHaveBeenCalledOnce()
     await act(async () => root.unmount())
-    answer?.({ kind: "asked", review: pageApp.review, turnedOff: [] })
+    answer?.({ kind: "asked", review: pageApp.review, turnedOff: [], added: [] })
     await vi.waitFor(() => expect(answered).toBe(false))
     expect(update).toHaveBeenCalledOnce()
   })
