@@ -15,7 +15,7 @@ sources:
   - crates/nessa-docs-core/src/edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
+sourceRevision: "19cbb9efa1e987212d6402bfc7a1f079d4de0e21"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactEdits.tla
