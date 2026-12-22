@@ -2,7 +2,13 @@
   outline: none;
 }
 
+.workspace-app-pane .workspace-pane-title {
+  flex-shrink: 1;
+}
+
 .workspace-app-pane-owner {
+  flex-shrink: 1000;
+  min-width: 0;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }

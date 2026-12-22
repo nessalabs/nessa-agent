@@ -88,6 +88,7 @@ function frame(
     gateway?: Partial<InstalledAppsGateway>
     sandbox?: SandboxOrigin | undefined
     installable?: boolean
+    shown?: { readonly view: string; readonly place: "pane" }
   },
 ): State {
   return {
@@ -131,7 +132,7 @@ function frame(
               showSheetIn: () => {},
             }}
           >
-            <MountedAppPage appId={appId} />
+            <MountedAppPage appId={appId} {...options.shown} />
           </InstalledAppsContext.Provider>
         </ClipboardProvider>
       </div>
@@ -175,6 +176,16 @@ export const NotInstalled = frame("removed-app", {
       throw new NessaRpcError("app_not_installed", "App is no longer installed")
     },
   },
+})
+
+export const ReadyInPane = frame("student-workspace", {
+  gateway: sampleInstalledApps(),
+  shown: { view: "main", place: "pane" },
+})
+
+export const ViewRemoved = frame("student-workspace", {
+  gateway: sampleInstalledApps(),
+  shown: { view: "aside", place: "pane" },
 })
 
 export const NoSandbox = frame("student-workspace", {

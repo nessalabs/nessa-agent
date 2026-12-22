@@ -27,6 +27,16 @@ export function sidebarView(app: HasViews): DeclaredView | undefined {
   return app.views.find((view) => view.places.includes("sidebar")) ?? app.views[0]
 }
 
+export function viewTitle(
+  views: readonly AppViewEntry[],
+  shown: { readonly appId: string; readonly view: string },
+): string {
+  const entry = views.find(
+    (each) => each.appId === shown.appId && each.view === shown.view,
+  )
+  return entry?.title ?? appName(shown.appId)
+}
+
 export function paneViews(apps: readonly HasViews[]): readonly AppViewEntry[] {
   return apps.flatMap((app) =>
     app.views

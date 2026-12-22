@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use nessa_types::app_identity::AppViewId;
+use nessa_types::hidden_text::hidden_character;
 
 use super::static_package::PackageError;
 
@@ -157,10 +158,5 @@ fn valid_title(title: &str) -> bool {
     !title.is_empty()
         && title.trim() == title
         && title.chars().count() <= MAX_VIEW_TITLE_CHARS
-        && !title.chars().any(unprintable)
-}
-
-fn unprintable(char: char) -> bool {
-    char.is_control()
-        || matches!(char, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        && !title.chars().any(hidden_character)
 }

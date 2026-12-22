@@ -428,7 +428,7 @@ fn inventory_and_load_refuse_oversized_stored_manifests() {
 #[test]
 fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
     use nessa_local_database::OpenError;
-    for version in [1, 6] {
+    for version in [1, 7] {
         let (_fixture, path) = private_database();
         let _private =
             nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
@@ -445,7 +445,7 @@ fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
         };
         assert!(
             match version {
-                6 => matches!(refused, OpenError::Damaged(_)),
+                7 => matches!(refused, OpenError::Damaged(_)),
                 _ => matches!(refused, OpenError::Upgrade { from: 5, .. }),
             },
             "{refused:?}"
@@ -525,7 +525,7 @@ PRAGMA user_version = 1;",
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
 }
 
 #[test]
@@ -937,7 +937,7 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
 }
 
 fn asked(request_id: &str) -> nessa_app_package::AppsRequester {
@@ -1247,4 +1247,115 @@ fn spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_loca
         store.lowered_trust().unwrap(),
         [all[0].clone(), all[2].clone()]
     );
+}
+
+#[test]
+fn spec_apppane_001_a_version_6_stores_places_become_views() {
+    use nessa_app_package::ViewPlace;
+    use nessa_apps_core::update::VersionTrust;
+    let (_fixture, path) = private_database();
+    let _private =
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!("fixtures/installed_store_v6.sql"))
+        .unwrap();
+    let placed = |app: &str, place: serde_json::Value| {
+        let package = package(app, b"<h1>app</h1>".to_vec());
+        let mut manifest =
+            serde_json::from_slice::<serde_json::Value>(package.manifest().json()).unwrap();
+        manifest["place"] = place;
+        (manifest.to_string(), package)
+    };
+    let plain = package("plain", b"<h1>app</h1>".to_vec());
+    let untouched = String::from_utf8(plain.manifest().json().to_vec()).unwrap();
+    let (sidebar, contents) = placed("pinned", json!("sidebar"));
+    let (nowhere, _) = placed("nowhere", serde_json::Value::Null);
+    for (app, trust, manifest) in [
+        ("pinned", "team", &sidebar),
+        ("nowhere", "local", &nowhere),
+        ("plain", "team", &untouched),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO installed_apps (app_id, manifest) VALUES (?1, ?2)",
+                params![app, manifest.as_bytes()],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO installed_app_setup (app_id, install_id, step, generation, trust)
+                 VALUES (?1, ?1, 3, 0, ?2)",
+                params![app, trust],
+            )
+            .unwrap();
+        for (name, bytes) in contents.assets() {
+            connection
+                .execute(
+                    "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES (?1, ?2, ?3)",
+                    params![app, name, bytes],
+                )
+                .unwrap();
+        }
+    }
+    connection
+        .execute(
+            "INSERT INTO installed_app_mounts (app_id, sidebar) VALUES ('pinned', 1)",
+            [],
+        )
+        .unwrap();
+    for (app, digest, manifest) in [
+        ("pinned", "a".repeat(64), &sidebar),
+        ("plain", plain.digest(), &untouched),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO team_approved_packages (app_id, digest, manifest) VALUES (?1, ?2, ?3)",
+                params![app, digest, manifest.as_bytes()],
+            )
+            .unwrap();
+    }
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let app = |id: &str| ExtensionAppId::new(id).unwrap();
+    let listed = store.inventory().unwrap();
+    let ids: Vec<_> = listed.iter().map(|each| each.app_id().as_str()).collect();
+    assert_eq!(ids, ["nowhere", "pinned", "plain"]);
+    let pinned = &listed[1];
+    assert!(pinned.mounted_sidebar());
+    assert_eq!(pinned.views().len(), 1);
+    assert_eq!(pinned.views()[0].title(), Some("pinned"));
+    assert_eq!(
+        pinned.views()[0].places(),
+        [ViewPlace::Sidebar, ViewPlace::Pane]
+    );
+    assert_eq!(listed[0].views()[0].places(), [ViewPlace::Pane]);
+    assert_eq!(listed[2].digest(), plain.digest());
+    assert!(store.load(&app("pinned")).unwrap().is_some());
+
+    assert_eq!(
+        store.dropped_approvals().unwrap(),
+        vec![nessa_app_package::DroppedApproval {
+            app: app("pinned"),
+            digest: "a".repeat(64),
+            store_version: 7,
+        }]
+    );
+    assert_eq!(store.team_rules().unwrap().approved().count(), 1);
+    assert_eq!(
+        store.lowered_trust().unwrap(),
+        vec![nessa_app_package::LoweredTrust {
+            app: app("pinned"),
+            install_id: "pinned".into(),
+            package_version: Some("1.0.0".into()),
+            before: VersionTrust::ApprovedByTeam,
+            store_version: 7,
+        }]
+    );
+    let trust =
+        |store: &mut InstalledAppStore, id: &str| store.setup(&app(id)).unwrap().unwrap().trust;
+    assert_eq!(trust(&mut store, "pinned"), VersionTrust::Local);
+    assert_eq!(trust(&mut store, "plain"), VersionTrust::ApprovedByTeam);
+    store.remove(&app("pinned")).unwrap();
 }

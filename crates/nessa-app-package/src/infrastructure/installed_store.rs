@@ -180,6 +180,48 @@ UPDATE installed_app_setup SET trust = 'local'
 
 PRAGMA user_version = 6;",
     ),
+    Upgrade::new(
+        6,
+        "INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 7 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN json_type(CAST(manifest AS TEXT), '$.place') IS NOT NULL ELSE 0 END;
+
+DELETE FROM team_approved_package_assets
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 7);
+
+DELETE FROM team_approved_packages
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 7);
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT a.app_id, s.install_id,
+           json_extract(CAST(a.manifest AS TEXT), '$.packageVersion'), s.trust, 7
+    FROM installed_apps a JOIN installed_app_setup s ON s.app_id = a.app_id
+    WHERE s.trust = 'team'
+        AND CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+            THEN json_type(CAST(a.manifest AS TEXT), '$.place') IS NOT NULL ELSE 0 END;
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE app_id IN
+        (SELECT app_id FROM installed_trust_lowered WHERE store_version = 7);
+
+UPDATE installed_apps
+    SET manifest = CAST(
+        CASE WHEN json_extract(CAST(manifest AS TEXT), '$.place') = 'sidebar'
+                AND json_extract(CAST(manifest AS TEXT), '$.server') IS NULL
+            THEN json_set(json_remove(CAST(manifest AS TEXT), '$.place'), '$.views',
+                json_array(json_object('id', 'main', 'title', substr(app_id, 1, 40),
+                    'places', json_array('sidebar', 'pane'))))
+            ELSE json_remove(CAST(manifest AS TEXT), '$.place') END
+        AS BLOB)
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN json_type(CAST(manifest AS TEXT), '$.place') IS NOT NULL ELSE 0 END;
+
+PRAGMA user_version = 7;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;

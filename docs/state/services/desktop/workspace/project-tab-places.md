@@ -123,8 +123,6 @@ or terminal lives in another project and the page follows it there, the old
 tab keeps what was left beside that pane and the new tab shows it (its own
 saved split when that split holds it, else alone). Within one project the
 panes stay as they are and become the followed tab's, so the view does not
-jump. An app's page has no project: opened beside a chat it joins that tab's
-split, and opened in place it shows outside the tabs while the tab it left
-keeps its own panes. Switching gateways saves and
-restores the window's panes per gateway (`panesByWorkspace`), which is
-outside this model.
+jump. An app's page has no project: with a project in front it opens
+beside the tab's chat, or the coordinator when the tab shows none, and joins that
+tab's layout.

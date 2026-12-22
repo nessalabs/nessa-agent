@@ -33,6 +33,7 @@ type MountPhase =
   | { readonly kind: "view_removed" }
   | { readonly kind: "unshowable"; readonly message: string; readonly details: string }
   | { readonly kind: "unavailable"; readonly message: string; readonly details: string }
+  | { readonly kind: "took_keyboard" }
   | { readonly kind: "crashed" }
 
 export function MountedAppPage({
@@ -121,6 +122,13 @@ export function MountedAppPage({
       .read(appId)
       .then(async (checked) => {
         if (cancelled) return
+        if (
+          place === "pane" &&
+          !checked.review.views.some((declared) => declared.id === view)
+        ) {
+          setPhase({ kind: "view_removed" })
+          return
+        }
         const prepared = await prepareMountedPackage(checked)
         if (cancelled) return
         if (prepared.kind === "ready") {
@@ -163,7 +171,7 @@ export function MountedAppPage({
     return () => {
       cancelled = true
     }
-  }, [appId, gateway, sandbox, reloadNonce, generation, place])
+  }, [appId, gateway, sandbox, reloadNonce, generation, place, view])
 
   const handleOpenStandalone = () => {
     if (!gateway || !installable || openingStandalone) return
@@ -199,6 +207,7 @@ export function MountedAppPage({
               )
             }
             onPressed={onPressed}
+            onKeepsTakingKeys={() => setPhase({ kind: "took_keyboard" })}
             hostKey={switcherKey}
             onHostKey={() => openSwitcher("open")}
             onTimeout={() =>
@@ -279,6 +288,27 @@ export function MountedAppPage({
               title="This page is no longer in the app"
               description={`${appName(appId)} was updated and doesn’t have this page any more.`}
               copy={<CopyErrorDetails details="app_view_removed" />}
+            />
+          </div>
+        ) : phase.kind === "took_keyboard" ? (
+          <div
+            className="mounted-app-state"
+            role="alert"
+            data-mounted-app-state="took_keyboard"
+          >
+            <FailureState
+              title="Nessa stopped this page"
+              description="It kept taking the keyboard while you were working elsewhere."
+              copy={<CopyErrorDetails details="app_took_keyboard" />}
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReloadNonce((n) => n + 1)}
+                >
+                  Reload
+                </Button>
+              }
             />
           </div>
         ) : phase.kind === "crashed" ? (

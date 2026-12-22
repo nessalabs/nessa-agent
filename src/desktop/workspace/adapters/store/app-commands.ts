@@ -9,11 +9,12 @@ export function openAppView({
   app: AppViewRef
   beside: boolean
 }): WorkspaceCommand {
-  return (dispatch, _getState, { measure }) => {
+  return (dispatch, _getState, { measure, newId }) => {
+    const opened = { app, room: measure(), draftId: newId() }
     dispatch(
       beside
-        ? workspaceActions.openedAppBeside({ app, room: measure() })
-        : workspaceActions.openApp({ app }),
+        ? workspaceActions.openedAppBeside(opened)
+        : workspaceActions.openApp(opened),
     )
   }
 }

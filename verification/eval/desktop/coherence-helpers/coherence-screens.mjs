@@ -170,6 +170,22 @@ async function openTerminal(page, within) {
   await page.waitForTimeout(400)
 }
 
+const appPaneSources = [
+  "src/desktop/workspace/ui/panes/app-pane.",
+  "src/desktop/installed-apps/ui/mounted-app-page.",
+  "src/desktop/widgets/app/ui/sandboxed-document-frame.tsx",
+]
+
+async function openAppPane(page, query) {
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill(query)
+  await page.locator('.workspace-switcher [role="group"][aria-label="Apps"]').waitFor()
+  await page.keyboard.press("Enter")
+  await page.locator(".workspace-app-pane [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function issuesLayout(page) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
@@ -183,6 +199,46 @@ async function issuesLayout(page) {
 }
 
 export const screens = [
+  {
+    name: "app-pane",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await openAppPane(page, "Results of the spring")
+      await page.locator(".sidebar-mounted-app").hover()
+    },
+    sources: [
+      ...appPaneSources,
+      "src/desktop/installed-apps/ui/mounted-app-rows.tsx",
+      "src/desktop/installed-apps/ui/mounted-app-menu.tsx",
+    ],
+  },
+  {
+    name: "app-pane-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 940, height: 700 },
+    open: (page) => openAppPane(page, "Results of the spring"),
+    sources: appPaneSources,
+  },
+  {
+    name: "project-app-pane",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side")
+        .getByText("desktop-app", { exact: true })
+        .first()
+        .click()
+      await page.locator(".project-page").waitFor()
+      await openAppPane(page, "Student workspace")
+    },
+    sources: [...appPaneSources, "src/desktop/installed-apps/ui/open-app-beside.tsx"],
+  },
   {
     name: "terminal-pane",
     page: "/desktop.html",

@@ -294,7 +294,14 @@ export function QuickSwitcher({
                 }
                 {...rowParts(row)}
               >
-                {index === clamped ? <RowKeys mode={mode} /> : null}
+                {index === clamped ? (
+                  <RowKeys
+                    beside={
+                      mode === "split" ||
+                      (row.kind === "app" && row.entry.opens === "beside")
+                    }
+                  />
+                ) : null}
               </ListRow>
             ))
             // A row with no group (the bare "new session" line) stays an option
@@ -333,10 +340,10 @@ export function QuickSwitcher({
  * of hints: open it — beside, when the switcher opened to put something
  * there — and, jumping, ⌘↩ to open it beside instead.
  */
-function RowKeys({ mode }: { mode: SwitcherMode }) {
+function RowKeys({ beside }: { beside: boolean }) {
   return (
     <span className="workspace-result-keys" aria-hidden="true">
-      {mode === "split" ? (
+      {beside ? (
         <>
           Open Beside <Kbd>↩</Kbd>
         </>

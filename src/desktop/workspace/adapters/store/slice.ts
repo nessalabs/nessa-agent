@@ -83,6 +83,12 @@ import type { ShareChange } from "../../application/workspace-state"
 
 type Payload<T> = PayloadAction<T>
 
+interface OpenedApp {
+  readonly app: AppViewRef
+  readonly room: PaneRoom | undefined
+  readonly draftId: string
+}
+
 const workspaceSlice = createSlice({
   name: "workspace",
   initialState: initialWorkspace as WorkspaceState,
@@ -146,8 +152,7 @@ const workspaceSlice = createSlice({
       panes.openSession(state, payload),
     openTerminal: (state, { payload }: Payload<{ terminalId: string; pane?: PaneKey }>) =>
       panes.openTerminal(state, payload),
-    openApp: (state, { payload }: Payload<{ app: AppViewRef; pane?: PaneKey }>) =>
-      panes.openApp(state, payload),
+    openApp: (state, { payload }: Payload<OpenedApp>) => panes.openApp(state, payload),
     terminalsListed: (
       state,
       { payload }: Payload<{ terminals: Readonly<Record<string, TerminalEntry>> }>,
@@ -229,12 +234,8 @@ const workspaceSlice = createSlice({
         replace?: boolean
       }>,
     ) => panes.openTerminalBeside(state, payload),
-    openedAppBeside: (
-      state,
-      {
-        payload,
-      }: Payload<{ app: AppViewRef; target?: PaneKey; room: PaneRoom | undefined }>,
-    ) => panes.openAppBeside(state, payload),
+    openedAppBeside: (state, { payload }: Payload<OpenedApp>) =>
+      panes.openAppBeside(state, payload),
     openPage: (state, { payload }: Payload<{ pageId: string; pane?: PaneKey }>) =>
       panes.openPage(state, payload),
     openedPageBeside: (

@@ -854,16 +854,21 @@ fn wire_app(
     setup: Option<nessa_app_package::AppSetup>,
     setup_runs: bool,
 ) -> InstalledApp {
+    let admitted = admits_use(setup.as_ref(), setup_runs);
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
         digest: app.digest,
         source: app.source,
-        views: app.views.iter().map(wire_view).collect(),
+        views: app
+            .views
+            .iter()
+            .filter(|_| admitted)
+            .map(wire_view)
+            .collect(),
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
-        mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))
-            .then_some(true),
+        mounted_sidebar: (app.mounted_sidebar && admitted).then_some(true),
         setup: setup.map(|setup| wire_setup(setup, setup_runs)),
     }
 }

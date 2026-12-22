@@ -1,8 +1,9 @@
 import { memo } from "react"
 import { appName } from "../../../installed-apps/model/app-name"
+import { viewTitle } from "../../../installed-apps/model/app-views"
 import type { PaneFrame } from "../../../split-panes"
 import type { PanePlacement } from "../../../split-panes/model/pane-sizing"
-import { DesktopIcon } from "../../../ui/icons"
+import { AppFace } from "../../../ui/app-face/app-face"
 import { tooltip } from "../../../ui/tooltip"
 import { widgetBodyAttribute } from "../../../widgets/ui/widget-body"
 import type { AppViewRef } from "../../model/pane-item"
@@ -26,11 +27,8 @@ export const AppPane = memo(function AppPane({
   const key = placement.key
   const focusHandlers = usePaneFocus(key)
   const content = useAppContent()
-  const entry = usePaneViews().find(
-    (each) => each.appId === app.appId && each.view === app.view,
-  )
   const name = appName(app.appId)
-  const title = entry?.title ?? name
+  const title = viewTitle(usePaneViews(), app)
   return (
     <article
       className="workspace-pane workspace-app-pane"
@@ -47,7 +45,7 @@ export const AppPane = memo(function AppPane({
         multi={multi}
         name={
           <>
-            <DesktopIcon name="installApp" size={16} />
+            <AppFace face={{ kind: "app", name }} size={16} />
             <span className="workspace-pane-title workspace-truncate" {...tooltip(title)}>
               {title}
             </span>

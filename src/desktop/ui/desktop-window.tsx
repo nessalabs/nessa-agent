@@ -85,7 +85,10 @@ const placeViews = {
 }
 
 const renderMountedApp = (shown: ShownApp) => (
-  <SurfaceBoundary key={shown.appId} place="inline">
+  <SurfaceBoundary
+    key={`${shown.place}:${shown.appId}:${shown.view ?? ""}`}
+    place="inline"
+  >
     <Suspense fallback={null}>
       <mountedAppPage.Surface {...shown} />
     </Suspense>

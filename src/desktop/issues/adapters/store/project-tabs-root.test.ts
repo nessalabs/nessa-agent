@@ -295,10 +295,15 @@ describe("project tabs against random runs", () => {
           const app = { appId: "notes", view: ["main", "aside"][pick(2)] as string }
           store.dispatch(
             move === 28
-              ? workspaceActions.openApp({ app })
+              ? workspaceActions.openApp({
+                  app,
+                  room: { width: 1400, height: 900, spare: 240 },
+                  draftId: "d",
+                })
               : workspaceActions.openedAppBeside({
                   app,
                   room: { width: 1400, height: 900, spare: 240 },
+                  draftId: "d",
                 }),
           )
           const panes = store.getState().workspace.panes
@@ -585,7 +590,7 @@ describe("project tabs against random runs", () => {
     check(store, "chat opened beside terminal")
   })
 
-  it("[APPPANE-002|unit|view-in-project-tab] keeps a view opened beside a chat in that tab, and shows one opened in place outside the tabs", async () => {
+  it("[APPPANE-002|unit|view-in-project-tab] keeps a view opened beside a chat in that tab, and one opened in place beside the coordinator", async () => {
     const store = await start()
     const app = { appId: "notes", view: "main" }
     const shownView = () =>
@@ -596,6 +601,7 @@ describe("project tabs against random runs", () => {
       workspaceActions.openedAppBeside({
         app,
         room: { width: 1400, height: 900, spare: 240 },
+        draftId: "d",
       }),
     )
     expect(store.getState().issues.places.shown).toEqual({
@@ -611,13 +617,17 @@ describe("project tabs against random runs", () => {
     store.dispatch(showProject("desktop"))
     expect(shownView()).toBe(true)
 
+    const room = { width: 1400, height: 900, spare: 240 }
     store.dispatch(showProject("gateway"))
-    store.dispatch(workspaceActions.openApp({ app }))
-    expect(store.getState().issues.places.shown).toEqual({ kind: "panes" })
+    fromNewTab(store, "gateway", { kind: "tasks" })
+    store.dispatch(workspaceActions.openApp({ app, room, draftId: "d" }))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "gateway",
+    })
+    expect(paneIds(store.getState().workspace.panes)).toContain(lead("gateway"))
     expect(shownView()).toBe(true)
-    store.dispatch(showProject("gateway"))
-    store.dispatch(showLead("gateway"))
-    expect(paneIds(store.getState().workspace.panes)).toEqual([lead("gateway")])
+    check(store, "app opened from a tab with no pane")
   })
 
   it("keeps a tab's split when another way of changing the front tab opens a browser", async () => {

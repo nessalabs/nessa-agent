@@ -8,10 +8,18 @@ const APP = "semester-notes"
 const FOCUSED = "data-pane-focused"
 
 const html = `<!doctype html><html><body>
-<output id="told"></output><output id="run"></output>
+<output id="told"></output><output id="run"></output><output id="keys"></output>
+<button id="grab">Grab</button>
 <textarea id="note" style="width:80%;height:120px"></textarea>
 <script>
 document.getElementById("run").textContent = Math.random().toString(36).slice(2)
+addEventListener("keydown", function (event) {
+  if (event.ctrlKey || event.metaKey)
+    document.getElementById("keys").textContent += event.code + " "
+}, true)
+document.getElementById("grab").onclick = function () {
+  setInterval(function () { document.getElementById("note").focus() }, 50)
+}
 addEventListener("message", function (event) {
   if (!event.data || event.data.method !== "nessa/app-context") return
   var told = event.data.params
@@ -84,6 +92,12 @@ export default story(
         abort,
         `${view} to be the focused pane`,
       )
+    const press = async (view: string, target: string) => {
+      const frame = await pane(view).locator("iframe").boundingBox()
+      assert.ok(frame)
+      await page.mouse.move(frame.x + 4, frame.y + frame.height - 4, { steps: 3 })
+      await inside(view).locator(target).click()
+    }
     const pick = async (query: string) => {
       await page.keyboard.press("ControlOrMeta+KeyK")
       await page.locator('[role="dialog"] input').fill(query)
@@ -105,7 +119,8 @@ export default story(
     await focused("aside")
     const run = await inside("aside").locator("#run").textContent()
     assert.ok(run)
-    await inside("aside").locator("#note").fill("kept while panes move")
+    await press("aside", "#note")
+    await page.keyboard.type("kept while panes move")
 
     const chat = page.locator("article[data-pane-key]:not([data-app-pane])")
     await chat.locator("textarea").first().click()
@@ -115,7 +130,7 @@ export default story(
       abort,
       "the chat to take focus back",
     )
-    await inside("aside").locator("#note").click()
+    await press("aside", "#note")
     await focused("aside")
     await page.keyboard.type("!")
     assert.match(
@@ -126,16 +141,17 @@ export default story(
 
     const row = page.locator(".sidebar-mounted-app").filter({ hasText: "Semester notes" })
     await row.hover()
-    await page.getByRole("button", { name: "Open Semester notes Beside" }).click()
+    await page.getByRole("button", { name: "More for Semester notes" }).click()
+    await page.getByRole("menuitem", { name: "Open Beside" }).click()
     await inside("home").getByText("home in pane").waitFor()
     await focused("home")
     assert.equal(await panes.count(), 3)
-    await inside("aside").locator("#note").click()
+    await press("aside", "#note")
     await focused("aside")
-    await inside("home").locator("#note").click()
+    await press("home", "#note")
     await focused("home")
 
-    const edge = page.locator('.split-panes-grid [role="separator"]').last()
+    const edge = page.locator('.split-panes-grid [role="separator"]').first()
     const box = await edge.boundingBox()
     assert.ok(box)
     const before = (await pane("aside").boundingBox())?.width
@@ -152,7 +168,7 @@ export default story(
       "the divider to follow the pointer over an app's page",
     )
 
-    await inside("aside").locator("#note").click()
+    await press("aside", "#note")
     await pick("Side chat")
     await focused("aside")
     assert.equal(
@@ -160,6 +176,32 @@ export default story(
       3,
       "APPPANE-002 view-shown-once: a view already shown is focused, not drawn twice",
     )
+    assert.doesNotMatch(
+      (await inside("aside").locator("#keys").textContent()) ?? "",
+      /KeyK/,
+      "APPPANE-003 the-windows-key-leaves-the-page: the page never hears the switcher's key",
+    )
+
+    const composer = chat.locator("textarea").first()
+    await press("home", "#grab")
+    await composer.click()
+    await page.keyboard.type("a private thought, typed slowly", { delay: 40 })
+    assert.match(
+      await composer.inputValue(),
+      /thought, typed slowly$/,
+      "APPPANE-003 typing-stays-in-the-chat: a page that takes the keyboard gives it back",
+    )
+    await pane("home").locator('[data-mounted-app-state="took_keyboard"]').waitFor()
+    assert.equal(await pane("home").getAttribute(FOCUSED), null)
+
+    const left = async () => (await pane("aside").boundingBox())?.x ?? 0
+    const place = await left()
+    await press("aside", "#note")
+    await focused("aside")
+    await composer.click()
+    await page.keyboard.press("Control+Alt+ArrowRight")
+    await waitFor(left, (x) => x !== place, abort, "the app's pane to change places")
+
     await pane("home").getByRole("button", { name: "Close Pane" }).click()
     await waitFor(
       () => panes.count(),

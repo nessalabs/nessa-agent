@@ -8,7 +8,7 @@ import {
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
-import { wholeAppView } from "../model/app-views"
+import { wholeAppView, type DeclaredView } from "../model/app-views"
 
 function utf8Base64(text: string): string {
   const bytes = new TextEncoder().encode(text)
@@ -28,6 +28,16 @@ async function sha256Hex(text: string): Promise<string> {
 const labHtml =
   "<!doctype html><title>Lab notes</title><h1>Lab notes</h1><p>No experiments yet.</p>"
 
+const labViews: readonly DeclaredView[] = [
+  { id: "main", title: "Lab notes", places: ["sidebar", "pane"], opens: "here" },
+  {
+    id: "results",
+    title: "Results of the spring term experiments",
+    places: ["pane"],
+    opens: "beside",
+  },
+]
+
 async function labManifest(): Promise<string> {
   return JSON.stringify({
     schemaVersion: 1,
@@ -36,6 +46,7 @@ async function labManifest(): Promise<string> {
     entrypoint: "index.html",
     icon: null,
     requestedCapabilities: ["artifacts", "tabs"],
+    views: labViews,
     assets: [
       {
         path: "index.html",
@@ -56,6 +67,7 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
     entrypoint: string
     requestedCapabilities: AppCapability[]
     assets: readonly unknown[]
+    views?: InstalledApp["views"]
   }
   const digest = await sha256Hex(manifest)
   return {
@@ -71,7 +83,7 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
       digest,
       requestedCapabilities: parsed.requestedCapabilities,
       desktop: [],
-      views: [wholeAppView],
+      views: parsed.views ?? [wholeAppView],
       trust: "local",
     },
   }
@@ -79,9 +91,13 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
 
 export function sampleInstalledApps({
   installed: before = [STUDENT],
-}: { readonly installed?: readonly string[] } = {}): InstalledAppsGateway {
+  pinned = before,
+}: {
+  readonly installed?: readonly string[]
+  readonly pinned?: readonly string[]
+} = {}): InstalledAppsGateway {
   const installed = new Set(before)
-  const mounted = new Set(before)
+  const mounted = new Set(pinned)
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([

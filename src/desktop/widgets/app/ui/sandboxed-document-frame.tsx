@@ -3,12 +3,14 @@ import { appDocument, cspPolicy } from "../model/csp"
 import { copyJson } from "../model/json-rpc"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
+import { guardFrameFocus, type FrameFocusGuard } from "../adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../application/ports"
 import type { ChordEvent } from "../../../model/keyboard"
 
 export const pageOpenLink = "ui/open-link"
 export const pageSaveFile = "ui/save-file"
 export const pagePressed = "ui/pressed"
+export const pageFocused = "ui/focused"
 export const pageKey = "ui/key"
 export const hostContextNotification = "nessa/host-context"
 export const pageCall = "nessa/call"
@@ -116,19 +118,30 @@ if(url.host==="page.invalid")return;
 event.preventDefault();
 parent.postMessage({jsonrpc:"2.0",method:"${pageOpenLink}",params:{url:url.href}},"*")
 },true);
-function pressed(){parent.postMessage({jsonrpc:"2.0",method:"${pagePressed}"},"*")}
-document.addEventListener("pointerdown",pressed,true);
-window.addEventListener("focus",pressed)
 })()</script>`
 
-function keyScript(key: ChordEvent): string {
+function pressScript(proof: string): string {
   return `<script>(function(){
-var key=${JSON.stringify(key)};
+document.currentScript.remove();
+var proof=${JSON.stringify(proof)};
+window.addEventListener("pointerdown",function(event){
+if(event.isTrusted)parent.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+window.addEventListener("focus",function(){
+parent.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
+})
+})()</script>`
+}
+
+function keyScript(key: ChordEvent, proof: string): string {
+  return `<script>(function(){
+document.currentScript.remove();
+var key=${JSON.stringify(key)},proof=${JSON.stringify(proof)};
 window.addEventListener("keydown",function(event){
 for(var part in key)if(event[part]!==key[part])return;
 event.preventDefault();
 event.stopImmediatePropagation();
-if(!event.repeat)parent.postMessage({jsonrpc:"2.0",method:"${pageKey}"},"*")
+if(event.isTrusted&&!event.repeat)parent.postMessage({jsonrpc:"2.0",method:"${pageKey}",params:{proof:proof}},"*")
 },true)
 })()</script>`
 }
@@ -179,11 +192,12 @@ export function sandboxedDocument(
     readonly theme: "light" | "dark"
     readonly tokens: Readonly<Record<string, string>>
   },
-  hostKey?: ChordEvent,
+  host?: { readonly proof: string; readonly key?: ChordEvent },
 ): string {
   const tokens = hostTheme ? hostTokensStyle(hostTheme.theme, hostTheme.tokens) : ""
-  const keys = hostKey ? keyScript(hostKey) : ""
-  return appDocument(tokens + linkScript + keys + html, noNetwork)
+  const presses = host ? pressScript(host.proof) : ""
+  const keys = host?.key ? keyScript(host.key, host.proof) : ""
+  return appDocument(tokens + linkScript + presses + keys + html, noNetwork)
 }
 
 export function openableLink(url: unknown): string | undefined {
@@ -215,6 +229,7 @@ export function SandboxedDocumentFrame({
   onOpenLink,
   onSaveFile,
   onPressed,
+  onKeepsTakingKeys,
   hostKey,
   onHostKey,
   onReady,
@@ -231,6 +246,7 @@ export function SandboxedDocumentFrame({
   onOpenLink?: (url: string) => void
   onSaveFile?: (file: ExportableFile) => void
   onPressed?: () => void
+  onKeepsTakingKeys?: () => void
   hostKey?: ChordEvent
   onHostKey?: () => void
   onReady?: () => void
@@ -250,6 +266,7 @@ export function SandboxedDocumentFrame({
     onOpenLink,
     onSaveFile,
     onPressed,
+    onKeepsTakingKeys,
     onHostKey,
     onReady,
     onTimeout,
@@ -260,12 +277,28 @@ export function SandboxedDocumentFrame({
     onOpenLink,
     onSaveFile,
     onPressed,
+    onKeepsTakingKeys,
     onHostKey,
     onReady,
     onTimeout,
     onCrashed,
     bridge,
   }
+  const guard = useRef<FrameFocusGuard | undefined>(undefined)
+  const guarded = onPressed !== undefined
+  useEffect(() => {
+    if (!guarded || !frame.current) return
+    const made = guardFrameFocus(frame.current, {
+      held: () => callbacks.current.onPressed?.(),
+      keepsTaking: () => callbacks.current.onKeepsTakingKeys?.(),
+    })
+    guard.current = made
+    return () => {
+      guard.current = undefined
+      made.end()
+    }
+  }, [guarded, sandbox, html, remounts])
+
   const poster = useRef<((message: unknown) => void) | undefined>(undefined)
   const listening = useRef(false)
 
@@ -280,6 +313,9 @@ export function SandboxedDocumentFrame({
     const view = element?.ownerDocument.defaultView
     if (!element || !view) return
     ready.current = false
+    let proof = crypto.randomUUID()
+    const proven = (params: unknown) =>
+      (params as { proof?: unknown } | undefined)?.proof === proof
     const documentLeft = () => {
       if (!poster.current) return
       poster.current = undefined
@@ -299,6 +335,7 @@ export function SandboxedDocumentFrame({
       if (message.method === sandboxMethods.proxyReady) {
         view.clearTimeout(deadline)
         ready.current = true
+        proof = crypto.randomUUID()
         const hostTheme = injectRef.current
           ? readNessaHostTheme(element.ownerDocument)
           : undefined
@@ -307,7 +344,10 @@ export function SandboxedDocumentFrame({
             jsonrpc: "2.0",
             method: sandboxMethods.resourceReady,
             params: {
-              html: sandboxedDocument(html, hostTheme, hostKeyRef.current),
+              html: sandboxedDocument(html, hostTheme, {
+                proof,
+                key: hostKeyRef.current,
+              }),
               policy: cspPolicy(noNetwork),
               allow: "",
               checkWithin: 10_000,
@@ -339,9 +379,12 @@ export function SandboxedDocumentFrame({
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
       } else if (message.method === pagePressed) {
-        if (view.document.activeElement === element) callbacks.current.onPressed?.()
+        if (proven(message.params)) guard.current?.pressed(event.timeStamp)
+      } else if (message.method === pageFocused) {
+        guard.current?.focused(event.timeStamp)
       } else if (message.method === pageKey) {
-        if (view.document.activeElement === element) callbacks.current.onHostKey?.()
+        if (view.document.activeElement === element && proven(message.params))
+          callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
         listening.current = true
         callbacks.current.bridge?.listening()
