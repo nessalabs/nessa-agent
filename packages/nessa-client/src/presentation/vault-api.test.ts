@@ -7,7 +7,11 @@ import { NessaRpcError } from "../application/rpc-error.js"
 import { NessaVaultError } from "../application/vault-error.js"
 describe("local vault controls", () => {
   it("uses the authenticated requester without exposing entries", async () => {
-    const request = vi.fn(async () => ({ state: "unlocked" }))
+    const request = vi.fn(async () => ({
+      state: "unlocked",
+      shortPassword: true,
+      retryAfterSeconds: 0,
+    }))
     const api = createVaultApi({ request })
     await api.setup("private phrase words")
     await api.unlock("private phrase words")
@@ -22,6 +26,23 @@ describe("local vault controls", () => {
     await expect(vaultStatus({ state: "unlocked", key: "secret" })).rejects.toThrow()
     await expect(vaultStatus(Object.create({ state: "unlocked" }))).rejects.toThrow()
     await expect(vaultStatus({ state: "unknown" })).rejects.toThrow()
+  })
+  it("answers a made code and takes a lost confirmation as not confirmed", async () => {
+    const request = vi.fn(async (): Promise<unknown> => ({ code: "A".repeat(34) }))
+    const api = createVaultApi({ request })
+    expect(await api.makeRecoveryCode()).toEqual({ code: "A".repeat(34) })
+    request.mockRejectedValue(new Error("private transport text"))
+    await expect(api.confirmRecoveryCode("typed")).rejects.toMatchObject({
+      refusal: "vault_recovery_code_not_confirmed",
+    })
+    await expect(api.unlockWithRecoveryCode("typed")).rejects.toMatchObject({
+      refusal: undefined,
+    })
+    expect(request.mock.calls).toEqual([
+      ["vault.makeRecoveryCode", {}],
+      ["vault.confirmRecoveryCode", { code: "typed" }],
+      ["vault.unlockWithRecoveryCode", { code: "typed" }],
+    ])
   })
   it("sends change once and treats an unknown reply as an unconfirmed change", async () => {
     const request = vi.fn(async () => {

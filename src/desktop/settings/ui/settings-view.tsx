@@ -13,12 +13,6 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
  * `settings-tabs.tsx`; the pieces they are built from, over the UI kit's, in
  * `settings-controls.tsx`.
  *
- * Opened from "nessa Studio" at the foot of the app's sidebar (or ⌘,); in
- * Settings that same place reads "nessa Studio" with a back chevron, and
- * returns to the app. The sidebar toggle sits where the app's does and ⌘B
- * works the same; with the sidebar hidden, a back chevron beside the toggle
- * is the way out. Esc does not close Settings.
- *
  * This module is the way in. The orchestration is `useSettingsSurface`; the
  * markup is `SettingsLayout`.
  */

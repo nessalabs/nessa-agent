@@ -14,6 +14,11 @@ import {
 import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
+import {
+  libraryToOpen,
+  openLibraryEventName,
+  type LibraryOpening,
+} from "../../../library/open-library"
 import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
@@ -56,7 +61,7 @@ export function useSidebarViewState(
    * Tasks for work passes, so what it brings is never left under the panel.
    */
   dockPanel: () => void,
-  libraryPlace?: () => void,
+  libraryPlace?: (at?: LibraryOpening) => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
@@ -66,7 +71,10 @@ export function useSidebarViewState(
   const sent = useRef(state)
   const dispatch = useCallback(
     (asked: SidebarViewEvent) => {
-      const elsewhere = asked.type === "showLibrary" && libraryPlace !== undefined
+      const elsewhere =
+        libraryPlace !== undefined && asked.type === "showLibrary"
+          ? () => libraryPlace(asked.at)
+          : null
       const event: SidebarViewEvent = elsewhere ? { type: "workspaceMoved" } : asked
       const next = nextSidebarView(sent.current, event)
       if (
@@ -77,7 +85,7 @@ export function useSidebarViewState(
         dockPanel()
       sent.current = next
       dispatchView(event)
-      if (elsewhere) libraryPlace()
+      elsewhere?.()
     },
     [dockPanel, libraryPlace],
   )
@@ -100,8 +108,16 @@ export function useSidebarViewState(
       const place = placeToOpen(event)
       if (place) dispatch({ type: "pick", place })
     }
+    const showLibrary = (event: Event) => {
+      const at = libraryToOpen(event)
+      if (at) dispatch({ type: "showLibrary", at: { ...at } })
+    }
     window.addEventListener(openPlaceEventName, open)
-    return () => window.removeEventListener(openPlaceEventName, open)
+    window.addEventListener(openLibraryEventName, showLibrary)
+    return () => {
+      window.removeEventListener(openPlaceEventName, open)
+      window.removeEventListener(openLibraryEventName, showLibrary)
+    }
   }, [dispatch])
   return useMemo(() => ({ state, dispatch }), [state, dispatch])
 }

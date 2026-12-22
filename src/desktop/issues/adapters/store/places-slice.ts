@@ -5,6 +5,7 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
+import type { LibraryOpening } from "../../../library"
 import type { ArtifactChoices } from "../../../workspace/model/chat-details"
 import type { FilePart } from "../../../workspace/model/transcript"
 import {
@@ -35,6 +36,7 @@ export interface PlacesState {
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
   readonly apps: AppOpenings
+  readonly libraryOpening: LibraryOpening | null
 }
 
 const initialState: PlacesState = {
@@ -45,6 +47,7 @@ const initialState: PlacesState = {
   sorts: {},
   parking: noParking,
   apps: noAppOpenings,
+  libraryOpening: null,
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -247,6 +250,15 @@ const placesSlice = createSlice({
       change(state, payload.project, (tabs) => tabs),
     leadShown: (state, { payload }: PayloadAction<Opening>) =>
       change(state, payload.project, tabsModel.toLead),
+    libraryOpenedAt: (
+      state,
+      { payload }: PayloadAction<{ at: LibraryOpening; draftId: string }>,
+    ) => ({
+      ...change(state, librarySpace, tabsModel.toLead),
+      libraryOpening: payload.at,
+    }),
+    libraryOpeningTaken: (state) =>
+      state.libraryOpening === null ? state : { ...state, libraryOpening: null },
     tabSelected: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
       change(state, payload.project, (tabs) => tabsModel.select(tabs, payload.tab)),
     tabMoved: (
@@ -776,6 +788,9 @@ export function projectsGone(
 
 export const selectIssuesShown = (state: { issues: { places: PlacesState } }) =>
   state.issues.places.shown
+
+export const selectLibraryOpening = (state: { issues: { places: PlacesState } }) =>
+  state.issues.places.libraryOpening
 
 export const selectCreating = (state: { issues: { places: PlacesState } }) =>
   state.issues.places.creating

@@ -117,6 +117,17 @@ pub fn catalog_agents() -> Option<std::path::PathBuf> {
     None
 }
 
+/// The folder standing in for the computer's key store, when the world placed
+/// one. Always `None` outside an eval build, which never reads the real one.
+pub fn key_store() -> Option<std::path::PathBuf> {
+    #[cfg(feature = "active")]
+    {
+        control::key_store()
+    }
+    #[cfg(not(feature = "active"))]
+    None
+}
+
 /// The world's stand-in for the program a catalog agent names by `basename`,
 /// when it placed one. Always `None` outside an eval build.
 pub fn program(basename: &str) -> Option<std::path::PathBuf> {
@@ -144,6 +155,7 @@ mod tests {
         assert!(Flag::ALL.into_iter().all(|guard| !flag(guard)));
         assert!(agent_environment().is_empty());
         assert!(catalog_agents().is_none());
+        assert!(key_store().is_none());
         assert!(program("stand-in").is_none());
         before_statement();
     }

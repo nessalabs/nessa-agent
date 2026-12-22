@@ -63,6 +63,7 @@ export type EvalFeature =
   | "slow-store"
   | "flags"
   | "login-shell"
+  | "key-store"
   | "model-choices"
   | "catalog-agents"
 
@@ -739,6 +740,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E3",
     means: "a stand-in login shell (control/login-shell) the gateway captures from",
     evalFeature: "login-shell",
+    absence: evalWorld,
+  },
+  "fault.keyStore": {
+    phase: "E3",
+    means:
+      "a stand-in key store (the control/key-store folder) for the key a short vault password needs",
+    evalFeature: "key-store",
     absence: evalWorld,
   },
   "catalog.modelChoices": {

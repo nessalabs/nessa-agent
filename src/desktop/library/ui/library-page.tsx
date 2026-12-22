@@ -23,14 +23,15 @@ import {
 } from "../../workspace/adapters/store/selectors"
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
-import {
-  LibraryFilters,
-  LibraryResults,
-  type LibraryLayout,
-  type RowActions,
-} from "./library-gallery"
+import { browsingProjects, type LibraryTab } from "../model/library-place"
+import { LibraryFilters, type LibraryLayout } from "./library-filters"
+import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
+import { LibraryResults } from "./library-gallery"
+import { useLibraryPlace } from "./library-provider"
+import type { RowActions } from "./library-row-menu"
 import { useLibraryFeed } from "./use-library-feed"
 import { LibraryHost } from "../library-host"
+import { useLibraryShelf } from "./use-library-shelf"
 import "./library.css"
 
 export const layoutPreference = storedPreference<LibraryLayout>({
@@ -40,13 +41,13 @@ export const layoutPreference = storedPreference<LibraryLayout>({
   serialize: (layout) => layout,
 })
 
-type LibraryTab = "recents" | "artifacts" | "projects"
-
 const libraryTabs: Readonly<Record<LibraryTab, string>> = {
   recents: "Recents",
   artifacts: "Artifacts",
   projects: "Projects",
 }
+
+const noGateways: readonly string[] = []
 
 function tabOf(value: unknown): LibraryTab {
   return value === "artifacts" || value === "projects" ? value : "recents"
@@ -92,89 +93,125 @@ export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const [tab, setTab] = useState<LibraryTab>("recents")
-  const [folder, setFolder] = useState<string | null>(null)
   const [question, setQuestion] = useState<LibraryQuestion>(everything)
+  const [typed, setTyped] = useTypedQuery(question, setQuestion)
+  const clear = useCallback(() => {
+    setTyped("")
+    setQuestion(everything)
+  }, [setTyped])
+  const { opening, openingTaken } = useContext(LibraryHost)
+  const opened = useCallback(() => {
+    clear()
+    openingTaken()
+  }, [clear, openingTaken])
+  const control = useLibraryPlace(sidebar?.state.library ?? opening, opened)
+  const [place, go] = control
+  const { tab, project, folder } = place
   const [layout, setLayout] = layoutPreference.usePreference()
   const scoped: LibraryQuestion = useMemo(
     () => ({
       ...question,
       sort: tab === "recents" ? "recent" : "newest",
-      scope: folder === null ? { kind: "all" } : { kind: "project", project: folder },
+      scope: project === null ? { kind: "all" } : { kind: "project", project },
+      folder,
     }),
-    [question, folder, tab],
+    [question, project, folder, tab],
   )
-  const browsing = tab === "projects" && folder === null
-  const { feed, wantMore, refresh } = useLibraryFeed(scoped, browsing ? [] : gateways)
+  const browsing = browsingProjects(place)
+  const view = useLibraryFeed(scoped, browsing ? noGateways : gateways)
+  const { feed, wantMore, refresh } = view
+  const shelf = useLibraryShelf(view, scoped, control)
   const leave = useCallback(
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
   )
   const actions = useRowActions(refresh, leave)
-  const [typed, setTyped] = useTypedQuery(question, setQuestion)
-  const folderName = channels.find((channel) => channel.id === folder)?.name
+  const projectName = channels.find((channel) => channel.id === project)?.name
+  const folderName = shelf.folders.nameOf(folder)
+  const making = folderMaking(shelf, clear)
   return (
-    <div className="library-page" data-library-page>
-      <div className="library-head">
-        {folder !== null ? (
-          <nav className="library-crumb" aria-label="Library">
-            <button
-              type="button"
-              className="library-crumb-back"
-              onClick={() => setFolder(null)}
-            >
-              Library
-            </button>
-            <DesktopIcon name="chevronRight" size={14} />
-          </nav>
+    <LibraryArea making={making}>
+      <div className="library-page" data-library-page>
+        <div className="library-head">
+          {project !== null || folder !== null ? (
+            <nav className="library-crumb" aria-label="Library">
+              <button
+                type="button"
+                className="library-crumb-back"
+                onClick={() => go({ type: "top" })}
+              >
+                Library
+              </button>
+              <DesktopIcon name="chevronRight" size={14} />
+              {folder !== null && projectName !== undefined ? (
+                <>
+                  <button
+                    type="button"
+                    className="library-crumb-back"
+                    onClick={() => go({ type: "up" })}
+                  >
+                    {projectName}
+                  </button>
+                  <DesktopIcon name="chevronRight" size={14} />
+                </>
+              ) : null}
+            </nav>
+          ) : null}
+          <h1 className="library-title">{folderName ?? projectName ?? "Library"}</h1>
+          <SearchField
+            className="library-search"
+            aria-label="Search artifacts"
+            placeholder="Search"
+            maxLength={artifactBounds.libraryQueryCharacters}
+            value={typed}
+            onValueChange={setTyped}
+          />
+          <LibraryAdd making={making} />
+        </div>
+        {project === null && folder === null ? (
+          <Tabs
+            value={tab}
+            onValueChange={(value) => go({ type: "tab", tab: tabOf(value) })}
+          >
+            <TabsList aria-label="Library" className="library-tabs">
+              {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
+                <TabsTrigger key={each} value={each} className="library-tab">
+                  {libraryTabs[each]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         ) : null}
-        <h1 className="library-title">{folderName ?? "Library"}</h1>
-        <SearchField
-          className="library-search"
-          aria-label="Search artifacts"
-          placeholder="Search"
-          maxLength={artifactBounds.libraryQueryCharacters}
-          value={typed}
-          onValueChange={setTyped}
-        />
+        {browsing ? (
+          <ProjectFolders
+            projects={channels}
+            query={question.query}
+            onOpen={(opened) => go({ type: "project", project: opened })}
+          />
+        ) : (
+          <>
+            <LibraryFilters
+              feed={feed}
+              question={question}
+              onQuestion={setQuestion}
+              layout={layout}
+              onLayout={setLayout}
+              shelf={shelf}
+            />
+            <FolderGrid shelf={shelf} />
+            <LibraryResults
+              question={scoped}
+              feed={feed}
+              layout={layout}
+              scoped={project !== null}
+              actions={actions}
+              shelf={shelf}
+              onMore={wantMore}
+            />
+          </>
+        )}
       </div>
-      {folder === null ? (
-        <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
-          <TabsList aria-label="Library" className="library-tabs">
-            {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
-              <TabsTrigger key={each} value={each} className="library-tab">
-                {libraryTabs[each]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      ) : null}
-      {browsing ? (
-        <ProjectFolders
-          projects={channels}
-          query={question.query}
-          onOpen={(project) => setFolder(project)}
-        />
-      ) : (
-        <>
-          <LibraryFilters
-            feed={feed}
-            question={question}
-            onQuestion={setQuestion}
-            layout={layout}
-            onLayout={setLayout}
-          />
-          <LibraryResults
-            question={scoped}
-            feed={feed}
-            layout={layout}
-            scoped={folder !== null}
-            actions={actions}
-            onMore={wantMore}
-          />
-        </>
-      )}
-    </div>
+    </LibraryArea>
   )
 }
 

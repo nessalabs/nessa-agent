@@ -96,7 +96,7 @@ rules are in [Spaces](../../../../../design/features/issues/spaces.md).
 The Library's home is its page. An artifact opened there is a tab, one for each
 artifact, and web pages and chats stand beside it. An artifact's chat is drawn
 by the workspace's panes in a column beside the artifact, so while it shows,
-the focused pane holds it. The rules are LIBTAB-001 to LIBTAB-010 in
+the focused pane holds it. The rules are LIBTAB-001 to LIBTAB-011 in
 [Library tabs](../../../../../design/features/desktop/library-tabs.md).
 
 ```mermaid

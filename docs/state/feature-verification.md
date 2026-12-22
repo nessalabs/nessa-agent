@@ -222,6 +222,9 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |
 | [GitHub reads](services/gateway/github-reads.md) | Direct model | 2 rules held; 15 states |
+| [Counting wrong vault passwords](services/gateway/vault-guesses.md) | Direct model | 4 rules held; 234 states |
+| [The ways into the vault](services/gateway/vault-locks.md) | Direct model | 6 rules held; 825 states |
+| [The account key follows the recovery code](services/gateway/vault-code-follows.md) | Direct model | 2 rules held; 185 states |
 | [Local vault](services/gateway/local-vault.md) | Direct model | 3 rules held; 28 states |
 | [Stop the captured parent turn and descendants](services/gateway/parent-stop.md) | Direct model | 4 rules held; 132 states |
 | [Enroll, read and forget peer gateways](services/gateway/peer-gateways.md) | Direct model | 6 rules held; 11 states |

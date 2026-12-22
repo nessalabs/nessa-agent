@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { UNLOCK_DIALOG } from "../pages/vault.ts"
+import { UNLOCK_DIALOG, vaultStatus } from "../pages/vault.ts"
 
 const TOUCH_ID_ROW = '[data-setting="vault-touch-id"]'
 
@@ -61,11 +61,11 @@ export default story(
       beforeGoto: async (page) => {
         await page.exposeFunction("__NESSA_VAULT_COMMAND", (request: VaultRequest) => {
           if (request.operation === "status") {
-            return { ok: true, status: { state: vaultState } }
+            return { ok: true, status: vaultStatus(vaultState) }
           }
           if (request.operation === "lock") {
             vaultState = "locked"
-            return { ok: true, status: { state: "locked" } }
+            return { ok: true, status: vaultStatus("locked") }
           }
           if (request.operation === "unlock") {
             if (request.passphrase !== VAULT_PHRASE) {
@@ -75,7 +75,7 @@ export default story(
             if (request.remember && touchId.available) {
               touchId.saved = VAULT_PHRASE
             }
-            return { ok: true, status: { state: "unlocked" } }
+            return { ok: true, status: vaultStatus("unlocked") }
           }
           return { ok: false, code: "vault_unavailable" }
         })
@@ -105,7 +105,7 @@ export default story(
                 return { refused: "biometric_missing" }
               }
               vaultState = "unlocked"
-              return { ok: true, status: { state: "unlocked" } }
+              return { ok: true, status: vaultStatus("unlocked") }
             }
             return { available: false, saved: false }
           },
@@ -113,7 +113,7 @@ export default story(
       },
       handle: (method) => {
         if (method === "vault.status") {
-          return { ok: true, payload: { state: vaultState } }
+          return { ok: true, payload: vaultStatus(vaultState) }
         }
         return undefined
       },

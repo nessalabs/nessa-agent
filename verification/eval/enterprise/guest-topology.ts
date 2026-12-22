@@ -344,6 +344,7 @@ export async function startHostedOrgGateway(
     readonly instance: string
     readonly environment?: Readonly<Record<string, string>>
     readonly oidc?: HostedOidcOptions
+    readonly configPath?: string
   },
   abort: AbortSignal,
 ): Promise<HostedOrgGateway> {
@@ -375,7 +376,7 @@ export async function startHostedOrgGateway(
       processes.run(command, args, runEnv, `eval-init-${options.instance}`),
     )
     const namespace = join(directory, env.NESSA_STAGE, "instances", env.NESSA_INSTANCE)
-    writeNativeConfig(namespace, `127.0.0.1:${listenPort}`)
+    writeNativeConfig(namespace, `127.0.0.1:${listenPort}`, options.configPath)
 
     const url = `http://127.0.0.1:${port}`
     child = processes.spawn({

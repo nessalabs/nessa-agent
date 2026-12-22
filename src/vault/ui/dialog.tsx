@@ -31,7 +31,7 @@ export function VaultDialog({
   const [mismatch, setMismatch] = useState(false)
   const id = useId()
   const setup = view.kind === "setup"
-  const minimum = setup ? contract.minimumSetupCharacters : contract.minimumCharacters
+  const minimum = setup ? contract.minimumAloneCharacters : contract.minimumCharacters
   const ready = view.kind === "setup" || view.kind === "unlock"
   const busy = ready && view.busy
   const biometric = ready ? view.biometric : undefined
@@ -127,7 +127,7 @@ export function VaultDialog({
             ) : null}
             <p id={`${id}-hint`} className="vault-hint">
               {setup
-                ? `Use ${contract.minimumSetupCharacters}+ characters. Choose unique words; avoid common passwords and repeated text.`
+                ? `Use ${contract.minimumAloneCharacters}+ characters. Choose unique words; avoid common passwords and repeated text.`
                 : "Unlock once until Nessa quits."}
             </p>
             {mismatch ? <p role="alert">The passphrases don't match.</p> : null}

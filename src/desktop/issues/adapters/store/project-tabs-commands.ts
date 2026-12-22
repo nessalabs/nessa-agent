@@ -12,6 +12,7 @@ import {
   qualifyEntityId,
   readsFrom,
 } from "../../../workspace/model/gateway-id"
+import type { LibraryOpening } from "../../../library"
 import type { ChatStanding, NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { channelOfPlace, leadOf, selectHeldPages } from "./project-tabs-root"
@@ -24,12 +25,16 @@ export function showProject(project: string): WorkspaceCommand {
     void dispatch(placesActions.projectShown({ project, draftId: newId() }))
 }
 
-export function showLibrary(): WorkspaceCommand {
+export function showLibrary(opening?: LibraryOpening): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     const { shown } = (getState() as unknown as { issues: { places: PlacesState } })
       .issues.places
     const at = { project: librarySpace, draftId: newId() }
     dispatch(showContent({ content: "panes" }))
+    if (opening) {
+      dispatch(placesActions.libraryOpenedAt({ at: opening, draftId: newId() }))
+      return
+    }
     dispatch(
       shown.kind === "project" && shown.project === librarySpace
         ? placesActions.leadShown(at)

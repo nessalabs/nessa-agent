@@ -23,6 +23,7 @@ import {
   testIndex,
 } from "../../workspace/testing"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
+import { openLibrary } from "../../library"
 import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
 import {
   issuesActions,
@@ -285,6 +286,17 @@ describe("the Library as a place with tabs", () => {
     await press("Close", () => row()?.parentElement as HTMLElement)
     expect(tabs().tabs).toEqual([])
     expect(row()).toBeNull()
+  })
+
+  it("[LIBTAB-011|test] opens the Library page where it was asked for, once", async () => {
+    const { store, tabs } = await openPlan()
+    const chosen = () =>
+      host.querySelector(".library-tabs [role=tab][aria-selected=true]")?.textContent
+    await act(async () => openLibrary({ tab: "artifacts" }))
+    await eventually(() => expect(chosen()).toContain("Artifacts"))
+    expect(tabs().front).toBe("lead")
+    expect(tabs().tabs).toHaveLength(1)
+    expect(store.getState().issues.places.libraryOpening).toBeNull()
   })
 
   it("starts a new task from the Library on the Tasks page", async () => {

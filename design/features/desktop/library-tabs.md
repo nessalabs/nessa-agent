@@ -63,13 +63,20 @@ stands (tab, folder, filter) belongs to [library actions](library-actions.md).
 - **LIBTAB-008** [test]: Opening an artifact from the Library marks it opened, as before, so Recents orders by it. The Library page asks again each time it comes back to the front.
 - **LIBTAB-009** [test]: While the Library has tabs open, Recents in the sidebar has one row for them, with how many there are and a Close that closes them all.
 - **LIBTAB-010** [test]: When an artifact's chat is deleted while its tab is open, the tab asks its computer for the artifact again and says when it is gone.
+- **LIBTAB-011** [test]: Something elsewhere in the app that opens the Library at one of its tabs or filters shows the Library page there, once, and leaves the tabs beside it open.
 
 Required scenarios:
 
 - LIBTAB-001, LIBTAB-002, LIBTAB-004, LIBTAB-008, LIBTAB-010: `library-artifacts-as-tabs`, in a real window on a real gateway.
 - LIBTAB-005, LIBTAB-006, LIBTAB-007: `library-new-tab-by-keyboard`, the same way.
 - LIBTAB-001 to LIBTAB-004: every reachable state, in `library-tabs.test.ts`.
-- LIBTAB-003, LIBTAB-009: a deleted chat and the Recents row, in `library-tabs.test.tsx`.
+- LIBTAB-003, LIBTAB-009, LIBTAB-011: a deleted chat, the Recents row and an opening from elsewhere, in `library-tabs.test.tsx`.
+
+## Not here
+
+- **New artifact** in the Library's menu needs a way to make an artifact with no
+  chat. The folders piece (G6) adds it on the store that keeps artifacts apart
+  from chats, and opens it as a tab here. Until then the menu offers New folder.
 
 ## Cost
 

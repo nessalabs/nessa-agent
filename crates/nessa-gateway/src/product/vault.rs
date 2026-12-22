@@ -3,25 +3,51 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::vault::application::{verify_and_retire, Migration};
+use crate::vault::application::{verify_and_retire, Migration, MigrationSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::{
     product::generated::{
-        VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams, VaultState,
-        VaultStatus,
+        VaultPassphraseChangeState, VaultPassphraseChangeStatus, VaultPassphraseParams,
+        VaultRecoveryCode, VaultRecoveryCodeParams, VaultState, VaultStatus,
     },
     protocol::{OutgoingMessage, RequestFrame},
 };
 use nessa_vault::{
-    application::{Caller, ChangeReceipt, Lease, Session, Vault},
-    domain::{ChangePublication, Failure, Passphrase, Status},
+    application::{Caller, ChangeReceipt, Lease, Session, Standing, Vault},
+    domain::{ChangePublication, Failure, Passphrase, RecoveryCode, Status},
 };
-use serde_json::json;
+use serde_json::{json, Value};
 use std::sync::Arc;
+use zeroize::Zeroizing;
 /// Composed before providers so onboarding can create the vault independently.
 pub struct VaultRoutes {
     pub vault: Arc<Vault>,
     pub migration: Arc<dyn Migration>,
+    pub key_store: KeyStoreProbe,
+}
+pub struct KeyStoreProbe(Arc<tokio::sync::Semaphore>);
+impl Default for KeyStoreProbe {
+    fn default() -> Self {
+        Self(Arc::new(tokio::sync::Semaphore::new(1)))
+    }
+}
+const KEY_STORE_ANSWER: std::time::Duration = std::time::Duration::from_secs(1);
+async fn takes_short_password(routes: &VaultRoutes) -> bool {
+    let vault = routes.vault.clone();
+    let asked = async {
+        let permit = routes.key_store.0.clone().acquire_owned().await.ok()?;
+        tokio::task::spawn_blocking(move || {
+            let answer = vault.takes_short_password();
+            drop(permit);
+            answer
+        })
+        .await
+        .ok()
+    };
+    matches!(
+        nessa_timer::clock::timeout(KEY_STORE_ANSWER, asked).await,
+        Ok(Some(true))
+    )
 }
 /// Unique connection-owner guard. Request state contains only its non-owning lease.
 pub(super) struct ConnectionVault {
@@ -77,50 +103,33 @@ pub(super) async fn dispatch(
     if frame.method == "vault.changePassphrase" {
         return change_passphrase(state, routes.clone(), lease, frame).await;
     }
-    let operation = match frame.method.as_str() {
-        "vault.status" => Operation::Status,
-        "vault.setup" => Operation::Setup,
-        "vault.unlock" => Operation::Unlock,
-        "vault.lock" => Operation::Lock,
-        _ => return failure(&frame.id, "unknown_method"),
+    let operation = match Operation::read(&mut frame) {
+        Ok(operation) => operation,
+        Err(problem) => return failure(&frame.id, problem),
     };
-    let passphrase = if matches!(operation, Operation::Setup | Operation::Unlock) {
-        let Ok(params) = serde_json::from_value::<VaultPassphraseParams>(std::mem::replace(
-            &mut frame.params,
-            json!({}),
-        )) else {
-            return failure(&frame.id, "invalid_request");
-        };
-        match Passphrase::new(params.passphrase) {
-            Ok(passphrase) => Some(passphrase),
-            Err(problem) => return failure(&frame.id, code(problem)),
-        }
-    } else {
-        if frame.params != json!({}) {
-            return failure(&frame.id, "invalid_request");
-        }
-        None
-    };
-    let routes = routes.clone();
-    let result = tokio::task::spawn_blocking(move || run(&routes, &lease, operation, passphrase))
-        .await
-        .unwrap_or(Err(Failure::Unavailable));
-    let cleanup = if matches!(operation, Operation::Lock) {
-        state
-            .accounts
-            .github
-            .as_ref()
-            .map(|github| github.connections.clear_locked())
-            .transpose()
-    } else {
-        Ok(None)
-    };
+    let opens = operation.opens();
+    let asks = matches!(operation, Operation::Status);
+    let vault = routes.clone();
+    let (result, sealed) = tokio::task::spawn_blocking(move || {
+        let result = run(&vault, &lease, operation);
+        (result, !asks && !vault.vault.is_unlocked())
+    })
+    .await
+    .unwrap_or((Err(Failure::Unavailable), true));
+    let cleanup = state
+        .accounts
+        .github
+        .as_ref()
+        .filter(|_| sealed)
+        .map(|github| github.connections.clear_locked())
+        .transpose();
     if cleanup.is_err() && result.is_ok() {
         return failure(&frame.id, "vault_audit_unavailable");
     }
     match result {
-        Ok(status) => {
-            if matches!(operation, Operation::Setup | Operation::Unlock) {
+        Ok(Reply::Code(made)) => success(&frame.id, &made),
+        Ok(Reply::Standing(standing)) => {
+            if opens {
                 if let Some(github) = &state.accounts.github {
                     if github.connections.restore().await.is_err() {
                         tracing::warn!(
@@ -129,18 +138,24 @@ pub(super) async fn dispatch(
                     }
                 }
             }
-            success(
-                &frame.id,
-                &VaultStatus {
-                    state: match status {
-                        Status::Unconfigured => VaultState::Unconfigured,
-                        Status::Locked => VaultState::Locked,
-                        Status::Unlocked => VaultState::Unlocked,
-                    },
-                },
-            )
+            let short_password = takes_short_password(routes).await;
+            success(&frame.id, &status(&standing, short_password))
         }
         Err(problem) => failure(&frame.id, code(problem)),
+    }
+}
+fn status(standing: &Standing, short_password: bool) -> VaultStatus {
+    VaultStatus {
+        state: match standing.status {
+            Status::Unconfigured => VaultState::Unconfigured,
+            Status::Locked => VaultState::Locked,
+            Status::Unlocked => VaultState::Unlocked,
+        },
+        short_password,
+        retry_after_seconds: standing
+            .retry_after_seconds
+            .min(nessa_vault::contract::MAXIMUM_COOLDOWN_SECONDS as u64),
+        recovery_code_set_at: standing.recovery_code_set_at_unix_ms,
     }
 }
 /// Cleanup belongs to the blocking attempt, so dropping its response future does
@@ -209,45 +224,107 @@ fn change_result(receipt: &ChangeReceipt, cleanup_failed: bool) -> Result<(), &'
         }
     }
 }
-#[derive(Clone, Copy)]
 enum Operation {
     Status,
-    Setup,
-    Unlock,
     Lock,
+    Setup(Passphrase),
+    Unlock(Passphrase),
+    UnlockWithCode(RecoveryCode),
+    MakeCode,
+    ConfirmCode(RecoveryCode),
 }
-fn run(
-    routes: &VaultRoutes,
-    lease: &Lease,
-    operation: Operation,
-    passphrase: Option<Passphrase>,
-) -> Result<Status, Failure> {
-    match operation {
-        Operation::Status => routes.vault.status(),
-        Operation::Lock => routes.vault.lock(lease),
-        Operation::Setup | Operation::Unlock => {
-            let passphrase = passphrase.ok_or(Failure::PassphrasePolicy)?;
-            let snapshot = routes.migration.capture()?;
-            if matches!(operation, Operation::Setup)
-                && snapshot
-                    .required()
-                    .iter()
-                    .any(|name| !snapshot.entries().iter().any(|(entry, _)| entry == name))
+impl Operation {
+    fn read(frame: &mut RequestFrame) -> Result<Self, &'static str> {
+        let params = std::mem::replace(&mut frame.params, json!({}));
+        let empty = |operation| {
+            if params == json!({}) {
+                Ok(operation)
+            } else {
+                Err("invalid_request")
+            }
+        };
+        match frame.method.as_str() {
+            "vault.status" => empty(Self::Status),
+            "vault.lock" => empty(Self::Lock),
+            "vault.makeRecoveryCode" => empty(Self::MakeCode),
+            "vault.setup" => typed_password(params).map(Self::Setup),
+            "vault.unlock" => typed_password(params).map(Self::Unlock),
+            "vault.unlockWithRecoveryCode" => typed_code(params).map(Self::UnlockWithCode),
+            "vault.confirmRecoveryCode" => typed_code(params).map(Self::ConfirmCode),
+            _ => Err("unknown_method"),
+        }
+    }
+    fn opens(&self) -> bool {
+        matches!(
+            self,
+            Self::Setup(_) | Self::Unlock(_) | Self::UnlockWithCode(_)
+        )
+    }
+}
+fn typed_password(params: Value) -> Result<Passphrase, &'static str> {
+    let params: VaultPassphraseParams =
+        serde_json::from_value(params).map_err(|_| "invalid_request")?;
+    Passphrase::new(params.passphrase).map_err(code)
+}
+fn typed_code(params: Value) -> Result<RecoveryCode, &'static str> {
+    let params: VaultRecoveryCodeParams =
+        serde_json::from_value(params).map_err(|_| "invalid_request")?;
+    RecoveryCode::read(&Zeroizing::new(params.code)).map_err(code)
+}
+enum Reply {
+    Standing(Standing),
+    Code(VaultRecoveryCode),
+}
+fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Reply, Failure> {
+    let vault = &routes.vault;
+    let unread = match operation {
+        Operation::ConfirmCode(_) => Failure::RecoveryCodeNotConfirmed,
+        _ => Failure::Unavailable,
+    };
+    let moved = match operation {
+        Operation::Status => {
+            return vault.standing().map(Reply::Standing);
+        }
+        Operation::Lock => vault.lock(lease),
+        Operation::MakeCode => {
+            return vault.make_recovery_code(lease).map(|code| {
+                Reply::Code(VaultRecoveryCode {
+                    code: code.written().to_string(),
+                })
+            })
+        }
+        Operation::ConfirmCode(code) => vault.confirm_recovery_code(lease, &code),
+        Operation::Setup(passphrase) => open(routes, lease, |snapshot| {
+            if snapshot
+                .required()
+                .iter()
+                .any(|name| !snapshot.entries().iter().any(|(entry, _)| entry == name))
             {
                 return Err(Failure::MigrationUnavailable);
             }
-            let result = if matches!(operation, Operation::Setup) {
-                routes.vault.create(lease, passphrase, snapshot.entries())
-            } else {
-                routes.vault.unlock(lease, passphrase)
-            }?;
-            if let Err(problem) = verify_and_retire(&routes.vault, snapshot.as_ref()) {
-                let _ = routes.vault.lock(lease);
-                return Err(problem);
-            }
-            Ok(result)
-        }
+            vault.create(lease, passphrase, snapshot.entries())
+        }),
+        Operation::Unlock(passphrase) => open(routes, lease, |_| vault.unlock(lease, passphrase)),
+        Operation::UnlockWithCode(code) => vault.unlock_with_code(lease, code),
+    };
+    moved?;
+    vault.standing().map(Reply::Standing).map_err(|_| {
+        let _ = vault.lock(lease);
+        unread
+    })
+}
+fn open(
+    routes: &VaultRoutes,
+    lease: &Lease,
+    prove: impl FnOnce(&dyn MigrationSnapshot) -> Result<Status, Failure>,
+) -> Result<Status, Failure> {
+    let snapshot = routes.migration.capture()?;
+    let opened = prove(snapshot.as_ref())?;
+    if let Err(problem) = verify_and_retire(&routes.vault, snapshot.as_ref()) {
+        let _ = routes.vault.lock(lease);
+        return Err(problem);
     }
+    Ok(opened)
 }
 pub fn code(problem: Failure) -> &'static str {
     match problem {
@@ -262,6 +339,13 @@ pub fn code(problem: Failure) -> &'static str {
         Failure::Capacity => "vault_capacity",
         Failure::AuditUnavailable => "vault_audit_unavailable",
         Failure::MigrationUnavailable => "vault_migration_unavailable",
+        Failure::DeviceKeyMissing => "vault_device_key_missing",
+        Failure::DeviceKeyUnavailable => "vault_device_key_unavailable",
+        Failure::RecoveryCodeNeeded => "vault_recovery_code_needed",
+        Failure::RecoveryCodeMistyped => "vault_recovery_code_invalid",
+        Failure::WrongRecoveryCode => "vault_wrong_recovery_code",
+        Failure::RecoveryCodeNotConfirmed => "vault_recovery_code_not_confirmed",
+        Failure::PasswordChangeNeeded => "vault_password_change_needed",
         Failure::InvalidEntry | Failure::Unavailable => "vault_unavailable",
     }
 }

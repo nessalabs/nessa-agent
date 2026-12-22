@@ -1,5 +1,6 @@
 {
-  "minimumCharacters": 12,
+  "minimumCharacters": 4,
+  "minimumAloneCharacters": 15,
   "maximumPassphraseBytes": 1024,
   "maximumEntryBytes": 16384,
   "maximumEntries": 32,
@@ -9,8 +10,6 @@
   "kdfParallelism": 1,
   "failedAttempts": 5,
   "cooldownSeconds": 30,
-  "auditRows": 1000,
-  "minimumSetupCharacters": 15,
-  "maximumCooldownCallers": 1024,
-  "maximumCooldownIdentityBytes": 512
+  "maximumCooldownSeconds": 3600,
+  "auditRows": 1000
 }

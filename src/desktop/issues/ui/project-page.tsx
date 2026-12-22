@@ -31,6 +31,7 @@ import { pagesOf, stripTabs } from "../model/page-panes"
 import { closeTab, openArtifactTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
+  selectLibraryOpening,
   selectProjectTabs,
   shownTab as shownTabOf,
 } from "../adapters/store/issues-store"
@@ -337,7 +338,16 @@ function LibrarySurface({
   hidden: boolean
   onOpen: (row: LibraryArtifact) => void
 }) {
-  const host = useMemo(() => ({ openTab: onOpen, shown: !hidden }), [onOpen, hidden])
+  const dispatch = useWorkspaceDispatch()
+  const opening = useWorkspaceSelector(selectLibraryOpening) ?? undefined
+  const openingTaken = useCallback(
+    () => void dispatch(issuesActions.libraryOpeningTaken()),
+    [dispatch],
+  )
+  const host = useMemo(
+    () => ({ openTab: onOpen, shown: !hidden, opening, openingTaken }),
+    [onOpen, hidden, opening, openingTaken],
+  )
   return (
     <div className="library-home" hidden={hidden}>
       <LibraryHost.Provider value={host}>
