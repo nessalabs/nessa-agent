@@ -188,9 +188,10 @@ of them together, and a failure there on `main` is fixed or reverted first.
 The queue run checks what combining can break, not what the pull request
 already proved. `scripts/ci-plan.mjs` gives a `merge_group` event its own plan:
 every crate is linted (`cargo clippy` with `-D warnings` in the
-`gateway-contract` job), the frontend job runs `pnpm frontend:check` (format,
-lint, protocol and generated-file checks, type checks, unit tests, build), and
-the state models and workflow lint run as always. `linux-tests` runs every
+`gateway-contract` job), the frontend job runs what `pnpm frontend:check`
+runs, as separate steps (format, lint, protocol and generated-file checks, type
+checks, unit tests, build), and the state models and workflow lint run as
+always. `linux-tests` runs every
 crate's tests, and `live-world` starts the product. The Windows and macOS legs
 are skipped (`matrix=false`), because the merge does not wait for them. A break
 that only one platform's compiler sees therefore shows on the push to `main`;

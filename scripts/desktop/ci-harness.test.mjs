@@ -833,7 +833,7 @@ test("the existing Windows matrix leg uniquely owns the Task Scheduler model pro
   assert.equal(localAuth.split(proof).length - 1, 1)
   assert.match(
     localAuth,
-    /name: Prove the Windows Task Scheduler gateway model\s+if: runner\.os == 'Windows'\s+shell: powershell\s+run: \.\/scripts\/desktop\/check-windows-task-scheduler\.ps1 -CallerContext Administrator\r?\n/,
+    /name: Prove the Windows Task Scheduler gateway model\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'Windows' \}\}\s+shell: powershell\s+run: \.\/scripts\/desktop\/check-windows-task-scheduler\.ps1 -CallerContext Administrator\r?\n/,
   )
   const invocations = readdirSync(".github/workflows")
     .filter((name) => /\.ya?ml$/.test(name))
@@ -1054,7 +1054,10 @@ test("the frontend job owns top-level script and verification-script tests, and 
     root.scripts["scripts:test"],
     "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
   )
-  assert.match(root.scripts["frontend:static"], / scripts:test /)
+  assert.equal(
+    root.scripts["frontend:static"],
+    "node scripts/run-each.mjs format:check lint lint:rules scripts:test architecture protocol:check client:docs:check client:typecheck typecheck",
+  )
   assert.equal(
     root.scripts["scripts:cloud:test"],
     "node --test scripts/cloud/startup.test.mjs",

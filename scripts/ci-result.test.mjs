@@ -175,29 +175,57 @@ test("a failed step does not hide the checks after it", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
-  )
-  const steps = workflow.split(/\r?\n {6}- /)
-  for (const start of [
-    "name: Run the frontend unit tests (full)",
-    "name: Run the frontend unit tests (affected)",
-    "name: Build the frontend and check its size",
-    "name: Run the eval pr tier",
-    "name: Compare agent launches with the golden recordings",
-    "name: Compare the renamed build with the golden recordings",
-    "name: Verify GitHub live-event opt-in",
-    "name: Verify the chat details card and Outputs",
-    "name: Run the conversation chaos check",
-    "run: node scripts/check-desktop.mjs\n        if: ${{ !cancelled() && runner.os != 'Linux'",
-  ]) {
-    const step = steps.find((entry) => entry.replace(/\r\n/g, "\n").startsWith(start))
-    assert.ok(step, start)
-    assert.match(step, /if: \$\{\{ !cancelled\(\)/, start)
+  ).replace(/\r\n/g, "\n")
+  const setup = {
+    "gateway-contract": ["uses"],
+    frontend: [
+      "uses",
+      "name: Fetch the base branch for the old-places comparison",
+      "name: Plan TypeScript test scope",
+      "name: Run the frontend static checks",
+    ],
+    "local-auth": [
+      "uses",
+      "name: Keep Windows test files on the workspace drive",
+      "name: Install optional desktop measurement dependencies",
+      "name: Install the optional desktop measurement browser",
+      "name: Record the desktop measurement host",
+      "name: Measure the desktop frame budget on Mac",
+    ],
+    "state-models": ["uses", "id: scope", "name: Build the checker"],
+    "conversation-checks": [
+      "uses",
+      "id: gateway-build",
+      "id: fixture-builds",
+      "name: Keep the evidence of a failed run",
+    ],
   }
-  const suites = steps.filter((entry) =>
-    entry.includes("--partition ${{ matrix.partition }} --run-packages"),
+  for (const [id, allowed] of Object.entries(setup)) {
+    const { text } = jobBlocks(workflow).find((block) => block.id === id)
+    const steps = text.split(/\n {6}- /).slice(1)
+    assert.ok(steps.length > allowed.length, id)
+    for (const step of steps) {
+      if (allowed.some((start) => step.startsWith(start))) continue
+      assert.match(
+        step,
+        /(?:^|\n {8})if: (?:\$\{\{ )?[^\n]*!cancelled\(\)/,
+        `${id}: ${step.split("\n")[0]}`,
+      )
+    }
+  }
+})
+
+test("the live gateway check runs its test, required, and saves no cache", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
   )
-  assert.equal(suites.length, 1)
-  assert.match(suites[0], /if: \$\{\{ !cancelled\(\)/)
+  const { text } = jobBlocks(workflow).find((block) => block.id === "live-world")
+  assert.match(text, /^ {10}save-cache: "false"\r?$/m)
+  assert.match(
+    text,
+    /NESSA_EVAL_LIVE: required\r?\n {8}run: node --test verification\/eval\/src\/live\.test\.ts\r?\n/,
+  )
 })
 
 test("the full aggregate names every other job, and only the unguarded jobs always run", () => {
@@ -323,7 +351,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     // The release-profile compile uses the Mac the matrix already has.
     assert.match(
       local,
-      /if: runner\.os == 'macOS'\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: runner\.os == 'macOS'\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
+      /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
     assert.equal(checkout.match(/runs-on: macos-latest/g), null)
     // Windows test files go to the workspace drive in every Windows job.
@@ -460,7 +488,7 @@ test("a merge queue entry lints every crate in the job that always compiles", ()
   assert.ok(!contract.includes("needs.changes.outputs.full"))
   assert.match(
     contract,
-    /if: github\.event_name == 'merge_group'\r?\n\s+run: cargo clippy --locked \$\{\{ needs\.changes\.outputs\.rust_packages \}\} --all-targets -- -D warnings/,
+    /if: \$\{\{ !cancelled\(\) && github\.event_name == 'merge_group' \}\}\r?\n\s+run: cargo clippy --locked \$\{\{ needs\.changes\.outputs\.rust_packages \}\} --all-targets -- -D warnings/,
   )
 })
 

@@ -1187,7 +1187,8 @@ worked example.
 
 The `state-models` job runs `scripts/spec-scope.mjs` and
 `scripts/spec-evidence.sh` on diff-affected feature files, `*_proofs.rs` crates,
-and state pages. Kani proofs are a required cached CI check (not advisory). A
+and state pages. A failed Kani proof fails `Every check passed` (it is not
+advisory), but a merge does not wait for it. A
 feature that predates its feature file needs one only when it changes.
 
 ## Adding a check to CI

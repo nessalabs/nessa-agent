@@ -535,7 +535,7 @@ test("the workflow builds this script's list and narrows only the Linux run", ()
   )
   assert.match(
     workflow,
-    /if: runner\.os == 'Windows' && needs\.changes\.outputs\.platform_tests != 'false'/,
+    /if: \$\{\{ !cancelled\(\) && runner\.os == 'Windows' && needs\.changes\.outputs\.platform_tests != 'false'/,
   )
   assert.match(
     workflow,
