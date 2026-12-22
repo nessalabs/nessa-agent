@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { generateKeyPairSync, sign } from "node:crypto"
-import { readdirSync, writeFileSync } from "node:fs"
+import { readdirSync } from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import { join } from "node:path"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
+import { writeCloudConfig } from "../nessa-cloud-config.ts"
 
 const ADMISSION_CONTEXT = Buffer.from("nessa-hooks-admission-v1\0", "utf8")
 
@@ -92,15 +92,10 @@ export default story(
     hooksOrigin = baseUrl
 
     try {
-      const configPath = join(world.server.directory, "nessa-cloud-eval.json")
-      writeFileSync(
-        configPath,
-        JSON.stringify({
-          webUrl: baseUrl,
-          hooksUrl: hooksOrigin,
-          devicesUrl: hooksOrigin,
-          issuerPublicKey: rawIssuerPublicKeyHex,
-        }),
+      const configPath = writeCloudConfig(
+        world.server.directory,
+        baseUrl,
+        rawIssuerPublicKeyHex,
       )
       await world.server.restart({ env: { NESSA_CLOUD_APP: configPath } })
 

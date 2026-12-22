@@ -3,6 +3,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 pub const ADMISSION_CONTEXT: &[u8] = b"nessa-hooks-admission-v1\0";
+pub const ACCOUNT_CONTEXT: &[u8] = b"nessa-cloud-token-v1\0";
 pub const PHONE_CONTEXT: &[u8] = b"nessa-phone-v1\0";
 pub const PURGE_CONTEXT: &[u8] = b"nessa-devices-purge-v1\0";
 pub const MAX_TOKEN_BYTES: usize = 4096;
