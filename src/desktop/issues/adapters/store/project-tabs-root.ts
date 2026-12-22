@@ -1,4 +1,4 @@
-import { isGeneral } from "../../model/general-tabs"
+import { homeOf } from "../../model/space"
 import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
@@ -116,7 +116,10 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   const shown = shownTab(places)
   if (shown === null) return null
   const { project, tab } = shown
-  if (tab === null) return { kind: "lead", project }
+  if (tab === null) {
+    const home = homeOf(project)
+    return home === "lead" || home === "none" ? { kind: "lead", project } : null
+  }
   if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
   if (tab.kind === "terminal")
@@ -574,7 +577,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const state =
       held !== undefined &&
       shown !== null &&
-      !isGeneral(shown.project) &&
+      homeOf(shown.project) === "lead" &&
       opensApp(given) &&
       drawnConversation(held.issues.places) === null
         ? reduce(
