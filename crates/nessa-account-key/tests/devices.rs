@@ -368,3 +368,18 @@ async fn spec_acctkey_025_a_device_that_removes_itself_says_who_else_was_left_ou
         ]
     );
 }
+
+#[tokio::test]
+async fn spec_acctkey_025_a_device_that_knows_no_other_cannot_remove_itself() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let stranger = recovers(&cloud, 2).await;
+    let before = now(&cloud);
+    for one in [&laptop, &stranger] {
+        assert_eq!(
+            one.keys().remove_device(order(one.keys()), &one.name).await,
+            Err(AccountKeyProblem::LastDevice)
+        );
+    }
+    assert_eq!(now(&cloud), before);
+}

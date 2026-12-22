@@ -662,6 +662,9 @@ impl AccountKeys {
                 None => Vec::new(),
             };
             let left_out: Vec<_> = without.into_iter().chain(strangers.clone()).collect();
+            if devices_of(&now.record).all(|one| left_out.iter().any(|gone| gone == one)) {
+                return Err(AccountKeyProblem::LastDevice);
+            }
             let next = AccountSecret::random(&*self.world.entropy)?;
             let draft = next_version(
                 &*self.world.entropy,

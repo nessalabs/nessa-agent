@@ -136,6 +136,7 @@ impl Stored {
             keys_needed: None,
             moved_from: None,
             waits_for_content: None,
+            has_content: None,
         }
     }
 
