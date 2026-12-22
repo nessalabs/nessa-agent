@@ -181,8 +181,7 @@ impl Day {
     fn breaks(&mut self) {
         let (on, later) = (self.dice.below(3), self.dice.below(12));
         let fault = FAULTS[self.dice.below(FAULTS.len())];
-        let faults = self.faults()[on];
-        faults.break_call(faults.calls() + later, fault);
+        self.faults()[on].break_call(later, fault);
     }
 
     async fn is_read_elsewhere(&mut self) {
