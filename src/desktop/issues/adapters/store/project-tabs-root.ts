@@ -658,13 +658,14 @@ function withArtifactPanes(root: Root): Root {
   }
 }
 
+const showsArtifact = (root: Root): boolean =>
+  shownTab(root.issues.places)?.tab?.kind === "artifact"
+
 const drops = isAnyOf(workspaceActions.sessionDropped, workspaceActions.pageDropped)
 
 function splitsArtifactChat(before: Root, action: Action, after: Root): boolean {
   return (
-    drops(action) &&
-    shownTab(before.issues.places)?.tab?.kind === "artifact" &&
-    paneCountOf(after) > paneCountOf(before)
+    drops(action) && showsArtifact(before) && paneCountOf(after) > paneCountOf(before)
   )
 }
 
@@ -705,6 +706,8 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const next = swapPanes(state, gone)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
+    if (workspaceActions.activeWorkspaceChanged.match(action) && showsArtifact(next))
+      return drawn ? openDrawn(reducer, next, drawn, undefined) : next
     const focused = focusedPaneItem(next)
     const paneMoved = selectInFront(next) !== selectInFront(state)
     const opened =

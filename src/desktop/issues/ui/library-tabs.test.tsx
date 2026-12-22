@@ -372,9 +372,13 @@ describe("the Library as a place with tabs", () => {
     },
   )
 
-  it.each([true, false])(
-    "[LIBTAB-012|test] lets the workspace change back to a split, chat shown %s",
-    async (shown) => {
+  it.each(
+    [[], ["b"], ["a", "b"], ["b", "c"]].flatMap((split) =>
+      [true, false].map((shown) => ({ split, shown })),
+    ),
+  )(
+    "[LIBTAB-012|test] keeps the artifact in front when the workspace changes to $split, chat shown $shown",
+    async ({ split, shown }) => {
       const { store, tabs } = await openPlan()
       const to = (gatewayId: string) =>
         workspaceActions.activeWorkspaceChanged({
@@ -382,23 +386,28 @@ describe("the Library as a place with tabs", () => {
           organizationGatewayIds: ["org-acme"],
         })
       const here = store.getState().workspace.activeGatewayId
+      const there = split.length === 0 ? "org-new" : here
       const artifact = tabs().front
+      const [first, second] = split
       await act(async () => {
         store.dispatch(issuesActions.allShown())
-        store.dispatch(workspaceActions.openSession({ sessionId: "a" }))
-        store.dispatch(workspaceActions.openedBeside({ sessionId: "b", room: roomyGrid }))
+        if (first) store.dispatch(workspaceActions.openSession({ sessionId: first }))
+        if (second)
+          store.dispatch(
+            workspaceActions.openedBeside({ sessionId: second, room: roomyGrid }),
+          )
       })
-      expect(shownIn(store.getState().workspace.panes)).toHaveLength(2)
+      if (first) expect(shownIn(store.getState().workspace.panes)).toEqual(split)
       await act(async () => {
         store.dispatch(to("org-acme"))
         store.dispatch(selectTab(librarySpace, artifact))
       })
       if (shown) await press("Show chat")
       await act(async () => {
-        store.dispatch(to(here))
+        store.dispatch(to(there))
       })
       const { workspace, issues } = store.getState()
-      expect(workspace.activeGatewayId).toBe(here)
+      expect(workspace.activeGatewayId).toBe(there)
       expect(issues.places.shown).toEqual({ kind: "project", project: librarySpace })
       expect(tabs().front).toBe(artifact)
       expect(shownIn(workspace.panes)).toEqual(shown ? ["a"] : [])
