@@ -19,6 +19,10 @@ use nessa_gateway::nessa_cloud::{
         ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
         LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess, VaultCloudConnectionStore,
     },
+    usage::{
+        infrastructure::{ConnectedUsageAccounts, HttpUsageService},
+        CloudUsageReader,
+    },
     webhooks::{
         application::NessaCloudWebhooks,
         infrastructure::{
@@ -33,6 +37,7 @@ use super::local_auth::{conversation_root, SystemClock};
 pub(super) struct NessaCloudComposition {
     pub(super) connections: Arc<NessaCloudConnections>,
     pub(super) directory: Option<Arc<NessaCloudDirectory>>,
+    pub(super) usage: Option<Arc<CloudUsageReader>>,
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
 }
@@ -149,6 +154,19 @@ pub(super) fn compose(
         });
     }
 
+    let usage = match HttpUsageService::new(&config.web_url) {
+        Ok(service) => Some(Arc::new(CloudUsageReader::new(
+            Arc::new(ConnectedUsageAccounts(connections.clone())),
+            Arc::new(service),
+        ))),
+        Err(_) => {
+            tracing::error!(
+                "Nessa Cloud usage is off this run: its HTTP client could not be built"
+            );
+            None
+        }
+    };
+
     let admitter = Arc::new(EventBindingTurnAdmitter::new(
         audience,
         gateway_resource,
@@ -172,6 +190,7 @@ pub(super) fn compose(
     Some(NessaCloudComposition {
         connections,
         directory,
+        usage,
         webhooks,
         admitter,
     })

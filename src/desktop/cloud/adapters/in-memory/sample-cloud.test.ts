@@ -91,7 +91,7 @@ describe("the sample window's cloud", () => {
       await cloud.publish.standing(trip)
       await cloud.copies.standing()
       await cloud.accountKey.standing()
-      const { publishedPages } = await cloud.usage.usage()
+      const { publishedPages } = await cloud.usage.usage("sam")
       expect(publishedPages.used).toBe(pages.length)
     },
   )
@@ -168,7 +168,7 @@ describe("the sample window's cloud", () => {
       publish.pages(),
       copies.standing(),
       accountKey.standing(),
-      usage.usage(),
+      usage.usage("sam"),
     ]
     const refusals = await Promise.all(reads.map(refusalFrom))
     expect(refusals.map((each) => each.kind)).toEqual([kind, kind, kind, kind])
@@ -200,10 +200,10 @@ describe("the sample window's cloud", () => {
     const { copies, usage } = sourcesOf("limits-usage")
     let heard = 0
     const stop = usage.follow(() => (heard += 1))
-    expect((await usage.usage()).copiedBytes.used).toBeGreaterThan(0)
+    expect((await usage.usage("sam")).copiedBytes.used).toBeGreaterThan(0)
     await copies.change("press-1", { kind: "keep_all", on: false })
     expect(heard).toBe(1)
-    expect((await usage.usage()).copiedBytes.used).toBe(0)
+    expect((await usage.usage("sam")).copiedBytes.used).toBe(0)
     stop()
     await copies.change("press-2", { kind: "keep_all", on: true })
     expect(heard).toBe(1)
