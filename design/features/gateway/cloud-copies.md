@@ -87,7 +87,7 @@ the copies of a computer that is off.
   Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
   Model rules: gateway-copy-follower#CatchesUp
-  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
+  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there, random-days
 - **COPY-004**: Copies stopped from another device turn off here too, at the next save or the next comparison, within 6 hours, also when there is nothing to send. They stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere, stopped-elsewhere-with-nothing-to-send
