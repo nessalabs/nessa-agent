@@ -11,9 +11,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "ConversationStore"
-        ],
+        "ports": ["ConversationStore"],
         "phase": "P2-3"
       }
     ],
@@ -33,9 +31,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "ConversationStore"
-        ],
+        "ports": ["ConversationStore"],
         "phase": "P2-3"
       }
     ],
@@ -53,9 +49,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "ConversationStore"
-        ],
+        "ports": ["ConversationStore"],
         "phase": "P2-3"
       }
     ],
@@ -72,9 +66,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "OwnershipStore"
-        ],
+        "ports": ["OwnershipStore"],
         "phase": "P2-3"
       }
     ],
@@ -91,9 +83,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "ConversationStore"
-        ],
+        "ports": ["ConversationStore"],
         "phase": "P2-3"
       }
     ],
@@ -110,9 +100,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "ConversationStore"
-        ],
+        "ports": ["ConversationStore"],
         "phase": "P2-3"
       }
     ],
@@ -129,9 +117,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "PermissionRules"
-        ],
+        "ports": ["PermissionRules"],
         "phase": "P2-3"
       }
     ],
@@ -149,10 +135,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "IssueStore",
-          "SourceStore"
-        ],
+        "ports": ["IssueStore", "SourceStore"],
         "phase": "P2-3"
       }
     ],
@@ -169,10 +152,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "DeploymentSigner",
-          "SecretStore"
-        ],
+        "ports": ["DeploymentSigner", "SecretStore"],
         "phase": "P2-3"
       }
     ],
@@ -189,10 +169,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "BlobStore",
-          "AttachmentStore"
-        ],
+        "ports": ["BlobStore", "AttachmentStore"],
         "phase": "P2-3"
       }
     ],
@@ -210,9 +187,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "BlobStore"
-        ],
+        "ports": ["BlobStore"],
         "phase": "P2-3"
       }
     ],
@@ -231,9 +206,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "OutboxStore"
-        ],
+        "ports": ["OutboxStore"],
         "phase": "P2-3"
       }
     ],
@@ -251,10 +224,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "SecretStore",
-          "KeyWrap"
-        ],
+        "ports": ["SecretStore", "KeyWrap"],
         "phase": "P2-3"
       }
     ],
@@ -264,15 +234,11 @@
   {
     "id": "S18a",
     "item": "`config.json` (runtime config)",
-    "sites": [
-      "crates/nessa-server/src/composition/runtime_config.rs"
-    ],
+    "sites": ["crates/nessa-server/src/composition/runtime_config.rs"],
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "RegistryStore"
-        ],
+        "ports": ["RegistryStore"],
         "phase": "P2-3"
       }
     ],
@@ -289,9 +255,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "BrowserSessionStore"
-        ],
+        "ports": ["BrowserSessionStore"],
         "phase": "P2-3"
       }
     ],
@@ -310,9 +274,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "SqlStore"
-        ],
+        "ports": ["SqlStore"],
         "phase": "P2-3"
       }
     ],
@@ -331,9 +293,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "AppsStore"
-        ],
+        "ports": ["AppsStore"],
         "phase": "P2-3"
       }
     ],
@@ -351,9 +311,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "OutboxStore"
-        ],
+        "ports": ["OutboxStore"],
         "phase": "P2-3"
       }
     ],
@@ -382,9 +340,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "SecretStore"
-        ],
+        "ports": ["SecretStore"],
         "phase": "P2-3"
       }
     ],
@@ -401,9 +357,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "BackupCut"
-        ],
+        "ports": ["BackupCut"],
         "phase": "P2-3"
       }
     ],
@@ -425,9 +379,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "BackupCut"
-        ],
+        "ports": ["BackupCut"],
         "phase": "P2-3"
       }
     ],
@@ -446,9 +398,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "SecretStore"
-        ],
+        "ports": ["SecretStore"],
         "phase": "P2-3"
       }
     ],
@@ -458,15 +408,11 @@
   {
     "id": "N4",
     "item": "GitHub sign-in token vault (`github/sign-in.json`, `entries.enc`)",
-    "sites": [
-      "crates/nessa-gateway/src/github/infrastructure/token_vault.rs"
-    ],
+    "sites": ["crates/nessa-gateway/src/github/infrastructure/token_vault.rs"],
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "SecretStore"
-        ],
+        "ports": ["SecretStore"],
         "phase": "P2-3"
       }
     ],
@@ -476,9 +422,7 @@
   {
     "id": "A10",
     "item": "`admission` RwLock, `drain`, `stops`, `retired`",
-    "sites": [
-      "crates/nessa-conversation/src/application/service.rs"
-    ],
+    "sites": ["crates/nessa-conversation/src/application/service.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -503,9 +447,7 @@
       },
       {
         "outcome": "port",
-        "ports": [
-          "KeyWrap"
-        ],
+        "ports": ["KeyWrap"],
         "phase": "P2-3",
         "what": "unlocked vault session"
       }
@@ -517,9 +459,7 @@
   {
     "id": "A23",
     "item": "Attachments `changes` mutex",
-    "sites": [
-      "crates/nessa-attachments/src/infrastructure/store.rs"
-    ],
+    "sites": ["crates/nessa-attachments/src/infrastructure/store.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -549,9 +489,7 @@
   {
     "id": "B9",
     "item": "Issue GitHub sync timer (60 s)",
-    "sites": [
-      "crates/nessa-server/src/composition/issues.rs"
-    ],
+    "sites": ["crates/nessa-server/src/composition/issues.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -564,9 +502,7 @@
   {
     "id": "B10",
     "item": "GitHub relay runtime",
-    "sites": [
-      "crates/nessa-server/src/composition/github_relay.rs"
-    ],
+    "sites": ["crates/nessa-server/src/composition/github_relay.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -579,9 +515,7 @@
   {
     "id": "B11",
     "item": "Issue lead-brief relay (1 s poll) **[new]**",
-    "sites": [
-      "crates/nessa-server/src/composition/issue_briefs.rs"
-    ],
+    "sites": ["crates/nessa-server/src/composition/issue_briefs.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -594,9 +528,7 @@
   {
     "id": "B12",
     "item": "Issue note outbox relay (1 s poll, 1 h sweep) **[new]**",
-    "sites": [
-      "crates/nessa-server/src/composition/issue_notes.rs"
-    ],
+    "sites": ["crates/nessa-server/src/composition/issue_notes.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -616,9 +548,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "RegistryStore"
-        ],
+        "ports": ["RegistryStore"],
         "phase": "P2-3"
       }
     ],
@@ -635,9 +565,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "AuditSink"
-        ],
+        "ports": ["AuditSink"],
         "phase": "P2-3"
       }
     ],
@@ -657,9 +585,7 @@
     "parts": [
       {
         "outcome": "port",
-        "ports": [
-          "AuditSink"
-        ],
+        "ports": ["AuditSink"],
         "phase": "P2-3",
         "what": "review-notices, voice and apps audits"
       },
