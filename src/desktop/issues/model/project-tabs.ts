@@ -8,14 +8,17 @@ export type ProjectTab =
   | { readonly kind: "history"; readonly id: "history" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
-  | {
-      readonly kind: "browser"
-      readonly id: string
-      readonly url: string
-      readonly title: string | null
-      readonly private?: boolean
-    }
+  | BrowserTab
   | { readonly kind: "new"; readonly id: string; readonly query: string }
+
+export interface BrowserTab {
+  readonly kind: "browser"
+  readonly id: string
+  readonly url: string
+  readonly title: string | null
+  readonly private?: boolean
+  readonly origin?: string
+}
 
 export type NewTabChoice =
   | { readonly kind: "lead" }
@@ -199,25 +202,39 @@ export function fromNewTab(
   return { tabs: state.tabs.map((each, i) => (i === at ? tab : each)), front: tab.id }
 }
 
+export function addPage(
+  state: ProjectTabs,
+  url: string,
+  seq: number,
+  priv: boolean,
+  origin?: string,
+): ProjectTabs {
+  return ensure(state, {
+    kind: "browser",
+    id: browserTabId(seq),
+    url,
+    title: null,
+    ...(priv ? { private: true } : {}),
+    ...(origin === undefined ? {} : { origin }),
+  })
+}
+
 export function openBrowser(
   state: ProjectTabs,
   url: string,
   seq: number,
   priv = false,
+  origin?: string,
 ): ProjectTabs {
   const existing = state.tabs.find(
-    (tab) => tab.kind === "browser" && tab.url === url && (tab.private === true) === priv,
+    (tab) =>
+      tab.kind === "browser" &&
+      tab.url === url &&
+      (tab.private === true) === priv &&
+      tab.origin === origin,
   )
   if (existing) return select(state, existing.id)
-  const id = browserTabId(seq)
-  if (has(state, id)) return select(state, id)
-  return {
-    tabs: [
-      ...state.tabs,
-      { kind: "browser", id, url, title: null, ...(priv ? { private: true } : {}) },
-    ],
-    front: id,
-  }
+  return select(addPage(state, url, seq, priv, origin), browserTabId(seq))
 }
 
 export function openHistory(state: ProjectTabs): ProjectTabs {

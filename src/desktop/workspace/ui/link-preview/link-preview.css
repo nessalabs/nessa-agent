@@ -1,0 +1,21 @@
+.link-preview [data-slot="dialog-surface"] {
+  overflow: hidden;
+  transform-origin: calc(var(--link-preview-x, 50vw) - 2rem)
+    calc(var(--link-preview-y, 50vh) - 2rem);
+}
+
+.link-preview [data-slot="dialog-body"] {
+  display: flex;
+  overflow: hidden;
+}
+
+.link-preview .workspace-browser-toolbar {
+  padding: 8px 10px;
+}
+
+.link-preview-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}

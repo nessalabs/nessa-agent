@@ -7,6 +7,7 @@ export const loadIssuesLayout = () =>
 export { useIssues } from "./ui/issues-context"
 export { selectIssuesOfThread, type ThreadIssue } from "./adapters/store/issues-store"
 export { ThreadAvatar } from "./ui/thread-avatar"
+export { usePagesInProjects } from "./ui/pages-in-projects"
 export { useNeedsYouLink } from "./ui/needs-you-link"
 export { DescriptionCut, WholeComment } from "./ui/issue-texts"
 export { useShownChannel } from "./ui/shown-channel"

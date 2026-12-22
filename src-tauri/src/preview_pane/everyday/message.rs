@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use nessa_browser_contracts::everyday::SitePrompt;
 use nessa_browser_contracts::page::PageUrl;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const MAX_BODY: usize = 2_048;
@@ -17,6 +18,25 @@ pub(in crate::preview_pane) enum PageEvent {
         image: Option<PageUrl>,
     },
     OpenTab(PageUrl),
+    OpenPreview(PageUrl),
+    Pressed,
+    Key(PageKey),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::preview_pane) struct PageKey {
+    pub code: PageKeyCode,
+    pub meta_key: bool,
+    pub ctrl_key: bool,
+    pub shift_key: bool,
+    pub alt_key: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(in crate::preview_pane) enum PageKeyCode {
+    Escape,
+    Enter,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,7 +67,9 @@ fn hex(bytes: &[u8]) -> String {
 
 pub(in crate::preview_pane) fn page_script(channel: &str) -> String {
     let literal = serde_json::to_string(channel).unwrap_or_else(|_| "\"\"".to_owned());
-    include_str!("../../browser-page.js").replace("__NESSA_CHANNEL__", &literal)
+    include_str!("../../browser-page.js")
+        .replace("__NESSA_CHANNEL__", &literal)
+        .replace("__NESSA_LONGEST__", &MAX_BODY.to_string())
 }
 
 pub(in crate::preview_pane) fn parse_page_message(
@@ -74,6 +96,9 @@ pub(in crate::preview_pane) fn parse_page_message(
             image: http_field(&value, "image"),
         }),
         "openTab" => http_field(&value, "href").map(PageEvent::OpenTab),
+        "openPreview" => http_field(&value, "href").map(PageEvent::OpenPreview),
+        "pressed" => Some(PageEvent::Pressed),
+        "key" => PageKey::deserialize(&value).ok().map(PageEvent::Key),
         _ => None,
     }
 }

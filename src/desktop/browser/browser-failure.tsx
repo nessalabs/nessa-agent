@@ -2,6 +2,7 @@ import { Component, type HTMLAttributes, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { FailureState } from "@nessa-ui/react/failure-art"
 import { CopyErrorDetails } from "../ui/copy-error-details"
+import type { BrowserBar } from "./browser-view"
 
 export function browserFailureMessage(cause: unknown): string {
   if (typeof cause === "string" && cause) return cause
@@ -24,12 +25,19 @@ export function browserFailureHint(message: string): string {
 function BrowserFailure({
   message,
   retry,
+  bar,
+  trailing,
   hidden,
   role,
   id,
   "aria-label": label,
   "aria-labelledby": labelledBy,
-}: HTMLAttributes<HTMLElement> & { message: string; retry: () => void }) {
+}: HTMLAttributes<HTMLElement> & {
+  message: string
+  retry: () => void
+  bar?: BrowserBar
+  trailing?: ReactNode
+}) {
   return (
     <section
       className="workspace-browser"
@@ -39,6 +47,11 @@ function BrowserFailure({
       aria-label={label}
       aria-labelledby={labelledBy}
     >
+      {trailing ? (
+        <div className="workspace-browser-toolbar workspace-browser-failed-bar" {...bar}>
+          {trailing}
+        </div>
+      ) : null}
       <div
         className="workspace-browser-failure"
         role="alert"
@@ -62,6 +75,8 @@ function BrowserFailure({
 export class BrowserBoundary extends Component<
   Omit<HTMLAttributes<HTMLElement>, "children"> & {
     children: (fail: (cause: unknown) => void) => ReactNode
+    bar?: BrowserBar
+    trailing?: ReactNode
   },
   { message: string | null }
 > {

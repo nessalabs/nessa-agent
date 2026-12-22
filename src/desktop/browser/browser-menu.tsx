@@ -16,10 +16,15 @@ export type BrowserMenuActions = {
   onZoom: (factor: number) => void
   onPrint: () => void
   onDownloads: () => void
+  private: boolean
+  onPrivate: () => void
   onHistory?: () => void
   onClearData: () => void
   onOpenInBrowser: () => void
   onSettings: () => void
+  onReload: () => void
+  onForward: () => void
+  canGoForward: boolean
   ready: boolean
   onPrepare: () => void
 }
@@ -56,6 +61,13 @@ export function BrowserMenu(actions: BrowserMenuActions) {
           action()
         }}
       >
+        <MenuItem disabled={!ready} onSelect={actions.onReload}>
+          Reload
+        </MenuItem>
+        <MenuItem disabled={!actions.canGoForward} onSelect={actions.onForward}>
+          Forward
+        </MenuItem>
+        <MenuSeparator />
         <div className="workspace-browser-menu-zoom" role="group" aria-label="Zoom">
           <span>Zoom</span>
           <span className="workspace-browser-menu-zoom-controls">
@@ -89,6 +101,9 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         </MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={choose(actions.onDownloads)}>Downloads</MenuItem>
+        <MenuItem onSelect={choose(actions.onPrivate)}>
+          {actions.private ? "Leave private browsing" : "Private browsing"}
+        </MenuItem>
         {actions.onHistory ? (
           <MenuItem onSelect={choose(actions.onHistory)}>History</MenuItem>
         ) : null}

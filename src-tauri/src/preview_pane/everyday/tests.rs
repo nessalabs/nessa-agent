@@ -463,7 +463,7 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
     .is_none());
     let script = page_script(channel);
     assert!(script.contains("\"abc\""));
-    assert!(!script.contains("__NESSA_CHANNEL__"));
+    assert!(!script.contains("__NESSA_"));
     match ask(
         "https://example.com/",
         r#"{"kind":"context","href":"javascript:alert(1)","image":"https://example.com/a.png","channel":"abc"}"#,
@@ -492,6 +492,66 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
     )
     .is_none());
     assert!(script.contains("metaKey || event.ctrlKey"));
+}
+
+#[test]
+fn spec_linkpop_002_a_page_asks_for_a_preview_of_web_links_alone() {
+    let ask = |href: &str, channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({ "kind": "openPreview", "href": href, "channel": channel })
+                .to_string(),
+            "abc",
+        )
+    };
+    match ask("https://other.test/read", "abc") {
+        Some(PageEvent::OpenPreview(link)) => assert_eq!(link.as_str(), "https://other.test/read"),
+        other => panic!("open preview, got {other:?}"),
+    }
+    assert!(ask("javascript:alert(1)", "abc").is_none());
+    assert!(ask("file:///etc/passwd", "abc").is_none());
+    assert!(ask("https://other.test/read", "other").is_none());
+}
+
+#[test]
+fn spec_linkpop_007_a_page_hands_on_the_two_keys_of_the_pop_up_alone() {
+    let ask = |code: &str, channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({
+                "kind": "key", "code": code, "metaKey": true, "ctrlKey": false,
+                "shiftKey": false, "altKey": false, "channel": channel,
+            })
+            .to_string(),
+            "abc",
+        )
+    };
+    let Some(PageEvent::Key(key)) = ask("Enter", "abc") else {
+        panic!("a key");
+    };
+    assert_eq!(
+        serde_json::to_value(key).expect("json"),
+        serde_json::json!({
+            "code": "Enter", "metaKey": true, "ctrlKey": false,
+            "shiftKey": false, "altKey": false,
+        })
+    );
+    assert!(matches!(ask("Escape", "abc"), Some(PageEvent::Key(_))));
+    assert!(ask("KeyA", "abc").is_none());
+    assert!(ask("Escape", "other").is_none());
+}
+
+#[test]
+fn spec_tabsplit_006_a_press_needs_the_pages_channel() {
+    let ask = |channel: &str| {
+        parse_page_message(
+            "https://example.com/",
+            &serde_json::json!({ "kind": "pressed", "channel": channel }).to_string(),
+            "abc",
+        )
+    };
+    assert_eq!(ask("abc"), Some(PageEvent::Pressed));
+    assert_eq!(ask("other"), None);
 }
 
 #[test]

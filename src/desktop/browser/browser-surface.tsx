@@ -18,12 +18,14 @@ import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes, ReactNode } from "react"
+import type { ChordEvent } from "../model/keyboard"
 import { browserAddress } from "./browser-address"
 import {
   answerPermission,
   clearDownload,
   listenDownloads,
   listenOpenTab,
+  listenPageInput,
   listenPermission,
   loadDownloads,
   loadPermissions,
@@ -45,6 +47,13 @@ import { openSettings } from "../settings"
 import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { registerBrowserSurface } from "./browser-session"
+import {
+  claimPage,
+  closePage,
+  releasePage,
+  withdrawPage,
+  type LivePage,
+} from "./live-pages"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
 import { PasskeyFallback } from "./passkey-fallback"
@@ -61,30 +70,12 @@ import {
   type PageCoverEvent,
 } from "./page-cover"
 import { holdOverlays, listenOverlays } from "./overlay-hold"
-import { followSiteZoom, rememberZoom, sameSite, zoomOf } from "./page-zoom"
+import { followSiteZoom, rememberZoom, sameOrigin, zoomOf } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
-import type { BrowserLocation } from "./browser-view"
+import type { BrowserBar, BrowserLocation } from "./browser-view"
 import { noTint, stepTint } from "./model/page-tint"
 import { pageTintProps } from "./page-tint-props"
 import "./browser-view.css"
-
-async function closeSurface(key: string) {
-  try {
-    await previewPane(key, { kind: "close" })
-  } catch (cause) {
-    console.warn("Browser view close failed; hiding before retry", key, cause)
-    try {
-      await previewPane(key, { kind: "place", bounds: null })
-    } catch (hideError) {
-      console.warn("Browser view could not be hidden", key, hideError)
-    }
-    try {
-      await previewPane(key, { kind: "close" })
-    } catch (closeError) {
-      console.error("Browser view cleanup failed", key, closeError)
-    }
-  }
-}
 
 /** What the window may ask of a mounted browser without reaching into it. */
 export interface BrowserControls {
@@ -164,8 +155,15 @@ export function BrowserSurface({
   controlRef,
   className,
   tabId,
+  takes = tabId,
+  peek,
+  trailing,
+  bar,
   privateTab = false,
   onOpenTab,
+  onOpenPreview,
+  onPagePress,
+  onPageKey,
   onPrivateChange,
   onOpenHistory,
   onAsk,
@@ -185,8 +183,15 @@ export function BrowserSurface({
   onDetach: () => void
   onFailure: (cause: unknown) => void
   tabId?: string
+  takes?: string
+  peek?: string
+  trailing?: ReactNode
+  bar?: BrowserBar
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
+  onOpenPreview?: (url: string, priv: boolean) => void
+  onPagePress?: () => void
+  onPageKey?: (press: ChordEvent) => boolean
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
@@ -202,7 +207,7 @@ export function BrowserSurface({
   const zoomRef = useRef(1)
   const zoomedOn = useRef("")
   const followZoom = useCallback(async (key: string, url: string) => {
-    const keep = privateRef.current && sameSite(zoomedOn.current, url)
+    const keep = privateRef.current && sameOrigin(zoomedOn.current, url)
     zoomedOn.current = url
     if (keep) return
     const factor = zoomOf(url)
@@ -213,6 +218,11 @@ export function BrowserSurface({
   }, [])
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
+  const pending = useRef<PermissionAsk | null>(null)
+  useLayoutEffect(() => {
+    pending.current = permission
+  }, [permission])
+  const replayed = useRef<{ takes: string; page: LivePage } | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
   const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
     title: null,
@@ -239,6 +249,10 @@ export function BrowserSurface({
   const coverIssued = useRef(new Set<string>())
   const placed = useRef("")
   const [popupOpen, setPopupOpen] = useState(false)
+  const sheet = useRef(false)
+  useLayoutEffect(() => {
+    sheet.current = popupOpen
+  }, [popupOpen])
   const [passkeyNotice, setPasskeyNotice] = useState(false)
   const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
@@ -250,6 +264,12 @@ export function BrowserSurface({
     pictureListener.current = onPicture
     goneListener.current = onPageGone
   }, [onPicture, onPageGone])
+  const pressListener = useRef(onPagePress)
+  const keyListener = useRef(onPageKey)
+  useLayoutEffect(() => {
+    pressListener.current = onPagePress
+    keyListener.current = onPageKey
+  }, [onPagePress, onPageKey])
   const takePicture = useCallback(async () => {
     const key = owner.current
     if (!key || !native.current || opening.current) return
@@ -385,7 +405,7 @@ export function BrowserSurface({
       followSiteZoom((site) => {
         const key = owner.current
         if (!key || !native.current || privateRef.current) return
-        if (sameSite(site, current.current)) void followZoom(key, current.current)
+        if (sameOrigin(site, current.current)) void followZoom(key, current.current)
       }),
     [followZoom],
   )
@@ -419,23 +439,72 @@ export function BrowserSurface({
     [prepareCover, takePicture],
   )
   useLayoutEffect(() => {
-    const key = crypto.randomUUID()
+    const again = replayed.current?.takes === takes ? replayed.current : null
+    replayed.current = null
+    const handed = again?.page ?? (takes ? claimPage(takes) : null)
+    const key = handed?.key ?? crypto.randomUUID()
     owner.current = key
+    if (handed) {
+      native.current = true
+      current.current = handed.url
+      resume.current = ""
+      title.current = handed.title
+      favicon.current = handed.favicon
+      audible.current = handed.audible
+      zoomRef.current = 1
+      zoomedOn.current = ""
+      setDraft(handed.url)
+      report(handed.url)
+      onAttach(visible.current)
+      if (tabId) void previewPane(key, { kind: "adopt", tab: tabId }).catch(() => null)
+      void followZoom(key, handed.url)
+      setPermission(handed.permission)
+      setPopupOpen(handed.popupOpen)
+      pending.current = handed.permission
+      sheet.current = handed.popupOpen
+      void loadPermissions(key).then((rows) => {
+        if (owner.current === key) setRemembered(rows)
+      })
+      setReady(true)
+    }
     return () => {
       holdOverlays(key, [])
+      const live = native.current && !opening.current && current.current !== ""
+      resume.current = current.current || resume.current
       owner.current = null
       native.current = false
       onDetach()
       goneListener.current?.()
-      void closeSurface(key)
+      const page = {
+        key,
+        url: current.current,
+        title: title.current,
+        favicon: favicon.current,
+        audible: audible.current,
+        permission: pending.current,
+        popupOpen: sheet.current,
+      }
+      if (peek && live) releasePage(peek, page)
+      else if (takes && live) {
+        const left = { takes, page }
+        replayed.current = left
+        queueMicrotask(() => {
+          if (replayed.current !== left) return
+          replayed.current = null
+          void closePage(key)
+        })
+      } else {
+        if (peek) withdrawPage(peek)
+        void closePage(key)
+      }
     }
-  }, [onDetach])
+  }, [followZoom, onAttach, onDetach, peek, report, tabId, takes])
   const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
   const session = useRef({
     close: async () => {
       const key = owner.current
       if (!key || !native.current) return
-      await closeSurface(key)
+      await closePage(key)
       native.current = false
       navigation.current++
       tintStep({ kind: "gone" })
@@ -489,7 +558,19 @@ export function BrowserSurface({
     )
     keep(
       listenOpenTab((event) => {
-        if (live && event.key === owner.current) onOpenTab?.(event.url, event.private)
+        if (!live || event.key !== owner.current) return
+        if (!event.preview) onOpenTab?.(event.url, event.private)
+        else if (!visible.current) return
+        else if (onOpenPreview) onOpenPreview(event.url, event.private)
+        else void visitRef.current(event.url)
+      }),
+    )
+    keep(
+      listenPageInput(({ key, press }) => {
+        if (!live || key !== owner.current || !visible.current) return
+        if (!press) return pressListener.current?.()
+        if (keyListener.current?.(press))
+          void previewPane(key, { kind: "yield" }).catch(() => undefined)
       }),
     )
     keep(
@@ -501,7 +582,7 @@ export function BrowserSurface({
       live = false
       for (const stop of stops) stop()
     }
-  }, [onOpenTab])
+  }, [onOpenPreview, onOpenTab])
   const fail = useCallback(
     (key: string, cause: unknown) => {
       if (owner.current !== key) return
@@ -543,7 +624,7 @@ export function BrowserSurface({
             })
         if (owner.current === key && page?.blocked) setError(page.blocked)
         if (owner.current !== key) {
-          await closeSurface(key)
+          await closePage(key)
           return
         }
         native.current = true
@@ -829,6 +910,7 @@ export function BrowserSurface({
       <div
         className="workspace-browser-toolbar"
         {...pageTintProps(tint)}
+        {...bar}
         onContextMenu={(event) => {
           if (event.target instanceof HTMLInputElement) return
           event.preventDefault()
@@ -892,43 +974,55 @@ export function BrowserSurface({
                 }}
               />
             ) : null}
-            <IconButton
-              icon="downloads"
-              label="Downloads"
-              aria-haspopup="dialog"
-              onPointerEnter={prepareCover}
-              onClick={openDownloads}
-            />
-            <IconButton
-              icon="privateBrowsing"
-              label={priv ? "Leave private browsing" : "Private browsing"}
-              aria-pressed={priv}
-              className="workspace-browser-private"
-              onClick={togglePrivate}
-            />
+            {peek ? null : (
+              <>
+                <IconButton
+                  icon="downloads"
+                  label="Downloads"
+                  aria-haspopup="dialog"
+                  onPointerEnter={prepareCover}
+                  onClick={openDownloads}
+                />
+                <IconButton
+                  icon="privateBrowsing"
+                  label={priv ? "Leave private browsing" : "Private browsing"}
+                  aria-pressed={priv}
+                  className="workspace-browser-private"
+                  onClick={togglePrivate}
+                />
+              </>
+            )}
           </span>
         </AddressBar>
-        <BrowserMenu
-          ready={ready}
-          zoom={zoom}
-          onPrepare={prepareCover}
-          onZoom={(factor) => {
-            if (!privateRef.current) rememberZoom(current.current, factor)
-            const key = owner.current
-            zoomRef.current = factor
-            setZoom(factor)
-            if (key && native.current) void previewPane(key, { kind: "zoom", factor })
-          }}
-          onPrint={() => {
-            const key = owner.current
-            if (key && native.current) void previewPane(key, { kind: "print" })
-          }}
-          onDownloads={openDownloads}
-          {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
-          onClearData={() => setClearOpen(true)}
-          onOpenInBrowser={() => command("openInBrowser")}
-          onSettings={() => openSettings("browser")}
-        />
+        {peek ? null : (
+          <BrowserMenu
+            ready={ready}
+            zoom={zoom}
+            onPrepare={prepareCover}
+            onZoom={(factor) => {
+              if (!privateRef.current) rememberZoom(current.current, factor)
+              const key = owner.current
+              zoomRef.current = factor
+              setZoom(factor)
+              if (key && native.current) void previewPane(key, { kind: "zoom", factor })
+            }}
+            onReload={() => command("reload")}
+            onForward={() => command("forward")}
+            canGoForward={!!(page?.canGoForward || page?.storeForward)}
+            onPrint={() => {
+              const key = owner.current
+              if (key && native.current) void previewPane(key, { kind: "print" })
+            }}
+            onDownloads={openDownloads}
+            private={priv}
+            onPrivate={togglePrivate}
+            {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
+            onClearData={() => setClearOpen(true)}
+            onOpenInBrowser={() => command("openInBrowser")}
+            onSettings={() => openSettings("browser")}
+          />
+        )}
+        {trailing}
       </div>
       {clearOpen ? <ClearBrowsingDialog onClose={() => setClearOpen(false)} /> : null}
       {downloadsOpen ? (

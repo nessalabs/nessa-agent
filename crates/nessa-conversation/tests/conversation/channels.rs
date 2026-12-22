@@ -311,6 +311,7 @@ impl Fixture {
         )
     }
 
+    #[cfg(unix)]
     fn holding(attachments: Arc<dyn crate::application::ConversationAttachments>) -> Self {
         let directory = tempfile::tempdir().unwrap();
         nessa_local_storage::create_directory(&directory.path().join("gateway")).unwrap();

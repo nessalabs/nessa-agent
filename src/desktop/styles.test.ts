@@ -673,9 +673,13 @@ it("defines every token the menus, the pickers and the portalled dialogs read on
   expect(onRoot.size).toBeGreaterThan(0)
   const menu = readFileSync(new URL("./ui/menu/menu.css", import.meta.url), "utf8")
   const issues = readFileSync(new URL("./issues/ui/issues.css", import.meta.url), "utf8")
-  const dialogs = ["./devices/ui/allow-phone-dialog.css", "./ui/dialog-alert.css"].map(
-    (path) => readFileSync(new URL(path, import.meta.url), "utf8"),
-  )
+  const dialogs = [
+    "./devices/ui/allow-phone-dialog.css",
+    "./ui/dialog-alert.css",
+    "./ui/icon-button.css",
+    "./browser/address-bar.css",
+    "./workspace/ui/link-preview/link-preview.css",
+  ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   const portalled = [
     ...rules(menu),
     ...dialogs.flatMap(rules),
