@@ -16,6 +16,8 @@ sources:
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/parked-dock.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProjectTabPlaces.tla

@@ -59,8 +59,3 @@ export function catalogueShown<Source>(
   if (source === undefined) return { kind: "absent" }
   return reader.source === source ? reader.reading : reading
 }
-
-export type AddAttempt = { readonly appId: string; readonly digest: string } & (
-  | { readonly kind: "adding" }
-  | { readonly kind: "refused" | "notPlaced"; readonly words: string }
-)

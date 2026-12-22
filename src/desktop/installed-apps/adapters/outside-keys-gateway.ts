@@ -1,8 +1,3 @@
-/**
- * Outside apps, for Settings › Apps: keys made with the window's own client
- * (`client.credentials`). The gateway is the one authority on every key;
- * this asks it and reads its answers as they are.
- */
 import { credentialBounds, type AuthApi, type CredentialApi } from "@nessa/client"
 import {
   grantsFor,

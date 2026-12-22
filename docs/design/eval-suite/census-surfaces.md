@@ -191,7 +191,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | App mode (Simple/Advanced) | src/desktop/app-mode/ | window | `appMode` | no |
 | Capture | src/desktop/capture/ | window | none found | no |
 | Settings › Appearance (theme, header, motion) | src/desktop/settings/model/settings-catalogue.ts:6-11 | window | `seeThrough` (motion), vds/settings-page.mjs | no |
-| Settings › Workspace (layout, sessions, keyboard, apps) | settings-catalogue.ts:15-23 | window | `sidebarView`, vds/columns.mjs, `apps` | no |
+| Settings › Workspace (layout, sessions, keyboard) | settings-catalogue.ts:15-23 | window | `sidebarView`, vds/columns.mjs | no |
 | Settings › Chat settings › Decisions | settings-catalogue.ts:29-34 | turns | partial: `groupAsk` pauses auto-pick over the wire (groupAsk.mjs:76); the settings rows: none | no |
 | Settings › Terminal › Resume | settings-catalogue.ts:40-46 | window | `resume` | no |
 | Settings › Connections › MCP servers | settings-catalogue.ts:56 | apps | `mcp`, vds/mcp-servers-gateway.mjs | no |

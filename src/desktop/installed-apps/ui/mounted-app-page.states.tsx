@@ -6,6 +6,7 @@ import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import { sampleInstalledApps, samplePage } from "../adapters/sample-installed-apps"
 import { InstalledAppsContext } from "./installed-apps-context"
+import { unownedAppChanges } from "./use-app-changes-owner"
 import { MountedAppPage } from "./mounted-app-page"
 import { wholeAppView } from "../model/app-views"
 
@@ -130,6 +131,7 @@ function frame(
               setUp: async () => false,
               update: async () => false,
               showSheetIn: () => {},
+              changes: unownedAppChanges,
             }}
           >
             <MountedAppPage appId={appId} {...options.shown} onPressed={() => {}} />

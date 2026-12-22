@@ -41,6 +41,12 @@ export const advancedPage = {
       settings: [],
     },
     {
+      id: "outside-apps",
+      label: "Outside apps",
+      keywords: "keys key api token dashboard script external programs outside revoke",
+      settings: [],
+    },
+    {
       id: "setup",
       label: "Setup",
       keywords: "onboarding first run welcome intro tour",

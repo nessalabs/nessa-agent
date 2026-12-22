@@ -225,7 +225,7 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
+const GRANTED: [(&str, &[MembershipRole], &str); 19] = [
     ("server.read", &[Member, Admin], "server.read"),
     ("conversation.read", &[Member, Admin], "conversation.read"),
     ("conversation.write", &[Member, Admin], "conversation.write"),
@@ -238,6 +238,13 @@ const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
     ("usage.read", &[Admin], "credential.manage"),
     ("budget.manage", &[Admin], "credential.manage"),
     ("runtime.manage", &[Admin], "credential.manage"),
+    ("page.read", &[Admin], "credential.manage"),
+    ("page.publish", &[Admin], "credential.manage"),
+    ("page.share", &[Admin], "credential.manage"),
+    ("copies.read", &[Admin], "credential.manage"),
+    ("copies.manage", &[Admin], "credential.manage"),
+    ("accountKey.read", &[Admin], "credential.manage"),
+    ("accountKey.manage", &[Admin], "credential.manage"),
 ];
 
 const GRANTS: [&str; 6] = [

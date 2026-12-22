@@ -1,8 +1,4 @@
 /**
- * Settings › Apps › Outside apps: keys the person makes for programs outside
- * Nessa. The gateway owns every key; this is the dialog that makes one, and
- * the names and scopes read back from the gateway's list.
- *
  * Model: `docs/state/tla/services/desktop/workspace/OutsideAppKeys.tla`.
  * Every issue carries the dialog's version. An answer for a dialog closed or
  * opened again since changes nothing here; its key is listed by the next
