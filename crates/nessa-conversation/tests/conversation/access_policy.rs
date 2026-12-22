@@ -2585,6 +2585,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
             AccessResource::Conversation {
                 id: None,
@@ -2595,6 +2596,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
         ];
         let mine = owner.organization() == &home
@@ -2704,6 +2706,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2770,6 +2773,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2799,6 +2803,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 asked_of,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2980,6 +2985,7 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             asked_of: None,
             agent: None,
             made_for: None,
+            full_access: false,
         },
         held: None,
         request: RequestShape::default(),

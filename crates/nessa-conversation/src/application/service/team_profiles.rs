@@ -15,6 +15,7 @@ use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
 use sha2::{Digest, Sha256};
@@ -99,6 +100,7 @@ impl ConversationService {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
             held: None,
             request: RequestShape {
@@ -281,6 +283,7 @@ impl ConversationService {
                 asked_of: None,
                 agent: None,
                 made_for: record.made_for(),
+                full_access: record.approval_mode() == ConversationApprovalMode::Full,
             },
             held: None,
             request: RequestShape {

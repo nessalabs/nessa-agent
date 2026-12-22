@@ -39,6 +39,14 @@ impl AppReaches for Credentials {
     }
 }
 
+fn policy(credentials: &Arc<Credentials>) -> Arc<CedarConversationAccessPolicy> {
+    Arc::new(
+        CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_apps(credentials.clone()),
+    )
+}
+
 struct Chats {
     fixture: Fixture,
     credentials: Arc<Credentials>,
@@ -53,16 +61,22 @@ impl Chats {
             crate::conversation_test_support::claude_erasers(),
             None,
             |_| crate::infrastructure::in_process_environment().into(),
-            Arc::new(
-                CedarConversationAccessPolicy::new()
-                    .unwrap()
-                    .with_apps(credentials.clone()),
-            ),
+            policy(&credentials),
         );
         fixture.service.bind_app_reaches(credentials.clone());
         Self {
             fixture,
             credentials,
+        }
+    }
+
+    async fn restarted(self) -> Self {
+        self.fixture.service.shutdown().await.unwrap();
+        let fixture = self.fixture.restarted_under(policy(&self.credentials));
+        fixture.service.bind_app_reaches(self.credentials.clone());
+        Self {
+            fixture,
+            credentials: self.credentials,
         }
     }
 
@@ -464,4 +478,211 @@ async fn spec_appchats_005_a_stop_an_app_asks_for_names_the_app() {
         .unwrap()
         .unwrap();
     assert_eq!(kept.binding().actor().principal_id(), APP);
+}
+
+#[test]
+fn spec_appchats_002_a_chat_kept_for_a_peer_is_not_there_for_an_app() {
+    use crate::application::{
+        AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
+        ConversationAccessPolicyEvaluator,
+    };
+    let credentials = Arc::new(Credentials(Mutex::new(Credential::Live(
+        AppCapabilities::new(AppCapability::AllChats, &[]),
+    ))));
+    let policy = policy(&credentials);
+    let person = caller("person", "read").owner();
+    let app = caller(APP, "read");
+    let kept = nessa_auth::domain::AppNamespace::DEFAULT;
+    let signed_in = nessa_auth::domain::AppNamespace::extension("notes").unwrap();
+    let allowed = |namespace, action, resource| {
+        matches!(
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::Person {
+                    organization: &app.organization_id,
+                    principal: &app.principal_id,
+                    app_namespace: namespace,
+                },
+                action,
+                resource,
+                held: None,
+                request: Default::default(),
+                target: None,
+            }),
+            AccessDecision::Allow { .. }
+        )
+    };
+    let catalogue = AccessResource::Catalogue {
+        owner: &person,
+        app_namespace: &kept,
+    };
+    let chat = AccessResource::Conversation {
+        id: None,
+        owner: &person,
+        app_namespace: &kept,
+        deleted: false,
+        created_by: None,
+        asked_of: None,
+        agent: None,
+        made_for: None,
+        full_access: false,
+    };
+    for (action, resource) in [(AccessAction::List, catalogue), (AccessAction::Read, chat)] {
+        assert!(allowed(&kept, action, resource));
+        assert!(!allowed(&signed_in, action, resource));
+    }
+}
+
+#[tokio::test]
+async fn spec_appchats_004_a_full_access_chat_is_not_driven_once_all_chats_is_off() {
+    let chats = Chats::with(AppCapability::AllChats);
+    let app = PrincipalId::new(APP).unwrap();
+    let project = app_project(&chats.fixture, &app).await;
+    let full = chats
+        .started(APP, Some(&project), ConversationApprovalMode::Full)
+        .await
+        .unwrap();
+    let auto = chats
+        .started(APP, Some(&project), ConversationApprovalMode::Auto)
+        .await
+        .unwrap();
+    chats.now(Credential::Live(AppCapabilities::new(
+        AppCapability::Send,
+        &[],
+    )));
+    assert!(matches!(
+        chats.sends(&full, "say").await,
+        Err(ConversationError::NotFound)
+    ));
+    chats.sends(&auto, "also").await.unwrap();
+    for channel in [Some(&project), None] {
+        assert!(chats
+            .started(APP, channel, ConversationApprovalMode::Full)
+            .await
+            .is_err());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_appchats_003_a_question_asked_in_an_apps_turn_is_the_persons_to_answer() {
+    use nessa_sdk::domain::agent_execution::questions::{
+        AgentQuestion, AnswerOption, AnswerShape, Question,
+    };
+    let chats = Chats::with(AppCapability::AllChats);
+    let id = chats.persons(ConversationApprovalMode::Auto).await;
+    let factory = &chats.fixture.source.factory;
+    *factory.ask_questions.lock().unwrap() = vec![AgentQuestion::new(
+        "Which one?",
+        vec![Question::new(
+            "one",
+            "Which one?",
+            None,
+            AnswerShape::One,
+            vec![AnswerOption::new("a", "A", None).unwrap()],
+            None,
+            false,
+        )
+        .unwrap()],
+    )
+    .unwrap()];
+    let (finish, gate) = tokio::sync::oneshot::channel();
+    *factory.permission_gate.lock().unwrap() = Some(gate);
+    chats.sends(&id, "say").await.unwrap();
+    let service = &chats.fixture.service;
+    let question = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let view = service
+                .read(id.clone(), caller("person", "read"))
+                .await
+                .unwrap();
+            if let Some(entry) = view.questions.first() {
+                break entry.question.clone();
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the person sees the question");
+    let answers = |who: &str| {
+        service.answer_question(
+            id.clone(),
+            caller(who, "answer"),
+            "say".into(),
+            "question".into(),
+            question.clone(),
+            None,
+        )
+    };
+    assert!(answers(APP).await.is_err());
+    answers("person").await.unwrap();
+    assert_eq!(factory.question_answers.lock().unwrap().len(), 1);
+    finish.send(()).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_off() {
+    use nessa_sdk::application::agent_execution::{
+        agents::AgentError,
+        providers::{
+            CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
+            ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
+        },
+    };
+    let backoff = crate::application::FailureBackoff {
+        first: std::time::Duration::ZERO,
+        most: std::time::Duration::ZERO,
+        attempts: 8,
+    };
+    let chats = Chats::with(AppCapability::AllChats);
+    let bind = |chats: &Chats| {
+        let service = &chats.fixture.service;
+        service.bind_unfinished_turns(chats.fixture.metadata.clone(), backoff);
+        service.bind_principal_admission(Arc::new(AppKeeps(10)));
+    };
+    bind(&chats);
+    let id = chats
+        .started(APP, None, ConversationApprovalMode::Auto)
+        .await
+        .unwrap();
+    let factory = &chats.fixture.source.factory;
+    *factory.execution_reply.lock().unwrap() =
+        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+            Some(Err(AgentError::Deadline)),
+            None,
+            ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+                forced: false,
+            })),
+        )));
+    *factory.execution_observation_failure.lock().unwrap() = Some(ObservationFailure::new(
+        AgentError::Deadline,
+        ObservationFailureCause::ExecutionFailed,
+    ));
+    chats.sends(&id, "work").await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !owes_a_retry(&chats, &id).await {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the failed turn is owed a retry");
+    chats.now(Credential::Live(AppCapabilities::new(
+        AppCapability::ReadOthers,
+        &[],
+    )));
+    let chats = chats.restarted().await;
+    bind(&chats);
+    let stopped = chats
+        .fixture
+        .service
+        .stop_principal(&caller(APP, "stop"))
+        .await;
+    assert_eq!(stopped.unwrap(), 1);
+    assert!(!owes_a_retry(&chats, &id).await);
+}
+
+async fn owes_a_retry(chats: &Chats, id: &ConversationId) -> bool {
+    crate::application::UnfinishedTurns::marked(chats.fixture.metadata.as_ref())
+        .await
+        .unwrap()
+        .iter()
+        .any(|mark| &mark.conversation_id == id && mark.failures > 0)
 }

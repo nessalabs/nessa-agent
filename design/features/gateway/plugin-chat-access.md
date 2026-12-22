@@ -30,6 +30,14 @@ Sources:
 - A plugin is trusted as an app installed on the person's computer is (Saurav,
   2026-12-22): what they allow it, it gets whole. The permission is the gate,
   and its card says what it gives.
+- Full access needs `allChats` for as long as it is used. With it off, a
+  plugin does not act on a full-access chat, one in its own project included.
+- A question an agent asks while it works on a plugin's message is the
+  person's to answer. That agent does not get Nessa's own tools (publish a
+  file, start a thread, change a setting) for that turn: they act as the
+  person, and the plugin is not them.
+- What a plugin sent before its permission was turned off is not taken back:
+  a turn it started in the person's chat runs on, and the person can stop it.
 - A message to a chat runs with that chat's access, full access included
   (Saurav, 2026-12-22, chosen over reading those chats without sending). The
   `allChats` card says so before the person turns it on. By the same rule a
@@ -61,7 +69,8 @@ Sources:
   chat stops arriving.
   Required scenarios: turned-off-mid-session, followed-chat-stops
 - **APPCHATS-005**: Each start, message, stop and fork records the plugin, the
-  person it acts for, the chat, and the outcome, refusals included. The chat
+  person it acts for (a chat's owner, when it was reached), the chat, and the
+  outcome, refusals included. The chat
   shows the plugin as the sender.
   Required scenarios: change-is-audited, refusal-is-audited, sender-is-the-plugin
 
@@ -87,7 +96,13 @@ Sources:
     (read-others-changes-nothing).
   - Limits of the permission: `an_app_with_all_chats_cannot_delete_a_persons_chat`,
     `an_apps_message_never_settles_a_question_asked_of_the_person`,
+    `a_question_asked_in_an_apps_turn_is_the_persons_to_answer`,
     `chats_an_app_starts_for_its_person_count_toward_its_limit`.
+  - 002: `a_chat_kept_for_a_peer_is_not_there_for_an_app`: a plugin's session
+    has a namespace of its own, so a copy of another person's shared chat is
+    not there for it.
+  - 004: `a_full_access_chat_is_not_driven_once_all_chats_is_off` and
+    `a_stop_ends_what_an_app_started_after_all_chats_is_off`.
 - APPCHATS-002: `the_owners_desktop_window_issues_and_no_other_surface_does`
   in `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`: a
   plugin opened in the desktop window reaches that window's chats.

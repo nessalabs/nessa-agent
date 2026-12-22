@@ -626,11 +626,13 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             created_by,
             asked_of,
             made_for,
+            full_access,
         } => {
             let mut attributes = owned(owner)?.to_vec();
             attributes.extend([
                 ("appNamespace", string(app_namespace.as_str())),
                 ("deleted", RestrictedExpression::new_bool(deleted)),
+                ("fullAccess", RestrictedExpression::new_bool(full_access)),
             ]);
             if let Some(created_by) = created_by {
                 attributes.push(("createdBy", string(created_by)));

@@ -51,7 +51,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: true,
   },
   readOthers: {
-    label: "Read your other projects and chats",
+    label: "Read all your chats",
     group: "Critical",
     critical: true,
     startsOff: true,

@@ -298,6 +298,13 @@ impl Fixture {
     }
 
     fn restarted(self) -> Self {
+        self.restarted_under(crate::conversation_test_support::access_policy())
+    }
+
+    fn restarted_under(
+        self,
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+    ) -> Self {
         Self::over(
             self._directory,
             self.source,
@@ -306,7 +313,7 @@ impl Fixture {
             None,
             |_| crate::infrastructure::in_process_environment().into(),
             Bound {
-                policy: crate::conversation_test_support::access_policy(),
+                policy,
                 attachments: None,
             },
         )

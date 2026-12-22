@@ -804,7 +804,7 @@ fn largest_message_syntax_is_what_the_frame_figure_adds_to_its_content() {
     // Every part the domain allows, each as many times as it allows, with
     // content that JSON copies as it is: what the figure adds to the content
     // is the published syntax, to the byte.
-    let origin = ExtensionAppId::new(&"p".repeat(MAX_EXTENSION_APP_ID_BYTES)).unwrap();
+    let origin = ExtensionAppId::new("p".repeat(MAX_EXTENSION_APP_ID_BYTES)).unwrap();
     let images = vec![sized(3); UserMessage::MAX_IMAGES];
     let files: Vec<_> = (0..UserMessage::MAX_FILES)
         .map(|index| LinkedFile::new(format!("/f{index}")).unwrap())

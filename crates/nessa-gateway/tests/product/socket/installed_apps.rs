@@ -2770,6 +2770,14 @@ mod admission {
                 "conversation.stop"
             ]
         );
+        for record in records
+            .iter()
+            .filter(|record| record.event == SessionEvent::Denied)
+        {
+            let app = record.app.as_ref().unwrap();
+            assert_eq!(app.acts_for.as_str(), "owner");
+            assert_eq!(app.target.as_deref(), Some(PERSONS_CHAT));
+        }
     }
 
     #[tokio::test]

@@ -312,7 +312,7 @@ pub(super) async fn serve<S>(
             continue;
         }
         let response = if !APP_METHODS.contains(&frame.method.as_str()) {
-            journal.denied(session.app_identity(), &frame.method);
+            journal.denied_to_app(&session, &frame.method, target(&frame));
             failure(&frame.id, "forbidden")
         } else {
             let project = own_project(&state, &session).await;
@@ -324,7 +324,7 @@ pub(super) async fn serve<S>(
                         answer(&state, &session, &journal, frame, &client, project).await
                     }
                     Ok(false) => {
-                        journal.denied(session.app_identity(), &frame.method);
+                        journal.denied_to_app(&session, &frame.method, target(&frame));
                         failure(&frame.id, "forbidden")
                     }
                     Err(error) => {
@@ -345,7 +345,7 @@ pub(super) async fn serve<S>(
 
 fn refused(journal: &SocketJournal, session: &ScopedAppSession, asked: &str, error: AccessError) {
     if error == AccessError::Denied {
-        journal.denied(session.app_identity(), asked);
+        journal.denied_to_app(session, asked, None);
     }
 }
 
@@ -365,11 +365,26 @@ pub(super) async fn answer(
     own_project: Option<&str>,
 ) -> OutgoingMessage {
     let method = frame.method.clone();
+    let target = target(&frame);
     let response = dispatch(state, session, journal, frame, client, own_project).await;
     if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
-        journal.denied(session.app_identity(), &method);
+        journal.denied_to_app(session, &method, target);
     }
     response
+}
+
+const MAX_TARGET_BYTES: usize = 128;
+
+fn target(frame: &RequestFrame) -> Option<String> {
+    let named = match frame.method.as_str() {
+        "conversation.create" => frame.params.get("channelId"),
+        "conversation.fork" => frame.params.get("sourceConversationId"),
+        _ => frame.params.get("conversationId"),
+    };
+    named
+        .and_then(Value::as_str)
+        .filter(|id| id.len() <= MAX_TARGET_BYTES)
+        .map(str::to_owned)
 }
 
 fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
@@ -381,9 +396,14 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
         "conversation.steer",
     ]
     .contains(&method)
-        && ["conversation_not_found", "channel_not_found"]
-            .iter()
-            .any(|code| refused_with(response, code))
+        && [
+            "conversation_not_found",
+            "conversation_deleted",
+            "channel_not_found",
+            "capabilities_refused",
+        ]
+        .iter()
+        .any(|code| refused_with(response, code))
 }
 
 async fn dispatch(

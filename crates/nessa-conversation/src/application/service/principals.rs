@@ -24,6 +24,7 @@
 //! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{load_conversation, RequestedConversation};
+use crate::domain::ConversationRefusal;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -302,10 +303,11 @@ impl ConversationService {
             .principal_gate(&caller.organization_id, &caller.principal_id)
             .lock_owned()
             .await;
-        let busy = self.settle_busy(&mut gate, caller).await?.len() as u64;
+        let busy = self.settle_busy(&mut gate, caller).await?;
+        let own = self.counted(caller).await?;
         Ok(PrincipalActivity {
-            kept: self.counted(caller).await?.len() as u64,
-            busy,
+            kept: own.len() as u64,
+            busy: busy.into_iter().filter(|id| own.contains(id)).count() as u64,
         })
     }
 
@@ -406,10 +408,12 @@ impl ConversationService {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
-        let opener = if self.access().admits(&record, caller)? {
-            caller.clone()
-        } else {
-            ConversationCaller::owner_of(&record, &caller.surface_id, &caller.action_id)?
+        let opener = match self.access().admit(&record, caller) {
+            Ok(()) => caller.clone(),
+            Err(ConversationRefusal::Unavailable) => return Err(ConversationError::Unavailable),
+            Err(ConversationRefusal::NotFound | ConversationRefusal::Deleted) => {
+                ConversationCaller::owner_of(&record, &caller.surface_id, &caller.action_id)?
+            }
         };
         self.resolve(id, &opener).await.map(|_| ())
     }

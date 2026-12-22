@@ -219,7 +219,12 @@ fn a_message_that_links_files_says_so() {
 
 #[test]
 fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_not() {
-    for code in ["conversation_not_found", "channel_not_found"] {
+    for code in [
+        "conversation_not_found",
+        "conversation_deleted",
+        "channel_not_found",
+        "capabilities_refused",
+    ] {
         let response = failure("1", code);
         for method in [
             "conversation.create",

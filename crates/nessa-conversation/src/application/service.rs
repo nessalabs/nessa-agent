@@ -1879,9 +1879,7 @@ fn question_entries(
         .filter(|pending| {
             recorded
                 .get(&(&pending.execution_id, &pending.id))
-                .is_some_and(|(asked, initiator)| {
-                    **asked == *pending.question && shown(Some(initiator))
-                })
+                .is_some_and(|(asked, initiator)| **asked == *pending.question && shown(*initiator))
         })
         .map(|pending| question_entry(&pending.key(), pending.question.message()))
         .collect()
@@ -2337,7 +2335,7 @@ impl ConversationService {
         let steady = service.inner.owner_moves.steady().await;
         let owner = match channel.as_ref() {
             Some(channel) => service.channel_owner_now(channel, &steady).await?,
-            None => service.unplaced_owner(&caller, &proposed_under)?,
+            None => service.unplaced_owner(&caller, proposed_under)?,
         };
         let proposed = proposed_under(owner)?
             .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
@@ -5726,7 +5724,8 @@ impl ConversationService {
             // (rows J15 and J27).
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
             let settler_principal =
-                settler_principal_for(&actor, initiation.initiator()).to_owned();
+                settler_principal_for(message.sender(), &actor, initiation.initiator())
+                    .map(str::to_owned);
             let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
@@ -5850,7 +5849,7 @@ impl ConversationService {
                         answered
                             .as_ref()
                             .map(|(ask, settler)| (ask.as_str(), *settler)),
-                        Some(settler_principal.as_str()),
+                        settler_principal.as_deref(),
                         answer_writes,
                     )
                     .await;
@@ -6265,6 +6264,7 @@ impl ConversationService {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
             },
         )
     }
@@ -6330,7 +6330,7 @@ impl ConversationService {
                 .invocations
                 .iter()
                 .find(|invocation| &invocation.request.execution_id == execution)
-                .map(asked_of)
+                .and_then(asked_of)
         });
         Ok(self.access().asked_of(&record, initiator, caller)?)
     }
@@ -9523,20 +9523,25 @@ struct LiveTurn {
 }
 
 pub(super) fn settler_principal_for<'a>(
+    sender: &MessageSender,
     actor: &'a ActionContext,
     initiator: &'a Initiator,
-) -> &'a str {
-    match initiator {
+) -> Option<&'a str> {
+    if matches!(sender, MessageSender::Plugin(_)) {
+        return None;
+    }
+    Some(match initiator {
         Initiator::Shared(person) => person.person(),
         Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => actor.principal_id(),
-    }
+    })
 }
 
-/// Who the questions of the turn `record` are for: the person a share let
-/// start it, or else the principal the turn acts as. Every reader of "whose
-/// question is this" asks here.
-pub(super) fn asked_of(record: &InvocationRecord) -> &str {
-    settler_principal_for(&record.actor, record.initiation.initiator())
+pub(super) fn asked_of(record: &InvocationRecord) -> Option<&str> {
+    settler_principal_for(
+        record.request.user_message.sender(),
+        &record.actor,
+        record.initiation.initiator(),
+    )
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
@@ -9566,7 +9571,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
-        initiator: Some(asked_of(turn).to_owned()),
+        initiator: asked_of(turn).map(str::to_owned),
     }
 }
 

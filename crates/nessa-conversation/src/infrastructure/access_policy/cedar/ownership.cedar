@@ -133,6 +133,19 @@ when {
     !resource.deleted
 };
 
+@id("app.full_access_needs_all_chats")
+forbid (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.act",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    resource has fullAccess &&
+    resource.fullAccess &&
+    !principal.app.capabilities.contains("allChats")
+};
+
 @id("app.person_chats_read")
 permit (
     principal is NessaConversation::Person,

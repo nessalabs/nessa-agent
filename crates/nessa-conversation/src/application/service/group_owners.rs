@@ -30,6 +30,7 @@ use nessa_auth::application::{
     ports::AccessError,
 };
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::sync::Arc;
@@ -290,6 +291,7 @@ impl ConversationService {
                         asked_of: None,
                         agent: None,
                         made_for: record.made_for(),
+                        full_access: record.approval_mode() == ConversationApprovalMode::Full,
                     },
                 )?;
                 self.admit_channel(

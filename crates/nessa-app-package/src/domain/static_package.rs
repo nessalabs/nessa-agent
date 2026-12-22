@@ -15,7 +15,6 @@ pub const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
-const MAX_REQUESTED_CAPABILITIES: usize = 12;
 
 /// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]
@@ -339,9 +338,6 @@ pub(crate) fn validate_declarations(
     }
     if input.assets.len() > MAX_FILES {
         return Err(PackageError::TooManyFiles);
-    }
-    if input.requested_capabilities.len() > MAX_REQUESTED_CAPABILITIES {
-        return Err(PackageError::InvalidRequestedCapabilities);
     }
     let mut requested_capabilities = BTreeSet::new();
     for name in &input.requested_capabilities {

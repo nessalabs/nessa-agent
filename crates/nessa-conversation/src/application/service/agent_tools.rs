@@ -125,9 +125,8 @@ impl ConversationService {
             attempt.settlement,
             at_ms,
         );
-        let settler =
-            super::settler_principal_for(&invocation.actor, invocation.initiation.initiator());
-        self.record_summary(id, next, Some(settler)).await?;
+        let settler = super::asked_of(invocation);
+        self.record_summary(id, next, settler).await?;
         Ok(AnswerState::Answered)
     }
 

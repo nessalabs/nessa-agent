@@ -451,6 +451,10 @@
               "type": "String",
               "required": false
             },
+            "fullAccess": {
+              "type": "Boolean",
+              "required": false
+            },
             "madeFor": {
               "type": "String",
               "required": false
