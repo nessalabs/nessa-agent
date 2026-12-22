@@ -1781,7 +1781,7 @@ mod catalogue {
                 ))
                 .collect::<Vec<_>>(),
             vec![
-                (SHIPPED[1].name, "0.1.0", "nessa"),
+                (SHIPPED[1].name, "0.2.0", "nessa"),
                 (SHIPPED[0].name, "0.1.0", "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
