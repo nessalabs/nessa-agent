@@ -10,7 +10,6 @@
  *   { kind: "session", sessionId }        ──▶  "s:" + sessionId
  *   { kind: "widget", widget: { plugin, id } } ──▶  "w:" + encodeId(plugin) + ":" + encodeId(id)
  *   { kind: "terminal", terminalId }      ──▶  "t:" + terminalId
- *   { kind: "app", app: { appId, view } } ──▶  "a:" + encodeId(appId) + ":" + encodeId(view)
  * ```
  *
  * The prefix tells the kinds apart, and an encoded part never holds a `:`

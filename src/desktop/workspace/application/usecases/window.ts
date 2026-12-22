@@ -12,7 +12,6 @@
  *                                         item: listed session ─▶ conversation
  *                                               draft ─▶ draft
  *                                               widget ─▶ widget
- *                                               app ─▶ its app and view
  * ```
  */
 import { focusedPane } from "../../../split-panes/model/pane-layout"
