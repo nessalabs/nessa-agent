@@ -5,8 +5,8 @@ use crate::application::{
     ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
-    bind_memory_artifacts, only, AcceptingCreationAudit, AcceptingDeletionAudit,
-    AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
+    bind_artifact_store, bind_memory_artifacts, only, AcceptingCreationAudit,
+    AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use crate::domain::ProviderSessionErasure;
@@ -1314,9 +1314,7 @@ fn faulty_library() -> (Library, Faults<RecordsFault>) {
         )),
         Arc::new(MemoryBytes::default()),
     );
-    library
-        .service
-        .bind_artifacts(library.store.clone(), [0xaa; 16]);
+    bind_artifact_store(&library.service, library.store.clone());
     (library, faults)
 }
 

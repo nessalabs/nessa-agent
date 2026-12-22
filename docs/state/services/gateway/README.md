@@ -103,6 +103,7 @@ models link back to the source that owns those decisions.
 - [Edit a document together](live-doc.md)
 - [Versions and agent edits of a live document](live-doc-versions.md)
 - [When a live document runs out of versions](live-doc-cap.md)
+- [Save a whole document into a live one](live-doc-whole.md)
 - [Ask the agent to show a file its reply names](named-file-nudge.md)
 - [Publish an artifact as a page](page-publish.md)
 - [Move a page between public and private](page-access.md)

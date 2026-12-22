@@ -686,7 +686,7 @@ impl HalfMoved {
 }
 
 async fn half_moved() -> HalfMoved {
-    use crate::conversation_test_support::publish_named;
+    use crate::conversation_test_support::{bind_artifact_store, publish_named};
     use nessa_artifacts::{
         application::ArtifactStore,
         infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
@@ -702,9 +702,7 @@ async fn half_moved() -> HalfMoved {
         )),
         Arc::new(MemoryBytes::default()),
     );
-    team.stored
-        .service
-        .bind_artifacts(store.clone(), [0xaa; 16]);
+    bind_artifact_store(&team.stored.service, store.clone());
     let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
         n + 1
     })

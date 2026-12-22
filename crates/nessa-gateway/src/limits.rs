@@ -14,7 +14,7 @@ use crate::conversation::application::{
     MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
     MAX_PENDING_DIRECTORY_RECORDS,
 };
-use crate::conversation::domain::{ArtifactEdits, ToolRules, MAX_DIRECTORY_PATH_BYTES};
+use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
 use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
@@ -413,7 +413,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.edits",
             tier: "fixed",
-            owner: "nessa-conversation ArtifactEdits::MAX_EDITS",
+            owner: "MAX_EDITS in crates/nessa-docs-core/src/edits.rs",
             meaning: "an edit_artifact call with more edits is refused invalid_request and nothing is recorded",
         },
         Limit {
@@ -658,12 +658,6 @@ fn catalogue() -> &'static [Limit] {
             meaning: "a document with its editing history may weigh this many times the largest document; past it a change is refused too_large",
         },
         Limit {
-            id: "live_doc.edits",
-            tier: "fixed",
-            owner: "MAX_EDITS in crates/nessa-docs-core/src/edits.rs",
-            meaning: "an agent's edit of a live document with more replacements than this is refused",
-        },
-        Limit {
             id: "live_doc.copy_after_changes",
             tier: "fixed",
             owner: "COPY_AFTER_CHANGES in crates/nessa-docs-core/src/admission.rs",
@@ -855,7 +849,7 @@ pub fn effective_json(
         "artifact.write_receipts",
         nessa_artifacts::domain::MAX_RECEIPTS,
     );
-    put("artifact.edits", count(ArtifactEdits::MAX_EDITS));
+    put("artifact.edits", count(MAX_EDITS));
     put("artifact.document_bytes", count(MAX_DOCUMENT_BYTES));
     put("app.records", u64::from(MAX_RECORDS));
     put("app.record_bytes", u64::from(MAX_RECORD_BYTES));
@@ -916,7 +910,6 @@ pub fn effective_json(
     put("live_doc.presence_bytes", count(MAX_PRESENCE_BYTES));
     put("live_doc.change_per_document", count(CHANGE_PER_DOCUMENT));
     put("live_doc.state_per_document", count(STATE_PER_DOCUMENT));
-    put("live_doc.edits", count(MAX_EDITS));
     put("live_doc.copy_after_changes", COPY_AFTER_CHANGES);
     put("live_doc.copy_after_bytes", COPY_AFTER_BYTES);
     put("live_doc.version_after", VERSION_AFTER_MS);

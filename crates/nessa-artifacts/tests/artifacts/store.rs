@@ -652,6 +652,87 @@ async fn spec_artstore_007_a_deletion_is_told_and_a_kept_artifact_is_not() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_027_a_lost_answer_is_told() {
+    for world in worlds() {
+        let told = world.store.changes();
+        world.records_faults.next(RecordsFault::OutcomeLost);
+        let write = asked(publish(1, "plan.txt"), "r1");
+        assert!(world.store.write(b"one".to_vec(), write).await.is_err());
+        assert!(told.has_changed().unwrap(), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_027_a_change_whose_caller_left_is_told_when_it_lands() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.txt", "one").await;
+        for change in ["link", "move", "unlink"] {
+            let mut told = world.store.changes();
+            let gate = Gate::default();
+            world.records_faults.next(RecordsFault::Slow(gate.clone()));
+            let store = world.store.clone();
+            let caller = tokio::spawn(async move {
+                let (chat, by) = (chat(2), by(change));
+                match change {
+                    "link" => store.link(made.id, chat, by, 2).await.is_ok(),
+                    "move" => store.move_owner(chat, ann().owner, by, 3).await.is_ok(),
+                    _ => store
+                        .unlink(made.id, chat, by, UnlinkBy::ArtifactOwner, 4)
+                        .await
+                        .is_ok(),
+                }
+            });
+            gate.reached().await;
+            caller.abort();
+            assert!(caller.await.unwrap_err().is_cancelled());
+            assert!(!told.has_changed().unwrap(), "{} {change}", world.kind);
+            gate.open();
+            told.changed().await.unwrap();
+            let is_linked = !world.store.chats(made.id).await.unwrap().is_empty();
+            assert!(is_linked, "{} {change}", world.kind);
+        }
+        assert_eq!(world.store.chats(made.id).await.unwrap().len(), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_027_every_change_is_told_and_a_read_is_not() {
+    for world in worlds() {
+        let mut told = world.store.changes();
+        let mut was_told = move || {
+            let is_told = told.has_changed().unwrap();
+            told.borrow_and_update();
+            is_told
+        };
+        let made = world.publish(1, "plan.txt", "one").await;
+        assert!(was_told(), "{}", world.kind);
+        world.publish(1, "plan.txt", "two").await;
+        assert!(was_told(), "{}", world.kind);
+        let store = &world.store;
+        store.link(made.id, chat(2), by("link"), 2).await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+        store
+            .unlink(made.id, chat(2), by("unlink"), UnlinkBy::ArtifactOwner, 3)
+            .await
+            .unwrap();
+        assert!(was_told(), "{}", world.kind);
+        assert_eq!(world.text(made.id, 2).await, "two");
+        store.versions(made.id).await.unwrap();
+        assert!(!was_told(), "{}", world.kind);
+        let released = store.release_chat(chat(1), ann(), ChatArtifacts::Keep, by("d"), 4);
+        released.await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+        store
+            .move_owner(chat(3), ann().owner, by("move"), 5)
+            .await
+            .unwrap();
+        assert!(was_told(), "{}", world.kind);
+        store.delete(made.id, by("d"), 6).await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_007_an_artifact_in_another_chat_stays() {
     for world in worlds() {
         let made = world.publish(1, "plan.txt", "one").await;
@@ -1065,14 +1146,14 @@ async fn spec_artstore_015_room_left_is_what_the_next_write_may_hold() {
             "{}",
             world.kind
         );
-        assert_eq!(bytes(left(None).await.unwrap()), most);
+        assert_eq!(bytes(left(None).await.unwrap()), 10);
         assert_eq!(left(Some(chat(2))).await.unwrap(), None);
         world
             .store
             .link(plan, chat(2), by("link"), 2)
             .await
             .unwrap();
-        assert_eq!(bytes(left(Some(chat(2))).await.unwrap()), most);
+        assert_eq!(bytes(left(Some(chat(2))).await.unwrap()), 10);
         assert_eq!(
             write("plan.txt", 11).await,
             Err(RecordsError::Refused(Refusal::Quota))
@@ -1475,6 +1556,35 @@ async fn spec_artstore_006_a_name_of_another_owners_artifact_makes_a_new_one() {
             .unwrap();
         assert_eq!((next.id, next.version), (teams.id, 2), "{}", world.kind);
         assert_eq!(world.store.in_chat(chat(2)).await.unwrap().len(), 2);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_015_a_chats_artifacts_count_whoever_writes_them() {
+    for world in worlds() {
+        let most = PublishedFile::MAX_BYTES;
+        let write = |name: &str, size| world.records.write(publish(1, name), sized(size));
+        let plan = write("plan.txt", 1).await.unwrap().id;
+        for other in 0..7 {
+            write(&format!("{other}.txt"), most).await.unwrap();
+        }
+        write("last.txt", most - 1).await.unwrap();
+        world
+            .store
+            .link(plan, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        let revised = |write| world.records.write(write, sized(1));
+        let full = Err(RecordsError::Refused(Refusal::Quota));
+        assert_eq!(revised(revise(plan, 1)).await, full, "{}", world.kind);
+        assert_eq!(revised(from_chat(revise(plan, 1), 2)).await, full);
+        world
+            .store
+            .release_chat(chat(1), ann(), ChatArtifacts::Keep, by("bye"), 3)
+            .await
+            .unwrap();
+        assert_eq!(revised(revise(plan, 1)).await, full, "{}", world.kind);
+        assert_eq!(world.store.versions(plan).await.unwrap().len(), 1);
     }
 }
 
