@@ -44,6 +44,7 @@ use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
 use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
@@ -371,6 +372,8 @@ pub enum AccessResource<'a> {
         /// The agent it runs, whose credential a share's use is asked with.
         agent: Option<AgentId>,
         made_for: Option<&'a PrincipalId>,
+        full_access: bool,
+        decision_helper: bool,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -419,6 +422,8 @@ impl<'a> AccessResource<'a> {
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
             made_for: conversation.made_for(),
+            full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
+            decision_helper: conversation.is_decision_helper(),
             created_by: None,
             asked_of: None,
         }
@@ -433,6 +438,8 @@ impl<'a> AccessResource<'a> {
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
             made_for: conversation.made_for(),
+            full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
+            decision_helper: conversation.is_decision_helper(),
             created_by,
             asked_of: None,
         }
@@ -448,6 +455,8 @@ impl<'a> AccessResource<'a> {
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
             made_for: conversation.made_for(),
+            full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
+            decision_helper: conversation.is_decision_helper(),
             created_by: None,
             asked_of,
         }
@@ -463,6 +472,8 @@ impl<'a> AccessResource<'a> {
                 asked_of,
                 agent,
                 made_for,
+                full_access,
+                decision_helper,
                 ..
             } => Self::Conversation {
                 id: None,
@@ -473,6 +484,8 @@ impl<'a> AccessResource<'a> {
                 asked_of,
                 agent,
                 made_for,
+                full_access,
+                decision_helper,
             },
             Self::Channel {
                 owner, made_for, ..
@@ -958,18 +971,18 @@ impl<'a> OwnerAccess<'a> {
         match answer(self.policy, &ask) {
             Answer::Allowed => Ok(()),
             Answer::Unavailable => Err(ConversationRefusal::Unavailable),
-            Answer::Refused => Err(if self.locates(conversation, organization, principal)? {
-                ConversationRefusal::Deleted
-            } else {
-                ConversationRefusal::NotFound
-            }),
+            Answer::Refused => Err(
+                if conversation.deletion().is_some()
+                    && self.locates(conversation, organization, principal)?
+                {
+                    ConversationRefusal::Deleted
+                } else {
+                    ConversationRefusal::NotFound
+                },
+            ),
         }
     }
 
-    /// Whether `caller` may act on `conversation` (`conversation.act`),
-    /// without asking which refusal it would be told: for a list, which
-    /// leaves out what it may not act on.
-    ///
     /// # Errors
     /// `Unavailable` when the policy could not decide.
     pub fn admits(
@@ -980,7 +993,7 @@ impl<'a> OwnerAccess<'a> {
         match answer(
             self.policy,
             &AccessAsk::person(
-                AccessAction::Act,
+                AccessAction::Read,
                 conversation,
                 &caller.organization_id,
                 &caller.principal_id,

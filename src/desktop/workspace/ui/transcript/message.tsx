@@ -43,6 +43,7 @@ import {
   type TurnTerminal,
 } from "../../model/transcript"
 import { reportVerb, threadReportOf } from "../../model/thread-report"
+import { appName } from "../../../installed-apps/model/app-name"
 import { nudgeList } from "../../model/named-file-nudge"
 import { retryCaptionText, type RetryCaption } from "../../model/retry"
 import { ChatPill } from "./chat-pill"
@@ -400,6 +401,12 @@ function UserCaption({ message }: { message: TurnMessage }) {
           Sent by an agent in <ChatPill sessionId={message.agent.conversationId} />
         </>
       ),
+    })
+  else if (message.plugin !== undefined)
+    entries.push({
+      key: "plugin",
+      data: { "data-message-plugin": message.plugin },
+      node: <span>Sent by {appName(message.plugin)}, a plugin</span>,
     })
   else if (message.app)
     entries.push({

@@ -417,6 +417,8 @@ fn bench_evaluations(count: usize, cedar: &CedarConversationAccessPolicy) {
             asked_of: None,
             agent: None,
             made_for: None,
+            full_access: false,
+            decision_helper: false,
         },
         held: Some(Capabilities::read()),
         request: RequestShape::default(),

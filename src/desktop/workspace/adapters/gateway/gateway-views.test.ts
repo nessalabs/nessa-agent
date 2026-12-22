@@ -684,6 +684,41 @@ describe("a conversation view as a transcript", () => {
     expect(reply?.terminal?.onMessage).toBe(true)
   })
 
+  it("[APPCHATS-005|adapter|sender-is-the-plugin] carries a plugin's message as the plugin's, sent or waiting", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Sum up the week",
+            plugin: "notes",
+            status: "failed",
+            error: "The agent provider reported an error.",
+          }),
+        ],
+        pending: [
+          {
+            executionId: "e2",
+            text: "And the next",
+            plugin: "notes",
+            attachments: [],
+            files: [],
+            mode: "queued",
+          },
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [sent] = transcript.messages as TurnMessage[]
+    expect(sent?.plugin).toBe("notes")
+    expect(sent?.retry?.resend).toBeUndefined()
+    expect(JSON.stringify(transcript)).toMatch(
+      /And the next.*"plugin":"notes"|"plugin":"notes".*And the next/,
+    )
+  })
+
   it("offers Send again only for the person's own words", () => {
     const fromAgent = transcriptFrom(
       view("c", {
@@ -1150,6 +1185,7 @@ describe("a conversation view as a transcript", () => {
                 agent: { conversationId: "source-chat", executionId: "source-turn" },
               },
               { reply: "Only a reply" },
+              { said: "Sum it up", plugin: "semester-notes" },
             ],
             omittedTurns: 2,
           },
@@ -1187,10 +1223,15 @@ describe("a conversation view as a transcript", () => {
       role: "user",
       agent: { conversationId: "source-chat", executionId: "source-turn" },
     })
+    expect(transcript.messages[3]).toMatchObject({
+      role: "user",
+      plugin: "semester-notes",
+    })
     expect(transcript.messages.map((message) => [message.id, message.role])).toEqual([
       [`${handoffId("fork")}/0`, "user"],
       [`${handoffId("fork")}/0/reply`, "agent"],
       [`${handoffId("fork")}/1/reply`, "agent"],
+      [`${handoffId("fork")}/2`, "user"],
       [handoffId("fork"), "handoff"],
       [handoffId("dropped"), "handoff"],
       [inputId("e1"), "user"],
@@ -1219,7 +1260,7 @@ describe("a conversation view as a transcript", () => {
       { kind: "restart", to: { model: "gpt-6-astra" } },
     ])
     expect(messageText(transcript.messages[0]!)).toBe("Plan a trip")
-    expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(12)
+    expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(13)
   })
 
   it("ends with one line when more records could not be read than the view lists", () => {

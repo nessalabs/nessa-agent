@@ -3,8 +3,8 @@ use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
-    AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd, SessionEvent,
-    SessionJournal, SessionKind, SessionRecord,
+    AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
+    SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
 use std::sync::{Arc, OnceLock};
@@ -77,6 +77,25 @@ impl SocketJournal {
         let record = SessionRecord {
             bridge: self.bridge.get().copied(),
             ..SessionRecord::denied(self.kind, &self.session, current, method)
+        };
+        spawn_record(journal, record);
+    }
+
+    pub(super) fn denied_to_app(
+        &self,
+        app: &ScopedAppSession,
+        method: &str,
+        target: Option<String>,
+    ) {
+        let Some(journal) = self.journal.clone() else {
+            return;
+        };
+        let record = SessionRecord {
+            app: Some(AppRecordFacts {
+                acts_for: app.binding().person().clone(),
+                target,
+            }),
+            ..SessionRecord::denied(self.kind, &self.session, app.app_identity(), method)
         };
         spawn_record(journal, record);
     }
@@ -173,6 +192,7 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
             guest: None,
             visitor: None,
             bridge: None,
+            app: None,
         },
     );
 }

@@ -3167,12 +3167,12 @@ impl ConversationRepository for GatedCreateRepository {
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.owned(owner)
     }
-    fn made_for(
+    fn of_app(
         &self,
         organization: &nessa_auth::domain::OrganizationId,
         app: &nessa_auth::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.inner.made_for(organization, app)
+        self.inner.of_app(organization, app)
     }
     fn observe_mode_application(
         &self,
