@@ -273,6 +273,65 @@ describe("parked tabs stay one copy", () => {
     expect(state.parking.parked.map((each) => each.key)).toEqual(["p/chat:b:d"])
     expect(state.parking.front).toBe("p/chat:b:d")
   })
+
+  it("renames the chat hidden beside an artifact when its id is requalified", () => {
+    const at = { project: "p", draftId: "a:d" }
+    let state = placesReducer(
+      undefined,
+      placesActions.artifactOpened({
+        ...at,
+        artifact: {
+          sessionId: "a:gone",
+          file: {
+            kind: "file",
+            artifactId: "a1",
+            version: 1,
+            name: "notes.md",
+            digest: "a1",
+            mimeType: "text/markdown",
+            size: 1,
+          },
+        },
+      }),
+    )
+    const tab = state.projects.p?.front ?? ""
+    for (const action of [
+      placesActions.artifactChatFate({
+        project: "p",
+        tab,
+        sessionId: "a:gone",
+        fate: "deleted",
+      }),
+      placesActions.artifactChatShown({ ...at, tab, held: false }),
+      placesActions.artifactChatHidden({ ...at, tab }),
+    ])
+      state = placesReducer(state, action)
+    state = sessionsRenamed(state, new Map([["a:d", "b:d"]]))
+    expect(state.projects.p?.tabs).toMatchObject([
+      { kind: "artifact", chat: { sessionId: "b:d", shown: false } },
+    ])
+  })
+
+  it("keeps a terminal in one place wherever it is brought forward", () => {
+    const opened = placesActions.splitToTab({
+      kind: "terminal",
+      project: "p",
+      terminalId: "t",
+    })
+    const tab = "terminal:t"
+    const loose = "~general/one"
+    const spun = [
+      opened,
+      placesActions.tabSpunOff({ project: "p", tab, into: loose }),
+    ].reduce(placesReducer, undefined as unknown as PlacesState)
+    const parked = placesReducer(spun, placesActions.tabParked({ project: loose, tab }))
+    for (const from of [spun, parked]) {
+      const state = placesReducer(from, opened)
+      expect(state.projects.p?.tabs.map((each) => each.id)).toEqual([tab])
+      expect(state.projects[loose]?.tabs).toEqual([])
+      expect(state.parking.parked).toEqual([])
+    }
+  })
 })
 
 describe("browsers agents can reach", () => {
