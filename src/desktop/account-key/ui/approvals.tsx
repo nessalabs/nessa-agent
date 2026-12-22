@@ -20,6 +20,7 @@ export function AccountKeyApprovals({
 }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
   const [off, setOff] = useState(false)
+  const [isInFront, setIsInFront] = useState(false)
   const [replaced, tellReplaced] = useReducer(askingReplacedReducer, notAsking)
   const asks = useCallback(() => {
     tellReplaced({ type: "opened_elsewhere" })
@@ -29,7 +30,11 @@ export function AccountKeyApprovals({
   return (
     <ReplacedAsked.Provider value={asks}>
       {children}
-      <div ref={setLayer} className="account-key-layer" />
+      <div
+        ref={setLayer}
+        className="account-key-layer"
+        aria-live={isInFront ? undefined : "off"}
+      />
       {layer && sources?.accountKey && !off ? (
         <PortalContainerProvider container={layer}>
           <CloudSourcesOf sources={sources}>
@@ -39,6 +44,7 @@ export function AccountKeyApprovals({
                   <waitingApprovalsSurface.Surface
                     replaced={replaced}
                     tellReplaced={tellReplaced}
+                    onInFront={setIsInFront}
                   />
                 </Suspense>
               </SurfaceBoundary>

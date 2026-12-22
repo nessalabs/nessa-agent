@@ -180,8 +180,8 @@ happened the first time.
   Required scenarios: lost-answer, sign-in-renewed
 - **ACCOUNTKEY-004**: A new computer opens things only after the person said that both numbers match and the other device approved. A different number stops asking.
   Required scenarios: ask-and-compare, different-number, nobody-answered, names-unknown
-- **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody.
-  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway, own-gateway, workspace-switched
+- **ACCOUNTKEY-005** [property]: Approve and Not me go to the request whose name and number are on the screen. A request that arrives later never takes its place, not even while an answer is still open, and one that ended closes the dialog. The answers rest for half a second when they appear, so a click meant for something else approves nobody. Screen readers reach the question also when an artifact or another dialog was already open.
+  Required scenarios: approve, turn-away, later-request-waits, ended-request-closes, put-off, lost-approval, no-longer-asking, locked-vault, unread-approval, signed-out, signed-in-again, ended-after-refusal, another-gateway, own-gateway, workspace-switched, above-an-open-screen, above-an-artifact-in-the-window, above-an-artifact-in-the-window-webkit
 - **ACCOUNTKEY-006**: The recovery code opens things on a new computer. A wrong one can be corrected, and closing forgets it.
   Required scenarios: code-opens, wrong-code, wrong-code-after-lost-answer
 - **ACCOUNTKEY-007**: The screens show in the app's window from the built-in sample account.

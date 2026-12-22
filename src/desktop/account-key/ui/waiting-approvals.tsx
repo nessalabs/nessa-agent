@@ -21,10 +21,23 @@ export const replacedDialogSurface = lazySurface(
   () => import("./replaced-dialog"),
 )
 
+interface InFrontProps {
+  readonly onInFront: (isInFront: boolean) => void
+}
+
+function InFront({ onInFront }: InFrontProps) {
+  useEffect(() => {
+    onInFront(true)
+    return () => onInFront(false)
+  }, [onInFront])
+  return null
+}
+
 export default function WaitingApprovals({
   replaced,
   tellReplaced,
-}: {
+  onInFront,
+}: InFrontProps & {
   replaced: AskingReplaced
   tellReplaced: Dispatch<AskingReplacedEvent>
 }) {
@@ -45,17 +58,25 @@ export default function WaitingApprovals({
           byItself
           onClose={closeReplaced}
         />
+        <InFront onInFront={onInFront} />
       </Suspense>
     </SurfaceBoundary>
   ) : (
-    <WaitingApproval />
+    <WaitingApproval onInFront={onInFront} />
   )
 }
 
-function WaitingApproval() {
+function WaitingApproval({ onInFront }: InFrontProps) {
   const [{ shown }, dispatch] = useReducer(approvingReducer, noneApproving)
   const controls = useAccountKey("approvals")
-  return <Approval controls={controls} shown={shown} dispatch={dispatch} />
+  return (
+    <Approval
+      controls={controls}
+      shown={shown}
+      dispatch={dispatch}
+      onInFront={onInFront}
+    />
+  )
 }
 
 export function ReviewedApproval({
@@ -91,7 +112,8 @@ function Approval({
   only,
   shown,
   dispatch,
-}: {
+  onInFront,
+}: Partial<InFrontProps> & {
   controls: AccountKeyControls
   only?: string
   shown: KeyRequest | undefined
@@ -131,6 +153,7 @@ function Approval({
           onReadAgain={readAgain}
           onClose={close}
         />
+        {onInFront ? <InFront onInFront={onInFront} /> : null}
       </Suspense>
     </SurfaceBoundary>
   )
