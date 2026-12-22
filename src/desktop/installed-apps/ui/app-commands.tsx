@@ -94,7 +94,7 @@ function ShortcutRow({ appId, command }: { appId: string; command: ChatCommand }
             ? `${askedKeys}. Esc cancels.`
             : shortcut?.heldBy === undefined
               ? "Acts on the chat in front"
-              : `Does nothing here: ${shortcut.heldBy} has it`}
+              : `Does nothing: used by ${shortcut.heldBy}`}
         </span>
       }
       data-command-shortcut={command.id}

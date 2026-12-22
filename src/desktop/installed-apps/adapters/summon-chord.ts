@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
 import { loadShortcuts, parseAccelerator } from "../../../host"
 import { summonAccelerator } from "../../../onboarding/model/shortcut-display"
+import { isMac } from "../../adapters/platform"
 import type { Chord } from "../../model/keyboard"
 
-export function acceleratorChord(keys: string): Chord | undefined {
+export function acceleratorChord(keys: string, mac: boolean): Chord | undefined {
   const parsed = parseAccelerator(keys)
-  if (!parsed || !/^[a-z0-9]$/.test(parsed.key)) return undefined
+  if (!parsed || (parsed.meta && !mac) || !/^[a-z0-9]$/.test(parsed.key)) return undefined
   const command = parsed.cmdOrCtrl || parsed.meta
   return {
     code: `${/\d/.test(parsed.key) ? "Digit" : "Key"}${parsed.key.toUpperCase()}`,
@@ -19,7 +20,7 @@ export function acceleratorChord(keys: string): Chord | undefined {
 async function readSummonChord(): Promise<Chord | undefined> {
   const loaded = await loadShortcuts()
   const keys = loaded ? summonAccelerator(loaded) : undefined
-  return keys === undefined ? undefined : acceleratorChord(keys)
+  return keys === undefined ? undefined : acceleratorChord(keys, isMac)
 }
 
 let asked: Promise<Chord | undefined> | undefined

@@ -154,6 +154,10 @@ describe("the shortcut a person gives a command", () => {
     const redo: Chord = { code: "KeyZ", command: true, shift: true }
     for (const mac of [true, false])
       expect(shortcutHolder(redo, two, groups, computerChords(mac), mac)).toBe("Redo")
+    const close: Chord = { code: "KeyW", command: true, shift: true }
+    expect(shortcutHolder(close, two, groups, computerChords(true), true)).toBe(
+      "Close Window",
+    )
   })
 
   it("[PLUGCMD-006|unit|later-holder-wins] leaves a key to Nessa first and then to the first command listed", () => {

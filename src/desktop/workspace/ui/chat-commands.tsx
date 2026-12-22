@@ -14,7 +14,6 @@ import {
 import { focusPane, openAppView } from "../adapters/store/commands"
 import {
   selectContentKind,
-  selectFocusedPaneKey,
   selectFocusedSessionId,
   selectSession,
 } from "../adapters/store/selectors"
@@ -122,7 +121,6 @@ export function useChatCommandKeys(
     const command = commands[Number(index)]
     if (
       command === undefined ||
-      selectFocusedPaneKey(state) !== pane ||
       selectFocusedSessionId(state) !== sessionId ||
       !keysReach(header.current, state) ||
       selectContentKind(state) !== "panes"

@@ -116,7 +116,7 @@ it("[PLUGCMD-006|unit|later-holder-wins] names who holds a shortcut that no long
     for (const command of ["two", "one"])
       chooseForCommand({ appId, command }, { shortcut: y })
   })
-  expect(row("two").textContent).toContain("Does nothing here: Lab notes: Do one has it")
+  expect(row("two").textContent).toContain("Does nothing: used by Lab notes: Do one")
 })
 
 it.each<[string, Chord]>([
