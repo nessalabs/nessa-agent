@@ -26,6 +26,7 @@ import {
   isLive,
   mockState,
   newest,
+  privateAddressOf,
   publishLimit,
   reachNames,
   roleNames,
@@ -74,9 +75,10 @@ function AppPublish() {
 }
 
 function First() {
+  const closed = useMock((state) => state.reach === "invited")
   const step = useMock((state) => state.step)
   const address = useMock((state) => state.address)
-  const taken = address === "trip"
+  const taken = !closed && address === "trip"
   const busy = step === "publishing"
   useEffect(() => {
     if (!busy) return
@@ -119,22 +121,28 @@ function First() {
         </>
       }
     >
-      <label className="pm-address-field">
-        <input
-          aria-label="Address"
-          value={address}
-          disabled={busy}
-          spellCheck={false}
-          size={Math.max(4, address.length)}
-          onChange={(event) =>
-            setMock({
-              address: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
-            })
-          }
-        />
-        <span>-saurav.nessa.page</span>
-        <small data-bad={taken || undefined}>{taken ? "Taken" : <Check />}</small>
-      </label>
+      {closed ? (
+        <div className="pm-link">
+          <LinkAddress address={privateAddressOf("app", address)} />
+        </div>
+      ) : (
+        <label className="pm-address-field">
+          <input
+            aria-label="Address"
+            value={address}
+            disabled={busy}
+            spellCheck={false}
+            size={Math.max(4, address.length)}
+            onChange={(event) =>
+              setMock({
+                address: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
+              })
+            }
+          />
+          <span>-saurav.nessa.page</span>
+          <small data-bad={taken || undefined}>{taken ? "Taken" : <Check />}</small>
+        </label>
+      )}
       <Access />
       <p className="pm-note">People who open the app can also read its code.</p>
     </Frame>
@@ -299,6 +307,17 @@ function useCopied(): readonly [boolean, () => void] {
   return [copied, () => setCopied(true)]
 }
 
+export function LinkAddress({ address }: { address: string }) {
+  const at = address.indexOf("#")
+  if (at < 0) return <span className="pm-link-address">{address}</span>
+  return (
+    <span className="pm-link-address pm-link-private" title={address}>
+      <span>{address.slice(0, at)}</span>
+      <b>{address.slice(at)}</b>
+    </span>
+  )
+}
+
 export function LinkRow({
   address,
   onOpen,
@@ -311,7 +330,7 @@ export function LinkRow({
   const [copied, copy] = useCopied()
   return (
     <div className="pm-link">
-      <span className="pm-link-address">{address}</span>
+      <LinkAddress address={address} />
       {onOpen ? (
         <Button variant="ghost" size="icon-sm" label="Open in browser" onClick={onOpen}>
           <ArrowUpRight />
@@ -326,6 +345,7 @@ export function LinkRow({
 }
 
 function LinkTab() {
+  const closed = useMock((state) => state.reach === "invited")
   const address = useMock((state) => state.address)
   const live = useMock((state) => state.live)
   const latest = useMock(newest)
@@ -342,7 +362,7 @@ function LinkTab() {
   return (
     <>
       <LinkRow
-        address={addressOf(address)}
+        address={closed ? privateAddressOf("app", address) : addressOf(address)}
         onOpen={() => showScene("open-together", { guest: you })}
       />
       {latest > live ? (

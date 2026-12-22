@@ -18,7 +18,7 @@ import { lisbonNotes } from "./sample-ids"
 import nessaMark from "../../../src-tauri/icons/nessa-icon.svg"
 import {
   addressOf,
-  privateDocAddress,
+  privateAddressOf,
   setMock,
   useMock,
   you,
@@ -56,6 +56,8 @@ export function BrowserStage() {
   const address = useMock((state) => state.address)
   const paid = useMock((state) => state.paid)
   const open = useMock((state) => state.docPublic)
+  const docAddress = useMock((state) => state.docAddress)
+  const reach = useMock((state) => state.reach)
   if (page === null) return null
   const web = webPages.includes(page)
   const doc = docPages.includes(page)
@@ -63,11 +65,13 @@ export function BrowserStage() {
     ? "cloud.nessalabs.ai/library"
     : doc
       ? open
-        ? addressOf("lisbon-notes")
-        : privateDocAddress
+        ? addressOf(docAddress)
+        : privateAddressOf("doc", "lisbon-notes")
       : page === "home"
         ? "nessa.page"
-        : addressOf(address)
+        : reach === "invited"
+          ? privateAddressOf("app", address)
+          : addressOf(address)
   const title = web
     ? "Library · Nessa"
     : closedDocs.includes(page)
@@ -103,7 +107,7 @@ export function BrowserStage() {
           <RotateCw aria-hidden="true" />
           <span className="pm-address">
             <LockKeyhole aria-hidden="true" />
-            {where}
+            <span>{where}</span>
           </span>
         </div>
         <div className="pm-content">

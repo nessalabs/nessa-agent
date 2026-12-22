@@ -1040,3 +1040,26 @@ a.pm-text {
 [data-slot="dialog-overlay"]:has(.pm-dialog) {
   z-index: 1010;
 }
+
+.pm-link-private {
+  display: flex;
+}
+
+.pm-link-private > span {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--desktop-muted);
+  text-overflow: ellipsis;
+}
+
+.pm-link-private > b {
+  overflow: hidden;
+  flex: none;
+  max-width: 80%;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}
+
+.pm-link + .pm-link {
+  margin-top: 8px;
+}

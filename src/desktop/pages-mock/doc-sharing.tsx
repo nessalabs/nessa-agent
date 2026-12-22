@@ -3,7 +3,15 @@ import { Button } from "@nessa-ui/react/button"
 import { Checkbox } from "@nessa-ui/react/checkbox"
 import { Cancel, Frame } from "./frame"
 import { showScene } from "./driver"
-import { addressOf, mockState, setMock, useMock, type Member, type Role } from "./model"
+import {
+  addressOf,
+  mockState,
+  privateAddressOf,
+  setMock,
+  useMock,
+  type Member,
+  type Role,
+} from "./model"
 import { Avatar, LinkRow, MemberRow, Pick } from "./publish-dialog"
 import "./publish.css"
 
@@ -45,15 +53,20 @@ export function DocShare() {
 }
 
 function keptDoc() {
-  const { docPublic, docServers, serversUnlock, docPeople } = mockState()
-  return { docPublic, docServers, serversUnlock, docPeople }
+  const { docPublic, docAddress, docServers, serversUnlock, docPeople } = mockState()
+  return { docPublic, docAddress, docServers, serversUnlock, docPeople }
 }
 
 function DocLink() {
   const open = useMock((state) => state.docPublic)
-  if (!open) return null
+  const address = useMock((state) => state.docAddress)
   return (
-    <LinkRow address={addressOf("lisbon-notes")} onOpen={() => showScene("doc-public")} />
+    <LinkRow
+      address={open ? addressOf(address) : privateAddressOf("doc", "lisbon-notes")}
+      onOpen={() =>
+        open ? showScene("doc-public", { docAddress: address }) : showScene("doc-guest")
+      }
+    />
   )
 }
 
@@ -101,6 +114,7 @@ export function UnlockNote() {
 }
 
 function GoPublic() {
+  const [address, setAddress] = useState("lisbon-notes")
   return (
     <Frame
       title="Make Lisbon notes public?"
@@ -112,7 +126,10 @@ function GoPublic() {
           <Button
             variant="inverse"
             size="30"
-            onClick={() => setMock({ docPublic: true, docAsk: null })}
+            disabled={address === ""}
+            onClick={() =>
+              setMock({ docPublic: true, docAsk: null, docAddress: address })
+            }
           >
             Make public
           </Button>
@@ -123,6 +140,18 @@ function GoPublic() {
         Anyone with the link will be able to read it, without an account. Earlier versions
         and comments stay private, and only people you add can edit.
       </p>
+      <label className="pm-address-field">
+        <input
+          aria-label="Address"
+          value={address}
+          spellCheck={false}
+          size={Math.max(4, address.length)}
+          onChange={(event) =>
+            setAddress(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))
+          }
+        />
+        <span>-saurav.nessa.page</span>
+      </label>
     </Frame>
   )
 }

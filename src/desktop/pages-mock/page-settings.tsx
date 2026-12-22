@@ -8,7 +8,7 @@ import { notesTab, tripTab } from "./own-tabs"
 import { sharedSessionId } from "./sample-ids"
 import {
   mockState,
-  privateDocAddress,
+  privateAddressOf,
   setMock,
   useMock,
   you,
@@ -101,9 +101,13 @@ function General({ item }: { item: PublishedItem }) {
     remix: false,
   })
   const paid = useMock((state) => state.paid)
+  const docClosed = useMock((state) => !state.docPublic)
   return (
     <>
-      <Address item={item} />
+      <Address
+        item={item}
+        closed={item.kind === "doc" ? docClosed : choices.reach === "invited"}
+      />
       <div className="pm-rows">
         {item.kind === "doc" ? (
           <>
@@ -141,11 +145,15 @@ function General({ item }: { item: PublishedItem }) {
 
 const ending = "-saurav.nessa.page"
 
-function Address({ item }: { item: PublishedItem }) {
+function Address({ item, closed }: { item: PublishedItem; closed: boolean }) {
   const [name, setName] = useState<string | null>(null)
-  const closed = useMock((state) => item.id === "lisbon-notes" && !state.docPublic)
   if (closed)
-    return <LinkRow address={privateDocAddress} onOpen={() => openPublished(item)} />
+    return (
+      <LinkRow
+        address={privateAddressOf(item.kind, item.address.slice(0, -ending.length))}
+        onOpen={() => openPublished(item)}
+      />
+    )
   if (name === null)
     return (
       <>

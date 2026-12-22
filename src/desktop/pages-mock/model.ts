@@ -146,6 +146,7 @@ export interface MockState {
   readonly history: boolean
   readonly docRole: Role
   readonly docPublic: boolean
+  readonly docAddress: string
   readonly docAsk: "public" | "private" | null
   readonly docServers: boolean | null
   readonly serversUnlock: boolean
@@ -218,7 +219,9 @@ function item(
   return { id, name, kind, address: `${id}-saurav.nessa.page`, when, artifactId }
 }
 
-export const privateDocAddress = "d-7k3m9xq2.nessa.page"
+const privateIds = { app: "q3v8n5wd2r7h", doc: "k7x2m9qp4t3w" } as const
+export const privateAddressOf = (kind: PublishedItem["kind"], name: string) =>
+  `${privateIds[kind]}.nessa.page/#${name || "your-app"}`
 export const publishLimit = 10
 export const hoursLimit = 20
 export const megabytesLimit = 500
@@ -263,6 +266,7 @@ export const initial: MockState = {
   history: false,
   docRole: "edit",
   docPublic: false,
+  docAddress: "lisbon-notes",
   docAsk: null,
   docServers: null,
   serversUnlock: false,

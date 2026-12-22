@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { ArrowLeft, MessagesSquare, RotateCw, X } from "lucide-react"
+import { ArrowLeft, MessageCircle, RotateCw, X } from "lucide-react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem } from "../ui/menu"
 import { DesktopIcon } from "../ui/icons"
@@ -189,7 +189,7 @@ export function ArtifactTabs({ library }: { library: ReactNode }) {
         <span className="project-tabs-space" />
         {about ? (
           <IconButton
-            icon={<MessagesSquare aria-hidden="true" />}
+            icon={<MessageCircle aria-hidden="true" />}
             label={chat ? "Hide chat" : "Show chat"}
             className="pm-chat-toggle"
             data-shown={chat || undefined}
