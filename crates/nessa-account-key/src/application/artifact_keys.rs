@@ -2,9 +2,9 @@ use nessa_cloud_contract::{
     ContentsDigest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
 };
 use nessa_cloud_sealing::{
-    can_be_locked_for, copy_statement, from_text, from_text_32, lock_artifact_key, signed_by,
-    to_text, AccountKeys as KeyPairs, ArtifactKeyLock, ArtifactSecret, CopyStatement, Halves,
-    SealingProblem,
+    can_be_locked_for, check_code, copy_statement, from_text, from_text_32, lock_artifact_key,
+    signed_by, to_text, AccountKeys as KeyPairs, ArtifactKeyLock, ArtifactSecret, CopyStatement,
+    Halves, SealingProblem,
 };
 
 use super::{
@@ -13,7 +13,7 @@ use super::{
     lists::{Before, List},
     AccountKeys, Action, Initiator, KeySecret, Order, Person, Trust,
 };
-use crate::domain::{check_code, earlier_secret, halves_of, AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{earlier_secret, halves_of, AccountKeyProblem, KeyServiceProblem};
 
 #[derive(Clone, Copy)]
 enum Word<'a> {

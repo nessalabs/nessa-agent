@@ -109,6 +109,7 @@ models link back to the source that owns those decisions.
 - [Carry edits between a document and people outside](shared-doc.md) (proposed)
 - [Switch a shared document between public and private](shared-doc-switch.md) (proposed)
 - [Give a private document's key to the people on its list](shared-doc-keys.md) (proposed)
+- [Which of your devices the others trust](account-device-trust.md) (proposed)
 - [Keep and replace the account key](account-key-keeping.md) (proposed)
 - [Turn server access on and off](account-key-choices.md) (proposed)
 - [Whose key an artifact key is locked for](account-key-people.md) (proposed)

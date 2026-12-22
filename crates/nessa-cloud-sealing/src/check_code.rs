@@ -1,5 +1,6 @@
-use nessa_cloud_sealing::Halves;
 use ring::digest::{digest, SHA512};
+
+use crate::Halves;
 
 const ROUNDS: usize = 5200;
 const GROUPS: usize = 6;

@@ -27,7 +27,12 @@ pub struct AccountKeyHalves {
 #[serde(tag = "kind")]
 pub enum AccountKeyHolder {
     #[serde(rename = "device", rename_all = "camelCase")]
-    Device { device: DeviceId, sealing: Bytes32 },
+    Device {
+        device: DeviceId,
+        sealing: Bytes32,
+        signing: Bytes32,
+        introductions: Vec<DeviceIntroduction>,
+    },
     #[serde(rename = "recovery", rename_all = "camelCase")]
     Recovery { sealing: Bytes32 },
     #[serde(rename = "password", rename_all = "camelCase")]
@@ -167,6 +172,7 @@ pub enum Approval {
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalAnswer {
     pub by: DeviceId,
+    pub signing: Bytes32,
     pub nonce: Bytes32,
     pub account_key: AccountKeyHalves,
 }
@@ -184,6 +190,7 @@ pub struct ApprovalPage {
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalShown {
     pub sealing: Bytes32,
+    pub signing: Bytes32,
     pub nonce: Bytes32,
 }
 
@@ -433,6 +440,13 @@ pub struct DeleteSaveRequest {
 }
 
 pub type DeviceId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceIntroduction {
+    pub by: Bytes32,
+    pub signature: Signature,
+}
 
 pub type Digest = String;
 

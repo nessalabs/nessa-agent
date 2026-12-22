@@ -1,4 +1,6 @@
 use nessa_sdk::domain::agent_execution::prompts::ArtifactId;
+use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use sha2::{Digest, Sha256};
 use std::fmt;
 
 pub struct ArtifactCommentLimits;
@@ -359,6 +361,52 @@ impl CommentChange {
             Self::Reply { thread, .. } | Self::Resolve { thread, .. } => *thread,
         }
     }
+
+    pub fn fits(&self, newest: u32) -> bool {
+        match self {
+            Self::Thread { version, .. } => (1..=newest).contains(version),
+            Self::Reply { .. } | Self::Resolve { .. } => true,
+        }
+    }
+
+    pub fn ask(&self) -> Sha256Digest {
+        let mut hash = Sha256::new();
+        let mut part = |value: &[u8]| {
+            hash.update((value.len() as u64).to_be_bytes());
+            hash.update(value);
+        };
+        match self {
+            Self::Thread {
+                version,
+                anchor,
+                text,
+                ..
+            } => {
+                part(b"thread");
+                part(&version.to_be_bytes());
+                match anchor {
+                    None => part(b"unanchored"),
+                    Some(anchor) => {
+                        part(anchor.quote().as_bytes());
+                        part(anchor.prefix().as_bytes());
+                        part(anchor.suffix().as_bytes());
+                    }
+                }
+                part(text.as_str().as_bytes());
+            }
+            Self::Reply { thread, text, .. } => {
+                part(b"reply");
+                part(thread.to_string().as_bytes());
+                part(text.as_str().as_bytes());
+            }
+            Self::Resolve { thread, resolved } => {
+                part(b"resolve");
+                part(thread.to_string().as_bytes());
+                part(&[u8::from(*resolved)]);
+            }
+        }
+        Sha256Digest::from_bytes(hash.finalize().into())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -394,14 +442,6 @@ pub fn admit_change(
     }
 }
 
-pub fn artifact_change(newest_version: u32, comment_changes: u64) -> u64 {
-    u64::from(newest_version).saturating_add(comment_changes)
-}
-
-pub fn artifact_removal_change(last_change: u64) -> u64 {
-    last_change.saturating_add(1)
-}
-
 #[cfg(test)]
-#[path = "../../tests/conversation/artifact_comments_rules.rs"]
+#[path = "../../tests/artifacts/comment_rules.rs"]
 mod tests;

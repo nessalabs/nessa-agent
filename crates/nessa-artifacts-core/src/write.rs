@@ -35,11 +35,17 @@ pub enum Target {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Held {
+    pub artifact: u64,
+    pub chat: u64,
+    pub owner: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Room {
     pub size: u64,
-    pub artifact_held: u64,
-    pub chat_held: u64,
-    pub owner_held: u64,
+    pub held: Held,
     pub chat_links: u64,
 }
 
@@ -55,6 +61,7 @@ pub struct Receipt<K> {
 pub struct Standing<K> {
     pub chat_gone: bool,
     pub kept: Option<Receipt<K>>,
+    pub comment_gone: bool,
     pub target: Target,
     pub room: Room,
 }
@@ -65,6 +72,7 @@ pub enum Refusal {
     ChatGone,
     RequestConflict,
     NotFound,
+    CommentGone,
     Stale,
     Moved,
     ReplaceRequired,
@@ -113,13 +121,16 @@ pub fn decide_write<K>(ask: WriteAsk, standing: Standing<K>) -> WriteDecision<K>
             if let Err(refusal) = admits(ask, newest, document, same_bytes) {
                 return WriteDecision::Refused(refusal);
             }
+            if standing.comment_gone {
+                return WriteDecision::Refused(Refusal::CommentGone);
+            }
             if same_bytes {
                 return WriteDecision::Unchanged { newest };
             }
             if newest >= MAX_VERSIONS {
                 return WriteDecision::Refused(Refusal::VersionCap);
             }
-            match fits(room) {
+            match fits(room.size, room.held) {
                 Err(refusal) => WriteDecision::Refused(refusal),
                 Ok(()) => WriteDecision::Add {
                     version: newest + 1,
@@ -158,24 +169,38 @@ fn create<K>(room: Room) -> WriteDecision<K> {
     if room.chat_links >= MAX_CHAT_LINKS {
         return WriteDecision::Refused(Refusal::LinksFull);
     }
-    match fits(Room {
-        artifact_held: 0,
-        ..room
-    }) {
+    let held = Held {
+        artifact: 0,
+        ..room.held
+    };
+    match fits(room.size, held) {
         Err(refusal) => WriteDecision::Refused(refusal),
         Ok(()) => WriteDecision::Create,
     }
 }
 
-fn fits(room: Room) -> Result<(), Refusal> {
-    let within = |held: u64, most: u64| {
-        held.checked_add(room.size)
-            .is_some_and(|total| total <= most)
-    };
-    if !within(room.artifact_held, MAX_ARTIFACT_BYTES) || !within(room.chat_held, MAX_CHAT_BYTES) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoomLeft {
+    pub versions: u32,
+    pub bytes: u64,
+}
+
+pub fn room_left(newest: u32, held: Held) -> RoomLeft {
+    RoomLeft {
+        versions: MAX_VERSIONS.saturating_sub(newest),
+        bytes: MAX_ARTIFACT_BYTES
+            .saturating_sub(held.artifact)
+            .min(MAX_CHAT_BYTES.saturating_sub(held.chat))
+            .min(MAX_OWNER_BYTES.saturating_sub(held.owner)),
+    }
+}
+
+fn fits(size: u64, held: Held) -> Result<(), Refusal> {
+    let within = |held: u64, most: u64| held.checked_add(size).is_some_and(|total| total <= most);
+    if !within(held.artifact, MAX_ARTIFACT_BYTES) || !within(held.chat, MAX_CHAT_BYTES) {
         return Err(Refusal::Quota);
     }
-    if !within(room.owner_held, MAX_OWNER_BYTES) {
+    if !within(held.owner, MAX_OWNER_BYTES) {
         return Err(Refusal::OwnerFull);
     }
     Ok(())

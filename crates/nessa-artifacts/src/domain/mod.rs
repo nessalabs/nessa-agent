@@ -1,10 +1,19 @@
 mod blob_name;
+mod comments;
+mod file_name;
 
 pub use blob_name::BlobName;
+pub use comments::{
+    admit_change, anchor_admitted, anchorable, fill_reply_page, fill_thread_page, outdated,
+    ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentChange,
+    CommentId, CommentRefusal, CommentReply, CommentText, CommentThread, CommentValueError,
+    ReplyPage, ThreadPage, VersionText, ANCHORABLE_MEDIA_TYPE,
+};
+pub use file_name::FoldedName;
 pub(crate) use nessa_artifacts_core::WriteAsk;
 pub use nessa_artifacts_core::{
-    Refusal, WholeWriter, MAX_ARTIFACT_BYTES, MAX_CHAT_BYTES, MAX_CHAT_LINKS, MAX_OWNER_BYTES,
-    MAX_VERSIONS,
+    Refusal, RoomLeft, WholeWriter, MAX_ARTIFACT_BYTES, MAX_CHAT_BYTES, MAX_CHAT_LINKS,
+    MAX_OWNER_BYTES, MAX_VERSIONS,
 };
 
 pub const MAX_RECEIPTS: u64 = 4096;

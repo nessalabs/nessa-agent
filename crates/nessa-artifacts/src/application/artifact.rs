@@ -1,10 +1,16 @@
-use nessa_auth::domain::Owner;
+use nessa_auth::domain::{AppNamespace, Owner};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
 };
 use nessa_sdk::domain::common::value_objects::MediaType;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ArtifactOwner {
+    pub owner: Owner,
+    pub app: AppNamespace,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VersionDraft {
@@ -30,7 +36,7 @@ pub struct ArtifactVersion {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Artifact {
     pub id: ArtifactId,
-    pub owner: Owner,
+    pub owner: ArtifactOwner,
     pub name: ArtifactName,
     pub made_in: Option<ConversationId>,
     pub created_at_ms: u64,

@@ -400,6 +400,12 @@ pub struct SetupChoice {
     pub sidebar: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppPermissions {
+    pub requested: Vec<AppCapability>,
+    pub turned_off: Vec<AppCapability>,
+}
+
 /// One installed app, as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
@@ -1038,6 +1044,28 @@ impl InstalledApps {
                 .map_err(store_error)?;
         }
         Ok(setup)
+    }
+
+    pub async fn permissions(&self, app: ExtensionAppId) -> Result<AppPermissions, AppsError> {
+        self.with_store(move |store| {
+            let package = store.load(&app)?.ok_or(StoreRefusal::NotInstalled)?;
+            let off = store
+                .setup(&app)?
+                .map(|setup| setup.turned_off)
+                .unwrap_or_default();
+            let requested = requested(&package);
+            let turned_off = requested
+                .iter()
+                .copied()
+                .filter(|capability| off.iter().any(|name| name == capability.as_str()))
+                .collect();
+            Ok(AppPermissions {
+                requested,
+                turned_off,
+            })
+        })
+        .await?
+        .map_err(store_error)
     }
 
     pub async fn read_setup(&self, app: &ExtensionAppId) -> Result<AppSetup, AppsError> {

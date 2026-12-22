@@ -3,7 +3,7 @@ use crate::application::{
     media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
     PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
 };
-use crate::domain::CommentId;
+use nessa_artifacts::domain::CommentId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{

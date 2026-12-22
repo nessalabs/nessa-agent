@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::{CommentAnchor, CommentAuthor, CommentId, CommentThread};
+use nessa_artifacts::domain::{CommentAnchor, CommentAuthor, CommentId, CommentThread};
 
 fn thread(anchor: Option<CommentAnchor>, text: String) -> ShownThread {
     ShownThread {

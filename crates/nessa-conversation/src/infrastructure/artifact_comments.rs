@@ -2,15 +2,14 @@ use crate::application::{
     ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
     RepliesRead,
 };
-use crate::domain::{
+use async_trait::async_trait;
+use nessa_artifacts::domain::{
     admit_change, ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind,
     CommentChange, CommentId, CommentRefusal, CommentReply, CommentText, CommentThread,
 };
-use async_trait::async_trait;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -253,48 +252,6 @@ fn hold_author(tx: &mut dyn Tx, principal: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn ask_digest(change: &CommentChange) -> String {
-    let mut hash = Sha256::new();
-    let mut part = |value: &[u8]| {
-        hash.update((value.len() as u64).to_be_bytes());
-        hash.update(value);
-    };
-    match change {
-        CommentChange::Thread {
-            version,
-            anchor,
-            text,
-            ..
-        } => {
-            part(b"thread");
-            part(&version.to_be_bytes());
-            match anchor {
-                None => part(b"unanchored"),
-                Some(anchor) => {
-                    part(anchor.quote().as_bytes());
-                    part(anchor.prefix().as_bytes());
-                    part(anchor.suffix().as_bytes());
-                }
-            }
-            part(text.as_str().as_bytes());
-        }
-        CommentChange::Reply { thread, text, .. } => {
-            part(b"reply");
-            part(thread.to_string().as_bytes());
-            part(text.as_str().as_bytes());
-        }
-        CommentChange::Resolve { thread, resolved } => {
-            part(b"resolve");
-            part(thread.to_string().as_bytes());
-            part(&[u8::from(*resolved)]);
-        }
-    }
-    hash.finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 fn changes(tx: &mut dyn Tx, conversation: &str, artifact: &str) -> Result<u64, Failure> {
     Ok(tx
         .query_opt(
@@ -489,7 +446,7 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
     if hold_chat(tx, &conversation)? {
         return Err(Failure::ChatGone);
     }
-    let ask = ask_digest(&write.change);
+    let ask = write.change.ask().to_string();
     if let Some(row) = tx.query_opt(
         "SELECT artifact, thread, reply, ask FROM receipts
          WHERE conversation = ? AND principal = ? AND request = ?",

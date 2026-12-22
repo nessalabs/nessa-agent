@@ -1,4 +1,7 @@
-export type AppChange = "add" | "open" | "stop" | "pin" | "grant" | "uninstall"
+export type AppChange =
+  "add" | "folder" | "open" | "stop" | "pin" | "grant" | "permission" | "uninstall"
+
+export const noAppYet = ""
 
 export interface AppChangeAsked {
   readonly appId: string

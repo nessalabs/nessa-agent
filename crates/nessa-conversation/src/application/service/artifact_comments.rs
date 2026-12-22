@@ -3,10 +3,11 @@ use crate::application::{
     AccessAction, AgentToolSource, ArtifactCommentStore, CommentStoreError, CommentWrite,
     ConversationCaller, ConversationError, HeldRange, HeldRangeError,
 };
-use crate::domain::{
-    anchor_admitted, anchorable, artifact_change, fill_reply_page, fill_thread_page, outdated,
-    CommentAnchor, CommentAuthor, CommentAuthorKind, CommentChange, CommentId, CommentRefusal,
-    CommentText, CommentThread, ReplyPage, VersionText,
+use crate::domain::artifact_change;
+use nessa_artifacts::domain::{
+    anchor_admitted, anchorable, fill_reply_page, fill_thread_page, outdated, CommentAnchor,
+    CommentAuthor, CommentAuthorKind, CommentChange, CommentId, CommentRefusal, CommentText,
+    CommentThread, ReplyPage, VersionText,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::StorageError;

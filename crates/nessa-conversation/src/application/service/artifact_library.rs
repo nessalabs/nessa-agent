@@ -1,9 +1,10 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    artifact_kind, fold_name, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
-    KindsBound, ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
+    artifact_kind, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind, KindsBound,
+    ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
 };
 use crate::domain::ChannelId;
+use nessa_artifacts::domain::FoldedName;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
@@ -171,7 +172,7 @@ impl ConversationService {
         }
         let name_holds = match ask.query.as_deref() {
             Some("") => return Err(ConversationError::InvalidInput),
-            Some(query) => Some(fold_name(query)),
+            Some(query) => Some(FoldedName::of(query).as_str().to_owned()),
             None => None,
         };
         let incarnation = store.incarnation().await?;

@@ -13,7 +13,7 @@ sources:
   - protocol/product/v1.json
   - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-conversation/src/domain/artifact_comments.rs
+  - crates/nessa-artifacts/src/domain/comments.rs
   - crates/nessa-conversation/src/infrastructure/artifact_comments.rs
   - crates/nessa-conversation/src/application/service/artifact_comments.rs
 diagramLinks: {}

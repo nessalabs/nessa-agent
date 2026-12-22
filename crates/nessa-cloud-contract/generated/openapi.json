@@ -13860,12 +13860,17 @@
         "type": "object",
         "required": [
           "by",
+          "signing",
           "nonce",
           "accountKey"
         ],
         "properties": {
           "by": {
             "$ref": "#/components/schemas/DeviceId"
+          },
+          "signing": {
+            "$ref": "#/components/schemas/Bytes32",
+            "description": "The answering device's own public half, not the account's."
           },
           "nonce": {
             "$ref": "#/components/schemas/Bytes32"
@@ -14048,10 +14053,14 @@
         "type": "object",
         "required": [
           "sealing",
+          "signing",
           "nonce"
         ],
         "properties": {
           "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "signing": {
             "$ref": "#/components/schemas/Bytes32"
           },
           "nonce": {
@@ -14984,7 +14993,9 @@
         "required": [
           "kind",
           "device",
-          "sealing"
+          "sealing",
+          "signing",
+          "introductions"
         ],
         "properties": {
           "kind": {
@@ -14998,14 +15009,40 @@
           },
           "sealing": {
             "$ref": "#/components/schemas/Bytes32"
+          },
+          "signing": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "introductions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceIntroduction"
+            },
+            "maxItems": 100
           }
         },
-        "description": "One of the person's devices, their own server included."
+        "description": "One of the person's devices, their own server included. signing is the public half of the device's own Ed25519 key, which no other device holds."
       },
       "DeviceId": {
         "type": "string",
         "pattern": "^device_[0-9a-f]{32}$",
         "description": "One of a person's devices or servers. Minted by the device."
+      },
+      "DeviceIntroduction": {
+        "type": "object",
+        "required": [
+          "by",
+          "signature"
+        ],
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "description": "One of the person's devices saying that another one is theirs. by is the public half it signs with. Readers check signature, the service doesn't."
       },
       "Digest": {
         "type": "string",

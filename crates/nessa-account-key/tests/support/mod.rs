@@ -457,7 +457,7 @@ impl Cloud {
     pub fn new() -> Self {
         let clock = TestClock::new();
         Self {
-            service: StandInKeyService::new(clock.clone()),
+            service: StandInKeyService::new(clock.clone(), Arc::new(OsEntropy)),
             clock,
             copies: Arc::default(),
             readers: Arc::default(),

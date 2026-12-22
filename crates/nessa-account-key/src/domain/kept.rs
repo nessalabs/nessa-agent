@@ -1,8 +1,11 @@
 use nessa_account_key_core::{read_record, Joining, LettingIn, Offered, Reading, Seen};
 use nessa_cloud_contract::ApprovalShown;
 use nessa_cloud_sealing::{
-    AccountSecret, ApprovalNonce, Entropy, Halves, SealingProblem, SealingSecret,
+    public_half, signing_half, AccountSecret, ApprovalNonce, Entropy, Halves, SealingProblem,
+    SealingSecret, SigningSecret,
 };
+
+use super::{ComparedDevice, DeviceCard, Introducer};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accepted {
@@ -15,6 +18,7 @@ pub struct Held {
     pub secret: AccountSecret,
     pub accepted: Accepted,
     pub server_access: bool,
+    pub devices: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +31,7 @@ pub struct Settled {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answered {
     pub by: String,
+    pub signing: [u8; 32],
     pub nonce: [u8; 32],
     pub version: u32,
     pub halves: Halves,
@@ -63,6 +68,8 @@ pub struct SentYes {
 #[derive(Clone, Debug)]
 pub struct Kept {
     pub sealing: SealingSecret,
+    pub signing: SigningSecret,
+    pub compared: Vec<ComparedDevice>,
     pub held: Option<Held>,
     pub first: Option<AccountSecret>,
     pub newest: Option<Accepted>,
@@ -79,6 +86,8 @@ impl Kept {
     pub fn new(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
         Ok(Self {
             sealing: SealingSecret::random(entropy)?,
+            signing: SigningSecret::random(entropy)?,
+            compared: Vec::new(),
             held: None,
             first: None,
             newest: None,
@@ -90,9 +99,43 @@ impl Kept {
         })
     }
 
-    pub fn holds(&mut self, held: Held) {
+    pub fn card(&self, device: &str) -> Result<DeviceCard, SealingProblem> {
+        Ok(DeviceCard {
+            device: device.to_owned(),
+            sealing: public_half(&self.sealing)?,
+            signing: signing_half(&self.signing),
+        })
+    }
+
+    #[must_use]
+    pub fn introducer<'a>(&'a self, account: &'a str, device: &'a str) -> Introducer<'a> {
+        Introducer {
+            account,
+            device,
+            signing: &self.signing,
+            compared: &self.compared,
+        }
+    }
+
+    pub fn compares(&mut self, with: ComparedDevice) {
+        self.compared.retain(|one| one.device != with.device);
+        self.compared.push(with);
+    }
+
+    pub fn holds(&mut self, mut held: Held) {
         let version = held.accepted.seen.version;
+        if let Some(before) = self.held.take() {
+            if before.accepted.seen.version == version {
+                let gone = |one: &String| !held.devices.contains(one);
+                let gone: Vec<_> = before.devices.into_iter().filter(gone).collect();
+                held.devices.extend(gone);
+            }
+        }
         self.sent_yes.retain(|one| one.version == version);
+        self.compared.retain(|one| {
+            let mut coming = self.sent_yes.iter();
+            held.devices.contains(&one.device) || coming.any(|yes| yes.device == one.device)
+        });
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);
         self.first = None;

@@ -45,6 +45,7 @@ nessa-account-key = { path = "../nessa-account-key" }
 nessa-vault = { path = "../nessa-vault" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-catalog = { path = "../nessa-catalog" }
+nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
