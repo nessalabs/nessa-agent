@@ -1,12 +1,15 @@
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react"
+import {
+  type ReactNode,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity"
 import { shortcutOf } from "../../adapters/key-bindings"
-import {
-  useWorkspaceDispatch,
-  useWorkspaceSelector,
-} from "../../workspace/adapters/store/hooks"
+import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import { type ProjectTab, leadTab, portable } from "../model/project-tabs"
-import { leadOf } from "../adapters/store/project-tabs-root"
 import { type HeldPages, fullIndex } from "../model/page-panes"
 import { closeTab, selectTab, spinOffTab } from "../adapters/store/project-tabs-commands"
 import { issuesActions } from "../adapters/store/issues-store"
@@ -18,15 +21,14 @@ import { pageKeys } from "./tab-keys"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import type { TabPages } from "../model/tab-pages"
 import { AddButton } from "./general-tabs"
-import { appName } from "../../installed-apps/model/app-name"
 import { selectMayOpen } from "../adapters/store/places-slice"
-import { hasHome, spaceOf } from "../model/space"
+import { hasHome } from "../model/space"
+import { useHomeTab } from "./home-tab"
 import { useIssuesSelector } from "./issues-selector"
 import { BrowserTabCard } from "./browser-tab-card"
 import { ParkedDock } from "./parked-dock"
 
 import { TabButton } from "./tab-button"
-import { ProjectFace } from "./tab-faces"
 import { useTabLabel } from "./tab-label"
 import { ProjectTabList, useTabWidth } from "./tab-list"
 
@@ -42,6 +44,7 @@ export function TabStrip({
   pageDrawn,
   prepareFront,
   closeChord,
+  tools,
 }: {
   project: string
   tabs: readonly ProjectTab[]
@@ -54,20 +57,11 @@ export function TabStrip({
   pageDrawn: boolean
   prepareFront: () => void
   closeChord: string
+  tools?: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
-  const named = useWorkspaceSelector(
-    (root) => root.workspace.channels.find((each) => each.id === project)?.name ?? "",
-  )
-  const space = spaceOf(project)
-  const name = space.kind === "app" ? appName(space.appId ?? "") : named
+  const home = useHomeTab(project)
   const mayAdd = useIssuesSelector((root) => selectMayOpen(root, project, "new"))
-  const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
-  const leadWorking = useWorkspaceSelector((root) =>
-    lead && Object.hasOwn(root.workspace.sessions, lead)
-      ? root.workspace.sessions[lead]?.status === "running"
-      : false,
-  )
   const choose = (tab: string) => dispatch(selectTab(project, tab))
   const list = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -123,7 +117,7 @@ export function TabStrip({
     <ProjectTabList
       strip={strip}
       list={list}
-      name={name}
+      name={home.text}
       ids={
         !hasHome(project)
           ? tabs.map((tab) => tab.id)
@@ -147,6 +141,7 @@ export function TabStrip({
               onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
             />
           ) : null}
+          {tools}
           {carded ? (
             <BrowserTabCard
               project={project}
@@ -166,8 +161,8 @@ export function TabStrip({
           holdsPanes
           id={leadTab}
           selected={front === leadTab}
-          label={name}
-          icon={<ProjectFace project={project} working={leadWorking} />}
+          label={home.text}
+          icon={home.icon}
           onSelect={choose}
         />
       ) : null}
@@ -176,6 +171,7 @@ export function TabStrip({
           key={tab.id}
           project={project}
           tab={tab}
+          splits={!all.some((each) => each.id === front && each.kind === "artifact")}
           favicon={favicons.get(tab.id)}
           fresh={tab.kind === "new" && !mounted.has(tab.id)}
           selected={tab.id === front}
@@ -222,9 +218,11 @@ function ProjectTabButton({
   closeChord,
   onHover,
   onUnhover,
+  splits,
 }: {
   project: string
   tab: ProjectTab
+  splits: boolean
   onPark?: (id: string) => void
   onSpinOff: (id: string) => void
   onReorder?: (id: string, x: number, y: number) => boolean
@@ -258,7 +256,9 @@ function ProjectTabButton({
       privateTab={tab.kind === "browser" && tab.private === true}
       audible={audible}
       described={described}
-      dragItem={tab.kind === "browser" ? paneItemKey(pageItem(tab.id)) : undefined}
+      dragItem={
+        splits && tab.kind === "browser" ? paneItemKey(pageItem(tab.id)) : undefined
+      }
       onSelect={onSelect}
       onClose={onClose}
       onDragStart={

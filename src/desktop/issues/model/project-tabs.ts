@@ -1,3 +1,11 @@
+import {
+  firstArtifactChoices,
+  type ArtifactChoices,
+} from "../../workspace/model/chat-details"
+import type { ArtifactKey } from "../../workspace/model/artifacts"
+import type { ChatFate } from "../../workspace/model/session-lifecycle"
+import type { FilePart } from "../../workspace/model/transcript"
+
 export const leadTab = "lead"
 
 export type ProjectTab =
@@ -9,6 +17,7 @@ export type ProjectTab =
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
   | BrowserTab
+  | ArtifactTab
   | { readonly kind: "new"; readonly id: string; readonly query: string }
 
 export interface BrowserTab {
@@ -19,6 +28,27 @@ export interface BrowserTab {
   readonly private?: boolean
   readonly origin?: string
 }
+
+export interface OpenedArtifact {
+  readonly sessionId: string
+  readonly file: FilePart
+}
+
+export interface ArtifactTab extends OpenedArtifact {
+  readonly kind: "artifact"
+  readonly id: string
+  readonly choices: ArtifactChoices
+  readonly chat: ArtifactChat
+  readonly gone: boolean
+}
+
+export interface ArtifactChat {
+  readonly sessionId: string
+  readonly shown: boolean
+  readonly fate: ChatFate | null
+}
+
+export type ChatStanding = "there" | "deleted" | "unlisted" | "unknown"
 
 export type NewTabChoice =
   | { readonly kind: "lead" }
@@ -40,6 +70,8 @@ export const taskTabId = (issueId: string) => `task:${issueId}`
 export const chatTabId = (sessionId: string) => `chat:${sessionId}`
 export const terminalTabId = (terminalId: string) => `terminal:${terminalId}`
 export const browserTabId = (seq: number) => `web:${seq}`
+export const artifactTabId = ({ sessionId, artifactId }: ArtifactKey) =>
+  `artifact:${encodeURIComponent(sessionId)}:${encodeURIComponent(artifactId)}`
 export const newTabId = (seq: number) => `new:${seq}`
 
 export function frontTab(state: ProjectTabs): ProjectTab | null {
@@ -260,6 +292,119 @@ export function openHistory(state: ProjectTabs): ProjectTabs {
   return select(ensure(state, { kind: "history", id: "history" }), "history")
 }
 
+export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): ProjectTabs {
+  const id = artifactTabId({
+    sessionId: artifact.sessionId,
+    artifactId: artifact.file.artifactId,
+  })
+  const front = frontTab(state)
+  const passing = front?.kind === "new" || front?.kind === "artifacts" ? front.id : null
+  if (has(state, id)) return select(passing ? close(state, passing) : state, id)
+  const tab: ArtifactTab = {
+    ...artifact,
+    kind: "artifact",
+    id,
+    choices: firstArtifactChoices,
+    chat: { sessionId: artifact.sessionId, shown: false, fate: null },
+    gone: false,
+  }
+  return {
+    tabs: passing
+      ? state.tabs.map((each) => (each.id === passing ? tab : each))
+      : [...state.tabs, tab],
+    front: id,
+  }
+}
+
+function withArtifact(
+  state: ProjectTabs,
+  id: string,
+  next: (tab: ArtifactTab) => ArtifactTab,
+): ProjectTabs {
+  const at = state.tabs.find((tab) => tab.id === id)
+  if (at?.kind !== "artifact") return state
+  const tab = next(at)
+  if (tab === at) return state
+  return { ...state, tabs: state.tabs.map((each) => (each === at ? tab : each)) }
+}
+
+export function readArtifact(
+  state: ProjectTabs,
+  id: string,
+  choices: Partial<ArtifactChoices>,
+): ProjectTabs {
+  return withArtifact(state, id, (tab) => ({
+    ...tab,
+    choices: { ...tab.choices, ...choices },
+  }))
+}
+
+export function artifactSeen(
+  state: ProjectTabs,
+  id: string,
+  file: FilePart,
+): ProjectTabs {
+  return withArtifact(state, id, (tab) =>
+    tab.file.name === file.name &&
+    tab.file.version === file.version &&
+    tab.file.digest === file.digest
+      ? tab
+      : { ...tab, file },
+  )
+}
+
+export function artifactGone(state: ProjectTabs, id: string): ProjectTabs {
+  return withArtifact(state, id, (tab) => (tab.gone ? tab : { ...tab, gone: true }))
+}
+
+export function chatStanding(tab: ArtifactTab, held: boolean): ChatStanding {
+  const { fate } = tab.chat
+  if (held) return "there"
+  if (fate === null) return "unknown"
+  return fate === "deleted" || (fate === "missing" && hasNewChat(tab))
+    ? "deleted"
+    : "unlisted"
+}
+
+export function chatFateLearned(
+  state: ProjectTabs,
+  id: string,
+  sessionId: string,
+  fate: ChatFate,
+): ProjectTabs {
+  return withArtifact(state, id, (tab) =>
+    tab.chat.sessionId !== sessionId || tab.chat.fate === fate
+      ? tab
+      : { ...tab, chat: { ...tab.chat, fate } },
+  )
+}
+
+export function showArtifactChat(
+  state: ProjectTabs,
+  id: string,
+  held: boolean,
+  fresh: string,
+): ProjectTabs {
+  return withArtifact(state, id, (tab) => {
+    if (tab.chat.shown) return tab
+    const standing = chatStanding(tab, held)
+    if (standing === "there") return { ...tab, chat: { ...tab.chat, shown: true } }
+    return standing === "deleted" && !tab.gone
+      ? { ...tab, chat: { sessionId: fresh, shown: true, fate: null } }
+      : tab
+  })
+}
+
+export function hideArtifactChat(state: ProjectTabs, id: string): ProjectTabs {
+  return withArtifact(state, id, (tab) =>
+    tab.chat.shown ? { ...tab, chat: { ...tab.chat, shown: false } } : tab,
+  )
+}
+
+export function hasNewChat(tab: ArtifactTab): boolean {
+  return tab.chat.sessionId !== tab.sessionId
+}
+
 export function browserMoved(
   state: ProjectTabs,
   id: string,
@@ -302,21 +447,40 @@ export function followChat(state: ProjectTabs, sessionId: string): ProjectTabs {
 
 export function dropSession(state: ProjectTabs, sessionId: string): ProjectTabs {
   const closed = close(state, chatTabId(sessionId))
-  if (chatsPeek(closed) !== sessionId) return closed
+  if (!chatSessions(closed).includes(sessionId)) return closed
   return {
     ...closed,
-    tabs: closed.tabs.map((tab) => (tab.kind === "chats" ? { ...tab, peek: null } : tab)),
+    tabs: closed.tabs.map((tab) =>
+      tab.kind === "chats" && tab.peek === sessionId
+        ? { ...tab, peek: null }
+        : tab.kind === "artifact" && tab.chat.sessionId === sessionId
+          ? { ...tab, chat: { ...tab.chat, shown: false, fate: null } }
+          : tab,
+    ),
   }
 }
 
 export function renameSession(state: ProjectTabs, from: string, to: string): ProjectTabs {
   const id = chatTabId(from)
-  if (!has(state, id) || has(state, chatTabId(to))) return state
+  const besideOne = state.tabs.some(
+    (tab) => tab.kind === "artifact" && tab.chat.sessionId === from,
+  )
+  const beside = besideOne
+    ? {
+        ...state,
+        tabs: state.tabs.map((tab) =>
+          tab.kind === "artifact" && tab.chat.sessionId === from
+            ? { ...tab, chat: { ...tab.chat, sessionId: to } }
+            : tab,
+        ),
+      }
+    : state
+  if (!has(beside, id) || has(beside, chatTabId(to))) return beside
   return {
-    tabs: state.tabs.map((tab) =>
+    tabs: beside.tabs.map((tab) =>
       tab.id === id ? { kind: "chat", id: chatTabId(to), sessionId: to } : tab,
     ),
-    front: state.front === id ? chatTabId(to) : state.front,
+    front: beside.front === id ? chatTabId(to) : beside.front,
   }
 }
 
@@ -326,7 +490,9 @@ export function chatSessions(state: ProjectTabs): readonly string[] {
       ? [tab.sessionId]
       : tab.kind === "chats" && tab.peek
         ? [tab.peek]
-        : [],
+        : tab.kind === "artifact" && tab.chat.shown
+          ? [tab.chat.sessionId]
+          : [],
   )
 }
 
@@ -346,4 +512,8 @@ export function terminalTabs(state: ProjectTabs): readonly string[] {
 
 export function portable(tab: ProjectTab): boolean {
   return tab.kind === "browser" || tab.kind === "chat" || tab.kind === "terminal"
+}
+
+export function borrowsPanes(tab: ProjectTab | null | undefined): boolean {
+  return tab?.kind === "chats" || tab?.kind === "artifact"
 }

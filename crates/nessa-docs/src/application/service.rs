@@ -138,7 +138,7 @@ impl LiveDocs {
         let mut session = slot.session.lock().await;
         let session = joined(&mut session, live)?;
         match session.add_piece(live.writer, piece)? {
-            Some(change) => session.change(live.writer, &change).await.map(Some),
+            Some(change) => session.change(live.writer, &change).await,
             None => Ok(None),
         }
     }

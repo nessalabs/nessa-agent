@@ -21,9 +21,8 @@ Opening, closing, moving, parking and remembering tabs is one set of
 functions for all four (`src/desktop/issues/model/project-tabs.ts`), and
 which place may do what is one table (`src/desktop/issues/model/space.ts`).
 
-Projects, loose tabs and apps are on the model. The Library keeps the page it
-has today, and showing its tabs is a later piece. How an app is allowed a tab
-is in [an app's tabs](../desktop/app-tabs.md).
+Projects, loose tabs, the Library ([its tabs](../desktop/library-tabs.md)) and
+apps ([their tabs](../desktop/app-tabs.md)) show this way.
 
 ## State and events
 

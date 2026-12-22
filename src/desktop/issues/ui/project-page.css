@@ -1103,3 +1103,12 @@ body.is-over-tabs .split-panes-ghost {
 .project-tab[data-drag-carrying] {
   opacity: 0.6;
 }
+
+.library-home {
+  height: 100%;
+  overflow: auto;
+}
+
+.library-home[hidden] {
+  display: none;
+}

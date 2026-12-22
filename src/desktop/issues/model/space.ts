@@ -58,6 +58,7 @@ const everything: Readonly<Record<OpenKind, boolean>> = {
   chat: true,
   terminal: true,
   browser: true,
+  artifact: true,
   new: true,
 }
 

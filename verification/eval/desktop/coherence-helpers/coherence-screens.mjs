@@ -101,6 +101,30 @@ const sharedProjectSources = [
 
 const ARTIFACTS = "src/desktop/workspace/ui/artifacts/"
 
+const libraryTabSources = [
+  "src/desktop/issues/ui/artifact-tab.",
+  "src/desktop/issues/ui/chat-bubble.",
+  "src/desktop/issues/ui/home-tab.",
+  "src/desktop/issues/ui/library-new-tab.",
+  "src/desktop/issues/ui/new-tab.",
+  "src/desktop/issues/ui/tab-strip.",
+  "src/desktop/issues/ui/tab-label.",
+  "src/desktop/issues/ui/project-page.",
+  "src/desktop/issues/ui/issues-sidebar.",
+]
+
+async function openIssuesLibrary(page) {
+  await chooseIssuesLayout(page)
+  await page.locator(".issues-side").getByText("Library", { exact: true }).click()
+  await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+}
+
+async function openLibraryTab(page) {
+  await openIssuesLibrary(page)
+  await page.getByRole("button", { name: "Open Cells study sheet" }).click()
+  await page.locator(".artifact-tab-body h1").first().waitFor()
+}
+
 const openArtifactChat = async (page) => {
   await page.keyboard.press("ControlOrMeta+k")
   await page.keyboard.type("Remove the vault passphrase")
@@ -2576,16 +2600,44 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await chooseIssuesLayout(page)
-      await page.locator(".issues-side").getByText("Library", { exact: true }).click()
-      await page.locator("[data-library-page] [data-library-card]").first().waitFor()
-    },
+    open: openIssuesLibrary,
     sources: [
       ...librarySources,
       "src/desktop/issues/ui/issues-sidebar.tsx",
       "src/desktop/issues/ui/issue-glyphs.tsx",
     ],
+  },
+  {
+    name: "library-artifact-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: openLibraryTab,
+    sources: libraryTabSources,
+  },
+  {
+    name: "library-artifact-tab-chat",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibraryTab(page)
+      await page.getByRole("button", { name: "Show chat" }).click()
+      await page.locator(".artifact-tab-chat").waitFor()
+    },
+    sources: libraryTabSources,
+  },
+  {
+    name: "library-new-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openIssuesLibrary(page)
+      await page.keyboard.press("ControlOrMeta+KeyT")
+      await page.locator(".library-new-tab").waitFor()
+    },
+    sources: libraryTabSources,
   },
   {
     name: "project-artifacts",

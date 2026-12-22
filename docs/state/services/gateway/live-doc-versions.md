@@ -7,12 +7,13 @@ parent: gateway
 summary: A version is a copy of the saved text at one place in the change log,
   owed in the same write as the change; the agent's edit is applied to the text
   as it is now and always gets a version of its own.
-sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+sourceRevision: "bfb30266b279ce499827758682717bf76c3d5fc0"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
   - crates/nessa-docs-core/src/edits.rs
   - crates/nessa-docs/src/application/session.rs
+  - crates/nessa-docs/src/infrastructure/artifact_versions.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDocVersions.tla
@@ -70,7 +71,8 @@ stateDiagram-v2
 
 - **One place, one version.** The artifact store settles a place in the log
   once. A call for that place again, or for an earlier one, changes nothing.
-  Text equal to the newest version makes no version.
+  Text equal to the newest version makes no version. An emptied document is
+  kept as one empty line, because the store takes no empty file.
 - **People's typing gets its own version first.** If people typed since the
   last version, the edit's write owes two versions: theirs, then the agent's.
   So the agent's version shows exactly what the agent changed.
