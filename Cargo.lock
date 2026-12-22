@@ -4304,6 +4304,7 @@ name = "nessa-docs"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-conversation",
  "nessa-docs-core",
  "nessa-local-storage",
  "nessa-sql",

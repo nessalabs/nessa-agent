@@ -1,6 +1,6 @@
-use crate::world::{merges, World};
+use crate::world::{agent, edit, merges, person, whole, World};
 use nessa_docs::application::{AccessAsk, LiveEvent};
-use nessa_docs::domain::{ConnectionEnd, DocRefusal, PersonId};
+use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal, PersonId};
 use nessa_docs::stand_ins::Fault;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -79,7 +79,7 @@ async fn spec_livedoc_007_another_writers_number() {
         let world = World::new(merge.clone(), "text");
         let ana = world.join("ana").await;
         let mut ben = world.join("ben").await;
-        ben.copy = merge.open(ana.joined.writer).unwrap();
+        ben.copy = merge.open(ana.live().writer).unwrap();
         ben.copy.merge(&ben.joined.change).unwrap();
         let change = ben.writes("text", " as ana");
         assert_eq!(
@@ -101,7 +101,7 @@ async fn spec_livedoc_011_deleted_while_open() {
         let change = ana.writes("text", " late");
         let late = {
             let (live, id) = (world.live.clone(), ana.live().clone());
-            tokio::spawn(async move { live.change(&id, &change, false).await })
+            tokio::spawn(async move { live.change(&id, whole(&change)).await })
         };
         tokio::task::yield_now().await;
         world.versions.delete(&world.doc);
@@ -138,5 +138,50 @@ async fn spec_livedoc_011_deleted_while_closed() {
             world.agent("r1", &[("text", "x")]).await,
             Err(DocRefusal::NotFound)
         );
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_007_a_stranger_opens_nothing() {
+    for merge in merges() {
+        let world = World::new(merge, "text");
+        assert_eq!(
+            world.try_join("zed").await.err(),
+            Some(DocRefusal::NotFound)
+        );
+        let mut edit = edit("r1", &[("text", "x")]);
+        edit.author = agent("zed");
+        let refused = world.live.edit(&world.doc, &edit).await;
+        assert_eq!(refused, Err(DocRefusal::NotFound));
+        edit.author = agent("rae");
+        let refused = world.live.edit(&world.doc, &edit).await;
+        assert_eq!(refused, Err(DocRefusal::ReadOnly));
+        assert_eq!(world.ports.log.docs(None, 10).await, Ok(Vec::new()));
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_007_a_stuck_document_holds_up_no_other() {
+    for merge in merges() {
+        let world = World::new(merge, "text");
+        let other = DocId::new("doc-2");
+        world.versions.publish(&other, "text");
+        let ben = PersonId::new("ben");
+        world.access.allow(&other, &ben, Some(AccessAsk::Read));
+        let mut ana = world.join("ana").await;
+        let mut open = world.live.join(&other, person("ben"), None).await.unwrap();
+        world
+            .log
+            .faults
+            .push(Fault::Slow(Arc::new(Semaphore::new(0))));
+        let change = ana.writes("text", "!");
+        let (live, id) = (world.live.clone(), ana.live().clone());
+        let _stuck = tokio::spawn(async move { live.change(&id, whole(&change)).await });
+        tokio::task::yield_now().await;
+        world.access.allow(&other, &ben, None);
+        let live = world.live.clone();
+        let _waits = tokio::spawn(async move { live.access_changed(None, None).await });
+        let ended = LiveEvent::Ended(ConnectionEnd::AccessEnded);
+        assert_eq!(open.events.next().await, Some(ended));
     }
 }

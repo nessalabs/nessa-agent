@@ -1,11 +1,13 @@
 use crate::world::{agent, merges, person, sqlite_log};
+use nessa_conversation::domain::{ArtifactEdit, ArtifactEdits};
 use nessa_docs::application::{
     DocLog, DocLogError, DocMerge, LogEntry, LoggedDoc, MergeRefusal, OwedRecord, Receipt,
+    SavedChange,
 };
 use nessa_docs::domain::{Author, DocId, PersonId, RequestId, WriterId};
 use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
-use nessa_docs_core::edits::Splice;
+use nessa_docs_core::edits::{locate, Splice, TextEdit, MAX_EDITS};
 use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 
@@ -81,7 +83,15 @@ async fn log_contract(log: &dyn DocLog) {
     };
     assert_eq!(log.docs(None, 10).await, unsettled(true));
     assert_eq!(log.docs(Some(&doc), 10).await, Ok(Vec::new()));
-    let early = log.copy(&doc, now.session, 3, vec![9]).await;
+    let kept = || {
+        vec![SavedChange {
+            seq: 3,
+            change: vec![9],
+            author: Some(agent("ana")),
+            at_ms: 7,
+        }]
+    };
+    let early = log.copy(&doc, now.session, 3, kept()).await;
     assert!(matches!(early, Err(DocLogError::Corrupt(_))));
 
     let now = log.claim(&doc).await.unwrap();
@@ -106,19 +116,21 @@ async fn log_contract(log: &dyn DocLog) {
         .collect();
     assert_eq!(saved, [(1, 1, 10), (2, 2, 20), (3, 3, 30)]);
 
-    log.version_made(&doc, now.session, 2, 5).await.unwrap();
-    log.version_made(&doc, now.session, 3, 6).await.unwrap();
-    log.version_made(&doc, now.session, 2, 5).await.unwrap();
+    log.version_made(&doc, now.session, 2, Some(5))
+        .await
+        .unwrap();
+    log.version_made(&doc, now.session, 3, Some(6))
+        .await
+        .unwrap();
+    log.version_made(&doc, now.session, 2, Some(5))
+        .await
+        .unwrap();
     assert_eq!(log.receipt(&doc, &ana, &request).await, receipt(Some(6)));
     assert_eq!(log.docs(None, 10).await, unsettled(false));
-    log.copy(&doc, now.session, 3, vec![9]).await.unwrap();
+    log.copy(&doc, now.session, 3, kept()).await.unwrap();
     let copied = log.claim(&doc).await.unwrap();
     assert_eq!((copied.head, copied.copied, copied.version), (3, 3, 6));
-    assert_eq!(copied.changes.len(), 1);
-    assert_eq!(
-        (copied.changes[0].seq, copied.changes[0].change.as_slice()),
-        (3, &[9][..])
-    );
+    assert_eq!(copied.changes, kept());
     log.write(&doc, copied.session, change(4, person("ana")))
         .await
         .unwrap();
@@ -217,6 +229,40 @@ fn spec_livedoc_012_merge_contract() {
         assert_eq!(a.lacking(Some(b"\xff")), Err(MergeRefusal::Malformed));
         assert_eq!(a.merge(b"\xff"), Err(MergeRefusal::Malformed));
         assert_eq!(a.text(), "aéf😀");
+    }
+}
+
+#[test]
+fn prop_agent_edits_land_as_the_artifact_rule_lands_them() {
+    let texts = ["", "a", "aa", "aba", "a b a", "é😀é", "one two two"];
+    let pieces = ["", "a", "aa", "ba", "é", "😀", "two", "one"];
+    for text in texts {
+        for first in pieces {
+            for second in pieces {
+                let both = [(first, "a"), (second, "x")];
+                let mine: Vec<TextEdit> = both.iter().map(text_edit).collect();
+                let theirs: Vec<ArtifactEdit> = both.iter().map(artifact_edit).collect();
+                let mine = locate(text, &mine);
+                let mine = mine.map(|located| located.text.into_bytes());
+                let theirs = ArtifactEdits::apply(text.as_bytes(), &theirs);
+                assert_eq!(format!("{mine:?}"), format!("{theirs:?}"));
+            }
+        }
+    }
+    assert_eq!(MAX_EDITS, ArtifactEdits::MAX_EDITS);
+}
+
+fn text_edit((old, new): &(&str, &str)) -> TextEdit {
+    TextEdit {
+        old: old.to_string(),
+        new: new.to_string(),
+    }
+}
+
+fn artifact_edit((old, new): &(&str, &str)) -> ArtifactEdit {
+    ArtifactEdit {
+        old: old.to_string(),
+        new: new.to_string(),
     }
 }
 

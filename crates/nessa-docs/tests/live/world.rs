@@ -1,6 +1,6 @@
 use nessa_docs::application::{
     AccessAsk, AgentEdit, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId,
-    MergedDoc,
+    MergedDoc, Piece,
 };
 use nessa_docs::domain::{
     Author, AuthorKind, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
@@ -112,7 +112,7 @@ impl World {
 
     pub async fn try_join(&self, name: &str) -> Result<Window, DocRefusal> {
         let joined = self.live.join(&self.doc, person(name), None).await?;
-        let mut copy = self.ports.merge.open(joined.writer).unwrap();
+        let mut copy = self.ports.merge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         Ok(Window {
             name: name.into(),
@@ -132,7 +132,8 @@ impl World {
     }
 
     pub async fn send(&self, window: &Window, change: &[u8]) -> Result<u64, DocRefusal> {
-        self.live.change(&window.joined.live, change, false).await
+        let saved = self.live.change(window.live(), whole(change)).await;
+        saved.map(Option::unwrap)
     }
 
     pub async fn types(&self, window: &mut Window, after: &str, text: &str) -> u64 {
@@ -146,6 +147,14 @@ impl World {
 
     pub async fn text(&self) -> String {
         self.live.text(&self.doc).await.unwrap()
+    }
+}
+
+pub fn whole(data: &[u8]) -> Piece<'_> {
+    Piece {
+        at: 0,
+        data,
+        more: false,
     }
 }
 

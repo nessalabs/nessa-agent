@@ -80,7 +80,7 @@ Change(op) ==
 \* A saved copy replaces the changes before it, once all of them are in a
 \* version that was made.
 Copy ==
-  /\ Ready /\ points = {} /\ seen = Head1 /\ copied < Head1 /\ Head1 > 1 /\ copied' = Head1
+  /\ Ready /\ points = {} /\ copied < Head1 /\ Head1 > 1 /\ copied' = Head1
   /\ UNCHANGED <<log, points, artifactVars, sessionVars, agent>>
 
 \* ---- Versions ----

@@ -1,5 +1,5 @@
-use crate::domain::{Author, ConnectionEnd, PersonId, WriterId};
-use nessa_docs_core::admission::MAX_WAITING_EVENTS;
+use crate::domain::{Author, ConnectionEnd, DocRefusal, PersonId, WriterId};
+use nessa_docs_core::admission::{change_fits, MAX_WAITING_EVENTS};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::mpsc;
 
@@ -18,12 +18,50 @@ pub enum LiveEvent {
     Ended(ConnectionEnd),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Piece<'a> {
+    pub at: u32,
+    pub data: &'a [u8],
+    pub more: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Pieces {
+    next: u32,
+    bytes: Vec<u8>,
+}
+
+impl Pieces {
+    pub(super) fn add(
+        &mut self,
+        piece: Piece<'_>,
+        document_bytes: usize,
+    ) -> Result<Option<Vec<u8>>, DocRefusal> {
+        if piece.at == 0 {
+            *self = Self::default();
+        } else if piece.more && piece.at.checked_add(1) == Some(self.next) {
+            return Ok(None);
+        }
+        if piece.at != self.next {
+            *self = Self::default();
+            return Err(DocRefusal::InvalidChange);
+        }
+        if !change_fits(self.bytes.len(), piece.data.len(), document_bytes) {
+            *self = Self::default();
+            return Err(DocRefusal::TooLarge);
+        }
+        self.bytes.extend_from_slice(piece.data);
+        self.next = piece.at.saturating_add(1);
+        Ok((!piece.more).then(|| std::mem::take(self).bytes))
+    }
+}
+
 pub(super) struct Connection {
     pub(super) author: Author,
     pub(super) writer: WriterId,
     pub(super) can_write: bool,
     pub(super) shows_presence: bool,
-    pub(super) pieces: Vec<u8>,
+    pub(super) pieces: Pieces,
     events: mpsc::Sender<LiveEvent>,
     ended: Arc<OnceLock<ConnectionEnd>>,
 }
@@ -38,7 +76,7 @@ impl Connection {
                 writer,
                 can_write,
                 shows_presence: false,
-                pieces: Vec::new(),
+                pieces: Pieces::default(),
                 events: sender,
                 ended: ended.clone(),
             },

@@ -80,6 +80,32 @@ fn proof_livedoc_003_a_version_is_owed_at_the_head_and_only_for_new_changes() {
 
 #[kani::proof]
 #[kani::unwind(6)]
+fn proof_livedoc_003_another_version_is_taken_only_when_settled() {
+    let mut log = any_log();
+    let before = log;
+    let adds: bool = kani::any();
+    match log.take_version(adds) {
+        Ok(Some(write)) => {
+            kani::cover!(adds);
+            kani::cover!(!adds);
+            assert!(before.is_settled() && write.adds == adds);
+            log.saved();
+            assert!(log.is_valid() && log.is_settled());
+            assert_eq!(log.head(), before.head() + u64::from(adds));
+        }
+        Ok(None) => {
+            kani::cover!(true);
+            assert!(!before.is_settled() && log == before);
+        }
+        Err(refusal) => {
+            assert_eq!(refusal, StepRefusal::LogFull);
+            assert_eq!(log, before);
+        }
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
 fn proof_livedoc_003_an_agent_edit_owes_peoples_version_first() {
     let mut log = any_log();
     let before = log;
@@ -131,7 +157,8 @@ fn proof_livedoc_003_versions_are_made_oldest_first_and_copies_wait_for_them() {
     kani::cover!(copied.is_none() && log.next_owed().is_some());
     assert!(log.is_valid());
     if let Some(through) = copied {
-        assert!(log.next_owed().is_none() && !log.has_unversioned());
+        kani::cover!(log.has_unversioned());
+        assert!(log.next_owed().is_none());
         assert_eq!((through, log.copied()), (log.head(), log.head()));
     }
 }

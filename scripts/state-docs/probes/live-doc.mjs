@@ -112,7 +112,7 @@ export const probes = [
     expectedRules: ["OwedCanBeMade"],
     mutate: (spec) =>
       without(spec, "Restart").replace(
-        "/\\ Ready /\\ points = {} /\\ seen = Head1 /\\ copied < Head1",
+        "/\\ Ready /\\ points = {} /\\ copied < Head1",
         "/\\ Ready /\\ copied < Head1",
       ),
   },

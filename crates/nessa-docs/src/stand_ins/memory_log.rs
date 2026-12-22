@@ -174,16 +174,16 @@ impl DocLog for MemoryDocLog {
         doc: &DocId,
         session: SessionNumber,
         seq: u64,
-        version: u32,
+        version: Option<u32>,
     ) -> Result<(), DocLogError> {
         self.call(|docs| {
             let log = held(docs, doc, session)?;
             let before = log.owed.len();
             log.owed.retain(|record| record.owed.seq != seq);
             if log.owed.len() < before {
-                log.version = version;
+                log.version = version.unwrap_or(log.version);
                 for receipt in log.receipts.values_mut().filter(|receipt| receipt.0 == seq) {
-                    receipt.1 = Some(version);
+                    receipt.1 = version;
                 }
             }
             Ok(())
@@ -196,20 +196,15 @@ impl DocLog for MemoryDocLog {
         doc: &DocId,
         session: SessionNumber,
         through: u64,
-        state: Vec<u8>,
+        kept: Vec<SavedChange>,
     ) -> Result<(), DocLogError> {
         self.call(|docs| {
             let log = held(docs, doc, session)?;
-            if through != log.head || log.versioned != log.head || !log.owed.is_empty() {
+            if through != log.head || !log.owed.is_empty() {
                 return Err(DocLogError::Corrupt("the copy would drop changes".into()));
             }
             log.copied = through;
-            log.changes = vec![SavedChange {
-                seq: through,
-                change: state,
-                author: None,
-                at_ms: 0,
-            }];
+            log.changes = kept;
             Ok(())
         })
         .await

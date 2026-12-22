@@ -20,10 +20,10 @@ model:
 modelCheck:
   sourceRevision: "c36eb78c8be300060a5d13ce76fb4389e857aefb"
   checker: tlc-1.7.4
-  date: 2026-12-22T08:34:26.418Z
+  date: 2026-12-22T09:15:04.818Z
   config: tla/services/gateway/LiveDocVersions.cfg
-  modelDigest: 6fde9a6658c9259a4d2b86deb78f5b69a1b46f70781a261bd45a0dd801355055
-  states: 1153
+  modelDigest: 7fcb8767b0c4644ddca1089ed53874cfebe20f5673491cae88fc798af56975c0
+  states: 1649
   held:
     - EditSavedOnce
     - EditFindsItsText
@@ -45,9 +45,11 @@ stateDiagram-v2
     [*] --> Owed: Done, last writer left, five minutes, an agent's edit
     Owed --> Asked: the oldest owed goes first
     Asked --> Made: recorded or unchanged
-    Asked --> Owed: no answer, version_cap / asked again for the same place
+    Asked --> Capped: someone else took the last version
+    Asked --> Owed: no answer / asked again for the same place
     Asked --> [*]: artifact gone
     Made --> [*]: the log forgets it
+    Capped --> [*]: the log forgets it / the asker gets version_cap
 ```
 
 An agent's `edit_artifact` follows this chart:
@@ -74,8 +76,13 @@ stateDiagram-v2
 - **The receipt is the log entry.** The request id is saved with the change,
   so an edit asked again after a lost answer is never applied twice.
 - **A saved copy waits.** Old changes are replaced by a saved copy of the text
-  only when all of them are in a version that was made. An owed version can
-  always be rebuilt, and who typed since the last version is never forgotten.
+  only when no version is owed, so an owed version can always be rebuilt. The
+  copy keeps who typed since the last version, and when they started.
+- **A version someone else published** is taken before the next change is
+  accepted, when everything in the log is in a version. The windows open then
+  join again. When people have typed since the last version, their text
+  becomes the version after it, so both are kept. This ends when every write of
+  a document goes through its session.
 - **At the version cap** an agent's edit is refused before it changes
   anything. People go on typing: their text is saved in the log and
   `version_cap` is the answer to Done.

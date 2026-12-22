@@ -53,13 +53,13 @@ Sources:
 - **LIVEDOC-006**: When people change the same marks at once, every letter they typed is still in the text.
   Required scenarios: same-word-bold-and-link
 - **LIVEDOC-007**: Access is asked for every join and every change. When a person's access ends their connection ends at once and shows nothing more, and a change adding under another person's writer number is refused.
-  Required scenarios: read-only-cannot-change, access-ends-at-once, another-writers-number
-- **LIVEDOC-008**: A version is made on Done, when the last person who can write leaves, five minutes after the first change not yet in a version, and for each agent edit, whose version comes after one for what people typed before it. Text equal to the newest version makes none. At the version cap an agent's edit is refused before it changes anything, and people's typing goes on. A version someone else published is kept: a session with nothing unversioned takes its text, and otherwise the live text becomes the version after it.
-  Required scenarios: done, last-writer-leaves, five-minutes, people-first-then-agent, unchanged-makes-none, version-cap, another-writers-version-is-kept
+  Required scenarios: read-only-cannot-change, access-ends-at-once, another-writers-number, unknown-access-changes-nothing, a-stranger-opens-nothing, a-stuck-document-holds-up-no-other
+- **LIVEDOC-008**: A version is made on Done, when the last person who can write leaves, five minutes after the first change not yet in a version, and for each agent edit, whose version comes after one for what people typed before it. Text equal to the newest version makes none. At the version cap an agent's edit is refused before it changes anything, and people's typing goes on. A version someone else published is kept: a session with nothing unversioned takes its text before the next change, and otherwise the live text becomes the version after it.
+  Required scenarios: done, last-writer-leaves, five-minutes, people-first-then-agent, unchanged-makes-none, version-cap, another-writers-version-is-kept, contributors-after-a-restart, the-cap-reached-by-someone-else
 - **LIVEDOC-009**: When a save fails, its answer is lost, or the gateway restarts, everyone is told to join again, and what they typed is saved once after they do. A version owed before is made when the gateway starts again.
-  Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart
+  Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart, a-copy-keeps-the-text, a-copy-keeps-who-typed, an-old-live-id-names-nobody
 - **LIVEDOC-010**: A change that is malformed, too large, touches anything but the shared text, or is missing changes before it is refused with its own reason, and neither the text nor anyone else is affected. A window that falls too far behind is told to join again. A document takes at most 64 connections.
-  Required scenarios: malformed, too-large, other-content, missing-changes, behind, full
+  Required scenarios: malformed, too-large, other-content, missing-changes, in-pieces, behind, full
 - **LIVEDOC-011**: Deleting the artifact ends the session for everyone, and neither a late write nor a restart brings its text back.
   Required scenarios: deleted-while-open, deleted-while-closed
 - **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs. Yrs ends with the text that real Yjs windows end with.
@@ -74,8 +74,8 @@ changes since the last saved copy.
   its place from the change's neighbours.
 - An agent's edit: O(n) for each of at most 64 edits.
 - Opening: O(n + k). A saved copy replaces the log once it passes 512
-  changes or 1 MiB and all of it is in a version, so k is that plus what is
-  typed in five minutes.
+  changes or 1 MiB and no version is owed. It keeps one line for each person
+  who typed since the last version.
 - Memory: O(n) for one session, and at most 256 changes waiting for each
   connection.
 
@@ -102,3 +102,7 @@ changes since the last saved copy.
 - The first version model had no typing that both showed in the text and left
   the agent's words alone, so it could not see people's words land in the
   agent's version. A negative control that failed to bite showed it.
+- The authority review of the code found the session answering facts the log
+  already owned: who typed since the last version, and which connection an id
+  names. Both now come from the log. It also found the document opened before
+  access was asked, and a log that could not shrink at the version cap.

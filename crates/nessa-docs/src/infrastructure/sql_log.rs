@@ -430,7 +430,7 @@ impl DocLog for SqlDocLog {
         doc: &DocId,
         session: SessionNumber,
         seq: u64,
-        version: u32,
+        version: Option<u32>,
     ) -> Result<(), DocLogError> {
         self.write_as(doc, session, move |tx, doc| {
             let made = tx.execute(
@@ -441,7 +441,7 @@ impl DocLog for SqlDocLog {
                 return Ok(());
             }
             tx.execute(
-                "UPDATE docs SET version = ? WHERE doc = ?",
+                "UPDATE docs SET version = COALESCE(?, version) WHERE doc = ?",
                 params![version, doc],
             )?;
             tx.execute(
@@ -458,11 +458,11 @@ impl DocLog for SqlDocLog {
         doc: &DocId,
         session: SessionNumber,
         through: u64,
-        state: Vec<u8>,
+        kept: Vec<SavedChange>,
     ) -> Result<(), DocLogError> {
         self.write_as(doc, session, move |tx, doc| {
             let copied = tx.execute(
-                "UPDATE docs SET copied = head WHERE doc = ? AND head = ? AND versioned = head
+                "UPDATE docs SET copied = head WHERE doc = ? AND head = ?
                  AND NOT EXISTS (SELECT 1 FROM owed WHERE owed.doc = docs.doc)",
                 params![doc, through],
             )?;
@@ -470,13 +470,8 @@ impl DocLog for SqlDocLog {
                 return Err(corrupt("the copy would drop changes"));
             }
             tx.execute("DELETE FROM changes WHERE doc = ?", params![doc])?;
-            let copy = SavedChange {
-                seq: through,
-                change: state,
-                author: None,
-                at_ms: 0,
-            };
-            insert_change(tx, doc, &copy)
+            kept.iter()
+                .try_for_each(|change| insert_change(tx, doc, change))
         })
         .await
     }

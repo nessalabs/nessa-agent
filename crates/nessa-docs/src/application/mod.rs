@@ -3,7 +3,7 @@ mod ports;
 mod service;
 mod session;
 
-pub use connection::{LiveEvent, LiveEvents};
+pub use connection::{LiveEvent, LiveEvents, Piece};
 pub use ports::{
     AccessAsk, ClaimedLog, DocAccess, DocClock, DocLog, DocLogError, DocMerge, DocPorts,
     DocVersions, Inspected, LogEntry, LoggedDoc, MergeRefusal, MergedDoc, NewVersion,

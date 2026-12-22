@@ -1,12 +1,11 @@
-use super::connection::{Connection, LiveEvent, LiveEvents};
+use super::connection::{Connection, LiveEvent, LiveEvents, Piece};
 use super::ports::{
-    AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, OwedRecord,
-    Receipt, SavedChange, VersionRefusal,
+    AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
+    OwedRecord, Receipt, SavedChange, VersionRefusal,
 };
 use super::service::AgentEdit;
 use crate::domain::{
-    Author, ConnectionEnd, ConnectionId, DocId, DocRefusal, PersonId, RequestId, SessionNumber,
-    WriterId,
+    Author, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
 };
 use nessa_docs_core::admission::{
     adds_only_as, copy_is_due, fits, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
@@ -19,10 +18,9 @@ use nessa_docs_core::version_timer::VersionTimer;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-const CHANGE_PER_DOCUMENT: usize = 2;
-
 struct Written {
     seq: u64,
+    at_ms: u64,
     author: Option<Author>,
 }
 
@@ -36,8 +34,8 @@ pub(super) struct Session {
     version: u32,
     owed: Vec<NewVersion>,
     unversioned: Vec<Written>,
-    holders: HashMap<WriterId, Option<PersonId>>,
-    connections: BTreeMap<ConnectionId, Connection>,
+    holders: HashMap<WriterId, PersonId>,
+    connections: BTreeMap<WriterId, Connection>,
     text_bytes: usize,
     log_changes: u64,
     log_bytes: u64,
@@ -72,17 +70,19 @@ impl From<VersionRefusal> for DocRefusal {
     }
 }
 
+pub(super) async fn may(
+    ports: &DocPorts,
+    doc: &DocId,
+    person: &PersonId,
+    ask: AccessAsk,
+) -> Result<bool, DocRefusal> {
+    let answer = ports.access.may(doc, person, ask).await;
+    answer.ok_or(DocRefusal::Unavailable)
+}
+
 impl Session {
     pub(super) async fn open(ports: &DocPorts, doc: &DocId) -> Result<Self, DocRefusal> {
-        let newest = match ports.versions.newest(doc).await {
-            Err(VersionRefusal::Gone) => {
-                if let Err(error) = ports.log.drop_doc(doc).await {
-                    tracing::warn!(%doc, ?error, "a deleted document's log was not dropped");
-                }
-                return Err(DocRefusal::NotFound);
-            }
-            other => other?,
-        };
+        let newest = ports.versions.newest(doc).await?;
         let claimed = ports.log.claim(doc).await.map_err(|error| {
             tracing::warn!(%doc, ?error, "a live document could not be opened");
             match error {
@@ -117,7 +117,7 @@ impl Session {
         session
             .replay(claimed.changes, &claimed.owed)
             .map_err(|_| unreadable("a change in it cannot be merged"))?;
-        session.adopt(newest.version, &newest.text).await?;
+        session.take_version(newest).await?;
         Ok(session)
     }
 
@@ -128,13 +128,15 @@ impl Session {
     ) -> Result<(), MergeRefusal> {
         let mut owed = owed.iter().peekable();
         for saved in changes {
-            self.merged.merge(&saved.change)?;
+            if !saved.change.is_empty() {
+                self.merged.merge(&saved.change)?;
+            }
             if saved.seq > self.log.copied() {
                 self.count(saved.change.len());
             }
-            self.timer.changed(saved.at_ms);
             self.unversioned.push(Written {
                 seq: saved.seq,
+                at_ms: saved.at_ms,
                 author: saved.author,
             });
             while let Some(record) = owed.next_if(|record| record.owed.seq == saved.seq) {
@@ -147,43 +149,42 @@ impl Session {
         if owed.next().is_some() {
             return Err(MergeRefusal::Broken);
         }
-        if !self.log.has_unversioned() {
-            self.unversioned.clear();
-            self.timer.versioned();
-        }
+        let versioned = self.log.versioned();
+        self.unversioned.retain(|written| written.seq > versioned);
+        let first = self.unversioned.iter().map(|written| written.at_ms).min();
+        self.timer = VersionTimer::since(first);
         self.text_bytes = self.merged.text().len();
         Ok(())
     }
 
-    async fn adopt(&mut self, version: u32, text: &str) -> Result<(), DocRefusal> {
-        let settled = self.owed.is_empty() && !self.log.has_unversioned();
-        if version == self.version || !settled {
+    async fn follow_newest(&mut self) -> Result<(), DocRefusal> {
+        if !self.log.is_settled() {
             return Ok(());
         }
-        let splice = replacement(&self.merged.text(), text);
-        let change = self.merged.splice(splice.as_slice());
-        let change = change.map_err(|_| DocRefusal::Unavailable)?;
-        let head = self.log.head() + u64::from(change.is_some());
-        let entry = LogEntry {
-            head,
-            change,
-            author: None,
-            request: None,
-            at_ms: self.ports.clock.now_ms(),
-            owes: Vec::new(),
-            version: Some(version),
+        let newest = self.ports.versions.newest(&self.doc).await?;
+        self.take_version(newest).await
+    }
+
+    async fn take_version(&mut self, newest: NewestVersion) -> Result<(), DocRefusal> {
+        let NewestVersion { version, text } = newest;
+        if version == self.version || !self.log.is_settled() {
+            return Ok(());
+        }
+        if !fits(0, text.len(), self.ports.document_bytes) {
+            return Err(DocRefusal::TooLarge);
+        }
+        let splice = replacement(&self.merged.text(), &text);
+        let Some(write) = self.log.take_version(splice.is_some())? else {
+            return Ok(());
         };
-        let bytes = entry.change.as_ref().map_or(0, Vec::len);
-        let written = self.ports.log.write(&self.doc, self.number, entry).await;
-        written.map_err(|error| {
-            tracing::warn!(doc = %self.doc, ?error, "a live document could not be opened");
-            DocRefusal::Unavailable
-        })?;
-        self.log =
-            SavedLog::opened(head, head, self.log.copied(), []).ok_or(DocRefusal::Unavailable)?;
-        self.count(bytes);
+        let change = self.merged.splice(splice.as_slice());
+        let change = change.map_err(|refusal| self.refuse(refusal))?;
+        self.save(write, change, None, None, Some(version)).await?;
         self.text_bytes = text.len();
         self.version = version;
+        if write.adds {
+            self.disconnect_all(ConnectionEnd::Reload);
+        }
         Ok(())
     }
 
@@ -192,16 +193,12 @@ impl Session {
         self.log_bytes = self.log_bytes.saturating_add(bytes as u64);
     }
 
-    pub(super) fn has(&self, connection: ConnectionId) -> bool {
+    pub(super) fn has(&self, connection: WriterId) -> bool {
         self.connections.contains_key(&connection)
     }
 
     pub(super) fn is_over(&self) -> bool {
         self.log.ended().is_some()
-    }
-
-    pub(super) fn head(&self) -> u64 {
-        self.log.head()
     }
 
     pub(super) fn text(&self) -> String {
@@ -221,12 +218,16 @@ impl Session {
             EndReason::Removed => ConnectionEnd::Removed,
             EndReason::Reload | EndReason::Idle => ConnectionEnd::Reload,
         };
+        self.disconnect_all(told);
+    }
+
+    fn disconnect_all(&mut self, reason: ConnectionEnd) {
         for connection in std::mem::take(&mut self.connections).into_values() {
-            connection.end(told);
+            connection.end(reason);
         }
     }
 
-    fn ready(&mut self) -> Result<(), DocRefusal> {
+    pub(super) fn ready(&mut self) -> Result<(), DocRefusal> {
         let ready = self.log.ready();
         if ready == Err(StepRefusal::Interrupted) {
             self.end(EndReason::Reload);
@@ -235,8 +236,7 @@ impl Session {
     }
 
     async fn may(&self, person: &PersonId, ask: AccessAsk) -> Result<bool, DocRefusal> {
-        let answer = self.ports.access.may(&self.doc, person, ask).await;
-        answer.ok_or(DocRefusal::Unavailable)
+        may(&self.ports, &self.doc, person, ask).await
     }
 
     fn fail(&mut self, error: &DocLogError) -> DocRefusal {
@@ -255,11 +255,9 @@ impl Session {
 
     pub(super) async fn join(
         &mut self,
-        id: ConnectionId,
         author: Author,
         have: Option<&[u8]>,
     ) -> Result<Joined, DocRefusal> {
-        self.ready()?;
         self.sweep();
         if !self.may(&author.person, AccessAsk::Read).await? {
             return Err(DocRefusal::NotFound);
@@ -268,14 +266,15 @@ impl Session {
         if self.connections.len() >= MAX_CONNECTIONS {
             return Err(DocRefusal::Full);
         }
+        self.follow_newest().await?;
         let change = self.merged.lacking(have);
         let change = change.map_err(|refusal| self.refuse(refusal))?;
         let log = self.ports.log.clone();
         let writer = log.new_writer(&self.doc, self.number, &author.person).await;
         let writer = writer.map_err(|error| self.fail(&error))?;
-        self.holders.insert(writer, Some(author.person.clone()));
+        self.holders.insert(writer, author.person.clone());
         let (connection, events) = Connection::open(author, writer, can_write);
-        self.connections.insert(id, connection);
+        self.connections.insert(writer, connection);
         Ok(Joined {
             writer,
             can_write,
@@ -297,7 +296,7 @@ impl Session {
         }
     }
 
-    async fn writer(&mut self, id: ConnectionId) -> Result<Author, DocRefusal> {
+    async fn writer(&mut self, id: WriterId) -> Result<Author, DocRefusal> {
         self.ready()?;
         let connection = self.connections.get(&id).ok_or(DocRefusal::Ended)?;
         let author = connection.author.clone();
@@ -313,44 +312,26 @@ impl Session {
 
     pub(super) fn add_piece(
         &mut self,
-        id: ConnectionId,
-        piece: &[u8],
-        more: bool,
+        id: WriterId,
+        piece: Piece<'_>,
     ) -> Result<Option<Vec<u8>>, DocRefusal> {
-        let limit = self
-            .ports
-            .document_bytes
-            .saturating_mul(CHANGE_PER_DOCUMENT);
         let connection = self.connections.get_mut(&id).ok_or(DocRefusal::Ended)?;
         if !connection.can_write {
             return Err(DocRefusal::ReadOnly);
         }
-        if !fits(connection.pieces.len(), piece.len(), limit) {
-            connection.pieces = Vec::new();
-            return Err(DocRefusal::TooLarge);
-        }
-        connection.pieces.extend_from_slice(piece);
-        Ok((!more).then(|| std::mem::take(&mut connection.pieces)))
+        connection.pieces.add(piece, self.ports.document_bytes)
     }
 
-    pub(super) async fn change(
-        &mut self,
-        id: ConnectionId,
-        change: &[u8],
-    ) -> Result<u64, DocRefusal> {
+    pub(super) async fn change(&mut self, id: WriterId, change: &[u8]) -> Result<u64, DocRefusal> {
         let author = self.writer(id).await?;
         let inspected = self.merged.inspect(change);
         let inspected = inspected.map_err(|refusal| self.refuse(refusal))?;
         for writer in &inspected.writers {
-            if !self.holders.contains_key(writer) {
-                let holder = self.ports.log.holder(&self.doc, *writer).await;
-                let holder = holder.map_err(|_| DocRefusal::Unavailable)?;
-                self.holders.insert(*writer, holder);
-            }
+            self.may_add_as(&author.person, *writer).await?;
         }
-        let holder = |writer| self.holders.get(&writer).cloned().flatten();
-        if !adds_only_as(&author.person, &inspected.writers, holder) {
-            return Err(DocRefusal::InvalidChange);
+        self.follow_newest().await?;
+        if !self.has(id) {
+            return Err(DocRefusal::Ended);
         }
         self.make_room(inspected.added_bytes)?;
         let delta = self.merged.merge(change);
@@ -359,11 +340,26 @@ impl Session {
         };
         self.text_bytes += inspected.added_bytes;
         let write = self.log.change()?;
-        let saved = self.save(write, Some(delta.clone()), Some(author.clone()), None);
+        let saved = self.save(write, Some(delta.clone()), Some(author.clone()), None, None);
         let at_ms = saved.await?;
         self.typed(write.head, &author, at_ms);
         self.show(write.head, delta, &author, Some(id));
         Ok(write.head)
+    }
+
+    async fn may_add_as(&mut self, person: &PersonId, writer: WriterId) -> Result<(), DocRefusal> {
+        if !self.holders.contains_key(&writer) {
+            let holder = self.ports.log.holder(&self.doc, writer).await;
+            if let Some(holder) = holder.map_err(|_| DocRefusal::Unavailable)? {
+                self.holders.insert(writer, holder);
+            }
+        }
+        if !adds_only_as(person, &[writer], |writer| {
+            self.holders.get(&writer).cloned()
+        }) {
+            return Err(DocRefusal::InvalidChange);
+        }
+        Ok(())
     }
 
     fn make_room(&mut self, added: usize) -> Result<(), DocRefusal> {
@@ -383,6 +379,7 @@ impl Session {
         change: Option<Vec<u8>>,
         author: Option<Author>,
         request: Option<RequestId>,
+        version: Option<u32>,
     ) -> Result<u64, DocRefusal> {
         let at_ms = self.ports.clock.now_ms();
         let bytes = change.as_ref().map(Vec::len);
@@ -393,7 +390,7 @@ impl Session {
             request,
             at_ms,
             owes: write.owes.iter().flatten().copied().collect(),
-            version: None,
+            version,
         };
         let log = self.ports.log.clone();
         if let Err(error) = log.write(&self.doc, self.number, entry).await {
@@ -410,13 +407,14 @@ impl Session {
         self.timer.changed(at_ms);
         self.unversioned.push(Written {
             seq,
+            at_ms,
             author: Some(author.clone()),
         });
     }
 
-    fn show(&mut self, seq: u64, change: Vec<u8>, by: &Author, from: Option<ConnectionId>) {
+    fn show(&mut self, seq: u64, change: Vec<u8>, by: &Author, from: Option<WriterId>) {
         let change: Arc<[u8]> = change.into();
-        let behind: Vec<ConnectionId> = self
+        let behind: Vec<WriterId> = self
             .connections
             .iter()
             .filter(|(id, connection)| {
@@ -472,7 +470,7 @@ impl Session {
         let Some(write) = self.log.version()? else {
             return Ok(());
         };
-        let at_ms = self.save(write, None, None, None).await?;
+        let at_ms = self.save(write, None, None, None, None).await?;
         let text: Arc<str> = self.merged.text().into();
         for owed in write.owes.into_iter().flatten() {
             self.owe(owed, text.clone(), at_ms);
@@ -480,8 +478,12 @@ impl Session {
         Ok(())
     }
 
-    pub(super) async fn done(&mut self, id: ConnectionId) -> Result<(), DocRefusal> {
+    pub(super) async fn done(&mut self, id: WriterId) -> Result<(), DocRefusal> {
         self.writer(id).await?;
+        self.follow_newest().await?;
+        if !self.has(id) {
+            return Err(DocRefusal::Ended);
+        }
         self.version_typing().await
     }
 
@@ -493,16 +495,12 @@ impl Session {
             edits,
         } = edit;
         if !self.may(&author.person, AccessAsk::Write).await? {
-            let reads = self.may(&author.person, AccessAsk::Read).await?;
-            return Err(if reads {
-                DocRefusal::ReadOnly
-            } else {
-                DocRefusal::NotFound
-            });
+            return Err(DocRefusal::ReadOnly);
         }
         if self.receipt(author, request).await?.is_some() {
             return Ok(());
         }
+        self.follow_newest().await?;
         let before = self.merged.text();
         let located = locate(&before, edits).map_err(DocRefusal::Edit)?;
         if located.text == before {
@@ -525,6 +523,7 @@ impl Session {
             Some(delta.clone()),
             Some(author.clone()),
             Some(request.clone()),
+            None,
         );
         let at_ms = saved.await?;
         let (before, after): (Arc<str>, Arc<str>) = (before.into(), located.text.into());
@@ -560,7 +559,7 @@ impl Session {
         })
     }
 
-    pub(super) async fn made(&mut self, seq: u64, version: u32) -> Result<(), DocRefusal> {
+    pub(super) async fn made(&mut self, seq: u64, version: Option<u32>) -> Result<(), DocRefusal> {
         self.ready()?;
         if !self.log.is_owed(seq) {
             return Ok(());
@@ -569,7 +568,7 @@ impl Session {
         let written = log.version_made(&self.doc, self.number, seq, version).await;
         written.map_err(|error| self.fail(&error))?;
         self.log.made(seq);
-        self.version = version;
+        self.version = version.unwrap_or(self.version);
         self.owed.retain(|owed| owed.seq != seq);
         Ok(())
     }
@@ -581,8 +580,9 @@ impl Session {
         let state = self.merged.lacking(None);
         let state = state.map_err(|refusal| self.refuse(refusal))?;
         let through = self.log.head();
+        let kept = self.kept(through, state);
         let log = self.ports.log.clone();
-        let copied = log.copy(&self.doc, self.number, through, state).await;
+        let copied = log.copy(&self.doc, self.number, through, kept).await;
         copied.map_err(|error| self.fail(&error))?;
         self.log.copy();
         self.log_changes = 0;
@@ -590,9 +590,41 @@ impl Session {
         Ok(())
     }
 
+    fn kept(&mut self, through: u64, state: Vec<u8>) -> Vec<SavedChange> {
+        let mut by_author: Vec<Written> = Vec::new();
+        for written in std::mem::take(&mut self.unversioned) {
+            match by_author
+                .iter_mut()
+                .find(|one| one.author == written.author)
+            {
+                Some(one) => one.seq = written.seq,
+                None => by_author.push(written),
+            }
+        }
+        by_author.sort_by_key(|written| written.seq);
+        self.unversioned = by_author;
+        let authors = self.unversioned.iter().map(|written| SavedChange {
+            seq: written.seq,
+            change: Vec::new(),
+            author: written.author.clone(),
+            at_ms: written.at_ms,
+        });
+        let mut kept: Vec<SavedChange> = authors.collect();
+        match kept.last_mut().filter(|last| last.seq == through) {
+            Some(last) => last.change = state,
+            None => kept.push(SavedChange {
+                seq: through,
+                change: state,
+                author: None,
+                at_ms: 0,
+            }),
+        }
+        kept
+    }
+
     pub(super) fn presence(
         &mut self,
-        id: ConnectionId,
+        id: WriterId,
         data: Option<Vec<u8>>,
     ) -> Result<(), DocRefusal> {
         if data
@@ -616,7 +648,7 @@ impl Session {
         Ok(())
     }
 
-    pub(super) fn disconnect(&mut self, id: ConnectionId, reason: ConnectionEnd) {
+    pub(super) fn disconnect(&mut self, id: WriterId, reason: ConnectionEnd) {
         let Some(gone) = self.connections.remove(&id) else {
             return;
         };
@@ -634,7 +666,7 @@ impl Session {
 
     fn sweep(&mut self) {
         let gone = self.connections.iter().filter(|(_, one)| one.is_gone());
-        let gone: Vec<ConnectionId> = gone.map(|(id, _)| *id).collect();
+        let gone: Vec<WriterId> = gone.map(|(id, _)| *id).collect();
         for id in gone {
             self.disconnect(id, ConnectionEnd::Left);
         }
@@ -669,13 +701,13 @@ impl Session {
     pub(super) async fn access_changed(&mut self, person: Option<&PersonId>) {
         let asked = self.connections.iter();
         let asked = asked.filter(|(_, one)| person.is_none_or(|person| person == one.person()));
-        let asked: Vec<ConnectionId> = asked.map(|(id, _)| *id).collect();
+        let asked: Vec<WriterId> = asked.map(|(id, _)| *id).collect();
         for id in asked {
             self.ask_again(id).await;
         }
     }
 
-    async fn ask_again(&mut self, id: ConnectionId) {
+    async fn ask_again(&mut self, id: WriterId) {
         let Some(connection) = self.connections.get(&id) else {
             return;
         };

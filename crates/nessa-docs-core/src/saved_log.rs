@@ -31,6 +31,7 @@ pub enum StepRefusal {
 pub struct LogWrite {
     pub adds: bool,
     pub head: u64,
+    pub settles: bool,
     pub owes: [Option<OwedVersion>; 2],
 }
 
@@ -89,6 +90,14 @@ impl SavedLog {
         self.head
     }
 
+    pub fn versioned(&self) -> u64 {
+        self.versioned
+    }
+
+    pub fn is_settled(&self) -> bool {
+        self.owed[0].is_none() && !self.has_unversioned()
+    }
+
     pub fn copied(&self) -> u64 {
         self.copied
     }
@@ -122,8 +131,24 @@ impl SavedLog {
         self.save(LogWrite {
             adds: true,
             head: self.after()?,
+            settles: false,
             owes: [None, None],
         })
+    }
+
+    pub fn take_version(&mut self, adds: bool) -> Result<Option<LogWrite>, StepRefusal> {
+        self.ready()?;
+        if !self.is_settled() {
+            return Ok(None);
+        }
+        let head = if adds { self.after()? } else { self.head };
+        self.save(LogWrite {
+            adds,
+            head,
+            settles: true,
+            owes: [None, None],
+        })
+        .map(Some)
     }
 
     pub fn version(&mut self) -> Result<Option<LogWrite>, StepRefusal> {
@@ -135,6 +160,7 @@ impl SavedLog {
         self.save(LogWrite {
             adds: false,
             head: self.head,
+            settles: false,
             owes: [Some(self.people()), None],
         })
         .map(Some)
@@ -157,6 +183,7 @@ impl SavedLog {
         self.save(LogWrite {
             adds: true,
             head,
+            settles: false,
             owes,
         })
     }
@@ -167,6 +194,9 @@ impl SavedLog {
         }
         let write = self.saving.take()?;
         self.head = write.head;
+        if write.settles {
+            self.versioned = write.head;
+        }
         for version in write.owes.into_iter().flatten() {
             self.owe(version);
             self.versioned = version.seq;
@@ -184,10 +214,7 @@ impl SavedLog {
     }
 
     pub fn can_copy(&self) -> bool {
-        self.ready().is_ok()
-            && self.owed[0].is_none()
-            && !self.has_unversioned()
-            && self.copied < self.head
+        self.ready().is_ok() && self.owed[0].is_none() && self.copied < self.head
     }
 
     pub fn copy(&mut self) -> Option<u64> {

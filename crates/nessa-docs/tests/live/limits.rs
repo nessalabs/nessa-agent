@@ -1,5 +1,5 @@
 use crate::world::{merges, person, World};
-use nessa_docs::application::{DocMerge, LiveEvent, MergeRefusal};
+use nessa_docs::application::{DocMerge, LiveEvent, MergeRefusal, Piece};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs_core::admission::{MAX_CONNECTIONS, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS};
@@ -76,9 +76,14 @@ async fn spec_livedoc_010_too_large() {
         world.send(&ben, &shorter).await.unwrap();
         let longer = ben.splice(0, 0, &"y".repeat(50)).unwrap();
         world.send(&ben, &longer).await.unwrap();
-        let piece = vec![0; 2 * LIMIT];
-        assert_eq!(world.live.change(ben.live(), &piece, true).await, Ok(3));
-        let over = world.live.change(ben.live(), &piece, true).await;
+        let data = vec![0; 2 * LIMIT];
+        let piece = |at| Piece {
+            at,
+            data: &data,
+            more: true,
+        };
+        assert_eq!(world.live.change(ben.live(), piece(0)).await, Ok(None));
+        let over = world.live.change(ben.live(), piece(1)).await;
         assert_eq!(over, Err(DocRefusal::TooLarge));
         world
             .live
@@ -99,9 +104,19 @@ async fn spec_livedoc_010_in_pieces() {
         let mut ana = world.join("ana").await;
         let change = ana.writes("text", " in pieces");
         let (first, last) = change.split_at(change.len() / 2);
-        world.live.change(ana.live(), first, true).await.unwrap();
+        let piece = |at, data, more| Piece { at, data, more };
+        let (first, middle) = (piece(0, first, true), piece(1, &[][..], true));
+        let last = |at| piece(at, last, false);
+        let send = |piece| world.live.change(ana.live(), piece);
+        let gap = Err(DocRefusal::InvalidChange);
+        assert_eq!(send(last(1)).await, gap);
+        for again in [first, first, middle, middle] {
+            assert_eq!(send(again).await, Ok(None));
+        }
         assert_eq!(world.text().await, "text");
-        world.live.change(ana.live(), last, false).await.unwrap();
+        assert_eq!(send(last(3)).await, gap);
+        assert_eq!(send(first).await, Ok(None));
+        assert_eq!(send(last(1)).await, Ok(Some(2)));
         assert_eq!(world.text().await, "text in pieces");
     }
 }
@@ -188,7 +203,7 @@ async fn spec_livedoc_010_presence_is_shown_and_cleared() {
         let ben = world.join("ben").await;
         let shown = |data| {
             Some(LiveEvent::Presence {
-                writer: ben.joined.writer,
+                writer: ben.live().writer,
                 by: person("ben"),
                 data,
             })

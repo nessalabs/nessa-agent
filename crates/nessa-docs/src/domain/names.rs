@@ -41,4 +41,4 @@ macro_rules! number_name {
 }
 
 text_name!(DocId, PersonId, RequestId);
-number_name!(ConnectionId: u64, SessionNumber: u64, WriterId: u32);
+number_name!(SessionNumber: u64, WriterId: u32);

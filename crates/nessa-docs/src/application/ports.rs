@@ -126,7 +126,7 @@ pub trait DocLog: Send + Sync {
         doc: &DocId,
         session: SessionNumber,
         seq: u64,
-        version: u32,
+        version: Option<u32>,
     ) -> Result<(), DocLogError>;
 
     async fn copy(
@@ -134,7 +134,7 @@ pub trait DocLog: Send + Sync {
         doc: &DocId,
         session: SessionNumber,
         through: u64,
-        state: Vec<u8>,
+        kept: Vec<SavedChange>,
     ) -> Result<(), DocLogError>;
 
     async fn drop_doc(&self, doc: &DocId) -> Result<(), DocLogError>;
