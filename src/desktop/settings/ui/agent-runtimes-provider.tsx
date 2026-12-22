@@ -9,7 +9,6 @@ import {
 } from "react"
 import {
   agentChoices,
-  choicesFrom,
   describedStamp,
   subscribeAgents,
   subscribeDescribedStamp,
@@ -110,9 +109,9 @@ export function useAgentRuntimesSource(options: {
     describeAsk.current += 1
     const ask = describeAsk.current
     if (workspaceId === LOCAL_GATEWAY_ID || !gateway) return
-    const answer = await gateway.describe()
-    if (!answer || ask !== describeAsk.current) return
-    setRemote({ workspaceId, choices: choicesFrom(answer) })
+    const described = await gateway.describe()
+    if (!described || ask !== describeAsk.current) return
+    setRemote({ workspaceId, choices: described })
   }, [gateway])
   useEffect(() => {
     void readRemote()

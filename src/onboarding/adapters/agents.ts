@@ -2,12 +2,18 @@ import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client"
 import {
   agentChoice,
   agentChoices,
+  choicesFrom,
   describedAtOrAfter,
   learnAgents,
   supersedes,
   type DescribedStamp,
 } from "../model/onboarding"
-import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
+import type {
+  AgentChoice,
+  AgentId,
+  AgentReadiness,
+  AgentReadinessReport,
+} from "../model/onboarding"
 import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
 
 /**
@@ -93,7 +99,17 @@ function retryDelay(failures: number): number {
 const DESCRIBE_RETRY_MS = 1000
 const DESCRIBE_RETRY_MAX_MS = 30_000
 
-interface DescribingClient {
+export async function agentsDescribedAt(
+  connected: () => Promise<DescribingClient>,
+): Promise<readonly AgentChoice[] | undefined> {
+  try {
+    return choicesFrom(await (await connected()).agents.describe())
+  } catch {
+    return undefined
+  }
+}
+
+export interface DescribingClient {
   readonly agents: { describe(): Promise<AgentsDescribeResult> }
 }
 

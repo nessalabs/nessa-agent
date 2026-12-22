@@ -5,7 +5,7 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
 import compiled from "../../../../protocol/defaults/agents-described.json"
-import { learnAgents } from "../../../onboarding/model/onboarding"
+import { choicesFrom, learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
 import { ActiveWorkspaceProvider } from "../../workspace"
 import { testStore } from "../../workspace/testing"
@@ -280,7 +280,7 @@ describe("the environment picker", () => {
     })
     const fixture = environmentsFixture((id) => ({
       agentRuntimes: {
-        describe: async () => ({ ...answer, agents: [quokka(enabled, "b")] }),
+        describe: async () => choicesFrom({ ...answer, agents: [quokka(enabled, "b")] }),
         recheck: async () => ({ ok: false, problem: { kind: "unanswered" } }),
         setPath: async () => ({ ok: false, problem: { kind: "unanswered" } }),
         setEnabled: (agent, digest) => setEnabled(id, agent, digest),
