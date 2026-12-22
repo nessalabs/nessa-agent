@@ -5,10 +5,10 @@ const minute = 60_000
 const now = 1_000 * minute
 
 describe("a Library row's time", () => {
-  it("[LIBRARY-025|unit|recents-says-opened-or-published] says Opened when the open is its place and Published otherwise", () => {
+  it("[LIBRARY-025|unit|recents-says-opened-or-published] says Opened when the open is its place and Updated otherwise", () => {
     const hourAgo = now - 60 * minute
     expect(whenOf({ recordedAt: hourAgo, recentAt: hourAgo }, "recent", now)).toBe(
-      "Published 1h ago",
+      "Updated 1h ago",
     )
     const opened = { recordedAt: hourAgo, openedAt: now - 4 * minute }
     expect(whenOf({ ...opened, recentAt: now - 4 * minute }, "recent", now)).toBe(
@@ -20,10 +20,10 @@ describe("a Library row's time", () => {
         "recent",
         now,
       ),
-    ).toBe("Published 1m ago")
+    ).toBe("Updated 1m ago")
     expect(
       whenOf({ recordedAt: hourAgo - minute, recentAt: hourAgo }, "recent", now),
-    ).toBe("Published 1h ago")
+    ).toBe("Updated 1h ago")
     expect(whenOf(opened, "newest", now)).toBe("1h ago")
   })
 
