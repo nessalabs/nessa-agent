@@ -5,7 +5,7 @@ export interface PickedCommands {
   pick(page: AppViewRef, picked: PickedCommand): void
   take(page: AppViewRef): PickedCommand | undefined
   mayOpen(page: AppViewRef): boolean
-  opened(page: AppViewRef): void
+  settled(page: AppViewRef): void
   personActed(): void
   watch(page: AppViewRef, waiting: () => void): () => void
 }
@@ -29,7 +29,7 @@ export function pickedCommands(): PickedCommands {
       return picked
     },
     mayOpen: (page) => invited === keyOf(page) && !held.has(keyOf(page)),
-    opened: (page) => {
+    settled: (page) => {
       if (invited === keyOf(page)) invited = undefined
     },
     personActed: () => {

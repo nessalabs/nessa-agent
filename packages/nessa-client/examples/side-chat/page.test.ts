@@ -68,7 +68,7 @@ function openPage() {
       return settle()
     },
     offers: () => (button?.hidden ? undefined : button?.textContent),
-    says: () => view.document.querySelector("p")?.textContent,
+    says: () => view.document.querySelector('[role="status"]')?.textContent,
   }
 }
 
@@ -95,9 +95,9 @@ describe("the side chat page", () => {
       method: "nessa/app-context",
       params: { view: "aside", place: "pane" },
     })
-    expect(page.says()).toContain("Choose Start side chat")
+    expect(page.says()).toContain("“Start side chat”")
     await page.pick("c1")
-    expect(page.says()).toBe("Starting a side chat…")
+    expect(page.says()).toContain("Starting a side chat…")
     expect(page.last().params).toEqual({
       method: "conversation.fork",
       params: { conversationId: "id-1", requestId: "id-2", sourceConversationId: "c1" },
@@ -122,7 +122,7 @@ describe("the side chat page", () => {
     }
     expect(opens(page.asked)).toHaveLength(51)
     await page.refuse("not_found")
-    expect(page.says()).toContain("couldn’t be opened here")
+    expect(page.says()).toContain("Couldn’t open the side chat here")
     expect(page.offers()).toBe("Try again")
     expect(forks(page.asked)).toHaveLength(1)
   })
@@ -132,7 +132,7 @@ describe("the side chat page", () => {
     await page.pick("c1")
     await page.answer()
     await page.refuse("not_focused")
-    expect(page.says()).toBe("Your side chat is ready.")
+    expect(page.says()).toContain("Your side chat is ready")
     expect(page.offers()).toBe("Open side chat")
     await page.press()
     expect(opens(page.asked)).toHaveLength(2)
@@ -149,22 +149,45 @@ describe("the side chat page", () => {
     await opening.answer()
     await opening.refuse("forbidden")
     expect(opening.says()).toContain("“Open tabs in its project”")
-    expect(opening.offers()).toBeUndefined()
+    expect(opening.offers()).toBe("Try again")
+    await opening.press()
+    expect(opens(opening.asked)).toHaveLength(2)
   })
 
-  it("[SIDECHAT-002|test|retry-makes-one-fork] asks for the same fork after no answer, and for a new one after a refusal", async () => {
+  it("[SIDECHAT-002|test|retry-makes-one-fork] asks for the same fork until it is refused for good", async () => {
     const page = openPage()
     await page.pick("c1")
     await page.refuse("app_session_closed")
     expect(page.says()).toContain("Your chat is unchanged")
+    await page.press()
+    await page.refuse("conversation_storage_unavailable")
     await page.press()
     await page.refuse("conversation_not_found")
     await page.press()
     expect(forks(page.asked).map((ask) => ask.params.params?.conversationId)).toEqual([
       "id-1",
       "id-1",
+      "id-1",
       "id-3",
     ])
+  })
+
+  it("[SIDECHAT-002|test|retry-makes-one-fork] opens a fork whose outcome the gateway cannot say", async () => {
+    const page = openPage()
+    await page.pick("c1")
+    await page.refuse("submission_unresolved")
+    expect(page.last().params).toMatchObject({ conversationId: "id-1", opens: "here" })
+  })
+
+  it("[SIDECHAT-002|test|picked-twice-makes-one] makes one side chat when the same chat is picked again while it starts", async () => {
+    const page = openPage()
+    await page.pick("c1")
+    await page.pick("c1")
+    expect(forks(page.asked)).toHaveLength(1)
+    await page.answer()
+    await page.refuse("not_focused")
+    await page.pick("c1")
+    expect(forks(page.asked)).toHaveLength(2)
   })
 
   it("[SIDECHAT-002|test|newest-pick-opens] opens only the chat picked last", async () => {

@@ -34,7 +34,7 @@ Sources:
 - **SIDECHAT-001**: Side chat is listed under Made by Nessa. It adds one
   command to a chat, Start side chat, which opens its page beside the chat.
   The page forks that chat, and the fork takes the page's place with the
-  composer ready. The first chat gets no message and stays where it was.
+  composer ready to type in. Picked from a row in a list, the list keeps the keyboard, as it does for Open Beside. The first chat gets no message and stays where it was.
   Required scenarios: ships-with-nessa, command-starts-a-side-chat,
   first-chat-unchanged
 - **SIDECHAT-002**: While it works, the page says so. When the person went
@@ -42,13 +42,14 @@ Sources:
   nothing in front. When the fork or the opening is refused, it says what
   happened and what to turn on, or offers to try again. Trying again after an
   answer that never came asks for the same fork, so it never makes two. A chat
-  picked while another is starting is the only one the page opens.
+  picked while another is starting is the only one the page opens, and the same
+  chat picked again while it starts makes no second one.
   Required scenarios: waits-for-the-list, person-went-elsewhere,
-  says-what-to-turn-on, retry-makes-one-fork, newest-pick-opens
+  says-what-to-turn-on, retry-makes-one-fork, picked-twice-makes-one, newest-pick-opens
 
 ## Verification
 
 - SIDECHAT-001: `spec_plugin_018_*` in
-  `crates/nessa-app-package/src/infrastructure/shipped.rs` (ships-with-nessa),
+  `crates/nessa-app-package/tests/shipped.rs` (ships-with-nessa),
   `verification/eval/desktop/stories/side-chat.ts`.
 - SIDECHAT-002: `packages/nessa-client/examples/side-chat/page.test.ts`.

@@ -49,8 +49,13 @@ export default story(
     const panes = page.locator("article[data-pane-key]")
     const focused = page.locator("[data-pane-focused] .desktop-composer textarea")
     await focused.waitFor()
+    const chatPane = `article[data-pane-key="${await panes.first().getAttribute("data-pane-key")}"]`
     const before = await owner.conversation.read(chat)
-    await row.click({ button: "right" })
+    await page
+      .locator(chatPane)
+      .getByRole("button", { name: "Pane Actions" })
+      .first()
+      .click()
     await page.getByRole("menuitem", { name: "Start side chat" }).click()
 
     const { conversations } = await waitFor(
@@ -72,13 +77,33 @@ export default story(
       2,
       "SIDECHAT-001 command-starts-a-side-chat, APPREF-003 takes-the-pages-pane: the chat and its side chat are side by side",
     )
-    await focused.waitFor()
-    await focused.fill(QUESTION)
-    await focused.press("Enter")
+    await waitFor(
+      () => focused.evaluate((field) => field === document.activeElement),
+      (ready) => ready,
+      abort,
+      "SIDECHAT-001: the side chat's composer to have the keyboard",
+    )
+    await page.keyboard.type(QUESTION)
+    await page.keyboard.press("Enter")
     assert.equal(
       await settled(owner, side.conversationId, QUESTION, abort),
       "completed",
       "the side chat answers",
+    )
+    const asked = page.getByText(QUESTION)
+    assert.ok(
+      (await page.locator("[data-pane-focused]").filter({ has: asked }).count()) > 0,
+      "the side chat's pane shows the question",
+    )
+    assert.equal(
+      await page.locator(`${chatPane}:not([data-pane-focused])`).count(),
+      1,
+      "SIDECHAT-001 first-chat-unchanged: the first chat's pane is still there",
+    )
+    assert.equal(
+      await page.locator(chatPane).filter({ has: asked }).count(),
+      0,
+      "SIDECHAT-001 first-chat-unchanged: it does not show the side chat",
     )
     const after = await owner.conversation.read(chat)
     assert.deepEqual(

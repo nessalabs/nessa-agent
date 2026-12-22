@@ -1,11 +1,10 @@
+import type { ViewOpens } from "../../model/view-opens"
 import type { AppViewRef } from "./pane-item"
-
-export type Opens = "here" | "beside"
 
 export interface AppViewEntry extends AppViewRef {
   readonly title: string
   readonly appName: string
-  readonly opens: Opens
+  readonly opens: ViewOpens
 }
 
 export type AppViewPlace = "sidebar" | "pane"

@@ -557,18 +557,17 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     const [chatPane, pagePane] = panes ? panesOf(panes) : []
     if (!chatPane || !pagePane) throw new Error("two panes needed")
     store.dispatch(focusPane({ pane: chatPane.key }))
-    expect(await ask(3, here)).toMatchObject(notFocused)
-    store.dispatch(focusPane({ pane: pagePane.key }))
     expect(items()).toEqual([`s:${first}`, paneItemKey(appItem(page))])
-    expect(await ask(4, { ...here, opens: "over" })).toMatchObject({
+    expect(await ask(3, { ...here, opens: "over" })).toMatchObject({
       error: { message: "invalid_request" },
     })
-    expect(await ask(5, here)).toEqual({ jsonrpc: "2.0", id: 5, result: {} })
+    expect(await ask(4, here)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
     expect(admitted).toHaveBeenLastCalledWith("aside-notes", "reference.open", {
       kind: "chat",
       conversationId: second,
     })
     expect(items()).toEqual([`s:${first}`, `s:${second}`])
+    expect(store.getState().workspace.panes?.focused).toBe(pagePane.key)
     expect(commands.mayOpen(page)).toBe(false)
   })
 

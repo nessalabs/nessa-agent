@@ -61,9 +61,9 @@ describe("commands picked and not yet told", () => {
     commands.take(page)
     expect(commands.mayOpen(page)).toBe(true)
     expect(commands.mayOpen(other)).toBe(false)
-    commands.opened(other)
+    commands.settled(other)
     expect(commands.mayOpen(page)).toBe(true)
-    commands.opened(page)
+    commands.settled(page)
     expect(commands.mayOpen(page)).toBe(false)
   })
 

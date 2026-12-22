@@ -8,7 +8,7 @@ import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import { guardFrameFocus, type FrameFocusGuard } from "../adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../application/ports"
 import type { ChordEvent } from "../../../model/keyboard"
-import type { Opens } from "../../../workspace/model/app-view"
+import type { ViewOpens } from "../../../model/view-opens"
 
 export const pageOpenLink = "ui/open-link"
 export const pageOpen = "nessa/open"
@@ -260,7 +260,7 @@ export function SandboxedDocumentFrame({
   className?: string
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
-  onOpen?: (reference: unknown, opens: Opens | undefined) => string | undefined
+  onOpen?: (reference: unknown, opens: ViewOpens | undefined) => string | undefined
   mayOpen?: () => boolean
   onSaveFile?: (file: ExportableFile) => void
   onPressed?: () => void
@@ -355,8 +355,15 @@ export function SandboxedDocumentFrame({
       !underCover(element) &&
       (guard.current ? guard.current.holds() : view.document.activeElement === element)
 
+    const inAnotherFrame = () => {
+      const active = view.document.activeElement
+      return active instanceof HTMLIFrameElement && active !== element
+    }
     const mayAskToOpen = () =>
-      hasKeyboard() || (!underCover(element) && callbacks.current.mayOpen?.() === true)
+      hasKeyboard() ||
+      (!underCover(element) &&
+        !inAnotherFrame() &&
+        callbacks.current.mayOpen?.() === true)
 
     const listener = (event: MessageEvent) => {
       if (event.source !== element.contentWindow || event.origin !== sandbox.origin)

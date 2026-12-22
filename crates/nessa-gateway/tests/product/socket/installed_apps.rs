@@ -2158,7 +2158,10 @@ mod catalogue {
             )
             .await,
         );
-        assert_eq!(listed(&catalogue(&state, &session).await).len(), 4);
+        assert_eq!(
+            listed(&catalogue(&state, &session).await).len(),
+            SHIPPED.len() + 2
+        );
         let read = payload(
             call(
                 &state,

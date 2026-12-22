@@ -1,6 +1,8 @@
 import { useContext, useMemo } from "react"
-import type { AppViewPlace, Opens } from "../../workspace/model/app-view"
-import { appItem, paneItemKey, type AppViewRef } from "../../workspace/model/pane-item"
+import type { ViewOpens } from "../../model/view-opens"
+import type { AppViewPlace } from "../../workspace/model/app-view"
+import { paneShowingItem } from "../../workspace/application/workspace-state"
+import { appItem, type AppViewRef } from "../../workspace/model/pane-item"
 import { openBeside, openSession } from "../../workspace/adapters/store/commands"
 import {
   useWorkspaceDispatch,
@@ -8,7 +10,7 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import {
   selectContentKind,
-  selectInFront,
+  selectPanes,
   selectSession,
   selectSessionListing,
 } from "../../workspace/adapters/store/selectors"
@@ -18,7 +20,7 @@ import { shownFor, type ShowRefusal } from "../model/reference"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 export interface OpenReference {
-  readonly open: (reference: unknown, opens?: Opens) => ShowRefusal | undefined
+  readonly open: (reference: unknown, opens?: ViewOpens) => ShowRefusal | undefined
   readonly mayOpen: () => boolean
 }
 
@@ -38,8 +40,7 @@ export function useOpenReference(
         return (
           place === "pane" &&
           pickedCommands.mayOpen(page) &&
-          selectContentKind(state) === "panes" &&
-          selectInFront(state) === paneItemKey(appItem(page))
+          selectContentKind(state) === "panes"
         )
       },
       open: (reference, opens = place === "pane" ? "beside" : "here") => {
@@ -50,9 +51,16 @@ export function useOpenReference(
         })
         if (shown.kind === "refused") return shown.code
         const sessionId = hereId(shown.conversationId)
-        pickedCommands.opened(page)
+        pickedCommands.settled(page)
+        const panes = selectPanes(store.getState())
+        const own =
+          place === "pane" && panes
+            ? paneShowingItem(panes, appItem(page))?.key
+            : undefined
         dispatch(
-          opens === "beside" ? openBeside({ sessionId }) : openSession({ sessionId }),
+          opens === "beside"
+            ? openBeside({ sessionId, target: own })
+            : openSession({ sessionId, pane: own }),
         )
         if (place === "sidebar") sidebar?.dispatch({ type: "workspaceMoved" })
         return undefined

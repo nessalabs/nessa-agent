@@ -19,23 +19,34 @@
       main {
         display: grid;
         justify-items: center;
-        gap: 12px;
-        max-width: 34ch;
+        gap: 4px;
+        max-width: 320px;
         padding: 24px;
         text-align: center;
       }
+      h1,
       p {
         margin: 0;
-        color: var(--muted-foreground, inherit);
-        text-wrap: balance;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 14.5px;
+        font-weight: 600;
+      }
+      p {
+        color: var(--desktop-muted, inherit);
+        font-size: 12px;
       }
       button {
-        padding: 5px 12px;
+        min-height: 32px;
+        margin-top: 12px;
+        padding: 0 12px;
         border: 1px solid var(--border, currentColor);
-        border-radius: var(--desktop-radius-sm, 7px);
+        border-radius: 8.75px;
         background: transparent;
         color: inherit;
         font: inherit;
+        font-size: 12px;
         font-weight: 500;
       }
       button:hover {
@@ -52,29 +63,42 @@
   </head>
   <body>
     <main>
-      <p id="says" role="status"></p>
+      <div role="status">
+        <h1 id="title"></h1>
+        <p id="detail"></p>
+      </div>
       <button id="next" type="button" hidden></button>
     </main>
     <script>
       ;(function () {
-        const says = document.getElementById("says")
+        const title = document.getElementById("title")
+        const detail = document.getElementById("detail")
         const next = document.getElementById("next")
         const waiting = new Map()
         const listingWaitMs = 200
         const listingTries = 50
         const words = {
-          idle: "Choose Start side chat in a chat’s menu to open a copy of that chat beside it.",
-          starting: "Starting a side chat…",
-          ready: "Your side chat is ready.",
-          failed: "Couldn’t start the side chat. Your chat is unchanged.",
-          mayNotCopy:
-            "To copy your chats, Side chat needs “Use all your chats”. Turn it on in Settings › Plugins.",
-          mayNotOpen:
-            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” for Side chat in Settings › Plugins.",
-          notShown: "Your side chat was made, but couldn’t be opened here.",
+          idle: [
+            "No side chat yet",
+            "Choose “Start side chat” in a chat’s menu to open a copy of that chat beside it.",
+          ],
+          starting: ["Starting a side chat…", "Copying what was said so far."],
+          ready: ["Your side chat is ready", "It’s in your list of chats too."],
+          failed: ["Couldn’t start the side chat", "Your chat is unchanged."],
+          mayNotCopy: [
+            "Side chat can’t copy your chats",
+            "Turn on “Use all your chats” for it in Settings › Plugins, then try again.",
+          ],
+          mayNotOpen: [
+            "Side chat can’t open chats",
+            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” in Settings › Plugins, then try again.",
+          ],
+          notShown: ["Couldn’t open the side chat here", "It’s in your list of chats."],
         }
+        const refusals = ["forbidden", "conversation_not_found"]
         let asks = 0
         let picked
+        let working = false
 
         function ask(method, params) {
           return new Promise(function (resolve, reject) {
@@ -84,8 +108,10 @@
           })
         }
 
-        function show(text, label, act) {
-          says.textContent = text
+        function show([says, more], label, act) {
+          working = false
+          title.textContent = says
+          detail.textContent = more
           next.hidden = label === undefined
           next.textContent = label ?? ""
           next.onclick = act ?? null
@@ -111,7 +137,8 @@
               if (error.message === "not_found" && left > 0) await pause()
               else if (error.message === "not_focused")
                 return show(words.ready, "Open side chat", () => open(pick))
-              else if (error.message === "forbidden") return show(words.mayNotOpen)
+              else if (error.message === "forbidden")
+                return show(words.mayNotOpen, "Try again", () => open(pick))
               else return show(words.notShown, "Try again", () => open(pick))
             }
           }
@@ -119,26 +146,32 @@
 
         async function start(source, again) {
           const pick = again ?? {
+            source,
             conversationId: crypto.randomUUID(),
             requestId: crypto.randomUUID(),
           }
           picked = pick
           show(words.starting)
+          working = true
           try {
             await ask("nessa/call", {
               method: "conversation.fork",
-              params: { ...pick, sourceConversationId: source },
+              params: {
+                conversationId: pick.conversationId,
+                requestId: pick.requestId,
+                sourceConversationId: source,
+              },
             })
           } catch (error) {
             if (pick !== picked) return
-            const unanswered = ["app_session_closed", "unavailable"].includes(
-              error.message,
-            )
-            return error.message === "forbidden"
-              ? show(words.mayNotCopy, "Try again", () => start(source))
-              : show(words.failed, "Try again", () =>
-                  start(source, unanswered ? pick : undefined),
-                )
+            if (error.message !== "submission_unresolved") {
+              const same = refusals.includes(error.message) ? undefined : pick
+              return show(
+                error.message === "forbidden" ? words.mayNotCopy : words.failed,
+                "Try again",
+                () => start(source, same),
+              )
+            }
           }
           await open(pick)
         }
@@ -159,7 +192,8 @@
             return
           }
           if (message.method === "nessa/command") {
-            void start(message.params.reference.conversationId)
+            const { conversationId } = message.params.reference
+            if (!working || picked.source !== conversationId) void start(conversationId)
             return
           }
           const asked = waiting.get(message.id)

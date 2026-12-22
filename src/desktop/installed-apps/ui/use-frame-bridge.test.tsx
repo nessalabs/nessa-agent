@@ -109,6 +109,7 @@ it("[PLUGCMD-003|unit|removed-command-is-not-told] tells nothing of a command an
   commands.pick(page, picked)
   await show(["pane"], notes([]))
   expect(heard("pane")).toEqual(["nessa/app-context"])
+  expect(commands.mayOpen(page)).toBe(false)
 })
 
 it("[PLUGCMD-003|unit|closed-page-drops-its-pick] drops a pick whose pane closed before the page was loaded", async () => {

@@ -1,9 +1,9 @@
-import type { Opens } from "../../../workspace/model/app-view"
+import { isViewOpens, type ViewOpens } from "../../../model/view-opens"
 import { copyJson } from "./json-rpc"
 
 export interface OpenAsk {
   readonly reference: unknown
-  readonly opens?: Opens
+  readonly opens?: ViewOpens
 }
 
 export function openAsk(params: unknown): OpenAsk | undefined {
@@ -11,5 +11,5 @@ export function openAsk(params: unknown): OpenAsk | undefined {
   if (typeof copy !== "object" || copy === null || Array.isArray(copy)) return undefined
   const { opens, ...reference } = copy as { readonly opens?: unknown }
   if (opens === undefined) return { reference }
-  return opens === "here" || opens === "beside" ? { reference, opens } : undefined
+  return isViewOpens(opens) ? { reference, opens } : undefined
 }
