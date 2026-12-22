@@ -10469,11 +10469,11 @@ export interface DirectoryTeamsResult {
   /** False when teams were left out because the answer would not fit one frame. */
   complete: boolean
 }
-/** Where the next page of a list starts. Opaque: pass back exactly what the previous page answered. One the owner cannot read any more is refused invalid_request, and the reader starts again from the first page. */
+/** Where the next page of a list starts. Opaque: pass back exactly what the previous page answered. One the owner cannot read any more is refused invalid_request, and the reader starts again from the first page. A page also ends, with next present, before its rows pass its answer's x-pageBytes. */
 export type ListCursor = string
 /** One folder of artifacts: 128 random bits as 32 lowercase hexadecimal digits. Never reused. */
 export type ArtifactFolderId = string
-/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made. */
 export const LibraryErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -10485,7 +10485,11 @@ export const LibraryErrorCode = {
   FolderCycle: "folder_cycle",
   LibraryLimitReached: "library_limit_reached",
   LinksFull: "links_full",
+  SubscriptionCapacity: "subscription_capacity",
+  SubscriptionDuplicate: "subscription_duplicate",
+  UnknownSubscription: "unknown_subscription",
   RequestConflict: "request_conflict",
+  AttachmentCleanupUnavailable: "attachment_cleanup_unavailable",
   LibraryStorageUnavailable: "library_storage_unavailable",
   LibraryAuditUnavailable: "library_audit_unavailable",
 } as const
@@ -10510,7 +10514,7 @@ export interface ArtifactPlacement {
   /** The artifact's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
 }
-/** Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as an empty document, and only a Markdown name is allowed. */
+/** Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed. */
 export interface ArtifactCreateParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -10712,7 +10716,7 @@ export interface DocJoinResult {
   writerId: number
   /** Whether the caller may change the doc now. Cedar is asked again on every change. */
   canWrite: boolean
-  /** How many changes the state holds. The first doc.changed after it has seq head + 1. */
+  /** How many changes the state holds. The next change, by anyone, has seq head + 1. */
   head: number
   /** How many parts the state has. */
   parts: number
@@ -10729,19 +10733,38 @@ export interface DocPartResult {
   /** The part, at most 32 KiB, standard base64 with padding. */
   data: string
 }
-/** Send a Yjs update, or the next piece of one. It is answered once saved. Sending the same change twice is harmless. */
+/** Send a Yjs update, or the next piece of one. Wait for each piece's answer before the next. A refusal of any piece discards the pieces kept, so the update starts again from piece 0. The whole update is answered once saved, and sending a whole update twice is harmless. */
 export interface DocChangeParams {
   /** The joined doc. */
   liveId: DocLiveId
   /** At most 32 KiB of the update, standard base64 with padding. */
   data: string
+  /** Which piece this is, from 0. 0 discards any unfinished update before it; any other number than the next is refused invalid_change. */
+  piece: number
   /** True when the next one goes on with the same Yjs update. Absent when this ends it. */
   more?: boolean
 }
 /** The change was saved, or the piece was kept. */
 export interface DocChangeResult {
-  /** How many changes the doc holds now. */
-  head: number
+  /** The saved change's place in the doc. The sender gets no doc.changed for it and counts this as that place. Absent when a piece was kept and more follow, or when the doc already held the whole change. */
+  seq?: number
+}
+/** person: someone of this organization. agent: an agent working for one. invited: a Nessa user from elsewhere whom the owner added. guest: someone without an account. */
+export const DocPersonKind = {
+  Person: "person",
+  Agent: "agent",
+  Invited: "invited",
+  Guest: "guest",
+} as const
+export type DocPersonKind = (typeof DocPersonKind)[keyof typeof DocPersonKind]
+/** Who is in a doc. */
+export interface DocPerson {
+  /** What they are. */
+  kind: DocPersonKind
+  /** The name to show. */
+  name: string
+  /** The person, or whom the agent works for, by principal id. Absent for someone from elsewhere. */
+  person?: string
 }
 /** Say where the caller's cursor or selection is. The others see it now, and it is never stored. */
 export interface DocPresenceParams {
@@ -10765,7 +10788,7 @@ export interface DocLeaveParams {
   /** The joined doc. */
   liveId: DocLiveId
 }
-/** One change to a joined doc, or the next piece of one. A gap in seq means joining again with what you have. */
+/** One change to a joined doc, or the next piece of one. The sender of a change gets its seq in the answer instead, and that answer may arrive after later changes. A seq still missing once every change sent was answered means joining again with what you have. */
 export interface DocChanged {
   /** The joined doc. */
   liveId: DocLiveId
@@ -10776,7 +10799,7 @@ export interface DocChanged {
   /** True when the next one goes on with the same Yjs update. Absent when this ends it. */
   more?: boolean
   /** Who made it. */
-  by: ArtifactActor
+  by: DocPerson
 }
 /** Where someone in the doc is. Absent data means they left. */
 export interface DocPresence {
@@ -10785,7 +10808,7 @@ export interface DocPresence {
   /** The number they write as. */
   writerId: number
   /** Who they are. */
-  by: ArtifactActor
+  by: DocPerson
   /** Their cursor or selection, standard base64 with padding. */
   data?: string
 }
@@ -10804,15 +10827,25 @@ export interface DocEnded {
   /** Why. */
   reason: DocEndReason
 }
-/** One page on Nessa pages, as Nessa pages names it. It stays when the address changes. */
+/** One page on Nessa pages, as Nessa pages names it. It stays through every release, take-down and change of address. */
 export type CloudPageId = string
-/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. page_not_found also answers for a page the account may not see. save_not_found: that earlier copy is gone. stale_change: the page changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails. address_taken: someone else has that address. address_not_allowed: the address is reserved or not a valid name. not_publishable: this kind of artifact can't be a page. page_too_large and page_limit_reached: the account's plan does not allow it; nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing for this account; what is published stays. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. request_conflict: the request id was already used for something else. page_service_unavailable: Nessa pages could not be reached, and nothing was changed. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
+/** One whole version of a page, as Nessa pages names it. */
+export type CloudReleaseId = string
+/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. page_too_large and page_limit_reached: the account's plan does not allow it; nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
 export const PageErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
-  NotSignedIn: "not_signed_in",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
+  UsernameNeeded: "username_needed",
   ArtifactNotFound: "artifact_not_found",
+  FolderNotFound: "folder_not_found",
+  ProjectNotFound: "project_not_found",
+  LibraryLimitReached: "library_limit_reached",
+  VersionCap: "version_cap",
+  UnpublishedVersions: "unpublished_versions",
   PageNotFound: "page_not_found",
   ReleaseNotFound: "release_not_found",
   SaveNotFound: "save_not_found",
@@ -10820,21 +10853,23 @@ export const PageErrorCode = {
   DraftNotFound: "draft_not_found",
   StaleChange: "stale_change",
   AddressTaken: "address_taken",
-  AddressNotAllowed: "address_not_allowed",
   NotPublishable: "not_publishable",
   PageTooLarge: "page_too_large",
   PageLimitReached: "page_limit_reached",
   PublishingPaused: "publishing_paused",
+  PageStopped: "page_stopped",
+  NotLive: "not_live",
   NotAllowed: "not_allowed",
   AlreadyPublished: "already_published",
+  AlreadyInvited: "already_invited",
+  NotConfirmed: "not_confirmed",
   PublishUnconfirmed: "publish_unconfirmed",
   RequestConflict: "request_conflict",
-  PageServiceUnavailable: "page_service_unavailable",
   PageStorageUnavailable: "page_storage_unavailable",
   PageAuditUnavailable: "page_audit_unavailable",
 } as const
 export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode]
-/** public: anyone with the address can open it, and there is no key. private: only the Nessa users who were invited, encrypted end to end unless its owner lets Nessa's servers unlock it. */
+/** public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
 export const PageAccess = { Public: "public", Private: "private" } as const
 export type PageAccess = (typeof PageAccess)[keyof typeof PageAccess]
 /** app: HTML, served as a website at its own address. doc: a Markdown document. */
@@ -10849,8 +10884,13 @@ export const PageRole = {
   View: "view",
 } as const
 export type PageRole = (typeof PageRole)[keyof typeof PageRole]
-/** live: the address opens it. down: it was taken down; the address says so and is kept for its owner. */
-export const PageState = { Live: "live", Down: "down" } as const
+/** unpublished: it holds its address and nothing went live yet. live: the address opens it. down: it was taken down, and the address says so. stopped: Nessa stopped it. */
+export const PageState = {
+  Unpublished: "unpublished",
+  Live: "live",
+  Down: "down",
+  Stopped: "stopped",
+} as const
 export type PageState = (typeof PageState)[keyof typeof PageState]
 /** One page the account owns or builds. */
 export interface PageSummary {
@@ -10860,11 +10900,9 @@ export interface PageSummary {
   artifactId?: ArtifactId
   /** What it is. */
   kind: PageKind
-  /** Its title. */
+  /** Its title: the artifact's name here, or its address when this gateway holds none. */
   title: string
-  /** The first label of its address. */
-  address: string
-  /** Its whole address. */
+  /** The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. */
   url: string
   /** Whether it opens. */
   state: PageState
@@ -10872,28 +10910,33 @@ export interface PageSummary {
   access: PageAccess
   /** The account's own role. */
   role: PageRole
-  /** The release people see. Releases count from 1. */
-  release: number
+  /** The release people see. Present while state is live. */
+  release?: CloudReleaseId
   /** The version of artifactId that release holds. Absent when it was not published from here, such as by another builder. */
   artifactVersion?: ArtifactVersion
-  /** When that release went live, in milliseconds since the Unix epoch. */
-  publishedAt: number
+  /** When that release went live. Present with release, in milliseconds since the Unix epoch. */
+  publishedAt?: number
   /** The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
 }
-/** What anyone who opens a public page may do on it. */
-export const PageLinkRole = { Edit: "edit", Comment: "comment", View: "view" } as const
-export type PageLinkRole = (typeof PageLinkRole)[keyof typeof PageLinkRole]
 /** What the owner allows on a page. */
 export interface PageOptions {
-  /** Whether people use it together, live. */
-  together: boolean
-  /** What anyone who opens the address may do while the page is public. A private page keeps it and does not use it. A page has one address, which is also its invite link. */
-  anyone: PageLinkRole
   /** Whether people may make their own copy of it. */
   copies: boolean
-  /** Whether search engines may list it. Always false while private. */
+  /** Whether search engines may list it. True is refused invalid_request while private, and going private turns it off. */
   searchable: boolean
+}
+/** What people who are not on the list may do on a public page. A public doc only has view. */
+export const PageAnyoneRole = { Edit: "edit", Comment: "comment", View: "view" } as const
+export type PageAnyoneRole = (typeof PageAnyoneRole)[keyof typeof PageAnyoneRole]
+/** How a page is used together. */
+export interface PageLive {
+  /** Whether people use it together, live. Off: only the owner is live on it. */
+  together: boolean
+  /** What people who are not on the list may do. Absent when nothing, and always while private. A page has one address, which is also its invite link. */
+  anyone?: PageAnyoneRole
+  /** The change number of these settings alone. The page's own does not count them. */
+  change: number
 }
 /** One page as its owner and builders see it. */
 export interface Page {
@@ -10901,8 +10944,8 @@ export interface Page {
   summary: PageSummary
   /** What the owner allows. */
   options: PageOptions
-  /** The newest release, which is not the one people see after going back. */
-  newestRelease: number
+  /** How it is used together. */
+  live: PageLive
   /** Whether Nessa pages shows Made with Nessa on it, by the owner's plan. */
   badge: boolean
   /** Whether Nessa's servers can unlock it. Always true while public. */
@@ -10912,8 +10955,8 @@ export interface Page {
 }
 /** One draft of a page, with test content of its own. */
 export interface PageDraft {
-  /** The draft's number, counted from 1. */
-  draft: number
+  /** The release it shows. */
+  release: CloudReleaseId
   /** Where builders and testers open it. */
   url: string
   /** The artifact here it was published from. Absent when it was not published from here. */
@@ -10930,7 +10973,7 @@ export interface PageListParams {
   /** The previous page's next; absent for the first page. */
   cursor?: ListCursor
 }
-/** One page of the list, the most recently published first. */
+/** One page of the list, the newest page first. */
 export interface PageListResult {
   /** These pages. */
   pages: PageSummary[]
@@ -10966,49 +11009,29 @@ export interface PageChangeResult {
   /** The page as the change left it. */
   page: Page
 }
-/** What changed the page since the caller read it. */
+/** The page as it is after someone else changed it. */
 export interface PageChangedDetails {
   /** The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
   change: number
-  /** The release people see now. */
-  release: number
-  /** Who published it. */
-  by: string
-  /** What they said changed. */
-  note?: string
+  /** The release people see now. Absent when none is live. */
+  release?: CloudReleaseId
+  /** Who published that release. */
+  by?: string
   /** When it went live, in milliseconds since the Unix epoch. */
-  at: number
-}
-/** free: it can be used. yours: this account already holds it. taken: someone else holds it. not_allowed: it is reserved. */
-export const PageAddressState = {
-  Free: "free",
-  Yours: "yours",
-  Taken: "taken",
-  NotAllowed: "not_allowed",
-} as const
-export type PageAddressState = (typeof PageAddressState)[keyof typeof PageAddressState]
-/** Ask whether an address can be used. It reserves nothing. */
-export interface PageCheckAddressParams {
-  /** The first label of the address. */
-  address: string
-}
-/** Whether the address can be used now. */
-export interface PageCheckAddressResult {
-  /** The address asked about. */
-  address: string
-  /** The whole address it would be. */
-  url: string
-  /** Whether it can be used. */
-  state: PageAddressState
+  at?: number
 }
 /** What a first release needs besides the artifact. */
 export interface PageFirst {
-  /** The first label of its address. */
-  address: string
+  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away. */
+  name?: string
   /** Who can open it. */
   access: PageAccess
   /** What the owner allows. */
   options: PageOptions
+  /** Whether people use it together, live. */
+  together: boolean
+  /** What people who are not on the list may do. Refused invalid_request when private. */
+  anyone?: PageAnyoneRole
 }
 /** Publish one version of an artifact as a whole release that replaces the live one at once. Exactly one of first, for an artifact with no page, and pageId with expectedChange, for a page that exists; anything else is refused invalid_request. Only the named version goes out: earlier versions and comments stay here. */
 export interface PagePublishParams {
@@ -11018,7 +11041,7 @@ export interface PagePublishParams {
   artifactId: ArtifactId
   /** The version to publish. */
   version: ArtifactVersion
-  /** What changed, shown in the page's releases. */
+  /** What changed, shown in the page's releases here. */
   note?: string
   /** For the first release. */
   first?: PageFirst
@@ -11027,7 +11050,7 @@ export interface PagePublishParams {
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
   expectedChange?: number
 }
-/** List a page's releases, the newest first. */
+/** List a page's releases, the newest first. Nessa pages removes old ones in time. */
 export interface PageReleasesParams {
   /** The page. */
   pageId: CloudPageId
@@ -11036,14 +11059,18 @@ export interface PageReleasesParams {
 }
 /** One release of a page. */
 export interface PageRelease {
-  /** Its number, counted from 1. */
-  release: number
-  /** What changed. */
+  /** The release. */
+  release: CloudReleaseId
+  /** The version it holds. Absent when it was not published from here. */
+  artifactVersion?: ArtifactVersion
+  /** What changed. Absent when nothing was said, or it was not published from here. */
   note?: string
-  /** Who published it. */
+  /** Who made it. */
   by: string
-  /** When it was published, in milliseconds since the Unix epoch. */
+  /** When it was made, in milliseconds since the Unix epoch. */
   at: number
+  /** When it last went live. Absent for one that never did, in milliseconds since the Unix epoch. */
+  lastLiveAt?: number
   /** Whether it is the one people see. */
   live: boolean
 }
@@ -11054,7 +11081,7 @@ export interface PageReleasesResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Make an earlier release the one people see. What people saved in the page stays. */
+/** Make an earlier release the one people see, or bring a page that was taken down back with it. What people saved in the page stays. */
 export interface PageRestoreParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11062,21 +11089,10 @@ export interface PageRestoreParams {
   pageId: CloudPageId
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
   expectedChange: number
-  /** The release to go back to. */
-  release: number
+  /** The release to show. */
+  release: CloudReleaseId
 }
-/** Change a page's address. The old one stops working. */
-export interface PageSetAddressParams {
-  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
-  requestId: string
-  /** The page. */
-  pageId: CloudPageId
-  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
-  expectedChange: number
-  /** The first label of the new address. */
-  address: string
-}
-/** Make a page public or private. Making it private makes a new key and closes it for everyone except the people named in keep and the builders. */
+/** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
 export interface PageSetAccessParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11086,8 +11102,8 @@ export interface PageSetAccessParams {
   expectedChange: number
   /** Who can open it. */
   access: PageAccess
-  /** Going private only: who keeps their access. Refused invalid_request when going public. */
-  keep?: PagePersonId[]
+  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private. */
+  name?: string
 }
 /** Change what the owner allows on a page. */
 export interface PageSetOptionsParams {
@@ -11100,7 +11116,31 @@ export interface PageSetOptionsParams {
   /** All of them, as they should be. */
   options: PageOptions
 }
-/** Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address. */
+/** Change how a page is used together. It holds for everyone who has it open before this is answered. */
+export interface PageSetLiveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedLiveChange: number
+  /** Whether people use it together, live. */
+  together: boolean
+  /** What people who are not on the list may do. Absent for nothing. Refused invalid_request when private. */
+  anyone?: PageAnyoneRole
+}
+/** Let Nessa's servers unlock one private page, or stop it. The latest answer stands. Refused invalid_request while public. */
+export interface PageSetServerUnlockParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** Whether they may. */
+  on: boolean
+  /** True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed. */
+  confirmed: boolean
+}
+/** Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address. The owner only. */
 export interface PageTakeDownParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11109,7 +11149,7 @@ export interface PageTakeDownParams {
   /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
   expectedChange: number
 }
-/** Delete a page for good, with everything people saved in it and all its releases. The artifact here stays. */
+/** Delete a page for good, with everything people saved in it and all its releases. Its address is never used again. The artifact here stays. The owner only. */
 export interface PageDeleteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11125,27 +11165,22 @@ export interface PageDeleteResult {
   /** The page. */
   pageId: CloudPageId
 }
-/** One person's, guest's or agent's place on one page. It means nothing on another page. */
+/** One person on one page's list, from their invite until they are removed. Inviting them again makes a new one. */
 export type PagePersonId = string
-/** user: a Nessa user. guest: someone who opened a public page without an account. agent: an agent someone added. */
-export const PagePersonKind = { User: "user", Guest: "guest", Agent: "agent" } as const
-export type PagePersonKind = (typeof PagePersonKind)[keyof typeof PagePersonKind]
-/** joined: they can open it. invited: they have no Nessa account yet. waiting_for_key: they have one, and one of the owner's devices has yet to pass them the key. */
+/** joined: they can open it. invited: nobody has opened the page with this email yet. waiting_for_key: they have an account, and one of the owner's devices has yet to pass them the key. */
 export const PagePersonState = {
   Joined: "joined",
   Invited: "invited",
   WaitingForKey: "waiting_for_key",
 } as const
 export type PagePersonState = (typeof PagePersonState)[keyof typeof PagePersonState]
-/** Someone on a page. */
+/** Someone on a page's list. People who open a public page without an invite are not on it. */
 export interface PagePerson {
   /** Their place on it. */
   personId: PagePersonId
-  /** What they are. */
-  kind: PagePersonKind
-  /** Their name. */
+  /** Their name, or their email while there is none. */
   name: string
-  /** The address they were invited by. Only the owner sees it. */
+  /** The address they were invited by. Only the owner and builders see it. */
   email?: string
   /** What they may do. */
   role: PageRole
@@ -11155,8 +11190,10 @@ export interface PagePerson {
   here: boolean
   /** The number both people can compare to know the key went to the right person. Absent for a public page. */
   checkCode?: string
+  /** This person's own change number: only changes to their role or state count. */
+  change: number
 }
-/** List who is on a page: the owner first, then in the order they joined. */
+/** List who is on a page's list, the oldest invite first. */
 export interface PagePeopleParams {
   /** The page. */
   pageId: CloudPageId
@@ -11178,7 +11215,7 @@ export const PageInviteRole = {
   View: "view",
 } as const
 export type PageInviteRole = (typeof PageInviteRole)[keyof typeof PageInviteRole]
-/** Invite someone by email. A Nessa user can open it once a device of the owner's has passed the key; anyone else is sent an invite to sign up first. */
+/** Invite someone by email. A Nessa user can open a private page once a device of the owner's has passed the key; anyone else is sent an invite to sign up first. The invitation never names a private page. The owner only. */
 export interface PageInviteParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11189,7 +11226,7 @@ export interface PageInviteParams {
   /** What they may do. */
   role: PageInviteRole
 }
-/** Change what someone may do on a page. */
+/** Change what someone may do on a page. The owner only, and never the owner's own role. */
 export interface PageSetRoleParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11197,10 +11234,12 @@ export interface PageSetRoleParams {
   pageId: CloudPageId
   /** Whose role. */
   personId: PagePersonId
+  /** PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedPersonChange: number
   /** What they may do. */
   role: PageInviteRole
 }
-/** Remove someone from a page. It closes for them at once. */
+/** Remove someone from a page's list. It is answered once it is closed for them. The owner only. */
 export interface PageRemovePersonParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11208,6 +11247,8 @@ export interface PageRemovePersonParams {
   pageId: CloudPageId
   /** Who to remove. */
   personId: PagePersonId
+  /** PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedPersonChange: number
 }
 /** The person after the change. */
 export interface PagePersonResult {
@@ -11227,12 +11268,12 @@ export interface PageRemovePersonResult {
 export interface PageCopyParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
-  /** The first label of the page's address. */
-  address: string
+  /** The page's link. Whatever follows # is dropped before the link is sent, recorded or logged. */
+  url: string
   /** Where to put it. */
   place: ArtifactPlace
 }
-/** Get a page's live release as an artifact here, to build on and publish back to the same page. An artifact already checked out here gets the release as a new version, unless it has versions that were never published (stale_change). */
+/** Get a page's live release as an artifact here, to build on and publish back to the same page. An artifact already checked out here gets the release as a new version, unless it has versions that were never published (unpublished_versions). */
 export interface PageCheckOutParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11248,7 +11289,7 @@ export interface PageArtifactResult {
   /** Its version that holds the page's release. */
   version: ArtifactVersion
   /** The release it came from. */
-  release: number
+  release: CloudReleaseId
 }
 /** Publish a version for builders and testers only, replacing the draft before it. The live page and what people saved in it are untouched. */
 export interface PagePublishDraftParams {
@@ -11260,6 +11301,8 @@ export interface PagePublishDraftParams {
   artifactId: ArtifactId
   /** The version to try. */
   version: ArtifactVersion
+  /** The draft it replaces, as the caller last read it; absent when none was open. Another draft opened since is refused stale_change. */
+  replaces?: CloudReleaseId
 }
 /** Close the draft and delete its test content. */
 export interface PageCloseDraftParams {
@@ -11268,7 +11311,7 @@ export interface PageCloseDraftParams {
   /** The page. */
   pageId: CloudPageId
   /** The draft to close. Another one opened since is left alone (draft_not_found). */
-  draft: number
+  release: CloudReleaseId
 }
 /** One earlier copy of what people saved in a page. */
 export type PageSaveId = string
@@ -11295,7 +11338,7 @@ export interface PageSavesResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Put an earlier copy of a page's saved content back, for everyone. The content as it is now is saved as a new copy first. The release people see stays. */
+/** Put an earlier copy of a page's saved content back, for everyone. The content as it is now is saved as a new copy first. The release people see stays. The owner only. */
 export interface PageRestoreSaveParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11303,13 +11346,17 @@ export interface PageRestoreSaveParams {
   pageId: CloudPageId
   /** The copy to put back. */
   saveId: PageSaveId
+  /** PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing. */
+  expectedLiveChange: number
 }
 /** The copy is back. */
 export interface PageRestoreSaveResult {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
-  /** The copy made of the content it replaced, to put back in turn. */
-  replaced: PageSave
+  /** The copy made of the content it replaced, to put back in turn. Absent when the page held nothing. */
+  replaced?: PageSave
+  /** How it is used together, with its new change number. */
+  live: PageLive
 }
 /** Count a page's visits by day. It says nothing about who visited. */
 export interface PageVisitsParams {
@@ -11332,25 +11379,26 @@ export interface PageVisitsResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_service_unavailable: Nessa Cloud could not be reached. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made. */
 export const CopiesErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
-  NotSignedIn: "not_signed_in",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
   AccountKeyMissing: "account_key_missing",
   ArtifactNotFound: "artifact_not_found",
   ComputerNotFound: "computer_not_found",
   CopyNotFound: "copy_not_found",
   NotCopyable: "not_copyable",
   RequestConflict: "request_conflict",
-  CopyServiceUnavailable: "copy_service_unavailable",
   CopyUnreadable: "copy_unreadable",
   CopiesStorageUnavailable: "copies_storage_unavailable",
   CopiesAuditUnavailable: "copies_audit_unavailable",
 } as const
 export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
-/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
+/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
 export const CopiesState = {
   Off: "off",
   Starting: "starting",
@@ -11371,6 +11419,8 @@ export interface CopiesStatus {
   copied: number
   /** How many artifacts the person keeps only on this computer. */
   onlyHere: number
+  /** How many artifacts can't be copied, such as one that is too large. */
+  failed: number
   /** When a copy was last sent. Absent before the first, in milliseconds since the Unix epoch. */
   lastCopiedAt?: number
 }
@@ -11397,12 +11447,12 @@ export interface CopiesChangeResult {
   /** Where copying stands. */
   status: CopiesStatus
 }
-/** One computer of the account, as Nessa Cloud's device list names it. */
-export type CopyComputerId = string
+/** One of the account's computers, servers or phones, as Nessa Cloud names it. */
+export type CloudDeviceId = string
 /** One computer whose copies this account can read. */
 export interface CopyComputer {
   /** The computer. */
-  computerId: CopyComputerId
+  computerId: CloudDeviceId
   /** Its name. */
   name: string
   /** How many artifacts it has copied. */
@@ -11446,7 +11496,7 @@ export interface CopyRow {
 /** List what one computer has copied, the most recently changed first. It answers from Nessa Cloud, whether or not that computer is on. */
 export interface CopiesListParams {
   /** The computer. */
-  computerId: CopyComputerId
+  computerId: CloudDeviceId
   /** The previous page's next; absent for the first page. */
   cursor?: ListCursor
 }
@@ -11457,13 +11507,14 @@ export interface CopiesListResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. */
+/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here. */
 export const ArtifactCopyState = {
   Off: "off",
   OnlyHere: "only_here",
   Waiting: "waiting",
   Copied: "copied",
   Failed: "failed",
+  NotCopyable: "not_copyable",
 } as const
 export type ArtifactCopyState = (typeof ArtifactCopyState)[keyof typeof ArtifactCopyState]
 /** Whether one artifact has a copy. */
@@ -11478,7 +11529,7 @@ export interface CopiesFindParams {
   /** The artifacts. */
   artifactIds: ArtifactId[]
 }
-/** The artifacts asked about, in the order asked. One the caller may not see is left out. */
+/** The artifacts asked about, in the order asked. An id that is missing is one the caller may not see. */
 export interface CopiesFindResult {
   /** Their copies. */
   copies: ArtifactCopy[]
@@ -11486,7 +11537,7 @@ export interface CopiesFindResult {
 /** Read one range of a copy. Read the whole range by range, then check its size and digest before showing it. */
 export interface CopiesReadParams {
   /** The computer. */
-  computerId: CopyComputerId
+  computerId: CloudDeviceId
   /** The artifact. */
   artifactId: ArtifactId
   /** The version copied. */
@@ -11494,12 +11545,14 @@ export interface CopiesReadParams {
   /** First byte wanted. */
   offset: number
 }
-/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. key_service_unavailable: Nessa Cloud could not be reached. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made. */
 export const AccountKeyErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
-  NotSignedIn: "not_signed_in",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
   AccountKeyExists: "account_key_exists",
   AccountKeyMissing: "account_key_missing",
   ApprovalNotFound: "approval_not_found",
@@ -11510,7 +11563,6 @@ export const AccountKeyErrorCode = {
   LastDevice: "last_device",
   NotConfirmed: "not_confirmed",
   RequestConflict: "request_conflict",
-  KeyServiceUnavailable: "key_service_unavailable",
   AccountKeyStorageUnavailable: "account_key_storage_unavailable",
   AccountKeyAuditUnavailable: "account_key_audit_unavailable",
 } as const
@@ -11525,8 +11577,6 @@ export const AccountKeyState = {
   Changing: "changing",
 } as const
 export type AccountKeyState = (typeof AccountKeyState)[keyof typeof AccountKeyState]
-/** One device of the account, as Nessa Cloud's device list names it. */
-export type AccountDeviceId = string
 /** One device's request for the account key. */
 export type AccountApprovalId = string
 /** This device's own request for the key. */
@@ -11619,7 +11669,7 @@ export interface AccountKeyDenyParams {
 /** One device that holds the account key. */
 export interface AccountDevice {
   /** The device. */
-  deviceId: AccountDeviceId
+  deviceId: CloudDeviceId
   /** Its name. */
   name: string
   /** What it is. */
@@ -11646,7 +11696,7 @@ export interface AccountKeyRemoveDeviceParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
   /** The device. */
-  deviceId: AccountDeviceId
+  deviceId: CloudDeviceId
 }
 /** Let Nessa's servers unlock the account's things, or stop it. Stopping makes new keys and deletes the servers' copies. */
 export interface AccountKeySetServerAccessParams {
@@ -11680,13 +11730,14 @@ export interface AccountKeyUnlocksResult {
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. usage_service_unavailable: Nessa Cloud could not be reached; show no numbers rather than old ones as new. */
+/** Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. Show no numbers rather than old ones as new. */
 export const CloudUsageErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
-  NotSignedIn: "not_signed_in",
-  UsageServiceUnavailable: "usage_service_unavailable",
+  NessaCloudNotConfigured: "nessa_cloud_not_configured",
+  NessaCloudNotConnected: "nessa_cloud_not_connected",
+  NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
 } as const
 export type CloudUsageErrorCode =
   (typeof CloudUsageErrorCode)[keyof typeof CloudUsageErrorCode]
@@ -12421,13 +12472,13 @@ export const ProductMethod = {
   PageReleases: "page.releases",
   PageSaves: "page.saves",
   PageVisits: "page.visits",
-  PageCheckAddress: "page.checkAddress",
   PagePublish: "page.publish",
   PageRestore: "page.restore",
   PageRestoreSave: "page.restoreSave",
-  PageSetAddress: "page.setAddress",
   PageSetAccess: "page.setAccess",
   PageSetOptions: "page.setOptions",
+  PageSetLive: "page.setLive",
+  PageSetServerUnlock: "page.setServerUnlock",
   PageTakeDown: "page.takeDown",
   PageDelete: "page.delete",
   PageInvite: "page.invite",
@@ -12877,13 +12928,13 @@ export const productReadyMethods = [
   "page.releases",
   "page.saves",
   "page.visits",
-  "page.checkAddress",
   "page.publish",
   "page.restore",
   "page.restoreSave",
-  "page.setAddress",
   "page.setAccess",
   "page.setOptions",
+  "page.setLive",
+  "page.setServerUnlock",
   "page.takeDown",
   "page.delete",
   "page.invite",
@@ -13308,13 +13359,13 @@ export const productMethodGrants = {
   "page.releases": "page.read",
   "page.saves": "page.read",
   "page.visits": "page.read",
-  "page.checkAddress": "page.read",
   "page.publish": "page.publish",
   "page.restore": "page.publish",
   "page.restoreSave": "page.publish",
-  "page.setAddress": "page.publish",
   "page.setAccess": "page.share",
   "page.setOptions": "page.share",
+  "page.setLive": "page.share",
+  "page.setServerUnlock": "page.share",
   "page.takeDown": "page.publish",
   "page.delete": "page.publish",
   "page.invite": "page.share",

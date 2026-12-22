@@ -11687,8 +11687,16 @@ pub enum LibraryErrorCode {
     LibraryLimitReached,
     #[serde(rename = "links_full")]
     LinksFull,
+    #[serde(rename = "subscription_capacity")]
+    SubscriptionCapacity,
+    #[serde(rename = "subscription_duplicate")]
+    SubscriptionDuplicate,
+    #[serde(rename = "unknown_subscription")]
+    UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
+    #[serde(rename = "attachment_cleanup_unavailable")]
+    AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
     LibraryStorageUnavailable,
     #[serde(rename = "library_audit_unavailable")]
@@ -11707,7 +11715,11 @@ impl LibraryErrorCode {
             Self::FolderCycle => "folder_cycle",
             Self::LibraryLimitReached => "library_limit_reached",
             Self::LinksFull => "links_full",
+            Self::SubscriptionCapacity => "subscription_capacity",
+            Self::SubscriptionDuplicate => "subscription_duplicate",
+            Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
+            Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
             Self::LibraryAuditUnavailable => "library_audit_unavailable",
         }
@@ -11952,13 +11964,44 @@ pub struct DocPartResult {
 pub struct DocChangeParams {
     pub live_id: DocLiveId,
     pub data: String,
+    pub piece: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DocChangeResult {
-    pub head: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DocPersonKind {
+    #[serde(rename = "person")]
+    Person,
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "invited")]
+    Invited,
+    #[serde(rename = "guest")]
+    Guest,
+}
+impl DocPersonKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent => "agent",
+            Self::Invited => "invited",
+            Self::Guest => "guest",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPerson {
+    pub kind: DocPersonKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11989,14 +12032,14 @@ pub struct DocChanged {
     pub data: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more: Option<bool>,
-    pub by: ArtifactActor,
+    pub by: DocPerson,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DocPresence {
     pub live_id: DocLiveId,
     pub writer_id: u64,
-    pub by: ArtifactActor,
+    pub by: DocPerson,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
 }
@@ -12028,6 +12071,7 @@ pub struct DocEnded {
     pub reason: DocEndReason,
 }
 pub type CloudPageId = String;
+pub type CloudReleaseId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageErrorCode {
     #[serde(rename = "not_available_yet")]
@@ -12036,10 +12080,26 @@ pub enum PageErrorCode {
     InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "not_signed_in")]
-    NotSignedIn,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "username_needed")]
+    UsernameNeeded,
     #[serde(rename = "artifact_not_found")]
     ArtifactNotFound,
+    #[serde(rename = "folder_not_found")]
+    FolderNotFound,
+    #[serde(rename = "project_not_found")]
+    ProjectNotFound,
+    #[serde(rename = "library_limit_reached")]
+    LibraryLimitReached,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "unpublished_versions")]
+    UnpublishedVersions,
     #[serde(rename = "page_not_found")]
     PageNotFound,
     #[serde(rename = "release_not_found")]
@@ -12054,8 +12114,6 @@ pub enum PageErrorCode {
     StaleChange,
     #[serde(rename = "address_taken")]
     AddressTaken,
-    #[serde(rename = "address_not_allowed")]
-    AddressNotAllowed,
     #[serde(rename = "not_publishable")]
     NotPublishable,
     #[serde(rename = "page_too_large")]
@@ -12064,16 +12122,22 @@ pub enum PageErrorCode {
     PageLimitReached,
     #[serde(rename = "publishing_paused")]
     PublishingPaused,
+    #[serde(rename = "page_stopped")]
+    PageStopped,
+    #[serde(rename = "not_live")]
+    NotLive,
     #[serde(rename = "not_allowed")]
     NotAllowed,
     #[serde(rename = "already_published")]
     AlreadyPublished,
+    #[serde(rename = "already_invited")]
+    AlreadyInvited,
+    #[serde(rename = "not_confirmed")]
+    NotConfirmed,
     #[serde(rename = "publish_unconfirmed")]
     PublishUnconfirmed,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "page_service_unavailable")]
-    PageServiceUnavailable,
     #[serde(rename = "page_storage_unavailable")]
     PageStorageUnavailable,
     #[serde(rename = "page_audit_unavailable")]
@@ -12085,8 +12149,16 @@ impl PageErrorCode {
             Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
-            Self::NotSignedIn => "not_signed_in",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::UsernameNeeded => "username_needed",
             Self::ArtifactNotFound => "artifact_not_found",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::VersionCap => "version_cap",
+            Self::UnpublishedVersions => "unpublished_versions",
             Self::PageNotFound => "page_not_found",
             Self::ReleaseNotFound => "release_not_found",
             Self::SaveNotFound => "save_not_found",
@@ -12094,16 +12166,18 @@ impl PageErrorCode {
             Self::DraftNotFound => "draft_not_found",
             Self::StaleChange => "stale_change",
             Self::AddressTaken => "address_taken",
-            Self::AddressNotAllowed => "address_not_allowed",
             Self::NotPublishable => "not_publishable",
             Self::PageTooLarge => "page_too_large",
             Self::PageLimitReached => "page_limit_reached",
             Self::PublishingPaused => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::NotLive => "not_live",
             Self::NotAllowed => "not_allowed",
             Self::AlreadyPublished => "already_published",
+            Self::AlreadyInvited => "already_invited",
+            Self::NotConfirmed => "not_confirmed",
             Self::PublishUnconfirmed => "publish_unconfirmed",
             Self::RequestConflict => "request_conflict",
-            Self::PageServiceUnavailable => "page_service_unavailable",
             Self::PageStorageUnavailable => "page_storage_unavailable",
             Self::PageAuditUnavailable => "page_audit_unavailable",
         }
@@ -12165,16 +12239,22 @@ impl PageRole {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PageState {
+    #[serde(rename = "unpublished")]
+    Unpublished,
     #[serde(rename = "live")]
     Live,
     #[serde(rename = "down")]
     Down,
+    #[serde(rename = "stopped")]
+    Stopped,
 }
 impl PageState {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Unpublished => "unpublished",
             Self::Live => "live",
             Self::Down => "down",
+            Self::Stopped => "stopped",
         }
     }
 }
@@ -12186,19 +12266,26 @@ pub struct PageSummary {
     pub artifact_id: Option<ArtifactId>,
     pub kind: PageKind,
     pub title: String,
-    pub address: String,
     pub url: String,
     pub state: PageState,
     pub access: PageAccess,
     pub role: PageRole,
-    pub release: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<CloudReleaseId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_version: Option<ArtifactVersion>,
-    pub published_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<u64>,
     pub change: u64,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageOptions {
+    pub copies: bool,
+    pub searchable: bool,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum PageLinkRole {
+pub enum PageAnyoneRole {
     #[serde(rename = "edit")]
     Edit,
     #[serde(rename = "comment")]
@@ -12206,7 +12293,7 @@ pub enum PageLinkRole {
     #[serde(rename = "view")]
     View,
 }
-impl PageLinkRole {
+impl PageAnyoneRole {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Edit => "edit",
@@ -12217,18 +12304,18 @@ impl PageLinkRole {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageOptions {
+pub struct PageLive {
     pub together: bool,
-    pub anyone: PageLinkRole,
-    pub copies: bool,
-    pub searchable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anyone: Option<PageAnyoneRole>,
+    pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Page {
     pub summary: PageSummary,
     pub options: PageOptions,
-    pub newest_release: u64,
+    pub live: PageLive,
     pub badge: bool,
     pub server_unlock: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12237,7 +12324,7 @@ pub struct Page {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageDraft {
-    pub draft: u64,
+    pub release: CloudReleaseId,
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_id: Option<ArtifactId>,
@@ -12291,51 +12378,23 @@ pub struct PageChangeResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageChangedDetails {
     pub change: u64,
-    pub release: u64,
-    pub by: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    pub at: u64,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum PageAddressState {
-    #[serde(rename = "free")]
-    Free,
-    #[serde(rename = "yours")]
-    Yours,
-    #[serde(rename = "taken")]
-    Taken,
-    #[serde(rename = "not_allowed")]
-    NotAllowed,
-}
-impl PageAddressState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Free => "free",
-            Self::Yours => "yours",
-            Self::Taken => "taken",
-            Self::NotAllowed => "not_allowed",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageCheckAddressParams {
-    pub address: String,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageCheckAddressResult {
-    pub address: String,
-    pub url: String,
-    pub state: PageAddressState,
+    pub release: Option<CloudReleaseId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageFirst {
-    pub address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub access: PageAccess,
     pub options: PageOptions,
+    pub together: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anyone: Option<PageAnyoneRole>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12362,11 +12421,15 @@ pub struct PageReleasesParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageRelease {
-    pub release: u64,
+    pub release: CloudReleaseId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_version: Option<ArtifactVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     pub by: String,
     pub at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_live_at: Option<u64>,
     pub live: bool,
 }
 #[derive(Deserialize, Serialize)]
@@ -12382,15 +12445,7 @@ pub struct PageRestoreParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub expected_change: u64,
-    pub release: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageSetAddressParams {
-    pub request_id: String,
-    pub page_id: CloudPageId,
-    pub expected_change: u64,
-    pub address: String,
+    pub release: CloudReleaseId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12400,7 +12455,7 @@ pub struct PageSetAccessParams {
     pub expected_change: u64,
     pub access: PageAccess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keep: Option<Vec<PagePersonId>>,
+    pub name: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12409,6 +12464,24 @@ pub struct PageSetOptionsParams {
     pub page_id: CloudPageId,
     pub expected_change: u64,
     pub options: PageOptions,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetLiveParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_live_change: u64,
+    pub together: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anyone: Option<PageAnyoneRole>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetServerUnlockParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub on: bool,
+    pub confirmed: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12432,24 +12505,6 @@ pub struct PageDeleteResult {
 }
 pub type PagePersonId = String;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum PagePersonKind {
-    #[serde(rename = "user")]
-    User,
-    #[serde(rename = "guest")]
-    Guest,
-    #[serde(rename = "agent")]
-    Agent,
-}
-impl PagePersonKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::User => "user",
-            Self::Guest => "guest",
-            Self::Agent => "agent",
-        }
-    }
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PagePersonState {
     #[serde(rename = "joined")]
     Joined,
@@ -12471,7 +12526,6 @@ impl PagePersonState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PagePerson {
     pub person_id: PagePersonId,
-    pub kind: PagePersonKind,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
@@ -12480,6 +12534,7 @@ pub struct PagePerson {
     pub here: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_code: Option<String>,
+    pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12530,6 +12585,7 @@ pub struct PageSetRoleParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub person_id: PagePersonId,
+    pub expected_person_change: u64,
     pub role: PageInviteRole,
 }
 #[derive(Deserialize, Serialize)]
@@ -12538,6 +12594,7 @@ pub struct PageRemovePersonParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub person_id: PagePersonId,
+    pub expected_person_change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12555,7 +12612,7 @@ pub struct PageRemovePersonResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageCopyParams {
     pub request_id: String,
-    pub address: String,
+    pub url: String,
     pub place: ArtifactPlace,
 }
 #[derive(Deserialize, Serialize)]
@@ -12570,7 +12627,7 @@ pub struct PageArtifactResult {
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
-    pub release: u64,
+    pub release: CloudReleaseId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12579,13 +12636,15 @@ pub struct PagePublishDraftParams {
     pub page_id: CloudPageId,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<CloudReleaseId>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageCloseDraftParams {
     pub request_id: String,
     pub page_id: CloudPageId,
-    pub draft: u64,
+    pub release: CloudReleaseId,
 }
 pub type PageSaveId = String;
 #[derive(Deserialize, Serialize)]
@@ -12616,12 +12675,15 @@ pub struct PageRestoreSaveParams {
     pub request_id: String,
     pub page_id: CloudPageId,
     pub save_id: PageSaveId,
+    pub expected_live_change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageRestoreSaveResult {
     pub request_id: String,
-    pub replaced: PageSave,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<PageSave>,
+    pub live: PageLive,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12651,8 +12713,12 @@ pub enum CopiesErrorCode {
     InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "not_signed_in")]
-    NotSignedIn,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
     #[serde(rename = "account_key_missing")]
     AccountKeyMissing,
     #[serde(rename = "artifact_not_found")]
@@ -12665,8 +12731,6 @@ pub enum CopiesErrorCode {
     NotCopyable,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "copy_service_unavailable")]
-    CopyServiceUnavailable,
     #[serde(rename = "copy_unreadable")]
     CopyUnreadable,
     #[serde(rename = "copies_storage_unavailable")]
@@ -12680,14 +12744,15 @@ impl CopiesErrorCode {
             Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
-            Self::NotSignedIn => "not_signed_in",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::AccountKeyMissing => "account_key_missing",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::ComputerNotFound => "computer_not_found",
             Self::CopyNotFound => "copy_not_found",
             Self::NotCopyable => "not_copyable",
             Self::RequestConflict => "request_conflict",
-            Self::CopyServiceUnavailable => "copy_service_unavailable",
             Self::CopyUnreadable => "copy_unreadable",
             Self::CopiesStorageUnavailable => "copies_storage_unavailable",
             Self::CopiesAuditUnavailable => "copies_audit_unavailable",
@@ -12731,6 +12796,7 @@ pub struct CopiesStatus {
     pub waiting: u64,
     pub copied: u64,
     pub only_here: u64,
+    pub failed: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_copied_at: Option<u64>,
 }
@@ -12753,11 +12819,11 @@ pub struct CopiesChangeResult {
     pub request_id: String,
     pub status: CopiesStatus,
 }
-pub type CopyComputerId = String;
+pub type CloudDeviceId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopyComputer {
-    pub computer_id: CopyComputerId,
+    pub computer_id: CloudDeviceId,
     pub name: String,
     pub copies: u64,
     pub last_copied_at: u64,
@@ -12791,7 +12857,7 @@ pub struct CopyRow {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesListParams {
-    pub computer_id: CopyComputerId,
+    pub computer_id: CloudDeviceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<ListCursor>,
 }
@@ -12814,6 +12880,8 @@ pub enum ArtifactCopyState {
     Copied,
     #[serde(rename = "failed")]
     Failed,
+    #[serde(rename = "not_copyable")]
+    NotCopyable,
 }
 impl ArtifactCopyState {
     pub fn as_str(self) -> &'static str {
@@ -12823,6 +12891,7 @@ impl ArtifactCopyState {
             Self::Waiting => "waiting",
             Self::Copied => "copied",
             Self::Failed => "failed",
+            Self::NotCopyable => "not_copyable",
         }
     }
 }
@@ -12845,7 +12914,7 @@ pub struct CopiesFindResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesReadParams {
-    pub computer_id: CopyComputerId,
+    pub computer_id: CloudDeviceId,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
     pub offset: u64,
@@ -12858,8 +12927,12 @@ pub enum AccountKeyErrorCode {
     InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "not_signed_in")]
-    NotSignedIn,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
     #[serde(rename = "account_key_exists")]
     AccountKeyExists,
     #[serde(rename = "account_key_missing")]
@@ -12880,8 +12953,6 @@ pub enum AccountKeyErrorCode {
     NotConfirmed,
     #[serde(rename = "request_conflict")]
     RequestConflict,
-    #[serde(rename = "key_service_unavailable")]
-    KeyServiceUnavailable,
     #[serde(rename = "account_key_storage_unavailable")]
     AccountKeyStorageUnavailable,
     #[serde(rename = "account_key_audit_unavailable")]
@@ -12893,7 +12964,9 @@ impl AccountKeyErrorCode {
             Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
-            Self::NotSignedIn => "not_signed_in",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::AccountKeyExists => "account_key_exists",
             Self::AccountKeyMissing => "account_key_missing",
             Self::ApprovalNotFound => "approval_not_found",
@@ -12904,7 +12977,6 @@ impl AccountKeyErrorCode {
             Self::LastDevice => "last_device",
             Self::NotConfirmed => "not_confirmed",
             Self::RequestConflict => "request_conflict",
-            Self::KeyServiceUnavailable => "key_service_unavailable",
             Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
             Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
         }
@@ -12934,7 +13006,6 @@ impl AccountKeyState {
         }
     }
 }
-pub type AccountDeviceId = String;
 pub type AccountApprovalId = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13025,7 +13096,7 @@ pub struct AccountKeyDenyParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountDevice {
-    pub device_id: AccountDeviceId,
+    pub device_id: CloudDeviceId,
     pub name: String,
     pub kind: AccountDeviceKind,
     pub this_device: bool,
@@ -13048,7 +13119,7 @@ pub struct AccountKeyDevicesResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeyRemoveDeviceParams {
     pub request_id: String,
-    pub device_id: AccountDeviceId,
+    pub device_id: CloudDeviceId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13086,10 +13157,12 @@ pub enum CloudUsageErrorCode {
     InvalidRequest,
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "not_signed_in")]
-    NotSignedIn,
-    #[serde(rename = "usage_service_unavailable")]
-    UsageServiceUnavailable,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
 }
 impl CloudUsageErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -13097,8 +13170,9 @@ impl CloudUsageErrorCode {
             Self::NotAvailableYet => "not_available_yet",
             Self::InvalidRequest => "invalid_request",
             Self::VaultLocked => "vault_locked",
-            Self::NotSignedIn => "not_signed_in",
-            Self::UsageServiceUnavailable => "usage_service_unavailable",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
         }
     }
 }
@@ -13615,13 +13689,13 @@ pub mod product_method {
     pub const PAGE_RELEASES: &str = "page.releases";
     pub const PAGE_SAVES: &str = "page.saves";
     pub const PAGE_VISITS: &str = "page.visits";
-    pub const PAGE_CHECK_ADDRESS: &str = "page.checkAddress";
     pub const PAGE_PUBLISH: &str = "page.publish";
     pub const PAGE_RESTORE: &str = "page.restore";
     pub const PAGE_RESTORE_SAVE: &str = "page.restoreSave";
-    pub const PAGE_SET_ADDRESS: &str = "page.setAddress";
     pub const PAGE_SET_ACCESS: &str = "page.setAccess";
     pub const PAGE_SET_OPTIONS: &str = "page.setOptions";
+    pub const PAGE_SET_LIVE: &str = "page.setLive";
+    pub const PAGE_SET_SERVER_UNLOCK: &str = "page.setServerUnlock";
     pub const PAGE_TAKE_DOWN: &str = "page.takeDown";
     pub const PAGE_DELETE: &str = "page.delete";
     pub const PAGE_INVITE: &str = "page.invite";
@@ -14283,13 +14357,13 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "page.releases",
     "page.saves",
     "page.visits",
-    "page.checkAddress",
     "page.publish",
     "page.restore",
     "page.restoreSave",
-    "page.setAddress",
     "page.setAccess",
     "page.setOptions",
+    "page.setLive",
+    "page.setServerUnlock",
     "page.takeDown",
     "page.delete",
     "page.invite",
@@ -14778,13 +14852,13 @@ pub enum ProductMethod {
     PageReleases,
     PageSaves,
     PageVisits,
-    PageCheckAddress,
     PagePublish,
     PageRestore,
     PageRestoreSave,
-    PageSetAddress,
     PageSetAccess,
     PageSetOptions,
+    PageSetLive,
+    PageSetServerUnlock,
     PageTakeDown,
     PageDelete,
     PageInvite,
@@ -15211,13 +15285,13 @@ impl ProductMethod {
         ProductMethod::PageReleases,
         ProductMethod::PageSaves,
         ProductMethod::PageVisits,
-        ProductMethod::PageCheckAddress,
         ProductMethod::PagePublish,
         ProductMethod::PageRestore,
         ProductMethod::PageRestoreSave,
-        ProductMethod::PageSetAddress,
         ProductMethod::PageSetAccess,
         ProductMethod::PageSetOptions,
+        ProductMethod::PageSetLive,
+        ProductMethod::PageSetServerUnlock,
         ProductMethod::PageTakeDown,
         ProductMethod::PageDelete,
         ProductMethod::PageInvite,
@@ -15653,13 +15727,13 @@ impl ProductMethod {
             "page.releases" => Some(ProductMethod::PageReleases),
             "page.saves" => Some(ProductMethod::PageSaves),
             "page.visits" => Some(ProductMethod::PageVisits),
-            "page.checkAddress" => Some(ProductMethod::PageCheckAddress),
             "page.publish" => Some(ProductMethod::PagePublish),
             "page.restore" => Some(ProductMethod::PageRestore),
             "page.restoreSave" => Some(ProductMethod::PageRestoreSave),
-            "page.setAddress" => Some(ProductMethod::PageSetAddress),
             "page.setAccess" => Some(ProductMethod::PageSetAccess),
             "page.setOptions" => Some(ProductMethod::PageSetOptions),
+            "page.setLive" => Some(ProductMethod::PageSetLive),
+            "page.setServerUnlock" => Some(ProductMethod::PageSetServerUnlock),
             "page.takeDown" => Some(ProductMethod::PageTakeDown),
             "page.delete" => Some(ProductMethod::PageDelete),
             "page.invite" => Some(ProductMethod::PageInvite),
@@ -16090,13 +16164,13 @@ impl ProductMethod {
             ProductMethod::PageReleases => "page.releases",
             ProductMethod::PageSaves => "page.saves",
             ProductMethod::PageVisits => "page.visits",
-            ProductMethod::PageCheckAddress => "page.checkAddress",
             ProductMethod::PagePublish => "page.publish",
             ProductMethod::PageRestore => "page.restore",
             ProductMethod::PageRestoreSave => "page.restoreSave",
-            ProductMethod::PageSetAddress => "page.setAddress",
             ProductMethod::PageSetAccess => "page.setAccess",
             ProductMethod::PageSetOptions => "page.setOptions",
+            ProductMethod::PageSetLive => "page.setLive",
+            ProductMethod::PageSetServerUnlock => "page.setServerUnlock",
             ProductMethod::PageTakeDown => "page.takeDown",
             ProductMethod::PageDelete => "page.delete",
             ProductMethod::PageInvite => "page.invite",
@@ -16525,13 +16599,13 @@ impl ProductMethod {
             ProductMethod::PageReleases => Some("page.read"),
             ProductMethod::PageSaves => Some("page.read"),
             ProductMethod::PageVisits => Some("page.read"),
-            ProductMethod::PageCheckAddress => Some("page.read"),
             ProductMethod::PagePublish => Some("page.publish"),
             ProductMethod::PageRestore => Some("page.publish"),
             ProductMethod::PageRestoreSave => Some("page.publish"),
-            ProductMethod::PageSetAddress => Some("page.publish"),
             ProductMethod::PageSetAccess => Some("page.share"),
             ProductMethod::PageSetOptions => Some("page.share"),
+            ProductMethod::PageSetLive => Some("page.share"),
+            ProductMethod::PageSetServerUnlock => Some("page.share"),
             ProductMethod::PageTakeDown => Some("page.publish"),
             ProductMethod::PageDelete => Some("page.publish"),
             ProductMethod::PageInvite => Some("page.share"),
@@ -16961,13 +17035,13 @@ impl ProductMethod {
             ProductMethod::PageReleases => false,
             ProductMethod::PageSaves => false,
             ProductMethod::PageVisits => false,
-            ProductMethod::PageCheckAddress => false,
             ProductMethod::PagePublish => false,
             ProductMethod::PageRestore => false,
             ProductMethod::PageRestoreSave => false,
-            ProductMethod::PageSetAddress => false,
             ProductMethod::PageSetAccess => false,
             ProductMethod::PageSetOptions => false,
+            ProductMethod::PageSetLive => false,
+            ProductMethod::PageSetServerUnlock => false,
             ProductMethod::PageTakeDown => false,
             ProductMethod::PageDelete => false,
             ProductMethod::PageInvite => false,
@@ -17395,13 +17469,13 @@ impl ProductMethod {
             ProductMethod::PageReleases => ProductLane::Requests,
             ProductMethod::PageSaves => ProductLane::Requests,
             ProductMethod::PageVisits => ProductLane::Requests,
-            ProductMethod::PageCheckAddress => ProductLane::Requests,
             ProductMethod::PagePublish => ProductLane::Requests,
             ProductMethod::PageRestore => ProductLane::Requests,
             ProductMethod::PageRestoreSave => ProductLane::Requests,
-            ProductMethod::PageSetAddress => ProductLane::Requests,
             ProductMethod::PageSetAccess => ProductLane::Requests,
             ProductMethod::PageSetOptions => ProductLane::Requests,
+            ProductMethod::PageSetLive => ProductLane::Requests,
+            ProductMethod::PageSetServerUnlock => ProductLane::Requests,
             ProductMethod::PageTakeDown => ProductLane::Requests,
             ProductMethod::PageDelete => ProductLane::Requests,
             ProductMethod::PageInvite => ProductLane::Requests,
@@ -17850,13 +17924,13 @@ impl ProductMethod {
             ProductMethod::PageReleases => Some(&["PageReleasesResult"]),
             ProductMethod::PageSaves => Some(&["PageSavesResult"]),
             ProductMethod::PageVisits => Some(&["PageVisitsResult"]),
-            ProductMethod::PageCheckAddress => Some(&["PageCheckAddressResult"]),
             ProductMethod::PagePublish => Some(&["PageChangeResult"]),
             ProductMethod::PageRestore => Some(&["PageChangeResult"]),
             ProductMethod::PageRestoreSave => Some(&["PageRestoreSaveResult"]),
-            ProductMethod::PageSetAddress => Some(&["PageChangeResult"]),
             ProductMethod::PageSetAccess => Some(&["PageChangeResult"]),
             ProductMethod::PageSetOptions => Some(&["PageChangeResult"]),
+            ProductMethod::PageSetLive => Some(&["PageChangeResult"]),
+            ProductMethod::PageSetServerUnlock => Some(&["PageChangeResult"]),
             ProductMethod::PageTakeDown => Some(&["PageChangeResult"]),
             ProductMethod::PageDelete => Some(&["PageDeleteResult"]),
             ProductMethod::PageInvite => Some(&["PagePersonResult"]),
@@ -19153,9 +19227,6 @@ impl ProductMethod {
             ProductMethod::PageVisits => ProductParams::PageVisits(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::PageCheckAddress => ProductParams::PageCheckAddress(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
             ProductMethod::PagePublish => ProductParams::PagePublish(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -19165,13 +19236,16 @@ impl ProductMethod {
             ProductMethod::PageRestoreSave => ProductParams::PageRestoreSave(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::PageSetAddress => ProductParams::PageSetAddress(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
             ProductMethod::PageSetAccess => ProductParams::PageSetAccess(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::PageSetOptions => ProductParams::PageSetOptions(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetLive => ProductParams::PageSetLive(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetServerUnlock => ProductParams::PageSetServerUnlock(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::PageTakeDown => ProductParams::PageTakeDown(
@@ -19668,13 +19742,13 @@ pub enum ProductParams {
     PageReleases(PageReleasesParams),
     PageSaves(PageSavesParams),
     PageVisits(PageVisitsParams),
-    PageCheckAddress(PageCheckAddressParams),
     PagePublish(PagePublishParams),
     PageRestore(PageRestoreParams),
     PageRestoreSave(PageRestoreSaveParams),
-    PageSetAddress(PageSetAddressParams),
     PageSetAccess(PageSetAccessParams),
     PageSetOptions(PageSetOptionsParams),
+    PageSetLive(PageSetLiveParams),
+    PageSetServerUnlock(PageSetServerUnlockParams),
     PageTakeDown(PageTakeDownParams),
     PageDelete(PageDeleteParams),
     PageInvite(PageInviteParams),
@@ -20134,13 +20208,13 @@ impl ProductParams {
             ProductParams::PageReleases(_) => ProductMethod::PageReleases,
             ProductParams::PageSaves(_) => ProductMethod::PageSaves,
             ProductParams::PageVisits(_) => ProductMethod::PageVisits,
-            ProductParams::PageCheckAddress(_) => ProductMethod::PageCheckAddress,
             ProductParams::PagePublish(_) => ProductMethod::PagePublish,
             ProductParams::PageRestore(_) => ProductMethod::PageRestore,
             ProductParams::PageRestoreSave(_) => ProductMethod::PageRestoreSave,
-            ProductParams::PageSetAddress(_) => ProductMethod::PageSetAddress,
             ProductParams::PageSetAccess(_) => ProductMethod::PageSetAccess,
             ProductParams::PageSetOptions(_) => ProductMethod::PageSetOptions,
+            ProductParams::PageSetLive(_) => ProductMethod::PageSetLive,
+            ProductParams::PageSetServerUnlock(_) => ProductMethod::PageSetServerUnlock,
             ProductParams::PageTakeDown(_) => ProductMethod::PageTakeDown,
             ProductParams::PageDelete(_) => ProductMethod::PageDelete,
             ProductParams::PageInvite(_) => ProductMethod::PageInvite,

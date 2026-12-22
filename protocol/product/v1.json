@@ -26875,7 +26875,7 @@
       "minLength": 1,
       "maxLength": 512,
       "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "Where the next page of a list starts. Opaque: pass back exactly what the previous page answered. One the owner cannot read any more is refused invalid_request, and the reader starts again from the first page."
+      "description": "Where the next page of a list starts. Opaque: pass back exactly what the previous page answered. One the owner cannot read any more is refused invalid_request, and the reader starts again from the first page. A page also ends, with next present, before its rows pass its answer's x-pageBytes."
     },
     "ArtifactFolderId": {
       "type": "string",
@@ -26897,11 +26897,15 @@
         "folder_cycle",
         "library_limit_reached",
         "links_full",
+        "subscription_capacity",
+        "subscription_duplicate",
+        "unknown_subscription",
         "request_conflict",
+        "attachment_cleanup_unavailable",
         "library_storage_unavailable",
         "library_audit_unavailable"
       ],
-      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the gateway refused to change or list artifacts and folders. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. artifact_not_found, folder_not_found, project_not_found and conversation_not_found also answer for one the caller may not reach. stale_change: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. library_limit_reached: there are as many folders, or folders inside each other, as the gateway keeps. links_full: the chat links as many artifacts as it may. subscription_capacity, subscription_duplicate and unknown_subscription mean what they mean for conversation.subscribe. attachment_cleanup_unavailable: the artifact is gone, and its bytes are still to be erased; the same request again finishes it. request_conflict: the request id was already used for something else. library_storage_unavailable: nothing was changed. library_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "ArtifactPlace": {
       "type": "object",
@@ -26956,7 +26960,7 @@
     "ArtifactCreateParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as an empty document, and only a Markdown name is allowed.",
+      "description": "Make an artifact without a chat. The name's extension decides its type, as for a file an agent publishes. Without upload it starts as a document that holds one empty line, and only a Markdown name is allowed.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -26996,7 +27000,7 @@
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The artifact's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         },
@@ -27126,7 +27130,8 @@
           "x-continues": "chats"
         }
       },
-      "required": ["artifactId", "chats"]
+      "required": ["artifactId", "chats"],
+      "x-pageBytes": 49152
     },
     "ArtifactLinkParams": {
       "type": "object",
@@ -27251,7 +27256,8 @@
           "x-continues": "folders"
         }
       },
-      "required": ["folders"]
+      "required": ["folders"],
+      "x-pageBytes": 49152
     },
     "FolderCreateParams": {
       "type": "object",
@@ -27292,7 +27298,7 @@
         "folderId": { "$ref": "#/$defs/ArtifactFolderId", "description": "The folder." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The folder's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         },
@@ -27418,7 +27424,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "How many changes the state holds. The first doc.changed after it has seq head + 1."
+          "description": "How many changes the state holds. The next change, by anyone, has seq head + 1."
         },
         "parts": {
           "type": "integer",
@@ -27462,7 +27468,7 @@
     "DocChangeParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Send a Yjs update, or the next piece of one. It is answered once saved. Sending the same change twice is harmless.",
+      "description": "Send a Yjs update, or the next piece of one. Wait for each piece's answer before the next. A refusal of any piece discards the pieces kept, so the update starts again from piece 0. The whole update is answered once saved, and sending a whole update twice is harmless.",
       "properties": {
         "liveId": { "$ref": "#/$defs/DocLiveId", "description": "The joined doc." },
         "data": {
@@ -27472,26 +27478,60 @@
           "contentEncoding": "base64",
           "description": "At most 32 KiB of the update, standard base64 with padding."
         },
+        "piece": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 511,
+          "description": "Which piece this is, from 0. 0 discards any unfinished update before it; any other number than the next is refused invalid_change."
+        },
         "more": {
           "type": "boolean",
           "description": "True when the next one goes on with the same Yjs update. Absent when this ends it."
         }
       },
-      "required": ["liveId", "data"]
+      "required": ["liveId", "data", "piece"]
     },
     "DocChangeResult": {
       "type": "object",
       "additionalProperties": false,
       "description": "The change was saved, or the piece was kept.",
       "properties": {
-        "head": {
+        "seq": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "How many changes the doc holds now."
+          "description": "The saved change's place in the doc. The sender gets no doc.changed for it and counts this as that place. Absent when a piece was kept and more follow, or when the doc already held the whole change."
         }
       },
-      "required": ["head"]
+      "required": []
+    },
+    "DocPersonKind": {
+      "type": "string",
+      "enum": ["person", "agent", "invited", "guest"],
+      "description": "person: someone of this organization. agent: an agent working for one. invited: a Nessa user from elsewhere whom the owner added. guest: someone without an account."
+    },
+    "DocPerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Who is in a doc.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/DocPersonKind", "description": "What they are." },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "The name to show."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The person, or whom the agent works for, by principal id. Absent for someone from elsewhere."
+        }
+      },
+      "required": ["kind", "name"]
     },
     "DocPresenceParams": {
       "type": "object",
@@ -27542,7 +27582,7 @@
     "DocChanged": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One change to a joined doc, or the next piece of one. A gap in seq means joining again with what you have.",
+      "description": "One change to a joined doc, or the next piece of one. The sender of a change gets its seq in the answer instead, and that answer may arrive after later changes. A seq still missing once every change sent was answered means joining again with what you have.",
       "properties": {
         "liveId": { "$ref": "#/$defs/DocLiveId", "description": "The joined doc." },
         "seq": {
@@ -27562,7 +27602,7 @@
           "type": "boolean",
           "description": "True when the next one goes on with the same Yjs update. Absent when this ends it."
         },
-        "by": { "$ref": "#/$defs/ArtifactActor", "description": "Who made it." }
+        "by": { "$ref": "#/$defs/DocPerson", "description": "Who made it." }
       },
       "required": ["liveId", "seq", "data", "by"]
     },
@@ -27578,7 +27618,7 @@
           "maximum": 4294967295,
           "description": "The number they write as."
         },
-        "by": { "$ref": "#/$defs/ArtifactActor", "description": "Who they are." },
+        "by": { "$ref": "#/$defs/DocPerson", "description": "Who they are." },
         "data": {
           "type": "string",
           "minLength": 0,
@@ -27609,7 +27649,14 @@
       "minLength": 37,
       "maxLength": 37,
       "pattern": "^page_[0-9a-f]{32}$",
-      "description": "One page on Nessa pages, as Nessa pages names it. It stays when the address changes."
+      "description": "One page on Nessa pages, as Nessa pages names it. It stays through every release, take-down and change of address."
+    },
+    "CloudReleaseId": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 40,
+      "pattern": "^release_[0-9a-f]{32}$",
+      "description": "One whole version of a page, as Nessa pages names it."
     },
     "PageErrorCode": {
       "type": "string",
@@ -27617,8 +27664,16 @@
         "not_available_yet",
         "invalid_request",
         "vault_locked",
-        "not_signed_in",
+        "nessa_cloud_not_configured",
+        "nessa_cloud_not_connected",
+        "nessa_cloud_upstream_unavailable",
+        "username_needed",
         "artifact_not_found",
+        "folder_not_found",
+        "project_not_found",
+        "library_limit_reached",
+        "version_cap",
+        "unpublished_versions",
         "page_not_found",
         "release_not_found",
         "save_not_found",
@@ -27626,25 +27681,27 @@
         "draft_not_found",
         "stale_change",
         "address_taken",
-        "address_not_allowed",
         "not_publishable",
         "page_too_large",
         "page_limit_reached",
         "publishing_paused",
+        "page_stopped",
+        "not_live",
         "not_allowed",
         "already_published",
+        "already_invited",
+        "not_confirmed",
         "publish_unconfirmed",
         "request_conflict",
-        "page_service_unavailable",
         "page_storage_unavailable",
         "page_audit_unavailable"
       ],
-      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. page_not_found also answers for a page the account may not see. save_not_found: that earlier copy is gone. stale_change: the page changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails. address_taken: someone else has that address. address_not_allowed: the address is reserved or not a valid name. not_publishable: this kind of artifact can't be a page. page_too_large and page_limit_reached: the account's plan does not allow it; nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing for this account; what is published stays. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. request_conflict: the request id was already used for something else. page_service_unavailable: Nessa pages could not be reached, and nothing was changed. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. page_too_large and page_limit_reached: the account's plan does not allow it; nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "PageAccess": {
       "type": "string",
       "enum": ["public", "private"],
-      "description": "public: anyone with the address can open it, and there is no key. private: only the Nessa users who were invited, encrypted end to end unless its owner lets Nessa's servers unlock it."
+      "description": "public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it."
     },
     "PageKind": {
       "type": "string",
@@ -27658,8 +27715,8 @@
     },
     "PageState": {
       "type": "string",
-      "enum": ["live", "down"],
-      "description": "live: the address opens it. down: it was taken down; the address says so and is kept for its owner."
+      "enum": ["unpublished", "live", "down", "stopped"],
+      "description": "unpublished: it holds its address and nothing went live yet. live: the address opens it. down: it was taken down, and the address says so. stopped: Nessa stopped it."
     },
     "PageSummary": {
       "type": "object",
@@ -27677,31 +27734,22 @@
           "minLength": 1,
           "maxLength": 255,
           "x-utf8MaxBytes": 255,
-          "description": "Its title."
-        },
-        "address": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 63,
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The first label of its address."
+          "description": "Its title: the artifact's name here, or its address when this gateway holds none."
         },
         "url": {
           "type": "string",
           "minLength": 1,
           "maxLength": 512,
           "x-utf8MaxBytes": 512,
-          "pattern": "^https://[^\\s]+$",
-          "description": "Its whole address."
+          "pattern": "^https://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "description": "The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #."
         },
         "state": { "$ref": "#/$defs/PageState", "description": "Whether it opens." },
         "access": { "$ref": "#/$defs/PageAccess", "description": "Who can open it." },
         "role": { "$ref": "#/$defs/PageRole", "description": "The account's own role." },
         "release": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The release people see. Releases count from 1."
+          "$ref": "#/$defs/CloudReleaseId",
+          "description": "The release people see. Present while state is live."
         },
         "artifactVersion": {
           "$ref": "#/$defs/ArtifactVersion",
@@ -27711,7 +27759,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "When that release went live, in milliseconds since the Unix epoch."
+          "description": "When that release went live. Present with release, in milliseconds since the Unix epoch."
         },
         "change": {
           "type": "integer",
@@ -27720,48 +27768,50 @@
           "description": "The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
         }
       },
-      "required": [
-        "pageId",
-        "kind",
-        "title",
-        "address",
-        "url",
-        "state",
-        "access",
-        "role",
-        "release",
-        "publishedAt",
-        "change"
-      ]
-    },
-    "PageLinkRole": {
-      "type": "string",
-      "enum": ["edit", "comment", "view"],
-      "description": "What anyone who opens a public page may do on it."
+      "required": ["pageId", "kind", "title", "url", "state", "access", "role", "change"]
     },
     "PageOptions": {
       "type": "object",
       "additionalProperties": false,
       "description": "What the owner allows on a page.",
       "properties": {
-        "together": {
-          "type": "boolean",
-          "description": "Whether people use it together, live."
-        },
-        "anyone": {
-          "$ref": "#/$defs/PageLinkRole",
-          "description": "What anyone who opens the address may do while the page is public. A private page keeps it and does not use it. A page has one address, which is also its invite link."
-        },
         "copies": {
           "type": "boolean",
           "description": "Whether people may make their own copy of it."
         },
         "searchable": {
           "type": "boolean",
-          "description": "Whether search engines may list it. Always false while private."
+          "description": "Whether search engines may list it. True is refused invalid_request while private, and going private turns it off."
         }
       },
-      "required": ["together", "anyone", "copies", "searchable"]
+      "required": ["copies", "searchable"]
+    },
+    "PageAnyoneRole": {
+      "type": "string",
+      "enum": ["edit", "comment", "view"],
+      "description": "What people who are not on the list may do on a public page. A public doc only has view."
+    },
+    "PageLive": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a page is used together.",
+      "properties": {
+        "together": {
+          "type": "boolean",
+          "description": "Whether people use it together, live. Off: only the owner is live on it."
+        },
+        "anyone": {
+          "$ref": "#/$defs/PageAnyoneRole",
+          "description": "What people who are not on the list may do. Absent when nothing, and always while private. A page has one address, which is also its invite link."
+        },
+        "change": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The change number of these settings alone. The page's own does not count them."
+        }
+      },
+      "required": ["together", "change"]
     },
     "Page": {
       "type": "object",
@@ -27776,12 +27826,7 @@
           "$ref": "#/$defs/PageOptions",
           "description": "What the owner allows."
         },
-        "newestRelease": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The newest release, which is not the one people see after going back."
-        },
+        "live": { "$ref": "#/$defs/PageLive", "description": "How it is used together." },
         "badge": {
           "type": "boolean",
           "description": "Whether Nessa pages shows Made with Nessa on it, by the owner's plan."
@@ -27795,25 +27840,23 @@
           "description": "The draft open for testing. Absent when there is none."
         }
       },
-      "required": ["summary", "options", "newestRelease", "badge", "serverUnlock"]
+      "required": ["summary", "options", "live", "badge", "serverUnlock"]
     },
     "PageDraft": {
       "type": "object",
       "additionalProperties": false,
       "description": "One draft of a page, with test content of its own.",
       "properties": {
-        "draft": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The draft's number, counted from 1."
+        "release": {
+          "$ref": "#/$defs/CloudReleaseId",
+          "description": "The release it shows."
         },
         "url": {
           "type": "string",
           "minLength": 1,
           "maxLength": 512,
           "x-utf8MaxBytes": 512,
-          "pattern": "^https://[^\\s]+$",
+          "pattern": "^https://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
           "description": "Where builders and testers open it."
         },
         "artifactId": {
@@ -27827,8 +27870,8 @@
         "by": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
           "description": "Who published it."
         },
         "at": {
@@ -27838,7 +27881,7 @@
           "description": "When it was published, in milliseconds since the Unix epoch."
         }
       },
-      "required": ["draft", "url", "by", "at"]
+      "required": ["release", "url", "by", "at"]
     },
     "PageListParams": {
       "type": "object",
@@ -27855,7 +27898,7 @@
     "PageListResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One page of the list, the most recently published first.",
+      "description": "One page of the list, the newest page first.",
       "properties": {
         "pages": {
           "type": "array",
@@ -27869,7 +27912,8 @@
           "x-continues": "pages"
         }
       },
-      "required": ["pages"]
+      "required": ["pages"],
+      "x-pageBytes": 49152
     },
     "PageFindParams": {
       "type": "object",
@@ -27930,7 +27974,7 @@
     "PageChangedDetails": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What changed the page since the caller read it.",
+      "description": "The page as it is after someone else changed it.",
       "properties": {
         "change": {
           "type": "integer",
@@ -27939,24 +27983,15 @@
           "description": "The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
         },
         "release": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The release people see now."
+          "$ref": "#/$defs/CloudReleaseId",
+          "description": "The release people see now. Absent when none is live."
         },
         "by": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
-          "description": "Who published it."
-        },
-        "note": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "What they said changed."
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Who published that release."
         },
         "at": {
           "type": "integer",
@@ -27965,74 +28000,35 @@
           "description": "When it went live, in milliseconds since the Unix epoch."
         }
       },
-      "required": ["change", "release", "by", "at"]
-    },
-    "PageAddressState": {
-      "type": "string",
-      "enum": ["free", "yours", "taken", "not_allowed"],
-      "description": "free: it can be used. yours: this account already holds it. taken: someone else holds it. not_allowed: it is reserved."
-    },
-    "PageCheckAddressParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Ask whether an address can be used. It reserves nothing.",
-      "properties": {
-        "address": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 63,
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The first label of the address."
-        }
-      },
-      "required": ["address"]
-    },
-    "PageCheckAddressResult": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Whether the address can be used now.",
-      "properties": {
-        "address": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 63,
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The address asked about."
-        },
-        "url": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
-          "x-utf8MaxBytes": 512,
-          "pattern": "^https://[^\\s]+$",
-          "description": "The whole address it would be."
-        },
-        "state": {
-          "$ref": "#/$defs/PageAddressState",
-          "description": "Whether it can be used."
-        }
-      },
-      "required": ["address", "url", "state"]
+      "required": ["change"]
     },
     "PageFirst": {
       "type": "object",
       "additionalProperties": false,
       "description": "What a first release needs besides the artifact.",
       "properties": {
-        "address": {
+        "name": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 63,
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The first label of its address."
+          "maxLength": 30,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away."
         },
         "access": { "$ref": "#/$defs/PageAccess", "description": "Who can open it." },
         "options": {
           "$ref": "#/$defs/PageOptions",
           "description": "What the owner allows."
+        },
+        "together": {
+          "type": "boolean",
+          "description": "Whether people use it together, live."
+        },
+        "anyone": {
+          "$ref": "#/$defs/PageAnyoneRole",
+          "description": "What people who are not on the list may do. Refused invalid_request when private."
         }
       },
-      "required": ["address", "access", "options"]
+      "required": ["access", "options", "together"]
     },
     "PagePublishParams": {
       "type": "object",
@@ -28056,13 +28052,13 @@
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "What changed, shown in the page's releases."
+          "description": "What changed, shown in the page's releases here."
         },
         "first": { "$ref": "#/$defs/PageFirst", "description": "For the first release." },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page to update." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         }
@@ -28072,7 +28068,7 @@
     "PageReleasesParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List a page's releases, the newest first.",
+      "description": "List a page's releases, the newest first. Nessa pages removes old ones in time.",
       "properties": {
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "cursor": {
@@ -28087,31 +28083,36 @@
       "additionalProperties": false,
       "description": "One release of a page.",
       "properties": {
-        "release": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "Its number, counted from 1."
+        "release": { "$ref": "#/$defs/CloudReleaseId", "description": "The release." },
+        "artifactVersion": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "The version it holds. Absent when it was not published from here."
         },
         "note": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "What changed."
+          "description": "What changed. Absent when nothing was said, or it was not published from here."
         },
         "by": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
-          "description": "Who published it."
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Who made it."
         },
         "at": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "When it was published, in milliseconds since the Unix epoch."
+          "description": "When it was made, in milliseconds since the Unix epoch."
+        },
+        "lastLiveAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it last went live. Absent for one that never did, in milliseconds since the Unix epoch."
         },
         "live": { "type": "boolean", "description": "Whether it is the one people see." }
       },
@@ -28134,12 +28135,13 @@
           "x-continues": "releases"
         }
       },
-      "required": ["releases"]
+      "required": ["releases"],
+      "x-pageBytes": 49152
     },
     "PageRestoreParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make an earlier release the one people see. What people saved in the page stays.",
+      "description": "Make an earlier release the one people see, or bring a page that was taken down back with it. What people saved in the page stays.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28151,52 +28153,21 @@
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         },
         "release": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The release to go back to."
+          "$ref": "#/$defs/CloudReleaseId",
+          "description": "The release to show."
         }
       },
       "required": ["requestId", "pageId", "expectedChange", "release"]
     },
-    "PageSetAddressParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Change a page's address. The old one stops working.",
-      "properties": {
-        "requestId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "x-utf8MaxBytes": 256,
-          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
-        },
-        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
-        "expectedChange": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
-        },
-        "address": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 63,
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The first label of the new address."
-        }
-      },
-      "required": ["requestId", "pageId", "expectedChange", "address"]
-    },
     "PageSetAccessParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make a page public or private. Making it private makes a new key and closes it for everyone except the people named in keep and the builders.",
+      "description": "Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28208,16 +28179,17 @@
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         },
         "access": { "$ref": "#/$defs/PageAccess", "description": "Who can open it." },
-        "keep": {
-          "type": "array",
-          "maxItems": 100,
-          "items": { "$ref": "#/$defs/PagePersonId" },
-          "description": "Going private only: who keeps their access. Refused invalid_request when going public."
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private."
         }
       },
       "required": ["requestId", "pageId", "expectedChange", "access"]
@@ -28237,7 +28209,7 @@
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         },
@@ -28248,10 +28220,61 @@
       },
       "required": ["requestId", "pageId", "expectedChange", "options"]
     },
+    "PageSetLiveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Change how a page is used together. It holds for everyone who has it open before this is answered.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
+        "expectedLiveChange": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing."
+        },
+        "together": {
+          "type": "boolean",
+          "description": "Whether people use it together, live."
+        },
+        "anyone": {
+          "$ref": "#/$defs/PageAnyoneRole",
+          "description": "What people who are not on the list may do. Absent for nothing. Refused invalid_request when private."
+        }
+      },
+      "required": ["requestId", "pageId", "expectedLiveChange", "together"]
+    },
+    "PageSetServerUnlockParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let Nessa's servers unlock one private page, or stop it. The latest answer stands. Refused invalid_request while public.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
+        "on": { "type": "boolean", "description": "Whether they may." },
+        "confirmed": {
+          "type": "boolean",
+          "description": "True only when the person said yes to the question that names what this allows. Turning it on without it is refused not_confirmed."
+        }
+      },
+      "required": ["requestId", "pageId", "on", "confirmed"]
+    },
     "PageTakeDownParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address.",
+      "description": "Take a page down. Its address stops opening it for everyone at once. The artifact here stays, and publishing again brings the page back at the same address. The owner only.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28263,7 +28286,7 @@
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         }
@@ -28273,7 +28296,7 @@
     "PageDeleteParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Delete a page for good, with everything people saved in it and all its releases. The artifact here stays.",
+      "description": "Delete a page for good, with everything people saved in it and all its releases. Its address is never used again. The artifact here stays. The owner only.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28285,7 +28308,7 @@
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "expectedChange": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 9007199254740991,
           "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
         }
@@ -28310,44 +28333,38 @@
     },
     "PagePersonId": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "One person's, guest's or agent's place on one page. It means nothing on another page."
-    },
-    "PagePersonKind": {
-      "type": "string",
-      "enum": ["user", "guest", "agent"],
-      "description": "user: a Nessa user. guest: someone who opened a public page without an account. agent: an agent someone added."
+      "minLength": 39,
+      "maxLength": 39,
+      "pattern": "^member_[0-9a-f]{32}$",
+      "description": "One person on one page's list, from their invite until they are removed. Inviting them again makes a new one."
     },
     "PagePersonState": {
       "type": "string",
       "enum": ["joined", "invited", "waiting_for_key"],
-      "description": "joined: they can open it. invited: they have no Nessa account yet. waiting_for_key: they have one, and one of the owner's devices has yet to pass them the key."
+      "description": "joined: they can open it. invited: nobody has opened the page with this email yet. waiting_for_key: they have an account, and one of the owner's devices has yet to pass them the key."
     },
     "PagePerson": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Someone on a page.",
+      "description": "Someone on a page's list. People who open a public page without an invite are not on it.",
       "properties": {
         "personId": {
           "$ref": "#/$defs/PagePersonId",
           "description": "Their place on it."
         },
-        "kind": { "$ref": "#/$defs/PagePersonKind", "description": "What they are." },
         "name": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
-          "description": "Their name."
+          "maxLength": 320,
+          "x-utf8MaxBytes": 320,
+          "description": "Their name, or their email while there is none."
         },
         "email": {
           "type": "string",
           "minLength": 1,
           "maxLength": 320,
           "x-utf8MaxBytes": 320,
-          "description": "The address they were invited by. Only the owner sees it."
+          "description": "The address they were invited by. Only the owner and builders see it."
         },
         "role": { "$ref": "#/$defs/PageRole", "description": "What they may do." },
         "state": {
@@ -28361,14 +28378,20 @@
           "maxLength": 16,
           "pattern": "^[0-9 ]+$",
           "description": "The number both people can compare to know the key went to the right person. Absent for a public page."
+        },
+        "change": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "This person's own change number: only changes to their role or state count."
         }
       },
-      "required": ["personId", "kind", "name", "role", "state", "here"]
+      "required": ["personId", "name", "role", "state", "here", "change"]
     },
     "PagePeopleParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List who is on a page: the owner first, then in the order they joined.",
+      "description": "List who is on a page's list, the oldest invite first.",
       "properties": {
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "cursor": {
@@ -28395,7 +28418,8 @@
           "x-continues": "people"
         }
       },
-      "required": ["people"]
+      "required": ["people"],
+      "x-pageBytes": 49152
     },
     "PageInviteRole": {
       "type": "string",
@@ -28405,7 +28429,7 @@
     "PageInviteParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Invite someone by email. A Nessa user can open it once a device of the owner's has passed the key; anyone else is sent an invite to sign up first.",
+      "description": "Invite someone by email. A Nessa user can open a private page once a device of the owner's has passed the key; anyone else is sent an invite to sign up first. The invitation never names a private page. The owner only.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28420,7 +28444,7 @@
           "minLength": 3,
           "maxLength": 320,
           "x-utf8MaxBytes": 320,
-          "pattern": "^[^\\s@]+@[^\\s@]+$",
+          "pattern": "^[^\\s@\\u0000-\\u001f\\u007f]{1,64}@[^\\s@\\u0000-\\u001f\\u007f]{1,255}$",
           "description": "Their email address."
         },
         "role": { "$ref": "#/$defs/PageInviteRole", "description": "What they may do." }
@@ -28430,7 +28454,7 @@
     "PageSetRoleParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Change what someone may do on a page.",
+      "description": "Change what someone may do on a page. The owner only, and never the owner's own role.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28441,14 +28465,20 @@
         },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "personId": { "$ref": "#/$defs/PagePersonId", "description": "Whose role." },
+        "expectedPersonChange": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing."
+        },
         "role": { "$ref": "#/$defs/PageInviteRole", "description": "What they may do." }
       },
-      "required": ["requestId", "pageId", "personId", "role"]
+      "required": ["requestId", "pageId", "personId", "expectedPersonChange", "role"]
     },
     "PageRemovePersonParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Remove someone from a page. It closes for them at once.",
+      "description": "Remove someone from a page's list. It is answered once it is closed for them. The owner only.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28458,9 +28488,15 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
-        "personId": { "$ref": "#/$defs/PagePersonId", "description": "Who to remove." }
+        "personId": { "$ref": "#/$defs/PagePersonId", "description": "Who to remove." },
+        "expectedPersonChange": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "PagePerson.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing."
+        }
       },
-      "required": ["requestId", "pageId", "personId"]
+      "required": ["requestId", "pageId", "personId", "expectedPersonChange"]
     },
     "PagePersonResult": {
       "type": "object",
@@ -28506,21 +28542,22 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
-        "address": {
+        "url": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 63,
-          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
-          "description": "The first label of the page's address."
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "pattern": "^https://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "description": "The page's link. Whatever follows # is dropped before the link is sent, recorded or logged."
         },
         "place": { "$ref": "#/$defs/ArtifactPlace", "description": "Where to put it." }
       },
-      "required": ["requestId", "address", "place"]
+      "required": ["requestId", "url", "place"]
     },
     "PageCheckOutParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Get a page's live release as an artifact here, to build on and publish back to the same page. An artifact already checked out here gets the release as a new version, unless it has versions that were never published (stale_change).",
+      "description": "Get a page's live release as an artifact here, to build on and publish back to the same page. An artifact already checked out here gets the release as a new version, unless it has versions that were never published (unpublished_versions).",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28551,9 +28588,7 @@
           "description": "Its version that holds the page's release."
         },
         "release": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
+          "$ref": "#/$defs/CloudReleaseId",
           "description": "The release it came from."
         }
       },
@@ -28576,6 +28611,10 @@
         "version": {
           "$ref": "#/$defs/ArtifactVersion",
           "description": "The version to try."
+        },
+        "replaces": {
+          "$ref": "#/$defs/CloudReleaseId",
+          "description": "The draft it replaces, as the caller last read it; absent when none was open. Another draft opened since is refused stale_change."
         }
       },
       "required": ["requestId", "pageId", "artifactId", "version"]
@@ -28593,20 +28632,18 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
-        "draft": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
+        "release": {
+          "$ref": "#/$defs/CloudReleaseId",
           "description": "The draft to close. Another one opened since is left alone (draft_not_found)."
         }
       },
-      "required": ["requestId", "pageId", "draft"]
+      "required": ["requestId", "pageId", "release"]
     },
     "PageSaveId": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "pattern": "^[A-Za-z0-9_-]+$",
+      "minLength": 37,
+      "maxLength": 37,
+      "pattern": "^save_[0-9a-f]{32}$",
       "description": "One earlier copy of what people saved in a page."
     },
     "PageSavesParams": {
@@ -28637,8 +28674,8 @@
         "by": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
           "description": "Who put another copy back, which made this one. Absent for one Nessa pages made by itself."
         }
       },
@@ -28661,12 +28698,13 @@
           "x-continues": "saves"
         }
       },
-      "required": ["saves"]
+      "required": ["saves"],
+      "x-pageBytes": 49152
     },
     "PageRestoreSaveParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Put an earlier copy of a page's saved content back, for everyone. The content as it is now is saved as a new copy first. The release people see stays.",
+      "description": "Put an earlier copy of a page's saved content back, for everyone. The content as it is now is saved as a new copy first. The release people see stays. The owner only.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -28676,9 +28714,18 @@
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
         "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
-        "saveId": { "$ref": "#/$defs/PageSaveId", "description": "The copy to put back." }
+        "saveId": {
+          "$ref": "#/$defs/PageSaveId",
+          "description": "The copy to put back."
+        },
+        "expectedLiveChange": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "PageLive.change as the caller last read it. Another change since then refuses the call stale_change and changes nothing."
+        }
       },
-      "required": ["requestId", "pageId", "saveId"]
+      "required": ["requestId", "pageId", "saveId", "expectedLiveChange"]
     },
     "PageRestoreSaveResult": {
       "type": "object",
@@ -28694,10 +28741,14 @@
         },
         "replaced": {
           "$ref": "#/$defs/PageSave",
-          "description": "The copy made of the content it replaced, to put back in turn."
+          "description": "The copy made of the content it replaced, to put back in turn. Absent when the page held nothing."
+        },
+        "live": {
+          "$ref": "#/$defs/PageLive",
+          "description": "How it is used together, with its new change number."
         }
       },
-      "required": ["requestId", "replaced"]
+      "required": ["requestId", "live"]
     },
     "PageVisitsParams": {
       "type": "object",
@@ -28750,7 +28801,8 @@
           "x-continues": "days"
         }
       },
-      "required": ["days"]
+      "required": ["days"],
+      "x-pageBytes": 49152
     },
     "CopiesErrorCode": {
       "type": "string",
@@ -28758,24 +28810,25 @@
         "not_available_yet",
         "invalid_request",
         "vault_locked",
-        "not_signed_in",
+        "nessa_cloud_not_configured",
+        "nessa_cloud_not_connected",
+        "nessa_cloud_upstream_unavailable",
         "account_key_missing",
         "artifact_not_found",
         "computer_not_found",
         "copy_not_found",
         "not_copyable",
         "request_conflict",
-        "copy_service_unavailable",
         "copy_unreadable",
         "copies_storage_unavailable",
         "copies_audit_unavailable"
       ],
-      "description": "Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_service_unavailable: Nessa Cloud could not be reached. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why copies in Nessa Cloud were not read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. account_key_missing: this computer has not been approved for the account's key. computer_not_found: the account has no such computer. copy_not_found: there is no copy of that artifact or version. not_copyable: only artifacts the account's own person owns are copied. request_conflict: the request id was already used for something else. copy_unreadable: the copy does not open with this account's key or was changed. copies_storage_unavailable: this gateway could not keep its own record, and nothing was changed. copies_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "CopiesState": {
       "type": "string",
       "enum": ["off", "starting", "copying", "up_to_date", "waiting", "full", "stopping"],
-      "description": "off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted."
+      "description": "off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted."
     },
     "CopiesStatus": {
       "type": "object",
@@ -28804,6 +28857,12 @@
           "maximum": 9007199254740991,
           "description": "How many artifacts the person keeps only on this computer."
         },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many artifacts can't be copied, such as one that is too large."
+        },
         "lastCopiedAt": {
           "type": "integer",
           "minimum": 0,
@@ -28811,7 +28870,7 @@
           "description": "When a copy was last sent. Absent before the first, in milliseconds since the Unix epoch."
         }
       },
-      "required": ["state", "waiting", "copied", "onlyHere"]
+      "required": ["state", "waiting", "copied", "onlyHere", "failed"]
     },
     "CopiesSetParams": {
       "type": "object",
@@ -28865,22 +28924,19 @@
       },
       "required": ["requestId", "status"]
     },
-    "CopyComputerId": {
+    "CloudDeviceId": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 128,
-      "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "One computer of the account, as Nessa Cloud's device list names it."
+      "minLength": 39,
+      "maxLength": 39,
+      "pattern": "^device_[0-9a-f]{32}$",
+      "description": "One of the account's computers, servers or phones, as Nessa Cloud names it."
     },
     "CopyComputer": {
       "type": "object",
       "additionalProperties": false,
       "description": "One computer whose copies this account can read.",
       "properties": {
-        "computerId": {
-          "$ref": "#/$defs/CopyComputerId",
-          "description": "The computer."
-        },
+        "computerId": { "$ref": "#/$defs/CloudDeviceId", "description": "The computer." },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -28932,7 +28988,8 @@
           "x-continues": "computers"
         }
       },
-      "required": ["computers"]
+      "required": ["computers"],
+      "x-pageBytes": 49152
     },
     "CopyRow": {
       "type": "object",
@@ -29003,10 +29060,7 @@
       "additionalProperties": false,
       "description": "List what one computer has copied, the most recently changed first. It answers from Nessa Cloud, whether or not that computer is on.",
       "properties": {
-        "computerId": {
-          "$ref": "#/$defs/CopyComputerId",
-          "description": "The computer."
-        },
+        "computerId": { "$ref": "#/$defs/CloudDeviceId", "description": "The computer." },
         "cursor": {
           "$ref": "#/$defs/ListCursor",
           "description": "The previous page's next; absent for the first page."
@@ -29031,12 +29085,13 @@
           "x-continues": "copies"
         }
       },
-      "required": ["copies"]
+      "required": ["copies"],
+      "x-pageBytes": 49152
     },
     "ArtifactCopyState": {
       "type": "string",
-      "enum": ["off", "only_here", "waiting", "copied", "failed"],
-      "description": "off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large."
+      "enum": ["off", "only_here", "waiting", "copied", "failed", "not_copyable"],
+      "description": "off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here."
     },
     "ArtifactCopy": {
       "type": "object",
@@ -29070,7 +29125,7 @@
     "CopiesFindResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The artifacts asked about, in the order asked. One the caller may not see is left out.",
+      "description": "The artifacts asked about, in the order asked. An id that is missing is one the caller may not see.",
       "properties": {
         "copies": {
           "type": "array",
@@ -29087,10 +29142,7 @@
       "additionalProperties": false,
       "description": "Read one range of a copy. Read the whole range by range, then check its size and digest before showing it.",
       "properties": {
-        "computerId": {
-          "$ref": "#/$defs/CopyComputerId",
-          "description": "The computer."
-        },
+        "computerId": { "$ref": "#/$defs/CloudDeviceId", "description": "The computer." },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
         "version": {
           "$ref": "#/$defs/ArtifactVersion",
@@ -29099,7 +29151,7 @@
         "offset": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 67108864,
+          "maximum": 67108863,
           "description": "First byte wanted."
         }
       },
@@ -29111,7 +29163,9 @@
         "not_available_yet",
         "invalid_request",
         "vault_locked",
-        "not_signed_in",
+        "nessa_cloud_not_configured",
+        "nessa_cloud_not_connected",
+        "nessa_cloud_upstream_unavailable",
         "account_key_exists",
         "account_key_missing",
         "approval_not_found",
@@ -29122,23 +29176,15 @@
         "last_device",
         "not_confirmed",
         "request_conflict",
-        "key_service_unavailable",
         "account_key_storage_unavailable",
         "account_key_audit_unavailable"
       ],
-      "description": "Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. key_service_unavailable: Nessa Cloud could not be reached. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why the account key was not read, passed on or changed. No code or detail holds a key or a recovery code. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. account_key_exists: the account already has a key; ask another device to approve this one, or use the recovery code. account_key_missing: this device does not hold the key. approval_not_found: the request ended, expired or was answered. approval_number_wrong: the number is not the request's own, and nothing was approved. recovery_code_missing: the vault has no recovery code yet; make and save one there first, then make the key. recovery_code_wrong: it does not open the key. device_not_found: the account has no such device. last_device: removing it would leave no device with the key. not_confirmed: letting Nessa's servers unlock things needs confirmed. request_conflict: the request id was already used for something else. account_key_storage_unavailable: this device could not keep the key, and nothing was changed. account_key_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "AccountKeyState": {
       "type": "string",
       "enum": ["none", "missing", "waiting", "ready", "changing"],
       "description": "none: the account has no key yet. missing: it has one, and this device does not hold it. waiting: this device asked for approval. ready: this device holds the key. changing: new keys are being made after server access was turned off."
-    },
-    "AccountDeviceId": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128,
-      "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "One device of the account, as Nessa Cloud's device list names it."
     },
     "AccountApprovalId": {
       "type": "string",
@@ -29321,7 +29367,8 @@
           "x-continues": "approvals"
         }
       },
-      "required": ["approvals"]
+      "required": ["approvals"],
+      "x-pageBytes": 49152
     },
     "AccountKeyApproveParams": {
       "type": "object",
@@ -29373,7 +29420,7 @@
       "additionalProperties": false,
       "description": "One device that holds the account key.",
       "properties": {
-        "deviceId": { "$ref": "#/$defs/AccountDeviceId", "description": "The device." },
+        "deviceId": { "$ref": "#/$defs/CloudDeviceId", "description": "The device." },
         "name": {
           "type": "string",
           "minLength": 1,
@@ -29421,7 +29468,8 @@
           "x-continues": "devices"
         }
       },
-      "required": ["devices"]
+      "required": ["devices"],
+      "x-pageBytes": 49152
     },
     "AccountKeyRemoveDeviceParams": {
       "type": "object",
@@ -29435,7 +29483,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
-        "deviceId": { "$ref": "#/$defs/AccountDeviceId", "description": "The device." }
+        "deviceId": { "$ref": "#/$defs/CloudDeviceId", "description": "The device." }
       },
       "required": ["requestId", "deviceId"]
     },
@@ -29517,7 +29565,8 @@
           "x-continues": "unlocks"
         }
       },
-      "required": ["unlocks"]
+      "required": ["unlocks"],
+      "x-pageBytes": 49152
     },
     "CloudUsageErrorCode": {
       "type": "string",
@@ -29525,10 +29574,11 @@
         "not_available_yet",
         "invalid_request",
         "vault_locked",
-        "not_signed_in",
-        "usage_service_unavailable"
+        "nessa_cloud_not_configured",
+        "nessa_cloud_not_connected",
+        "nessa_cloud_upstream_unavailable"
       ],
-      "description": "Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. not_signed_in: no Nessa Cloud account is signed in here. usage_service_unavailable: Nessa Cloud could not be reached; show no numbers rather than old ones as new."
+      "description": "Why the account's usage could not be read. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing was changed. Show no numbers rather than old ones as new."
     },
     "CloudUsageAmount": {
       "type": "object",

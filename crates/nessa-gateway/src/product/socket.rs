@@ -3774,10 +3774,10 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PageRead
         | ProductMethod::PageReleases
         | ProductMethod::PageVisits
-        | ProductMethod::PageCheckAddress
         | ProductMethod::PagePublish
         | ProductMethod::PageRestore
-        | ProductMethod::PageSetAddress
+        | ProductMethod::PageSetLive
+        | ProductMethod::PageSetServerUnlock
         | ProductMethod::PageSetAccess
         | ProductMethod::PageSetOptions
         | ProductMethod::PageTakeDown

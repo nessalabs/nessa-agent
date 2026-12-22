@@ -1347,10 +1347,6 @@
     "readOnly": true,
     "destructive": false
   },
-  "page.checkAddress": {
-    "readOnly": true,
-    "destructive": false
-  },
   "copies.status": {
     "readOnly": true,
     "destructive": false
@@ -1359,15 +1355,7 @@
     "readOnly": true,
     "destructive": false
   },
-  "copies.list": {
-    "readOnly": true,
-    "destructive": false
-  },
   "copies.find": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "copies.read": {
     "readOnly": true,
     "destructive": false
   },

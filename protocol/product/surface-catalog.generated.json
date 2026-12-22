@@ -218,55 +218,59 @@
     },
     {
       "method": "page.publish",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.restore",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.restoreSave",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
-    },
-    {
-      "method": "page.setAddress",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.setAccess",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.setOptions",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "page.setLive",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
+    },
+    {
+      "method": "page.setServerUnlock",
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.takeDown",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.delete",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.invite",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.setRole",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.removePerson",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.publishDraft",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.closeDraft",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.people",
@@ -274,11 +278,11 @@
     },
     {
       "method": "page.copy",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "page.checkOut",
-      "reason": "Puts something of the person's on the web, or changes who can open it. An agent asks first with its own publish tool, and the person answers in the chat."
+      "reason": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat."
     },
     {
       "method": "copies.set",
@@ -287,6 +291,14 @@
     {
       "method": "copies.setArtifact",
       "reason": "Changes what leaves this computer, which is the person's own choice in the Library."
+    },
+    {
+      "method": "copies.list",
+      "reason": "Shows what the person keeps private on their other computers. It is for the window's Library."
+    },
+    {
+      "method": "copies.read",
+      "reason": "Shows what the person keeps private on their other computers. It is for the window's Library."
     },
     {
       "method": "accountKey.status",
@@ -2698,13 +2710,6 @@
       "destructive": false
     },
     {
-      "name": "page.checkAddress",
-      "params": "PageCheckAddressParams",
-      "grant": "page.read",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
       "name": "copies.status",
       "params": null,
       "grant": "copies.read",
@@ -2719,22 +2724,8 @@
       "destructive": false
     },
     {
-      "name": "copies.list",
-      "params": "CopiesListParams",
-      "grant": "copies.read",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
       "name": "copies.find",
       "params": "CopiesFindParams",
-      "grant": "copies.read",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
-      "name": "copies.read",
-      "params": "CopiesReadParams",
       "grant": "copies.read",
       "readOnly": true,
       "destructive": false

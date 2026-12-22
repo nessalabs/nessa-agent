@@ -8,7 +8,7 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
         ),
         (
             "artifact.rename",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedChange": 0, "name": "notes.md"}),
+            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "expectedChange": 1, "name": "notes.md"}),
         ),
         (
             "artifact.move",
@@ -45,7 +45,7 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
         ),
         (
             "folder.rename",
-            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedChange": 0, "name": "notes.md"}),
+            json!({"requestId": "request-1", "folderId": "00000000000000000000000000000001", "expectedChange": 1, "name": "notes.md"}),
         ),
         (
             "folder.move",
@@ -65,7 +65,7 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
         ),
         (
             "doc.change",
-            json!({"liveId": "00000000000000000000000000000001", "data": "AAAA"}),
+            json!({"liveId": "00000000000000000000000000000001", "data": "AAAA", "piece": 0}),
         ),
         (
             "doc.presence",
@@ -105,38 +105,41 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
             "page.visits",
             json!({"pageId": "page_00000000000000000000000000000001"}),
         ),
-        ("page.checkAddress", json!({"address": "notes"})),
         (
             "page.publish",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "version": 1, "first": {"address": "notes", "access": "public", "options": {"together": true, "anyone": "edit", "copies": true, "searchable": true}}}),
+            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "version": 1, "first": {"access": "public", "options": {"copies": true, "searchable": true}, "together": true, "name": "notes"}}),
         ),
         (
             "page.restore",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 0, "release": 1}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1, "release": "release_00000000000000000000000000000001"}),
         ),
         (
             "page.restoreSave",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "saveId": "sample-1"}),
-        ),
-        (
-            "page.setAddress",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 0, "address": "notes"}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "saveId": "save_00000000000000000000000000000001", "expectedLiveChange": 1}),
         ),
         (
             "page.setAccess",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 0, "access": "public"}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1, "access": "public"}),
         ),
         (
             "page.setOptions",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 0, "options": {"together": true, "anyone": "edit", "copies": true, "searchable": true}}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1, "options": {"copies": true, "searchable": true}}),
+        ),
+        (
+            "page.setLive",
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedLiveChange": 1, "together": true}),
+        ),
+        (
+            "page.setServerUnlock",
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "on": true, "confirmed": true}),
         ),
         (
             "page.takeDown",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 0}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1}),
         ),
         (
             "page.delete",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 0}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1}),
         ),
         (
             "page.invite",
@@ -144,11 +147,11 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
         ),
         (
             "page.setRole",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "personId": "sample-1", "role": "build"}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "personId": "member_00000000000000000000000000000001", "expectedPersonChange": 1, "role": "build"}),
         ),
         (
             "page.removePerson",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "personId": "sample-1"}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "personId": "member_00000000000000000000000000000001", "expectedPersonChange": 1}),
         ),
         (
             "page.publishDraft",
@@ -156,7 +159,7 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
         ),
         (
             "page.closeDraft",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "draft": 1}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "release": "release_00000000000000000000000000000001"}),
         ),
         (
             "page.people",
@@ -164,7 +167,7 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
         ),
         (
             "page.copy",
-            json!({"requestId": "request-1", "address": "notes", "place": {}}),
+            json!({"requestId": "request-1", "url": "https://notes-ada.nessa.page", "place": {}}),
         ),
         (
             "page.checkOut",
@@ -177,14 +180,17 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
             json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "copy": true}),
         ),
         ("copies.computers", json!({})),
-        ("copies.list", json!({"computerId": "sample-1"})),
+        (
+            "copies.list",
+            json!({"computerId": "device_00000000000000000000000000000001"}),
+        ),
         (
             "copies.find",
             json!({"artifactIds": ["00000000000000000000000000000001"]}),
         ),
         (
             "copies.read",
-            json!({"computerId": "sample-1", "artifactId": "00000000000000000000000000000001", "version": 1, "offset": 0}),
+            json!({"computerId": "device_00000000000000000000000000000001", "artifactId": "00000000000000000000000000000001", "version": 1, "offset": 0}),
         ),
         ("accountKey.status", json!({})),
         ("accountKey.create", json!({"requestId": "request-1"})),
@@ -212,7 +218,7 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
         ("accountKey.devices", json!({})),
         (
             "accountKey.removeDevice",
-            json!({"requestId": "request-1", "deviceId": "sample-1"}),
+            json!({"requestId": "request-1", "deviceId": "device_00000000000000000000000000000001"}),
         ),
         (
             "accountKey.setServerAccess",
