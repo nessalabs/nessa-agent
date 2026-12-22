@@ -5,7 +5,8 @@ mod write;
 
 pub use links::{decide_link, decide_release, LinkDecision, LinkFacts, Release, ReleaseFacts};
 pub use write::{
-    decide_write, Receipt, Refusal, Room, Standing, Target, WholeWriter, WriteAsk, WriteDecision,
+    decide_write, room_left, Held, Receipt, Refusal, Room, RoomLeft, Standing, Target, WholeWriter,
+    WriteAsk, WriteDecision,
 };
 
 pub const MAX_VERSIONS: u32 = 200;

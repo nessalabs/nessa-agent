@@ -770,7 +770,7 @@ const artifactVersions = (() => {
     d.ConversationArtifactReference.properties.quote.maxLength !== quote ||
     d.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"] !== quote ||
     ownedConstant(
-      "crates/nessa-conversation/src/domain/artifact_comments.rs",
+      "crates/nessa-artifacts/src/domain/comments.rs",
       "MAX_QUOTE_BYTES",
       "usize",
     ) !== quote
@@ -780,7 +780,7 @@ const artifactVersions = (() => {
     )
 }
 {
-  const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
+  const comments = "crates/nessa-artifacts/src/domain/comments.rs"
   const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
   if (
     schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
@@ -790,7 +790,7 @@ const artifactVersions = (() => {
     schema.$defs.ArtifactRepliesResult.properties.replies.maxItems !== replies
   )
     throw new Error(
-      "The product schema's comment bounds drifted from nessa-conversation's ArtifactCommentLimits",
+      "The product schema's comment bounds drifted from nessa-artifacts' ArtifactCommentLimits",
     )
 }
 // An app package past one frame travels as a transfer: the most bytes one

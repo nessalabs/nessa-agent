@@ -2,6 +2,7 @@
 
 pub(super) mod cedar;
 pub(super) mod desktop_call;
+pub(super) mod folder;
 pub(super) mod grants;
 pub(super) mod inline;
 pub(super) mod launcher;

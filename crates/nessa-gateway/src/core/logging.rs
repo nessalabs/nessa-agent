@@ -25,7 +25,7 @@ pub const DEFAULT_FILTER: &str = concat!(
     // The gateway, and the crates split out of it: their lines are its lines.
     "nessa_server=info,nessa_gateway=info,nessa_conversation=info,",
     "nessa_https_archives=info,nessa_login_shell=info,nessa_catalog=info,nessa_deployment=info,nessa_postgres=info,nessa_sql=info,",
-    "nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_copies=info,nessa_device_pairing=info,",
+    "nessa_artifacts=info,nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_copies=info,nessa_device_pairing=info,",
     "nessa_env_serve=info,nessa_enterprise=info,nessa_issues=info,nessa_docs=info,nessa_github_provider=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,",
     "nessa_agent_launch=info,nessa_login_shell=info,nessa_model_egress=info,nessa_sandbox=info,nessa_webhooks=info,",
     "nessa_secrets=info,nessa_kms_aws=info,nessa_aws=info,nessa_aws_setup=info,nessa_cognito_aws=info,",

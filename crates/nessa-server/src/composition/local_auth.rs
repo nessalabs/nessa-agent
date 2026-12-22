@@ -2741,6 +2741,9 @@ async fn conversations(
                 )
             })?,
     ));
+    if let Some(store) = super::artifacts::open(leader, directory)? {
+        service.bind_artifacts(store);
+    }
     if let Some(opened) = leader.sql(&super::leader::ARTIFACT_COMMENTS) {
         service.bind_artifact_comments(Arc::new(
             crate::conversation::infrastructure::artifact_comments::SqlArtifactComments::new(

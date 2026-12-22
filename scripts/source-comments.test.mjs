@@ -1,5 +1,10 @@
 import assert from "node:assert/strict"
+import { execFileSync, spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
+import { fileURLToPath } from "node:url"
 
 import {
   addedProse,
@@ -369,4 +374,44 @@ test("isDoc recognizes /*! and rejects non-doc ////, /***, and /**/", () => {
     addedProse(sdk, "crates/nessa-sdk/src/lib.rs", new Set([1, 2, 3, 4])),
     [2, 3, 4],
   )
+})
+
+test("a comment that was already there is not called added when lines come in around it, and a new one still is", () => {
+  const repo = mkdtempSync(join(tmpdir(), "source-comments-"))
+  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" })
+  const path = "crates/bounds/src/generated.rs"
+  const doc = "/// Published bound from the schema."
+  const bound = (name) => `const ${name}: u8 = 0;`
+  const write = (lines) => writeFileSync(join(repo, path), `${lines.join("\n")}\n`)
+  const check = () =>
+    spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./source-comments.mjs", import.meta.url)),
+        "check",
+        "--base",
+        "HEAD",
+      ],
+      { cwd: repo, encoding: "utf8" },
+    )
+  try {
+    mkdirSync(join(repo, "crates/bounds/src"), { recursive: true })
+    git("init", "-q")
+    write(["C0", "C1", "C2", "C3"].flatMap((name) => [doc, bound(name)]))
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base")
+    const after = [
+      ...[doc, bound("C0"), doc, "}", "}", "}", bound("R0"), bound("N0")],
+      ...[bound("N3"), doc, bound("R1"), doc, bound("C3")],
+    ]
+    write(after)
+    const kept = check()
+    assert.equal(kept.status, 0, kept.stderr)
+    write([...after, "/// A comment nobody had written before.", bound("N4")])
+    const added = check()
+    assert.equal(added.status, 1)
+    assert.match(added.stderr, new RegExp(`${path}:14$`, "m"))
+  } finally {
+    rmSync(repo, { recursive: true, force: true })
+  }
 })

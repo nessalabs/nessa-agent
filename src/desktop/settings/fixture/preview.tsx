@@ -568,6 +568,8 @@ const pluginsAppsFixture = pluginsPreview
           : {},
     )
   : undefined
+if (pluginsAppsFixture && params.get("apps") === "unread")
+  pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
 if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
@@ -642,6 +644,8 @@ if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 
+const workspacesFixture =
+  pluginsPreview && params.get("workspaces") === "two" ? environmentsFixture() : undefined
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
@@ -737,6 +741,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                 <InstalledAppsProvider
                                   gateway={pluginsAppsFixture}
                                   installable={pluginsPreview ? true : undefined}
+                                  chooseAppFolder={
+                                    pluginsPreview ? async () => null : undefined
+                                  }
                                   outsideKeys={
                                     view === "outside-apps"
                                       ? outsideKeysFixture
@@ -755,7 +762,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                   >
                                     <TeamsProvider gateway={teamsPreview}>
                                       <ActiveWorkspaceProvider
-                                        controller={environments?.workspace}
+                                        controller={
+                                          (environments ?? workspacesFixture)?.workspace
+                                        }
                                       >
                                         <EnvironmentsProvider
                                           source={environments?.source}

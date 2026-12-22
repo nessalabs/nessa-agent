@@ -136,7 +136,12 @@ export default story(
       .getByRole("button", { name: "Plugins", exact: true })
       .click()
     await focusedOn(page, openOf(`app:${LAB}`), abort, "the added card")
-    assert.equal(await page.locator("[data-plugins-section]").count(), 0)
+    assert.equal(await page.locator(inSection("nessa", student)).count(), 0)
+    assert.equal(
+      await page.locator('[data-plugins-section="team"]').count(),
+      0,
+      "each added app has left what is offered",
+    )
     assert.equal(await page.locator("[data-plugins-refused]").count(), 0)
     assert.deepEqual(window.errors(), [])
   },

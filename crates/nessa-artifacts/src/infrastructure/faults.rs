@@ -1,15 +1,20 @@
 use crate::application::{
-    Artifact, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts, ChatLink,
-    LinkedArtifact, Released, RemovedArtifact, Written,
+    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
+    ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
+    LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
+    Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::BlobName;
+use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, PublishedFile},
+};
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     future::Future,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -174,7 +179,7 @@ impl ArtifactRecords for FaultyRecords {
     async fn release_chat(
         &self,
         conversation: ConversationId,
-        owner: Owner,
+        owner: ArtifactOwner,
         artifacts: ChatArtifacts,
         by: ActionContext,
         at_ms: u64,
@@ -227,6 +232,66 @@ impl ArtifactRecords for FaultyRecords {
 
     async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, RecordsError> {
         self.through(self.inner.audit(id)).await
+    }
+
+    async fn comments(&self, id: ArtifactId, after: u64) -> Result<CommentsRead, RecordsError> {
+        self.through(self.inner.comments(id, after)).await
+    }
+
+    async fn replies(
+        &self,
+        id: ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, RecordsError> {
+        self.through(self.inner.replies(id, thread, before)).await
+    }
+
+    async fn open_threads(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, RecordsError> {
+        self.through(self.inner.open_threads(conversation)).await
+    }
+
+    async fn room_left(
+        &self,
+        id: ArtifactId,
+        conversation: Option<ConversationId>,
+    ) -> Result<Option<RoomLeft>, RecordsError> {
+        self.through(self.inner.room_left(id, conversation)).await
+    }
+
+    async fn holds_thread(&self, id: ArtifactId, thread: CommentId) -> Result<bool, RecordsError> {
+        self.through(self.inner.holds_thread(id, thread)).await
+    }
+
+    async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, RecordsError> {
+        self.through(self.inner.comment(write)).await
+    }
+
+    async fn walk(&self, walk: LibraryWalk) -> Result<Vec<ListedArtifact>, RecordsError> {
+        self.through(self.inner.walk(walk)).await
+    }
+
+    async fn facets(
+        &self,
+        name_holds: Option<FoldedName>,
+        bound: FacetsBound,
+    ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
+        self.through(self.inner.facets(name_holds, bound)).await
+    }
+
+    async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {
+        self.through(self.inner.mark_opened(mark)).await
+    }
+
+    async fn published(
+        &self,
+        conversation: ConversationId,
+        file: PublishedFile,
+    ) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError> {
+        self.through(self.inner.published(conversation, file)).await
     }
 
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError> {

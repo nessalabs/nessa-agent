@@ -784,7 +784,7 @@ async fn an_agent_reads_one_version_of_a_document_in_pages() {
 #[tokio::test]
 async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     use crate::application::{CommentAsk, CommentReader};
-    use crate::domain::{CommentAuthorKind, CommentText};
+    use nessa_artifacts::domain::{CommentAuthorKind, CommentText};
     use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
     let comments = tempfile::tempdir().unwrap();
@@ -977,7 +977,7 @@ fn bind_comments(fixture: &Published) -> tempfile::TempDir {
 #[tokio::test]
 async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it() {
     use crate::application::CommentAsk;
-    use crate::domain::CommentText;
+    use nessa_artifacts::domain::CommentText;
     use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
     let _comments = bind_comments(&fixture);
@@ -1086,7 +1086,7 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
 #[tokio::test]
 async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads() {
     use crate::application::{ArtifactsPage, CommentAsk};
-    use crate::domain::CommentText;
+    use nessa_artifacts::domain::CommentText;
     use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
     let _comments = bind_comments(&fixture);
@@ -1289,7 +1289,7 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
 #[tokio::test]
 async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     use crate::application::{CommentAsk, ConversationError, SubmittedArtifact};
-    use crate::domain::CommentText;
+    use nessa_artifacts::domain::CommentText;
     use nessa_sdk::application::agent_execution::sessions::ArtifactId;
     let fixture = published().await;
     let _comments = bind_comments(&fixture);

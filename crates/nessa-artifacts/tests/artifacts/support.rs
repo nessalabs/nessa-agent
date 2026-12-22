@@ -1,6 +1,7 @@
 use nessa_artifacts::{
     application::{
-        ArtifactBytes, ArtifactRecords, ArtifactStore, ArtifactStoreError, RecordsError,
+        ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactStoreError,
+        RecordsError,
     },
     application::{ArtifactWrite, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written},
     domain::{Refusal, WholeWriter},
@@ -9,7 +10,7 @@ use nessa_artifacts::{
         RecordsFault, SqlArtifactRecords, SCHEMA,
     },
 };
-use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
@@ -180,15 +181,25 @@ pub fn organization() -> OrganizationId {
     OrganizationId::new("org").unwrap()
 }
 
-pub fn ann() -> Owner {
-    Owner::person(organization(), PrincipalId::new("ann").unwrap())
+fn ours(owner: Owner) -> ArtifactOwner {
+    ArtifactOwner {
+        owner,
+        app: AppNamespace::Nessa,
+    }
 }
 
-pub fn team() -> Owner {
-    Owner::new(
+pub fn ann() -> ArtifactOwner {
+    ours(Owner::person(
+        organization(),
+        PrincipalId::new("ann").unwrap(),
+    ))
+}
+
+pub fn team() -> ArtifactOwner {
+    ours(Owner::new(
         organization(),
         OwnerRef::Group(GroupId::new("team").unwrap()),
-    )
+    ))
 }
 
 pub fn by(request: &str) -> ActionContext {
@@ -223,7 +234,7 @@ pub fn publish(chat_number: u8, called: &str) -> ArtifactWrite {
     publish_as(chat_number, called, ann())
 }
 
-pub fn publish_as(chat_number: u8, called: &str, owner: Owner) -> ArtifactWrite {
+pub fn publish_as(chat_number: u8, called: &str, owner: ArtifactOwner) -> ArtifactWrite {
     ArtifactWrite {
         target: WriteTarget::Named {
             conversation: chat(chat_number),

@@ -487,6 +487,31 @@
           "additionalAttributes": false
         }
       },
+      "Artifact": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "organization": {
+              "type": "String",
+              "required": true
+            },
+            "owner": {
+              "type": "Entity",
+              "name": "Owner",
+              "required": true
+            },
+            "ownerKind": {
+              "type": "String",
+              "required": true
+            },
+            "appNamespace": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
       "AgentTurn": {
         "memberOfTypes": ["Owner"],
         "shape": {
@@ -812,7 +837,7 @@
       "artifact.read": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
-          "resourceTypes": ["Conversation"],
+          "resourceTypes": ["Conversation", "Artifact"],
           "context": {
             "type": "Ask"
           }
@@ -831,6 +856,15 @@
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
           "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "artifact.edit": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Artifact"],
           "context": {
             "type": "Ask"
           }

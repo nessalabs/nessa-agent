@@ -110,6 +110,8 @@ export function sampleInstalledApps({
   readonly unfinished?: readonly string[]
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
+  const turnedOff = new Map<string, Set<AppCapability>>()
+  const offOf = (appId: string) => turnedOff.get(appId) ?? new Set<AppCapability>()
   const mounted = new Set(pinned)
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
@@ -164,7 +166,13 @@ export function sampleInstalledApps({
 
   return {
     pageStarter: async () => studentPackage(),
-    review: async () => (await studentPackage()).review,
+    review: async (pkg) => {
+      const found = [...(await packages()).values()].find(
+        (each) => each.package.manifest === pkg.manifest,
+      )
+      if (!found) throw new NessaRpcError("app_package_invalid", "Not a sample app")
+      return found.review
+    },
     install: async (_pkg, reviewedDigest) => {
       const app = [...(await packages()).values()].find(
         ({ review }) => review.digest === reviewedDigest,
@@ -201,6 +209,7 @@ export function sampleInstalledApps({
     uninstall: async (appId) => {
       await installedPackage(appId)
       installed.delete(appId)
+      turnedOff.delete(appId)
       mounted.delete(appId)
     },
     setMounted: async (appId, sidebar) => {
@@ -209,8 +218,17 @@ export function sampleInstalledApps({
       else mounted.delete(appId)
       return listed(appId)
     },
-    setPermission: async () => {
-      throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
+    permissions: async (appId) => ({
+      requested: (await installedPackage(appId)).review.requestedCapabilities,
+      turnedOff: [...offOf(appId)],
+    }),
+    setPermission: async (appId, permission, on) => {
+      await installedPackage(appId)
+      const off = offOf(appId)
+      if (on) off.delete(permission)
+      else off.add(permission)
+      turnedOff.set(appId, off)
+      return [...off]
     },
     issueCredential: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")

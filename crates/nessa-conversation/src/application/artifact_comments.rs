@@ -1,7 +1,7 @@
-use crate::domain::{
+use async_trait::async_trait;
+use nessa_artifacts::domain::{
     CommentAuthor, CommentChange, CommentId, CommentRefusal, CommentReply, CommentThread,
 };
-use async_trait::async_trait;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::collections::HashMap;

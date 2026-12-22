@@ -14,6 +14,7 @@ import {
   type AppsInstalledResult,
   type AppsIssueCredentialResult,
   type AppsPackageResult,
+  type AppsPermissionsResult,
   type AppsRevokeCredentialsResult,
   type AppsSetMountedResult,
   type AppsSetPermissionResult,
@@ -36,6 +37,11 @@ import { fromBase64, readTransfer, sha256 } from "./transfers.js"
  * review until it is untrusted here. Trust is kept gateway-wide, so only the
  * owner's own surfaces may read or change it.
  */
+export type AppPermissions = {
+  readonly requested: readonly AppCapability[]
+  readonly turnedOff: readonly AppCapability[]
+}
+
 export type AppSetupChoice = {
   readonly turnedOff?: readonly AppCapability[]
   readonly mountedSidebar?: boolean
@@ -137,6 +143,7 @@ export type AppsApi = {
     requestId: string,
   ): Promise<readonly string[]>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  permissions(appId: string): Promise<AppPermissions>
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -332,6 +339,17 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         throw new Error("Invalid app mount response")
       }
       return installedApp(answer.app)
+    },
+    permissions: async (appId) => {
+      const answer = (await session.request(ProductMethod.AppsPermissions, {
+        appId,
+      })) as AppsPermissionsResult
+      if (
+        answer.appId !== appId ||
+        answer.turnedOff.some((name) => !answer.requested.includes(name))
+      )
+        throw new Error("Invalid app permissions response")
+      return { requested: answer.requested, turnedOff: answer.turnedOff }
     },
     setPermission: async (appId, permission, on, requestId) =>
       echoed(

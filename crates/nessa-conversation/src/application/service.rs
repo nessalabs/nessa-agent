@@ -1348,6 +1348,7 @@ struct Inner {
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
     artifact_comments: OnceLock<Arc<dyn super::ArtifactCommentStore>>,
+    artifact_store: OnceLock<nessa_artifacts::application::ArtifactStore>,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
     /// What each credential was issued to, for telling which device sent a
@@ -2065,6 +2066,7 @@ impl ConversationService {
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
                 artifact_comments: OnceLock::new(),
+                artifact_store: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),

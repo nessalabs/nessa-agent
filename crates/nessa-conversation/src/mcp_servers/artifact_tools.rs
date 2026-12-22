@@ -3,11 +3,11 @@ use crate::application::{
     ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
     READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
-use crate::domain::{
-    ArtifactCommentLimits, ArtifactEdit, ArtifactEdits, CommentAuthorKind, CommentId, CommentReply,
-    CommentText,
-};
+use crate::domain::{ArtifactEdit, ArtifactEdits};
 use crate::mcp_servers::owner_ask::{parse, supplied};
+use nessa_artifacts::domain::{
+    ArtifactCommentLimits, CommentAuthorKind, CommentId, CommentReply, CommentText,
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactRecord};
 use serde::Deserialize;

@@ -1,12 +1,16 @@
-use crate::support::*;
+use crate::{comments, support::*};
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
     application::{
-        ArtifactWrite, AuditAction, ChatArtifacts, VersionAsk, WriteRequest, WriteTarget,
+        ArtifactOwner, ArtifactWrite, AuditAction, ChatArtifacts, VersionAsk, WriteRequest,
+        WriteTarget,
     },
-    domain::{BlobName, Refusal, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS},
+    domain::{
+        BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
+    },
     infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault},
 };
+use nessa_auth::domain::AppNamespace;
 use nessa_sdk::{
     application::agent_execution::sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
     domain::common::value_objects::Sha256Digest,
@@ -673,7 +677,7 @@ async fn spec_artstore_010_each_change_is_kept_with_its_cause() {
             .unwrap();
         world
             .store
-            .move_owner(chat(1), ann(), team(), by("move"), 5)
+            .move_owner(chat(1), ann().owner, team().owner, by("move"), 5)
             .await
             .unwrap();
         world
@@ -796,7 +800,7 @@ async fn spec_artstore_012_a_moved_chat_takes_the_artifacts_made_in_it() {
             .unwrap();
         let moved = world
             .store
-            .move_owner(chat(1), ann(), team(), by("move"), 3)
+            .move_owner(chat(1), ann().owner, team().owner, by("move"), 3)
             .await
             .unwrap();
         assert_eq!(moved.len(), 1);
@@ -816,7 +820,7 @@ async fn spec_artstore_012_moving_twice_changes_nothing() {
         let mv = || {
             world
                 .store
-                .move_owner(chat(1), ann(), team(), by("move"), 3)
+                .move_owner(chat(1), ann().owner, team().owner, by("move"), 3)
         };
         assert_eq!(mv().await.unwrap()[0].change, made.change + 1);
         assert!(mv().await.unwrap().is_empty(), "{}", world.kind);
@@ -844,6 +848,50 @@ async fn spec_artstore_015_chat_bytes_full() {
             world.kind
         );
         assert_eq!(world.store.in_chat(chat(1)).await.unwrap(), before);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_015_room_left_is_what_the_next_write_may_hold() {
+    for world in worlds() {
+        let most = PublishedFile::MAX_BYTES;
+        let write = |name: &str, size| world.records.write(publish(1, name), sized(size));
+        let plan = write("plan.txt", most).await.unwrap().id;
+        for other in 0..6 {
+            write(&format!("{other}.txt"), most).await.unwrap();
+        }
+        write("last.txt", most - 10).await.unwrap();
+        let left = |conversation| world.store.room_left(plan, conversation);
+        let bytes = |left: Option<RoomLeft>| left.unwrap().bytes;
+        assert_eq!(
+            left(Some(chat(1))).await.unwrap(),
+            Some(RoomLeft {
+                versions: MAX_VERSIONS - 1,
+                bytes: 10,
+            }),
+            "{}",
+            world.kind
+        );
+        assert_eq!(bytes(left(None).await.unwrap()), most);
+        assert_eq!(left(Some(chat(2))).await.unwrap(), None);
+        world
+            .store
+            .link(plan, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        assert_eq!(bytes(left(Some(chat(2))).await.unwrap()), most);
+        assert_eq!(
+            write("plan.txt", 11).await,
+            Err(RecordsError::Refused(Refusal::Quota))
+        );
+        assert_eq!(write("plan.txt", 10).await.unwrap().version, 2);
+        assert_eq!(bytes(left(Some(chat(1))).await.unwrap()), 0);
+        assert_eq!(
+            world.store.room_left(fresh(), None).await.unwrap(),
+            None,
+            "{}",
+            world.kind
+        );
     }
 }
 
@@ -876,6 +924,47 @@ async fn spec_artstore_015_owner_bytes_full() {
             .write(unlinked(team()), sized(1))
             .await
             .is_ok());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_015_every_app_of_an_owner_counts() {
+    for world in worlds() {
+        let notes = ArtifactOwner {
+            app: AppNamespace::extension("notes").unwrap(),
+            ..ann()
+        };
+        let made = world.publish(1, "plan.txt", "ours").await.id;
+        let write = |number: u32| {
+            let target = WriteTarget::Unlinked {
+                owner: notes.clone(),
+                name: name(&format!("{number}.txt")),
+                fresh: fresh(),
+            };
+            world.records.write(
+                ArtifactWrite {
+                    target,
+                    ..publish(1, "unused")
+                },
+                sized(PublishedFile::MAX_BYTES),
+            )
+        };
+        for number in 0..1_023 {
+            write(number).await.unwrap();
+        }
+        assert_eq!(
+            world.store.room_left(made, None).await.unwrap(),
+            Some(RoomLeft {
+                versions: MAX_VERSIONS - 1,
+                bytes: PublishedFile::MAX_BYTES - 4,
+            }),
+            "{}",
+            world.kind
+        );
+        assert_eq!(
+            write(1_023).await,
+            Err(RecordsError::Refused(Refusal::OwnerFull))
+        );
     }
 }
 
@@ -935,7 +1024,7 @@ async fn spec_artstore_010_a_version_keeps_what_it_replaced_and_answered() {
             .write(b"two".to_vec(), whole(Some(replaced.clone())))
             .await
             .unwrap();
-        let comment = fresh();
+        let comment = comments::thread_on(&world, made.id).await;
         let patch = document(VersionAsk::Patch {
             from: 2,
             comment: Some(comment),
@@ -1303,4 +1392,53 @@ async fn spec_artstore_001_a_file_is_recorded_only_by_the_store_that_wrote_it() 
     assert_eq!(first.text(made.id, 1).await, "one");
     assert_eq!(second.store.artifact(made.id).await.unwrap(), None);
     assert_eq!(second.files().await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_011_an_artifact_belongs_to_the_app_it_was_made_through() {
+    for world in worlds() {
+        let notes = ArtifactOwner {
+            app: AppNamespace::extension("notes").unwrap(),
+            ..ann()
+        };
+        let ours = world.publish(1, "plan.txt", "ours").await;
+        world
+            .store
+            .link(ours.id, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        let theirs = world
+            .store
+            .write(b"theirs".to_vec(), publish_as(2, "plan.txt", notes.clone()))
+            .await
+            .unwrap();
+        assert_ne!(theirs.id, ours.id, "{}", world.kind);
+        let read = |id| {
+            let store = world.store.clone();
+            async move { store.artifact(id).await.unwrap().map(|kept| kept.owner) }
+        };
+        assert_eq!(read(theirs.id).await, Some(notes.clone()));
+        world
+            .store
+            .move_owner(chat(2), ann().owner, team().owner, by("move"), 3)
+            .await
+            .unwrap();
+        let moved = ArtifactOwner {
+            app: notes.app,
+            ..team()
+        };
+        assert_eq!(read(theirs.id).await, Some(moved.clone()));
+        world
+            .store
+            .unlink(ours.id, chat(1), by("unlink"), 4)
+            .await
+            .unwrap();
+        world
+            .store
+            .release_chat(chat(2), moved, ChatArtifacts::Delete, by("d"), 5)
+            .await
+            .unwrap();
+        assert_eq!(read(theirs.id).await, None);
+        assert_eq!(read(ours.id).await, Some(ann()), "{}", world.kind);
+    }
 }

@@ -51,6 +51,8 @@ jobs:
       - uses: ./.github/actions/pnpm-install
       - name: Lease contract on memory and Postgres, record store fenced on Postgres
         run: cargo test -p nessa-deployment -p nessa-postgres -p nessa-sql -p nessa-secrets -p nessa-aws -p nessa-kms-aws -p nessa-copies
+      - name: Artifacts on the same rules over memory, SQLite and Postgres
+        run: cargo test -p nessa-artifacts
       - name: Browser sessions on the fenced Postgres store
         run: cargo test -p nessa-gateway --lib browser_session
       - name: Live document log and versions on Postgres

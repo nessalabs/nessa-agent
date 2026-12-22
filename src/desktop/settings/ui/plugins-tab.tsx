@@ -24,11 +24,18 @@ import {
   useAppChanges,
   type AppChangesHeld,
 } from "../../installed-apps/ui/use-app-changes"
+import { useAppFolder } from "../../installed-apps/ui/use-app-folder"
 import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../ui/menu"
 import { MarkTile } from "../../ui/mark-tile"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
@@ -67,6 +74,7 @@ import {
   settingsHeadingId,
   useOwnHeader,
 } from "./settings-controls"
+import { useActiveWorkspace } from "../../workspace"
 import { serverIcons, useMcpServerList } from "./use-mcp-servers"
 import "./plugins-tab.css"
 
@@ -135,6 +143,11 @@ function useCookieHelpersReading(): Reading<CookieHelperFacts> {
   }
 }
 
+function useNamedWorkspace(): string | undefined {
+  const active = useActiveWorkspace()
+  return active && active.workspaces.length > 1 ? active.activeLabel : undefined
+}
+
 function usePluginSources(catalogue: PluginSources["catalogue"]): PluginSources {
   return {
     app: useAppsReading(),
@@ -153,8 +166,9 @@ function ownerTrail(tab: SettingsTabId): string {
 
 export function PluginsTab() {
   const catalogue = useAppCatalogue()
+  const workspace = useNamedWorkspace()
   const sources = usePluginSources(catalogue.reading)
-  const listing = pluginsListing(sources)
+  const listing = pluginsListing(sources, workspace)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
   const { add } = catalogue
@@ -162,6 +176,7 @@ export function PluginsTab() {
   const changes = useAppChanges()
   const { running, refused } = changes.state
   const { dismiss } = changes
+  const addFolder = useAppFolder()
   const said = changeShown(listing, changes.state)
   const settled = refused !== undefined && said === undefined
   useEffect(() => {
@@ -242,6 +257,8 @@ export function PluginsTab() {
     )
   const cards = searchPlugins(listing.cards, query)
   const sections = offerSections(searchPlugins(listing.offers, query))
+  const fromFolder = refused?.change === "folder" ? refused : undefined
+  const addServer = () => openTab("integrations")
   const saidByCard = [...cards, ...sections.flatMap((section) => section.cards)].some(
     (card) => card.id === said?.card,
   )
@@ -267,10 +284,42 @@ export function PluginsTab() {
           value={query}
           onValueChange={setQuery}
         />
-        <Button size="sm" onClick={() => openTab("integrations")} data-plugins-add="">
-          Add MCP server…
-        </Button>
+        {addFolder ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" data-plugins-add="">
+                Add
+                <DesktopIcon name="chevronDown" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <MenuItem
+                disabled={running !== undefined}
+                onSelect={addFolder}
+                data-plugins-add-folder=""
+              >
+                App from a folder…
+              </MenuItem>
+              <MenuItem onSelect={addServer} data-plugins-add-server="">
+                <span className="settings-plugins-add-label">
+                  {workspace === undefined
+                    ? "MCP server…"
+                    : `MCP server for ${workspace}…`}
+                </span>
+              </MenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Button size="sm" onClick={addServer} data-plugins-add="">
+            <span className="settings-plugins-add-label">
+              {workspace === undefined
+                ? "Add MCP server…"
+                : `Add MCP server for ${workspace}…`}
+            </span>
+          </Button>
+        )}
       </div>
+      {fromFolder ? <Refusal words={fromFolder.words} /> : null}
       {cards.length > 0 || sections.length === 0 || query.trim() === "" ? (
         <h2 className="settings-plugins-heading">Installed</h2>
       ) : null}
@@ -334,7 +383,7 @@ export function PluginsTab() {
           </div>
         </section>
       ))}
-      {saidByCard ? null : <Refusal words={said?.words} />}
+      {saidByCard || fromFolder ? null : <Refusal words={said?.words} />}
       {sections.length > 0 && !onAdd ? (
         <p className="settings-plugins-note">{addedElsewhere}</p>
       ) : null}

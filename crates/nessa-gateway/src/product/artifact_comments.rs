@@ -3,7 +3,7 @@ use crate::conversation::application::{
     ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
     ConversationCaller, ConversationError, ConversationService, ShownThread,
 };
-use crate::conversation::domain::{
+use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentId,
     CommentReply, CommentText,
 };
@@ -137,7 +137,7 @@ pub(super) async fn write(
 async fn names<'a>(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    threads: impl Iterator<Item = &'a crate::conversation::domain::CommentThread>,
+    threads: impl Iterator<Item = &'a nessa_artifacts::domain::CommentThread>,
 ) -> BTreeMap<PrincipalId, PersonName> {
     let people: Vec<PrincipalId> = threads
         .flat_map(|thread| {
