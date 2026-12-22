@@ -23,10 +23,6 @@ Space with the tab strip projects already have.
   is a fact about it that can go away.
 - A chat missing from the list may be archived, not loaded yet, or deleted. Only
   its computer knows which, so the window asks it. No answer says nothing.
-- Today a gateway deletes a chat's artifacts with the chat, so a tab open on one
-  learns that the artifact went too. A new chat for an artifact whose chat was
-  deleted is reached once artifacts outlive their chats; until then only sample
-  data and the tests reach it.
 
 ## State and events
 

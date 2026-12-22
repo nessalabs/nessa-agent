@@ -146,7 +146,7 @@ pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
     }
     let read = || -> rusqlite::Result<i64> {
         let connection =
-            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         let fenced: i64 = connection.query_row(
             "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nessa_store_fence'",
             [],

@@ -118,7 +118,7 @@ the window, so a rare place can read the whole listing, a page at a time.
 - In the layout without tabs, an artifact opens beside its chat, so New artifact
   is not offered there.
 - The window writes in an artifact only through a chat or a live document. A new
-  artifact is written in as soon as the live document view is in the window.
+  artifact has no chat, so it is written in live.
 - The Conversations project keeps no folders. What is in it is in no project for
   the gateway, so its folders are the ones of the Artifacts tab.
 - The window makes no folder inside another. One made by another program is shown

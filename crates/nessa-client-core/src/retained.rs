@@ -737,6 +737,7 @@ impl StoppableConnector {
             Ordering::SeqCst,
         );
         let socket = connected?;
+        socket.set_nodelay(true)?;
         let handle = self.ending.register(&socket)?;
         Ok(Socket::new(socket, self.ending.stop.clone(), handle))
     }
