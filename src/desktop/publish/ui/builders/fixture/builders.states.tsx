@@ -124,6 +124,19 @@ export const DraftPublishLost = {
     await find({ text: "Try again" })
   },
 } satisfies State
+export const DraftPublishRefused = {
+  ...state("build-draft", strip, () => ({
+    change: async () => {
+      throw new CloudRefused({ kind: "paused" })
+    },
+  })),
+  name: "Draft, publish refused",
+  tags: ["error"],
+  play: async ({ press, find }) => {
+    await press("Publish draft")
+    await find({ text: "Publishing is paused for your account." })
+  },
+} satisfies State
 export const DraftOld = { ...state("build-draft-old", strip), name: "Draft, old" }
 
 const dialogs = {

@@ -3,18 +3,12 @@
   flex-direction: column;
 }
 
-.building-note {
-  margin: 12px 0 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-body);
-  line-height: 1.5;
-}
-
 .building-unread {
   font-size: var(--desktop-text-body);
 }
 
-.building-note[data-refused] {
+.building-note[data-refused],
+.building-strip small[data-refused] {
   color: var(--destructive);
 }
 

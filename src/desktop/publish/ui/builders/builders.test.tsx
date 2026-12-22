@@ -763,6 +763,21 @@ describe("what a press says when it does not go through", () => {
     await show(tab(await source.page(pageId)))
     await press("Test it first")
     expect(shown()).toContain(refusalWords({ kind: "paused" }))
+    expect(document.querySelector("[data-refused]")).not.toBeNull()
+  })
+
+  it("[BUILDUI-006|test|every-refusal] a refusal in the strip looks refused", async () => {
+    const { show } = worldOf("build-draft", {
+      change: async () => {
+        throw new CloudRefused({ kind: "paused" })
+      },
+    })
+    await show(strip)
+    expect(document.querySelector("[data-refused]")).toBeNull()
+    await press("Publish draft")
+    expect(document.querySelector("[data-refused]")?.textContent).toContain(
+      refusalWords({ kind: "paused" }),
+    )
   })
 
   it("[BUILDUI-003|test|who-builds] someone who only views gets no draft controls", async () => {

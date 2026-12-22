@@ -24,6 +24,11 @@ const answers: Record<string, SourceChange> = {
       throw new CloudRefused({ kind: "unanswered" })
     },
   }),
+  refused: () => ({
+    change: async () => {
+      throw new CloudRefused({ kind: "paused" })
+    },
+  }),
   waiting: () => ({ bring: never }),
 }
 const named = <T,>(table: Record<string, T>, name: string | null): T | undefined =>
