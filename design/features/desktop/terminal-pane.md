@@ -29,6 +29,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: terminal-open-unavailable-raises-toast-and-logs-nothing
 - **TERM-003**: In a project's tab, a freshly opened terminal's grid, its first row with the prompt and cursor, starts at least a gutter (8 px) below the project's tab strip, at every width, and no header button lies over that row. A terminal alone in its tab keeps no header row: its name and its close are the tab's, and Terminal Details sits in the bottom right corner, shown under the pointer or keyboard focus. A terminal beside another pane in the tab keeps its header row, its first row a gutter below the header's buttons, as in a workspace pane.
   Required scenarios: terminal-tab-first-row-clears-header
+- **TERM-004**: A terminal has one tab. Opening one whose tab was moved out of its project, or parked, brings that tab back to the project; no second tab stays behind.
+  Required scenarios: terminal-opened-again-has-one-tab
 
 ## Plan
 

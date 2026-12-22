@@ -229,6 +229,54 @@ fn a_sqlite_fence_is_read_without_raising_it() {
 }
 
 #[test]
+fn a_store_killed_part_way_through_a_write_gives_its_fence_and_opens_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = |name: &str| {
+        let folder = directory.path().join(name);
+        nessa_local_storage::create_directory(&folder).unwrap();
+        folder.join("store.sqlite3")
+    };
+    let journal = |path: &std::path::Path| path.with_extension("sqlite3-journal");
+    let (live, killed) = (private("live"), private("killed"));
+    let store = SqlStore::sqlite(&live, SCHEMA, epoch(4)).unwrap();
+    store
+        .write(|tx| -> Result<u64, SqlError> {
+            tx.execute(
+                "INSERT INTO items(id, n, f) VALUES('kept', 7, 0)",
+                params![],
+            )
+        })
+        .unwrap();
+    drop(store);
+    let writer = nessa_local_database::rusqlite::Connection::open(&live).unwrap();
+    writer
+        .execute_batch(
+            "PRAGMA cache_size = 1;
+             BEGIN IMMEDIATE;
+             UPDATE nessa_store_fence SET epoch = 9;
+             UPDATE items SET n = 8;
+             WITH RECURSIVE many(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM many WHERE k < 4000)
+             INSERT INTO items(id, n, f) SELECT 'lost' || k, k, 0 FROM many;",
+        )
+        .unwrap();
+    std::fs::copy(&live, &killed).unwrap();
+    std::fs::copy(journal(&live), journal(&killed)).unwrap();
+    drop(writer);
+
+    assert_eq!(SqlStore::sqlite_fence(&killed).unwrap(), 4);
+    let store = SqlStore::sqlite(&killed, SCHEMA, epoch(5)).unwrap();
+    let rows: Vec<i64> = store
+        .read(|tx| -> Result<Vec<i64>, SqlError> {
+            tx.query("SELECT n FROM items", params![])?
+                .iter()
+                .map(|row| row.get(0))
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(rows, [7]);
+}
+
+#[test]
 fn sqlite_store_keeps_the_contract() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
