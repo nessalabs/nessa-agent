@@ -9,6 +9,7 @@ import {
   type AccountKeyChange,
   type AccountKeySource,
   type AccountKeyStanding,
+  type KeyDevice,
   type KeyRequest,
 } from "../../cloud"
 import {
@@ -45,12 +46,17 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s) {
+async function shows(
+  seed: AccountKeyStanding,
+  wrap = (s: AccountKeySource) => s,
+  others: readonly KeyDevice[] = [],
+) {
   const world = standInWorld()
-  const inner = inMemoryAccountKey(seed, world.ports)
+  const inner = inMemoryAccountKey(seed, world.ports, undefined, others)
   const sent: { id: string; change: AccountKeyChange }[] = []
   const accountKey = wrap({
     standing: inner.standing,
+    devices: inner.devices,
     follow: inner.follow,
     change: (id, change) => {
       sent.push({ id, change })
@@ -577,6 +583,7 @@ describe("a key somebody replaced", () => {
     let now: AccountKeyStanding = replaced
     let tell = () => {}
     const { sent } = await shows(replaced, (inner) => ({
+      devices: inner.devices,
       standing: async () => now,
       follow: (changed) => {
         const stop = inner.follow(changed)
@@ -724,6 +731,115 @@ describe("a replaced key beside other dialogs", () => {
     expect(dialogs()).toBe(1)
     await closes()
     expect(dialog()).toBeNull()
+  })
+})
+
+describe("the person's computers", () => {
+  const other = (deviceId: string, name: string): KeyDevice => ({
+    deviceId,
+    name,
+    kind: "computer",
+    here: false,
+  })
+  const others = [other("mini", "Mac mini"), other("old", "Old laptop")]
+  const names = () =>
+    [...document.querySelectorAll("[data-account-key-computer]")].map((each) =>
+      each.getAttribute("data-account-key-computer"),
+    )
+  const same = (source: AccountKeySource) => source
+  const pressRemove = async (name: string) => {
+    const found = document.querySelector<HTMLElement>(`[aria-label="Remove ${name}"]`)
+    if (!found) throw new Error(`Nothing removes ${name}`)
+    await act(async () => found.click())
+  }
+
+  it("ACCOUNTKEY-016 every-computer: lists them all, and offers to remove the others only", async () => {
+    await shows(onlyMe, same, others)
+    await press("See all…")
+    expect(names()).toEqual(["here", "mini", "old"])
+    expect(document.querySelectorAll('[aria-label^="Remove "]')).toHaveLength(2)
+    await press("Done")
+    expect(dialog()).toBeNull()
+  })
+
+  it("ACCOUNTKEY-016 with-the-code: removes the named one after a wrong code, and goes back to the list", async () => {
+    const { sent } = await shows(onlyMe, same, others)
+    await press("See all…")
+    await pressRemove("Old laptop")
+    expect(said()).toContain("Remove Old laptop?")
+    expect(said()).toContain("keeps what it already has")
+    expect(button("Remove")?.disabled).toBe(true)
+    await type("nope")
+    await press("Remove")
+    expect(said()).toContain("That code doesn’t fit")
+    expect(sent).toHaveLength(1)
+    await type(sampleRecoveryCode)
+    await press("Remove")
+    expect(names()).toEqual(["here", "mini"])
+    expect(sent.at(-1)?.change).toEqual({
+      kind: "remove_device",
+      deviceId: "old",
+      code: sampleRecoveryCode,
+    })
+    await pressRemove("Mac mini")
+    expect(dialog()?.querySelector("input")?.value).toBe("")
+  })
+
+  it("ACCOUNTKEY-016 lost-removal: a lost answer is sent again only for the same computer", async () => {
+    let lost = true
+    const { sent } = await shows(
+      onlyMe,
+      (source) => ({
+        ...source,
+        change: async (id, change) => {
+          if (lost) {
+            await source.change(id, { kind: "stop_servers" })
+            throw new CloudRefused({ kind: "unanswered" })
+          }
+          await source.change(`${id}-again`, change)
+        },
+      }),
+      others,
+    )
+    await press("See all…")
+    await pressRemove("Old laptop")
+    await type(sampleRecoveryCode)
+    await press("Remove")
+    expect(button("Remove")).toBeUndefined()
+    lost = false
+    await press("Try again")
+    expect(names()).toEqual(["here", "mini"])
+    expect(sent.map(({ change }) => change.kind)).toEqual([
+      "stop_servers",
+      "remove_device",
+    ])
+  })
+
+  it("ACCOUNTKEY-016 removed-elsewhere: a computer that left the list can't be removed here any more", async () => {
+    const { inner } = await shows(onlyMe, same, others)
+    await press("See all…")
+    await pressRemove("Old laptop")
+    await act(async () =>
+      inner.change("elsewhere", {
+        kind: "remove_device",
+        deviceId: "old",
+        code: sampleRecoveryCode,
+      }),
+    )
+    expect(names()).toEqual(["here", "mini"])
+  })
+
+  it("ACCOUNTKEY-016 failed-yes: Not me after a yes that may count points to the list", async () => {
+    await shows({ ...onlyMe, requests: [air] }, (source) => ({
+      ...source,
+      change: async () => {
+        throw new CloudRefused({ kind: "recovery_code_needed" })
+      },
+    }))
+    await press("Not me")
+    expect(said()).toContain("MacBook Air may already be in.")
+    expect(button("Approve")).toBeUndefined()
+    await press("Close")
   })
 })
 

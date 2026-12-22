@@ -1,5 +1,5 @@
 import type { AccountKeyChange, HeldChange } from "../../cloud"
-import { outcomeOf, refusalText, type Outcome } from "./refusals"
+import { againAfter, alertFor, outcomeOf, refusalText } from "./refusals"
 import type { HeardStanding } from "./who-can-unlock"
 
 export type ReplacedStep = "ask" | "code"
@@ -44,34 +44,13 @@ export function replacedView(
     ...view,
     doing: busy ? doingOf(asked) : undefined,
     alert: alertFor(outcome),
-    again:
-      outcome.kind === "unsure"
-        ? "change"
-        : outcome.kind === "unread"
-          ? "read"
-          : undefined,
+    again: againAfter(outcome),
   }
 }
 
 function doingOf(asked: AccountKeyChange | undefined) {
   if (asked?.kind === "accept_replaced") return "accept"
   return asked?.kind === "use_recovery_code" ? "take_back" : undefined
-}
-
-function alertFor(outcome: Outcome): string | undefined {
-  switch (outcome.kind) {
-    case "none":
-    case "busy":
-      return undefined
-    case "unread":
-      return refusalText(outcome.refusal)
-    case "unsure":
-      return `${refusalText(outcome.refusal)} Try again.`
-    case "refused":
-      return outcome.refusal.kind === "wrong_code"
-        ? "That code doesn’t fit. If you just made a new one, use the one you had before."
-        : refusalText(outcome.refusal)
-  }
 }
 
 export type NewCodeStep = "old_code" | "lost"
@@ -96,8 +75,6 @@ export function newCodeView(
     return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "reading" }
   if (standing.kind !== "open" || !standing.codeWaits) return { kind: "done" }
   const outcome = outcomeOf(change, refusal)
-  const again =
-    outcome.kind === "unsure" ? "change" : outcome.kind === "unread" ? "read" : undefined
   return {
     kind: step,
     busy: outcome.kind === "busy",
@@ -105,7 +82,7 @@ export function newCodeView(
       outcome.kind === "refused" && outcome.refusal.kind === "wrong_code"
         ? "That’s not your old recovery code. Check it and try again."
         : alertFor(outcome),
-    again,
+    again: againAfter(outcome),
   }
 }
 

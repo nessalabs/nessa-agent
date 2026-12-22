@@ -43,7 +43,10 @@ export function holdsRequest(
 ): boolean {
   if (readRefusal?.kind === "signed_out") return false
   if (change.kind === "none") return false
-  return change.kind !== "refused" || ["gone", "wrong_code"].includes(change.refusal.kind)
+  return (
+    change.kind !== "refused" ||
+    ["gone", "wrong_code", "recovery_code_needed"].includes(change.refusal.kind)
+  )
 }
 
 export interface AnswerView {
@@ -88,6 +91,12 @@ export function answerView(
     return {
       ...idle,
       alert: "The number changed. Close this and compare again.",
+      offers: "close",
+    }
+  if (refusal.kind === "recovery_code_needed")
+    return {
+      ...idle,
+      alert: `${name} may already be in. If it isn’t yours, remove it under “Your computers” in Settings › Accounts.`,
       offers: "close",
     }
   return { ...idle, alert: refusalText(refusal) }

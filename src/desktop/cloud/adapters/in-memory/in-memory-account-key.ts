@@ -1,5 +1,9 @@
 import type { AccountKeySource } from "../../application/ports"
-import type { AccountKeyChange, AccountKeyStanding } from "../../model/account-key"
+import type {
+  AccountKeyChange,
+  AccountKeyStanding,
+  KeyDevice,
+} from "../../model/account-key"
 import { CloudRefused } from "../../model/refusal"
 import { standIn, type StandInPorts } from "./stand-in"
 
@@ -7,6 +11,13 @@ export const sampleRecoveryCode = "7KQM-4TXD-91RA-VH3E"
 export const sampleNumber = "418207"
 export const askLasts = 10 * 60_000
 export const otherDeviceTakes = 2_000
+
+export const thisComputer: KeyDevice = {
+  deviceId: "here",
+  name: "MacBook Pro",
+  kind: "computer",
+  here: true,
+}
 
 const opened: Extract<AccountKeyStanding, { kind: "open" }> = {
   kind: "open",
@@ -127,7 +138,35 @@ function whileOpen(
         ? inPlace
         : refuse("wrong_code")
     }
+    case "remove_device":
+      return standing
   }
+}
+
+function devicesAfter(
+  devices: readonly KeyDevice[],
+  standing: AccountKeyStanding,
+  change: AccountKeyChange,
+): readonly KeyDevice[] {
+  if (change.kind === "remove_device" && standing.kind === "open") {
+    const removed = devices.find(({ deviceId }) => deviceId === change.deviceId)
+    if (!removed) return refuse("gone")
+    if (removed.here) return refuse("not_allowed")
+    if (!isSampleCode(change.code)) return refuse("wrong_code")
+    return devices.filter((each) => each !== removed)
+  }
+  if (change.kind === "use_recovery_code" && standing.kind === "replaced")
+    return devices.filter(({ here }) => here)
+  if (change.kind === "approve" && standing.kind === "open") {
+    const asked = standing.requests.find((each) => each.requestId === change.requestId)
+    return asked
+      ? [
+          ...devices,
+          { deviceId: asked.requestId, name: asked.name, kind: "computer", here: false },
+        ]
+      : devices
+  }
+  return devices
 }
 
 export interface InMemoryAccountKey extends AccountKeySource {
@@ -138,8 +177,10 @@ export function inMemoryAccountKey(
   seed: AccountKeyStanding,
   ports: StandInPorts,
   vaultHasCode: () => boolean = () => true,
+  others: readonly KeyDevice[] = [],
 ): InMemoryAccountKey {
   let standing = seed
+  let devices: readonly KeyDevice[] = [...others, thisComputer]
   let made = 0
   const current = () => (standing = asOf(standing, ports.now()))
   const hearOtherDevice = () => {
@@ -165,13 +206,18 @@ export function inMemoryAccountKey(
   const part = standIn<AccountKeyChange>(ports, (change) => {
     if (change.kind === "create" && !vaultHasCode()) refuse("recovery_code_missing")
     made += 1
-    standing = step(current(), change, ports.now(), `asked-${made}`)
+    const before = current()
+    const after = step(before, change, ports.now(), `asked-${made}`)
+    devices = devicesAfter(devices, before, change)
+    standing = after
     if (change.kind === "ask_devices") endInTime()
     if (change.kind === "ask_devices" || change.kind === "confirm") hearOtherDevice()
   })
   return {
     isOpen: () => current().kind === "open",
     standing: () => part.answer(current),
+    devices: () =>
+      part.answer(() => (current().kind === "open" ? devices : refuse("changed_since"))),
     change: part.change,
     follow: (changed) => {
       const stops = [part.follow(changed), endInTime()]
