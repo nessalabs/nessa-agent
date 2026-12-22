@@ -50,6 +50,7 @@ fn defaults() -> NessaCloudDefaults {
             "webUrl": WEB,
             "hooksUrl": "https://hooks.test/",
             "devicesUrl": DEVICES,
+            "pagesUrl": "https://nessa.page",
             "issuerPublicKey": text(&["publicKeys", "issuerPublic"]),
         })
         .to_string()

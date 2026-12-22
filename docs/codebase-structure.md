@@ -494,6 +494,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `publish/testing/`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
+  The screens for building an app together
+  ([rules](../design/features/desktop/building-together.md)) are in
+  `publish/ui/builders/`: the Builders tab, the draft strip, the two-changes box
+  and the copy box. What they may publish, and over which change number, is
+  decided in `publish/model/building.ts`. Their Lightbox states and
+  `building-preview.html` draw from `publish/ui/builders/fixture/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.
