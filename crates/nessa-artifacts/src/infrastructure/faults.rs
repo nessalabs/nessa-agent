@@ -45,6 +45,7 @@ pub enum RecordsFault {
     Deposed,
     Malformed,
     OutcomeLost,
+    PanicsAfter,
     Slow(Gate),
     SlowAnswer(Gate),
 }
@@ -115,6 +116,10 @@ impl FaultyRecords {
             Some(RecordsFault::OutcomeLost) => {
                 let _ = call.await;
                 Err(RecordsError::Unavailable("the outcome was lost".into()))
+            }
+            Some(RecordsFault::PanicsAfter) => {
+                let _ = call.await;
+                panic!("the records adapter panicked after its call")
             }
             Some(RecordsFault::SlowAnswer(gate)) => {
                 let answer = call.await;

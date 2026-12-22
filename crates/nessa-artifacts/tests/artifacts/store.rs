@@ -1,12 +1,14 @@
 use crate::support::*;
 use nessa_artifacts::{
     application::{ArtifactBytes, ArtifactStoreError, BytesError, RecordsError, StoredFile},
-    application::{ArtifactWrite, AuditAction, ChatArtifacts, WriteRequest, WriteTarget},
-    domain::{BlobName, Refusal, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS},
+    application::{
+        ArtifactWrite, AuditAction, ChatArtifacts, VersionAsk, WriteRequest, WriteTarget,
+    },
+    domain::{BlobName, Refusal, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS},
     infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault},
 };
 use nessa_sdk::{
-    application::agent_execution::sessions::{ArtifactId, PublishedFile},
+    application::agent_execution::sessions::{ArtifactId, ArtifactReplacement, PublishedFile},
     domain::common::value_objects::Sha256Digest,
 };
 use nessa_sql::Epoch;
@@ -110,6 +112,29 @@ async fn spec_artstore_001_an_unknown_outcome_keeps_the_file() {
         assert!(!again.added);
         assert_eq!(world.text(again.id, 1).await, "one");
         assert_eq!(world.files().await, 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_001_a_records_panic_after_its_commit_keeps_the_file() {
+    for world in worlds() {
+        world.records_faults.next(RecordsFault::PanicsAfter);
+        let unknown = world
+            .store
+            .write(b"one".to_vec(), asked(publish(1, "plan.txt"), "r1"))
+            .await;
+        assert!(matches!(
+            unknown,
+            Err(ArtifactStoreError::Records(RecordsError::Unavailable(_)))
+        ));
+        clock::sleep(Duration::from_millis(50)).await;
+        let linked = world.store.in_chat(chat(1)).await.unwrap();
+        assert_eq!(
+            world.text(linked[0].artifact.id, 1).await,
+            "one",
+            "{}",
+            world.kind
+        );
     }
 }
 
@@ -864,21 +889,13 @@ async fn a_version_reads_back_as_it_was_written() {
         let mut write = publish(1, "plan.md");
         write.version = draft("text/markdown");
         write.version.contributors = vec![by("second"), by("third")];
-        write.version.comment = Some(fresh());
-        write.version.replaced = Some(
-            nessa_sdk::application::agent_execution::sessions::ArtifactReplacement::from_overridden(
-                vec![0, 3],
-            )
-            .unwrap(),
-        );
         let expected = write.version.clone();
         let made = world.store.write(b"# Plan".to_vec(), write).await.unwrap();
         let (version, part) = world.store.read(made.id, 1, 2, 3).await.unwrap();
         assert_eq!(part, b"Pla");
         assert_eq!(version.contributors, expected.contributors);
         assert_eq!(version.author, expected.author);
-        assert_eq!(version.comment, expected.comment);
-        assert_eq!(version.replaced, expected.replaced);
+        assert_eq!((version.comment, version.replaced.as_ref()), (None, None));
         assert_eq!(version.source, expected.source);
         assert_eq!(version.file.size(), 6);
         assert_eq!(
@@ -887,6 +904,52 @@ async fn a_version_reads_back_as_it_was_written() {
             "{}",
             world.kind
         );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_010_a_version_keeps_what_it_replaced_and_answered() {
+    for world in worlds() {
+        let document = |ask| ArtifactWrite {
+            ask,
+            version: draft("text/markdown"),
+            ..publish(1, "plan.md")
+        };
+        let made = world
+            .store
+            .write(b"one".to_vec(), document(VersionAsk::Publish))
+            .await
+            .unwrap();
+        let whole = |replaced| {
+            document(VersionAsk::Whole {
+                base: 1,
+                by: WholeWriter::Agent,
+                replaced,
+            })
+        };
+        assert_eq!(
+            world.store.write(b"two".to_vec(), whole(None)).await,
+            Err(refused(Refusal::ReplaceRequired)),
+            "{}",
+            world.kind
+        );
+        let replaced = ArtifactReplacement::from_overridden(vec![0, 3]).unwrap();
+        world
+            .store
+            .write(b"two".to_vec(), whole(Some(replaced.clone())))
+            .await
+            .unwrap();
+        let comment = fresh();
+        let patch = document(VersionAsk::Patch {
+            from: 2,
+            comment: Some(comment),
+        });
+        world.store.write(b"three".to_vec(), patch).await.unwrap();
+        let versions = world.store.versions(made.id).await.unwrap();
+        assert_eq!(versions[1].replaced, Some(replaced));
+        assert_eq!(versions[1].comment, None);
+        assert_eq!(versions[2].replaced, None);
+        assert_eq!(versions[2].comment, Some(comment));
     }
 }
 

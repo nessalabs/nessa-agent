@@ -1,10 +1,10 @@
 use super::VersionDraft;
-use crate::domain::WriteAsk;
+use crate::domain::{WholeWriter, WriteAsk};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName},
+    sessions::{ArtifactId, ArtifactName, ArtifactReplacement},
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
@@ -65,9 +65,51 @@ pub enum WriteTarget {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VersionAsk {
+    Publish,
+    Whole {
+        base: u32,
+        by: WholeWriter,
+        replaced: Option<ArtifactReplacement>,
+    },
+    Patch {
+        from: u32,
+        comment: Option<ArtifactId>,
+    },
+}
+
+impl VersionAsk {
+    pub(crate) fn rule(&self) -> WriteAsk {
+        match self {
+            Self::Publish => WriteAsk::Publish,
+            Self::Whole { base, by, replaced } => WriteAsk::Whole {
+                base: *base,
+                by: *by,
+                replaces: replaced.is_some(),
+            },
+            Self::Patch { from, .. } => WriteAsk::Patch { from: *from },
+        }
+    }
+
+    pub(crate) fn replaced(&self) -> Option<&ArtifactReplacement> {
+        match self {
+            Self::Whole { replaced, .. } => replaced.as_ref(),
+            Self::Publish | Self::Patch { .. } => None,
+        }
+    }
+
+    pub(crate) fn comment(&self) -> Option<ArtifactId> {
+        match self {
+            Self::Patch { comment, .. } => *comment,
+            Self::Publish | Self::Whole { .. } => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactWrite {
     pub target: WriteTarget,
-    pub ask: WriteAsk,
+    pub ask: VersionAsk,
     pub request: Option<WriteRequest>,
     pub version: VersionDraft,
 }

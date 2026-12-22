@@ -7,7 +7,7 @@ pub use artifact::{Artifact, ArtifactVersion, ChatLink, LinkedArtifact, VersionD
 pub(crate) use change::owner_text;
 pub use change::{
     ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, Released, RemovedArtifact,
-    WriteRequest, WriteTarget, Written,
+    VersionAsk, WriteRequest, WriteTarget, Written,
 };
 pub use ports::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 pub use store::{ArtifactStore, ArtifactStoreError, Placed, Removal};

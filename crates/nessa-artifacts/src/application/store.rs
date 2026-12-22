@@ -85,13 +85,13 @@ struct Unrecorded {
 }
 
 impl Unrecorded {
-    fn named(mut self) {
-        self.settled = true;
+    fn named(self) {
         self.pins.unpin(self.blob);
     }
 
-    fn unknown(mut self) {
+    fn asked(mut self) -> Self {
         self.settled = true;
+        self
     }
 
     async fn discard(mut self) {
@@ -201,6 +201,7 @@ impl ArtifactStore {
         let records = self.records.clone();
         finish(async move {
             let Placed { file, unrecorded } = placed;
+            let unrecorded = unrecorded.asked();
             match records.write(write, file).await {
                 Ok(written) if written.added => {
                     unrecorded.named();
@@ -218,10 +219,7 @@ impl ArtifactStore {
                     unrecorded.discard().await;
                     Err(error.into())
                 }
-                Err(error) => {
-                    unrecorded.unknown();
-                    Err(error.into())
-                }
+                Err(error) => Err(error.into()),
             }
         })
         .await

@@ -13,8 +13,6 @@ pub struct VersionDraft {
     pub author: ActionContext,
     pub contributors: Vec<ActionContext>,
     pub recorded_at_ms: u64,
-    pub replaced: Option<ArtifactReplacement>,
-    pub comment: Option<ArtifactId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

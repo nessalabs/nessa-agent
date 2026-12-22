@@ -391,7 +391,7 @@ fn write(
     let principal = write.version.author.principal_id();
     let request = write.request.as_ref();
     let decision = decide_write(
-        write.ask,
+        write.ask.rule(),
         Standing {
             chat_gone,
             kept: kept_answer(tx, &scope, principal, request)?,
@@ -422,7 +422,7 @@ fn write(
             added: false,
         },
         (WriteDecision::Add { version }, Some(head)) => {
-            rows::insert_version(tx, &head.id, version, &write.version, file)?;
+            rows::insert_version(tx, &head.id, version, write, file)?;
             tx.execute(
                 "UPDATE artifacts SET newest = ?, held = ?, change = ? WHERE id = ?",
                 params![
@@ -491,7 +491,7 @@ fn create(
             file.size
         ],
     )?;
-    rows::insert_version(tx, id, 1, &write.version, file)?;
+    rows::insert_version(tx, id, 1, write, file)?;
     let changed = Changed { id: *id, change: 1 };
     event.keep(tx, AuditAction::Created, changed, None, Some(name.as_str()))?;
     if let Some(conversation) = conversation {

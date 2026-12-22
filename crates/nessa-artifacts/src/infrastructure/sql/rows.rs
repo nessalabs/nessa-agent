@@ -1,5 +1,5 @@
 use crate::application::{
-    Artifact, ArtifactVersion, AuditAction, AuditEntry, ChatLink, LinkedArtifact, VersionDraft,
+    Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, ChatLink, LinkedArtifact,
 };
 use crate::application::{RecordsError, StoredFile};
 use crate::domain::BlobName;
@@ -116,9 +116,10 @@ pub(super) fn insert_version(
     tx: &mut dyn Tx,
     id: &ArtifactId,
     number: u32,
-    draft: &VersionDraft,
+    write: &ArtifactWrite,
     file: &StoredFile,
 ) -> Result<(), RecordsError> {
+    let draft = &write.version;
     let (source, lease, turn, app) = match &draft.source {
         ArtifactSource::Lease { lease, turn } => (
             "lease",
@@ -129,7 +130,7 @@ pub(super) fn insert_version(
         ArtifactSource::Person => ("person", None, None, None),
         ArtifactSource::App { app } => ("app", None, None, Some(app.as_str())),
     };
-    let replaced = draft.replaced.as_ref().map(|replaced| {
+    let replaced = write.ask.replaced().map(|replaced| {
         replaced
             .overridden()
             .iter()
@@ -154,7 +155,7 @@ pub(super) fn insert_version(
             app,
             draft.recorded_at_ms,
             replaced,
-            draft.comment.map(|comment| comment.to_string())
+            write.ask.comment().map(|comment| comment.to_string())
         ],
     )?;
     for (position, person) in std::iter::once(&draft.author)

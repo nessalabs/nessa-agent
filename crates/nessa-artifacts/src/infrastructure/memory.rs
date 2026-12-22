@@ -1,7 +1,7 @@
 use crate::application::{
     owner_text, Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, Changed,
-    ChatArtifacts, ChatLink, LinkedArtifact, Released, RemovedArtifact, VersionDraft, WriteRequest,
-    WriteTarget, Written,
+    ChatArtifacts, ChatLink, LinkedArtifact, Released, RemovedArtifact, VersionAsk, VersionDraft,
+    WriteRequest, WriteTarget, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, Refusal, MAX_RECEIPTS};
@@ -226,7 +226,7 @@ impl State {
                 })
         });
         let decision = decide_write(
-            write.ask,
+            write.ask.rule(),
             Standing {
                 chat_gone: conversation
                     .as_ref()
@@ -267,7 +267,7 @@ impl State {
                 added: false,
             },
             (WriteDecision::Add { version }, Some(id)) => {
-                let made = recorded(version, write.version, file)?;
+                let made = recorded(version, write.ask, write.version, file)?;
                 let Some(kept) = self.get_mut(&id) else {
                     return refused(Refusal::NotFound);
                 };
@@ -337,7 +337,7 @@ impl State {
                     made_in: event.conversation.cloned(),
                     created_at_ms: at_ms,
                     change: 1,
-                    versions: vec![(recorded(1, write.version, file)?, file.blob)],
+                    versions: vec![(recorded(1, write.ask, write.version, file)?, file.blob)],
                 },
             ),
         );
@@ -562,6 +562,7 @@ impl State {
 
 fn recorded(
     number: u32,
+    ask: VersionAsk,
     draft: VersionDraft,
     file: StoredFile,
 ) -> Result<ArtifactVersion, RecordsError> {
@@ -573,8 +574,8 @@ fn recorded(
         author: draft.author,
         contributors: draft.contributors,
         recorded_at_ms: draft.recorded_at_ms,
-        replaced: draft.replaced,
-        comment: draft.comment,
+        replaced: ask.replaced().cloned(),
+        comment: ask.comment(),
     })
 }
 

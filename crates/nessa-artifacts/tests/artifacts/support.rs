@@ -2,8 +2,8 @@ use nessa_artifacts::{
     application::{
         ArtifactBytes, ArtifactRecords, ArtifactStore, ArtifactStoreError, RecordsError,
     },
-    application::{ArtifactWrite, VersionDraft, WriteRequest, WriteTarget, Written},
-    domain::{Refusal, WholeWriter, WriteAsk},
+    application::{ArtifactWrite, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written},
+    domain::{Refusal, WholeWriter},
     infrastructure::{
         ArtifactFiles, BytesFault, Faults, FaultyBytes, FaultyRecords, MemoryBytes, MemoryRecords,
         RecordsFault, SqlArtifactRecords, SCHEMA,
@@ -13,7 +13,7 @@ use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName, ArtifactSource},
+    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource},
 };
 use nessa_sdk::domain::{agent_execution::leases::LeaseId, common::value_objects::MediaType};
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
@@ -216,8 +216,6 @@ pub fn draft(media_type: &str) -> VersionDraft {
         author: by("write"),
         contributors: Vec::new(),
         recorded_at_ms: 1_000,
-        replaced: None,
-        comment: None,
     }
 }
 
@@ -233,10 +231,14 @@ pub fn publish_as(chat_number: u8, called: &str, owner: Owner) -> ArtifactWrite 
             name: name(called),
             fresh: fresh(),
         },
-        ask: WriteAsk::Publish,
+        ask: VersionAsk::Publish,
         request: None,
         version: draft("text/plain"),
     }
+}
+
+pub fn replacement() -> ArtifactReplacement {
+    ArtifactReplacement::between(b"one\n\ntwo", b"one\n\nthree")
 }
 
 pub fn revise(id: ArtifactId, base: u32) -> ArtifactWrite {
@@ -245,10 +247,10 @@ pub fn revise(id: ArtifactId, base: u32) -> ArtifactWrite {
             id,
             conversation: None,
         },
-        ask: WriteAsk::Whole {
+        ask: VersionAsk::Whole {
             base,
             by: WholeWriter::Agent,
-            replaces: true,
+            replaced: Some(replacement()),
         },
         request: None,
         version: draft("text/plain"),

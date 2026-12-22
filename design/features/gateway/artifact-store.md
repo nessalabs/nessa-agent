@@ -75,7 +75,7 @@ chat links to them.
 
 - **ARTSTORE-001**: A version's bytes are flushed under a name of their own before a transaction records the version. A stop at any step leaves every recorded version readable, and leaves at most files no version names.
   Model rules: gateway-artifact-store#VersionHasBytes, gateway-artifact-store#NoStrayBytes
-  Required scenarios: stop-between-bytes-and-record, bytes-that-cannot-be-written-record-nothing, a-refused-write-leaves-no-file, an-unknown-outcome-keeps-the-file
+  Required scenarios: stop-between-bytes-and-record, bytes-that-cannot-be-written-record-nothing, a-refused-write-leaves-no-file, an-unknown-outcome-keeps-the-file, a-records-panic-after-its-commit-keeps-the-file
 - **ARTSTORE-002**: When a store opens it removes the files no version names, beside writes that have begun. A gateway that lost the store removes nothing.
   Model rules: gateway-artifact-sweep#VersionHasBytes, gateway-artifact-sweep#SweepRemovesLeftovers
   Required scenarios: a-sweep-removes-what-a-stop-left, a-sweep-spares-a-file-being-written, a-sweep-spares-what-is-recorded-while-it-lists, a-sweep-spares-what-is-recorded-while-it-reads-the-names, a-gateway-that-lost-the-store-sweeps-nothing
@@ -97,8 +97,8 @@ chat links to them.
 - **ARTSTORE-009**: Once the store is told a chat is gone, it takes no write and no link from it. A deleted artifact has no version, link or file, and no write to it is taken. A deletion whose answer was lost gives it again, and removes the files still there.
   Model rules: gateway-artifact-links#GoneChatHoldsNothing, gateway-artifact-links#NothingAfterGone, gateway-artifact-store#DeletedStaysDeleted
   Required scenarios: a-write-from-a-deleted-chat-is-refused, nothing-is-written-to-a-deleted-artifact, a-deletion-whose-answer-was-lost-is-finished-by-its-retry
-- **ARTSTORE-010**: Every creation, version, link, unlink, name taken by another artifact, change of owner and deletion is kept in the same transaction as the change with its artifact, what was there before and after, who did it and why (a request, or a chat's deletion). A deletion keeps an unlink for every chat it takes the artifact from.
-  Required scenarios: each-change-is-kept-with-its-cause, a-deletion-names-every-chat-it-unlinked
+- **ARTSTORE-010**: Every creation, version, link, unlink, name taken by another artifact, change of owner and deletion is kept in the same transaction as the change with its artifact, what was there before and after, who did it and why (a request, or a chat's deletion). A deletion keeps an unlink for every chat it takes the artifact from. A version keeps what it replaced and the comment it answered, and the replacement a writer hands over is what allows it to replace a document.
+  Required scenarios: a-version-keeps-what-it-replaced-and-answered, each-change-is-kept-with-its-cause, a-deletion-names-every-chat-it-unlinked
 - **ARTSTORE-011**: The artifact's owner reads, writes and deletes it, with or without a chat. A person who may read a chat reads the artifacts it links to now, and loses that with the link or the share. Only the artifact's owner may link it, and only to a chat they may act in. Cedar decides each of these.
   Required scenarios: kept-artifact-is-listed-and-opened-after-chat-deleted, a-share-reads-only-through-a-live-link, only-the-owner-links
 - **ARTSTORE-012**: When a chat gets a new owner, the artifacts made in it that had its old owner get the new one, in one transaction that can be repeated. Artifacts only linked to it keep theirs.
