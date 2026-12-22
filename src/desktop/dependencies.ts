@@ -313,6 +313,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nessaCloud: NessaCloudGateway | undefined
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway | undefined
   readonly cloud: CloudSources | undefined
+  readonly ownCloud: CloudSources | undefined
   readonly libraryFolders: FolderSource | undefined
   /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
@@ -763,6 +764,7 @@ export function createDesktopDependencies(
     workspace,
     ...(artifacts ? { artifacts } : {}),
     ...(source ? settingsGateways(activeWorkspaceClient) : noSettingsGateways),
+    ownCloud: source ? settingsGatewaysOf(LOCAL_GATEWAY_ID).cloud : samples?.cloud,
     settingsEnvironments,
     agentDescriptionsOf,
     ...(source

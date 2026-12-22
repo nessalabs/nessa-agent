@@ -60,7 +60,7 @@ async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s
     root.render(
       <VaultProvider source={vault}>
         <CloudProvider sources={sources} newId={newId}>
-          <AccountKeyApprovals>
+          <AccountKeyApprovals sources={sources}>
             <WhoCanUnlockRow account="me" />
           </AccountKeyApprovals>
         </CloudProvider>
@@ -348,7 +348,7 @@ describe("approving another computer", () => {
       root.render(
         <VaultProvider source={vault}>
           <CloudProvider sources={ownSources} newId={newId}>
-            <AccountKeyApprovals>
+            <AccountKeyApprovals sources={ownSources}>
               <CloudSourcesOf sources={otherSources}>
                 <WhoCanUnlockRow account="me" />
               </CloudSourcesOf>
@@ -364,6 +364,35 @@ describe("approving another computer", () => {
     expect(await other.standing()).toMatchObject({ requests: [] })
     expect(ownSources.accountKey.change).not.toHaveBeenCalled()
     expect(dialog()).toBeNull()
+  })
+
+  it("ACCOUNTKEY-005 own-gateway: a request to the workspace's gateway never appears by itself", async () => {
+    const world = standInWorld()
+    const own = { accountKey: inMemoryAccountKey(onlyMe, world.ports) }
+    const chosen = {
+      accountKey: inMemoryAccountKey({ ...onlyMe, requests: [air] }, world.ports),
+    }
+    const newId = () => `id-${++ids}`
+    await act(async () =>
+      root.render(
+        <VaultProvider source={vault}>
+          <CloudProvider sources={chosen} newId={newId}>
+            <AccountKeyApprovals sources={own}>{null}</AccountKeyApprovals>
+          </CloudProvider>
+        </VaultProvider>,
+      ),
+    )
+    expect(dialog()).toBeNull()
+    await act(async () =>
+      root.render(
+        <VaultProvider source={vault}>
+          <CloudProvider sources={own} newId={newId}>
+            <AccountKeyApprovals sources={chosen}>{null}</AccountKeyApprovals>
+          </CloudProvider>
+        </VaultProvider>,
+      ),
+    )
+    expect(dialog()?.textContent).toContain("MacBook Air")
   })
 
   it("ACCOUNTKEY-005 ended-request-closes: a request that ended leaves the screen", async () => {
