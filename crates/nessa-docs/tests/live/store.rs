@@ -71,7 +71,7 @@ impl Shelf {
             target: WriteTarget::Unlinked {
                 owner: ArtifactOwner {
                     owner: Owner::person(OrganizationId::new("org").unwrap(), person),
-                    app: AppNamespace::Nessa,
+                    app: AppNamespace::DEFAULT,
                 },
                 name: ArtifactName::new("plan.md").unwrap(),
                 fresh: id,
