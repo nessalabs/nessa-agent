@@ -51,6 +51,7 @@ export function ChoiceMenu<T extends string>({
   placeholder = "Choose",
   className,
   tone,
+  align = tone === "quiet" ? "start" : "end",
   ...data
 }: {
   value: T | undefined
@@ -62,6 +63,7 @@ export function ChoiceMenu<T extends string>({
   placeholder?: string
   className?: string
   tone?: "quiet"
+  align?: "start" | "end"
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const current = options.find((option) => option.id === value)
   return (
@@ -83,7 +85,7 @@ export function ChoiceMenu<T extends string>({
           {chevron}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={tone === "quiet" ? "start" : "end"} sideOffset={6}>
+      <DropdownMenuContent align={align} sideOffset={6}>
         <MenuRadioGroup
           value={value ?? ""}
           onValueChange={(next) => {

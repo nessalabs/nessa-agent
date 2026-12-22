@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "a409dec107244568af539f1d0f470ab64b10d984"
+sourceRevision: "8e8432556144d5c259ae737a8bbff2862fd2928d"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -15,6 +15,9 @@ sources:
   - "src/desktop/settings/model/settings-catalogue.ts"
   - "src/desktop/settings/model/settings-shape.ts"
   - "src/desktop/settings/ui/settings-tabs.tsx"
+  - "src/desktop/settings/ui/environment-context.tsx"
+  - "src/desktop/settings/model/environment-reach.ts"
+  - "src/desktop/settings/model/environment-values.ts"
   - "src/desktop/settings/ui/settings-controls.tsx"
   - "src/desktop/dependencies.ts"
   - "src/desktop/adapters/stored-preference.ts"
@@ -102,18 +105,29 @@ instead of offering a button that does nothing.
 
 Every category's file under `model/pages/` classifies it as either `device`
 (**This device**) or `workspace` (**Workspace**). The Settings navigation
-groups **This device** categories separately from **Workspace** categories, and
-the top bar and page masthead display the active workspace name (for example,
-`Workspace · <name>` and `People in <name>`). **This device** settings stay
-unchanged when switching workspaces.
+sets **This device** categories apart from **Workspace** categories with a gap.
+**This device** settings stay unchanged when switching workspaces.
 
-Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
+An environment is one gateway of the window: this Mac, a cloud box or a joined
+organization. With two or more, a page whose settings live on a gateway has an
+environment picker at the end of its title's row
+(`environmentReach` in `model/environment-reach.ts`). Chat starts on **All
+environments** and sends one change to each connected one; a setting whose
+values differ says so, and an environment that was offline or refused the
+change is named under it for as long as the window is open. A page of one environment (Accounts, Installed
+agents, People and others) starts on the active workspace and names the
+environment it shows. Picking one never switches the window's workspace. The
+states of one environment are in
+[Settings for all environments or one](../../../../../design/features/desktop/settings-environments.md).
+
+Without a pick, workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
 `nessaCloud`, `github`, `boat`, and `agent37`) route through the single
 `activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
 **This Mac**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
-Switching workspaces reloads workspace-scoped Settings pages against the newly
+For an environment picked in Settings, the same adapters are built over that
+gateway's own client (`settingsEnvironments`). Switching workspaces reloads workspace-scoped Settings pages against the newly
 active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
 gateway (`source.connected()`), and its Voice row in Accounts is shown only when
 **This Mac** is active.

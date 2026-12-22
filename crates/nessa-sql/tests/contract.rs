@@ -183,6 +183,34 @@ fn suite(open: &Open<'_>, dialect: Dialect) {
         matches!(open(epoch(1)).err(), Some(SqlError::Deposed)),
         "an older leader cannot raise"
     );
+    let count = |tx: &mut dyn nessa_sql::Tx| -> Result<i64, SqlError> {
+        tx.query_one("SELECT COUNT(*) FROM items", params![])?
+            .get(0)
+    };
+    let add = |id: &'static str| {
+        successor
+            .write(|tx| tx.execute("INSERT INTO items(id, n, f) VALUES(?1, 1, 0)", params![id]))
+            .unwrap()
+    };
+    if dialect == Dialect::Postgres {
+        let (before, after) = successor
+            .read(|tx| {
+                let before = count(tx)?;
+                add("beside a read");
+                Ok::<_, SqlError>((before, count(tx)?))
+            })
+            .unwrap();
+        assert_eq!(before, after, "a read sees one moment");
+        let (before, after) = successor
+            .read_locking(|tx| {
+                let before = count(tx)?;
+                add("beside a locking read");
+                Ok::<_, SqlError>((before, count(tx)?))
+            })
+            .unwrap();
+        assert_eq!(after, before + 1, "a locking read sees what it waited for");
+    }
+
     let missing =
         successor.read(|tx| tx.query_one("SELECT n FROM items WHERE id = ?1", params!["z"]));
     assert!(matches!(missing, Err(SqlError::NotFound)), "{missing:?}");

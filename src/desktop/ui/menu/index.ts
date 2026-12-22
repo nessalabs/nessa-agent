@@ -26,6 +26,7 @@ export {
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItems,
   DropdownMenuTrigger,
   MenuCheckboxItem,
   MenuGroup,

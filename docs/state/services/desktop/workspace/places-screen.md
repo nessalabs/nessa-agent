@@ -56,7 +56,7 @@ stateDiagram-v2
     Shared --> Places: the mark
     Places --> Tasks: work brought in front
     Shared --> Tasks: work brought in front
-    Tasks --> Library: the Library row
+    Tasks --> Library: the Library row, or another part of the window (on a tab, with Where chosen)
     Library --> Tasks: work brought in front (an artifact opened)
     Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
     Shared --> Shared: the same

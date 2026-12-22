@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react"
 import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client"
 import { previewGrants } from "../../permissions/fixture/preview-grants"
 import { PermissionGrantsProvider } from "../../permissions/ui/permission-grants-context"
@@ -8,7 +9,11 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
-import { workspaceReducer, type GatewayRegistryPort } from "../../workspace"
+import {
+  ActiveWorkspaceProvider,
+  workspaceReducer,
+  type GatewayRegistryPort,
+} from "../../workspace"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
@@ -30,6 +35,8 @@ import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import { VaultProvider } from "../../../vault"
 import { PretendVault } from "../../../vault/testing/pretend-vault"
 import SettingsSurface from "../ui/settings-surface"
+import { EnvironmentsProvider } from "../ui/environment-context"
+import { environmentsFixture } from "./environments-fixture"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
 import {
   Agent37Provider,
@@ -69,6 +76,12 @@ const vaultFixture = Object.assign(
     },
   },
 )
+const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
+  <VaultProvider source={vaultFixture}>
+    <SettingsSurface {...props} />
+  </VaultProvider>
+)
+
 const pending = () => new Promise<never>(() => {})
 const directoryFixture: NessaCloudStatus["directory"] =
   directory === "listed"
@@ -621,6 +634,9 @@ if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 
+const environments = view?.startsWith("environments")
+  ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
+  : undefined
 const cloudScene = sampleCloudScene(window.location.search)
 const cloudPreview = cloudScene
   ? sampleCloud(cloudScene, {
@@ -658,7 +674,10 @@ createRoot(document.getElementById("root") as HTMLElement).render(
             cookieHelpers={pluginsPreview ? cookieHelpersFixture : undefined}
           >
             <GatewayRegistryProvider
-              registry={view === "gateways" ? gatewayRegistryFixture : undefined}
+              registry={
+                environments?.registry ??
+                (view === "gateways" ? gatewayRegistryFixture : undefined)
+              }
             >
               <LaunchSourcesProvider gateway={undefined} available={view === "advanced"}>
                 <TerminalResumeProvider
@@ -691,6 +710,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                           >
                             <NessaCloudProvider
                               gateway={
+                                environments !== undefined ||
                                 view === "accounts" ||
                                 view === "accounts-clouds" ||
                                 view === "webhooks" ||
@@ -726,49 +746,63 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                     }
                                   >
                                     <TeamsProvider gateway={teamsPreview}>
-                                      <CloudProvider
-                                        sources={cloudPreview}
-                                        newId={() => `preview-${++previewIds}`}
+                                      <ActiveWorkspaceProvider
+                                        controller={environments?.workspace}
                                       >
-                                        <VaultProvider source={vaultFixture}>
-                                          <SettingsSurface
-                                            hostKind="browser"
-                                            browserSurface
-                                            tab={
-                                              showPeoplePreview
-                                                ? "people"
-                                                : pluginsPreview
-                                                  ? "plugins"
-                                                  : view === "agents"
-                                                    ? "agents"
-                                                    : view === "browser"
-                                                      ? "browser"
-                                                      : view === "linked-devices"
-                                                        ? "devices"
-                                                        : view === "accounts" ||
-                                                            view === "accounts-clouds"
-                                                          ? "accounts"
-                                                          : view === "webhooks" ||
-                                                              view ===
-                                                                "webhooks-disconnected"
-                                                            ? "webhooks"
-                                                            : view === "outside-apps"
-                                                              ? "outside-apps"
-                                                              : view === "gateways"
-                                                                ? "gateways"
-                                                                : view === "privacy"
-                                                                  ? "access"
-                                                                  : view === "advanced"
-                                                                    ? "mode"
-                                                                    : view ===
-                                                                        "terminal-overflow"
-                                                                      ? "terminal-resume"
-                                                                      : "integrations"
-                                            }
-                                            onClose={() => {}}
-                                          />
-                                        </VaultProvider>
-                                      </CloudProvider>
+                                        <EnvironmentsProvider
+                                          source={environments?.source}
+                                          decisions={undefined}
+                                          host={runtimeHost}
+                                          newId={() => "preview"}
+                                        >
+                                          <CloudProvider
+                                            sources={cloudPreview}
+                                            newId={() => `preview-${++previewIds}`}
+                                          >
+                                            <Settings
+                                              hostKind="browser"
+                                              browserSurface
+                                              tab={
+                                                environments
+                                                  ? view === "environments-accounts"
+                                                    ? "accounts"
+                                                    : "decisions"
+                                                  : showPeoplePreview
+                                                    ? "people"
+                                                    : pluginsPreview
+                                                      ? "plugins"
+                                                      : view === "agents"
+                                                        ? "agents"
+                                                        : view === "browser"
+                                                          ? "browser"
+                                                          : view === "linked-devices"
+                                                            ? "devices"
+                                                            : view === "accounts" ||
+                                                                view === "accounts-clouds"
+                                                              ? "accounts"
+                                                              : view === "webhooks" ||
+                                                                  view ===
+                                                                    "webhooks-disconnected"
+                                                                ? "webhooks"
+                                                                : view === "outside-apps"
+                                                                  ? "outside-apps"
+                                                                  : view === "gateways"
+                                                                    ? "gateways"
+                                                                    : view === "privacy"
+                                                                      ? "access"
+                                                                      : view ===
+                                                                          "advanced"
+                                                                        ? "mode"
+                                                                        : view ===
+                                                                            "terminal-overflow"
+                                                                          ? "terminal-resume"
+                                                                          : "integrations"
+                                              }
+                                              onClose={() => {}}
+                                            />
+                                          </CloudProvider>
+                                        </EnvironmentsProvider>
+                                      </ActiveWorkspaceProvider>
                                     </TeamsProvider>
                                   </NessaCloudWebhooksProvider>
                                 </InstalledAppsProvider>

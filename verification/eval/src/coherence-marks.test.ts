@@ -84,6 +84,13 @@ test("a list row with two icon tools is found", () => {
   )
 })
 
+test("an action whose name has a comma counts once", () => {
+  assert.match(
+    actionFindings([tools(false, ["Move up, first", "Remove"])])[0] ?? "",
+    /shows 2 actions/,
+  )
+})
+
 test("a dialog row with two text actions or three icons is found", () => {
   assert.equal(actionFindings([tools(true, ["Rename", "Remove"], false)]).length, 1)
   assert.equal(actionFindings([tools(true, ["a", "b", "c"])]).length, 1)
