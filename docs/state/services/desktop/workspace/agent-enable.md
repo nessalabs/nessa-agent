@@ -12,6 +12,8 @@ summary: A catalog agent this gateway has not enabled shows in Settings ›
 sources:
   - docs/state/tla/services/desktop/workspace/DesktopAgentEnable.tla
   - src/onboarding/model/onboarding.ts
+  - src/onboarding/adapters/agents.ts
+  - src/desktop/settings/adapters/described-agents.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
   - src/desktop/settings/model/catalog-enable.ts
   - src/desktop/settings/adapters/agent-runtimes-gateway.ts
@@ -50,7 +52,7 @@ agent's program.
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Which agents exist, each one's launch (program, arguments, digest) and whether it is enabled | the gateway's catalog snapshot and enablement store | `agents.describe`, kept by the agent registry (`onboarding.ts` `learnAgents`), ordered by `(gatewayEpoch, snapshotId)` |
+| Which agents exist, each one's launch (program, arguments, digest) and whether it is enabled | the gateway's catalog snapshot and enablement store | `agents.describe`, kept by that gateway's agent registry (`onboarding.ts` `createAgentDescriptions`), ordered by `(gatewayEpoch, snapshotId)` |
 | That a newer snapshot exists | the gateway's publish | `agents.listed`, held by `gateway-source.ts` `holdAgents` and told to `learnAgentsFrom` (`onboarding/adapters/agents.ts`), which reads `agents.describe` again when the listing is newer than the description held |
 | Whether the enable is allowed | Cedar `runtime.manage` on the gateway | the command's answer; a refusal `forbidden` turns the dialog into the member view |
 | Whether a dialog says "Enabling…" | `AgentRuntimesProvider` (`catalog-enable.ts`), for the whole window | the command's answer and the description the registry holds |
@@ -75,7 +77,7 @@ registry keeps an answer only when it is from another process or a later
 snapshot; an older read that lands after a newer one is dropped. A listing
 frame with a newer snapshot makes `learnAgentsFrom` read describe again, so
 once every frame and read has arrived the window shows the catalog's launch
-now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.describe`: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected. It assumes the gateway answers describe at or after the snapshot it last listed, so it asks once per listing; a reader keeps the last client it was given until another is adopted.
+now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.describe`, and each gateway the window is connected to has its own reader and registry (`windowAgents` for this Mac, `describedAgentsByGateway` for the rest), so everything on this page holds for the environment Settings shows. A reader is started when its environment is first shown, follows it across reconnects, and stops when the environment is removed. For each one: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected. It assumes the gateway answers describe at or after the snapshot it last listed, so it asks once per listing; a reader keeps the last client it was given until another is adopted.
 
 ## Enabling
 
@@ -109,6 +111,7 @@ breaking its rule, and two witnesses).
 ## Evidence
 
 [Registry tests](../../../../../src/onboarding/model/onboarding.test.ts),
+[reader tests for other environments](../../../../../src/desktop/settings/adapters/described-agents.test.ts),
 [enable model tests](../../../../../src/desktop/settings/model/catalog-enable.test.ts),
 [tab tests](../../../../../src/desktop/settings/ui/agent-runtimes-tab.test.tsx)
 and the eval story

@@ -12,6 +12,16 @@ import {
 } from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
+import {
+  environmentChatSettings,
+  registryEnvironments,
+} from "./settings/adapters/environment-settings-gateway"
+import type { AgentDescriptionsOf } from "./settings/ui/agent-runtimes-provider"
+import { describedAgentsByGateway } from "./settings/adapters/described-agents"
+import type {
+  SettingsEnvironments,
+  WorkspaceSettingsGateways,
+} from "./settings/ui/environment-context"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
@@ -278,6 +288,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** Claude and Codex native-hook choices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly nativeHooks: NativeHooksGateway | undefined
   readonly cookieHelpers: CookieHelpersSource | undefined
+  readonly settingsEnvironments: SettingsEnvironments | undefined
+  readonly agentDescriptionsOf: AgentDescriptionsOf | undefined
   /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
   readonly launchSources: LaunchSourcesGateway | undefined
   readonly agentRuntimes: AgentRuntimesGateway | undefined
@@ -548,8 +560,7 @@ export function createDesktopDependencies(
   const activeWorkspaceClient = async (): Promise<WindowGatewayClient> => {
     if (!source) throw new Error("No gateway connected.")
     const id = activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID
-    if (id === LOCAL_GATEWAY_ID || !gatewayRegistry) return source.connected()
-    return (await gatewayRegistry.remoteClient(id)) as WindowGatewayClient
+    return (await clientOf(id)) as WindowGatewayClient
   }
   const toasts = createToasts({ now, after })
   const sshHosts =
@@ -694,9 +705,48 @@ export function createDesktopDependencies(
   const installedApps = source
     ? installedAppsGateway(() => source.connected())
     : samples?.installedApps
+  const settingsGateways = (
+    connected: () => Promise<WindowGatewayClient>,
+  ): WorkspaceSettingsGateways => {
+    const open = options.openInBrowser ?? openInBrowser(false)
+    return {
+      mcpServers: mcpServersGateway({ connected, after }),
+      agentRuntimes: agentRuntimesGateway({ connected }),
+      decisionSettings: decisionSettingsGateway({ connected }),
+      boat: boatGateway(connected, open),
+      nessaCloud: nessaCloudGateway(connected, open),
+      nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
+      replyStyle: replyStyleGateway(connected),
+      teams: teamsGateway({ connected, newId }),
+      usage: usageGateway({ connected, newId }),
+      enterprise: enterpriseGateway({ connected }),
+      agent37: agent37Gateway(connected),
+      github: githubGateway({ connected }),
+    }
+  }
+  const settingsGatewaysById = new Map<string, WorkspaceSettingsGateways>()
+  const settingsGatewaysOf = (id: string): WorkspaceSettingsGateways => {
+    const held = settingsGatewaysById.get(id)
+    if (held) return held
+    const made = settingsGateways(async () => (await clientOf(id)) as WindowGatewayClient)
+    settingsGatewaysById.set(id, made)
+    return made
+  }
+  const environments = gatewayRegistry && registryEnvironments(gatewayRegistry)
+  const agentDescriptionsOf =
+    gatewayRegistry && describedAgentsByGateway(gatewayRegistry, after)
+  const settingsEnvironments: SettingsEnvironments | undefined = environments && {
+    descriptionsOf: agentDescriptionsOf,
+    environments,
+    gatewaysOf: settingsGatewaysOf,
+    chat: environmentChatSettings(environments, settingsGatewaysOf),
+  }
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
+    ...(source ? settingsGateways(activeWorkspaceClient) : noSettingsGateways),
+    settingsEnvironments,
+    agentDescriptionsOf,
     ...(source
       ? { artifactChanges: artifactChangesHere }
       : sampleArtifacts
@@ -709,9 +759,6 @@ export function createDesktopDependencies(
     readinessClient: () => readinessClient,
     signInToProvider: terminalSignIn?.signIn,
     providerLoginAvailable: terminalSignIn?.available,
-    mcpServers: source
-      ? mcpServersGateway({ connected: activeWorkspaceClient, after })
-      : undefined,
     linkedDevices,
     devices,
     nativeHooks: source
@@ -722,12 +769,6 @@ export function createDesktopDependencies(
       source && options.mockAgents !== false
         ? launchSourcesGateway({ connected: () => source.connected() })
         : undefined,
-    agentRuntimes: source
-      ? agentRuntimesGateway({ connected: activeWorkspaceClient })
-      : undefined,
-    decisionSettings: source
-      ? decisionSettingsGateway({ connected: activeWorkspaceClient })
-      : undefined,
     terminalResume: source
       ? terminalResumeGateway({ connected: () => source.connected() })
       : undefined,
@@ -736,19 +777,6 @@ export function createDesktopDependencies(
       ? permissionRulesGateway({ connected: () => source.connected() })
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
-    boat: source
-      ? boatGateway(activeWorkspaceClient, options.openInBrowser ?? openInBrowser(false))
-      : undefined,
-    nessaCloud: source
-      ? nessaCloudGateway(
-          activeWorkspaceClient,
-          options.openInBrowser ?? openInBrowser(false),
-        )
-      : undefined,
-    nessaCloudWebhooks: source
-      ? nessaCloudWebhooksGateway(activeWorkspaceClient)
-      : undefined,
-    replyStyle: source ? replyStyleGateway(activeWorkspaceClient) : undefined,
     cloudPlaces:
       source && gatewayRegistry
         ? cloudPlaces({
@@ -768,11 +796,6 @@ export function createDesktopDependencies(
             requestId: newId,
           })
         : undefined,
-    teams: source ? teamsGateway({ connected: activeWorkspaceClient, newId }) : undefined,
-    usage: source ? usageGateway({ connected: activeWorkspaceClient, newId }) : undefined,
-    enterprise: source
-      ? enterpriseGateway({ connected: activeWorkspaceClient })
-      : undefined,
     shares: source
       ? sharesGateway({
           connected: () => source.connected(),
@@ -784,8 +807,6 @@ export function createDesktopDependencies(
     orgLink,
     reached,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
-    agent37: source ? agent37Gateway(activeWorkspaceClient) : undefined,
-    github: source ? githubGateway({ connected: activeWorkspaceClient }) : undefined,
     githubFeed: source
       ? githubFeedGateway({ connected: () => source.connected() })
       : undefined,
@@ -876,6 +897,21 @@ export function createDesktopDependencies(
       : samples?.changes,
     heldFiles,
   }
+}
+
+const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
+  mcpServers: undefined,
+  agentRuntimes: undefined,
+  decisionSettings: undefined,
+  boat: undefined,
+  nessaCloud: undefined,
+  nessaCloudWebhooks: undefined,
+  replyStyle: undefined,
+  teams: undefined,
+  usage: undefined,
+  enterprise: undefined,
+  agent37: undefined,
+  github: undefined,
 }
 
 /**

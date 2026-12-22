@@ -995,6 +995,68 @@ export const screens = [
     sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
   },
   {
+    name: "settings-environments",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    sources: [
+      "src/desktop/settings/fixture/environments-fixture.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/chat-tab.tsx",
+      "src/desktop/settings/ui/decision-settings-rows.tsx",
+      "src/desktop/settings/ui/environment-context.tsx",
+      "src/desktop/settings/ui/environment-notes.tsx",
+      "src/desktop/settings/ui/environment-picker.tsx",
+      "src/desktop/settings/ui/nessa-reply-style.tsx",
+      "src/desktop/settings/ui/reply-style-control.tsx",
+      "src/desktop/settings/ui/settings-controls.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings.css",
+      "src/desktop/ui/choice-menu.tsx",
+    ],
+  },
+  {
+    name: "settings-environments-missed",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 700, height: 800 },
+    open: async (page) => {
+      await page.locator('[data-setting="auto-pick"] [data-choice-trigger]').click()
+      await page.getByRole("menuitemradio", { name: "On", exact: true }).click()
+      await page.getByText("Acme missed this change.").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/decision-settings-rows.tsx",
+      "src/desktop/settings/ui/environment-notes.tsx",
+      "src/desktop/settings/ui/settings-layout.tsx",
+    ],
+  },
+  {
+    name: "settings-environments-sidebar-hidden",
+    page: "/settings-preview.html?view=environments",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Hide Sidebar/ }).click()
+      await page.getByRole("button", { name: "Close Settings" }).waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-environments-one",
+    page: "/settings-preview.html?view=environments-accounts",
+    ready: "[data-settings-environment]",
+    size: { width: 1280, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/environment-context.tsx",
+      "src/desktop/settings/ui/environment-picker.tsx",
+    ],
+  },
+  {
     name: "settings-accounts-usage",
     page: "/settings-preview.html?view=accounts&directory=listed&cloud=limits-usage",
     ready: '[data-cloud-usage="read"]',
