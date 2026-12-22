@@ -146,6 +146,12 @@ const artifactSources = [
   "src/desktop/workspace/adapters/in-memory/sample-artifacts.ts",
 ]
 
+const liveDocumentSources = [
+  "src/desktop/live-docs/",
+  `${ARTIFACTS}artifact-document.tsx`,
+  `${ARTIFACTS}artifacts.css`,
+]
+
 const TOASTS = [
   "src/desktop/toasts/ui/toast-stack.tsx",
   "src/desktop/toasts/ui/toast-stack.css",
@@ -549,6 +555,21 @@ export const screens = [
     },
     sources: artifactSources,
   },
+  ...["together", "away", "closed"].map((liveDoc) => ({
+    name: `live-document-${liveDoc}`,
+    page: `/desktop.html?cloud=doc-live&liveDoc=${liveDoc}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-artifact-chip]:has-text("Lisbon notes")').first().click()
+      await page
+        .locator(liveDoc === "closed" ? ".artifact-pane-note" : ".nessa-document-content")
+        .first()
+        .waitFor()
+      await page.waitForTimeout(1500)
+    },
+    sources: liveDocumentSources,
+  })),
   {
     name: "artifact-comments",
     page: "/desktop.html",

@@ -61,7 +61,9 @@ export {
   HeldFilesProvider,
   heldFileFailureText,
   useHeldFile,
+  HELD_FILE_NOT_SAVED_TEXT,
   useReadHeldFile,
+  useSaveBytes,
   useRetryHeldFile,
   useSaveHeldFile,
 } from "./ui/held-files"

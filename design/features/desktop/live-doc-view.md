@@ -25,6 +25,8 @@ whether they can type and whether something they typed was not saved.
   gateway without live documents, a file that isn't Markdown and a document the
   live side doesn't know all refuse the first join.
 - An edit made the old way waits as a draft on this device until it is saved.
+- The gateway may answer the first join late or not at all: the document is
+  full, the connection is gone, or the gateway is busy.
 - A new version of a live document says nothing new to someone who has it open:
   its text was already there.
 
@@ -32,7 +34,8 @@ whether they can type and whether something they typed was not saved.
 stateDiagram-v2
     [*] --> Opening
     Opening --> Shared: joined
-    Opening --> Alone: refused before it was ever joined
+    Opening --> Alone: can't be live, or no answer in 10 seconds
+    Opening --> Over: no access, deleted
     Shared --> Shared: connection lost or back, may write or not
     Shared --> Over: no access, deleted, stopped
     Alone --> [*]
@@ -43,7 +46,7 @@ stateDiagram-v2
 | --- | --- |
 | Opening | The newest saved text, for reading. Edit can be pressed, and typing starts once it is joined. |
 | Shared | The live text, everyone else's caret and their avatars. Edit is there only for someone who may write. |
-| Shared, not connected | The same, and "Reconnecting…" beside the title. Typing goes on and is saved later. |
+| Shared, not connected | The same, and "Reconnecting…" in the toolbar. Typing goes on and is saved later. |
 | Alone | The view and the editing from before, with drafts. |
 | Over | The reason in place of the text. |
 
@@ -55,6 +58,8 @@ opens live after that.
 | Fact | Owner |
 | --- | --- |
 | Whether this view is live, may be typed in, or is over | `src/desktop/live-docs/model/shown.ts` |
+| Whether the document can be live at all, and how long to wait for that | `adapters/gateway/doc-session.ts` |
+| Whether the editor takes typing right now | nessa_ui's live state, which also knows whether Edit is pressed |
 | The live text, carets and people | nessa_ui's `LiveDocumentEditor` |
 | What is not saved, and why | the delivery behind `DocSession` |
 | Which gateway has the document | the session's qualified id, as for every other artifact read |
@@ -62,8 +67,8 @@ opens live after that.
 
 ## Requirements
 
-- **LIVEUI-001**: A document that was joined once never falls back to the old way of editing, and one that was refused before any join always does. After it is over nothing brings it back in that view.
-  Required scenarios: every-order, refused-first
+- **LIVEUI-001**: A document that was joined once never falls back to the old way of editing, and one that can't be live, or isn't joined within 10 seconds, always does. Access that ends is not that: it ends the view, also before the first join was read. After it is over nothing brings it back in that view.
+  Required scenarios: every-order, ended-while-opening, refused-first, no-answer, newest-while-opening
 - **LIVEUI-002**: A person can type only while the document is joined, they pressed Edit, and they may write. Losing the connection does not stop them.
   Required scenarios: read-only, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
 - **LIVEUI-003**: A draft on this device is finished the old way before the document opens live.
@@ -73,9 +78,9 @@ opens live after that.
 - **LIVEUI-005**: Typing that can't be saved is told in a message, also when the document was closed already.
   Required scenarios: told-after-closing
 - **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
-  Required scenarios: access-ends, deleted
-- **LIVEUI-007**: The outline, copying and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version.
-  Required scenarios: outline-follows, comment-on-the-saved-text
+  Required scenarios: access-ends, access-ends-while-opening, deleted
+- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and its highlight stays on that passage when words nearby change.
+  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, the-same-passage
 
 ## Decisions
 
@@ -89,6 +94,11 @@ opens live after that.
   again.
 - **Only the person's own words are said to be lost.** The message names the
   document, because it can come after it was closed.
+
+- **A live document takes no pictures yet.** The live text can't hold one, so
+  the editor has no picture button. The old way of editing keeps it.
+- **A narrow toolbar shows one face,** and none while it says
+  "Reconnecting…", since no one else is known to be there then.
 
 ## Verification
 

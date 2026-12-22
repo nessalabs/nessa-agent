@@ -25,6 +25,7 @@ export interface GatewayDocOptions {
   readonly after: (ms: number, run: () => void) => () => void
   readonly merge: (updates: Uint8Array[]) => Uint8Array | Promise<Uint8Array>
   readonly notSaved: (reason: NotSaved) => void
+  readonly notLive?: () => void
 }
 
 export function gatewayDocSession(options: GatewayDocOptions): DocSession {
@@ -39,6 +40,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   let quiet = false
   let caret: { at: Uint8Array | null } | undefined
   let showing = false
+  let opening = true
   const timers = new Map<string, () => void>()
   const events: DeliveryEvent[] = []
   let stepping = false
@@ -95,6 +97,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   const tell = (said: Said) => {
     switch (said.say) {
       case "joined":
+        opened()
         return listener.joined(said.joined)
       case "changed":
         return listener.changed(said.update)
@@ -111,6 +114,19 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
         return listener.ended(said.reason)
     }
   }
+
+  const opened = () => {
+    opening = false
+    stopWaiting()
+  }
+
+  const notLive = () => {
+    if (!opening) return
+    opened()
+    options.notLive?.()
+  }
+
+  const stopWaiting = after(OPENING_MS, notLive)
 
   const have = () => {
     try {
@@ -132,7 +148,9 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
       const opened = { writer, canWrite, head, state: await from.state(joined) }
       dispatch({ type: "joined", round, opened })
     } catch (cause) {
-      dispatch({ type: "join_failed", round, why: joinFailure(cause) })
+      const why = joinFailure(cause)
+      if (why !== "later" && state.round === round) notLive()
+      dispatch({ type: "join_failed", round, why })
     }
   }
 
@@ -193,6 +211,7 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
   })
 
   const close = () => {
+    opened()
     stop()
     unfollow?.()
     timers.forEach((cancel) => cancel())
@@ -211,11 +230,13 @@ function connect(options: GatewayDocOptions, listener: DocSessionListener) {
     leave: () => {
       if (quiet) return
       quiet = true
+      opened()
       dispatch({ type: "left" })
     },
   }
 }
 
+const OPENING_MS = 10_000
 const LEAVE_TRIES = 5
 const LEAVE_WAIT_MS = 1_000
 

@@ -35,7 +35,11 @@ import {
   DropdownMenuTrigger,
 } from "@nessa-ui/react/dropdown-menu"
 import { hasNativeHost, writeClipboardText } from "../../../../host"
-import { useSaveHeldFile } from "../../../../conversation"
+import {
+  HELD_FILE_NOT_SAVED_TEXT,
+  useSaveBytes,
+  useSaveHeldFile,
+} from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
@@ -104,6 +108,7 @@ export interface ArtifactParts {
   readonly version: number | undefined
   readonly newest: FilePart | undefined
   readonly gone: boolean
+  readonly shut: boolean
   readonly actions: ReactNode
   readonly body: ReactNode
   readonly leading: ReactNode
@@ -245,6 +250,8 @@ export function ArtifactDocument({
     { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId },
     tellNotSaved,
   )
+  const openedAt = useRef(heldVersion?.digest)
+  if (liveDoc?.shown.at === "opening") openedAt.current = heldVersion?.digest
   const live =
     kind === "document" && !gone && loaded && !draft && liveDoc?.shown.at !== "alone"
       ? liveDoc
@@ -349,7 +356,7 @@ export function ArtifactDocument({
         const answer = post.replyTo
           ? await source.reply(key, id, post.replyTo, post.text)
           : await source.comment(key, id, {
-              version: shown.version,
+              version: post.version ?? shown.version,
               ...(post.anchor ? { anchor: post.anchor } : {}),
               text: post.text,
             })
@@ -410,16 +417,22 @@ export function ArtifactDocument({
     (wanted: CommentDraft): CommentDraft => {
       const span = editor.current?.getSelectionSource()
       const source = live ? editor.current?.getMarkdown() : text
-      const anchor =
-        span && source !== undefined
-          ? anchorOfSpan(source, span, artifactBounds)
-          : undefined
-      if (!anchor) return wanted
-      return source === text
-        ? { ...wanted, anchor, quote: anchor.quote }
-        : { ...wanted, quote: anchor.quote }
+      if (!span || source === undefined || text === undefined) return wanted
+      const seen = anchorOfSpan(source, span, artifactBounds)
+      const saved = seen && spanOfAnchor(text, seen)
+      const anchor = saved && anchorOfSpan(text, saved, artifactBounds)
+      const same = anchor?.prefix === seen?.prefix || anchor?.suffix === seen?.suffix
+      if (anchor && same)
+        return {
+          ...wanted,
+          anchor,
+          quote: anchor.quote,
+          ...(heldVersion ? { version: heldVersion.version } : {}),
+        }
+      if (wanted.ask) return seen ? { ...wanted, quote: seen.quote } : wanted
+      return seen ? { ...wanted, quote: undefined } : wanted
     },
-    [live, text],
+    [heldVersion, live, text],
   )
 
   const openedThread = choices.thread
@@ -525,12 +538,13 @@ export function ArtifactDocument({
       {file && !shut ? (
         <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
-      {file && over === undefined && text !== undefined ? (
+      {file && over === undefined && shownText !== undefined ? (
         <ShareMenu
           sessionId={sessionId}
           file={file}
           kind={kind}
-          text={shownText ?? text}
+          text={shownText}
+          unsaved={live !== undefined && shownText !== text}
         />
       ) : null}
     </>
@@ -640,7 +654,13 @@ export function ArtifactDocument({
         />
       ) : kind === "document" || shownText === undefined ? (
         <MarkdownArtifact
-          key={live ? "live" : editing ? "edit" : `view:${heldVersion?.digest}`}
+          key={
+            live
+              ? `live:${openedAt.current}`
+              : editing
+                ? "edit"
+                : `view:${heldVersion?.digest}`
+          }
           text={shownText ?? ""}
           session={live?.session}
           onPeople={setPeople}
@@ -713,6 +733,7 @@ export function ArtifactDocument({
         version: version?.version,
         newest,
         gone,
+        shut,
         actions,
         body: (
           <div className="artifact-pane">
@@ -978,13 +999,24 @@ function ShareMenu({
   file,
   kind,
   text,
+  unsaved,
 }: {
   sessionId: string
   file: FilePart
   kind: ArtifactKind
   text: string
+  unsaved: boolean
 }) {
-  const { save } = useSaveHeldFile(sessionId, file, file.name)
+  const held = useSaveHeldFile(sessionId, file, file.name)
+  const keep = useSaveBytes()
+  const raise = useRaiseFailure()
+  const save =
+    unsaved && keep
+      ? () =>
+          void keep(new Blob([text], { type: file.mimeType }), file.name).catch(() =>
+            raise({ key: `save:${file.artifactId}`, title: HELD_FILE_NOT_SAVED_TEXT }),
+          )
+      : held.save
   const { publish } = useCloudSources()
   return (
     <DropdownMenu>

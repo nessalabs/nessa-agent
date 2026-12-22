@@ -30,6 +30,20 @@ export function anchorOfSpan(
   }
 }
 
+function contextKept(
+  text: string,
+  { quote, prefix, suffix }: ArtifactAnchor,
+  at: number,
+) {
+  const after = at + quote.length
+  let before = 0
+  while (before < prefix.length && prefix.at(-1 - before) === text[at - 1 - before])
+    before += 1
+  let behind = 0
+  while (behind < suffix.length && suffix[behind] === text[after + behind]) behind += 1
+  return before + behind
+}
+
 export function spanOfAnchor(text: string, anchor: ArtifactAnchor): ByteSpan | undefined {
   const found: number[] = []
   for (
@@ -39,10 +53,9 @@ export function spanOfAnchor(text: string, anchor: ArtifactAnchor): ByteSpan | u
   )
     found.push(at)
   if (found.length === 0) return undefined
-  const fits = (at: number) =>
-    text.slice(0, at).endsWith(anchor.prefix) &&
-    text.slice(at + anchor.quote.length).startsWith(anchor.suffix)
-  const at = found.find(fits) ?? found[0] ?? 0
+  const at = found.reduce((best, next) =>
+    contextKept(text, anchor, next) > contextKept(text, anchor, best) ? next : best,
+  )
   const start = bytes(text.slice(0, at)).length
   return { start, end: start + bytes(anchor.quote).length }
 }

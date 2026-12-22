@@ -74,11 +74,11 @@ export function sampleDocs(
     return made
   }
   return {
-    session: (key) => ({
+    session: (key, { notLive }) => ({
       open(listener) {
         const session = roomOf(key)?.session(someone("Me"), canWrite)
         if (session === undefined) {
-          const cancel = after(0, () => listener.ended("failed"))
+          const cancel = after(0, notLive)
           return { change: () => {}, presence: () => {}, leave: cancel }
         }
         const connection = session.open(listener)

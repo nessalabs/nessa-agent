@@ -16,6 +16,7 @@ const events: readonly LiveShownEvent[] = [
   ]),
   { type: "status", status: "away" },
   { type: "status", status: "together" },
+  { type: "not_live" },
   ...reasons.map((reason) => ({ type: "ended", reason }) as const),
 ]
 
@@ -23,13 +24,14 @@ type Step = typeof liveShown
 interface Seen {
   readonly shown: LiveShown
   readonly joined: boolean
+  readonly refused: boolean
   readonly mayWrite: boolean
   readonly ended: DocEnded | undefined
 }
 
 function told(seen: Seen, event: LiveShownEvent, step: Step): Seen {
   const shown = step(seen.shown, event)
-  if (seen.ended !== undefined) return { ...seen, shown }
+  if (seen.ended !== undefined || seen.refused) return { ...seen, shown }
   switch (event.type) {
     case "joined":
       return { ...seen, shown, joined: true, mayWrite: event.canWrite }
@@ -37,16 +39,17 @@ function told(seen: Seen, event: LiveShownEvent, step: Step): Seen {
       return { ...seen, shown, mayWrite: seen.joined && event.canWrite }
     case "status":
       return { ...seen, shown }
+    case "not_live":
+      return { ...seen, shown, refused: !seen.joined }
     case "ended":
       return { ...seen, shown, ended: event.reason }
   }
 }
 
-function broken({ shown, joined, mayWrite, ended }: Seen): string | undefined {
-  if ((shown.at === "alone") !== (ended !== undefined && !joined))
-    return "alone only when refused before any join"
-  if ((shown.at === "over") !== (ended !== undefined && joined))
-    return "over only when it ended after a join"
+function broken({ shown, joined, refused, mayWrite, ended }: Seen): string | undefined {
+  if ((shown.at === "alone") !== refused) return "alone only when refused before any join"
+  if (refused) return undefined
+  if ((shown.at === "over") !== (ended !== undefined)) return "over once it ended"
   if (shown.at === "over" && shown.reason !== ended) return "the first reason stays"
   if (ended === undefined && joined !== (shown.at === "shared"))
     return "shared once joined"
@@ -60,6 +63,7 @@ function search(step: Step) {
   const start: Seen = {
     shown: liveOpening,
     joined: false,
+    refused: false,
     mayWrite: false,
     ended: undefined,
   }
@@ -114,8 +118,11 @@ describe("what the view shows of a live document", () => {
     expect(search(step).fault).toBeDefined()
   })
 
-  it("[LIVEUI-001|test|refused-first] shows a document that was never joined the old way", () => {
+  it("[LIVEUI-001|test|ended-while-opening] is over when it ended before the first join was read", () => {
     for (const reason of reasons)
-      expect(liveShown(liveOpening, { type: "ended", reason })).toEqual({ at: "alone" })
+      expect(liveShown(liveOpening, { type: "ended", reason })).toEqual({
+        at: "over",
+        reason,
+      })
   })
 })

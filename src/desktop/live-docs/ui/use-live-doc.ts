@@ -52,13 +52,20 @@ export function useLiveDoc(
   })
   const session = useMemo(() => {
     if (docs === undefined) return undefined
+    const tell = (event: LiveShownEvent) =>
+      setHeld(({ of, shown }) => ({
+        of: made,
+        shown: liveShown(of === made ? shown : liveOpening, event),
+      }))
     const made: DocSession = watched(
-      docs.session({ gatewayId, artifactId }, (reason) => told.current(reason)),
-      (event) =>
-        setHeld(({ of, shown }) => ({
-          of: made,
-          shown: liveShown(of === made ? shown : liveOpening, event),
-        })),
+      docs.session(
+        { gatewayId, artifactId },
+        {
+          notSaved: (reason) => told.current(reason),
+          notLive: () => tell({ type: "not_live" }),
+        },
+      ),
+      tell,
     )
     return made
   }, [docs, gatewayId, artifactId])

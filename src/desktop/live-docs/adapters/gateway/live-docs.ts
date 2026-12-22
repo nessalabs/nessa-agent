@@ -22,7 +22,14 @@ export function gatewayLiveDocs({
     return made
   }
   return {
-    session: ({ gatewayId, artifactId }, notSaved) =>
-      gatewayDocSession({ artifactId, link: linkOf(gatewayId), after, merge, notSaved }),
+    session: ({ gatewayId, artifactId }, { notSaved, notLive }) =>
+      gatewayDocSession({
+        artifactId,
+        link: linkOf(gatewayId),
+        after,
+        merge,
+        notSaved,
+        notLive,
+      }),
   }
 }

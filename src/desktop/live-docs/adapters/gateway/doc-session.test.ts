@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { DocConnection } from "../../application/ports"
 import { joinBytes } from "../../model/delivery"
 import type { DocPerson, NotSaved } from "../../model/doc"
-import { DocsRoom } from "../../testing/docs-room"
+import { DocsRoom, refused } from "../../testing/docs-room"
 import { gatewayDocLink } from "./doc-link"
 import { gatewayDocSession } from "./doc-session"
 
@@ -77,6 +77,7 @@ async function openWindow(
   const mayFail = (what: string) => {
     if (failing.delete(what)) throw new Error(what)
   }
+  let notLive = 0
   let people: readonly DocPerson[] = []
   let writer: number | undefined
   const session = gatewayDocSession({
@@ -94,6 +95,9 @@ async function openWindow(
     notSaved: (reason) => {
       lost.push(reason)
       mayFail("notSaved")
+    },
+    notLive: () => {
+      notLive += 1
     },
   })
   const doc: DocConnection = session.open({
@@ -123,6 +127,7 @@ async function openWindow(
     heard,
     lost,
     failing,
+    notLive: () => notLive,
     people: () => people,
     writer: () => writer,
     text: () => [...text].sort(),
@@ -212,6 +217,38 @@ describe("a document over the gateway", () => {
     expect(ana.heard).toEqual([said])
     expect(ana.time.waiting()).toBe(0)
     expect(ana.wire.followed()).toBe(0)
+  })
+
+  it("[LIVEUI-001|test|no-answer] says once that a document isn't live when its first join takes too long", async () => {
+    const docs = room(1)
+    const time = clock()
+    const client = docs.client("Ana")
+    const { join } = client
+    let full = true
+    client.join = (...asked) =>
+      full ? Promise.reject(refused(DocErrorCode.LiveFull)) : join(...asked)
+    const ana = await openWindow(docs, "Ana", time, client)
+    for (let second = 0; second < 9; second += 1) await time.pass(1_000)
+    expect(ana.notLive()).toBe(0)
+    await time.pass(1_000)
+    expect(ana.notLive()).toBe(1)
+    full = false
+    await time.pass(60_000)
+    expect(ana.heard).toContain("joined")
+    ana.doc.leave()
+    await settle()
+    expect(ana.notLive()).toBe(1)
+    expect(docs.desks).toEqual([])
+  })
+
+  it("[LIVEUI-001|test|joined-in-time] never says that a joined document isn't live", async () => {
+    const docs = room(1)
+    const ana = await openWindow(docs, "Ana")
+    await ana.time.pass(60_000)
+    docs.end(DocEndReason.AccessEnded)
+    await settle()
+    expect(ana.heard.at(-1)).toBe("ended no_access")
+    expect(ana.notLive()).toBe(0)
   })
 
   it.each(["join", "state"])(

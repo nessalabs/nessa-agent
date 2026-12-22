@@ -11,6 +11,7 @@ export type LiveShown =
   | { readonly at: "over"; readonly reason: DocEnded }
 
 export type LiveShownEvent =
+  | { readonly type: "not_live" }
   | { readonly type: "joined"; readonly canWrite: boolean }
   | { readonly type: "access"; readonly canWrite: boolean }
   | { readonly type: "status"; readonly status: DocSessionStatus }
@@ -23,10 +24,10 @@ export function liveShown(state: LiveShown, event: LiveShownEvent): LiveShown {
   switch (event.type) {
     case "joined":
       return { at: "shared", mayWrite: event.canWrite, status: "together" }
+    case "not_live":
+      return state.at === "opening" ? { at: "alone" } : state
     case "ended":
-      return state.at === "opening"
-        ? { at: "alone" }
-        : { at: "over", reason: event.reason }
+      return { at: "over", reason: event.reason }
     case "access":
       return state.at === "shared" ? { ...state, mayWrite: event.canWrite } : state
     case "status":

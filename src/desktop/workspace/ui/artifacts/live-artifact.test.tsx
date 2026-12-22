@@ -4,8 +4,11 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { HeldFilesProvider } from "../../../../conversation"
-import type { DocSessionListener, LiveDocs } from "../../../live-docs/application/ports"
-import type { NotSaved } from "../../../live-docs"
+import type {
+  DocSessionListener,
+  LiveDocHost,
+  LiveDocs,
+} from "../../../live-docs/application/ports"
 import { makeDesktopStore } from "../../../store"
 import { createToasts, ToastsProvider } from "../../../toasts"
 import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
@@ -56,7 +59,7 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
       return () => connection.leave()
     }, [session])
     return (
-      <div data-editor="live" data-read-only={readOnly}>
+      <div data-editor="live" data-read-only={readOnly} data-text={text}>
         Written here
       </div>
     )
@@ -98,13 +101,13 @@ afterEach(async () => {
 async function shown({ draft }: { draft?: DraftState } = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
-    notSaved: (_: NotSaved) => {},
+    host: undefined as LiveDocHost | undefined,
     left: 0,
   }
   const liveDocs: LiveDocs = {
-    session: (_, notSaved) => ({
+    session: (_, host) => ({
       open: (listener) => {
-        Object.assign(gateway, { listener, notSaved })
+        Object.assign(gateway, { listener, host })
         return { change: () => {}, presence: () => {}, leave: () => (gateway.left += 1) }
       },
     }),
@@ -140,6 +143,7 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
     artifactDrafts: drafts,
     liveDocs,
   })
+  const kept: string[] = []
   const toasts = createToasts({ now: () => 0, after: () => () => {} })
   function Window() {
     const [choices, setChoices] = useState<ArtifactChoices>(firstArtifactChoices)
@@ -165,7 +169,13 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
     root.render(
       <Provider store={store}>
         <ToastsProvider toasts={toasts}>
-          <HeldFilesProvider read={async () => new Blob([words])}>
+          <HeldFilesProvider
+            read={async () => new Blob([artifacts.text("notes") ?? ""])}
+            save={async (bytes) => {
+              kept.push(await bytes.text())
+              return "saved"
+            }}
+          >
             <Window />
           </HeldFilesProvider>
         </ToastsProvider>
@@ -187,13 +197,13 @@ async function shown({ draft }: { draft?: DraftState } = {}) {
     tell((to) =>
       to.joined({ writer: 1, canWrite, startOver: false, update: new Uint8Array() }),
     )
-  return { gateway, held, followers, toasts, editor, press, tell, joins }
+  return { artifacts, gateway, held, followers, kept, toasts, editor, press, tell, joins }
 }
 
 it("[LIVEUI-001|test|refused-first] goes back to drafts when the first join is refused", async () => {
-  const { editor, tell, press, gateway } = await shown()
+  const { editor, press, gateway } = await shown()
   expect(editor()).toMatchObject({ editor: "live", readOnly: "true" })
-  await tell((to) => to.ended("failed"))
+  await act(async () => gateway.host?.notLive())
   expect(editor()?.editor).toBe("plain")
   expect(gateway.left).toBe(1)
   await press("edit")
@@ -250,10 +260,28 @@ it("[LIVEUI-005|test|told-after-closing] says that typing was not saved, also on
   await joins()
   await act(async () => root.render(null))
   expect(gateway.left).toBe(1)
-  gateway.notSaved("unreachable")
+  gateway.host?.notSaved("unreachable")
   expect(toasts.state().toasts).toMatchObject([
     { title: "Your last typing in Notes wasn’t saved" },
   ])
+})
+
+it("[LIVEUI-006|test|access-ends-while-opening] shows no text when access ends before the first join is read", async () => {
+  const { editor, tell } = await shown()
+  await tell((to) => to.ended("no_access"))
+  expect(editor()).toBeUndefined()
+  expect(host.textContent).toBe("You can’t open this document any more.")
+})
+
+it("[LIVEUI-001|test|newest-while-opening] shows a version that comes while the document opens", async () => {
+  const { artifacts, editor, joins, gateway } = await shown()
+  await act(async () => void artifacts.publish(key, "# New\n", "agent"))
+  await vi.waitFor(() => expect(editor()?.text).toBe("# New\n"))
+  await joins()
+  const { left } = gateway
+  await act(async () => void artifacts.publish(key, "# Newer\n", "agent"))
+  await act(async () => {})
+  expect(gateway.left).toBe(left)
 })
 
 it.each([
@@ -278,6 +306,27 @@ it("[LIVEUI-007|test|outline-follows] lists the headings of the live text", asyn
   expect(host.querySelector(".artifact-outline-list")?.textContent).toBe(
     "OneTwoThree, just typed",
   )
+})
+
+it("[LIVEUI-007|test|copies-what-is-shown] saves the live text as a file, and the stored file when they are the same", async () => {
+  const { joins, kept } = await shown()
+  await joins()
+  const save = async () => {
+    const menu = host.querySelector('[data-artifact-action="share"]')
+    await act(async () => {
+      menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      ({ textContent }) => textContent?.startsWith("Save as file"),
+    )
+    await act(async () => item?.click())
+  }
+  await act(async () => editors.write("# One, just typed\n"))
+  await save()
+  await vi.waitFor(() => expect(kept).toEqual(["# One, just typed\n"]))
+  await act(async () => editors.write(words))
+  await save()
+  await vi.waitFor(() => expect(kept).toEqual(["# One, just typed\n", words]))
 })
 
 it("[LIVEUI-007|test|comment-on-the-saved-text] offers a comment on a passage only while the text is the saved version", async () => {

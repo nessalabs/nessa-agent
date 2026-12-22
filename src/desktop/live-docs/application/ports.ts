@@ -31,6 +31,11 @@ export interface LiveDocKey {
   readonly artifactId: string
 }
 
+export interface LiveDocHost {
+  notSaved(reason: NotSaved): void
+  notLive(): void
+}
+
 export interface LiveDocs {
-  session(key: LiveDocKey, notSaved: (reason: NotSaved) => void): DocSession
+  session(key: LiveDocKey, host: LiveDocHost): DocSession
 }

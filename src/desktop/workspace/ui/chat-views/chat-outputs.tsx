@@ -99,6 +99,7 @@ export function ChatOutputs({
             end: ReactNode,
             body: ReactNode,
             onEscape?: (event: KeyboardEvent) => void,
+            shut = false,
           ) => (
             <FocusView
               container={frame.container}
@@ -128,7 +129,7 @@ export function ChatOutputs({
                   {heading}
                   <span className="artifact-toolbar-spacer" />
                   {end}
-                  {active ? (
+                  {active && !shut ? (
                     <SaveHeldFile
                       sessionId={sessionId}
                       file={active}
@@ -152,7 +153,7 @@ export function ChatOutputs({
                 choices={choices}
                 onChoices={onChoices}
               >
-                {({ title: heading, actions, body, note, onEscape }) =>
+                {({ title: heading, actions, body, note, onEscape, shut }) =>
                   view(
                     <span className="artifact-toolbar-title">{heading}</span>,
                     <>
@@ -161,6 +162,7 @@ export function ChatOutputs({
                     </>,
                     body,
                     onEscape,
+                    shut,
                   )
                 }
               </ArtifactDocument>
