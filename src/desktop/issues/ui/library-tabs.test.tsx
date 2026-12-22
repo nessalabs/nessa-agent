@@ -22,6 +22,7 @@ import {
   listCatalog,
   roomyGrid,
   settle,
+  shownIn,
   testIndex,
 } from "../../workspace/testing"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
@@ -311,25 +312,82 @@ describe("the Library as a place with tabs", () => {
       store.dispatch(selectTab(librarySpace, artifact))
     })
     await press("Show chat")
-    const before = store.getState()
     await act(async () => {
       store.dispatch(workspaceActions.openedPageBeside({ pageId, room: roomyGrid }))
     })
-    expect(store.getState().workspace.panes).toBe(before.workspace.panes)
+    expect(tabs().front).toBe(pageId)
+    expect(shownIn(store.getState().workspace.panes)).toEqual([`page ${pageId}`])
     expect(tabs().tabs.map((tab) => tab.id)).toEqual([artifact, pageId])
+    await act(async () => {
+      store.dispatch(selectTab(librarySpace, artifact))
+    })
+    expect(shownIn(store.getState().workspace.panes)).toEqual(["a"])
   })
 
-  it.each([
-    ["shown", ["Show chat"]],
-    ["hidden again", ["Show chat", "Hide chat"]],
-    ["never shown", []],
-  ])("[LIBTAB-012|test] opens an app with the chat %s", async (_, presses) => {
+  it.each(
+    [["Show chat"], ["Show chat", "Hide chat"], []].flatMap((presses) =>
+      [true, false].map((beside) => ({ presses, beside })),
+    ),
+  )("[LIBTAB-012|test] opens an app after $presses, beside $beside", async (at) => {
     const { store } = await openPlan()
-    for (const label of presses) await press(label)
+    for (const label of at.presses) await press(label)
     await act(async () => {
-      store.dispatch(openAppView({ app: { appId: "x", view: "v" }, beside: false }))
+      store.dispatch(openAppView({ app: { appId: "x", view: "v" }, beside: at.beside }))
     })
+    expect(shownIn(store.getState().workspace.panes)).toHaveLength(1)
     expect(JSON.stringify(store.getState().workspace.panes)).toContain("a:x")
+  })
+
+  it.each(["openedBeside", "sessionDropped", "draftCreated"] as const)(
+    "[LIBTAB-012|test] never splits an artifact's chat on %s",
+    async (kind) => {
+      const { store, tabs } = await openPlan()
+      await press("Show chat")
+      const artifact = tabs().front
+      const target = store.getState().workspace.panes?.focused ?? 0
+      const at = { target, room: roomyGrid }
+      const step = {
+        openedBeside: workspaceActions.openedBeside({ sessionId: "b", ...at }),
+        sessionDropped: workspaceActions.sessionDropped({
+          sessionId: "b",
+          zone: "right",
+          ...at,
+        }),
+        draftCreated: workspaceActions.draftCreated({
+          draftId: "new",
+          beside: "right",
+          ...at,
+        }),
+      }[kind]
+      await act(async () => {
+        store.dispatch(step)
+      })
+      expect(shownIn(store.getState().workspace.panes)).toEqual([
+        { openedBeside: "b", sessionDropped: "a", draftCreated: "new" }[kind],
+      ])
+      await act(async () => {
+        store.dispatch(selectTab(librarySpace, artifact))
+      })
+      expect(shownIn(store.getState().workspace.panes)).toEqual(["a"])
+    },
+  )
+
+  it("[LIBTAB-012|test] forgets where a chat stood once it left the list", async () => {
+    const { store, source, tabs } = await openPlan()
+    await press("Show chat")
+    const artifact = tabs().front
+    const session = store.getState().workspace.sessions["a"]
+    if (!session) throw new Error("no chat")
+    await press("Library", sidebar)
+    await act(async () => {
+      source.emit({ kind: "session-removed", sessionId: "a", revision: 90 })
+      source.emit({ kind: "session", session: { ...session, revision: 91 } })
+      await settle()
+    })
+    await act(async () => {
+      store.dispatch(selectTab(librarySpace, artifact))
+    })
+    expect(store.getState().workspace.panes).toBeNull()
   })
 
   it("[LIBTAB-003|test] leaves a hidden chat's news unread", async () => {

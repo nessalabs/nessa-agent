@@ -536,15 +536,28 @@ function coordinatorAlone(state: Root, action: Action): Action {
 
 const opensApp = isAnyOf(workspaceActions.openApp, workspaceActions.openedAppBeside)
 
-function besideATab(state: Root, action: Action): Action {
+function inItsOwnPlace(action: Action): Action {
+  if (workspaceActions.openedAppBeside.match(action))
+    return workspaceActions.openApp(action.payload)
+  if (workspaceActions.openedPageBeside.match(action))
+    return workspaceActions.openPage({ pageId: action.payload.pageId })
+  if (workspaceActions.openedBeside.match(action))
+    return workspaceActions.openSession({ sessionId: action.payload.sessionId })
+  if (workspaceActions.openedTerminalBeside.match(action))
+    return workspaceActions.openTerminal({ terminalId: action.payload.terminalId })
+  if (workspaceActions.draftCreated.match(action)) {
+    const { beside: _, target: __, room: ___, ...draft } = action.payload
+    return workspaceActions.draftCreated(draft)
+  }
+  return action
+}
+
+function placedByTab(state: Root, action: Action): Action {
   const shown = shownTab(state.issues.places)
-  if (
-    !workspaceActions.openApp.match(action) ||
-    shown === null ||
-    shown.tab?.kind === "artifact"
-  )
-    return action
-  return workspaceActions.openedAppBeside(action.payload)
+  if (shown?.tab?.kind === "artifact") return inItsOwnPlace(action)
+  return shown !== null && workspaceActions.openApp.match(action)
+    ? workspaceActions.openedAppBeside(action.payload)
+    : action
 }
 
 function closedWith(state: Root, action: Action): Root {
@@ -616,24 +629,27 @@ function keepingPages(reducer: RootReducer): RootReducer {
   }
 }
 
-const showsArtifactChat = ({ issues: { places } }: Root): boolean => {
-  const tab = shownTab(places)?.tab
-  return tab?.kind === "artifact" && tab.chat.shown
-}
-
-function withoutHiddenChat(before: Root, after: Root): Root {
-  const key = tabKeyOf(after.issues.places)
-  if (
-    key === null ||
-    key !== tabKeyOf(before.issues.places) ||
-    !showsArtifactChat(before) ||
-    showsArtifactChat(after)
+function withoutHiddenChats(root: Root): Root {
+  const { places } = root.issues
+  const hidden = new Set(
+    Object.entries(places.projects).flatMap(([project, { tabs }]) =>
+      tabs
+        .filter((tab) => tab.kind === "artifact" && !tab.chat.shown)
+        .map((tab) => `${project}/${tab.id}`),
+    ),
   )
-    return after
-  const { [key]: _, ...tabLayouts } = after.workspace.tabLayouts
+  const { panes, tabLayouts } = root.workspace
+  const front = tabKeyOf(places)
+  const drawn = front !== null && hidden.has(front) ? null : panes
+  const saved = Object.entries(tabLayouts).filter(
+    ([key, layout]) => layout === null || !hidden.has(key),
+  )
+  const same = saved.length === Object.keys(tabLayouts).length
+  if (drawn === panes && same) return root
+  const layouts = same ? tabLayouts : Object.fromEntries(saved)
   return {
-    ...after,
-    workspace: withPanes({ ...after.workspace, tabLayouts }, null),
+    ...root,
+    workspace: withPanes({ ...root.workspace, tabLayouts: layouts }, drawn),
   }
 }
 
@@ -668,7 +684,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const action =
       state?.issues === undefined
         ? given
-        : besideATab(state, coordinatorAlone(state, given))
+        : placedByTab(state, coordinatorAlone(state, given))
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
     if (splitsBesideArtifact(state, reduced)) return state
@@ -680,7 +696,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
             forgot,
             frontsUnheld(forgot.issues.places, heldPages(homesOf(state))),
           )
-    const next = withoutHiddenChat(state, swapPanes(state, gone))
+    const next = swapPanes(state, gone)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const focused = focusedPaneItem(next)
@@ -707,7 +723,12 @@ function projectTabs(reducer: RootReducer): RootReducer {
     )
     return followPanes(state, next, moved, focused)
   }
-  return reduce
+  return (held, action) => {
+    const after = reduce(held, action)
+    return after === held || after.issues === undefined
+      ? after
+      : withoutHiddenChats(after)
+  }
 }
 
 function leftBesidePage(

@@ -47,7 +47,7 @@ stands (tab, folder, filter) belongs to [library actions](library-actions.md).
 | Show chat, and the chat is known to be deleted | a new chat about this artifact stands there |
 | Its computer has not answered about the chat | the bubble is off and says so, and no new chat starts |
 | The chat exists but is not in the person's list, such as an archived one | the bubble is off and says so, and no new chat starts |
-| Something else is opened beside that chat | nothing changes; the chat's place is one pane |
+| Something else is opened beside that chat | it opens in its own place; the chat's place is one pane |
 | The chat beside the artifact is deleted | the chat's place closes; Show chat then starts a new one |
 | The artifact is deleted | its tab stays and says so until it is closed; with its chat deleted too, there is no bubble |
 | Command-N while the Library shows | Tasks comes forward with the New task dialog |
@@ -66,7 +66,7 @@ stands (tab, folder, filter) belongs to [library actions](library-actions.md).
 - **LIBTAB-009** [test]: While the Library has tabs open, Recents in the sidebar has one row for them, with how many there are and a Close that closes them all.
 - **LIBTAB-010** [test]: When an artifact's chat is deleted while its tab is open, the tab asks its computer for the artifact again and says when it is gone.
 - **LIBTAB-011** [test]: Something elsewhere in the app that opens the Library at one of its tabs or filters shows the Library page there, once, and leaves the tabs beside it open.
-- **LIBTAB-012** [test]: The chat beside an artifact is one pane. A step that would split it changes nothing, and an app opened from there opens in its own place. A hidden chat is in no pane, so its news stays unread.
+- **LIBTAB-012** [test]: The chat beside an artifact is one pane. Whatever is opened beside it opens in its own place instead, as it would from an artifact whose chat is hidden, and the artifact keeps its chat. A chat dropped at its edge changes nothing. A hidden chat is in no pane, so its news stays unread.
 
 Required scenarios:
 
