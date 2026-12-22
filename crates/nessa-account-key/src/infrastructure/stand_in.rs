@@ -1,0 +1,967 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use async_trait::async_trait;
+use nessa_cloud_contract::{
+    AccountKey, AccountKeyHolder, AccountPublicKey, AnswerApprovalRequest, Approval,
+    ApprovalAnswer, ApprovalShown, ArtifactKey, AskForApprovalRequest, ChangeArtifactKeyRequest,
+    CloseApprovalRequest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
+    MakeArtifactKeyRequest, OwnedKey, OwnedKeyPage, RemoveArtifactKeyRequest,
+    SaveAccountKeyRequest, ServerAccess, ServerLock, ShowApprovalRequest,
+};
+use nessa_cloud_sealing::{
+    account_key_statement, approval_promise, artifact_key_statement, from_text, from_text_32,
+    signed_by, to_text, ApprovalNonce, Asking,
+};
+use serde::{de::DeserializeOwned, Serialize};
+use serde_json::Value;
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
+
+use crate::application::{Clock, KeyDirectory, KeyServices, Session};
+use crate::domain::{follows, halves_of, KeyServiceProblem, APPROVAL_LASTS_MS};
+
+type Answer<Value> = Result<Value, KeyServiceProblem>;
+
+const PAGE: usize = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Offline,
+    AnswerLost,
+    Malformed,
+    SlowDown,
+    SignedOut,
+}
+
+#[derive(Clone, Debug, Default)]
+pub enum Lie {
+    #[default]
+    None,
+    OldAccountKey(u64),
+    AccountKey(Box<AccountKey>),
+    NoAccountKey,
+    NoArtifactKeyOnce,
+    ArtifactKey(Box<ArtifactKey>),
+    Answer(ApprovalAnswer),
+    Promise(String),
+    Shown(ApprovalShown),
+    Approvals(Vec<Approval>),
+    NoServersListed,
+    NewestPerson(Box<AccountPublicKey>),
+}
+
+#[derive(Clone)]
+struct StoredApproval {
+    account: String,
+    device: String,
+    revision: u64,
+    expires_at_ms: u64,
+    promise: String,
+    answer: Option<ApprovalAnswer>,
+    shown: Option<ApprovalShown>,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Stored {
+    accounts: BTreeMap<String, Vec<AccountKey>>,
+    approvals: BTreeMap<String, StoredApproval>,
+    keys: BTreeMap<String, Vec<ArtifactKey>>,
+    used: BTreeMap<String, u32>,
+    requests: BTreeMap<String, (Value, Value)>,
+    made: u64,
+    in_use: Vec<KeyRef>,
+    holds_back: bool,
+    held_back: Vec<AccountKey>,
+}
+
+pub struct StandInKeyService {
+    stored: Mutex<Stored>,
+    clock: Arc<dyn Clock>,
+}
+
+pub struct StandInDirectory {
+    service: Arc<StandInKeyService>,
+    account: String,
+    faults: Mutex<VecDeque<Fault>>,
+    lie: Mutex<Lie>,
+    gate: Arc<Semaphore>,
+    waiting: Notify,
+    answers_given: AtomicUsize,
+    saves_sent: AtomicUsize,
+    server_locks: AtomicUsize,
+    pause: Mutex<Option<Arc<Pause>>>,
+    pause_read: Mutex<Option<Arc<Pause>>>,
+    at_read: Mutex<Option<Hook>>,
+}
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+#[derive(Default)]
+pub struct Pause {
+    pub reached: Notify,
+    pub go_on: Notify,
+}
+
+pub struct Held {
+    _permit: OwnedSemaphorePermit,
+}
+
+fn hold<Value>(of: &Mutex<Value>) -> MutexGuard<'_, Value> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl StandInKeyService {
+    pub fn new(clock: Arc<dyn Clock>) -> Arc<Self> {
+        Arc::new(Self {
+            stored: Mutex::default(),
+            clock,
+        })
+    }
+
+    pub fn directory(self: &Arc<Self>, account: &str) -> Arc<StandInDirectory> {
+        Arc::new(StandInDirectory {
+            service: self.clone(),
+            account: account.to_owned(),
+            faults: Mutex::default(),
+            lie: Mutex::default(),
+            gate: Arc::new(Semaphore::new(1)),
+            waiting: Notify::new(),
+            answers_given: AtomicUsize::new(0),
+            saves_sent: AtomicUsize::new(0),
+            server_locks: AtomicUsize::new(0),
+            pause: Mutex::default(),
+            pause_read: Mutex::default(),
+            at_read: Mutex::default(),
+        })
+    }
+
+    pub fn history(&self, account: &str) -> Vec<AccountKey> {
+        hold(&self.stored)
+            .accounts
+            .get(account)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn replace_account(&self, account: &str, history: Vec<AccountKey>) {
+        hold(&self.stored)
+            .accounts
+            .insert(account.to_owned(), history);
+    }
+
+    pub fn versions(&self, key: &str) -> Vec<ArtifactKey> {
+        hold(&self.stored)
+            .keys
+            .get(key)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn hold_back_saves(&self, holds_back: bool) {
+        hold(&self.stored).holds_back = holds_back;
+    }
+
+    pub fn held_back(&self) -> Vec<AccountKey> {
+        hold(&self.stored).held_back.clone()
+    }
+
+    pub fn use_versions(&self, in_use: Vec<KeyRef>) {
+        hold(&self.stored).in_use = in_use;
+    }
+}
+
+impl StandInDirectory {
+    pub fn fail_next(&self, faults: impl IntoIterator<Item = Fault>) {
+        hold(&self.faults).extend(faults);
+    }
+
+    pub fn tell(&self, lie: Lie) {
+        *hold(&self.lie) = lie;
+    }
+
+    pub fn answers_given(&self) -> usize {
+        self.answers_given.load(Ordering::SeqCst)
+    }
+
+    pub fn pause_at_make(&self) -> Arc<Pause> {
+        let pause = Arc::new(Pause::default());
+        *hold(&self.pause) = Some(pause.clone());
+        pause
+    }
+
+    pub fn at_next_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *hold(&self.at_read) = Some(Box::new(hook));
+    }
+
+    fn reads(&self) {
+        let hook = hold(&self.at_read).take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    pub fn pause_at_read(&self) -> Arc<Pause> {
+        let pause = Arc::new(Pause::default());
+        *hold(&self.pause_read) = Some(pause.clone());
+        pause
+    }
+
+    pub fn server_locks(&self) -> usize {
+        self.server_locks.load(Ordering::SeqCst)
+    }
+
+    pub fn saves_sent(&self) -> usize {
+        self.saves_sent.load(Ordering::SeqCst)
+    }
+
+    pub async fn hold_answers(&self) -> Held {
+        Held {
+            _permit: self
+                .gate
+                .clone()
+                .acquire_owned()
+                .await
+                .expect("the gate is never closed"),
+        }
+    }
+
+    pub async fn somebody_waits(&self) {
+        self.waiting.notified().await;
+    }
+
+    async fn answers<Out: Serialize + DeserializeOwned + Send>(
+        &self,
+        work: impl FnOnce(&mut Stored, u64) -> Answer<Out> + Send,
+    ) -> Answer<Out> {
+        if self.gate.available_permits() == 0 {
+            self.waiting.notify_one();
+        }
+        let _permit = self
+            .gate
+            .acquire()
+            .await
+            .map_err(|_| KeyServiceProblem::Unavailable)?;
+        let fault = hold(&self.faults).pop_front();
+        match fault {
+            Some(Fault::Offline) => return Err(KeyServiceProblem::Unavailable),
+            Some(Fault::Malformed) => return Err(KeyServiceProblem::Malformed),
+            Some(Fault::SlowDown) => return Err(KeyServiceProblem::SlowDown { seconds: 1 }),
+            Some(Fault::SignedOut) => return Err(KeyServiceProblem::SignInRequired),
+            Some(Fault::AnswerLost) | None => {}
+        }
+        let now = self.service.clock.now_ms();
+        let answer = work(&mut hold(&self.service.stored), now);
+        if fault == Some(Fault::AnswerLost) {
+            return Err(KeyServiceProblem::Unavailable);
+        }
+        answer
+    }
+
+    async fn once<Body: Serialize + Sync, Out: Serialize + DeserializeOwned + Send>(
+        &self,
+        at: &str,
+        request: &str,
+        body: &Body,
+        work: impl FnOnce(&mut Stored, u64) -> Answer<Out> + Send,
+    ) -> Answer<Out> {
+        let body = serde_json::to_value((at, body)).map_err(|_| KeyServiceProblem::Refused)?;
+        let request = format!("{} {request}", self.account);
+        self.answers(move |stored, now| {
+            if let Some((before, answer)) = stored.requests.get(&request) {
+                return if *before == body {
+                    serde_json::from_value(answer.clone()).map_err(|_| KeyServiceProblem::Malformed)
+                } else {
+                    Err(KeyServiceProblem::RequestReused)
+                };
+            }
+            let answer = work(stored, now)?;
+            let kept = serde_json::to_value(&answer).map_err(|_| KeyServiceProblem::Malformed)?;
+            stored.requests.insert(request, (body, kept));
+            Ok(answer)
+        })
+        .await
+    }
+}
+
+async fn waits(at: &Mutex<Option<Arc<Pause>>>) {
+    let pause = hold(at).take();
+    if let Some(pause) = pause {
+        pause.reached.notify_one();
+        pause.go_on.notified().await;
+    }
+}
+
+fn refused<Problem>(_: Problem) -> KeyServiceProblem {
+    KeyServiceProblem::Refused
+}
+
+fn found(id: &str, one: &StoredApproval) -> Approval {
+    let (approval, device, revision, expires_at_ms) = (
+        id.to_owned(),
+        one.device.clone(),
+        one.revision,
+        one.expires_at_ms,
+    );
+    match (&one.answer, &one.shown) {
+        _ if one.closed => Approval::Closed {
+            approval,
+            device,
+            revision,
+            expires_at_ms,
+        },
+        (_, Some(shown)) => Approval::Shown {
+            approval,
+            device,
+            revision,
+            expires_at_ms,
+            shown: shown.clone(),
+        },
+        (Some(answer), None) => Approval::Answered {
+            approval,
+            device,
+            revision,
+            expires_at_ms,
+            answer: answer.clone(),
+        },
+        (None, None) => Approval::Asked {
+            approval,
+            device,
+            revision,
+            expires_at_ms,
+            promise: one.promise.clone(),
+        },
+    }
+}
+
+fn save_account_key(
+    stored: &mut Stored,
+    account: &str,
+    request: &SaveAccountKeyRequest,
+) -> Answer<AccountKey> {
+    let history = stored.accounts.entry(account.to_owned()).or_default();
+    let current = history.last();
+    match (current, request.revision) {
+        (Some(current), base) if base != Some(current.revision) => {
+            return Err(KeyServiceProblem::Changed {
+                current: current.revision,
+            })
+        }
+        (None, Some(_)) => return Err(KeyServiceProblem::NotFound),
+        _ => {}
+    }
+    let key = &request.public_key;
+    if key.account != account || request.locks.is_empty() {
+        return Err(KeyServiceProblem::Refused);
+    }
+    let mut names: Vec<_> = request
+        .locks
+        .iter()
+        .map(|lock| match &lock.holder {
+            AccountKeyHolder::Device { device, .. } => device.as_str(),
+            AccountKeyHolder::Recovery { .. } => "recovery",
+            AccountKeyHolder::Password { .. } => "password",
+        })
+        .collect();
+    names.sort_unstable();
+    if names.windows(2).any(|two| two[0] == two[1]) {
+        return Err(KeyServiceProblem::Refused);
+    }
+    let mut earlier: Vec<u32> = current
+        .map(|one| one.earlier.iter().map(|one| one.version).collect())
+        .unwrap_or_default();
+    match current {
+        None if key.version != 1 => return Err(KeyServiceProblem::Refused),
+        Some(current) if key.version == current.public_key.version => {
+            if *key != current.public_key {
+                return Err(KeyServiceProblem::Refused);
+            }
+        }
+        Some(current) if key.version == current.public_key.version + 1 => {
+            let before = halves_of(&current.public_key).map_err(refused)?;
+            if !follows(&before, key).map_err(refused)? {
+                return Err(KeyServiceProblem::ProofRefused);
+            }
+            earlier.push(current.public_key.version);
+        }
+        Some(_) => return Err(KeyServiceProblem::Refused),
+        None => {}
+    }
+    if !request.earlier.iter().map(|one| one.version).eq(earlier) {
+        return Err(KeyServiceProblem::Refused);
+    }
+    let revision = request.revision.unwrap_or(0) + 1;
+    let statement = account_key_statement(
+        key,
+        revision,
+        request.server_access,
+        &request.earlier,
+        &request.locks,
+    )
+    .map_err(refused)?;
+    let signing = from_text_32(&key.signing).map_err(refused)?;
+    if !signed_by(
+        &signing,
+        &statement,
+        &from_text(&request.signature).map_err(refused)?,
+    ) {
+        return Err(KeyServiceProblem::ProofRefused);
+    }
+    let record = AccountKey {
+        public_key: key.clone(),
+        revision,
+        server_access: request.server_access,
+        earlier: request.earlier.clone(),
+        locks: request.locks.clone(),
+        signature: request.signature.clone(),
+    };
+    if stored.holds_back {
+        stored.held_back.push(record);
+        return Err(KeyServiceProblem::SlowDown { seconds: 1 });
+    }
+    history.push(record.clone());
+    Ok(record)
+}
+
+fn check_holders(
+    stored: &Stored,
+    owner: &str,
+    key: &KeyRef,
+    made_for: KeyUse,
+    revision: u64,
+    holders: &[LockedKey],
+    signature: &str,
+) -> Answer<()> {
+    let account = stored
+        .accounts
+        .get(owner)
+        .and_then(|history| history.last())
+        .ok_or(KeyServiceProblem::NotFound)?;
+    let mut names: Vec<_> = holders
+        .iter()
+        .map(|one| match &one.holder {
+            KeyHolder::Account { account, .. } => format!("account {account}"),
+            KeyHolder::Server { .. } => "server".to_owned(),
+        })
+        .collect();
+    names.sort_unstable();
+    if names.windows(2).any(|two| two[0] == two[1]) {
+        return Err(KeyServiceProblem::Refused);
+    }
+    let version = holders
+        .iter()
+        .find_map(|one| match &one.holder {
+            KeyHolder::Account {
+                account,
+                account_key_version,
+                ..
+            } if account == owner => Some(*account_key_version),
+            _ => None,
+        })
+        .ok_or(KeyServiceProblem::Refused)?;
+    let newest = account.public_key.version;
+    if version != newest {
+        return Err(KeyServiceProblem::AccountKeyReplaced { newest });
+    }
+    let statement =
+        artifact_key_statement(owner, key, made_for, revision, holders).map_err(refused)?;
+    let signing = from_text_32(&account.public_key.signing).map_err(refused)?;
+    if signed_by(
+        &signing,
+        &statement,
+        &from_text(signature).map_err(refused)?,
+    ) {
+        Ok(())
+    } else {
+        Err(KeyServiceProblem::ProofRefused)
+    }
+}
+
+fn servers_in(holders: &[LockedKey]) -> bool {
+    holders
+        .iter()
+        .any(|one| matches!(one.holder, KeyHolder::Server { .. }))
+}
+
+fn reads(record: &ArtifactKey, account: &str) -> bool {
+    record.owner == account
+        || record.holders.iter().any(
+            |one| matches!(&one.holder, KeyHolder::Account { account: held, .. } if held == account),
+        )
+}
+
+fn owned(record: &ArtifactKey) -> OwnedKey {
+    OwnedKey {
+        key: record.key.clone(),
+        r#use: record.r#use,
+        revision: record.revision,
+        server_access: if servers_in(&record.holders) {
+            ServerAccess::On
+        } else {
+            ServerAccess::Off
+        },
+        account_key_version: record
+            .holders
+            .iter()
+            .find_map(|one| match &one.holder {
+                KeyHolder::Account {
+                    account,
+                    account_key_version,
+                    ..
+                } if *account == record.owner => Some(*account_key_version),
+                _ => None,
+            })
+            .unwrap_or_default(),
+    }
+}
+
+impl Stored {
+    fn moves(
+        &mut self,
+        account: &str,
+        approval: &str,
+        revision: u64,
+        now: u64,
+        change: impl FnOnce(&mut StoredApproval) -> Answer<()>,
+    ) -> Answer<Approval> {
+        let one = self
+            .approvals
+            .get_mut(approval)
+            .filter(|one| one.account == account && now < one.expires_at_ms)
+            .ok_or(KeyServiceProblem::NotFound)?;
+        if one.revision != revision || one.closed {
+            return Err(KeyServiceProblem::Changed {
+                current: one.revision,
+            });
+        }
+        change(one)?;
+        one.revision += 1;
+        Ok(found(approval, one))
+    }
+}
+
+pub struct AlwaysTo(pub Arc<dyn KeyDirectory>);
+
+impl KeyServices for AlwaysTo {
+    fn of(&self, _: &Session) -> Arc<dyn KeyDirectory> {
+        self.0.clone()
+    }
+}
+
+#[async_trait]
+impl KeyDirectory for StandInDirectory {
+    async fn account_key(&self) -> Answer<Option<AccountKey>> {
+        let lie = hold(&self.lie).clone();
+        self.answers(|stored, _| {
+            let history = stored.accounts.get(&self.account);
+            Ok(match lie {
+                Lie::NoAccountKey => None,
+                Lie::AccountKey(record) => Some(*record),
+                Lie::OldAccountKey(revision) => history
+                    .and_then(|history| history.iter().find(|one| one.revision == revision))
+                    .cloned(),
+                _ => history.and_then(|history| history.last()).cloned(),
+            })
+        })
+        .await
+    }
+
+    async fn save_account_key(&self, request: &SaveAccountKeyRequest) -> Answer<AccountKey> {
+        self.saves_sent.fetch_add(1, Ordering::SeqCst);
+        self.once("account", &request.request_id, request, |stored, _| {
+            save_account_key(stored, &self.account, request)
+        })
+        .await
+    }
+
+    async fn account_public_key(
+        &self,
+        account: &str,
+        version: Option<u32>,
+    ) -> Answer<Option<AccountPublicKey>> {
+        self.reads();
+        if let (Lie::NewestPerson(key), None) = (hold(&self.lie).clone(), version) {
+            return Ok(Some(*key));
+        }
+        self.answers(|stored, _| {
+            Ok(stored.accounts.get(account).and_then(|history| {
+                history
+                    .iter()
+                    .rev()
+                    .find(|one| version.is_none_or(|version| one.public_key.version == version))
+                    .map(|one| one.public_key.clone())
+            }))
+        })
+        .await
+    }
+
+    async fn approvals(&self) -> Answer<Vec<Approval>> {
+        let lie = hold(&self.lie).clone();
+        if let Lie::Approvals(listed) = lie {
+            return Ok(listed);
+        }
+        self.answers(|stored, now| {
+            Ok(stored
+                .approvals
+                .iter()
+                .filter(|(_, one)| one.account == self.account && now < one.expires_at_ms)
+                .map(|(id, one)| {
+                    let mut told = one.clone();
+                    match &lie {
+                        Lie::Promise(promise) => told.promise.clone_from(promise),
+                        Lie::Shown(shown) if one.shown.is_some() => {
+                            told.shown = Some(shown.clone());
+                        }
+                        _ => {}
+                    }
+                    found(id, &told)
+                })
+                .collect())
+        })
+        .await
+    }
+
+    async fn approval(&self, approval: &str) -> Answer<Option<Approval>> {
+        let lie = hold(&self.lie).clone();
+        self.answers(|stored, now| {
+            Ok(stored
+                .approvals
+                .get(approval)
+                .filter(|one| one.account == self.account && now < one.expires_at_ms)
+                .map(|one| {
+                    let mut told = one.clone();
+                    if let Lie::Answer(answer) = lie {
+                        told.answer = Some(answer);
+                    }
+                    found(approval, &told)
+                }))
+        })
+        .await
+    }
+
+    async fn ask_for_approval(&self, request: &AskForApprovalRequest) -> Answer<Approval> {
+        self.once("approvals", &request.request_id, request, |stored, now| {
+            for one in stored.approvals.values_mut() {
+                if one.account == self.account && one.device == request.device {
+                    one.closed = true;
+                }
+            }
+            stored.made += 1;
+            let id = format!("approval_{:032x}", stored.made);
+            let one = StoredApproval {
+                account: self.account.clone(),
+                device: request.device.clone(),
+                revision: 1,
+                expires_at_ms: now + APPROVAL_LASTS_MS,
+                promise: request.promise.clone(),
+                answer: None,
+                shown: None,
+                closed: false,
+            };
+            let asked = found(&id, &one);
+            stored.approvals.insert(id, one);
+            Ok(asked)
+        })
+        .await
+    }
+
+    async fn answer_approval(
+        &self,
+        approval: &str,
+        request: &AnswerApprovalRequest,
+    ) -> Answer<Approval> {
+        self.answers_given.fetch_add(1, Ordering::SeqCst);
+        self.once(approval, &request.request_id, request, |stored, now| {
+            stored.moves(&self.account, approval, request.revision, now, |one| {
+                if one.device == request.answer.by {
+                    return Err(KeyServiceProblem::Forbidden);
+                }
+                if one.answer.is_some() {
+                    return Err(KeyServiceProblem::Changed {
+                        current: one.revision,
+                    });
+                }
+                one.answer = Some(request.answer.clone());
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn show_approval(
+        &self,
+        approval: &str,
+        request: &ShowApprovalRequest,
+    ) -> Answer<Approval> {
+        self.once(approval, &request.request_id, request, |stored, now| {
+            stored.moves(&self.account, approval, request.revision, now, |one| {
+                if one.answer.is_none() || one.shown.is_some() {
+                    return Err(KeyServiceProblem::Changed {
+                        current: one.revision,
+                    });
+                }
+                let nonce = ApprovalNonce::read(&from_text(&request.shown.nonce).map_err(refused)?)
+                    .map_err(refused)?;
+                let promise = approval_promise(Asking {
+                    account: &one.account,
+                    device: &one.device,
+                    sealing: &from_text_32(&request.shown.sealing).map_err(refused)?,
+                    nonce: &nonce,
+                });
+                if promise != one.promise {
+                    return Err(KeyServiceProblem::ProofRefused);
+                }
+                one.shown = Some(request.shown.clone());
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn close_approval(&self, approval: &str, request: &CloseApprovalRequest) -> Answer<()> {
+        self.once(approval, &request.request_id, request, |stored, now| {
+            stored.moves(&self.account, approval, request.revision, now, |one| {
+                one.closed = true;
+                Ok(())
+            })
+        })
+        .await
+        .map(|_| ())
+    }
+
+    async fn artifact_keys(&self, after: Option<&str>) -> Answer<OwnedKeyPage> {
+        let hides = matches!(*hold(&self.lie), Lie::NoServersListed);
+        self.answers(|stored, _| {
+            let all: Vec<_> = stored
+                .keys
+                .values()
+                .flatten()
+                .filter(|one| one.owner == self.account)
+                .collect();
+            let name = |one: &ArtifactKey| format!("{}.{:010}", one.key.key, one.key.version);
+            let mut rest = all
+                .into_iter()
+                .filter(|one| after.is_none_or(|after| name(one).as_str() > after));
+            let page: Vec<_> = rest.by_ref().take(PAGE).collect();
+            let next = rest.next().and(page.last()).map(|one| name(one));
+            Ok(OwnedKeyPage {
+                items: page
+                    .into_iter()
+                    .map(owned)
+                    .map(|one| OwnedKey {
+                        server_access: if hides {
+                            ServerAccess::Off
+                        } else {
+                            one.server_access
+                        },
+                        ..one
+                    })
+                    .collect(),
+                next,
+            })
+        })
+        .await
+    }
+
+    async fn artifact_key(&self, key: &str, version: Option<u32>) -> Answer<Option<ArtifactKey>> {
+        self.reads();
+        waits(&self.pause_read).await;
+        let lie = hold(&self.lie).clone();
+        let hides = matches!(lie, Lie::NoArtifactKeyOnce);
+        if hides {
+            self.tell(Lie::None);
+        }
+        self.answers(|stored, _| {
+            if hides {
+                return Ok(None);
+            }
+            if let Lie::ArtifactKey(record) = lie {
+                return Ok(Some(*record));
+            }
+            let Some(versions) = stored.keys.get(key) else {
+                return Ok(None);
+            };
+            if !versions.last().is_some_and(|one| reads(one, &self.account)) {
+                return Ok(None);
+            }
+            Ok(versions
+                .iter()
+                .rev()
+                .find(|one| version.is_none_or(|version| one.key.version == version))
+                .cloned())
+        })
+        .await
+    }
+
+    async fn make_artifact_key(&self, request: &MakeArtifactKeyRequest) -> Answer<ArtifactKey> {
+        waits(&self.pause).await;
+        self.once("artifacts", &request.request_id, request, |stored, _| {
+            let newest = stored
+                .keys
+                .get(&request.key.key)
+                .and_then(|versions| versions.last())
+                .cloned();
+            if let Some(newest) = &newest {
+                if newest.owner != self.account {
+                    return Err(if reads(newest, &self.account) {
+                        KeyServiceProblem::Forbidden
+                    } else {
+                        KeyServiceProblem::NotFound
+                    });
+                }
+                if request.previous_revision != Some(newest.revision)
+                    || request.key.version <= newest.key.version
+                {
+                    return Err(KeyServiceProblem::Changed {
+                        current: newest.revision,
+                    });
+                }
+            }
+            if newest.is_some_and(|newest| newest.r#use != request.r#use) {
+                return Err(KeyServiceProblem::Refused);
+            }
+            let used = stored.used.get(&request.key.key).copied().unwrap_or(0);
+            if request.key.version != used + 1 {
+                return Err(KeyServiceProblem::Refused);
+            }
+            check_holders(
+                stored,
+                &self.account,
+                &request.key,
+                request.r#use,
+                1,
+                &request.holders,
+                &request.signature,
+            )?;
+            let record = ArtifactKey {
+                owner: self.account.clone(),
+                r#use: request.r#use,
+                key: request.key.clone(),
+                revision: 1,
+                holders: request.holders.clone(),
+                signature: request.signature.clone(),
+            };
+            stored
+                .used
+                .insert(request.key.key.clone(), request.key.version);
+            stored
+                .keys
+                .entry(request.key.key.clone())
+                .or_default()
+                .push(record.clone());
+            Ok(record)
+        })
+        .await
+    }
+
+    async fn change_artifact_key(
+        &self,
+        key: &KeyRef,
+        request: &ChangeArtifactKeyRequest,
+    ) -> Answer<ArtifactKey> {
+        let at = format!("{} {}", key.key, key.version);
+        self.once(&at, &request.request_id, request, |stored, _| {
+            let newest = stored
+                .keys
+                .get(&key.key)
+                .and_then(|versions| versions.last())
+                .cloned()
+                .ok_or(KeyServiceProblem::NotFound)?;
+            if newest.owner != self.account {
+                return Err(if reads(&newest, &self.account) {
+                    KeyServiceProblem::Forbidden
+                } else {
+                    KeyServiceProblem::NotFound
+                });
+            }
+            if newest.key.version != key.version || newest.revision != request.revision {
+                return Err(KeyServiceProblem::Changed {
+                    current: newest.revision,
+                });
+            }
+            if servers_in(&newest.holders) && !servers_in(&request.holders) {
+                return Err(KeyServiceProblem::Refused);
+            }
+            check_holders(
+                stored,
+                &self.account,
+                key,
+                newest.r#use,
+                newest.revision + 1,
+                &request.holders,
+                &request.signature,
+            )?;
+            let record = ArtifactKey {
+                revision: newest.revision + 1,
+                holders: request.holders.clone(),
+                signature: request.signature.clone(),
+                ..newest
+            };
+            if let Some(last) = stored
+                .keys
+                .get_mut(&key.key)
+                .and_then(|versions| versions.last_mut())
+            {
+                *last = record.clone();
+            }
+            Ok(record)
+        })
+        .await
+    }
+
+    async fn remove_artifact_key(
+        &self,
+        key: &KeyRef,
+        request: &RemoveArtifactKeyRequest,
+    ) -> Answer<()> {
+        let at = format!("{} {} remove", key.key, key.version);
+        self.once(&at, &request.request_id, request, |stored, _| {
+            let in_use = stored.in_use.contains(key);
+            let versions = stored
+                .keys
+                .get_mut(&key.key)
+                .filter(|versions| versions.iter().any(|one| one.owner == self.account))
+                .ok_or(KeyServiceProblem::NotFound)?;
+            let at = versions
+                .iter()
+                .position(|one| one.key.version == key.version)
+                .ok_or(KeyServiceProblem::NotFound)?;
+            if versions[at].revision != request.revision {
+                return Err(KeyServiceProblem::Changed {
+                    current: versions[at].revision,
+                });
+            }
+            if in_use || (at + 1 == versions.len() && versions.len() > 1) {
+                return Err(KeyServiceProblem::KeyInUse);
+            }
+            versions.remove(at);
+            Ok(())
+        })
+        .await
+    }
+
+    async fn lock_for_servers(&self, request: &LockForServersRequest) -> Answer<ServerLock> {
+        self.server_locks.fetch_add(1, Ordering::SeqCst);
+        let secret = from_text_32(&request.secret).map_err(refused)?;
+        let signing = from_text_32(&request.signing).map_err(refused)?;
+        let locked = to_text(&[secret, signing].concat());
+        self.answers(|stored, _| {
+            let newest = stored
+                .accounts
+                .get(&self.account)
+                .and_then(|history| history.last())
+                .ok_or(KeyServiceProblem::NotFound)?;
+            if newest.public_key.signing != request.signing {
+                return Err(KeyServiceProblem::AccountKeyReplaced {
+                    newest: newest.public_key.version,
+                });
+            }
+            Ok(ServerLock {
+                master_key: "stand-in".to_owned(),
+                locked,
+            })
+        })
+        .await
+    }
+}

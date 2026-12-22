@@ -1,24 +1,35 @@
 import { expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import {
+  agreementCopy,
+  agreementCount,
+  applyHelperSettingsChange,
+  canRetryShowAnyway,
   chartTop,
   findProjects,
   fitRuleText,
   hasStaleRuleBasis,
+  helperDefault,
   helperFor,
   helperOff,
   inherits,
+  isHelperSettingEnabled,
   maxRuleTextBytes,
   percent,
   proposalStale,
   ruleState,
+  showAnywayWords,
+  type HelperChange,
+  type HelperScopeState,
   type ProjectRow,
   type ProjectRule,
+  type ShowAnywayAnswer,
 } from "./decision-insights"
 import {
   acceptedByDefault,
   queueGroups,
   stakesOf,
+  waitingDecisions,
   type WaitingDecision,
 } from "./waiting-decisions"
 
@@ -134,6 +145,22 @@ it("does not infer retirement or staleness from absence when the rule list is tr
   expect(proposalStale({ ruleId: "omitted", baseRev: 1, stale: true }, rules, true)).toBe(
     true,
   )
+})
+
+it("says how often the helper guessed right in plain counts", () => {
+  expect(agreementCopy(0, 0)).toBe("No predictions yet")
+  expect(agreementCopy(1, 1)).toBe("Guessed your choice in 1 of 1 decision")
+  expect(agreementCopy(1, 2)).toBe("Guessed your choice in 1 of 2 decisions")
+  expect(agreementCount(0, 0)).toBe("No predictions yet")
+  expect(agreementCount(1, 1)).toBe("1 of 1 decision")
+  expect(agreementCount(34, 40)).toBe("34 of 40 decisions")
+})
+
+it("offers Show me anyway again only when another try could work", () => {
+  expect(
+    (Object.keys(showAnywayWords) as ShowAnywayAnswer[]).filter(canRetryShowAnyway),
+  ).toEqual(["another-open", "unavailable"])
+  expect(canRetryShowAnyway(undefined)).toBe(true)
 })
 
 it("scales the chart to a round top and gives no percent of nothing", () => {
@@ -457,5 +484,130 @@ it("[PRUL-009|test|ui-basis-and-rule-offer] checks every reachable project-rule 
   for (const rq of grouped.ruleQuestions) {
     expect(stakesOf(rq)).toBe(2)
     expect(acceptedByDefault(rq)).toBe(false)
+  }
+})
+
+it("[DHLP-002|test|screening-hides-from-queue] hides unshown screening asks from Decisions queue until surfaced and orders stakes", () => {
+  const screeningSession = {
+    id: "s-screen",
+    channelId: "payments",
+    title: "Screening ask",
+    model: { provider: "anthropic", modelId: "claude-sonnet-4" },
+    status: "idle" as const,
+    startedAt: 1,
+    updatedAt: 100,
+    preview: "Waiting",
+    pinned: false,
+    unread: false,
+    revision: 1,
+    ask: {
+      askId: "a".repeat(32),
+      question: "Screening now?",
+      choices: [
+        { label: "A", consequence: "A" },
+        { label: "B", consequence: "B" },
+      ],
+      recommended: 0,
+      reason: "R",
+      screeningDeadlineMs: 20_100,
+    },
+  }
+  const surfacedSession = {
+    ...screeningSession,
+    id: "s-shown",
+    title: "Surfaced ask",
+    status: "needs-you" as const,
+    ask: {
+      ...screeningSession.ask,
+      askId: "b".repeat(32),
+      shownAtMs: 5_000,
+      screeningDeadlineMs: undefined,
+      stakes: "high" as const,
+      whyYou: "Irreversible billing schema change.",
+    },
+  }
+  const listed = waitingDecisions([screeningSession, surfacedSession])
+  expect(listed.map((d) => d.sessionId)).toEqual(["s-shown"])
+  expect(listed[0]?.ask.whyYou).toBe("Irreversible billing schema change.")
+  expect(stakesOf(listed[0]!)).toBe(0)
+})
+
+it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, model selection, and disabled answer invariant", () => {
+  expect(isHelperSettingEnabled("screen")).toBe(true)
+  expect(isHelperSettingEnabled("sendBack")).toBe(true)
+  expect(isHelperSettingEnabled("answer")).toBe(false)
+  expect(isHelperSettingEnabled("askWhy")).toBe(true)
+  expect(isHelperSettingEnabled("ruleQuestions")).toBe(true)
+
+  interface HelperBfsState {
+    readonly scope: HelperScopeState
+    readonly scopedProject: boolean
+  }
+
+  const events: readonly { readonly change: HelperChange; readonly stale?: boolean }[] = [
+    { change: { kind: "set", key: "screen", on: false } },
+    { change: { kind: "set", key: "screen", on: true } },
+    { change: { kind: "set", key: "sendBack", on: true } },
+    { change: { kind: "set", key: "sendBack", on: false } },
+    { change: { kind: "set", key: "answer", on: true } },
+    { change: { kind: "setModel", agent: "claude", model: "claude-sonnet-4" } },
+    { change: { kind: "clearModel" } },
+    { change: { kind: "own" } },
+    { change: { kind: "inherit" } },
+    { change: { kind: "set", key: "sendBack", on: true }, stale: true },
+  ]
+
+  for (const scopedProject of [false, true]) {
+    const start: HelperBfsState = {
+      scope: { defaults: helperDefault, rev: 1 },
+      scopedProject,
+    }
+    const result = checkReachable<HelperBfsState, (typeof events)[number]>({
+      initial: start,
+      actions: events,
+      key: (s) =>
+        JSON.stringify({
+          d: s.scope.defaults,
+          o: s.scope.own ?? null,
+          r: Math.min(s.scope.rev, 4),
+          p: s.scopedProject,
+        }),
+      step: (s, ev) => {
+        if (s.scope.rev >= 4) return s
+        const baseRev = ev.stale ? s.scope.rev - 1 : s.scope.rev
+        const out = applyHelperSettingsChange(
+          s.scope,
+          s.scopedProject,
+          ev.change,
+          baseRev,
+        )
+        if (ev.stale) expect(out.status).toBe("stale")
+        if (
+          ev.change.kind === "set" &&
+          ev.change.key === "answer" &&
+          ev.change.on &&
+          !ev.stale
+        ) {
+          expect(out.status).toBe("refused")
+        }
+        return { ...s, scope: out.next }
+      },
+      invariants: [
+        {
+          name: "AnswerNeverEnabledInPhase5",
+          check: (s) => !s.scope.defaults.answer && !(s.scope.own?.answer ?? false),
+        },
+        {
+          name: "RevisionMonotonicPositive",
+          check: (s) => s.scope.rev >= 1,
+        },
+        {
+          name: "DefaultScopeHasNoOwnOverride",
+          check: (s) => s.scopedProject || s.scope.own === undefined,
+        },
+      ],
+    })
+    expect(result.ok).toBe(true)
+    expect(result.visited).toBeGreaterThan(15)
   }
 })

@@ -28,6 +28,10 @@ fn an_app_is_routed_only_conversation_own_project_issue_save_and_tab_methods() {
             assert_eq!(action_for_method(method), Some("conversation.write"));
             continue;
         }
+        if method.starts_with("record.") {
+            assert!(action_for_method(method).is_some(), "{method}");
+            continue;
+        }
         assert!(method.starts_with("conversation."), "{method}");
         // Each is a real Product method the conversation handler answers.
         assert_eq!(

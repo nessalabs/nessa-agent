@@ -24,4 +24,33 @@ describe("decisionsGateway", () => {
     })
     await expect(reads.decisions("chat")).rejects.toMatchObject({ code: "unavailable" })
   })
+
+  it("carries whether a returned question can still be shown again", async () => {
+    const ask = {
+      askId: "a".repeat(32),
+      question: "Ship?",
+      choices: [
+        { label: "Ship", consequence: "Out." },
+        { label: "Wait", consequence: "Later." },
+      ],
+      recommended: 0,
+      reason: "Ready.",
+      askedAtMs: 1,
+    }
+    const outcome = {
+      state: "returned",
+      reason: "A rule covers it.",
+      settledBy: "helper",
+      atMs: 2,
+    } as const
+    const reads = source(async () => ({
+      decisions: [
+        { ask, outcome, canShowAnyway: true },
+        { ask: { ...ask, askId: "b".repeat(32) }, outcome },
+      ],
+      complete: true,
+    }))
+    const read = await reads.decisions("chat")
+    expect(read.map((each) => each.canShowAnyway)).toEqual([true, undefined])
+  })
 })

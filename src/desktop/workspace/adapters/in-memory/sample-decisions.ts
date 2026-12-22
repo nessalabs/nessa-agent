@@ -143,6 +143,26 @@ export function sampleDecisions({
           atMs: at(76),
         },
       },
+      {
+        ask: {
+          askId: "panes-gap",
+          question: "Should the gap between panes be 6 or 8 pixels?",
+          choices: [
+            { label: "6 pixels", consequence: "Matches the sidebar's edge." },
+            { label: "8 pixels", consequence: "A little easier to grab." },
+          ],
+          recommended: 0,
+          reason: "It lines up with the rest of the window.",
+        },
+        askedAtMs: at(94),
+        outcome: {
+          state: "returned",
+          settledBy: "helper",
+          reason: "The design tokens already set this gap to 6 pixels.",
+          atMs: at(93),
+        },
+        canShowAnyway: true,
+      },
     ],
   }
   return {

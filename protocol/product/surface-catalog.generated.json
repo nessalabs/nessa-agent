@@ -41,6 +41,22 @@
       "reason": "Only an installed app's own session asks to open a tab beside itself; a person opens tabs in the window and an agent with the window's commands."
     },
     {
+      "method": "record.list",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "record.read",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "record.write",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "record.delete",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
       "method": "session.authenticate",
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },
@@ -761,6 +777,27 @@
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "decision.helperQueue",
+      "params": "DecisionHelperQueueParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decision.showAnyway",
+      "params": "DecisionShowAnywayParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decision.forgetNote",
+      "params": "DecisionForgetNoteParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
     },
     {
       "name": "project.rules",
