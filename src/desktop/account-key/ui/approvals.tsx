@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
-import type { KeyRequest } from "../../cloud"
+import { CloudSourcesOf, type CloudSources, type KeyRequest } from "../../cloud"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import {
   answerView,
@@ -24,7 +24,13 @@ export const approveDialogSurface = lazySurface(
   () => import("./approve-dialog"),
 )
 
-export function AccountKeyApprovals({ children }: { children: ReactNode }) {
+export function AccountKeyApprovals({
+  sources,
+  children,
+}: {
+  sources: CloudSources | undefined
+  children: ReactNode
+}) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
   return (
     <>
@@ -32,12 +38,16 @@ export function AccountKeyApprovals({ children }: { children: ReactNode }) {
       <div ref={setLayer} className="account-key-layer" />
       {layer ? (
         <PortalContainerProvider container={layer}>
-          <WaitingApprovals />
+          <CloudSourcesOf sources={sources ?? noSources}>
+            <WaitingApprovals />
+          </CloudSourcesOf>
         </PortalContainerProvider>
       ) : null}
     </>
   )
 }
+
+const noSources: CloudSources = {}
 
 function WaitingApprovals() {
   const [approving, dispatch] = useReducer(approvingReducer, noneApproving)

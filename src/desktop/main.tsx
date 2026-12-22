@@ -768,7 +768,11 @@ function startWindow(
                                                                                                       dependencies.newId
                                                                                                     }
                                                                                                   >
-                                                                                                    <AccountKeyApprovals>
+                                                                                                    <AccountKeyApprovals
+                                                                                                      sources={
+                                                                                                        dependencies.ownCloud
+                                                                                                      }
+                                                                                                    >
                                                                                                       <LibraryProvider
                                                                                                         folders={
                                                                                                           dependencies.libraryFolders

@@ -85,7 +85,7 @@ const vaultFixture = Object.assign(
 )
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
   <VaultProvider dialog={VaultDialog} source={vaultFixture}>
-    <AccountKeyApprovals>
+    <AccountKeyApprovals sources={cloudPreview}>
       <SettingsSurface {...props} />
     </AccountKeyApprovals>
   </VaultProvider>
