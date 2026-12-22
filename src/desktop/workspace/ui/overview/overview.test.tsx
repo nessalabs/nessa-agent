@@ -468,6 +468,34 @@ describe("the agents overview", () => {
     expect(row?.querySelector(".agents-request-why")).toBeNull()
   })
 
+  it("[PAGEUI-009|test|ask-in-agents] a row that asks to publish says for whom before anything else", async () => {
+    await mount({
+      beforeLoad: (source) => {
+        const held = source.transcripts.get("first")
+        if (!held?.approvals[0]) throw new Error("no approval")
+        const publish = {
+          artifactId: "trip",
+          version: 1,
+          title: "Trip planner",
+          kind: "app",
+          access: "public",
+          together: true,
+          url: "https://trip-planner-sam.nessa.page",
+        } as const
+        source.transcripts.set("first", {
+          ...held,
+          approvals: [{ ...held.approvals[0], publish }],
+        })
+      },
+    })
+    await open()
+    const line =
+      "Publish for anyone with the link: Trip planner at trip-planner-sam.nessa.page"
+    expect(card("first")?.querySelector(".agents-request-why")?.textContent).toBe(line)
+    expect(card("first")?.querySelector(".agents-request-command")).toBeNull()
+    expect(card("first")?.getAttribute("aria-label")).toContain("anyone with the link")
+  })
+
   it("E2-1 (#390): a row for an app's message shows an override in its server's name as U+FFFD", async () => {
     const server = "evil\u202Egnp.exe"
     const tool = "show_rows"

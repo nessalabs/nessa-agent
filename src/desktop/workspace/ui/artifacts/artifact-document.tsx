@@ -33,7 +33,7 @@ import { useSaveHeldFile } from "../../../../conversation"
 import { previewLink } from "../../adapters/store/link-commands"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
-import { sendMessage } from "../../adapters/store/commands"
+import { closeView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { threadAsksShown } from "../../model/artifact-thread-asks"
@@ -67,6 +67,9 @@ import {
   pendingStillShown,
   type PendingComment,
 } from "../../model/artifact-comment-pending"
+import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish"
+import { useCloudSources } from "../../../cloud"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
@@ -451,6 +454,9 @@ export function ArtifactDocument({
           <PenLine />
         </IconAction>
       ) : null}
+      {file && !gone ? (
+        <ShareAction name={title} onLeave={() => dispatch(closeView())} />
+      ) : null}
       {file && text !== undefined ? (
         <ShareMenu
           sessionId={sessionId}
@@ -610,7 +616,9 @@ export function ArtifactDocument({
     </div>
   )
   return (
-    <>
+    <ArtifactSharing
+      artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
+    >
       {children({
         title,
         kind,
@@ -618,12 +626,17 @@ export function ArtifactDocument({
         newest,
         gone,
         actions,
-        body,
+        body: (
+          <div className="artifact-pane">
+            {kind === "page" && !gone ? <ArtifactDraft /> : null}
+            {body}
+          </div>
+        ),
         leading,
         note,
         onEscape,
       })}
-    </>
+    </ArtifactSharing>
   )
 }
 
@@ -868,6 +881,7 @@ function ShareMenu({
   text: string
 }) {
   const { save } = useSaveHeldFile(sessionId, file, file.name)
+  const { publish } = useCloudSources()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -875,11 +889,11 @@ function ShareMenu({
           <Button
             variant="ghost"
             size="icon"
-            label="Share"
+            label={publish ? "Copy or save" : "Share"}
             className="artifact-action"
             data-artifact-action="share"
           >
-            <Share />
+            {publish ? <Download /> : <Share />}
           </Button>
         </Tooltip>
       </DropdownMenuTrigger>

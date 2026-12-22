@@ -260,6 +260,15 @@ function chats(tripVersions: number): readonly SampleSession[] {
           { id: "once", label: "Publish", choice: "once" },
         ],
         ask: "tool",
+        publish: {
+          artifactId: tripArtifacts.trip,
+          version: tripVersions,
+          title: "Trip planner",
+          kind: "app",
+          access: "public",
+          together: true,
+          url: "https://trip-planner-sam.nessa.page",
+        },
       },
     },
     {

@@ -158,6 +158,7 @@ mod docs;
 mod folders;
 mod not_available;
 mod page_builds;
+pub use page_builds::{PageBuilderRoutes, PageViews};
 mod page_people;
 mod publish;
 mod vault;

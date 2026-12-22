@@ -1,5 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +9,7 @@ import {
   MenuRadioItem,
   MenuSeparator,
 } from "./menu"
+import "./choice-menu.css"
 
 /** One choice in a `ChoiceMenu`. Options sharing a `section` are listed under it. */
 export type ChoiceOption<T extends string> = {
@@ -52,6 +53,7 @@ export function ChoiceMenu<T extends string>({
   className,
   tone,
   align = tone === "quiet" ? "start" : "end",
+  extra,
   ...data
 }: {
   value: T | undefined
@@ -64,6 +66,7 @@ export function ChoiceMenu<T extends string>({
   className?: string
   tone?: "quiet"
   align?: "start" | "end"
+  extra?: ReactNode
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const current = options.find((option) => option.id === value)
   return (
@@ -75,6 +78,7 @@ export function ChoiceMenu<T extends string>({
           size="sm"
           className={className ? `choice-menu ${className}` : "choice-menu"}
           data-tone={tone}
+          data-align={align}
           disabled={disabled}
           aria-label={`${label}: ${current?.label ?? placeholder}`}
           aria-describedby={describedBy}
@@ -114,6 +118,7 @@ export function ChoiceMenu<T extends string>({
             )
           })}
         </MenuRadioGroup>
+        {extra}
       </DropdownMenuContent>
     </DropdownMenu>
   )

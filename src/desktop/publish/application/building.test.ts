@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { PageClash } from "../model/clash"
 import type { PublishedPage } from "../model/page"
-import { readBuilding } from "./building"
+import type { PublishSource } from "./ports"
+import { readSharing } from "./sharing"
 
 const clash: PageClash = {
   change: 1,
@@ -17,14 +18,15 @@ describe("reading a page to build on", () => {
       live += 1
       return Promise.resolve(value)
     }
-    const { page, clash: found } = await readBuilding(
-      {
-        page: () => after({ change: live } as PublishedPage),
-        clash: () => after(live > 1 ? clash : null),
-      },
-      "page",
-    )
-    expect(page.change).toBe(1)
+    const source: Partial<PublishSource> = {
+      page: () => after({ pageId: "page", kind: "app", change: live } as PublishedPage),
+      people: async () => ({ people: [] }),
+      clash: () => after(live > 1 ? clash : null),
+    }
+    const { standing, clash: found } = await readSharing(source as PublishSource, {
+      pageId: "page",
+    })
+    expect(standing).toMatchObject({ page: { change: 1 } })
     expect(found).toEqual(clash)
   })
 })
