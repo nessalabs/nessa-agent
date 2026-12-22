@@ -61,7 +61,7 @@ stories need the gateway built with terminals, the way
 cargo build -p nessa-server             # the gateway
 pnpm eval:web                           # the window
 pnpm eval --only SMOKE-001 --only SAFEAREA-001
-pnpm eval --only DRAG-001 --engine webkit --tier full
+pnpm eval --only BROWSERTAB-003 --engine webkit --tier full
 pnpm eval:coherence -- --help           # the screens it can shoot
 ```
 
@@ -90,7 +90,8 @@ the stories that cover the change; run them all once on the final tree. The
 The app runs in WKWebView, so Chromium alone is not evidence. When a failure is
 WebKit-only:
 
-1. Re-run that story alone with `--engine webkit`.
+1. Re-run that story alone with `--engine webkit`. Only a story that needs
+   `world.window.webkit` runs there; a run that says `0 checks` checked nothing.
 2. Decide whether it is Playwright's WebKit or the product: Playwright's WebKit
    differs from WKWebView in places (pointer events outside the viewport).
    Reproduce it in the app (`pnpm app`) before calling it a bug, and say which
