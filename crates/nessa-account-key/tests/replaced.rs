@@ -16,7 +16,9 @@ use nessa_cloud_sealing::{
     lock_account_secret, next_account_key_statement, public_half, to_text, AccountKeys as KeyPairs,
     AccountSecret, AccountSecretFor, AccountSecretLock,
 };
-use support::{halves, key_id, lets_in, next_draft, numbers, order, Cloud, Device, OsEntropy};
+use support::{
+    halves, key_id, lets_in, next_draft, numbers, order, seeds, Cloud, Device, Dice, OsEntropy,
+};
 
 type Said = Result<(), AccountKeyProblem>;
 
@@ -1365,4 +1367,95 @@ async fn spec_acctkey_030_a_key_that_was_put_back_still_counts_for_what_it_signe
     assert_eq!(stored.key_version, newest.key.version);
     let is_signed = tablet.keys().copy_is_signed(&laptop.account, copy, &signed);
     assert_eq!(is_signed.await, Err(AccountKeyProblem::KeyChanging));
+}
+
+async fn a_thief_at_random(seed: u64) -> usize {
+    let dice = Dice::new(seed);
+    let cloud = Cloud::new();
+    let (laptop, desktop, phone) = stolen(&cloud).await;
+    let mut mine = [laptop, desktop];
+    let mut thief = Thief::with(&cloud, &phone);
+    let (mut their_code, mut replaced) = (1, 0);
+    let mut made = Vec::new();
+    let mut said = format!("seed {seed}");
+    for _ in 0..14 {
+        let one = &mut mine[dice.below(2)];
+        let what = dice.below(10);
+        said += &format!(" {}{what}", one.name.chars().last().unwrap());
+        match what {
+            0..=2 => {
+                let id = key_id();
+                if one.key(&id).await.is_ok() {
+                    made.push(id);
+                }
+            }
+            3 => {
+                let _ = one.keys().keep_up().await;
+            }
+            4 => one.restart(),
+            5 | 6 => {
+                let newest = now(&cloud);
+                let code = 60 + replaced;
+                let old = (their_code >= 60).then_some(their_code);
+                let (request, next) = thief.next(&newest, (code, old));
+                if let Ok(record) = phone.directory.save_account_key(&request).await {
+                    (thief.record, thief.secret, their_code) = (record, next, code);
+                    replaced += 1;
+                }
+            }
+            7 => {
+                if let Ok(Status::Replaced { version }) =
+                    one.keys().status().await.map(|view| view.status)
+                {
+                    let _ = accepts(one, version).await;
+                }
+            }
+            _ => {
+                let _ = takes_back(one, "code 1").await;
+            }
+        }
+    }
+    let [laptop, desktop] = &mine;
+    let back = takes_back(laptop, "code 1").await;
+    assert!(
+        matches!(back, Ok(()) | Err(AccountKeyProblem::AlreadyExists)),
+        "{said}: {back:?}"
+    );
+    rests(laptop).await;
+    assert_eq!(status(laptop).await, Status::Ready, "{said}");
+    if matches!(
+        status(desktop).await,
+        Status::Missing | Status::Replaced { .. }
+    ) {
+        said += &format!(" {:?}", status(desktop).await);
+        lets_in(laptop, desktop).await;
+    }
+    rests(desktop).await;
+    assert_eq!(status(desktop).await, Status::Ready, "{said}");
+    assert_eq!(laptop.vault.code().unwrap().halves, halves(1), "{said}");
+    for id in &made {
+        let here = opens(laptop, &laptop.account, id).await;
+        assert!(here.is_ok(), "{said}: {id} {here:?}");
+        assert_eq!(opens(desktop, &desktop.account, id).await, here, "{said}");
+    }
+    if replaced > 0 {
+        let (request, _) = thief.next(&now(&cloud), (99, Some(their_code)));
+        let again = phone.directory.save_account_key(&request).await;
+        assert!(again.is_err(), "{said}: the thief is still in");
+        assert_ne!(
+            secret_of(laptop).expose(),
+            thief.secret.expose(),
+            "{said}: the thief has the key"
+        );
+    }
+    usize::from(replaced)
+}
+
+#[tokio::test]
+async fn spec_acctkey_027_at_random_the_code_always_gets_the_key_back() {
+    let mut replaced = 0;
+    for seed in seeds(40) {
+        replaced += a_thief_at_random(seed).await;
+    }
+    assert!(replaced > 0);
 }

@@ -87,6 +87,37 @@ impl Clock for TestClock {
     }
 }
 
+pub struct Dice(Mutex<u64>);
+
+impl Dice {
+    pub fn new(seed: u64) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(
+            seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        )))
+    }
+
+    pub fn below(&self, most: usize) -> usize {
+        let mut held = self.0.lock().unwrap();
+        *held ^= *held << 13;
+        *held ^= *held >> 7;
+        *held ^= *held << 17;
+        usize::try_from((*held >> 11) % most as u64).unwrap()
+    }
+
+    pub fn one_in(&self, many: usize) -> bool {
+        self.below(many) == 0
+    }
+}
+
+pub fn seeds(usual: u64) -> std::ops::Range<u64> {
+    let read = |name: &str, or: u64| {
+        let said = std::env::var(name).ok();
+        said.and_then(|text| text.parse().ok()).unwrap_or(or)
+    };
+    let from = read("NESSA_RUN_FROM", 1);
+    from..from + read("NESSA_RUNS", usual)
+}
+
 struct SignedIn(Mutex<Option<Session>>);
 
 impl Sessions for SignedIn {

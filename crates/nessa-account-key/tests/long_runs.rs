@@ -11,31 +11,9 @@ use async_trait::async_trait;
 use nessa_account_key::application::{AccountKeys, KeyDirectory, Status, Upkept};
 use nessa_account_key::domain::{code_of, devices_of, KeyServiceProblem};
 use nessa_cloud_contract::*;
-use support::{account, halves, key_id, order, Cloud, Device};
+use support::{account, halves, key_id, order, Cloud, Device, Dice};
 
 type Answer<T> = Result<T, KeyServiceProblem>;
-
-struct Dice(Mutex<u64>);
-
-impl Dice {
-    fn new(seed: u64) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
-        )))
-    }
-
-    fn below(&self, most: usize) -> usize {
-        let mut held = self.0.lock().unwrap();
-        *held ^= *held << 13;
-        *held ^= *held >> 7;
-        *held ^= *held << 17;
-        usize::try_from((*held >> 11) % most as u64).unwrap()
-    }
-
-    fn one_in(&self, many: usize) -> bool {
-        self.below(many) == 0
-    }
-}
 
 struct Weather {
     dice: Arc<Dice>,
@@ -518,14 +496,7 @@ impl Run {
 
 #[tokio::test]
 async fn spec_acctkey_015_long_runs_end_with_everybody_in_and_the_removed_out() {
-    let read = |name: &str, or: u64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|text| text.parse().ok())
-            .unwrap_or(or)
-    };
-    let (from, runs) = (read("NESSA_RUN_FROM", 1), read("NESSA_RUNS", 20));
-    for seed in from..from + runs {
+    for seed in support::seeds(20) {
         let mut run = Run::start(seed).await;
         for _ in 0..25 {
             run.one_step().await;

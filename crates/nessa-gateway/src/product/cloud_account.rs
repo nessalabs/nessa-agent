@@ -49,7 +49,8 @@ pub(super) async fn admits_its_person(
     .execute(session, &action, &account)
     .await;
     match decided {
-        Ok(Decision::Allow) => Ok(span),
+        Ok(Decision::Allow) if span.is_still(signed_in) => Ok(span),
+        Ok(Decision::Allow) => Err(Refusal::NobodySignedIn),
         Ok(Decision::Deny) => Err(Refusal::SomebodyElses),
         Err(_) => Err(Refusal::StorageUnavailable),
     }
