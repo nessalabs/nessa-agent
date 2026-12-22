@@ -1086,7 +1086,7 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
 fn upsert_provider_person(
     draft: &mut EnterpriseRecord,
     binding: &Binding,
-    listing: ProviderListing,
+    listed: bool,
     provider_role: Option<ProviderRole>,
     email: &Option<VerifiedEmail>,
     display_name: &PersonName,
@@ -1096,6 +1096,7 @@ fn upsert_provider_person(
     if let Some(id) = draft.resolve(binding).map(|person| person.id.clone()) {
         let mut changed = false;
         if let Some(record) = draft.people.get_mut(&id) {
+            let listing = record.provider_listing.observed(listed);
             if record.provider_listing != listing
                 || record.provider_role != provider_role
                 || record.provider_email != *email
@@ -1119,7 +1120,7 @@ fn upsert_provider_person(
         PersonRecord::from_split_parts(
             minted.clone(),
             BTreeSet::from([binding.clone()]),
-            listing,
+            ProviderListing::Awaited.observed(listed),
             provider_role,
             email.clone(),
             display_name.clone(),
@@ -1149,11 +1150,7 @@ fn sync_person(
     let (_, mut changed) = upsert_provider_person(
         &mut draft,
         binding,
-        if listed {
-            ProviderListing::Listed
-        } else {
-            ProviderListing::Delisted
-        },
+        listed,
         provider_role,
         email,
         display_name,
@@ -1191,7 +1188,7 @@ fn resync(
         let (id, _) = upsert_provider_person(
             &mut draft,
             &entry.binding,
-            ProviderListing::Listed,
+            true,
             entry.provider_role,
             &entry.email,
             &entry.display_name,
@@ -1209,7 +1206,7 @@ fn resync(
                 .iter()
                 .any(|binding| identity.holds(binding))
         {
-            record.provider_listing = ProviderListing::Delisted;
+            record.provider_listing = record.provider_listing.observed(false);
             record.changed_at = changed_at;
         }
     }

@@ -76,7 +76,7 @@ impl ViewPerson {
         &self.display_name
     }
 
-    pub fn awaiting_listing(mut self) -> Self {
+    pub(crate) fn awaiting_listing(mut self) -> Self {
         self.standing = Standing::Suspended;
         self.awaits_listing = true;
         self

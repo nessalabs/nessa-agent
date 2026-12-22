@@ -18,13 +18,11 @@ pub enum ProviderListing {
 }
 
 impl ProviderListing {
-    pub const ALL: [Self; 3] = [Self::Awaited, Self::Listed, Self::Delisted];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Awaited => "awaited",
-            Self::Listed => "listed",
-            Self::Delisted => "delisted",
+    pub const fn observed(self, listed: bool) -> Self {
+        match (self, listed) {
+            (_, true) => Self::Listed,
+            (Self::Awaited, false) => Self::Awaited,
+            (Self::Listed | Self::Delisted, false) => Self::Delisted,
         }
     }
 }

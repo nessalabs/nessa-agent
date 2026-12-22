@@ -1,6 +1,6 @@
 KNOWN_SEED=bytes(range(32)).hex()
 KNOWN_PUBLIC="A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
-KNOWN_SIGNATURE="jTgWoSSqUoqv-Vu3M3qrezWoIDE1QaDEs18NSj27fjk5X6swsoK4d3vAaQuqKot1ez4jBHZEjnEdpwkGGLwwBA"
+KNOWN_SIGNATURE="pvpswwxAIPR3e2o71XcvmzuRk_TewxECyfTkHHObzXWUJD9IUx7HABQOJt6PZgkdNodKyApl0Liz4RMU1in5AA"
 
 
 def b64(raw):
@@ -70,14 +70,14 @@ def build(codes):
     view={"enterprise":"ent-e","name":"Acme","ofOne":False,"organization":"o1","revision":4,"issuedAtMs":1000,"maxAgeMs":600000,"identity":identity,"directoryCaughtUp":True,"policy":policy,
      "orgs":[{"organization":"o1","name":"One","keys":[k(1)],"origin":None,"state":"joined","effectivePolicy":policy},
              {"organization":"o2","name":"Two","keys":[k(2)],"origin":"https://o2.example","state":"leaving","effectivePolicy":policy}],
-     "people":[{"id":pa,"bindings":[binding],"email":"a@example.com","displayName":"Ada","standing":"active","awaitsListing":False,"providerRole":None,"changedAt":2}],
+     "people":[{"id":pa,"bindings":[binding],"email":"a@example.com","displayName":"Ada","standing":"active","providerRole":None,"changedAt":2}],
      "memberships":[{"person":pa,"organization":"o1"}],"carried":[pa],"admins":[pa],"teams":[{"organization":"o1","group":"t1","name":"Design"}],
      "teamMembers":[{"organization":"o2","group":"t2","members":[pa]}],
      "offers":[{"resourceOrg":"o2","subject":{"kind":"person","person":pa},"offerRevision":1}],
      "recovery":{"organization":"o1","person":pa,"atRevision":3,"requestedBy":pb},
      "authorityTlsRoots":[k(9)],
      "invites":[{"invite":iref1,"organizationName":"Org Three","issuedBy":pa,"expiresAtMs":5000}]}
-    rich={**view,"people":[view["people"][0],{"id":pb,"bindings":[{**binding,"subject":"sub-2"}],"email":None,"displayName":"Zo\u00eb \u65e5\u672c","standing":"removed","awaitsListing":False,"providerRole":"admin","changedAt":3}],
+    rich={**view,"people":[view["people"][0],{"id":pb,"bindings":[{**binding,"subject":"sub-2"}],"email":None,"displayName":"Zo\u00eb \u65e5\u672c","standing":"removed","providerRole":"admin","changedAt":3}],
      "memberships":[{"person":pa,"organization":"o1"},{"person":pb,"organization":"o1"}],"recovery":None}
     def S(name,value,schema=True,decoder=True):
         return {"name":name,"def":"Response","value":value,"schema":schema,"decoder":decoder}
@@ -152,8 +152,9 @@ def build(codes):
      A("admin with sixty-five admins is refused",{"kind":"setAdmins","admins":["pe_"+"a"*24+"abcdefghijklmnopqrstuvwxyz234567"[i//32]+"abcdefghijklmnopqrstuvwxyz234567"[i%32] for i in range(65)]},False,False),
      S("a signed view",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[]}}),
      S("a signed rich view",{"id":"1","result":{"kind":"view","view":rich,"signature":KNOWN_SIGNATURE,"rotations":[]}}),
-     S("a view of a suspended person the provider has not listed yet",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"standing":"suspended","awaitsListing":True}]},"signature":sig,"rotations":[]}}),
+     S("a view of a suspended person the provider has never listed",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"standing":"suspended","awaitsListing":True}]},"signature":sig,"rotations":[]}}),
      S("a view of an active person who awaits a listing is refused (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"awaitsListing":True}]},"signature":sig,"rotations":[]}},True,False),
+     S("a view that spells out awaiting no listing is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"standing":"suspended","awaitsListing":False}]},"signature":sig,"rotations":[]}},False,False),
      S("a signed view carrying two TLS roots",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[k(9),k(10)]},"signature":sig,"rotations":[]}}),
      S("a view with no TLS root is refused",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[]},"signature":sig,"rotations":[]}},False,False),
      S("a view with three TLS roots is refused",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[k(9),k(10),k(11)]},"signature":sig,"rotations":[]}},False,False),

@@ -1869,8 +1869,6 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
         ..identity()
     };
     change(founder(), Change::SetIdentity { identity: feed }).await;
-    let caught_up = Change::SetDirectoryCaughtUp { caught_up: true };
-    change(Actor::Authority, caught_up).await;
 
     let link = Arc::new(setup.link);
     assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
@@ -1903,6 +1901,12 @@ async fn spec_entid_009_sign_in_waits_for_a_first_listing_and_refuses_a_delisted
             EnterpriseSignInOutcome::Unlisted
         );
     }
+
+    change(Actor::Authority, fact(false)).await;
+    assert_eq!(
+        sign_in.sign_in(&carol, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Unlisted
+    );
 
     change(Actor::Authority, fact(true)).await;
     let person = match sign_in.sign_in(&carol, "nessa").await.unwrap() {

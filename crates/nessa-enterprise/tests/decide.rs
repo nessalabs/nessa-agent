@@ -5,8 +5,8 @@ use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     decide, Acceptance, Actor, AdminSet, Admins, Change, ChangeFacts, Commit, Decision,
     EnterpriseRecord, InviteStatus, JoiningPeople, JoiningPerson, Milliseconds, OrgHolder, OrgName,
-    OrgPolicy, OrgState, Permission, PersonId, ProviderListing, Refusal, Revision, ShareSubject,
-    Standing, LEAVE_MARGIN_MS,
+    OrgPolicy, OrgState, Permission, PersonId, PersonRecord, ProviderListing, Refusal, Revision,
+    ShareSubject, Standing, LEAVE_MARGIN_MS,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
@@ -16,9 +16,11 @@ const AFTER: u64 = 2_000;
 const MAX_AGES: [u64; 2] = [1_000, 7_000];
 const MAX_DEPTH: usize = 5;
 
-fn provider_listing(listed: bool) -> ProviderListing {
+fn provider_listing(before: Option<&PersonRecord>, listed: bool) -> ProviderListing {
     if listed {
         ProviderListing::Listed
+    } else if before.is_none_or(|person| person.provider_listing() == ProviderListing::Awaited) {
+        ProviderListing::Awaited
     } else {
         ProviderListing::Delisted
     }
@@ -739,7 +741,8 @@ fn oracle(
                 return Expect::Refused(Refusal::IdentitySourceMismatch);
             }
             if let Some(found) = record.resolve(binding) {
-                let person_changed = found.provider_listing() != provider_listing(*listed)
+                let person_changed = found.provider_listing()
+                    != provider_listing(Some(found), *listed)
                     || found.provider_role() != *provider_role
                     || found.provider_email() != email.as_ref()
                     || found.provider_name() != display_name;
@@ -1157,7 +1160,10 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             ..
         } => {
             let found = after.resolve(binding).expect("synced person exists");
-            assert_eq!(found.provider_listing(), provider_listing(*listed));
+            assert_eq!(
+                found.provider_listing(),
+                provider_listing(before.resolve(binding), *listed)
+            );
             assert_eq!(found.provider_role(), *provider_role);
         }
         Change::Resync {
