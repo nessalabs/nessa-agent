@@ -22,5 +22,5 @@ pub use ports::{
     PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads, StoreProblem,
     Trust, VaultCode,
 };
-pub use signed_in::{SignIn, SignIns, SignedIn};
+pub use signed_in::{SignIn, SignInSpan, SignIns, SignedIn};
 pub use upkeep::Upkept;

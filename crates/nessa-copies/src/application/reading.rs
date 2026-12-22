@@ -161,8 +161,14 @@ impl CopyReader {
 
     pub async fn still(&self, reading: &Reading) -> Result<(), ReadProblem> {
         let now = self.reading().await?.signed_in;
-        let is_same = now.account == reading.signed_in.account;
-        is_same.then_some(()).ok_or(ReadProblem::NotConnected)
+        let before = &reading.signed_in;
+        if now.account != before.account || now.span.sign_in != before.span.sign_in {
+            Err(ReadProblem::NotConnected)
+        } else if now.span.vault != before.span.vault {
+            Err(ReadProblem::VaultLocked)
+        } else {
+            Ok(())
+        }
     }
 
     pub async fn computers(

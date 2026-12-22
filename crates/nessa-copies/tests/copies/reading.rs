@@ -1,6 +1,6 @@
 use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
 use nessa_copies::application::{CopyRows, ReadProblem, MOST_READ_BYTES};
-use nessa_copies::domain::KeyProblem;
+use nessa_copies::domain::{KeyProblem, SignedIn, Span};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 
@@ -264,6 +264,8 @@ async fn a_read_under_way_shows_nothing_after_the_sign_in_or_the_vault_went() {
             Ok(Some(signed_in("another", LAPTOP))),
             ReadProblem::NotConnected,
         ),
+        (Ok(again(0, 1)), ReadProblem::NotConnected),
+        (Ok(again(1, 0)), ReadProblem::VaultLocked),
     ] {
         let desk = World::new();
         desk.source.write(PERSON, "a", b"x".to_vec());
@@ -304,4 +306,11 @@ async fn computers_asked_for_before_a_switch_are_not_shown_after_it() {
     laptop.sign_ins.set(Ok(Some(another)));
     let answer = asked.await.unwrap();
     assert_eq!(answer.err(), Some(ReadProblem::NotConnected));
+}
+
+fn again(vault: u64, sign_in: u64) -> Option<SignedIn> {
+    Some(SignedIn {
+        span: Span { vault, sign_in },
+        ..signed_in(crate::world::ME, LAPTOP)
+    })
 }

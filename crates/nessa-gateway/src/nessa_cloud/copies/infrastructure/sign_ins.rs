@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_account_key::application::{SignedIn as AccountSignedIn, StoreProblem};
 use nessa_copies::application::SignIns;
-use nessa_copies::domain::{KeyProblem, SignedIn};
+use nessa_copies::domain::{KeyProblem, SignedIn, Span};
 use url::Url;
 
 pub struct CopySignIns {
@@ -25,13 +25,17 @@ impl SignIns for CopySignIns {
             let Some(session) = session else {
                 return Ok(None);
             };
-            let sign_in = self.signed_in.sign_in();
-            if let Some(sign_in) = sign_in.filter(|one| one.session == session) {
+            let sign_in = self.signed_in.sign_in_and_span();
+            if let Some((sign_in, span)) = sign_in.filter(|one| one.0.session == session) {
                 return Ok(Some(SignedIn {
                     account: session.account,
                     gateway: session.device,
                     base: self.base.clone(),
                     token: sign_in.token,
+                    span: Span {
+                        vault: span.generation,
+                        sign_in: span.changes,
+                    },
                 }));
             }
         }

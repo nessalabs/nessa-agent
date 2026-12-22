@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_copies::application::{Copies, CopyPorts, CopyReader};
-use nessa_copies::domain::{ByPerson, SignedIn};
+use nessa_copies::domain::{ByPerson, SignedIn, Span};
 use tokio::sync::watch;
 use url::Url;
 use zeroize::Zeroizing;
@@ -59,6 +59,7 @@ impl CloudDeparture for CopyKeeper {
             gateway: connection.gateway_key().device_id(),
             base: self.base.clone(),
             token: Zeroizing::new(token),
+            span: Span::default(),
         };
         let by = ByPerson {
             organization: caller.organization_id.clone(),

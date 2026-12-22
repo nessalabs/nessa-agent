@@ -10,4 +10,4 @@ pub use facts::{
 pub use nessa_copies_core::files::MOST_FILE_BYTES;
 pub use place::Place;
 pub use problems::{CloudProblem, KeyProblem, SourceProblem, StoreProblem};
-pub use signed_in::SignedIn;
+pub use signed_in::{SignedIn, Span};

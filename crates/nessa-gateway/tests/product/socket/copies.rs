@@ -13,6 +13,7 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{AppNamespace, Owner, PersonName};
 use nessa_copies::application::CopySource;
+use nessa_copies::application::ReadProblem;
 use nessa_copies::domain::SourceProblem;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
@@ -599,4 +600,17 @@ async fn spec_copy_012_computers_are_not_shown_after_signing_out_while_names_wer
         second.names.go_on.notify_one();
     });
     assert_eq!(refused, "nessa_cloud_not_connected");
+
+    second.names.at_list.store(false, Ordering::SeqCst);
+    second.signs_in().await;
+    let reading = second.copies.reader.reading().await.unwrap();
+    second.connections.disconnect(cloud_caller()).await.unwrap();
+    second.signs_in().await;
+    let still = second.copies.reader.still(&reading).await;
+    assert_eq!(still, Err(ReadProblem::NotConnected));
+    let reading = second.copies.reader.reading().await.unwrap();
+    second.vault.lock(&second.window.lease()).unwrap();
+    second.vault.unlock(&second.window.lease(), passphrase()).unwrap();
+    let still = second.copies.reader.still(&reading).await;
+    assert_eq!(still, Err(ReadProblem::VaultLocked));
 }
