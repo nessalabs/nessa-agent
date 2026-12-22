@@ -1,32 +1,32 @@
 import assert from "node:assert/strict"
+import examples from "../../../../crates/nessa-cloud-contract/generated/examples.json" with { type: "json" }
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
 import { cloudUser, startStandInCloud, type CloudAnswer } from "../stand-in-cloud.ts"
 
-const now = 1_800_000_000_000
-const used = (amount: number) => ({ used: amount, heardAtMs: now })
+const example = examples.limits.find(
+  ({ operation, answer }) => operation === "readUsage" && answer.status === 200,
+)?.answer.body as Record<string, object> | undefined
+if (!example) throw new Error("the contract has no example of an account's usage")
+const used = (amount: number) => ({ used: amount, heardAtMs: example.readAtMs })
 const read: CloudAnswer = {
   status: 200,
   body: {
+    ...example,
     account: cloudUser,
     plan: "free",
     limits: {
+      ...example.limits,
       publishedPages: 10,
-      pageBytes: 5_242_880,
-      publishesPerDay: 50,
-      peopleAtOnce: 10,
       liveSecondsPerMonth: 72_000,
-      liveBytes: 10_485_760,
       copyBytes: 262_144_000,
     },
-    features: { publishing: "on", live: "on", copies: "on" },
     used: {
+      ...example.used,
       publishedPages: used(7),
-      publishesPerDay: used(1),
       liveSecondsPerMonth: used(43_200),
       copyBytes: used(146_800_640),
     },
-    readAtMs: now,
   },
 }
 const outage: CloudAnswer = {
