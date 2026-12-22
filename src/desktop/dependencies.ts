@@ -719,6 +719,7 @@ export function createDesktopDependencies(
       decisionSettings: decisionSettingsGateway({ connected }),
       boat: boatGateway(connected, open),
       nessaCloud: nessaCloudGateway(connected, open),
+      cloud: { usage: gatewayUsage({ connected, changes: [windowReturns(window)] }) },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
       replyStyle: replyStyleGateway(connected),
       teams: teamsGateway({ connected, newId }),
@@ -896,14 +897,7 @@ export function createDesktopDependencies(
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    cloud: source
-      ? {
-          usage: gatewayUsage({
-            connected: activeWorkspaceClient,
-            changes: [windowReturns(window)],
-          }),
-        }
-      : samples?.cloud,
+    ...(source ? {} : { cloud: samples?.cloud }),
     libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??
@@ -926,6 +920,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   decisionSettings: undefined,
   boat: undefined,
   nessaCloud: undefined,
+  cloud: undefined,
   nessaCloudWebhooks: undefined,
   replyStyle: undefined,
   teams: undefined,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react"
+import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { NessaCloudStatus } from "@nessa/client"
@@ -13,7 +14,13 @@ import {
   type CopiesStanding,
 } from "../../cloud"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
+import {
+  EnvironmentScope,
+  EnvironmentsProvider,
+  type SettingsEnvironments,
+} from "./environment-context"
 import { NessaCloudRow } from "./nessa-cloud-row"
+import { testStore } from "../../workspace/testing"
 import type { PublishSource } from "../../publish/application/ports"
 import { LeaveSettings, NessaCloudProvider } from "./settings-wiring"
 import { libraryToOpen, openLibraryEventName } from "../../library/open-library"
@@ -208,6 +215,37 @@ describe("plan and usage in Accounts", () => {
     expect(row("nessa-cloud")).not.toContain("Max")
     expect(meters()).toBeUndefined()
     expect(sync()).toBeNull()
+  })
+
+  it("[CLOUDPLAN-003|test|another-environment] asks the environment whose account is shown, not the window's own", async () => {
+    const own = cloud()
+    const box = cloud()
+    const gateways = { nessaCloud: gatewayOf(connected("maya")), cloud: box.sources }
+    const source = { gatewaysOf: () => gateways } as unknown as SettingsEnvironments
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <NessaCloudProvider gateway={gatewayOf(connected("sam"))}>
+            <CloudProvider sources={own.sources} newId={newId}>
+              <EnvironmentsProvider
+                source={source}
+                decisions={undefined}
+                host={undefined as never}
+                newId={newId}
+              >
+                <EnvironmentScope id="box">
+                  <NessaCloudRow />
+                </EnvironmentScope>
+              </EnvironmentsProvider>
+            </CloudProvider>
+          </NessaCloudProvider>
+        </Provider>,
+      ),
+    )
+    expect(row("nessa-cloud")).toContain("Connected as maya")
+    expect(own.reads).toHaveLength(0)
+    await box.reads[0]?.answer(usage)
+    expect(row("nessa-cloud")).toContain("Connected as maya · Free plan")
   })
 
   it("[CLOUDPLAN-003|test|disconnected] shows nothing of the account once it disconnects", async () => {
