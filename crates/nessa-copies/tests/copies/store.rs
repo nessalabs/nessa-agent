@@ -8,6 +8,7 @@ use nessa_sql::{Epoch, PostgresTarget, SqlStore};
 use nessa_sync::publishing::application::{Ask, Asked, Cause, Changed, Facts, Record};
 use nessa_sync::publishing::infrastructure::{check_store, StoreSamples};
 use std::sync::Arc;
+use std::time::Duration;
 
 const ME: &str = "me";
 
@@ -35,7 +36,9 @@ fn change<T>(before: u64, to: T, cause: Option<Cause>) -> Changed<T, ByPerson> {
 
 async fn is_on(store: &SqlCopies) -> Standing {
     let off = Standing::off(id(ME));
-    let to = off.turned_on("person".into(), id("r1"), 1).unwrap();
+    let to = off
+        .turned_on("person".into(), id("r1"), 1, Duration::from_secs(60))
+        .unwrap();
     let mut first = change(0, to.started(3), Some(Cause::Asked));
     first.record.as_mut().unwrap().asked = Some(asked("r1", Ask::TurnOn));
     let version = store.change_standing(first, Facts::Keep).await.unwrap();
