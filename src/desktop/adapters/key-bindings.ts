@@ -9,7 +9,14 @@
  */
 import { useEffect, useRef } from "react"
 import { isMac } from "./platform"
-import { chordLabel, chordShortcut, matchesChord, type Chord } from "../model/keyboard"
+import {
+  chordEvent,
+  chordLabel,
+  chordShortcut,
+  matchesChord,
+  type Chord,
+  type ChordEvent,
+} from "../model/keyboard"
 
 export interface Binding<Command extends string> {
   readonly chord: Chord
@@ -32,6 +39,14 @@ export function shortcutOf<Command extends string>(
 ): string | undefined {
   const binding = bindings.find((candidate) => candidate.command === command)
   return binding ? chordShortcut(binding.chord, isMac) : undefined
+}
+
+export function pressOf<Command extends string>(
+  bindings: readonly Binding<Command>[],
+  command: Command,
+): ChordEvent | undefined {
+  const binding = bindings.find((candidate) => candidate.command === command)
+  return binding ? chordEvent(binding.chord, isMac) : undefined
 }
 
 const taken = new WeakSet<Event>()

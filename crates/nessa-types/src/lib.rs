@@ -19,6 +19,9 @@ extern crate self as nessa_types;
 /// Validated app identity shared by package and gateway contracts.
 pub mod app_identity;
 
+/// Which characters a shown name refuses because a person cannot see them.
+pub mod hidden_text;
+
 /// Validated canonical `http://` and `https://` origin shared by gateway and adapter crates.
 pub mod http_origin;
 

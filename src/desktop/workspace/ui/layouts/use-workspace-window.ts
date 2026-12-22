@@ -50,6 +50,7 @@ import {
   openTerminal,
   openTerminalBeside,
   nudgePane,
+  openAppView,
   openBeside,
   openChannel,
   openSession,
@@ -680,6 +681,10 @@ function useWorkspaceSwitcher(
         beside
           ? openTerminalBeside({ terminalId: row.terminal.id })
           : openTerminal({ terminalId: row.terminal.id }),
+      )
+    } else if (row.kind === "app") {
+      dispatch(
+        openAppView({ app: row.entry, beside: asked || row.entry.opens === "beside" }),
       )
     } else if (row.kind === "newTerminal") {
       openTerminalShell({ channelId: row.channelId, beside })

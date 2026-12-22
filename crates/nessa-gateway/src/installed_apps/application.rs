@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use nessa_app_package::{
     admit_inline_package, encode_inline_package, scaffold_inline_package,
-    scaffold_inline_page_package, shipped_package, shipped_version, AppPlace,
-    AppVersionPolicyEvaluator, DesktopRequest, InlinePackage, InlineRefusal, PackageManifest,
-    RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
-    VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
+    scaffold_inline_page_package, shipped_package, shipped_version, AppVersionPolicyEvaluator,
+    AppView, DesktopRequest, InlinePackage, InlineRefusal, PackageManifest, RequestedCapability,
+    ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision, VersionFacts,
+    MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust};
 use nessa_apps_core::catalogue::{offered, Candidate};
@@ -196,7 +196,8 @@ pub struct Review {
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
     pub desktop: Vec<DesktopRequest>,
-    pub place: Option<&'static str>,
+    pub views: Vec<AppView>,
+    pub asks_for_sidebar: bool,
     pub trust: VersionTrust,
     pub source: Option<String>,
 }
@@ -218,7 +219,8 @@ impl Review {
                 .into_iter()
                 .filter(|request| manifest.desktop().contains(request))
                 .collect(),
-            place: manifest.place().map(AppPlace::as_str),
+            views: manifest.views().to_vec(),
+            asks_for_sidebar: manifest.asks_for_sidebar(),
             trust,
             source: manifest.source().map(|source| source.as_str().to_owned()),
         }
@@ -402,6 +404,7 @@ pub struct Installed {
     pub package_version: String,
     pub digest: String,
     pub source: Option<String>,
+    pub views: Vec<AppView>,
     pub mounted_sidebar: bool,
 }
 
@@ -660,7 +663,7 @@ pub enum UpdateOutcome {
     Updated {
         app: Installed,
         setup: AppSetup,
-        review: Review,
+        review: Box<Review>,
     },
     Asked {
         review: Review,
@@ -1631,7 +1634,7 @@ impl InstalledApps {
                 .copied()
                 .filter(|capability| choice.turned_off.contains(capability))
                 .collect(),
-            sidebar: choice.sidebar && review.place == Some(AppPlace::Sidebar.as_str()),
+            sidebar: choice.sidebar && review.asks_for_sidebar,
         };
         let app = verified.manifest().app_id().clone();
         let installed = Installed {
@@ -1639,6 +1642,7 @@ impl InstalledApps {
             package_version: review.package_version.clone(),
             digest: review.digest.clone(),
             source: review.source.clone(),
+            views: review.views.clone(),
             mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
@@ -1721,6 +1725,7 @@ impl InstalledApps {
             package_version: review.package_version.clone(),
             digest: review.digest.clone(),
             source: review.source.clone(),
+            views: review.views.clone(),
             mounted_sidebar: true,
         });
         if !(self.listing_fits)(&listed) {
@@ -1837,7 +1842,11 @@ impl InstalledApps {
                 },
             )?;
             let app = self.listed(&review.app_id).await?;
-            return Ok(UpdateOutcome::Updated { app, setup, review });
+            return Ok(UpdateOutcome::Updated {
+                app,
+                setup,
+                review: Box::new(review),
+            });
         }
         let listed: Vec<Installed> = self
             .with_store(|store| store.inventory())
@@ -1850,6 +1859,7 @@ impl InstalledApps {
                         package_version: review.package_version.clone(),
                         digest: review.digest.clone(),
                         source: review.source.clone(),
+                        views: review.views.clone(),
                         ..entry
                     }
                 } else {
@@ -1983,7 +1993,7 @@ impl InstalledApps {
         Ok(UpdateOutcome::Updated {
             app,
             setup: updated,
-            review,
+            review: Box::new(review),
         })
     }
 

@@ -357,6 +357,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "appId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
+            "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
             "setup": { "step": "live", "trust": "local" },
         } })
     );
@@ -366,6 +367,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "appId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
+            "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
@@ -459,6 +461,34 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
         let entry = &answer["apps"][0];
         assert_eq!(entry["setup"]["step"], listed, "{answer}");
         assert_eq!(entry["mountedSidebar"], sidebar, "{answer}");
+        let offered = entry["views"].as_array().unwrap().len();
+        assert_eq!(offered, usize::from(step == SetupStep::Live), "{answer}");
+    }
+}
+
+#[test]
+fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
+    use nessa_types::app_identity::{AppViewId, MAX_APP_VIEW_ID_BYTES};
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let view = &schema["$defs"]["AppView"]["properties"];
+    let shown = &schema["$defs"]["WorkspaceAppView"]["properties"]["view"];
+    assert_eq!(
+        view["title"]["maxLength"],
+        nessa_app_package::MAX_VIEW_TITLE_CHARS
+    );
+    for id in [&view["id"], shown] {
+        assert_eq!(id["maxLength"], MAX_APP_VIEW_ID_BYTES, "{id}");
+        assert_eq!(id["pattern"], "^[a-z0-9][a-z0-9_-]*$", "{id}");
+    }
+    for (id, parses) in [("a", true), ("0-_", true), ("-a", false), ("A", false), ("a.b", false)] {
+        assert_eq!(AppViewId::new(id).is_ok(), parses, "{id}");
     }
 }
 
@@ -1236,6 +1266,7 @@ mod credentials {
                     "appId": "calendar",
                     "packageVersion": "1.0.0",
                     "digest": local["digest"],
+                    "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "conversations": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
@@ -1244,6 +1275,7 @@ mod credentials {
                     "appId": "notes",
                     "packageVersion": "1.0.0",
                     "digest": review["digest"],
+                    "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
                     "source": "apps.example.com",
                     "conversations": 0,
                     "running": 0,
@@ -1438,6 +1470,7 @@ mod credentials {
             "appId": "notes",
             "packageVersion": "1.0.0",
             "digest": review["digest"],
+                    "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },

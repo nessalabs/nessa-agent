@@ -179,7 +179,8 @@ export function focusAfterPaint(
     frame = requestAnimationFrame(() => {
       if (!active) return
       const focus = document.activeElement
-      if (inModal(focus) || field.closest("[inert]")) return done()
+      if (inModal(focus) || field.closest("[inert]") || field.contains(focus))
+        return done()
       // A deliberate focus move during the wait belongs to the person.
       if (focus !== held && focus !== document.body && focus !== field) return done()
       if (target() !== field) {

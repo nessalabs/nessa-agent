@@ -215,7 +215,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": "read_window",
-                "description": "Read what the person's Nessa desktop windows show right now, as the window last said: whether the sidebar, session list and right panel are open, what fills the content region, and every pane left to right and top to bottom with its position in words (\"left\", \"right\", \"top left\"...), its share of the width and height, whether it is focused, and what it shows. The right panel is the focused chat's: panel.open is \"open\" or \"closed\", panel.tabs lists each widget tab (plugin and id) in the order opened, and panel.front is the tab in front when there is one. A widget there is on screen only while the panel is open. A conversation pane gives its threadId with its title, agent and model, so \"the session on the right\" can be found and used with send_message or subscribe. The pane showing this conversation is marked you: true, and `you` says where this conversation is shown, if anywhere. No windows means no desktop window is open and publishing now.",
+                "description": "Read what the person's Nessa desktop windows show right now, as the window last said: whether the sidebar, session list and right panel are open, what fills the content region, and every pane left to right and top to bottom with its position in words (\"left\", \"right\", \"top left\"...), its share of the width and height, whether it is focused, and what it shows. The right panel is the focused chat's: panel.open is \"open\" or \"closed\", panel.tabs lists each widget tab (plugin and id) in the order opened, and panel.front is the tab in front when there is one. A widget there is on screen only while the panel is open. A conversation pane gives its threadId with its title, agent and model, so \"the session on the right\" can be found and used with send_message or subscribe. An app pane gives the app and which of its views it shows, never what the page says. The pane showing this conversation is marked you: true, and `you` says where this conversation is shown, if anywhere. No windows means no desktop window is open and publishing now.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {},
@@ -1928,6 +1928,9 @@ fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
                         mine_here |= mine;
                     }
                     PaneContent::Draft | PaneContent::Terminal => {}
+                    PaneContent::App(view) => {
+                        pane["app"] = json!({"id": view.app(), "view": view.view()});
+                    }
                     PaneContent::Widget(widget) => {
                         pane["widget"] = json!({"plugin": widget.plugin(), "id": widget.id()});
                     }
@@ -3287,6 +3290,45 @@ mod tests {
         assert_eq!(value["isError"], true);
         assert_eq!(value["structuredContent"]["error"], "tool_result_too_large");
         assert_eq!(answer(json!({"value":"small"}))["isError"], false);
+    }
+
+    #[test]
+    fn spec_apppane_006_read_window_names_an_apps_pane_by_app_and_view() {
+        use crate::application::PublishedWindow;
+        use crate::domain::{
+            AppViewRef, WindowArrangement, WindowColumn, WindowPane, WorkspaceWindow,
+        };
+        use nessa_types::app_identity::{AppViewId, ExtensionAppId};
+        let app = AppViewRef::new(
+            ExtensionAppId::new("notes").unwrap(),
+            AppViewId::new("aside").unwrap(),
+        );
+        let window = WorkspaceWindow::new(
+            WindowArrangement::Columns,
+            true,
+            true,
+            WindowShowing::Panes,
+            WindowPanel::new(false, vec![], None).unwrap(),
+            vec![WindowColumn::new(
+                100,
+                vec![WindowPane::new(100, true, PaneContent::App(app)).unwrap()],
+            )
+            .unwrap()],
+        )
+        .unwrap();
+        let reading = WindowReading {
+            windows: vec![PublishedWindow {
+                id: "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6".into(),
+                revision: 1,
+                window: Arc::new(window),
+            }],
+            conversations: std::collections::HashMap::new(),
+        };
+        let me = ConversationId::new("0b3b8f0e-6f43-4a51-9d55-0e7e4f7f8a11").unwrap();
+        let pane = &window_view(&me, &reading)["windows"][0]["panes"][0];
+        assert_eq!(pane["kind"], "app");
+        assert_eq!(pane["app"], json!({"id": "notes", "view": "aside"}));
+        assert!(pane.get("title").is_none());
     }
 
     #[test]

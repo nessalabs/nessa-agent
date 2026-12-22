@@ -3972,6 +3972,23 @@ export interface AppPackage {
   /** Every file the manifest declares, each once. */
   assets: AppPackageAsset[]
 }
+/** A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals. */
+export const AppViewPlace = { Sidebar: "sidebar", Pane: "pane" } as const
+export type AppViewPlace = (typeof AppViewPlace)[keyof typeof AppViewPlace]
+/** Where a view asks to open among the panes: in the focused pane's place, or beside it where there is room. */
+export const AppViewOpens = { Here: "here", Beside: "beside" } as const
+export type AppViewOpens = (typeof AppViewOpens)[keyof typeof AppViewOpens]
+/** One page an app shows inside Nessa. A place is a request: the person decides where it goes. */
+export interface AppView {
+  /** The view's name within its app, which the page is told. main for an app that declares no views. */
+  id: string
+  /** What Nessa calls the view. Absent for an app that declares no views, which goes by the app's name. */
+  title?: string
+  /** Where the view can be shown, the preferred place first. */
+  places: AppViewPlace[]
+  /** Where the view asks to open among the panes. */
+  opens: AppViewOpens
+}
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
 export interface AppReview {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -3994,8 +4011,8 @@ export interface AppReview {
   trust: AppTrust
   /** The domain the package says it comes from. Absent for a package that names none, which is a local app. */
   source?: AppSource
-  /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
-  place?: "sidebar"
+  /** The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own. */
+  views: AppView[]
 }
 /** A dynamic app's own program. The app runs it with the runtime it names, as the person, while the app is open, and it reaches Nessa only with the app's own credential. */
 export interface AppServer {
@@ -4074,7 +4091,7 @@ export interface AppsInstallParams {
   reviewedDigest: string
   /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
   turnedOff?: AppCapability[]
-  /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package whose place is sidebar. Absent pins nothing. */
+  /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
 }
 /** Where an installed app's setup stands. */
@@ -4096,6 +4113,8 @@ export interface InstalledApp {
   digest: AppDigest
   /** The domain the installed package says it comes from. Absent for a local app. */
   source?: AppSource
+  /** The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own. */
+  views: AppView[]
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
@@ -6846,15 +6865,23 @@ export interface WorkspaceWidget {
   /** The widget's id within its plugin. */
   id: string
 }
-/** What a pane shows: a conversation, a draft (a new conversation the person has not started yet), a widget, or one of the person's terminals (named by nothing: agents never read a terminal). Other kinds, such as an open file, are added here. */
+/** What a pane shows: a conversation, a draft (a new conversation the person has not started yet), a widget, an installed app's view, or one of the person's terminals (named by nothing: agents never read a terminal). Other kinds, such as an open file, are added here. */
 export const WorkspacePaneKind = {
   Conversation: "conversation",
   Draft: "draft",
   Widget: "widget",
   Terminal: "terminal",
+  App: "app",
 } as const
 export type WorkspacePaneKind = (typeof WorkspacePaneKind)[keyof typeof WorkspacePaneKind]
-/** What one pane shows. A conversation names its conversationId, a widget its widget, and a draft neither. */
+/** An installed app's view in a pane, by the app and the view's name there. What the page draws is not here. */
+export interface WorkspaceAppView {
+  /** The app's identity. */
+  appId: string
+  /** The view's name within its app. */
+  view: string
+}
+/** What one pane shows. A conversation names its conversationId, a widget its widget, an app its app, and a draft or a terminal nothing. */
 export interface WorkspacePaneItem {
   /** What kind of thing the pane shows. */
   kind: WorkspacePaneKind
@@ -6862,6 +6889,8 @@ export interface WorkspacePaneItem {
   conversationId?: string
   /** The widget, when kind is widget. */
   widget?: WorkspaceWidget
+  /** The app's view, when kind is app. */
+  app?: WorkspaceAppView
 }
 /** One pane of a column, top to bottom. */
 export interface WorkspacePane {

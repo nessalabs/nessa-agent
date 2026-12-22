@@ -5,6 +5,7 @@ use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
 use super::desktop::DesktopRequest;
+use super::view::{validate_views, AppView, ViewDeclaration, ViewPlace};
 
 /// Maximum JSON manifest size before decoding.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -36,32 +37,12 @@ pub enum PackageError {
     InvalidServer,
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
-    InvalidPlace,
+    InvalidViews,
     InvalidSource,
     InvalidDigest,
     MissingAsset,
     UndeclaredAsset,
     AssetIntegrity(AssetIntegrityError),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AppPlace {
-    Sidebar,
-}
-
-impl AppPlace {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Sidebar => "sidebar",
-        }
-    }
-
-    pub fn from_declaration(value: &str) -> Option<Self> {
-        match value {
-            "sidebar" => Some(Self::Sidebar),
-            _ => None,
-        }
-    }
 }
 
 /// A requested capability declared by a package. This is not a permission.
@@ -181,7 +162,7 @@ pub struct PackageManifest {
     server: Option<AppServer>,
     requested_capabilities: BTreeSet<RequestedCapability>,
     desktop: BTreeSet<DesktopRequest>,
-    place: Option<AppPlace>,
+    views: Vec<AppView>,
     source: Option<AppSource>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
@@ -231,8 +212,14 @@ impl PackageManifest {
         &self.desktop
     }
 
-    pub fn place(&self) -> Option<AppPlace> {
-        self.place
+    pub fn views(&self) -> &[AppView] {
+        &self.views
+    }
+
+    pub fn asks_for_sidebar(&self) -> bool {
+        self.views
+            .iter()
+            .any(|view| view.places().contains(&ViewPlace::Sidebar))
     }
 
     pub fn source(&self) -> Option<&AppSource> {
@@ -335,7 +322,7 @@ pub(crate) struct ManifestDeclarations {
     pub server: Option<(String, String)>,
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
-    pub place: Option<String>,
+    pub views: Option<Vec<ViewDeclaration>>,
     pub source: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
@@ -430,10 +417,7 @@ pub(crate) fn validate_declarations(
     if server.is_some() {
         desktop.insert(DesktopRequest::LocalCode);
     }
-    let place = match input.place.as_deref() {
-        None => None,
-        Some(word) => Some(AppPlace::from_declaration(word).ok_or(PackageError::InvalidPlace)?),
-    };
+    let views = validate_views(input.views, server.is_some())?;
     let source = input
         .source
         .map(AppSource::new)
@@ -448,7 +432,7 @@ pub(crate) fn validate_declarations(
         server,
         requested_capabilities,
         desktop,
-        place,
+        views,
         source,
         assets,
         json,

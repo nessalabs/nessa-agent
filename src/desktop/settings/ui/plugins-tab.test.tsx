@@ -27,6 +27,7 @@ import {
   SettingsPageChosen,
 } from "./settings-controls"
 import { McpServersProvider, NativeHooksProvider } from "./settings-wiring"
+import { wholeAppView } from "../../installed-apps/model/app-views"
 
 const hostWindow = vi.hoisted(() => ({
   acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
@@ -572,6 +573,7 @@ const packageOf = (entry: AppCatalogueEntry): CheckedAppPackage => ({
     digest: entry.digest,
     requestedCapabilities: entry.requestedCapabilities,
     desktop: entry.desktop,
+    views: [wholeAppView],
     trust: entry.trust,
   },
 })
