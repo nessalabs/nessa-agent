@@ -19,6 +19,11 @@ import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
 import { sampleInstalledApps } from "../../installed-apps/adapters/sample-installed-apps"
+import { CloudProvider } from "../../cloud"
+import {
+  sampleCloud,
+  sampleCloudScene,
+} from "../../cloud/adapters/in-memory/sample-cloud"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
@@ -612,6 +617,17 @@ if (showPeoplePreview || view === "terminal-overflow") {
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
+const cloudScene = sampleCloudScene(window.location.search)
+const cloudPreview = cloudScene
+  ? sampleCloud(cloudScene, {
+      now: () => 1_700_086_400_000,
+      after: (ms, run) => {
+        const timer = setTimeout(run, ms)
+        return () => clearTimeout(timer)
+      },
+    })
+  : undefined
+let previewIds = 0
 
 const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })
 
@@ -719,46 +735,52 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                           host={runtimeHost}
                                           newId={() => "preview"}
                                         >
-                                          <SettingsSurface
-                                            hostKind="browser"
-                                            browserSurface
-                                            tab={
-                                              environments
-                                                ? view === "environments-accounts"
-                                                  ? "accounts"
-                                                  : "decisions"
-                                                : showPeoplePreview
-                                                  ? "people"
-                                                  : pluginsPreview
-                                                    ? "plugins"
-                                                    : view === "agents"
-                                                      ? "agents"
-                                                      : view === "browser"
-                                                        ? "browser"
-                                                        : view === "linked-devices"
-                                                          ? "devices"
-                                                          : view === "accounts" ||
-                                                              view === "accounts-clouds"
-                                                            ? "accounts"
-                                                            : view === "webhooks" ||
-                                                                view ===
-                                                                  "webhooks-disconnected"
-                                                              ? "webhooks"
-                                                              : view === "outside-apps"
-                                                                ? "outside-apps"
-                                                                : view === "gateways"
-                                                                  ? "gateways"
-                                                                  : view === "privacy"
-                                                                    ? "access"
-                                                                    : view === "advanced"
-                                                                      ? "mode"
+                                          <CloudProvider
+                                            sources={cloudPreview}
+                                            newId={() => `preview-${++previewIds}`}
+                                          >
+                                            <SettingsSurface
+                                              hostKind="browser"
+                                              browserSurface
+                                              tab={
+                                                environments
+                                                  ? view === "environments-accounts"
+                                                    ? "accounts"
+                                                    : "decisions"
+                                                  : showPeoplePreview
+                                                    ? "people"
+                                                    : pluginsPreview
+                                                      ? "plugins"
+                                                      : view === "agents"
+                                                        ? "agents"
+                                                        : view === "browser"
+                                                          ? "browser"
+                                                          : view === "linked-devices"
+                                                            ? "devices"
+                                                            : view === "accounts" ||
+                                                                view === "accounts-clouds"
+                                                              ? "accounts"
+                                                              : view === "webhooks" ||
+                                                                  view ===
+                                                                    "webhooks-disconnected"
+                                                                ? "webhooks"
+                                                                : view === "outside-apps"
+                                                                  ? "outside-apps"
+                                                                  : view === "gateways"
+                                                                    ? "gateways"
+                                                                    : view === "privacy"
+                                                                      ? "access"
                                                                       : view ===
-                                                                          "terminal-overflow"
-                                                                        ? "terminal-resume"
-                                                                        : "integrations"
-                                            }
-                                            onClose={() => {}}
-                                          />
+                                                                          "advanced"
+                                                                        ? "mode"
+                                                                        : view ===
+                                                                            "terminal-overflow"
+                                                                          ? "terminal-resume"
+                                                                          : "integrations"
+                                              }
+                                              onClose={() => {}}
+                                            />
+                                          </CloudProvider>
                                         </EnvironmentsProvider>
                                       </ActiveWorkspaceProvider>
                                     </TeamsProvider>

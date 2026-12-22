@@ -931,18 +931,23 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   cursor: default;
 }
 
+.settings-switch[aria-disabled="true"] {
+  opacity: 0.5;
+  transition: opacity 160ms ease-out 400ms;
+}
+
 :is(.settings, .settings-surface) .settings-switch [data-slot="switch-thumb"] {
   transition: transform 220ms var(--desktop-spring);
 }
 
 :is(.settings, .settings-surface)
-  .settings-switch:active:not(:disabled)
+  .settings-switch:active:not(:disabled, [aria-disabled="true"])
   [data-slot="switch-thumb"] {
   width: 19px;
 }
 
 .settings
-  .settings-switch[data-state="on"]:active:not(:disabled)
+  .settings-switch[data-state="on"]:active:not(:disabled, [aria-disabled="true"])
   [data-slot="switch-thumb"] {
   transform: translateX(11px);
 }

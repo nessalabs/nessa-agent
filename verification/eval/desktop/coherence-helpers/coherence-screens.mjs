@@ -1042,6 +1042,19 @@ export const screens = [
     ],
   },
   {
+    name: "settings-accounts-usage",
+    page: "/settings-preview.html?view=accounts&directory=listed&cloud=limits-usage",
+    ready: '[data-cloud-usage="read"]',
+    size: { width: 1280, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/accounts-tab.tsx",
+      "src/desktop/settings/ui/cloud-usage.",
+      "src/desktop/settings/ui/nessa-cloud-row.",
+    ],
+  },
+  {
     name: "settings-mcp-loading",
     page: "/settings-preview.html",
     ready:

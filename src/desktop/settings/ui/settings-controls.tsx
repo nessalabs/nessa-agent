@@ -424,6 +424,7 @@ export function Toggle({
   label,
   menuLabel,
   disabled,
+  busy,
   "aria-labelledby": labelledBy,
 }: {
   checked: boolean | "mixed"
@@ -433,6 +434,7 @@ export function Toggle({
   label?: string
   /** Resting for now, such as while a request it sent is in flight. */
   disabled?: boolean
+  busy?: boolean
   "aria-labelledby"?: string
 }) {
   const description = useContext(RowDescription)
@@ -440,6 +442,9 @@ export function Toggle({
   const place = useRef<HTMLSpanElement>(null)
   const focused = useRef(false)
   const mixed = checked === "mixed"
+  const change = (next: boolean) => {
+    if (!busy) onChange(next)
+  }
   useLayoutEffect(() => {
     if (focused.current) place.current?.querySelector("button")?.focus()
   }, [mixed])
@@ -462,14 +467,15 @@ export function Toggle({
           placeholder="Mixed"
           disabled={!available || disabled === true}
           describedBy={description}
-          onChange={(next) => onChange(next === "on")}
+          onChange={(next) => change(next === "on")}
         />
       ) : (
         <Switch
           className="settings-switch"
           checked={checked}
-          onCheckedChange={onChange}
+          onCheckedChange={change}
           disabled={!available || disabled === true}
+          aria-disabled={busy || undefined}
           aria-label={label}
           aria-labelledby={label ? undefined : labelledBy}
           aria-describedby={label ? undefined : description}
