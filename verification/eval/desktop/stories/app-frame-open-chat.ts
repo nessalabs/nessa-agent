@@ -82,7 +82,7 @@ export default story(
     world: appWorld(),
   },
   async ({ people, abort }) => {
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const pkg = chatStarter()
     const review = await owner.apps.review(pkg)
     await owner.apps.install(pkg, review.digest, randomUUID())

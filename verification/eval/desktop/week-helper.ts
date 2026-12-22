@@ -10,7 +10,7 @@ import { motionSettled } from "./pages/motion.ts"
 export const WEEK_HELPER = "week-helper"
 export const WEEK_HELPER_SAYS = "Sum up what we decided this week"
 
-const html = `<!doctype html><html><body>
+const htmlSaying = (says: string) => `<!doctype html><html><body>
 <button id="list">Find chats</button><button id="send">Sum up</button>
 <output id="chats"></output><output id="said"></output>
 <script>
@@ -38,7 +38,7 @@ document.getElementById("send").onclick = function () {
   document.getElementById("said").textContent = ""
   call("conversation.send", {
     conversationId: first, requestId: id, executionId: id,
-    text: ${JSON.stringify(WEEK_HELPER_SAYS)}, attachments: [], files: []
+    text: ${JSON.stringify(says)}, attachments: [], files: []
   }).then(function (answer) {
     document.getElementById("said").textContent = answer.error ? answer.error.message : "sent"
   })
@@ -46,7 +46,8 @@ document.getElementById("send").onclick = function () {
 parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
 </script></body></html>`
 
-function weekHelper() {
+function weekHelper(says: string) {
+  const html = htmlSaying(says)
   const manifest = {
     schemaVersion: 1,
     appId: WEEK_HELPER,
@@ -75,8 +76,9 @@ export async function addWeekHelper(
   page: Page,
   abort: AbortSignal,
   allow: (ask: Locator) => Promise<void>,
+  says = WEEK_HELPER_SAYS,
 ): Promise<void> {
-  const pkg = weekHelper()
+  const pkg = weekHelper(says)
   const { digest } = await owner.apps.review(pkg)
   await owner.apps.approveVersion(
     WEEK_HELPER,
