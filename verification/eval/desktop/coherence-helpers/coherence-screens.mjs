@@ -789,9 +789,12 @@ export const screens = [
       await page.locator(css.settings).waitFor()
     },
     sources: [
+      "src/desktop/settings/ui/appearance-tab.tsx",
+      "src/desktop/settings/ui/choice-check.tsx",
       "src/desktop/settings/ui/settings-controls.tsx",
       "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/settings/ui/settings-masthead.tsx",
+      "src/desktop/settings/ui/settings-section.tsx",
       "src/desktop/settings/ui/settings-surface.tsx",
       "src/desktop/settings/ui/settings-tabs.tsx",
       "src/desktop/settings/ui/settings-view.tsx",
@@ -1324,12 +1327,33 @@ export const screens = [
     },
     sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
   },
+  ...[
+    { name: "workspace", label: "Workspace", ready: '[data-setting="workspace-layout"]' },
+    { name: "chat", label: "Chat", ready: '[data-setting="reply-style"]' },
+    { name: "security", label: "Security", ready: '[data-setting="vault-passphrase"]' },
+    { name: "about", label: "About", ready: '[data-setting="version"]' },
+  ].map(({ name, label, ready }) => ({
+    name: `settings-${name}`,
+    page: "/settings-preview.html",
+    ready: ".settings-nav-item",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByRole("tab", { name: "General", exact: true }).click()
+      await page
+        .locator(".settings-nav-item")
+        .and(page.getByRole("button", { name: label, exact: true }))
+        .click()
+      await page.locator(ready).waitFor()
+    },
+    sources: [`src/desktop/settings/ui/${name}-tab.tsx`],
+  })),
   {
     name: "settings-accounts",
     page: "/settings-preview.html?view=accounts",
     ready: '[data-nessa-cloud="sign-in"]',
     size: { width: 1440, height: 900 },
     sources: [
+      "src/desktop/settings/ui/accounts-tab.tsx",
       "src/desktop/settings/ui/nessa-cloud-row.tsx",
       "src/desktop/settings/ui/nessa-cloud-row.css",
       "src/desktop/settings/ui/agent37-row.tsx",
@@ -1342,7 +1366,10 @@ export const screens = [
     page: "/settings-preview.html?view=accounts-clouds",
     ready: '[data-setting="cloud-choice"]',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/clouds/ui/default-cloud-row.tsx"],
+    sources: [
+      "src/desktop/settings/ui/accounts-tab.tsx",
+      "src/desktop/clouds/ui/default-cloud-row.tsx",
+    ],
   },
   {
     name: "settings-gateways",
@@ -1378,7 +1405,10 @@ export const screens = [
     page: "/settings-preview.html?view=privacy",
     ready: '[data-section="access"] .settings-button',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/settings/ui/permission-rule-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/privacy-tab.tsx",
+      "src/desktop/settings/ui/permission-rule-rows.tsx",
+    ],
   },
   {
     name: "settings-privacy-grants",
@@ -1386,6 +1416,7 @@ export const screens = [
     ready: '[data-permission="screen-recording"] .settings-button',
     size: { width: 1440, height: 900 },
     sources: [
+      "src/desktop/settings/ui/privacy-tab.tsx",
       "src/desktop/permissions/ui/permission-grant-rows.tsx",
       "src/desktop/permissions/ui/permission-grants-context.tsx",
       "src/desktop/permissions/fixture/preview-grants.ts",
@@ -1396,7 +1427,11 @@ export const screens = [
     page: "/settings-preview.html?view=advanced",
     ready: '[data-section="mock-agents"]',
     size: { width: 1440, height: 900 },
-    sources: ["src/desktop/settings/ui/launch-source-rows.tsx"],
+    sources: [
+      "src/desktop/settings/ui/advanced-tab.tsx",
+      "src/desktop/settings/ui/setup-tab.tsx",
+      "src/desktop/settings/ui/launch-source-rows.tsx",
+    ],
   },
   {
     name: "settings-nessa-cloud-sign-in",
