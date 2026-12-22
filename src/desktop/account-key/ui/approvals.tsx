@@ -45,6 +45,7 @@ export function AccountKeyApprovals({
   children: ReactNode
 }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
+  const [isInFront, setIsInFront] = useState(false)
   const [replaced, tellReplaced] = useReducer(askingReplacedReducer, notAsking)
   const asks = useCallback(() => {
     tellReplaced({ type: "opened_elsewhere" })
@@ -54,12 +55,20 @@ export function AccountKeyApprovals({
   return (
     <ReplacedAsked.Provider value={asks}>
       {children}
-      <div ref={setLayer} className="account-key-layer" />
+      <div
+        ref={setLayer}
+        className="account-key-layer"
+        aria-live={isInFront ? undefined : "off"}
+      />
       {layer ? (
         <PortalContainerProvider container={layer}>
           <CloudSourcesOf sources={sources ?? noSources}>
             <ReplacedAsked.Provider value={unheard}>
-              <WaitingApprovals replaced={replaced} tellReplaced={tellReplaced} />
+              <WaitingApprovals
+                replaced={replaced}
+                tellReplaced={tellReplaced}
+                onInFront={setIsInFront}
+              />
             </ReplacedAsked.Provider>
           </CloudSourcesOf>
         </PortalContainerProvider>
@@ -71,10 +80,23 @@ export function AccountKeyApprovals({
 const noSources: CloudSources = {}
 const unheard = () => () => {}
 
+function useInFront(isShowing: boolean, onInFront: (isInFront: boolean) => void) {
+  useEffect(() => {
+    if (!isShowing) return
+    onInFront(true)
+    return () => onInFront(false)
+  }, [isShowing, onInFront])
+}
+
+interface InFrontProps {
+  readonly onInFront: (isInFront: boolean) => void
+}
+
 function WaitingApprovals({
   replaced,
   tellReplaced,
-}: {
+  onInFront,
+}: InFrontProps & {
   replaced: AskingReplaced
   tellReplaced: Dispatch<AskingReplacedEvent>
 }) {
@@ -87,6 +109,7 @@ function WaitingApprovals({
     else if (value) tellReplaced({ type: "not_replaced" })
   }, [value, signedOut, tellReplaced])
   const closeReplaced = useCallback(() => tellReplaced({ type: "close" }), [tellReplaced])
+  useInFront(replaced.showing, onInFront)
   return replaced.showing ? (
     <SurfaceBoundary place="overlay" onClose={closeReplaced}>
       <Suspense fallback={null}>
@@ -98,13 +121,14 @@ function WaitingApprovals({
       </Suspense>
     </SurfaceBoundary>
   ) : (
-    <WaitingApproval />
+    <WaitingApproval onInFront={onInFront} />
   )
 }
 
-function WaitingApproval() {
+function WaitingApproval({ onInFront }: InFrontProps) {
   const [{ shown }, dispatch] = useReducer(approvingReducer, noneApproving)
   const controls = useAccountKey("approvals")
+  useInFront(shown !== undefined, onInFront)
   return <Approval controls={controls} shown={shown} dispatch={dispatch} />
 }
 

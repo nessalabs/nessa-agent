@@ -3,6 +3,7 @@ import { refusalOf } from "../../cloud"
 import { mayHaveHappened, type CloudRefusal } from "../../cloud/model/refusal"
 import type { Shown } from "../../teams/model/team-reads"
 import { refusalWords } from "./refusal-words"
+import { TryAgain } from "./try-again"
 import "./publish.css"
 
 function failedWords(refusal: CloudRefusal): string {
@@ -10,12 +11,11 @@ function failedWords(refusal: CloudRefusal): string {
 }
 
 export function ReadFailed({ error, retry }: { error: unknown; retry: () => void }) {
+  const refusal = refusalOf(error)
   return (
     <div className="publish-problem" role="status">
-      <span>{failedWords(refusalOf(error))}</span>
-      <button type="button" className="publish-text" onClick={retry}>
-        Try again
-      </button>
+      <span>{failedWords(refusal)}</span>
+      <TryAgain refusal={refusal} onAgain={retry} />
     </div>
   )
 }
