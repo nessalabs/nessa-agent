@@ -41,6 +41,7 @@ const settingsParts = {
   github: {} as GithubApi,
   voice: {} as VoiceApi,
   vault: {} as import("@nessa/client").VaultApi,
+  copies: {} as import("@nessa/client").CopiesApi,
   // The Devices page is not opened here.
   devices: {} as import("@nessa/client").DevicesApi,
   boat: {} as import("@nessa/client").BoatApi,
