@@ -63,16 +63,39 @@ export function useCloudSources(): CloudSources {
 export type HeldControls<T, C> = HeldView<T, C> &
   Pick<HeldSource<T, C>, "send" | "retry" | "dismiss" | "reread">
 
+type OwnPorts<T, C> = Omit<HeldPorts<T, C>, "newId">
+
 export function useHeld<T, C = never>(
   key: string,
-  ports: Omit<HeldPorts<T, C>, "newId">,
+  ports: OwnPorts<T, C>,
 ): HeldControls<T, C> {
+  return useControls(useOwnHeld(key, ports))
+}
+
+const sharedBy = new WeakMap<CloudSources, Map<string, unknown>>()
+
+export function useSharedHeld<T, C = never>(
+  key: string,
+  ports: OwnPorts<T, C>,
+): HeldControls<T, C> {
+  const { sources } = useContext(CloudContext)
+  const own = useOwnHeld(key, ports)
+  const held = useMemo(() => {
+    const shared = sharedBy.get(sources) ?? new Map<string, unknown>()
+    sharedBy.set(sources, shared)
+    if (!shared.has(key)) shared.set(key, own)
+    return shared.get(key) as HeldSource<T, C>
+  }, [sources, key, own])
+  return useControls(held)
+}
+
+function useOwnHeld<T, C>(key: string, ports: OwnPorts<T, C>): HeldSource<T, C> {
   const { sources, newId } = useContext(CloudContext)
   const latest = useRef({ ports, newId })
   latest.current = { ports, newId }
   const canChange = ports.change !== undefined
   const canFollow = ports.follow !== undefined
-  const held = useMemo(() => {
+  return useMemo(() => {
     void key
     void sources
     const first = latest.current.ports
@@ -83,6 +106,9 @@ export function useHeld<T, C = never>(
       newId: () => latest.current.newId(),
     })
   }, [key, sources, canChange, canFollow])
+}
+
+function useControls<T, C>(held: HeldSource<T, C>): HeldControls<T, C> {
   useEffect(() => held.open(), [held])
   const view = useSyncExternalStore(held.subscribe, held.view)
   const { send, retry, dismiss, reread } = held

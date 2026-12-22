@@ -33,6 +33,7 @@ import {
 import { ProviderSignIn } from "./provider-sign-in"
 import { OpeningRefused } from "./opening-refused"
 import { PlanInChat, useTravelToPlan } from "./plan-in-chat"
+import { PublishAskCard } from "./publish-ask-card"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
 import { Message } from "./message"
@@ -875,14 +876,23 @@ export const Transcript = memo(function Transcript({
           {/* One card for each review, in the order the source lists them:
             each loads, retries and is answered on its own. */}
           {own && model
-            ? transcript?.approvals.map((approval) => (
-                <ApprovalCard
-                  key={approval.id}
-                  sessionId={sessionId}
-                  approval={approval}
-                  model={model}
-                />
-              ))
+            ? transcript?.approvals.map((approval) =>
+                approval.publish ? (
+                  <PublishAskCard
+                    key={approval.id}
+                    sessionId={sessionId}
+                    approval={approval}
+                    ask={approval.publish}
+                  />
+                ) : (
+                  <ApprovalCard
+                    key={approval.id}
+                    sessionId={sessionId}
+                    approval={approval}
+                    model={model}
+                  />
+                ),
+              )
             : null}
         </div>
         {own ? (

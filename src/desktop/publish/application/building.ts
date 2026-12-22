@@ -1,33 +1,25 @@
-import { CloudRefused } from "../../cloud/model/refusal"
 import type { BringFrom, Brought } from "../model/bring"
-import type { Building } from "../model/building"
+import type { PageClash } from "../model/clash"
+import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
+import { everyRow } from "./every-row"
 import type { PublishSource } from "./ports"
 
-export async function readBuilding(
-  source: Pick<PublishSource, "page" | "clash">,
-  pageId: string,
-): Promise<Building> {
-  const page = await source.page(pageId)
-  return { page, clash: await source.clash(pageId) }
+export function readClash(
+  source: Pick<PublishSource, "clash">,
+  seen: Pick<PublishedPage, "pageId">,
+): Promise<PageClash | null> {
+  return source.clash(seen.pageId)
 }
 
 export async function readEveryone(
   source: Pick<PublishSource, "people">,
   pageId: string,
 ): Promise<readonly PagePerson[]> {
-  const people: PagePerson[] = []
-  const asked = new Set<string>()
-  let after: string | undefined
-  do {
-    const some = await source.people(pageId, after)
-    people.push(...some.people)
-    after = some.next
-    if (after !== undefined && asked.has(after))
-      throw new CloudRefused({ kind: "malformed" })
-    if (after !== undefined) asked.add(after)
-  } while (after !== undefined)
-  return people
+  return everyRow(async (after) => {
+    const { people, next } = await source.people(pageId, after)
+    return { rows: people, next }
+  })
 }
 
 export interface Bringing {

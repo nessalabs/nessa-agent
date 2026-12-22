@@ -19,6 +19,7 @@ const chats = [
 ] as const
 const apps = ["student-workspace", "notes"] as const
 const published = { where: "published" } as const
+const tripPage = { page: "trip" } as const
 const states: SidebarViewState[] = [
   ...(["tasks", "places"] as const).flatMap((view) =>
     sidebarPlaces.map((place) => ({ view, place: place.id, shared: null, appId: null })),
@@ -32,7 +33,7 @@ const states: SidebarViewState[] = [
     })),
   ),
   ...sidebarPlaces.flatMap((place) =>
-    [undefined, published].map((library) => ({
+    [undefined, published, tripPage].map((library) => ({
       view: "library" as const,
       place: place.id,
       shared: null,
@@ -56,6 +57,7 @@ const events: SidebarViewEvent[] = [
   ...chats.map((open) => ({ type: "showShared" as const, open })),
   { type: "showLibrary" },
   { type: "showLibrary", at: published },
+  { type: "showLibrary", at: tripPage },
   ...apps.map((appId) => ({ type: "showApp" as const, appId })),
   { type: "closeApp" },
   ...apps.map((appId) => ({ type: "appRemoved" as const, appId })),
@@ -128,7 +130,8 @@ describe("the sidebar's view, every state by every event", () => {
 
       it("the Library's row opens the Library, keeping the place", () => {
         const next = nextSidebarView(state, { type: "showLibrary" })
-        if (state.view === "library") expect(next).toBe(state)
+        if (state.view === "library" && state.library?.page === undefined)
+          expect(next).toBe(state)
         else
           expect(next).toEqual({
             view: "library",
@@ -144,6 +147,20 @@ describe("the sidebar's view, every state by every event", () => {
         expect(opened.library).toBe(at)
         const left = nextSidebarView(opened, { type: "workspaceMoved" })
         expect(nextSidebarView(left, { type: "showLibrary" }).library).toBeUndefined()
+      })
+
+      it("[PAGEUI-008|test|settings-place] a page's settings open in the Library and lead back to it", () => {
+        const next = nextSidebarView(state, { type: "showLibrary", at: tripPage })
+        expect(next).toEqual({
+          view: "library",
+          place: state.place,
+          shared: null,
+          appId: null,
+          library: tripPage,
+        })
+        expect(nextSidebarView(next, { type: "showLibrary" })).not.toHaveProperty(
+          "library",
+        )
       })
 
       for (const appId of apps)
