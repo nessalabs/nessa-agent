@@ -1,13 +1,14 @@
 use super::artifact_comments::CommentReader;
+use super::live_documents::{
+    agent_author, is_live, live_request, person_author, thread_id, whole_text, SaveError,
+};
 use super::publish_file::{fresh_id, unix_ms, PublishFileError, MAX_DOCUMENT_BYTES};
 use super::{load_conversation, supervised, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
     ConversationError, HeldRange, HeldRangeError, RequestedConversation,
 };
-use crate::domain::{
-    ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, Conversation, ConversationDeletion,
-};
+use crate::domain::{Conversation, ConversationDeletion};
 use nessa_artifacts::{
     application::{
         Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
@@ -20,6 +21,8 @@ use nessa_auth::{
     application::owner_moves::OwnersSteady,
     domain::{Owner, PrincipalId},
 };
+use nessa_docs::application::{NewText, Save};
+use nessa_docs_core::edits::{locate, EditRefusal, TextEdit};
 use nessa_projection::projection::MAX_VIEW_ARTIFACTS;
 use nessa_protocol::conversation::{
     domain::ConversationId,
@@ -95,7 +98,7 @@ impl AppArtifactSave {
 #[derive(Debug)]
 pub enum EditArtifactError {
     Publish(PublishFileError),
-    Edit(ArtifactEditRefusal),
+    Edit(EditRefusal),
     TooLarge,
 }
 
@@ -103,12 +106,20 @@ impl EditArtifactError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Publish(error) => error.code(),
-            Self::Edit(ArtifactEditRefusal::NotFound { .. }) => "edit_not_found",
-            Self::Edit(ArtifactEditRefusal::Ambiguous { .. }) => "edit_ambiguous",
-            Self::Edit(ArtifactEditRefusal::Empty | ArtifactEditRefusal::TooMany) => {
-                "invalid_request"
-            }
+            Self::Edit(EditRefusal::NotFound { .. }) => "edit_not_found",
+            Self::Edit(EditRefusal::Ambiguous { .. }) => "edit_ambiguous",
+            Self::Edit(EditRefusal::Empty | EditRefusal::TooMany) => "invalid_request",
             Self::TooLarge => "too_large",
+        }
+    }
+}
+
+impl From<SaveError> for EditArtifactError {
+    fn from(error: SaveError) -> Self {
+        match error {
+            SaveError::Edit(refusal) => Self::Edit(refusal),
+            SaveError::TooLarge => Self::TooLarge,
+            SaveError::Service(error) => Self::Publish(PublishFileError::of_service(error)),
         }
     }
 }
@@ -575,6 +586,7 @@ impl ConversationService {
             (Err(ConversationError::ArtifactNotFound), Some(written)) => return Ok(written),
             (Err(error), _) => return Err(error),
         };
+        let live_document = is_live(listed.newest.file.media_type());
         let file = PublishedFile::new(digest, listed.newest.file.media_type().clone(), ask.size)
             .map_err(|_| ConversationError::InvalidInput)?;
         let live = self.resolve(&id, &caller).await?;
@@ -590,6 +602,12 @@ impl ConversationService {
                 .map_err(store_error)?;
             if let Some(written) = answered {
                 return Ok(written);
+            }
+            if live_document {
+                let (author, request) = (person_author(&actor), live_request(&request));
+                if let Some(written) = self.saved_live(&listed, &author, &request).await? {
+                    return Ok(written);
+                }
             }
             if !is_document(file.media_type()) {
                 return Err(ConversationError::NotADocument);
@@ -613,6 +631,25 @@ impl ConversationService {
                         ConversationError::Unavailable
                     }
                 })?;
+            if live_document {
+                let (base, text) = (ask.base_version, whole_text(content)?);
+                let save = Save {
+                    author: person_author(&actor),
+                    request: live_request(&request),
+                    new: match ask.replace {
+                        true => NewText::Replacement { base, text },
+                        false => NewText::Whole { base, text },
+                    },
+                    thread: None,
+                };
+                self.ready_live(&listed).await?;
+                let admitted = self
+                    .admit_change(AccessAction::ArtifactRevise, &id, &caller)
+                    .await?;
+                let taken = self.take_live(&id, &listed, &save).await?;
+                drop(admitted);
+                return Ok(self.finish_live(&listed, &save, taken).await?);
+            }
             let replaced = if ask.replace {
                 self.replacement(&listed, ask.base_version, &content)
                     .await?
@@ -664,7 +701,9 @@ impl ConversationService {
             tracing::warn!(conversation = %id, ?error, "a revision's upload was not let go of");
         }
         let written = outcome?;
-        self.artifacts_changed(written.id).await;
+        if !live_document {
+            self.artifacts_changed(written.id).await;
+        }
         Ok(written)
     }
 
@@ -790,7 +829,7 @@ impl ConversationService {
         &self,
         source: AgentToolSource,
         artifact: ArtifactId,
-        edits: Vec<ArtifactEdit>,
+        edits: Vec<TextEdit>,
         thread: Option<CommentId>,
     ) -> Result<Written, EditArtifactError> {
         let publish = EditArtifactError::Publish;
@@ -825,11 +864,27 @@ impl ConversationService {
         {
             return Ok(written);
         }
-        let newest = self
+        let listed = self
             .linked_artifact(&source.source, artifact)
             .await
-            .map_err(of_service)?
-            .newest;
+            .map_err(of_service)?;
+        if is_live(listed.newest.file.media_type()) {
+            let save = Save {
+                author: agent_author(&source, &actor),
+                request: live_request(&request),
+                new: NewText::Edits(edits),
+                thread: thread.map(thread_id),
+            };
+            let answered = self.saved_live(&listed, &save.author, &save.request).await;
+            if let Some(written) = answered.map_err(of_service)? {
+                return Ok(written);
+            }
+            return Ok(self
+                .save_live_under_lease(&source, live, listed, actor, save)
+                .await
+                .map_err(publish)??);
+        }
+        let newest = listed.newest;
         if !is_document(newest.file.media_type()) {
             return Err(publish(PublishFileError::NotADocument));
         }
@@ -840,7 +895,9 @@ impl ConversationService {
             .document_bytes(artifact, newest.number)
             .await
             .map_err(of_service)?;
-        let changed = ArtifactEdits::apply(&text, &edits).map_err(EditArtifactError::Edit)?;
+        let text = whole_text(text).map_err(of_service)?;
+        let changed = locate(&text, &edits).map_err(EditArtifactError::Edit)?;
+        let changed = changed.text.into_bytes();
         if changed.is_empty() || changed.len() > MAX_DOCUMENT_BYTES {
             return Err(EditArtifactError::TooLarge);
         }

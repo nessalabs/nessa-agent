@@ -451,11 +451,8 @@ impl Copies {
         Ok(())
     }
 
-    pub(super) async fn keep(&self, account: &str, run: u64, item: &Item) -> Result<(), Halt> {
-        self.ports
-            .store
-            .write_item(account, run, item, None, None)
-            .await?;
-        Ok(())
+    pub(super) async fn keep(&self, account: &str, run: u64, item: &Item) -> Result<Item, Halt> {
+        let store = &self.ports.store;
+        Ok(store.write_item(account, run, item, None, None).await?)
     }
 }

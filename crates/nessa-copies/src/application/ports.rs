@@ -215,7 +215,7 @@ pub trait CopiesStore: Send + Sync {
         item: &Item,
         copied_at_ms: Option<u64>,
         note: Option<CopyNote>,
-    ) -> Result<(), StoreProblem>;
+    ) -> Result<Item, StoreProblem>;
 
     async fn leave_out(
         &self,

@@ -15,6 +15,7 @@ use nessa_builders::{
     infrastructure::UnixMilliseconds,
 };
 use nessa_cloud_contract::Mode;
+use nessa_docs_core::admission::is_live_document;
 use nessa_publish::application::{Pages, TakeIn};
 use nessa_sdk::{
     application::agent_execution::{
@@ -52,6 +53,17 @@ fn not_read(error: ConversationError) -> BuildersProblem {
     match error {
         ConversationError::ArtifactNotFound => BuildersProblem::ArtifactNotFound,
         _ => BuildersProblem::StorageUnavailable,
+    }
+}
+
+fn not_saved(error: ConversationError) -> BuildersProblem {
+    match error {
+        ConversationError::VersionCap => BuildersProblem::VersionCap,
+        ConversationError::Quota => BuildersProblem::LibraryFull,
+        ConversationError::InvalidInput => BuildersProblem::TooLarge,
+        ConversationError::NotADocument => BuildersProblem::NotOneFile,
+        ConversationError::IdempotencyConflict => BuildersProblem::RequestReused,
+        error => not_read(error),
     }
 }
 
@@ -182,20 +194,63 @@ impl ArtifactShelf {
 
     async fn made_by(
         &self,
+        writer: &Writer,
         artifact: ArtifactId,
-        principal: &str,
         request: &str,
     ) -> Result<Option<Filed>, BuildersProblem> {
         let versions = self.store()?.versions(artifact).await.map_err(not_kept)?;
-        Ok(versions
-            .iter()
-            .find(|version| {
-                version.author.request_id() == request && version.author.principal_id() == principal
-            })
-            .map(|version| Filed {
+        let principal = writer.author.principal_id();
+        let made = versions.iter().find(|version| {
+            version.author.request_id() == request && version.author.principal_id() == principal
+        });
+        if let Some(version) = made {
+            return Ok(Some(Filed {
                 artifact: artifact.to_string(),
                 version: version.number,
-            }))
+            }));
+        }
+        let Some(artifact) = self.store()?.artifact(artifact).await.map_err(not_kept)? else {
+            return Ok(None);
+        };
+        let once = asked_once(request.to_owned())?;
+        let saved = self
+            .conversations
+            .saved_document(&writer.caller, &artifact, &once)
+            .await
+            .map_err(not_saved)?;
+        Ok(saved.as_ref().map(filed))
+    }
+
+    async fn newest(&self, artifact: ArtifactId) -> Result<u32, BuildersProblem> {
+        let artifact = self.store()?.artifact(artifact).await.map_err(not_kept)?;
+        artifact
+            .map(|artifact| artifact.newest.number)
+            .ok_or(BuildersProblem::ArtifactNotFound)
+    }
+
+    async fn add_to_document(
+        &self,
+        writer: &Writer,
+        request: &str,
+        artifact: &Artifact,
+        over: u32,
+        file: NewFile,
+    ) -> Result<Added, BuildersProblem> {
+        let once = asked_once(request.to_owned())?;
+        let saved = self
+            .conversations
+            .replace_document(&writer.caller, artifact, &once, over, file.bytes)
+            .await;
+        match saved {
+            Ok(version) => Ok(Added::Filed(Filed {
+                artifact: artifact.id.to_string(),
+                version,
+            })),
+            Err(ConversationError::StaleVersion) => Ok(Added::Stale {
+                newest: self.newest(artifact.id).await?,
+            }),
+            Err(error) => Err(not_saved(error)),
+        }
     }
 
     async fn make_new(
@@ -345,7 +400,10 @@ impl Shelf for ArtifactShelf {
                 Ok(answered.as_ref().map(filed))
             }
             Filing::Page(page) => match self.linked(page).await?.as_deref().map(id_of) {
-                Some(Ok(artifact)) => self.made_by(artifact, &caller.principal_id, request).await,
+                Some(Ok(artifact)) => {
+                    let writer = self.writer(caller, request)?;
+                    self.made_by(&writer, artifact, request).await
+                }
                 _ => Ok(None),
             },
         }
@@ -384,9 +442,8 @@ impl Shelf for ArtifactShelf {
             None => None,
         };
         if let Some(there) = there {
-            let mine = self
-                .made_by(there.id, &caller.principal_id, request)
-                .await?;
+            let writer = self.writer(caller, request)?;
+            let mine = self.made_by(&writer, there.id, request).await?;
             return Ok(mine.map_or_else(
                 || Made::AlreadyThere {
                     artifact: there.id.to_string(),
@@ -424,9 +481,7 @@ impl Shelf for ArtifactShelf {
             }
             return Ok(Made::AlreadyThere { artifact: linked });
         }
-        let mine = self
-            .made_by(written.id, &caller.principal_id, request)
-            .await?;
+        let mine = self.made_by(&writer, written.id, request).await?;
         Ok(mine.map_or(Made::AlreadyThere { artifact: linked }, Made::Filed))
     }
 
@@ -467,16 +522,18 @@ impl Shelf for ArtifactShelf {
             .editable_artifact(&writer.caller, id_of(artifact)?)
             .await
             .map_err(not_read)?;
-        if let Some(filed) = self
-            .made_by(artifact.id, &caller.principal_id, request)
-            .await?
-        {
+        if let Some(filed) = self.made_by(&writer, artifact.id, request).await? {
             return Ok(Added::Filed(filed));
         }
         if artifact.newest.number != over {
             return Ok(Added::Stale {
                 newest: artifact.newest.number,
             });
+        }
+        if is_live_document(artifact.newest.file.media_type().as_str()) {
+            return self
+                .add_to_document(&writer, request, &artifact, over, file)
+                .await;
         }
         let replaced = ArtifactReplacement::between(&self.whole(&artifact).await?, &file.bytes);
         let write = writer.write(
@@ -497,17 +554,9 @@ impl Shelf for ArtifactShelf {
                 self.conversations.artifacts_changed(written.id).await;
                 Ok(Added::Filed(filed(&written)))
             }
-            Err(error) if is_behind(&error) => {
-                let newest = self
-                    .store()?
-                    .artifact(artifact.id)
-                    .await
-                    .map_err(not_kept)?
-                    .ok_or(BuildersProblem::ArtifactNotFound)?
-                    .newest
-                    .number;
-                Ok(Added::Stale { newest })
-            }
+            Err(error) if is_behind(&error) => Ok(Added::Stale {
+                newest: self.newest(artifact.id).await?,
+            }),
             Err(error) => Err(not_kept(error)),
         }
     }

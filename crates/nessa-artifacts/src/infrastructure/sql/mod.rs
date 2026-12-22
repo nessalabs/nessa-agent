@@ -302,12 +302,10 @@ fn held(
     conversation: Option<&ConversationId>,
     owner: Option<&Owner>,
 ) -> Result<Held, RecordsError> {
-    let made_here = |conversation: &&ConversationId| {
-        head.is_none_or(|head| head.made_in.as_ref() == Some(*conversation))
-    };
+    let made_in = head.map_or(conversation, |head| head.made_in.as_ref());
     Ok(Held {
         artifact: head.map_or(0, |head| head.held),
-        chat: match conversation.filter(made_here) {
+        chat: match made_in {
             Some(conversation) => made_held(tx, conversation)?,
             None => 0,
         },

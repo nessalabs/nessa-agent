@@ -5,9 +5,16 @@ use nessa_builders::{
     domain::{digest_of, BuildersProblem, NewFile},
 };
 use nessa_cloud_contract::{Mode, PageRole};
+use nessa_docs::{
+    application::{AccessAsk, DocMerge, DocPorts, LiveDocs, Piece},
+    domain::{Author, AuthorKind, Caller as Typist, DocId, PersonId},
+    infrastructure::{ArtifactVersions, WallClock, YrsMerge},
+    stand_ins::{MemoryAccess, MemoryDocLog},
+};
+use nessa_docs_core::edits::Splice;
 
 use crate::conversation::application::ConversationLimits;
-use crate::conversation_test_support::{bind_memory_artifacts, fixture as chats};
+use crate::conversation_test_support::{bind_artifact_store, fixture as chats};
 use crate::nessa_cloud::builders::ArtifactShelf;
 
 struct Here {
@@ -15,6 +22,8 @@ struct Here {
     ledger: Arc<SqliteLedger>,
     shelf: Arc<ArtifactShelf>,
     store: ArtifactStore,
+    docs: Arc<LiveDocs>,
+    typists: MemoryAccess,
     page: String,
     _folder: tempfile::TempDir,
 }
@@ -60,7 +69,21 @@ impl Here {
             entropy: Arc::new(Fixed),
         }));
         let (conversations, ..) = chats(ConversationLimits::default());
-        let store = bind_memory_artifacts(&conversations);
+        let store = ArtifactStore::new(
+            Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
+            Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
+        );
+        let typists = MemoryAccess::default();
+        let docs = Arc::new(LiveDocs::new(DocPorts {
+            merge: Arc::new(YrsMerge),
+            log: Arc::new(MemoryDocLog::default()),
+            versions: Arc::new(ArtifactVersions::new(store.clone())),
+            access: Arc::new(typists.clone()),
+            clock: Arc::new(WallClock),
+            document_bytes: 1 << 20,
+        }));
+        conversations.bind_live_docs(docs.clone());
+        bind_artifact_store(&conversations, store.clone());
         let shelf = Arc::new(ArtifactShelf::new(
             Arc::new(conversations),
             pages,
@@ -71,9 +94,40 @@ impl Here {
             ledger,
             shelf,
             store,
+            docs,
+            typists,
             page,
             _folder: folder,
         }
+    }
+
+    async fn type_at_start(&self, artifact: &str, text: &str) {
+        let (doc, person) = (DocId::new(artifact), PersonId::new("bo"));
+        self.typists.allow(&doc, &person, Some(AccessAsk::Write));
+        let typist = Typist {
+            author: Author {
+                kind: AuthorKind::Person,
+                person,
+                surface: "desktop".into(),
+            },
+            organization: nessa_auth::domain::OrganizationId::new("organization").unwrap(),
+            app: nessa_auth::domain::AppNamespace::DEFAULT,
+        };
+        let joined = self.docs.join(&doc, typist, None).await.unwrap();
+        let mut copy = YrsMerge.open(joined.live.writer).unwrap();
+        copy.merge(&joined.change).unwrap();
+        let typed = Splice {
+            at: 0,
+            delete: 0,
+            insert: text.into(),
+        };
+        let change = copy.splice(&[typed]).unwrap().unwrap();
+        let piece = Piece {
+            at: 0,
+            data: &change,
+            more: false,
+        };
+        self.docs.change(&joined.live, piece).await.unwrap();
     }
 
     async fn take(&self, who: &str, request: &str, html: &str) -> Result<Made, BuildersProblem> {
@@ -334,6 +388,58 @@ async fn spec_pagebuild_022_the_next_version_goes_over_the_newest() {
         .map(|version| version.number)
         .collect();
     assert_eq!(numbers, [2, 1]);
+}
+
+fn note(text: &str) -> NewFile {
+    NewFile {
+        name: "trip.md".into(),
+        media_type: "text/markdown",
+        digest: digest_of(text.as_bytes()),
+        bytes: text.as_bytes().to_vec(),
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_a_document_is_added_to_under_the_people_typing() {
+    let here = Here::new().await;
+    let shelf = here.shelf.clone();
+    let taken = shelf
+        .make_for(&person("ana"), "take-1", &here.page, Mode::Public, note("one\n"))
+        .await;
+    let Ok(Made::Filed(made)) = taken else {
+        panic!("{taken:?}");
+    };
+    let (docs, doc) = (&here.docs, DocId::new(made.artifact.clone()));
+    let add = |request: &'static str, over: u32, text: &'static str| {
+        let (shelf, artifact) = (shelf.clone(), made.artifact.clone());
+        async move {
+            shelf
+                .add(&person("ana"), request, &artifact, over, note(text))
+                .await
+        }
+    };
+    let at = |version| Filed {
+        artifact: made.artifact.clone(),
+        version,
+    };
+    assert_eq!(docs.text(&doc).await.unwrap(), "one\n");
+    let two = add("take-2", 1, "two\n").await;
+    assert_eq!(two, Ok(Added::Filed(at(2))));
+    assert_eq!(docs.text(&doc).await.unwrap(), "two\n");
+    assert_eq!(here.bytes(&at(2)).await, b"two\n");
+    assert_eq!(add("take-2", 1, "two\n").await, two);
+    let filing = Filing::Page(&here.page);
+    let found = shelf.filed(&person("ana"), "take-2", filing).await;
+    assert_eq!(found, Ok(Some(at(2))));
+
+    here.type_at_start(&made.artifact, "typed ").await;
+    let late = add("take-3", 2, "three\n").await;
+    assert_eq!(late, Ok(Added::Stale { newest: 3 }));
+    assert_eq!(here.bytes(&at(3)).await, b"typed two\n");
+    assert_eq!(docs.text(&doc).await.unwrap(), "typed two\n");
+    let four = add("take-4", 3, "three\n").await;
+    assert_eq!(four, Ok(Added::Filed(at(4))));
+    assert_eq!(docs.text(&doc).await.unwrap(), "three\n");
 }
 
 #[tokio::test]

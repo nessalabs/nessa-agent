@@ -135,6 +135,7 @@ pub struct Item {
     pub key: Option<String>,
     pub fact: CopyFact,
     pub left_out: bool,
+    pub version: u64,
 }
 
 impl Item {
@@ -144,7 +145,12 @@ impl Item {
             key: None,
             fact: CopyFact::default(),
             left_out: false,
+            version: 0,
         }
+    }
+
+    pub fn says_nothing(&self) -> bool {
+        self.key.is_none() && self.fact == CopyFact::default() && !self.left_out
     }
 
     pub fn wanted(&self, change: Option<u64>) -> Option<u64> {
