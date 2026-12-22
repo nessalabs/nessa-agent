@@ -77,6 +77,7 @@
   "accountKey.status": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.create": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.requestApproval": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
+  "accountKey.confirmRequest": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.cancelRequest": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.approvals": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.approve": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",

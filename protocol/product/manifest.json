@@ -2327,25 +2327,25 @@
     "doc.change": {
       "params": "DocChangeParams",
       "grant": "conversation.write",
-      "lane": "controls",
+      "lane": "requests",
       "result": "DocChangeResult"
     },
     "doc.presence": {
       "params": "DocPresenceParams",
       "grant": "conversation.read",
-      "lane": "controls",
+      "lane": "requests",
       "result": "EmptyResult"
     },
     "doc.done": {
       "params": "DocDoneParams",
       "grant": "conversation.write",
-      "lane": "controls",
+      "lane": "requests",
       "result": "DocDoneResult"
     },
     "doc.leave": {
       "params": "DocLeaveParams",
       "grant": "conversation.read",
-      "lane": "controls",
+      "lane": "requests",
       "result": "EmptyResult"
     },
     "page.list": {
@@ -2542,6 +2542,12 @@
     },
     "accountKey.requestApproval": {
       "params": "AccountKeyRequestParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.confirmRequest": {
+      "params": "AccountKeyConfirmParams",
       "grant": "accountKey.manage",
       "lane": "requests",
       "result": "AccountKeyChangeResult"

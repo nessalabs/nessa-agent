@@ -11695,6 +11695,8 @@ pub enum LibraryErrorCode {
     UnknownSubscription,
     #[serde(rename = "request_conflict")]
     RequestConflict,
+    #[serde(rename = "attachment_not_found")]
+    AttachmentNotFound,
     #[serde(rename = "attachment_cleanup_unavailable")]
     AttachmentCleanupUnavailable,
     #[serde(rename = "library_storage_unavailable")]
@@ -11719,6 +11721,7 @@ impl LibraryErrorCode {
             Self::SubscriptionDuplicate => "subscription_duplicate",
             Self::UnknownSubscription => "unknown_subscription",
             Self::RequestConflict => "request_conflict",
+            Self::AttachmentNotFound => "attachment_not_found",
             Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
             Self::LibraryStorageUnavailable => "library_storage_unavailable",
             Self::LibraryAuditUnavailable => "library_audit_unavailable",
@@ -12040,6 +12043,7 @@ pub struct DocPresence {
     pub live_id: DocLiveId,
     pub writer_id: u64,
     pub by: DocPerson,
+    pub here: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
 }
@@ -12086,6 +12090,8 @@ pub enum PageErrorCode {
     NessaCloudNotConnected,
     #[serde(rename = "nessa_cloud_upstream_unavailable")]
     NessaCloudUpstreamUnavailable,
+    #[serde(rename = "account_key_missing")]
+    AccountKeyMissing,
     #[serde(rename = "username_needed")]
     UsernameNeeded,
     #[serde(rename = "artifact_not_found")]
@@ -12116,6 +12122,8 @@ pub enum PageErrorCode {
     AddressTaken,
     #[serde(rename = "not_publishable")]
     NotPublishable,
+    #[serde(rename = "copies_off")]
+    CopiesOff,
     #[serde(rename = "page_too_large")]
     PageTooLarge,
     #[serde(rename = "page_limit_reached")]
@@ -12152,6 +12160,7 @@ impl PageErrorCode {
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
             Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
             Self::UsernameNeeded => "username_needed",
             Self::ArtifactNotFound => "artifact_not_found",
             Self::FolderNotFound => "folder_not_found",
@@ -12167,6 +12176,7 @@ impl PageErrorCode {
             Self::StaleChange => "stale_change",
             Self::AddressTaken => "address_taken",
             Self::NotPublishable => "not_publishable",
+            Self::CopiesOff => "copies_off",
             Self::PageTooLarge => "page_too_large",
             Self::PageLimitReached => "page_limit_reached",
             Self::PublishingPaused => "publishing_paused",
@@ -12312,12 +12322,19 @@ pub struct PageLive {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageServerUnlock {
+    pub on: bool,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Page {
     pub summary: PageSummary,
     pub options: PageOptions,
     pub live: PageLive,
     pub badge: bool,
-    pub server_unlock: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_unlock: Option<PageServerUnlock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<PageDraft>,
 }
@@ -12826,7 +12843,8 @@ pub struct CopyComputer {
     pub computer_id: CloudDeviceId,
     pub name: String,
     pub copies: u64,
-    pub last_copied_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_copied_at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12850,7 +12868,6 @@ pub struct CopyRow {
     pub kind: ArtifactKind,
     pub size: u64,
     pub version: ArtifactVersion,
-    pub digest: String,
     pub recorded_at: u64,
     pub copied_at: u64,
 }
@@ -13011,7 +13028,9 @@ pub type AccountApprovalId = String;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeyRequest {
     pub approval_id: AccountApprovalId,
-    pub number: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    pub confirmed: bool,
     pub expires_at: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -13089,6 +13108,13 @@ pub struct AccountKeyApproveParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyConfirmParams {
+    pub request_id: String,
+    pub approval_id: AccountApprovalId,
+    pub number: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountKeyDenyParams {
     pub request_id: String,
     pub approval_id: AccountApprovalId,
@@ -13100,7 +13126,8 @@ pub struct AccountDevice {
     pub name: String,
     pub kind: AccountDeviceKind,
     pub this_device: bool,
-    pub added_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13191,6 +13218,8 @@ pub struct CloudUsage {
     pub pages: CloudUsageAmount,
     pub live_seconds: CloudUsageAmount,
     pub copied_bytes: CloudUsageAmount,
+    pub publishes_today: CloudUsageAmount,
+    pub live_bytes: CloudUsageAmount,
     pub page_bytes: u64,
     pub read_at: u64,
 }
@@ -13716,6 +13745,7 @@ pub mod product_method {
     pub const ACCOUNT_KEY_STATUS: &str = "accountKey.status";
     pub const ACCOUNT_KEY_CREATE: &str = "accountKey.create";
     pub const ACCOUNT_KEY_REQUEST_APPROVAL: &str = "accountKey.requestApproval";
+    pub const ACCOUNT_KEY_CONFIRM_REQUEST: &str = "accountKey.confirmRequest";
     pub const ACCOUNT_KEY_CANCEL_REQUEST: &str = "accountKey.cancelRequest";
     pub const ACCOUNT_KEY_APPROVALS: &str = "accountKey.approvals";
     pub const ACCOUNT_KEY_APPROVE: &str = "accountKey.approve";
@@ -13940,7 +13970,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 427
+                items.len() <= 428
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14384,6 +14414,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.status",
     "accountKey.create",
     "accountKey.requestApproval",
+    "accountKey.confirmRequest",
     "accountKey.cancelRequest",
     "accountKey.approvals",
     "accountKey.approve",
@@ -14879,6 +14910,7 @@ pub enum ProductMethod {
     AccountKeyStatus,
     AccountKeyCreate,
     AccountKeyRequestApproval,
+    AccountKeyConfirmRequest,
     AccountKeyCancelRequest,
     AccountKeyApprovals,
     AccountKeyApprove,
@@ -15312,6 +15344,7 @@ impl ProductMethod {
         ProductMethod::AccountKeyStatus,
         ProductMethod::AccountKeyCreate,
         ProductMethod::AccountKeyRequestApproval,
+        ProductMethod::AccountKeyConfirmRequest,
         ProductMethod::AccountKeyCancelRequest,
         ProductMethod::AccountKeyApprovals,
         ProductMethod::AccountKeyApprove,
@@ -15754,6 +15787,7 @@ impl ProductMethod {
             "accountKey.status" => Some(ProductMethod::AccountKeyStatus),
             "accountKey.create" => Some(ProductMethod::AccountKeyCreate),
             "accountKey.requestApproval" => Some(ProductMethod::AccountKeyRequestApproval),
+            "accountKey.confirmRequest" => Some(ProductMethod::AccountKeyConfirmRequest),
             "accountKey.cancelRequest" => Some(ProductMethod::AccountKeyCancelRequest),
             "accountKey.approvals" => Some(ProductMethod::AccountKeyApprovals),
             "accountKey.approve" => Some(ProductMethod::AccountKeyApprove),
@@ -16191,6 +16225,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyStatus => "accountKey.status",
             ProductMethod::AccountKeyCreate => "accountKey.create",
             ProductMethod::AccountKeyRequestApproval => "accountKey.requestApproval",
+            ProductMethod::AccountKeyConfirmRequest => "accountKey.confirmRequest",
             ProductMethod::AccountKeyCancelRequest => "accountKey.cancelRequest",
             ProductMethod::AccountKeyApprovals => "accountKey.approvals",
             ProductMethod::AccountKeyApprove => "accountKey.approve",
@@ -16626,6 +16661,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyStatus => Some("accountKey.read"),
             ProductMethod::AccountKeyCreate => Some("accountKey.manage"),
             ProductMethod::AccountKeyRequestApproval => Some("accountKey.manage"),
+            ProductMethod::AccountKeyConfirmRequest => Some("accountKey.manage"),
             ProductMethod::AccountKeyCancelRequest => Some("accountKey.manage"),
             ProductMethod::AccountKeyApprovals => Some("accountKey.read"),
             ProductMethod::AccountKeyApprove => Some("accountKey.manage"),
@@ -17062,6 +17098,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyStatus => false,
             ProductMethod::AccountKeyCreate => false,
             ProductMethod::AccountKeyRequestApproval => false,
+            ProductMethod::AccountKeyConfirmRequest => false,
             ProductMethod::AccountKeyCancelRequest => false,
             ProductMethod::AccountKeyApprovals => false,
             ProductMethod::AccountKeyApprove => false,
@@ -17459,10 +17496,10 @@ impl ProductMethod {
             ProductMethod::FolderDelete => ProductLane::Controls,
             ProductMethod::DocJoin => ProductLane::ArtifactReads,
             ProductMethod::DocPart => ProductLane::ArtifactReads,
-            ProductMethod::DocChange => ProductLane::Controls,
-            ProductMethod::DocPresence => ProductLane::Controls,
-            ProductMethod::DocDone => ProductLane::Controls,
-            ProductMethod::DocLeave => ProductLane::Controls,
+            ProductMethod::DocChange => ProductLane::Requests,
+            ProductMethod::DocPresence => ProductLane::Requests,
+            ProductMethod::DocDone => ProductLane::Requests,
+            ProductMethod::DocLeave => ProductLane::Requests,
             ProductMethod::PageList => ProductLane::Requests,
             ProductMethod::PageFind => ProductLane::Requests,
             ProductMethod::PageRead => ProductLane::Requests,
@@ -17496,6 +17533,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyStatus => ProductLane::Requests,
             ProductMethod::AccountKeyCreate => ProductLane::Requests,
             ProductMethod::AccountKeyRequestApproval => ProductLane::Requests,
+            ProductMethod::AccountKeyConfirmRequest => ProductLane::Requests,
             ProductMethod::AccountKeyCancelRequest => ProductLane::Requests,
             ProductMethod::AccountKeyApprovals => ProductLane::Requests,
             ProductMethod::AccountKeyApprove => ProductLane::Requests,
@@ -17951,6 +17989,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyStatus => Some(&["AccountKeyStatus"]),
             ProductMethod::AccountKeyCreate => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyRequestApproval => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyConfirmRequest => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyCancelRequest => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyApprovals => Some(&["AccountKeyApprovalsResult"]),
             ProductMethod::AccountKeyApprove => Some(&["AccountKeyChangeResult"]),
@@ -19310,6 +19349,9 @@ impl ProductMethod {
             ProductMethod::AccountKeyRequestApproval => ProductParams::AccountKeyRequestApproval(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AccountKeyConfirmRequest => ProductParams::AccountKeyConfirmRequest(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AccountKeyCancelRequest => ProductParams::AccountKeyCancelRequest(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -19769,6 +19811,7 @@ pub enum ProductParams {
     AccountKeyStatus,
     AccountKeyCreate(AccountKeyRequestParams),
     AccountKeyRequestApproval(AccountKeyRequestParams),
+    AccountKeyConfirmRequest(AccountKeyConfirmParams),
     AccountKeyCancelRequest(AccountKeyRequestParams),
     AccountKeyApprovals(AccountKeyApprovalsParams),
     AccountKeyApprove(AccountKeyApproveParams),
@@ -20235,6 +20278,7 @@ impl ProductParams {
             ProductParams::AccountKeyStatus => ProductMethod::AccountKeyStatus,
             ProductParams::AccountKeyCreate(_) => ProductMethod::AccountKeyCreate,
             ProductParams::AccountKeyRequestApproval(_) => ProductMethod::AccountKeyRequestApproval,
+            ProductParams::AccountKeyConfirmRequest(_) => ProductMethod::AccountKeyConfirmRequest,
             ProductParams::AccountKeyCancelRequest(_) => ProductMethod::AccountKeyCancelRequest,
             ProductParams::AccountKeyApprovals(_) => ProductMethod::AccountKeyApprovals,
             ProductParams::AccountKeyApprove(_) => ProductMethod::AccountKeyApprove,

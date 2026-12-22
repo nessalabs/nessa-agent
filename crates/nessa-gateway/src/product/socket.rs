@@ -3804,6 +3804,7 @@ fn dispatch_authorized<'a>(
         ProductMethod::AccountKeyStatus
         | ProductMethod::AccountKeyCreate
         | ProductMethod::AccountKeyRequestApproval
+        | ProductMethod::AccountKeyConfirmRequest
         | ProductMethod::AccountKeyCancelRequest
         | ProductMethod::AccountKeyApprovals
         | ProductMethod::AccountKeyApprove
