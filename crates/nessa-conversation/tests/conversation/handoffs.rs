@@ -853,6 +853,37 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_left_unlisted_is_listed_by_a_retry_under_its_title() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    let fork = new_id();
+    let store = fixture.service.commands().unwrap();
+    let title = ConversationTitle::new("Side chat").unwrap();
+    for listed_before in [true, false] {
+        fixture
+            .service
+            .fork(
+                store.clone(),
+                fork.clone(),
+                caller("fork"),
+                source.clone(),
+                Some(title.clone()),
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            fixture.service.title(&fork).await.as_deref(),
+            Some("Side chat")
+        );
+        if listed_before {
+            fixture.service.inner.summaries.erase(&fork).await.unwrap();
+        }
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_side_chat_names_its_source_and_shows_only_what_is_said_in_it() {
     let fixture = Fixture::new();
     let source = fixture.create().await;
@@ -871,6 +902,16 @@ async fn a_side_chat_names_its_source_and_shows_only_what_is_said_in_it() {
         )
         .await
         .unwrap();
+    let listed = fixture
+        .service
+        .inner
+        .summaries
+        .load(&side)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(listed.title().is_some());
+    assert_eq!(listed.preview(), None);
     fixture.turn(&side, "second").await;
     let given = fixture
         .claude

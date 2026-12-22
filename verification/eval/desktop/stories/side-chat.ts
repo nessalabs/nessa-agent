@@ -83,6 +83,11 @@ export default story(
       abort,
       "SIDECHAT-001: the side chat's composer to have the keyboard",
     )
+    assert.equal(
+      await focused.getAttribute("placeholder"),
+      "Ask something…",
+      "SIDECHAT-003 asks-first",
+    )
     await page.keyboard.type(QUESTION)
     await page.keyboard.press("Enter")
     assert.equal(

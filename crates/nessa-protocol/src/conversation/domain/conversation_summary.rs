@@ -311,16 +311,26 @@ impl ConversationSummary {
             ..self.clone()
         }
     }
-    pub fn after_forking(source: &Self, title: Option<ConversationTitle>, at_ms: u64) -> Self {
-        Self {
-            title: title.or_else(|| source.title.clone()),
-            preview: source.preview.clone(),
+    pub fn after_forking(
+        source: Option<&Self>,
+        title: Option<ConversationTitle>,
+        side: bool,
+        at_ms: u64,
+    ) -> Option<Self> {
+        if source.is_none() && title.is_none() {
+            return None;
+        }
+        Some(Self {
+            title: title.or_else(|| source?.title.clone()),
+            preview: source
+                .filter(|_| !side)
+                .and_then(|source| source.preview.clone()),
             updated_at_ms: at_ms.min(LATEST_TIME_MS),
             archived: false,
             // Asked of the source's owner, in the source.
             ask: None,
             settled: None,
-        }
+        })
     }
     pub fn title(&self) -> Option<&ConversationTitle> {
         self.title.as_ref()

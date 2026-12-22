@@ -1,7 +1,8 @@
 # Side chat
 
-The plugin Nessa ships for starting a side chat: a copy of a chat that opens
-beside it, so a question can be asked without adding to the chat
+The plugin Nessa ships for starting a side chat: a chat that
+opens beside another and knows what was said in it, so a question can be asked
+without adding to the first chat
 ([rules](../../../../design/features/desktop/side-chat.md)).
 
 It is also the smallest example of a plugin that adds a command. Everything it

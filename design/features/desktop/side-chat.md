@@ -41,6 +41,10 @@ Sources:
   know to hide them. The agent is still given them. Its title says whose side
   chat it is. A person who forks a side chat gets all of it, with the first
   chat's turns, since that is a fork like any other.
+- Sharing a side chat shares what its agent knows: reading its transcript
+  (`conversation.readTranscript`) gives the first chat's turns, as for any fork.
+- A side chat made before this rule is an ordinary fork and still shows what it
+  copied.
 - It asks for `allChats`, since forking changes what chats there are, and for
   `tabs`, which opening a chat needs. Both are the person's to turn off, and the
   page says which one is missing.
@@ -55,10 +59,13 @@ Sources:
   Required scenarios: ships-with-nessa, command-starts-a-side-chat,
   first-chat-unchanged, named-after-its-chat
 - **SIDECHAT-003**: A side chat shows only what is said in it: none of the
-  first chat's messages, and no line that says it was forked. Its agent knows
-  what the first chat said. Its view names the first chat as `sideOf`; an
+  first chat's messages, in it or under its title in a list, and no line that
+  says it was forked. Its agent knows what the first chat said, as many of the
+  newest turns as a copy holds. Its view names the first chat as `sideOf`; an
   ordinary fork has no `sideOf` and shows what it copied.
-  Required scenarios: only-its-own-messages, names-its-chat, plain-fork-unchanged
+  Before anything is said, its
+  composer asks for a question, not a reply.
+  Required scenarios: only-its-own-messages, names-its-chat, plain-fork-unchanged, asks-first
 - **SIDECHAT-002**: While it works, the page says so. When the person went
   elsewhere before the fork was ready, the page offers to open it and takes
   nothing in front. When the fork or the opening is refused, it says what
@@ -79,4 +86,5 @@ Sources:
   plain-fork-unchanged), `a_forks_copied_turns_come_with_the_page_that_reaches_the_start`
   in `crates/nessa-projection/tests/earlier_turns.rs`, and
   `verification/eval/desktop/stories/side-chat.ts` (only-its-own-messages).
+- SIDECHAT-003 asks-first: `src/desktop/workspace/ui/panes/conversation.test.tsx`.
 - SIDECHAT-002: `packages/nessa-client/examples/side-chat/page.test.ts`.

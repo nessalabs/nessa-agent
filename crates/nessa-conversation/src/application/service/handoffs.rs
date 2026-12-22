@@ -924,10 +924,10 @@ impl ConversationService {
                     // read again, so a source deleted, closed to the caller
                     // or moved to another model since cannot change it.
                     let channel = self.channel_id_of(&id).await.map_err(target)?;
-                    return self
+                    let created = self
                         .create_command(
                             storage,
-                            id,
+                            id.clone(),
                             caller,
                             RequestedConversation {
                                 agent: existing.agent().map(RequestedAgent::Known),
@@ -938,7 +938,10 @@ impl ConversationService {
                                 fork: true,
                             },
                         )
-                        .await;
+                        .await?;
+                    let at_ms = self.inner.clock.unix_milliseconds();
+                    self.list_fork(&id, None, title, side, at_ms).await;
+                    return Ok(created);
                 }
             }
         }
@@ -1055,7 +1058,7 @@ impl ConversationService {
         });
         drop(unused);
         let created = created?;
-        self.copy_summary(&source, &id, title, at_ms).await;
+        self.copy_summary(&source, &id, title, side, at_ms).await;
         Ok(created)
     }
 
@@ -1064,20 +1067,33 @@ impl ConversationService {
         source: &ConversationId,
         id: &ConversationId,
         title: Option<ConversationTitle>,
+        side: bool,
         at_ms: u64,
     ) {
         let copied = match self.inner.summaries.load(source).await {
-            Ok(Some(summary)) => summary,
-            Ok(None) => return,
+            Ok(copied) => copied,
             Err(error) => {
-                tracing::warn!(conversation_id = %id, %error, "a fork's source summary could not be read; it is listed once something is said");
-                return;
+                tracing::warn!(conversation_id = %id, %error, "a fork's source summary could not be read; it is listed by the title it was given, or once something is said");
+                None
             }
         };
+        self.list_fork(id, copied.as_ref(), title, side, at_ms)
+            .await;
+    }
+
+    async fn list_fork(
+        &self,
+        id: &ConversationId,
+        copied: Option<&ConversationSummary>,
+        title: Option<ConversationTitle>,
+        side: bool,
+        at_ms: u64,
+    ) {
         self.change_summary(id, None, |previous| {
-            previous
-                .is_none()
-                .then(|| ConversationSummary::after_forking(&copied, title, at_ms))
+            if previous.is_some() {
+                return None;
+            }
+            ConversationSummary::after_forking(copied, title, side, at_ms)
         })
         .await;
     }
