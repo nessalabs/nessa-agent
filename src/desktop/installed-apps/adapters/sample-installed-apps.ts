@@ -103,9 +103,11 @@ export async function samplePage(
 export function sampleInstalledApps({
   installed: before = [STUDENT],
   pinned = before,
+  unfinished = [],
 }: {
   readonly installed?: readonly string[]
   readonly pinned?: readonly string[]
+  readonly unfinished?: readonly string[]
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
@@ -136,6 +138,9 @@ export function sampleInstalledApps({
       digest: review.digest,
       views: review.views,
       ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
+      ...(unfinished.includes(appId)
+        ? { setup: { step: "row" as const, trust: "nessa" as const } }
+        : {}),
     }
   }
   const offered = async (): Promise<readonly AppCatalogueEntry[]> =>
@@ -158,7 +163,6 @@ export function sampleInstalledApps({
       }))
 
   return {
-    starter: async () => studentPackage(),
     pageStarter: async () => studentPackage(),
     review: async () => (await studentPackage()).review,
     install: async (_pkg, reviewedDigest) => {

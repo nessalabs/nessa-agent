@@ -1094,5 +1094,20 @@
     "parts": [{ "outcome": "replica" }],
     "text": "Per replica",
     "note": "Which files this process has written and not yet recorded, so its own sweep leaves them; the records that name a file are durable."
+  },
+  {
+    "id": "A44",
+    "item": "Live documents: `LiveDocs`, one session for each open document",
+    "sites": [
+      "crates/nessa-docs/src/application/service.rs",
+      "crates/nessa-docs/src/application/session.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "The session is the only writer of its document's change log, `live_docs` on `nessa-sql`. A new leader opens the log again, which raises the session number, and the log refuses the old one's writes. Nothing a person was told is saved is held only here."
   }
 ]

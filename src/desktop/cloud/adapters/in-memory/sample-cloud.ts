@@ -1,0 +1,612 @@
+import {
+  dayAt,
+  inMemoryPublish,
+} from "../../../publish/adapters/in-memory/in-memory-publish"
+import type { HeldPage } from "../../../publish/adapters/in-memory/page-world"
+import type {
+  PageKind,
+  PublishRules,
+  PublishOffer,
+  ReadyVersion,
+} from "../../../publish/model/page"
+import type { PageClash } from "../../../publish/model/clash"
+import type { PagePerson } from "../../../publish/model/people"
+import type { VisitDay } from "../../../publish/model/visits"
+import { tripArtifacts } from "../../../workspace/sample"
+import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
+import type { AccountKeyStanding } from "../../model/account-key"
+import type { ArtifactRef } from "../../model/artifact-ref"
+import type { CopyState } from "../../model/copies"
+import type { CloudSources } from "../../ui/cloud-sources"
+import { askLasts, inMemoryAccountKey, sampleNumber } from "./in-memory-account-key"
+import { inMemoryCopies, type CopySeed } from "./in-memory-copies"
+import { inMemoryUsage } from "./in-memory-usage"
+import type { StandInPorts, Weather } from "./stand-in"
+
+const minute = 60_000
+const hour = 60 * minute
+const day = 24 * hour
+const mebibyte = 1024 * 1024
+const you = "Sam"
+const ending = "-sam.nessa.page"
+const mostPages = 10
+const longestName = 30
+const asleepComputer = "mac-mini"
+
+interface Scene {
+  readonly trip?: "unpublished" | "live" | "ready" | "down" | "clash" | "merged"
+  readonly draft?: boolean
+  readonly tripPrivate?: boolean
+  readonly waitingPerson?: boolean
+  readonly building?: boolean
+  readonly full?: boolean
+  readonly paid?: boolean
+  readonly stopped?: "signed_out" | "paused"
+  readonly key?: "none" | "locked" | "asking" | "asked" | "servers"
+  readonly keeping?: boolean
+  readonly asleep?: boolean
+  readonly notesCopy?: Exclude<CopyState, "off">
+}
+
+const live: Scene = {}
+const unpublished: Scene = { trip: "unpublished" }
+const ready: Scene = { trip: "ready" }
+const noCopies: Scene = { keeping: false, key: "none" }
+
+const scenes = {
+  "publish-chat": unpublished,
+  "publish-new": unpublished,
+  "publish-live": live,
+  "publish-update": ready,
+  "publish-versions": live,
+  "publish-down": { trip: "down" },
+  "publish-agent": unpublished,
+  "publish-sign-in": { trip: "unpublished", stopped: "signed_out" },
+  "people-list": live,
+  "people-history": live,
+  "doc-live": live,
+  "doc-share": live,
+  "build-builders": { draft: true, trip: "ready" },
+  "build-draft": { draft: true, trip: "ready" },
+  "build-merge": { trip: "clash" },
+  "limits-usage": live,
+  "limits-reached": { trip: "unpublished", full: true },
+  "limits-paused": { trip: "unpublished", stopped: "paused" },
+  "limits-paid": { paid: true },
+  "page-general": live,
+  "page-delete": live,
+  "page-visits": live,
+  "page-doc": live,
+  "library-all": live,
+  "library-published": live,
+  "library-synced": live,
+  "library-asleep": { asleep: true },
+  "library-copy": { asleep: true },
+  "library-offer": noCopies,
+  "library-password": noCopies,
+  "library-new-computer": { key: "locked", asleep: true },
+  "library-approve": { key: "asked" },
+  "page-private": { tripPrivate: true },
+  "people-waiting": { tripPrivate: true, waitingPerson: true },
+  "build-merged": { trip: "merged" },
+  "build-member": { trip: "ready", building: true },
+  "library-copy-failed": { notesCopy: "failed" },
+  "library-copy-waiting": { notesCopy: "waiting" },
+  "library-asking": { key: "asking", asleep: true },
+  "servers-allowed": { key: "servers" },
+} satisfies Record<string, Scene>
+
+export const sampleCloudScenes: readonly string[] = Object.keys(scenes)
+
+const weathers: Readonly<Record<string, Weather>> = {
+  fine: { kind: "fine" },
+  slow: { kind: "slow", ms: 1_500 },
+  offline: { kind: "offline" },
+  absent: { kind: "absent" },
+  malformed: { kind: "malformed" },
+  lost: { kind: "lost" },
+  outage: { kind: "outage" },
+  refused: { kind: "refused", refusal: { kind: "paused" } },
+}
+
+export const sampleCloudWeathers: readonly string[] = Object.keys(weathers)
+
+const tripVersions = { unpublished: 3, live: 3, down: 3, ready: 4, clash: 4, merged: 5 }
+
+export interface SampleCloudScene {
+  readonly scene: Scene
+  readonly weather: Weather
+  readonly tripVersions: number
+}
+
+export function sampleCloudScene(search: string): SampleCloudScene | undefined {
+  const query = new URLSearchParams(search)
+  const name = query.get("cloud")
+  if (name === null) return undefined
+  const scene = picked<Scene>(scenes, name, "cloud")
+  return {
+    scene,
+    weather: picked(weathers, query.get("cloudWeather") ?? "fine", "cloudWeather"),
+    tripVersions: tripVersions[scene.trip ?? "live"],
+  }
+}
+
+function picked<T>(table: Readonly<Record<string, T>>, name: string, query: string): T {
+  const found = Object.hasOwn(table, name) ? table[name] : undefined
+  if (found === undefined)
+    throw new Error(
+      `No sample is named ${query}=${name}. Pick one of: ${Object.keys(table).join(", ")}`,
+    )
+  return found
+}
+
+export function sampleCloud(
+  { scene, weather, tripVersions }: SampleCloudScene,
+  given: StandInPorts,
+): CloudSources {
+  const ports: StandInPorts = { weather: () => weather, ...given }
+  const now = ports.now()
+  const paid = scene.paid ?? false
+  const publish = inMemoryPublish(
+    {
+      you,
+      ending,
+      paid,
+      ...(scene.stopped ? { stopped: { kind: scene.stopped } } : {}),
+      mostPages: paid ? null : mostPages,
+      pages: publishedPages(scene, now),
+      offers: offers(tripVersions),
+      longestName,
+    },
+    ports,
+  )
+  const key = inMemoryAccountKey(accountKey(scene, now), ports)
+  const copies = inMemoryCopies(
+    {
+      keeping: scene.keeping ?? true,
+      computers: [
+        { computerId: LOCAL_GATEWAY_ID, name: "This Mac", here: true, awake: true },
+        {
+          computerId: asleepComputer,
+          name: "Mac mini",
+          here: false,
+          awake: !scene.asleep,
+        },
+      ],
+      artifacts: sampleCopies(scene, tripVersions, now),
+    },
+    key,
+    ports,
+  )
+  return {
+    publish,
+    copies,
+    accountKey: key,
+    usage: inMemoryUsage(
+      () => ({
+        tier: paid ? "pro" : "free",
+        publishing: scene.stopped === "paused" ? "paused" : "on",
+        publishedPages: { used: publish.count(), most: paid ? null : mostPages },
+        liveSeconds: { used: (12 * hour) / 1000, most: paid ? null : (20 * hour) / 1000 },
+        copiedBytes: {
+          used: copies.isKeeping() ? 140 * mebibyte : 0,
+          most: paid ? null : 250 * mebibyte,
+        },
+        readAt: ports.now(),
+      }),
+      [publish, copies],
+      ports,
+    ),
+  }
+}
+
+const here = (artifactId: string): ArtifactRef => ({
+  gatewayId: LOCAL_GATEWAY_ID,
+  artifactId,
+})
+
+const openRules: PublishRules = {
+  options: { copies: false, searchable: false },
+  together: true,
+  anyone: "edit",
+}
+
+function offers(tripVersions: number): readonly PublishOffer[] {
+  const offer = (
+    artifactId: string,
+    name: string,
+    kind: PageKind,
+    addressName: string,
+    version = 1,
+  ): PublishOffer => ({
+    artifact: here(artifactId),
+    name,
+    kind,
+    version,
+    address: { suggested: addressName, ending, longest: longestName },
+    rules: openRules,
+  })
+  return [
+    offer(tripArtifacts.trip, "Trip planner", "app", "trip-planner", tripVersions),
+    offer(tripArtifacts.notes, "Lisbon notes", "doc", "lisbon-notes"),
+    offer(tripArtifacts.sprint, "Sprint board", "app", "sprint-board"),
+    offer(tripArtifacts.standup, "Standup notes", "doc", "standup-notes"),
+    offer(tripArtifacts.duel, "Word duel", "app", "word-duel"),
+    offer(tripArtifacts.potluck, "Potluck sign-up", "app", "potluck"),
+    offer(tripArtifacts.reading, "Reading club", "doc", "reading-club"),
+  ]
+}
+
+const owner: PagePerson = {
+  personId: "you",
+  name: you,
+  role: "owner",
+  state: "joined",
+  here: true,
+  change: 1,
+}
+
+const person = (
+  name: string,
+  role: PagePerson["role"],
+  more: Partial<PagePerson> = {},
+): PagePerson => ({
+  personId: name.toLowerCase(),
+  name,
+  role,
+  state: "joined",
+  here: true,
+  change: 1,
+  ...more,
+})
+
+function publishedPages(scene: Scene, now: number): readonly HeldPage[] {
+  const trip = scene.trip ?? "live"
+  return [
+    ...(trip === "unpublished" ? [] : [tripPage(scene, now)]),
+    plainPage(
+      tripArtifacts.notes,
+      "Lisbon notes",
+      "doc",
+      "lisbon-notes",
+      now - 2 * hour,
+      [
+        owner,
+        person("Maya", "edit"),
+        person("Tom", "comment"),
+        person("Priya", "edit"),
+        person("Ken", "comment"),
+        person("Rita", "view"),
+      ],
+    ),
+    plainPage(tripArtifacts.sprint, "Sprint board", "app", "sprint-board", now - day, [
+      owner,
+      person("Maya", "edit", { here: false }),
+    ]),
+    plainPage(
+      tripArtifacts.standup,
+      "Standup notes",
+      "doc",
+      "standup-notes",
+      now - 6 * day,
+    ),
+    plainPage(tripArtifacts.duel, "Word duel", "app", "word-duel", now - 14 * day),
+    plainPage(tripArtifacts.potluck, "Potluck sign-up", "app", "potluck", now - 21 * day),
+    plainPage(
+      tripArtifacts.reading,
+      "Reading club",
+      "doc",
+      "reading-club",
+      now - 30 * day,
+    ),
+    ...(scene.full
+      ? [
+          plainPage(
+            "wedding-seating",
+            "Wedding seating",
+            "app",
+            "wedding-seating",
+            now - 60 * day,
+          ),
+          plainPage(
+            "moving-list",
+            "Moving checklist",
+            "doc",
+            "moving-list",
+            now - 61 * day,
+          ),
+          plainPage("quiz-night", "Quiz night", "app", "quiz-night", now - 90 * day),
+          plainPage("bill-split", "Bill split", "app", "bill-split", now - 120 * day),
+        ]
+      : []),
+  ]
+}
+
+function plainPage(
+  artifactId: string,
+  name: string,
+  kind: PageKind,
+  addressName: string,
+  at: number,
+  people: readonly PagePerson[] = [owner],
+): HeldPage {
+  return {
+    page: {
+      pageId: `page-${addressName}`,
+      artifact: here(artifactId),
+      name,
+      kind,
+      url: `https://${addressName}${ending}`,
+      state: "live",
+      access: "public",
+      options: openRules.options,
+      together: { on: true, anyone: "edit", change: 1 },
+      change: 1,
+      yourRole: "owner",
+      serversCanRead: true,
+    },
+    releases: [
+      { releaseId: `${addressName}-1`, version: 1, what: "First version", by: you, at },
+    ],
+    liveId: `${addressName}-1`,
+    newest: { version: 1, what: "First version", at },
+    people,
+    clash: null,
+    contents: [],
+    visits: visits(at, [4]),
+    refuses: [],
+  }
+}
+
+function tripPage(scene: Scene, now: number): HeldPage {
+  const base = plainPage(
+    tripArtifacts.trip,
+    "Trip planner",
+    "app",
+    "trip-planner",
+    now - 29 * day,
+    tripPeople(scene),
+  )
+  const mine: ReadyVersion = { version: 4, what: "Total cost per person", at: now }
+  const last: ReadyVersion = {
+    version: 3,
+    what: "Added who books what",
+    at: now - 2 * hour,
+  }
+  const draft = {
+    releaseId: "trip-planner-draft",
+    artifact: here(tripArtifacts.trip),
+    version: 4,
+    by: you,
+    at: now - 5 * minute,
+    url: `https://draft-trip-planner${ending}`,
+  }
+  const clash = scene.trip === "clash" || scene.trip === "merged"
+  const newest =
+    scene.trip === "merged"
+      ? { version: 5, what: "Both changes together", at: now }
+      : scene.trip === "ready" || clash
+        ? mine
+        : last
+  return {
+    ...base,
+    page: {
+      ...base.page,
+      state: scene.trip === "down" ? "down" : "live",
+      change: 6,
+      yourRole: scene.building ? "build" : "owner",
+      ...(scene.tripPrivate ? privatePage : {}),
+      ...(scene.draft ? { draft } : {}),
+    },
+    releases: [
+      ...(clash
+        ? [
+            {
+              releaseId: "trip-planner-4",
+              what: "A map of the flat",
+              by: "Maya",
+              at: now - hour,
+            },
+          ]
+        : []),
+      { releaseId: "trip-planner-3", version: 3, what: last.what, by: you, at: last.at },
+      {
+        releaseId: "trip-planner-2",
+        version: 2,
+        what: "Votes on every idea",
+        by: "Maya",
+        at: now - day,
+      },
+      {
+        releaseId: "trip-planner-1",
+        version: 1,
+        what: "First version",
+        by: you,
+        at: now - 29 * day,
+      },
+    ],
+    liveId: clash ? "trip-planner-4" : "trip-planner-3",
+    newest,
+    clash: clash ? tripClash(scene, now, mine) : null,
+    contents: [
+      { copyId: "copy-3", at: now - hour },
+      { copyId: "copy-2", at: now - day, by: "Maya" },
+      { copyId: "copy-1", at: now - 3 * day },
+    ],
+    visits: visits(
+      now,
+      [
+        46, 38, 51, 29, 18, 22, 34, 12, 9, 14, 21, 17, 8, 11, 6, 9, 13, 7, 4, 10, 12, 5,
+        3, 8, 6, 2, 4, 7, 3, 1,
+      ],
+    ),
+    refuses: scene.building ? refusedToBuilder : [],
+  }
+}
+
+const refusedToBuilder: HeldPage["refuses"] = [
+  "make_public",
+  "make_private",
+  "set_options",
+  "set_together",
+  "go_back_to_content",
+  "take_down",
+  "delete",
+  "invite",
+  "set_role",
+  "remove_person",
+  "let_servers_read",
+]
+
+function tripPeople(scene: Scene): readonly PagePerson[] {
+  if (scene.building)
+    return [person("Maya", "owner"), { ...owner, role: "build" }, person("Tom", "edit")]
+  return [
+    owner,
+    person("Maya", scene.draft ? "build" : "edit"),
+    person("Tom", "edit"),
+    scene.waitingPerson
+      ? person("Priya", "edit", {
+          state: "waiting_for_key",
+          here: false,
+          checkCode: "7319",
+        })
+      : person("Priya", "comment", {
+          state: "invited",
+          here: false,
+          email: "priya@example.com",
+        }),
+  ]
+}
+
+const privatePage: Partial<HeldPage["page"]> = {
+  access: "private",
+  url: "https://nessa.page/p/k3v9x2m7#trip-planner",
+  together: { on: true, change: 1 },
+  serversCanRead: false,
+}
+
+function tripClash(scene: Scene, now: number, mine: ReadyVersion): PageClash {
+  return {
+    theirs: { what: "A map of the flat", by: "Maya", at: now - hour },
+    yours: { ...(mine.what === undefined ? {} : { what: mine.what }), at: mine.at },
+    merge:
+      scene.trip === "merged" ? { kind: "merged", version: 5 } : { kind: "not_started" },
+  }
+}
+
+function visits(from: number, counts: readonly number[]): readonly VisitDay[] {
+  return counts.map((opens, ago) => ({
+    day: dayAt(from - ago * day),
+    opens,
+  }))
+}
+
+function sampleCopies(
+  scene: Scene,
+  tripVersion: number,
+  now: number,
+): readonly CopySeed[] {
+  const own = (
+    artifactId: string,
+    name: string,
+    kind: "page" | "document",
+    ago: number,
+    state?: CopySeed["state"],
+    version = 1,
+  ): CopySeed =>
+    copy(here(artifactId), LOCAL_GATEWAY_ID, name, kind, now - ago, state, version)
+  const away = (id: string, name: string, kind: "page" | "document", ago: number) =>
+    copy(
+      { gatewayId: asleepComputer, artifactId: id },
+      asleepComputer,
+      name,
+      kind,
+      now - ago,
+    )
+  return [
+    own(
+      tripArtifacts.trip,
+      "trip-planner.html",
+      "page",
+      2 * minute,
+      undefined,
+      tripVersion,
+    ),
+    own(tripArtifacts.notes, "lisbon-notes.md", "document", 3 * minute, scene.notesCopy),
+    own(tripArtifacts.sprint, "sprint-board.html", "page", day),
+    own(tripArtifacts.standup, "standup-notes.md", "document", 6 * day),
+    own(tripArtifacts.duel, "word-duel.html", "page", 14 * day, "only_here"),
+    own(tripArtifacts.potluck, "potluck-sign-up.html", "page", 21 * day),
+    own(tripArtifacts.reading, "reading-club.md", "document", 30 * day),
+    away("7a1bbc20a1b2c3d4e5f60718293a4b5c", "tax-checklist.md", "document", 3 * hour),
+    away("7a1bbc21a1b2c3d4e5f60718293a4b5c", "garden-plan.html", "page", 2 * day),
+    away("7a1bbc22a1b2c3d4e5f60718293a4b5c", "recipe-box.md", "document", 9 * day),
+  ]
+}
+
+function copy(
+  artifact: ArtifactRef,
+  computerId: string,
+  name: string,
+  kind: "page" | "document",
+  copiedAt: number,
+  state?: CopySeed["state"],
+  version = 1,
+): CopySeed {
+  const title = name.replace(/\.\w+$/, "").replaceAll("-", " ")
+  return {
+    artifact,
+    row: {
+      computerId,
+      name,
+      kind,
+      mimeType: kind === "page" ? "text/html" : "text/markdown",
+      version,
+      copiedAt,
+    },
+    text:
+      kind === "page"
+        ? `<!doctype html>\n<title>${title}</title>\n<h1>${title}</h1>\n`
+        : `# ${title}\n\nA copy kept in Nessa Cloud.\n`,
+    ...(state ? { state } : {}),
+  }
+}
+
+function accountKey(scene: Scene, now: number): AccountKeyStanding {
+  const devices = ["Mac mini", "Sam’s phone"]
+  switch (scene.key) {
+    case "none":
+      return { kind: "none" }
+    case "locked":
+      return { kind: "locked", devices }
+    case "asking":
+      return {
+        kind: "waiting",
+        requestId: "request-1",
+        devices,
+        number: sampleNumber,
+        confirmed: false,
+        until: now + askLasts,
+      }
+    case "asked":
+    case "servers":
+    case undefined:
+      return {
+        kind: "open",
+        servers: scene.key === "servers" ? "servers" : "only_me",
+        requests:
+          scene.key === "asked"
+            ? [
+                {
+                  requestId: "request-1",
+                  name: "Sam’s new laptop",
+                  number: sampleNumber,
+                  at: now - minute,
+                  until: now + askLasts,
+                },
+              ]
+            : [],
+      }
+  }
+}

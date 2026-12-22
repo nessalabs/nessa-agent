@@ -11663,6 +11663,1567 @@ pub struct DirectoryTeamsResult {
     pub teams: Vec<DirectoryTeam>,
     pub complete: bool,
 }
+pub type ListCursor = String;
+pub type ArtifactFolderId = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum LibraryErrorCode {
+    #[serde(rename = "not_available_yet")]
+    NotAvailableYet,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "folder_not_found")]
+    FolderNotFound,
+    #[serde(rename = "project_not_found")]
+    ProjectNotFound,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "stale_change")]
+    StaleChange,
+    #[serde(rename = "folder_cycle")]
+    FolderCycle,
+    #[serde(rename = "library_limit_reached")]
+    LibraryLimitReached,
+    #[serde(rename = "links_full")]
+    LinksFull,
+    #[serde(rename = "subscription_capacity")]
+    SubscriptionCapacity,
+    #[serde(rename = "subscription_duplicate")]
+    SubscriptionDuplicate,
+    #[serde(rename = "unknown_subscription")]
+    UnknownSubscription,
+    #[serde(rename = "request_conflict")]
+    RequestConflict,
+    #[serde(rename = "attachment_not_found")]
+    AttachmentNotFound,
+    #[serde(rename = "attachment_cleanup_unavailable")]
+    AttachmentCleanupUnavailable,
+    #[serde(rename = "library_storage_unavailable")]
+    LibraryStorageUnavailable,
+    #[serde(rename = "library_audit_unavailable")]
+    LibraryAuditUnavailable,
+}
+impl LibraryErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::InvalidRequest => "invalid_request",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::StaleChange => "stale_change",
+            Self::FolderCycle => "folder_cycle",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::LinksFull => "links_full",
+            Self::SubscriptionCapacity => "subscription_capacity",
+            Self::SubscriptionDuplicate => "subscription_duplicate",
+            Self::UnknownSubscription => "unknown_subscription",
+            Self::RequestConflict => "request_conflict",
+            Self::AttachmentNotFound => "attachment_not_found",
+            Self::AttachmentCleanupUnavailable => "attachment_cleanup_unavailable",
+            Self::LibraryStorageUnavailable => "library_storage_unavailable",
+            Self::LibraryAuditUnavailable => "library_audit_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactPlace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<ArtifactFolderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactPlacement {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub name: String,
+    pub place: ArtifactPlace,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCreateParams {
+    pub request_id: String,
+    pub name: String,
+    pub place: ArtifactPlace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload: Option<ArtifactUpload>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactRenameParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub expected_change: u64,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactMoveParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub place: ArtifactPlace,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactDeleteParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryChangeResult {
+    pub request_id: String,
+    pub applied: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactChatsParams {
+    pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactChat {
+    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub made: bool,
+    pub linked_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactChatsResult {
+    pub artifact_id: ArtifactId,
+    pub chats: Vec<ArtifactChat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLinkParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSubscribeParams {
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSubscribeResult {
+    pub subscription_id: ConversationSubscriptionId,
+    pub artifact_id: ArtifactId,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactUnsubscribeParams {
+    pub subscription_id: ConversationSubscriptionId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactFolder {
+    pub folder_id: ArtifactFolderId,
+    pub name: String,
+    pub place: ArtifactPlace,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderListResult {
+    pub folders: Vec<ArtifactFolder>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderCreateParams {
+    pub request_id: String,
+    pub name: String,
+    pub place: ArtifactPlace,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderRenameParams {
+    pub request_id: String,
+    pub folder_id: ArtifactFolderId,
+    pub expected_change: u64,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderMoveParams {
+    pub request_id: String,
+    pub folder_id: ArtifactFolderId,
+    pub place: ArtifactPlace,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderDeleteParams {
+    pub request_id: String,
+    pub folder_id: ArtifactFolderId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FolderChangeResult {
+    pub request_id: String,
+    pub folder: ArtifactFolder,
+}
+pub type DocLiveId = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DocErrorCode {
+    #[serde(rename = "not_available_yet")]
+    NotAvailableYet,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "not_a_document")]
+    NotADocument,
+    #[serde(rename = "read_only")]
+    ReadOnly,
+    #[serde(rename = "missing_changes")]
+    MissingChanges,
+    #[serde(rename = "invalid_change")]
+    InvalidChange,
+    #[serde(rename = "too_large")]
+    TooLarge,
+    #[serde(rename = "live_full")]
+    LiveFull,
+    #[serde(rename = "live_ended")]
+    LiveEnded,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl DocErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::InvalidRequest => "invalid_request",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotADocument => "not_a_document",
+            Self::ReadOnly => "read_only",
+            Self::MissingChanges => "missing_changes",
+            Self::InvalidChange => "invalid_change",
+            Self::TooLarge => "too_large",
+            Self::LiveFull => "live_full",
+            Self::LiveEnded => "live_ended",
+            Self::VersionCap => "version_cap",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocJoinParams {
+    pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub have: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocJoinResult {
+    pub live_id: DocLiveId,
+    pub writer_id: u64,
+    pub can_write: bool,
+    pub head: u64,
+    pub parts: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPartParams {
+    pub live_id: DocLiveId,
+    pub part: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPartResult {
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocChangeParams {
+    pub live_id: DocLiveId,
+    pub data: String,
+    pub piece: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocChangeResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DocPersonKind {
+    #[serde(rename = "person")]
+    Person,
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "invited")]
+    Invited,
+    #[serde(rename = "guest")]
+    Guest,
+}
+impl DocPersonKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Agent => "agent",
+            Self::Invited => "invited",
+            Self::Guest => "guest",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPerson {
+    pub kind: DocPersonKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPresenceParams {
+    pub live_id: DocLiveId,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocDoneParams {
+    pub live_id: DocLiveId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocDoneResult {
+    pub version: ArtifactVersion,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocLeaveParams {
+    pub live_id: DocLiveId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocChanged {
+    pub live_id: DocLiveId,
+    pub seq: u64,
+    pub data: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
+    pub by: DocPerson,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocPresence {
+    pub live_id: DocLiveId,
+    pub writer_id: u64,
+    pub by: DocPerson,
+    pub here: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DocEndReason {
+    #[serde(rename = "access_ended")]
+    AccessEnded,
+    #[serde(rename = "removed")]
+    Removed,
+    #[serde(rename = "behind")]
+    Behind,
+    #[serde(rename = "reload")]
+    Reload,
+}
+impl DocEndReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AccessEnded => "access_ended",
+            Self::Removed => "removed",
+            Self::Behind => "behind",
+            Self::Reload => "reload",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocEnded {
+    pub live_id: DocLiveId,
+    pub reason: DocEndReason,
+}
+pub type CloudPageId = String;
+pub type CloudReleaseId = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageErrorCode {
+    #[serde(rename = "not_available_yet")]
+    NotAvailableYet,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "account_key_missing")]
+    AccountKeyMissing,
+    #[serde(rename = "username_needed")]
+    UsernameNeeded,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "folder_not_found")]
+    FolderNotFound,
+    #[serde(rename = "project_not_found")]
+    ProjectNotFound,
+    #[serde(rename = "library_limit_reached")]
+    LibraryLimitReached,
+    #[serde(rename = "version_cap")]
+    VersionCap,
+    #[serde(rename = "unpublished_versions")]
+    UnpublishedVersions,
+    #[serde(rename = "page_not_found")]
+    PageNotFound,
+    #[serde(rename = "release_not_found")]
+    ReleaseNotFound,
+    #[serde(rename = "save_not_found")]
+    SaveNotFound,
+    #[serde(rename = "person_not_found")]
+    PersonNotFound,
+    #[serde(rename = "draft_not_found")]
+    DraftNotFound,
+    #[serde(rename = "stale_change")]
+    StaleChange,
+    #[serde(rename = "address_taken")]
+    AddressTaken,
+    #[serde(rename = "not_publishable")]
+    NotPublishable,
+    #[serde(rename = "copies_off")]
+    CopiesOff,
+    #[serde(rename = "page_too_large")]
+    PageTooLarge,
+    #[serde(rename = "page_limit_reached")]
+    PageLimitReached,
+    #[serde(rename = "publishing_paused")]
+    PublishingPaused,
+    #[serde(rename = "page_stopped")]
+    PageStopped,
+    #[serde(rename = "not_live")]
+    NotLive,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "already_published")]
+    AlreadyPublished,
+    #[serde(rename = "already_invited")]
+    AlreadyInvited,
+    #[serde(rename = "not_confirmed")]
+    NotConfirmed,
+    #[serde(rename = "publish_unconfirmed")]
+    PublishUnconfirmed,
+    #[serde(rename = "request_conflict")]
+    RequestConflict,
+    #[serde(rename = "page_storage_unavailable")]
+    PageStorageUnavailable,
+    #[serde(rename = "page_audit_unavailable")]
+    PageAuditUnavailable,
+}
+impl PageErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::InvalidRequest => "invalid_request",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::UsernameNeeded => "username_needed",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::FolderNotFound => "folder_not_found",
+            Self::ProjectNotFound => "project_not_found",
+            Self::LibraryLimitReached => "library_limit_reached",
+            Self::VersionCap => "version_cap",
+            Self::UnpublishedVersions => "unpublished_versions",
+            Self::PageNotFound => "page_not_found",
+            Self::ReleaseNotFound => "release_not_found",
+            Self::SaveNotFound => "save_not_found",
+            Self::PersonNotFound => "person_not_found",
+            Self::DraftNotFound => "draft_not_found",
+            Self::StaleChange => "stale_change",
+            Self::AddressTaken => "address_taken",
+            Self::NotPublishable => "not_publishable",
+            Self::CopiesOff => "copies_off",
+            Self::PageTooLarge => "page_too_large",
+            Self::PageLimitReached => "page_limit_reached",
+            Self::PublishingPaused => "publishing_paused",
+            Self::PageStopped => "page_stopped",
+            Self::NotLive => "not_live",
+            Self::NotAllowed => "not_allowed",
+            Self::AlreadyPublished => "already_published",
+            Self::AlreadyInvited => "already_invited",
+            Self::NotConfirmed => "not_confirmed",
+            Self::PublishUnconfirmed => "publish_unconfirmed",
+            Self::RequestConflict => "request_conflict",
+            Self::PageStorageUnavailable => "page_storage_unavailable",
+            Self::PageAuditUnavailable => "page_audit_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageAccess {
+    #[serde(rename = "public")]
+    Public,
+    #[serde(rename = "private")]
+    Private,
+}
+impl PageAccess {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Private => "private",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageKind {
+    #[serde(rename = "app")]
+    App,
+    #[serde(rename = "doc")]
+    Doc,
+}
+impl PageKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Doc => "doc",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageRole {
+    #[serde(rename = "owner")]
+    Owner,
+    #[serde(rename = "build")]
+    Build,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "view")]
+    View,
+}
+impl PageRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Build => "build",
+            Self::Edit => "edit",
+            Self::Comment => "comment",
+            Self::View => "view",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageState {
+    #[serde(rename = "unpublished")]
+    Unpublished,
+    #[serde(rename = "live")]
+    Live,
+    #[serde(rename = "down")]
+    Down,
+    #[serde(rename = "stopped")]
+    Stopped,
+}
+impl PageState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unpublished => "unpublished",
+            Self::Live => "live",
+            Self::Down => "down",
+            Self::Stopped => "stopped",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSummary {
+    pub page_id: CloudPageId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_id: Option<ArtifactId>,
+    pub kind: PageKind,
+    pub title: String,
+    pub url: String,
+    pub state: PageState,
+    pub access: PageAccess,
+    pub role: PageRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<CloudReleaseId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_version: Option<ArtifactVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<u64>,
+    pub change: u64,
+    pub seen: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageOptions {
+    pub copies: bool,
+    pub searchable: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageAnyoneRole {
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "view")]
+    View,
+}
+impl PageAnyoneRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Edit => "edit",
+            Self::Comment => "comment",
+            Self::View => "view",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageLive {
+    pub together: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anyone: Option<PageAnyoneRole>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Page {
+    pub summary: PageSummary,
+    pub options: PageOptions,
+    pub live: PageLive,
+    pub badge: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_unlock: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<PageDraft>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageDraft {
+    pub release: CloudReleaseId,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_id: Option<ArtifactId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_version: Option<ArtifactVersion>,
+    pub by: String,
+    pub at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageListResult {
+    pub pages: Vec<PageSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageFindParams {
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageFindResult {
+    pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<Page>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageReadParams {
+    pub page_id: CloudPageId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageResult {
+    pub page: Page,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageChangeResult {
+    pub request_id: String,
+    pub page: Page,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageChangedDetails {
+    pub seen: u64,
+    pub change: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<CloudReleaseId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageFirst {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub access: PageAccess,
+    pub options: PageOptions,
+    pub together: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anyone: Option<PageAnyoneRole>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagePublishParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<PageFirst>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<CloudPageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_change: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageReleasesParams {
+    pub page_id: CloudPageId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRelease {
+    pub release: CloudReleaseId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_version: Option<ArtifactVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub by: String,
+    pub at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_live_at: Option<u64>,
+    pub live: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageReleasesResult {
+    pub releases: Vec<PageRelease>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRestoreParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
+    pub release: CloudReleaseId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetAccessParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
+    pub access: PageAccess,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetOptionsParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
+    pub options: PageOptions,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetLiveParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_live_change: u64,
+    pub together: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anyone: Option<PageAnyoneRole>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetServerUnlockParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub on: bool,
+    pub confirmed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageTakeDownParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageDeleteParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageDeleteResult {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+}
+pub type PagePersonId = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PagePersonState {
+    #[serde(rename = "joined")]
+    Joined,
+    #[serde(rename = "invited")]
+    Invited,
+    #[serde(rename = "waiting_for_key")]
+    WaitingForKey,
+}
+impl PagePersonState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Joined => "joined",
+            Self::Invited => "invited",
+            Self::WaitingForKey => "waiting_for_key",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagePerson {
+    pub person_id: PagePersonId,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    pub role: PageRole,
+    pub state: PagePersonState,
+    pub here: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_code: Option<String>,
+    pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagePeopleParams {
+    pub page_id: CloudPageId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagePeopleResult {
+    pub people: Vec<PagePerson>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageInviteRole {
+    #[serde(rename = "build")]
+    Build,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "comment")]
+    Comment,
+    #[serde(rename = "view")]
+    View,
+}
+impl PageInviteRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Edit => "edit",
+            Self::Comment => "comment",
+            Self::View => "view",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageInviteParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub email: String,
+    pub role: PageInviteRole,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSetRoleParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub person_id: PagePersonId,
+    pub expected_person_change: u64,
+    pub role: PageInviteRole,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRemovePersonParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub person_id: PagePersonId,
+    pub expected_person_change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagePersonResult {
+    pub request_id: String,
+    pub person: PagePerson,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRemovePersonResult {
+    pub request_id: String,
+    pub person_id: PagePersonId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageCopyParams {
+    pub request_id: String,
+    pub url: String,
+    pub place: ArtifactPlace,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageCheckOutParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageArtifactResult {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub release: CloudReleaseId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagePublishDraftParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<CloudReleaseId>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageCloseDraftParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub release: CloudReleaseId,
+}
+pub type PageSaveId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSavesParams {
+    pub page_id: CloudPageId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSave {
+    pub save_id: PageSaveId,
+    pub at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageSavesResult {
+    pub saves: Vec<PageSave>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRestoreSaveParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub save_id: PageSaveId,
+    pub expected_live_change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageRestoreSaveResult {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<PageSave>,
+    pub page: Page,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageVisitsParams {
+    pub page_id: CloudPageId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageVisitDay {
+    pub day: String,
+    pub visits: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageVisitsResult {
+    pub days: Vec<PageVisitDay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CopiesErrorCode {
+    #[serde(rename = "not_available_yet")]
+    NotAvailableYet,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "account_key_missing")]
+    AccountKeyMissing,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
+    #[serde(rename = "computer_not_found")]
+    ComputerNotFound,
+    #[serde(rename = "copy_not_found")]
+    CopyNotFound,
+    #[serde(rename = "not_copyable")]
+    NotCopyable,
+    #[serde(rename = "request_conflict")]
+    RequestConflict,
+    #[serde(rename = "copy_unreadable")]
+    CopyUnreadable,
+    #[serde(rename = "copies_storage_unavailable")]
+    CopiesStorageUnavailable,
+    #[serde(rename = "copies_audit_unavailable")]
+    CopiesAuditUnavailable,
+}
+impl CopiesErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::InvalidRequest => "invalid_request",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::ComputerNotFound => "computer_not_found",
+            Self::CopyNotFound => "copy_not_found",
+            Self::NotCopyable => "not_copyable",
+            Self::RequestConflict => "request_conflict",
+            Self::CopyUnreadable => "copy_unreadable",
+            Self::CopiesStorageUnavailable => "copies_storage_unavailable",
+            Self::CopiesAuditUnavailable => "copies_audit_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CopiesState {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "starting")]
+    Starting,
+    #[serde(rename = "copying")]
+    Copying,
+    #[serde(rename = "up_to_date")]
+    UpToDate,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "stopping")]
+    Stopping,
+}
+impl CopiesState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Starting => "starting",
+            Self::Copying => "copying",
+            Self::UpToDate => "up_to_date",
+            Self::Waiting => "waiting",
+            Self::Full => "full",
+            Self::Stopping => "stopping",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesStatus {
+    pub state: CopiesState,
+    pub waiting: u64,
+    pub copied: u64,
+    pub only_here: u64,
+    pub failed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_copied_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesSetParams {
+    pub request_id: String,
+    pub on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesSetArtifactParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub copy: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesChangeResult {
+    pub request_id: String,
+    pub status: CopiesStatus,
+}
+pub type CloudDeviceId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyComputer {
+    pub computer_id: CloudDeviceId,
+    pub name: String,
+    pub copies: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_copied_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesComputersParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesComputersResult {
+    pub computers: Vec<CopyComputer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyRow {
+    pub artifact_id: ArtifactId,
+    pub name: String,
+    pub mime_type: String,
+    pub kind: ArtifactKind,
+    pub size: u64,
+    pub version: ArtifactVersion,
+    pub recorded_at: u64,
+    pub copied_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesListParams {
+    pub computer_id: CloudDeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesListResult {
+    pub copies: Vec<CopyRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactCopyState {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "only_here")]
+    OnlyHere,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "copied")]
+    Copied,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "not_copyable")]
+    NotCopyable,
+}
+impl ArtifactCopyState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::OnlyHere => "only_here",
+            Self::Waiting => "waiting",
+            Self::Copied => "copied",
+            Self::Failed => "failed",
+            Self::NotCopyable => "not_copyable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactCopy {
+    pub artifact_id: ArtifactId,
+    pub state: ArtifactCopyState,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesFindParams {
+    pub artifact_ids: Vec<ArtifactId>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesFindResult {
+    pub copies: Vec<ArtifactCopy>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesReadResult {
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesReadParams {
+    pub computer_id: CloudDeviceId,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub offset: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AccountKeyErrorCode {
+    #[serde(rename = "not_available_yet")]
+    NotAvailableYet,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
+    #[serde(rename = "account_key_exists")]
+    AccountKeyExists,
+    #[serde(rename = "account_key_missing")]
+    AccountKeyMissing,
+    #[serde(rename = "approval_not_found")]
+    ApprovalNotFound,
+    #[serde(rename = "approval_number_wrong")]
+    ApprovalNumberWrong,
+    #[serde(rename = "recovery_code_missing")]
+    RecoveryCodeMissing,
+    #[serde(rename = "recovery_code_wrong")]
+    RecoveryCodeWrong,
+    #[serde(rename = "device_not_found")]
+    DeviceNotFound,
+    #[serde(rename = "last_device")]
+    LastDevice,
+    #[serde(rename = "not_confirmed")]
+    NotConfirmed,
+    #[serde(rename = "request_conflict")]
+    RequestConflict,
+    #[serde(rename = "account_key_storage_unavailable")]
+    AccountKeyStorageUnavailable,
+    #[serde(rename = "account_key_audit_unavailable")]
+    AccountKeyAuditUnavailable,
+}
+impl AccountKeyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::InvalidRequest => "invalid_request",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+            Self::AccountKeyExists => "account_key_exists",
+            Self::AccountKeyMissing => "account_key_missing",
+            Self::ApprovalNotFound => "approval_not_found",
+            Self::ApprovalNumberWrong => "approval_number_wrong",
+            Self::RecoveryCodeMissing => "recovery_code_missing",
+            Self::RecoveryCodeWrong => "recovery_code_wrong",
+            Self::DeviceNotFound => "device_not_found",
+            Self::LastDevice => "last_device",
+            Self::NotConfirmed => "not_confirmed",
+            Self::RequestConflict => "request_conflict",
+            Self::AccountKeyStorageUnavailable => "account_key_storage_unavailable",
+            Self::AccountKeyAuditUnavailable => "account_key_audit_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AccountKeyState {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "changing")]
+    Changing,
+}
+impl AccountKeyState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Missing => "missing",
+            Self::Waiting => "waiting",
+            Self::Ready => "ready",
+            Self::Changing => "changing",
+        }
+    }
+}
+pub type AccountApprovalId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyRequest {
+    pub approval_id: AccountApprovalId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    pub confirmed: bool,
+    pub expires_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyStatus {
+    pub state: AccountKeyState,
+    pub server_access: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<AccountKeyRequest>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyRequestParams {
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyChangeResult {
+    pub request_id: String,
+    pub status: AccountKeyStatus,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyRecoverParams {
+    pub request_id: String,
+    pub recovery_code: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AccountDeviceKind {
+    #[serde(rename = "computer")]
+    Computer,
+    #[serde(rename = "server")]
+    Server,
+    #[serde(rename = "phone")]
+    Phone,
+}
+impl AccountDeviceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Computer => "computer",
+            Self::Server => "server",
+            Self::Phone => "phone",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountApproval {
+    pub approval_id: AccountApprovalId,
+    pub device_name: String,
+    pub kind: AccountDeviceKind,
+    pub number: String,
+    pub asked_at: u64,
+    pub expires_at: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyApprovalsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyApprovalsResult {
+    pub approvals: Vec<AccountApproval>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyApproveParams {
+    pub request_id: String,
+    pub approval_id: AccountApprovalId,
+    pub number: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyConfirmParams {
+    pub request_id: String,
+    pub approval_id: AccountApprovalId,
+    pub number: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyDenyParams {
+    pub request_id: String,
+    pub approval_id: AccountApprovalId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountDevice {
+    pub device_id: CloudDeviceId,
+    pub name: String,
+    pub kind: AccountDeviceKind,
+    pub this_device: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyDevicesParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyDevicesResult {
+    pub devices: Vec<AccountDevice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyRemoveDeviceParams {
+    pub request_id: String,
+    pub device_id: CloudDeviceId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeySetServerAccessParams {
+    pub request_id: String,
+    pub on: bool,
+    pub confirmed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyUnlock {
+    pub at: u64,
+    pub what: String,
+    pub task: String,
+    pub allowed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyUnlocksParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyUnlocksResult {
+    pub unlocks: Vec<AccountKeyUnlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ListCursor>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudUsageErrorCode {
+    #[serde(rename = "not_available_yet")]
+    NotAvailableYet,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "vault_locked")]
+    VaultLocked,
+    #[serde(rename = "nessa_cloud_not_configured")]
+    NessaCloudNotConfigured,
+    #[serde(rename = "nessa_cloud_not_connected")]
+    NessaCloudNotConnected,
+    #[serde(rename = "nessa_cloud_upstream_unavailable")]
+    NessaCloudUpstreamUnavailable,
+}
+impl CloudUsageErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAvailableYet => "not_available_yet",
+            Self::InvalidRequest => "invalid_request",
+            Self::VaultLocked => "vault_locked",
+            Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
+            Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
+            Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudUsageAmount {
+    pub used: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudUsage {
+    pub tier: NessaCloudTier,
+    pub publishing: String,
+    pub pages: CloudUsageAmount,
+    pub live_seconds: CloudUsageAmount,
+    pub copied_bytes: CloudUsageAmount,
+    pub publishes_today: CloudUsageAmount,
+    pub live_bytes: u64,
+    pub page_bytes: u64,
+    pub read_at: u64,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -12132,6 +13693,70 @@ pub mod product_method {
     pub const NESSA_CLOUD_HOOKS_QUOTA: &str = "nessaCloudHooks.quota";
     pub const NESSA_CLOUD_HOOKS_DEAD_LETTERS: &str = "nessaCloudHooks.deadLetters";
     pub const NESSA_CLOUD_HOOKS_DISMISS_DEAD_LETTER: &str = "nessaCloudHooks.dismissDeadLetter";
+    pub const ARTIFACT_CREATE: &str = "artifact.create";
+    pub const ARTIFACT_RENAME: &str = "artifact.rename";
+    pub const ARTIFACT_MOVE: &str = "artifact.move";
+    pub const ARTIFACT_DELETE: &str = "artifact.delete";
+    pub const ARTIFACT_CHATS: &str = "artifact.chats";
+    pub const ARTIFACT_LINK: &str = "artifact.link";
+    pub const ARTIFACT_UNLINK: &str = "artifact.unlink";
+    pub const ARTIFACT_SUBSCRIBE: &str = "artifact.subscribe";
+    pub const ARTIFACT_UNSUBSCRIBE: &str = "artifact.unsubscribe";
+    pub const FOLDER_LIST: &str = "folder.list";
+    pub const FOLDER_CREATE: &str = "folder.create";
+    pub const FOLDER_RENAME: &str = "folder.rename";
+    pub const FOLDER_MOVE: &str = "folder.move";
+    pub const FOLDER_DELETE: &str = "folder.delete";
+    pub const DOC_JOIN: &str = "doc.join";
+    pub const DOC_PART: &str = "doc.part";
+    pub const DOC_CHANGE: &str = "doc.change";
+    pub const DOC_PRESENCE: &str = "doc.presence";
+    pub const DOC_DONE: &str = "doc.done";
+    pub const DOC_LEAVE: &str = "doc.leave";
+    pub const PAGE_LIST: &str = "page.list";
+    pub const PAGE_FIND: &str = "page.find";
+    pub const PAGE_READ: &str = "page.read";
+    pub const PAGE_RELEASES: &str = "page.releases";
+    pub const PAGE_SAVES: &str = "page.saves";
+    pub const PAGE_VISITS: &str = "page.visits";
+    pub const PAGE_PUBLISH: &str = "page.publish";
+    pub const PAGE_RESTORE: &str = "page.restore";
+    pub const PAGE_RESTORE_SAVE: &str = "page.restoreSave";
+    pub const PAGE_SET_ACCESS: &str = "page.setAccess";
+    pub const PAGE_SET_OPTIONS: &str = "page.setOptions";
+    pub const PAGE_SET_LIVE: &str = "page.setLive";
+    pub const PAGE_SET_SERVER_UNLOCK: &str = "page.setServerUnlock";
+    pub const PAGE_TAKE_DOWN: &str = "page.takeDown";
+    pub const PAGE_DELETE: &str = "page.delete";
+    pub const PAGE_INVITE: &str = "page.invite";
+    pub const PAGE_SET_ROLE: &str = "page.setRole";
+    pub const PAGE_REMOVE_PERSON: &str = "page.removePerson";
+    pub const PAGE_PUBLISH_DRAFT: &str = "page.publishDraft";
+    pub const PAGE_CLOSE_DRAFT: &str = "page.closeDraft";
+    pub const PAGE_PEOPLE: &str = "page.people";
+    pub const PAGE_COPY: &str = "page.copy";
+    pub const PAGE_CHECK_OUT: &str = "page.checkOut";
+    pub const COPIES_STATUS: &str = "copies.status";
+    pub const COPIES_SET: &str = "copies.set";
+    pub const COPIES_SET_ARTIFACT: &str = "copies.setArtifact";
+    pub const COPIES_COMPUTERS: &str = "copies.computers";
+    pub const COPIES_LIST: &str = "copies.list";
+    pub const COPIES_FIND: &str = "copies.find";
+    pub const COPIES_READ: &str = "copies.read";
+    pub const ACCOUNT_KEY_STATUS: &str = "accountKey.status";
+    pub const ACCOUNT_KEY_CREATE: &str = "accountKey.create";
+    pub const ACCOUNT_KEY_REQUEST_APPROVAL: &str = "accountKey.requestApproval";
+    pub const ACCOUNT_KEY_CONFIRM_REQUEST: &str = "accountKey.confirmRequest";
+    pub const ACCOUNT_KEY_CANCEL_REQUEST: &str = "accountKey.cancelRequest";
+    pub const ACCOUNT_KEY_APPROVALS: &str = "accountKey.approvals";
+    pub const ACCOUNT_KEY_APPROVE: &str = "accountKey.approve";
+    pub const ACCOUNT_KEY_DENY: &str = "accountKey.deny";
+    pub const ACCOUNT_KEY_RECOVER: &str = "accountKey.recover";
+    pub const ACCOUNT_KEY_DEVICES: &str = "accountKey.devices";
+    pub const ACCOUNT_KEY_REMOVE_DEVICE: &str = "accountKey.removeDevice";
+    pub const ACCOUNT_KEY_SET_SERVER_ACCESS: &str = "accountKey.setServerAccess";
+    pub const ACCOUNT_KEY_UNLOCKS: &str = "accountKey.unlocks";
+    pub const NESSA_CLOUD_USAGE: &str = "nessaCloud.usage";
 }
 pub mod product_event {
     pub const SESSION_CHALLENGE: &str = "session.challenge";
@@ -12155,6 +13780,9 @@ pub mod product_event {
     pub const TERMINAL_OUTPUT: &str = "terminal.output";
     pub const TERMINAL_LISTED: &str = "terminal.listed";
     pub const RULE_CHANGED: &str = "rule.changed";
+    pub const DOC_CHANGED: &str = "doc.changed";
+    pub const DOC_PRESENCE: &str = "doc.presence";
+    pub const DOC_ENDED: &str = "doc.ended";
 }
 pub fn wire_shape_session_challenge(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
@@ -12343,7 +13971,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 364
+                items.len() <= 428
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12734,6 +14362,70 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "nessaCloudHooks.quota",
     "nessaCloudHooks.deadLetters",
     "nessaCloudHooks.dismissDeadLetter",
+    "artifact.create",
+    "artifact.rename",
+    "artifact.move",
+    "artifact.delete",
+    "artifact.chats",
+    "artifact.link",
+    "artifact.unlink",
+    "artifact.subscribe",
+    "artifact.unsubscribe",
+    "folder.list",
+    "folder.create",
+    "folder.rename",
+    "folder.move",
+    "folder.delete",
+    "doc.join",
+    "doc.part",
+    "doc.change",
+    "doc.presence",
+    "doc.done",
+    "doc.leave",
+    "page.list",
+    "page.find",
+    "page.read",
+    "page.releases",
+    "page.saves",
+    "page.visits",
+    "page.publish",
+    "page.restore",
+    "page.restoreSave",
+    "page.setAccess",
+    "page.setOptions",
+    "page.setLive",
+    "page.setServerUnlock",
+    "page.takeDown",
+    "page.delete",
+    "page.invite",
+    "page.setRole",
+    "page.removePerson",
+    "page.publishDraft",
+    "page.closeDraft",
+    "page.people",
+    "page.copy",
+    "page.checkOut",
+    "copies.status",
+    "copies.set",
+    "copies.setArtifact",
+    "copies.computers",
+    "copies.list",
+    "copies.find",
+    "copies.read",
+    "accountKey.status",
+    "accountKey.create",
+    "accountKey.requestApproval",
+    "accountKey.confirmRequest",
+    "accountKey.cancelRequest",
+    "accountKey.approvals",
+    "accountKey.approve",
+    "accountKey.deny",
+    "accountKey.recover",
+    "accountKey.devices",
+    "accountKey.removeDevice",
+    "accountKey.setServerAccess",
+    "accountKey.unlocks",
+    "nessaCloud.usage",
 ];
 /// The grant Cedar is asked for before this method is dispatched.
 ///
@@ -13166,6 +14858,70 @@ pub enum ProductMethod {
     NessaCloudHooksQuota,
     NessaCloudHooksDeadLetters,
     NessaCloudHooksDismissDeadLetter,
+    ArtifactCreate,
+    ArtifactRename,
+    ArtifactMove,
+    ArtifactDelete,
+    ArtifactChats,
+    ArtifactLink,
+    ArtifactUnlink,
+    ArtifactSubscribe,
+    ArtifactUnsubscribe,
+    FolderList,
+    FolderCreate,
+    FolderRename,
+    FolderMove,
+    FolderDelete,
+    DocJoin,
+    DocPart,
+    DocChange,
+    DocPresence,
+    DocDone,
+    DocLeave,
+    PageList,
+    PageFind,
+    PageRead,
+    PageReleases,
+    PageSaves,
+    PageVisits,
+    PagePublish,
+    PageRestore,
+    PageRestoreSave,
+    PageSetAccess,
+    PageSetOptions,
+    PageSetLive,
+    PageSetServerUnlock,
+    PageTakeDown,
+    PageDelete,
+    PageInvite,
+    PageSetRole,
+    PageRemovePerson,
+    PagePublishDraft,
+    PageCloseDraft,
+    PagePeople,
+    PageCopy,
+    PageCheckOut,
+    CopiesStatus,
+    CopiesSet,
+    CopiesSetArtifact,
+    CopiesComputers,
+    CopiesList,
+    CopiesFind,
+    CopiesRead,
+    AccountKeyStatus,
+    AccountKeyCreate,
+    AccountKeyRequestApproval,
+    AccountKeyConfirmRequest,
+    AccountKeyCancelRequest,
+    AccountKeyApprovals,
+    AccountKeyApprove,
+    AccountKeyDeny,
+    AccountKeyRecover,
+    AccountKeyDevices,
+    AccountKeyRemoveDevice,
+    AccountKeySetServerAccess,
+    AccountKeyUnlocks,
+    NessaCloudUsage,
 }
 
 impl ProductMethod {
@@ -13536,6 +15292,70 @@ impl ProductMethod {
         ProductMethod::NessaCloudHooksQuota,
         ProductMethod::NessaCloudHooksDeadLetters,
         ProductMethod::NessaCloudHooksDismissDeadLetter,
+        ProductMethod::ArtifactCreate,
+        ProductMethod::ArtifactRename,
+        ProductMethod::ArtifactMove,
+        ProductMethod::ArtifactDelete,
+        ProductMethod::ArtifactChats,
+        ProductMethod::ArtifactLink,
+        ProductMethod::ArtifactUnlink,
+        ProductMethod::ArtifactSubscribe,
+        ProductMethod::ArtifactUnsubscribe,
+        ProductMethod::FolderList,
+        ProductMethod::FolderCreate,
+        ProductMethod::FolderRename,
+        ProductMethod::FolderMove,
+        ProductMethod::FolderDelete,
+        ProductMethod::DocJoin,
+        ProductMethod::DocPart,
+        ProductMethod::DocChange,
+        ProductMethod::DocPresence,
+        ProductMethod::DocDone,
+        ProductMethod::DocLeave,
+        ProductMethod::PageList,
+        ProductMethod::PageFind,
+        ProductMethod::PageRead,
+        ProductMethod::PageReleases,
+        ProductMethod::PageSaves,
+        ProductMethod::PageVisits,
+        ProductMethod::PagePublish,
+        ProductMethod::PageRestore,
+        ProductMethod::PageRestoreSave,
+        ProductMethod::PageSetAccess,
+        ProductMethod::PageSetOptions,
+        ProductMethod::PageSetLive,
+        ProductMethod::PageSetServerUnlock,
+        ProductMethod::PageTakeDown,
+        ProductMethod::PageDelete,
+        ProductMethod::PageInvite,
+        ProductMethod::PageSetRole,
+        ProductMethod::PageRemovePerson,
+        ProductMethod::PagePublishDraft,
+        ProductMethod::PageCloseDraft,
+        ProductMethod::PagePeople,
+        ProductMethod::PageCopy,
+        ProductMethod::PageCheckOut,
+        ProductMethod::CopiesStatus,
+        ProductMethod::CopiesSet,
+        ProductMethod::CopiesSetArtifact,
+        ProductMethod::CopiesComputers,
+        ProductMethod::CopiesList,
+        ProductMethod::CopiesFind,
+        ProductMethod::CopiesRead,
+        ProductMethod::AccountKeyStatus,
+        ProductMethod::AccountKeyCreate,
+        ProductMethod::AccountKeyRequestApproval,
+        ProductMethod::AccountKeyConfirmRequest,
+        ProductMethod::AccountKeyCancelRequest,
+        ProductMethod::AccountKeyApprovals,
+        ProductMethod::AccountKeyApprove,
+        ProductMethod::AccountKeyDeny,
+        ProductMethod::AccountKeyRecover,
+        ProductMethod::AccountKeyDevices,
+        ProductMethod::AccountKeyRemoveDevice,
+        ProductMethod::AccountKeySetServerAccess,
+        ProductMethod::AccountKeyUnlocks,
+        ProductMethod::NessaCloudUsage,
     ];
 
     /// The method a frame names, or `None` when the manifest has none by
@@ -13915,6 +15735,70 @@ impl ProductMethod {
             "nessaCloudHooks.dismissDeadLetter" => {
                 Some(ProductMethod::NessaCloudHooksDismissDeadLetter)
             }
+            "artifact.create" => Some(ProductMethod::ArtifactCreate),
+            "artifact.rename" => Some(ProductMethod::ArtifactRename),
+            "artifact.move" => Some(ProductMethod::ArtifactMove),
+            "artifact.delete" => Some(ProductMethod::ArtifactDelete),
+            "artifact.chats" => Some(ProductMethod::ArtifactChats),
+            "artifact.link" => Some(ProductMethod::ArtifactLink),
+            "artifact.unlink" => Some(ProductMethod::ArtifactUnlink),
+            "artifact.subscribe" => Some(ProductMethod::ArtifactSubscribe),
+            "artifact.unsubscribe" => Some(ProductMethod::ArtifactUnsubscribe),
+            "folder.list" => Some(ProductMethod::FolderList),
+            "folder.create" => Some(ProductMethod::FolderCreate),
+            "folder.rename" => Some(ProductMethod::FolderRename),
+            "folder.move" => Some(ProductMethod::FolderMove),
+            "folder.delete" => Some(ProductMethod::FolderDelete),
+            "doc.join" => Some(ProductMethod::DocJoin),
+            "doc.part" => Some(ProductMethod::DocPart),
+            "doc.change" => Some(ProductMethod::DocChange),
+            "doc.presence" => Some(ProductMethod::DocPresence),
+            "doc.done" => Some(ProductMethod::DocDone),
+            "doc.leave" => Some(ProductMethod::DocLeave),
+            "page.list" => Some(ProductMethod::PageList),
+            "page.find" => Some(ProductMethod::PageFind),
+            "page.read" => Some(ProductMethod::PageRead),
+            "page.releases" => Some(ProductMethod::PageReleases),
+            "page.saves" => Some(ProductMethod::PageSaves),
+            "page.visits" => Some(ProductMethod::PageVisits),
+            "page.publish" => Some(ProductMethod::PagePublish),
+            "page.restore" => Some(ProductMethod::PageRestore),
+            "page.restoreSave" => Some(ProductMethod::PageRestoreSave),
+            "page.setAccess" => Some(ProductMethod::PageSetAccess),
+            "page.setOptions" => Some(ProductMethod::PageSetOptions),
+            "page.setLive" => Some(ProductMethod::PageSetLive),
+            "page.setServerUnlock" => Some(ProductMethod::PageSetServerUnlock),
+            "page.takeDown" => Some(ProductMethod::PageTakeDown),
+            "page.delete" => Some(ProductMethod::PageDelete),
+            "page.invite" => Some(ProductMethod::PageInvite),
+            "page.setRole" => Some(ProductMethod::PageSetRole),
+            "page.removePerson" => Some(ProductMethod::PageRemovePerson),
+            "page.publishDraft" => Some(ProductMethod::PagePublishDraft),
+            "page.closeDraft" => Some(ProductMethod::PageCloseDraft),
+            "page.people" => Some(ProductMethod::PagePeople),
+            "page.copy" => Some(ProductMethod::PageCopy),
+            "page.checkOut" => Some(ProductMethod::PageCheckOut),
+            "copies.status" => Some(ProductMethod::CopiesStatus),
+            "copies.set" => Some(ProductMethod::CopiesSet),
+            "copies.setArtifact" => Some(ProductMethod::CopiesSetArtifact),
+            "copies.computers" => Some(ProductMethod::CopiesComputers),
+            "copies.list" => Some(ProductMethod::CopiesList),
+            "copies.find" => Some(ProductMethod::CopiesFind),
+            "copies.read" => Some(ProductMethod::CopiesRead),
+            "accountKey.status" => Some(ProductMethod::AccountKeyStatus),
+            "accountKey.create" => Some(ProductMethod::AccountKeyCreate),
+            "accountKey.requestApproval" => Some(ProductMethod::AccountKeyRequestApproval),
+            "accountKey.confirmRequest" => Some(ProductMethod::AccountKeyConfirmRequest),
+            "accountKey.cancelRequest" => Some(ProductMethod::AccountKeyCancelRequest),
+            "accountKey.approvals" => Some(ProductMethod::AccountKeyApprovals),
+            "accountKey.approve" => Some(ProductMethod::AccountKeyApprove),
+            "accountKey.deny" => Some(ProductMethod::AccountKeyDeny),
+            "accountKey.recover" => Some(ProductMethod::AccountKeyRecover),
+            "accountKey.devices" => Some(ProductMethod::AccountKeyDevices),
+            "accountKey.removeDevice" => Some(ProductMethod::AccountKeyRemoveDevice),
+            "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
+            "accountKey.unlocks" => Some(ProductMethod::AccountKeyUnlocks),
+            "nessaCloud.usage" => Some(ProductMethod::NessaCloudUsage),
             _ => None,
         }
     }
@@ -14289,6 +16173,70 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => "nessaCloudHooks.quota",
             ProductMethod::NessaCloudHooksDeadLetters => "nessaCloudHooks.deadLetters",
             ProductMethod::NessaCloudHooksDismissDeadLetter => "nessaCloudHooks.dismissDeadLetter",
+            ProductMethod::ArtifactCreate => "artifact.create",
+            ProductMethod::ArtifactRename => "artifact.rename",
+            ProductMethod::ArtifactMove => "artifact.move",
+            ProductMethod::ArtifactDelete => "artifact.delete",
+            ProductMethod::ArtifactChats => "artifact.chats",
+            ProductMethod::ArtifactLink => "artifact.link",
+            ProductMethod::ArtifactUnlink => "artifact.unlink",
+            ProductMethod::ArtifactSubscribe => "artifact.subscribe",
+            ProductMethod::ArtifactUnsubscribe => "artifact.unsubscribe",
+            ProductMethod::FolderList => "folder.list",
+            ProductMethod::FolderCreate => "folder.create",
+            ProductMethod::FolderRename => "folder.rename",
+            ProductMethod::FolderMove => "folder.move",
+            ProductMethod::FolderDelete => "folder.delete",
+            ProductMethod::DocJoin => "doc.join",
+            ProductMethod::DocPart => "doc.part",
+            ProductMethod::DocChange => "doc.change",
+            ProductMethod::DocPresence => "doc.presence",
+            ProductMethod::DocDone => "doc.done",
+            ProductMethod::DocLeave => "doc.leave",
+            ProductMethod::PageList => "page.list",
+            ProductMethod::PageFind => "page.find",
+            ProductMethod::PageRead => "page.read",
+            ProductMethod::PageReleases => "page.releases",
+            ProductMethod::PageSaves => "page.saves",
+            ProductMethod::PageVisits => "page.visits",
+            ProductMethod::PagePublish => "page.publish",
+            ProductMethod::PageRestore => "page.restore",
+            ProductMethod::PageRestoreSave => "page.restoreSave",
+            ProductMethod::PageSetAccess => "page.setAccess",
+            ProductMethod::PageSetOptions => "page.setOptions",
+            ProductMethod::PageSetLive => "page.setLive",
+            ProductMethod::PageSetServerUnlock => "page.setServerUnlock",
+            ProductMethod::PageTakeDown => "page.takeDown",
+            ProductMethod::PageDelete => "page.delete",
+            ProductMethod::PageInvite => "page.invite",
+            ProductMethod::PageSetRole => "page.setRole",
+            ProductMethod::PageRemovePerson => "page.removePerson",
+            ProductMethod::PagePublishDraft => "page.publishDraft",
+            ProductMethod::PageCloseDraft => "page.closeDraft",
+            ProductMethod::PagePeople => "page.people",
+            ProductMethod::PageCopy => "page.copy",
+            ProductMethod::PageCheckOut => "page.checkOut",
+            ProductMethod::CopiesStatus => "copies.status",
+            ProductMethod::CopiesSet => "copies.set",
+            ProductMethod::CopiesSetArtifact => "copies.setArtifact",
+            ProductMethod::CopiesComputers => "copies.computers",
+            ProductMethod::CopiesList => "copies.list",
+            ProductMethod::CopiesFind => "copies.find",
+            ProductMethod::CopiesRead => "copies.read",
+            ProductMethod::AccountKeyStatus => "accountKey.status",
+            ProductMethod::AccountKeyCreate => "accountKey.create",
+            ProductMethod::AccountKeyRequestApproval => "accountKey.requestApproval",
+            ProductMethod::AccountKeyConfirmRequest => "accountKey.confirmRequest",
+            ProductMethod::AccountKeyCancelRequest => "accountKey.cancelRequest",
+            ProductMethod::AccountKeyApprovals => "accountKey.approvals",
+            ProductMethod::AccountKeyApprove => "accountKey.approve",
+            ProductMethod::AccountKeyDeny => "accountKey.deny",
+            ProductMethod::AccountKeyRecover => "accountKey.recover",
+            ProductMethod::AccountKeyDevices => "accountKey.devices",
+            ProductMethod::AccountKeyRemoveDevice => "accountKey.removeDevice",
+            ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
+            ProductMethod::AccountKeyUnlocks => "accountKey.unlocks",
+            ProductMethod::NessaCloudUsage => "nessaCloud.usage",
         }
     }
 
@@ -14661,6 +16609,70 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => Some("credential.manage"),
             ProductMethod::NessaCloudHooksDeadLetters => Some("credential.manage"),
             ProductMethod::NessaCloudHooksDismissDeadLetter => Some("credential.manage"),
+            ProductMethod::ArtifactCreate => Some("conversation.write"),
+            ProductMethod::ArtifactRename => Some("conversation.write"),
+            ProductMethod::ArtifactMove => Some("conversation.write"),
+            ProductMethod::ArtifactDelete => Some("conversation.write"),
+            ProductMethod::ArtifactChats => Some("conversation.read"),
+            ProductMethod::ArtifactLink => Some("conversation.write"),
+            ProductMethod::ArtifactUnlink => Some("conversation.write"),
+            ProductMethod::ArtifactSubscribe => Some("conversation.read"),
+            ProductMethod::ArtifactUnsubscribe => Some("conversation.read"),
+            ProductMethod::FolderList => Some("conversation.read"),
+            ProductMethod::FolderCreate => Some("conversation.write"),
+            ProductMethod::FolderRename => Some("conversation.write"),
+            ProductMethod::FolderMove => Some("conversation.write"),
+            ProductMethod::FolderDelete => Some("conversation.write"),
+            ProductMethod::DocJoin => Some("conversation.read"),
+            ProductMethod::DocPart => Some("conversation.read"),
+            ProductMethod::DocChange => Some("conversation.write"),
+            ProductMethod::DocPresence => Some("conversation.read"),
+            ProductMethod::DocDone => Some("conversation.write"),
+            ProductMethod::DocLeave => Some("conversation.read"),
+            ProductMethod::PageList => Some("page.read"),
+            ProductMethod::PageFind => Some("page.read"),
+            ProductMethod::PageRead => Some("page.read"),
+            ProductMethod::PageReleases => Some("page.read"),
+            ProductMethod::PageSaves => Some("page.read"),
+            ProductMethod::PageVisits => Some("page.read"),
+            ProductMethod::PagePublish => Some("page.publish"),
+            ProductMethod::PageRestore => Some("page.publish"),
+            ProductMethod::PageRestoreSave => Some("page.publish"),
+            ProductMethod::PageSetAccess => Some("page.share"),
+            ProductMethod::PageSetOptions => Some("page.share"),
+            ProductMethod::PageSetLive => Some("page.share"),
+            ProductMethod::PageSetServerUnlock => Some("page.share"),
+            ProductMethod::PageTakeDown => Some("page.publish"),
+            ProductMethod::PageDelete => Some("page.publish"),
+            ProductMethod::PageInvite => Some("page.share"),
+            ProductMethod::PageSetRole => Some("page.share"),
+            ProductMethod::PageRemovePerson => Some("page.share"),
+            ProductMethod::PagePublishDraft => Some("page.publish"),
+            ProductMethod::PageCloseDraft => Some("page.publish"),
+            ProductMethod::PagePeople => Some("page.read"),
+            ProductMethod::PageCopy => Some("page.publish"),
+            ProductMethod::PageCheckOut => Some("page.publish"),
+            ProductMethod::CopiesStatus => Some("copies.read"),
+            ProductMethod::CopiesSet => Some("copies.manage"),
+            ProductMethod::CopiesSetArtifact => Some("copies.manage"),
+            ProductMethod::CopiesComputers => Some("copies.read"),
+            ProductMethod::CopiesList => Some("copies.read"),
+            ProductMethod::CopiesFind => Some("copies.read"),
+            ProductMethod::CopiesRead => Some("copies.read"),
+            ProductMethod::AccountKeyStatus => Some("accountKey.read"),
+            ProductMethod::AccountKeyCreate => Some("accountKey.manage"),
+            ProductMethod::AccountKeyRequestApproval => Some("accountKey.manage"),
+            ProductMethod::AccountKeyConfirmRequest => Some("accountKey.manage"),
+            ProductMethod::AccountKeyCancelRequest => Some("accountKey.manage"),
+            ProductMethod::AccountKeyApprovals => Some("accountKey.read"),
+            ProductMethod::AccountKeyApprove => Some("accountKey.manage"),
+            ProductMethod::AccountKeyDeny => Some("accountKey.manage"),
+            ProductMethod::AccountKeyRecover => Some("accountKey.manage"),
+            ProductMethod::AccountKeyDevices => Some("accountKey.read"),
+            ProductMethod::AccountKeyRemoveDevice => Some("accountKey.manage"),
+            ProductMethod::AccountKeySetServerAccess => Some("accountKey.manage"),
+            ProductMethod::AccountKeyUnlocks => Some("accountKey.read"),
+            ProductMethod::NessaCloudUsage => Some("credential.manage"),
         }
     }
 
@@ -15034,6 +17046,70 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => false,
             ProductMethod::NessaCloudHooksDeadLetters => false,
             ProductMethod::NessaCloudHooksDismissDeadLetter => false,
+            ProductMethod::ArtifactCreate => false,
+            ProductMethod::ArtifactRename => false,
+            ProductMethod::ArtifactMove => false,
+            ProductMethod::ArtifactDelete => false,
+            ProductMethod::ArtifactChats => false,
+            ProductMethod::ArtifactLink => false,
+            ProductMethod::ArtifactUnlink => false,
+            ProductMethod::ArtifactSubscribe => false,
+            ProductMethod::ArtifactUnsubscribe => false,
+            ProductMethod::FolderList => false,
+            ProductMethod::FolderCreate => false,
+            ProductMethod::FolderRename => false,
+            ProductMethod::FolderMove => false,
+            ProductMethod::FolderDelete => false,
+            ProductMethod::DocJoin => false,
+            ProductMethod::DocPart => false,
+            ProductMethod::DocChange => false,
+            ProductMethod::DocPresence => false,
+            ProductMethod::DocDone => false,
+            ProductMethod::DocLeave => false,
+            ProductMethod::PageList => false,
+            ProductMethod::PageFind => false,
+            ProductMethod::PageRead => false,
+            ProductMethod::PageReleases => false,
+            ProductMethod::PageSaves => false,
+            ProductMethod::PageVisits => false,
+            ProductMethod::PagePublish => false,
+            ProductMethod::PageRestore => false,
+            ProductMethod::PageRestoreSave => false,
+            ProductMethod::PageSetAccess => false,
+            ProductMethod::PageSetOptions => false,
+            ProductMethod::PageSetLive => false,
+            ProductMethod::PageSetServerUnlock => false,
+            ProductMethod::PageTakeDown => false,
+            ProductMethod::PageDelete => false,
+            ProductMethod::PageInvite => false,
+            ProductMethod::PageSetRole => false,
+            ProductMethod::PageRemovePerson => false,
+            ProductMethod::PagePublishDraft => false,
+            ProductMethod::PageCloseDraft => false,
+            ProductMethod::PagePeople => false,
+            ProductMethod::PageCopy => false,
+            ProductMethod::PageCheckOut => false,
+            ProductMethod::CopiesStatus => false,
+            ProductMethod::CopiesSet => false,
+            ProductMethod::CopiesSetArtifact => false,
+            ProductMethod::CopiesComputers => false,
+            ProductMethod::CopiesList => false,
+            ProductMethod::CopiesFind => false,
+            ProductMethod::CopiesRead => false,
+            ProductMethod::AccountKeyStatus => false,
+            ProductMethod::AccountKeyCreate => false,
+            ProductMethod::AccountKeyRequestApproval => false,
+            ProductMethod::AccountKeyConfirmRequest => false,
+            ProductMethod::AccountKeyCancelRequest => false,
+            ProductMethod::AccountKeyApprovals => false,
+            ProductMethod::AccountKeyApprove => false,
+            ProductMethod::AccountKeyDeny => false,
+            ProductMethod::AccountKeyRecover => false,
+            ProductMethod::AccountKeyDevices => false,
+            ProductMethod::AccountKeyRemoveDevice => false,
+            ProductMethod::AccountKeySetServerAccess => false,
+            ProductMethod::AccountKeyUnlocks => false,
+            ProductMethod::NessaCloudUsage => false,
         }
     }
 
@@ -15405,6 +17481,70 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => ProductLane::Requests,
             ProductMethod::NessaCloudHooksDeadLetters => ProductLane::Requests,
             ProductMethod::NessaCloudHooksDismissDeadLetter => ProductLane::Requests,
+            ProductMethod::ArtifactCreate => ProductLane::Controls,
+            ProductMethod::ArtifactRename => ProductLane::Controls,
+            ProductMethod::ArtifactMove => ProductLane::Controls,
+            ProductMethod::ArtifactDelete => ProductLane::Controls,
+            ProductMethod::ArtifactChats => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactLink => ProductLane::Controls,
+            ProductMethod::ArtifactUnlink => ProductLane::Controls,
+            ProductMethod::ArtifactSubscribe => ProductLane::Requests,
+            ProductMethod::ArtifactUnsubscribe => ProductLane::Requests,
+            ProductMethod::FolderList => ProductLane::ArtifactReads,
+            ProductMethod::FolderCreate => ProductLane::Controls,
+            ProductMethod::FolderRename => ProductLane::Controls,
+            ProductMethod::FolderMove => ProductLane::Controls,
+            ProductMethod::FolderDelete => ProductLane::Controls,
+            ProductMethod::DocJoin => ProductLane::ArtifactReads,
+            ProductMethod::DocPart => ProductLane::ArtifactReads,
+            ProductMethod::DocChange => ProductLane::Requests,
+            ProductMethod::DocPresence => ProductLane::Requests,
+            ProductMethod::DocDone => ProductLane::Requests,
+            ProductMethod::DocLeave => ProductLane::Requests,
+            ProductMethod::PageList => ProductLane::Requests,
+            ProductMethod::PageFind => ProductLane::Requests,
+            ProductMethod::PageRead => ProductLane::Requests,
+            ProductMethod::PageReleases => ProductLane::Requests,
+            ProductMethod::PageSaves => ProductLane::Requests,
+            ProductMethod::PageVisits => ProductLane::Requests,
+            ProductMethod::PagePublish => ProductLane::Requests,
+            ProductMethod::PageRestore => ProductLane::Requests,
+            ProductMethod::PageRestoreSave => ProductLane::Requests,
+            ProductMethod::PageSetAccess => ProductLane::Requests,
+            ProductMethod::PageSetOptions => ProductLane::Requests,
+            ProductMethod::PageSetLive => ProductLane::Requests,
+            ProductMethod::PageSetServerUnlock => ProductLane::Requests,
+            ProductMethod::PageTakeDown => ProductLane::Requests,
+            ProductMethod::PageDelete => ProductLane::Requests,
+            ProductMethod::PageInvite => ProductLane::Requests,
+            ProductMethod::PageSetRole => ProductLane::Requests,
+            ProductMethod::PageRemovePerson => ProductLane::Requests,
+            ProductMethod::PagePublishDraft => ProductLane::Requests,
+            ProductMethod::PageCloseDraft => ProductLane::Requests,
+            ProductMethod::PagePeople => ProductLane::Requests,
+            ProductMethod::PageCopy => ProductLane::Requests,
+            ProductMethod::PageCheckOut => ProductLane::Requests,
+            ProductMethod::CopiesStatus => ProductLane::Requests,
+            ProductMethod::CopiesSet => ProductLane::Requests,
+            ProductMethod::CopiesSetArtifact => ProductLane::Requests,
+            ProductMethod::CopiesComputers => ProductLane::Requests,
+            ProductMethod::CopiesList => ProductLane::Requests,
+            ProductMethod::CopiesFind => ProductLane::Requests,
+            ProductMethod::CopiesRead => ProductLane::ArtifactReads,
+            ProductMethod::AccountKeyStatus => ProductLane::Requests,
+            ProductMethod::AccountKeyCreate => ProductLane::Requests,
+            ProductMethod::AccountKeyRequestApproval => ProductLane::Requests,
+            ProductMethod::AccountKeyConfirmRequest => ProductLane::Requests,
+            ProductMethod::AccountKeyCancelRequest => ProductLane::Requests,
+            ProductMethod::AccountKeyApprovals => ProductLane::Requests,
+            ProductMethod::AccountKeyApprove => ProductLane::Requests,
+            ProductMethod::AccountKeyDeny => ProductLane::Requests,
+            ProductMethod::AccountKeyRecover => ProductLane::Requests,
+            ProductMethod::AccountKeyDevices => ProductLane::Requests,
+            ProductMethod::AccountKeyRemoveDevice => ProductLane::Requests,
+            ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
+            ProductMethod::AccountKeyUnlocks => ProductLane::Requests,
+            ProductMethod::NessaCloudUsage => ProductLane::Requests,
         }
     }
 
@@ -15797,6 +17937,70 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksDismissDeadLetter => {
                 Some(&["NessaCloudDeadLettersResult"])
             }
+            ProductMethod::ArtifactCreate => Some(&["ArtifactPlacement"]),
+            ProductMethod::ArtifactRename => Some(&["ArtifactPlacement"]),
+            ProductMethod::ArtifactMove => Some(&["ArtifactPlacement"]),
+            ProductMethod::ArtifactDelete => Some(&["LibraryChangeResult"]),
+            ProductMethod::ArtifactChats => Some(&["ArtifactChatsResult"]),
+            ProductMethod::ArtifactLink => Some(&["LibraryChangeResult"]),
+            ProductMethod::ArtifactUnlink => Some(&["LibraryChangeResult"]),
+            ProductMethod::ArtifactSubscribe => Some(&["ArtifactSubscribeResult"]),
+            ProductMethod::ArtifactUnsubscribe => Some(&["EmptyResult"]),
+            ProductMethod::FolderList => Some(&["FolderListResult"]),
+            ProductMethod::FolderCreate => Some(&["FolderChangeResult"]),
+            ProductMethod::FolderRename => Some(&["FolderChangeResult"]),
+            ProductMethod::FolderMove => Some(&["FolderChangeResult"]),
+            ProductMethod::FolderDelete => Some(&["LibraryChangeResult"]),
+            ProductMethod::DocJoin => Some(&["DocJoinResult"]),
+            ProductMethod::DocPart => Some(&["DocPartResult"]),
+            ProductMethod::DocChange => Some(&["DocChangeResult"]),
+            ProductMethod::DocPresence => Some(&["EmptyResult"]),
+            ProductMethod::DocDone => Some(&["DocDoneResult"]),
+            ProductMethod::DocLeave => Some(&["EmptyResult"]),
+            ProductMethod::PageList => Some(&["PageListResult"]),
+            ProductMethod::PageFind => Some(&["PageFindResult"]),
+            ProductMethod::PageRead => Some(&["PageResult"]),
+            ProductMethod::PageReleases => Some(&["PageReleasesResult"]),
+            ProductMethod::PageSaves => Some(&["PageSavesResult"]),
+            ProductMethod::PageVisits => Some(&["PageVisitsResult"]),
+            ProductMethod::PagePublish => Some(&["PageChangeResult"]),
+            ProductMethod::PageRestore => Some(&["PageChangeResult"]),
+            ProductMethod::PageRestoreSave => Some(&["PageRestoreSaveResult"]),
+            ProductMethod::PageSetAccess => Some(&["PageChangeResult"]),
+            ProductMethod::PageSetOptions => Some(&["PageChangeResult"]),
+            ProductMethod::PageSetLive => Some(&["PageChangeResult"]),
+            ProductMethod::PageSetServerUnlock => Some(&["PageChangeResult"]),
+            ProductMethod::PageTakeDown => Some(&["PageChangeResult"]),
+            ProductMethod::PageDelete => Some(&["PageDeleteResult"]),
+            ProductMethod::PageInvite => Some(&["PagePersonResult"]),
+            ProductMethod::PageSetRole => Some(&["PagePersonResult"]),
+            ProductMethod::PageRemovePerson => Some(&["PageRemovePersonResult"]),
+            ProductMethod::PagePublishDraft => Some(&["PageChangeResult"]),
+            ProductMethod::PageCloseDraft => Some(&["PageChangeResult"]),
+            ProductMethod::PagePeople => Some(&["PagePeopleResult"]),
+            ProductMethod::PageCopy => Some(&["PageArtifactResult"]),
+            ProductMethod::PageCheckOut => Some(&["PageArtifactResult"]),
+            ProductMethod::CopiesStatus => Some(&["CopiesStatus"]),
+            ProductMethod::CopiesSet => Some(&["CopiesChangeResult"]),
+            ProductMethod::CopiesSetArtifact => Some(&["CopiesChangeResult"]),
+            ProductMethod::CopiesComputers => Some(&["CopiesComputersResult"]),
+            ProductMethod::CopiesList => Some(&["CopiesListResult"]),
+            ProductMethod::CopiesFind => Some(&["CopiesFindResult"]),
+            ProductMethod::CopiesRead => Some(&["CopiesReadResult"]),
+            ProductMethod::AccountKeyStatus => Some(&["AccountKeyStatus"]),
+            ProductMethod::AccountKeyCreate => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyRequestApproval => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyConfirmRequest => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyCancelRequest => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyApprovals => Some(&["AccountKeyApprovalsResult"]),
+            ProductMethod::AccountKeyApprove => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyDeny => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyRecover => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyDevices => Some(&["AccountKeyDevicesResult"]),
+            ProductMethod::AccountKeyRemoveDevice => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeySetServerAccess => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyUnlocks => Some(&["AccountKeyUnlocksResult"]),
+            ProductMethod::NessaCloudUsage => Some(&["CloudUsage"]),
         }
     }
 
@@ -16985,6 +19189,201 @@ impl ProductMethod {
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
                 )
             }
+            ProductMethod::ArtifactCreate => ProductParams::ArtifactCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactRename => ProductParams::ArtifactRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactMove => ProductParams::ArtifactMove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactDelete => ProductParams::ArtifactDelete(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactChats => ProductParams::ArtifactChats(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactLink => ProductParams::ArtifactLink(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactUnlink => ProductParams::ArtifactUnlink(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactSubscribe => ProductParams::ArtifactSubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactUnsubscribe => ProductParams::ArtifactUnsubscribe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::FolderList => ProductParams::FolderList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::FolderCreate => ProductParams::FolderCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::FolderRename => ProductParams::FolderRename(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::FolderMove => ProductParams::FolderMove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::FolderDelete => ProductParams::FolderDelete(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DocJoin => {
+                ProductParams::DocJoin(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::DocPart => {
+                ProductParams::DocPart(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::DocChange => {
+                ProductParams::DocChange(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::DocPresence => ProductParams::DocPresence(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DocDone => {
+                ProductParams::DocDone(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::DocLeave => {
+                ProductParams::DocLeave(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::PageList => {
+                ProductParams::PageList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::PageFind => {
+                ProductParams::PageFind(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::PageRead => {
+                ProductParams::PageRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::PageReleases => ProductParams::PageReleases(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSaves => {
+                ProductParams::PageSaves(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::PageVisits => ProductParams::PageVisits(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PagePublish => ProductParams::PagePublish(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageRestore => ProductParams::PageRestore(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageRestoreSave => ProductParams::PageRestoreSave(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetAccess => ProductParams::PageSetAccess(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetOptions => ProductParams::PageSetOptions(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetLive => ProductParams::PageSetLive(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetServerUnlock => ProductParams::PageSetServerUnlock(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageTakeDown => ProductParams::PageTakeDown(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageDelete => ProductParams::PageDelete(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageInvite => ProductParams::PageInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageSetRole => ProductParams::PageSetRole(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageRemovePerson => ProductParams::PageRemovePerson(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PagePublishDraft => ProductParams::PagePublishDraft(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageCloseDraft => ProductParams::PageCloseDraft(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PagePeople => ProductParams::PagePeople(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::PageCopy => {
+                ProductParams::PageCopy(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::PageCheckOut => ProductParams::PageCheckOut(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CopiesStatus => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::CopiesStatus,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::CopiesSet => {
+                ProductParams::CopiesSet(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
+            ProductMethod::CopiesSetArtifact => ProductParams::CopiesSetArtifact(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CopiesComputers => ProductParams::CopiesComputers(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CopiesList => ProductParams::CopiesList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CopiesFind => ProductParams::CopiesFind(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CopiesRead => ProductParams::CopiesRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyStatus => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AccountKeyStatus,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AccountKeyCreate => ProductParams::AccountKeyCreate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyRequestApproval => ProductParams::AccountKeyRequestApproval(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyConfirmRequest => ProductParams::AccountKeyConfirmRequest(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyCancelRequest => ProductParams::AccountKeyCancelRequest(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyApprovals => ProductParams::AccountKeyApprovals(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyApprove => ProductParams::AccountKeyApprove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyDeny => ProductParams::AccountKeyDeny(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyRecover => ProductParams::AccountKeyRecover(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyDevices => ProductParams::AccountKeyDevices(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyRemoveDevice => ProductParams::AccountKeyRemoveDevice(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeySetServerAccess => ProductParams::AccountKeySetServerAccess(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyUnlocks => ProductParams::AccountKeyUnlocks(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::NessaCloudUsage => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudUsage,
+                _ => return Err(ParamsRefused),
+            },
         })
     }
 }
@@ -17360,6 +19759,70 @@ pub enum ProductParams {
     NessaCloudHooksQuota,
     NessaCloudHooksDeadLetters,
     NessaCloudHooksDismissDeadLetter(NessaCloudDismissDeadLetterParams),
+    ArtifactCreate(ArtifactCreateParams),
+    ArtifactRename(ArtifactRenameParams),
+    ArtifactMove(ArtifactMoveParams),
+    ArtifactDelete(ArtifactDeleteParams),
+    ArtifactChats(ArtifactChatsParams),
+    ArtifactLink(ArtifactLinkParams),
+    ArtifactUnlink(ArtifactLinkParams),
+    ArtifactSubscribe(ArtifactSubscribeParams),
+    ArtifactUnsubscribe(ArtifactUnsubscribeParams),
+    FolderList(FolderListParams),
+    FolderCreate(FolderCreateParams),
+    FolderRename(FolderRenameParams),
+    FolderMove(FolderMoveParams),
+    FolderDelete(FolderDeleteParams),
+    DocJoin(DocJoinParams),
+    DocPart(DocPartParams),
+    DocChange(DocChangeParams),
+    DocPresence(DocPresenceParams),
+    DocDone(DocDoneParams),
+    DocLeave(DocLeaveParams),
+    PageList(PageListParams),
+    PageFind(PageFindParams),
+    PageRead(PageReadParams),
+    PageReleases(PageReleasesParams),
+    PageSaves(PageSavesParams),
+    PageVisits(PageVisitsParams),
+    PagePublish(PagePublishParams),
+    PageRestore(PageRestoreParams),
+    PageRestoreSave(PageRestoreSaveParams),
+    PageSetAccess(PageSetAccessParams),
+    PageSetOptions(PageSetOptionsParams),
+    PageSetLive(PageSetLiveParams),
+    PageSetServerUnlock(PageSetServerUnlockParams),
+    PageTakeDown(PageTakeDownParams),
+    PageDelete(PageDeleteParams),
+    PageInvite(PageInviteParams),
+    PageSetRole(PageSetRoleParams),
+    PageRemovePerson(PageRemovePersonParams),
+    PagePublishDraft(PagePublishDraftParams),
+    PageCloseDraft(PageCloseDraftParams),
+    PagePeople(PagePeopleParams),
+    PageCopy(PageCopyParams),
+    PageCheckOut(PageCheckOutParams),
+    CopiesStatus,
+    CopiesSet(CopiesSetParams),
+    CopiesSetArtifact(CopiesSetArtifactParams),
+    CopiesComputers(CopiesComputersParams),
+    CopiesList(CopiesListParams),
+    CopiesFind(CopiesFindParams),
+    CopiesRead(CopiesReadParams),
+    AccountKeyStatus,
+    AccountKeyCreate(AccountKeyRequestParams),
+    AccountKeyRequestApproval(AccountKeyRequestParams),
+    AccountKeyConfirmRequest(AccountKeyConfirmParams),
+    AccountKeyCancelRequest(AccountKeyRequestParams),
+    AccountKeyApprovals(AccountKeyApprovalsParams),
+    AccountKeyApprove(AccountKeyApproveParams),
+    AccountKeyDeny(AccountKeyDenyParams),
+    AccountKeyRecover(AccountKeyRecoverParams),
+    AccountKeyDevices(AccountKeyDevicesParams),
+    AccountKeyRemoveDevice(AccountKeyRemoveDeviceParams),
+    AccountKeySetServerAccess(AccountKeySetServerAccessParams),
+    AccountKeyUnlocks(AccountKeyUnlocksParams),
+    NessaCloudUsage,
 }
 
 impl ProductParams {
@@ -17763,6 +20226,70 @@ impl ProductParams {
             ProductParams::NessaCloudHooksDismissDeadLetter(_) => {
                 ProductMethod::NessaCloudHooksDismissDeadLetter
             }
+            ProductParams::ArtifactCreate(_) => ProductMethod::ArtifactCreate,
+            ProductParams::ArtifactRename(_) => ProductMethod::ArtifactRename,
+            ProductParams::ArtifactMove(_) => ProductMethod::ArtifactMove,
+            ProductParams::ArtifactDelete(_) => ProductMethod::ArtifactDelete,
+            ProductParams::ArtifactChats(_) => ProductMethod::ArtifactChats,
+            ProductParams::ArtifactLink(_) => ProductMethod::ArtifactLink,
+            ProductParams::ArtifactUnlink(_) => ProductMethod::ArtifactUnlink,
+            ProductParams::ArtifactSubscribe(_) => ProductMethod::ArtifactSubscribe,
+            ProductParams::ArtifactUnsubscribe(_) => ProductMethod::ArtifactUnsubscribe,
+            ProductParams::FolderList(_) => ProductMethod::FolderList,
+            ProductParams::FolderCreate(_) => ProductMethod::FolderCreate,
+            ProductParams::FolderRename(_) => ProductMethod::FolderRename,
+            ProductParams::FolderMove(_) => ProductMethod::FolderMove,
+            ProductParams::FolderDelete(_) => ProductMethod::FolderDelete,
+            ProductParams::DocJoin(_) => ProductMethod::DocJoin,
+            ProductParams::DocPart(_) => ProductMethod::DocPart,
+            ProductParams::DocChange(_) => ProductMethod::DocChange,
+            ProductParams::DocPresence(_) => ProductMethod::DocPresence,
+            ProductParams::DocDone(_) => ProductMethod::DocDone,
+            ProductParams::DocLeave(_) => ProductMethod::DocLeave,
+            ProductParams::PageList(_) => ProductMethod::PageList,
+            ProductParams::PageFind(_) => ProductMethod::PageFind,
+            ProductParams::PageRead(_) => ProductMethod::PageRead,
+            ProductParams::PageReleases(_) => ProductMethod::PageReleases,
+            ProductParams::PageSaves(_) => ProductMethod::PageSaves,
+            ProductParams::PageVisits(_) => ProductMethod::PageVisits,
+            ProductParams::PagePublish(_) => ProductMethod::PagePublish,
+            ProductParams::PageRestore(_) => ProductMethod::PageRestore,
+            ProductParams::PageRestoreSave(_) => ProductMethod::PageRestoreSave,
+            ProductParams::PageSetAccess(_) => ProductMethod::PageSetAccess,
+            ProductParams::PageSetOptions(_) => ProductMethod::PageSetOptions,
+            ProductParams::PageSetLive(_) => ProductMethod::PageSetLive,
+            ProductParams::PageSetServerUnlock(_) => ProductMethod::PageSetServerUnlock,
+            ProductParams::PageTakeDown(_) => ProductMethod::PageTakeDown,
+            ProductParams::PageDelete(_) => ProductMethod::PageDelete,
+            ProductParams::PageInvite(_) => ProductMethod::PageInvite,
+            ProductParams::PageSetRole(_) => ProductMethod::PageSetRole,
+            ProductParams::PageRemovePerson(_) => ProductMethod::PageRemovePerson,
+            ProductParams::PagePublishDraft(_) => ProductMethod::PagePublishDraft,
+            ProductParams::PageCloseDraft(_) => ProductMethod::PageCloseDraft,
+            ProductParams::PagePeople(_) => ProductMethod::PagePeople,
+            ProductParams::PageCopy(_) => ProductMethod::PageCopy,
+            ProductParams::PageCheckOut(_) => ProductMethod::PageCheckOut,
+            ProductParams::CopiesStatus => ProductMethod::CopiesStatus,
+            ProductParams::CopiesSet(_) => ProductMethod::CopiesSet,
+            ProductParams::CopiesSetArtifact(_) => ProductMethod::CopiesSetArtifact,
+            ProductParams::CopiesComputers(_) => ProductMethod::CopiesComputers,
+            ProductParams::CopiesList(_) => ProductMethod::CopiesList,
+            ProductParams::CopiesFind(_) => ProductMethod::CopiesFind,
+            ProductParams::CopiesRead(_) => ProductMethod::CopiesRead,
+            ProductParams::AccountKeyStatus => ProductMethod::AccountKeyStatus,
+            ProductParams::AccountKeyCreate(_) => ProductMethod::AccountKeyCreate,
+            ProductParams::AccountKeyRequestApproval(_) => ProductMethod::AccountKeyRequestApproval,
+            ProductParams::AccountKeyConfirmRequest(_) => ProductMethod::AccountKeyConfirmRequest,
+            ProductParams::AccountKeyCancelRequest(_) => ProductMethod::AccountKeyCancelRequest,
+            ProductParams::AccountKeyApprovals(_) => ProductMethod::AccountKeyApprovals,
+            ProductParams::AccountKeyApprove(_) => ProductMethod::AccountKeyApprove,
+            ProductParams::AccountKeyDeny(_) => ProductMethod::AccountKeyDeny,
+            ProductParams::AccountKeyRecover(_) => ProductMethod::AccountKeyRecover,
+            ProductParams::AccountKeyDevices(_) => ProductMethod::AccountKeyDevices,
+            ProductParams::AccountKeyRemoveDevice(_) => ProductMethod::AccountKeyRemoveDevice,
+            ProductParams::AccountKeySetServerAccess(_) => ProductMethod::AccountKeySetServerAccess,
+            ProductParams::AccountKeyUnlocks(_) => ProductMethod::AccountKeyUnlocks,
+            ProductParams::NessaCloudUsage => ProductMethod::NessaCloudUsage,
         }
     }
 }

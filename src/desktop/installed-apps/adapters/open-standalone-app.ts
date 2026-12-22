@@ -9,7 +9,10 @@ import {
   stopInstalledApp,
   type HostAppPackage,
 } from "../../../host"
-import type { InstalledAppsGateway } from "./installed-apps-gateway"
+import type { AppChangeGateway } from "./installed-apps-gateway"
+
+type OpeningGateway = Pick<AppChangeGateway, "read" | "issueCredential"> &
+  Partial<Pick<AppChangeGateway, "ensureLive">>
 
 export function appSignsIn(review: AppReview): boolean {
   return review.server !== undefined && review.requestedCapabilities.length > 0
@@ -20,12 +23,13 @@ export async function appMayRun(appId: string): Promise<boolean> {
 }
 
 export async function handAppCredential(
-  gateway: Pick<InstalledAppsGateway, "issueCredential">,
+  gateway: Omit<OpeningGateway, "read">,
   appId: string,
   pkg: HostAppPackage,
   digest: string,
   requestId: () => string,
 ): Promise<void> {
+  gateway.ensureLive?.()
   const issued = await gateway
     .issueCredential(appId, requestId())
     .catch((cause: unknown) => {
@@ -35,14 +39,17 @@ export async function handAppCredential(
     })
   if (issued === undefined) return
   await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
-  if ((await runningInstalledApps()).includes(appId)) {
+  const running = await runningInstalledApps()
+  gateway.ensureLive?.()
+  if (running.includes(appId)) {
     await stopInstalledApp(appId)
+    gateway.ensureLive?.()
     await openInstalledApp(appId, pkg, digest)
   }
 }
 
 export async function openStandaloneApp(
-  gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
+  gateway: OpeningGateway,
   appId: string,
   requestId: () => string,
 ): Promise<void> {
@@ -56,5 +63,6 @@ export async function openStandaloneApp(
   ) {
     await handAppCredential(gateway, appId, pkg, review.digest, requestId)
   }
+  gateway.ensureLive?.()
   await openInstalledApp(appId, pkg, review.digest)
 }

@@ -55,24 +55,5 @@ export const workspacePage = {
         },
       ],
     },
-    {
-      id: "installed-apps",
-      label: "Apps",
-      keywords: "app apps install static create review open stop uninstall remove",
-      settings: [
-        {
-          id: "installed-apps",
-          label: "Installed apps",
-          detail: "Open, stop or uninstall your apps.",
-          keywords: "app apps installed open stop uninstall remove window",
-        },
-        {
-          id: "create-app",
-          label: "Create an app",
-          detail: "Create and install a new app.",
-          keywords: "app create new starter install",
-        },
-      ],
-    },
   ],
 } as const satisfies SettingsPageShape
