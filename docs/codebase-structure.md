@@ -471,6 +471,17 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (`SessionAccessory`, drawn by the workspace's slot). Counts live in
   `src/desktop/model/counts.ts`. The preview is the window preference
   `useSubagentsPreview`, offered under Settings › Advanced › Experimental.
+- What the desktop's Nessa Cloud screens read is two verticals
+  ([contract](../design/features/desktop/cloud-contract.md)).
+  `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns
+  copies, the account key and usage (each one's map is `index.ts`): pure models,
+  the ports in `application/ports.ts`, and stand-ins in `adapters/in-memory/`.
+  `cloud/model/held.ts` owns what a screen holds of one port, the last value and
+  the one open change, and `useHeld` (`cloud/ui/cloud-sources.tsx`) is how a
+  screen uses it. The checks every adapter keeps are in `cloud/testing/` and
+  `publish/testing/`. No gateway adapter exists yet, so
+  `DesktopDependencies.cloud` is absent outside the sample window, which opens
+  each state with `?cloud=<state>`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.
