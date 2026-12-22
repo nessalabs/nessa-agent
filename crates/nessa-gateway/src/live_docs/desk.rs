@@ -2,11 +2,11 @@ use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_docs::application::{LiveDocs, LiveEnd, LiveEvent, LiveEvents, LiveId, Piece};
-use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId};
+use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId, WriterId};
 use nessa_protocol::product::generated::DocPersonKind;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 pub const MAX_JOINED: usize = 32;
@@ -35,7 +35,7 @@ struct Open {
     live: LiveId,
     state: Vec<u8>,
     unread: BTreeSet<usize>,
-    events: Option<LiveEvents>,
+    reading: Option<oneshot::Sender<()>>,
     end: LiveEnd,
 }
 
@@ -121,11 +121,37 @@ struct Forward {
 }
 
 impl Forward {
-    async fn run(self, mut events: LiveEvents) {
+    async fn run(self, mut events: LiveEvents, reading: oneshot::Receiver<()>) {
         let mut known: HashMap<Author, Told> = HashMap::new();
-        let end = events.end();
+        let mut here: HashSet<WriterId> = HashSet::new();
+        let mut end = events.end();
+        tokio::select! {
+            read = reading => if read.is_err() {
+                return;
+            },
+            () = end.wait() => {}
+        }
         while let Some(event) = events.next().await {
             let ends = matches!(event, LiveEvent::Ended(_));
+            if let LiveEvent::Presence {
+                writer,
+                by,
+                here: true,
+                ..
+            } = &event
+            {
+                if here.insert(*writer) {
+                    known.remove(by);
+                }
+            }
+            if let LiveEvent::Presence {
+                writer,
+                here: false,
+                ..
+            } = &event
+            {
+                here.remove(writer);
+            }
             let by = match &event {
                 LiveEvent::Changed { by, .. } | LiveEvent::Presence { by, .. } => {
                     let told = match known.get(by) {
@@ -182,6 +208,7 @@ impl DocDesk {
             parts,
         };
         let live = joined.live.clone();
+        let (reading, begun) = oneshot::channel();
         let fits = {
             let mut opened = self.opened.lock();
             let unread: usize = opened.values().map(|open| open.state.len()).sum();
@@ -192,10 +219,10 @@ impl DocDesk {
                     live: joined.live,
                     state: joined.change,
                     unread: (0..parts).collect(),
+                    reading: Some(reading),
                     end: joined.events.end(),
-                    events: Some(joined.events),
                 };
-                opened.insert(live_id, open);
+                opened.insert(live_id.clone(), open);
             }
             fits
         };
@@ -203,13 +230,24 @@ impl DocDesk {
             docs.leave(&live).await;
             return Err(DocRefusal::Full);
         }
+        let forward = Forward {
+            hub: self.hub.clone(),
+            organization: self.owner.organization.clone(),
+            opened: self.opened.clone(),
+            send: self.send.clone(),
+            live_id,
+        };
+        tokio::spawn(forward.run(joined.events, begun));
         Ok(told)
     }
 
     pub fn part(&self, live_id: &str, part: usize) -> Result<Option<Vec<u8>>, DocRefusal> {
         let mut opened = self.opened.lock();
         let open = opened.get_mut(live_id).ok_or(DocRefusal::Ended)?;
-        if !open.end.is_over() && !open.unread.remove(&part) {
+        if open.end.is_over() {
+            return Err(DocRefusal::Ended);
+        }
+        if !open.unread.remove(&part) {
             return Ok(None);
         }
         let read = open.state.chunks(PIECE_BYTES).nth(part);
@@ -217,19 +255,8 @@ impl DocDesk {
         if open.unread.is_empty() {
             open.state = Vec::new();
         }
-        let over = open.end.is_over();
-        if let Some(events) = open.events.take() {
-            let forward = Forward {
-                hub: self.hub.clone(),
-                organization: self.owner.organization.clone(),
-                opened: self.opened.clone(),
-                send: self.send.clone(),
-                live_id: live_id.to_owned(),
-            };
-            tokio::spawn(forward.run(events));
-        }
-        if over {
-            return Err(DocRefusal::Ended);
+        if let Some(reading) = open.reading.take() {
+            let _over = reading.send(());
         }
         Ok(Some(read))
     }

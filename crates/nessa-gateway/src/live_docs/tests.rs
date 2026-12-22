@@ -348,12 +348,48 @@ async fn spec_livedoc_014_nothing_more_once_access_ends() {
     while pieces.recv().await.unwrap().name != "doc.changed" {}
     world.access.allow(&doc, &ben, None);
     world.docs.access_changed(Some(&doc), Some(&ben)).await;
-    assert_eq!(unread.part(&first, 0), Err(DocRefusal::Ended));
     assert_eq!(reading.part(&second, 1), Err(DocRefusal::Ended));
     assert_eq!(told.recv().await.unwrap().name, "doc.ended");
+    assert_eq!(unread.part(&first, 0), Err(DocRefusal::Ended));
     let mut more = 0;
     while pieces.recv().await.unwrap().name != "doc.ended" {
         more += 1;
     }
     assert!(more < 20, "{more}");
+}
+
+#[derive(Default)]
+struct Renamed(std::sync::Mutex<String>);
+
+impl PersonAdmin for Renamed {
+    fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        people: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        let name = PersonName::new(self.0.lock().unwrap().as_str()).unwrap();
+        let named = people.iter().map(|person| (person.clone(), name.clone()));
+        let named = named.collect();
+        Box::pin(async move { Ok(named) })
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_new_name_on_the_next_join() {
+    let world = world("one");
+    let people = Arc::new(Renamed("Ben".to_owned().into()));
+    let (ana, mut signals) = world.connect_with("ana", Some(people.clone()));
+    let joined = ana.join(DOC, None).await.unwrap();
+    ana.part(&joined.live_id, 0).unwrap();
+    let mut windows = Vec::new();
+    for name in ["Ben", "Benedict"] {
+        *people.0.lock().unwrap() = name.into();
+        windows.push(world.window("ben").await);
+        let here = signals.recv().await.unwrap().payload;
+        assert_eq!(here["by"]["name"], name);
+    }
 }
