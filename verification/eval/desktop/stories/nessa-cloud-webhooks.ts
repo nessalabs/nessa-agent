@@ -11,14 +11,14 @@ import {
   sign,
   verify,
 } from "node:crypto"
-import { readdirSync, writeFileSync } from "node:fs"
+import { readdirSync } from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
-import { join } from "node:path"
 import { zstdCompressSync } from "node:zlib"
 import type { WebSocket } from "ws"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
+import { writeCloudConfig } from "../nessa-cloud-config.ts"
 import { settled } from "../conversations.ts"
 
 const ADMISSION_CONTEXT = Buffer.from("nessa-hooks-admission-v1\0", "utf8")
@@ -397,15 +397,10 @@ export default story(
     hooksOrigin = `http://127.0.0.1:${port}`
 
     try {
-      const configPath = join(world.server.directory, "nessa-cloud-webhooks-eval.json")
-      writeFileSync(
-        configPath,
-        JSON.stringify({
-          webUrl: hooksOrigin,
-          hooksUrl: hooksOrigin,
-          devicesUrl: hooksOrigin,
-          issuerPublicKey: rawIssuerPublicKeyHex,
-        }),
+      const configPath = writeCloudConfig(
+        world.server.directory,
+        hooksOrigin,
+        rawIssuerPublicKeyHex,
       )
       await world.server.restart({ env: { NESSA_CLOUD_APP: configPath } })
 
