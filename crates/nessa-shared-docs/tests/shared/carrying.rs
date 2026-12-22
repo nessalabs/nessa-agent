@@ -85,6 +85,24 @@ async fn spec_shareddoc_005_content_replaced_elsewhere() {
     assert_eq!(text, "one zoe more");
 }
 
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_005_unsaved_content_comes_back() {
+    for mode in BOTH {
+        let world = World::shared(mode, "one").await;
+        let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+        zoe.adds(" zoe").await;
+        all_the_same(&world, &mut [&mut zoe]).await;
+        assert_eq!(world.live.saved_through(&world.room), None);
+        world.live.put_back_unsaved(&world.room);
+        zoe.stays().await;
+        zoe.adds(" more").await;
+        let text = all_the_same(&world, &mut [&mut zoe]).await;
+        assert_eq!(text, "one zoe more");
+        let mut max = Outsider::invited(&world, "max", 2).await;
+        assert_eq!(all_the_same(&world, &mut [&mut zoe, &mut max]).await, text);
+    }
+}
+
 struct Dice(u64);
 
 impl Dice {
