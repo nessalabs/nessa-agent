@@ -102,7 +102,7 @@ import {
   NativeHooksProvider,
   NessaCloudProvider,
   NessaCloudWebhooksProvider,
-  DecisionSettingsProvider,
+  EnvironmentsProvider,
   TerminalResumeProvider,
   PermissionRulesProvider,
   VoiceKeyProvider,
@@ -152,6 +152,7 @@ import {
   type PathPicker,
 } from "./workspace"
 import { CloudProvider } from "./cloud"
+import { LibraryProvider } from "./library"
 
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -577,6 +578,9 @@ function startWindow(
                                                         available={environment.mockAgents}
                                                       >
                                                         <AgentRuntimesProvider
+                                                          descriptionsOf={
+                                                            dependencies.agentDescriptionsOf
+                                                          }
                                                           gateway={
                                                             dependencies.agentRuntimes
                                                           }
@@ -584,10 +588,16 @@ function startWindow(
                                                           pickFile={agentProgramPicker}
                                                           newId={dependencies.newId}
                                                         >
-                                                          <DecisionSettingsProvider
-                                                            gateway={
+                                                          <EnvironmentsProvider
+                                                            source={
+                                                              dependencies.settingsEnvironments
+                                                            }
+                                                            decisions={
                                                               dependencies.decisionSettings
                                                             }
+                                                            host={runtimeHost}
+                                                            pickFile={agentProgramPicker}
+                                                            newId={dependencies.newId}
                                                           >
                                                             <TerminalResumeProvider
                                                               gateway={
@@ -753,20 +763,26 @@ function startWindow(
                                                                                                       dependencies.newId
                                                                                                     }
                                                                                                   >
-                                                                                                    <DesktopWindow
-                                                                                                      hostKind={
-                                                                                                        host.kind
+                                                                                                    <LibraryProvider
+                                                                                                      folders={
+                                                                                                        dependencies.libraryFolders
                                                                                                       }
-                                                                                                      browserSurface={
-                                                                                                        host.kind ===
-                                                                                                        "browser"
-                                                                                                      }
-                                                                                                      inspectable={
-                                                                                                        import.meta
-                                                                                                          .env
-                                                                                                          .DEV
-                                                                                                      }
-                                                                                                    />
+                                                                                                    >
+                                                                                                      <DesktopWindow
+                                                                                                        hostKind={
+                                                                                                          host.kind
+                                                                                                        }
+                                                                                                        browserSurface={
+                                                                                                          host.kind ===
+                                                                                                          "browser"
+                                                                                                        }
+                                                                                                        inspectable={
+                                                                                                          import.meta
+                                                                                                            .env
+                                                                                                            .DEV
+                                                                                                        }
+                                                                                                      />
+                                                                                                    </LibraryProvider>
                                                                                                   </CloudProvider>
                                                                                                 </WindowZoomProvider>
                                                                                               </CodeBlockProvider>
@@ -787,7 +803,7 @@ function startWindow(
                                                                 </PermissionGrantsProvider>
                                                               </PermissionRulesProvider>
                                                             </TerminalResumeProvider>
-                                                          </DecisionSettingsProvider>
+                                                          </EnvironmentsProvider>
                                                         </AgentRuntimesProvider>
                                                       </LaunchSourcesProvider>
                                                     </NativeHooksProvider>

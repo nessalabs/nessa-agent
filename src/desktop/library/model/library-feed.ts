@@ -272,6 +272,10 @@ export function rowsDrawn(state: LibraryFeed): readonly LibraryRow[] {
   return state.held ?? state.shown
 }
 
+export function listingDrawn(state: LibraryFeed): number {
+  return state.held === null ? state.asked : 0
+}
+
 export function hasMore(state: LibraryFeed): boolean {
   return state.gateways.some((gateway) => !done(gateway) || gateway.waiting.length > 0)
 }

@@ -473,6 +473,15 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (`SessionAccessory`, drawn by the workspace's slot). Counts live in
   `src/desktop/model/counts.ts`. The preview is the window preference
   `useSubagentsPreview`, offered under Settings › Advanced › Experimental.
+- What a person does with an artifact in the Library
+  ([contract](../design/features/desktop/library-actions.md)) is
+  `src/desktop/library/`, whose map is `index.ts`. `model/library-place.ts` owns
+  where the Library is, `model/library-folders.ts` what is drawn in which folder
+  and what a finished move did, and `model/library-where.ts` what a row says
+  about its place. `application/ports.ts` is the folder port, with its stand-in
+  in `adapters/in-memory/`. `LibraryProvider` gives a window its folder source,
+  chosen in `src/desktop/dependencies.ts`, and `openLibrary` opens the Library
+  from another part of the window.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns
@@ -484,6 +493,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `publish/testing/`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
+  The screens for building an app together
+  ([rules](../design/features/desktop/building-together.md)) are in
+  `publish/ui/builders/`: the Builders tab, the draft strip, the two-changes box
+  and the copy box. What they may publish, and over which change number, is
+  decided in `publish/model/building.ts`. Their Lightbox states and
+  `building-preview.html` draw from `publish/ui/builders/fixture/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.
@@ -2028,6 +2043,19 @@ HTML entrypoint, and matching byte counts and SHA-256 digests. The owned record
 uses the validated extension app identity from `nessa-types` and preserves the
 verified bytes. See the [package contract](../crates/nessa-app-package/README.md).
 
+`crates/nessa-artifacts/` (crate `nessa-artifacts`) owns artifacts: their
+versions, their bytes, the chats that link to them, the answer each request was
+given and the record of every change. `application/store.rs` is `ArtifactStore`,
+the order of steps between two ports it owns: `ArtifactRecords`, one database
+transaction per change, and `ArtifactBytes`, one file per version under a name
+used once. `infrastructure/sql/` is the records on SQLite and Postgres through
+`nessa-sql`, `infrastructure/files.rs` the bytes in a private directory. Behind
+the `test-support` feature, `infrastructure/memory.rs` stands in for both and
+`infrastructure/faults.rs` makes either port slow, offline, deposed, malformed,
+absent or unsure of its outcome. `crates/nessa-artifacts-core/` decides what a
+write, a link and a chat's deletion do, with no I/O and Kani proofs. The rules
+are in the [artifact store feature](../design/features/gateway/artifact-store.md).
+
 `crates/nessa-attachments/` (crate `nessa-attachments`) owns the files a
 conversation uploads so its messages can refer to them. The HTTP upload route
 (`http.rs`) and the adapters that meet the conversation context
@@ -2841,7 +2869,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `secrets::VaultSecret`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `secrets/keychain.rs` remains the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `secrets::VaultSecret`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `secrets/keychain.rs` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `product/github.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
@@ -2913,12 +2941,17 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 
 ## Reusable local vault
 
-- `crates/nessa-vault`: domain passphrase/name/secret values; application repository,
-  clock, entropy and audit ports plus lease lifecycle; infrastructure Argon2id,
-  authenticated encrypted file and bounded secret-free audit journal. Its README
+- `crates/nessa-vault-core`: password, waiting and recovery-code rules, no I/O, with
+  Kani proofs beside each.
+- `crates/nessa-hpke`: seals bytes to an X25519 public key; used by the vault's
+  recovery lock and the gateway's webhook inbox.
+- `crates/nessa-vault`: domain passphrase/name/secret and recovery values;
+  application repository, clock, entropy, key-store and audit ports plus lease
+  lifecycle; infrastructure Argon2id, authenticated encrypted file, saved count of
+  wrong passwords and bounded secret-free audit journal. Its README
   maps the shared contract and regression tests.
 - `crates/nessa-gateway/src/vault`: verified legacy import application and OS source
-  adapter. `product/vault.rs` owns authenticated controls and the unique socket
+  adapter, and the key-store entry holding this computer's vault key. `product/vault.rs` owns authenticated controls and the unique socket
   close guard. `composition/vault.rs` constructs it independently of providers;
   `composition/vault_session.rs` owns the bounded anonymous-pipe command bridge.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and

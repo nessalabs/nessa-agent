@@ -86,10 +86,12 @@ export function inMemoryArtifacts({
   seeds,
   now,
   digestOf,
+  folderOf = () => undefined,
 }: {
   seeds: readonly SeededArtifact[]
   now: () => number
   digestOf: (artifactId: string, version: number) => string
+  folderOf?: (artifact: { gatewayId: string; artifactId: string }) => string | undefined
 }): InMemoryArtifacts {
   const held = new Map<string, Held>()
   const opens = new Map<string, number>()
@@ -296,6 +298,10 @@ export function inMemoryArtifacts({
           const listed = found.listed
           if (!listed || found.gone) return []
           const newest = newestOf(found).version
+          const folderId = folderOf({
+            gatewayId,
+            artifactId: newest.artifactId,
+          })
           const recordedAt = now() - listed.agoMs
           const openedAt =
             opens.get(`${found.sessionId}\n${newest.artifactId}`) ??
@@ -324,6 +330,7 @@ export function inMemoryArtifacts({
               ...(listed.app ? { app: listed.app } : {}),
               reach: listed.reach,
               ...(listed.channelId ? { channelId: listed.channelId } : {}),
+              ...(folderId ? { folderId } : {}),
               ...(listed.chatTitle ? { chatTitle: listed.chatTitle } : {}),
             },
           ]
@@ -331,6 +338,7 @@ export function inMemoryArtifacts({
         .filter(
           (row) =>
             (ask.channelId === undefined || row.channelId === ask.channelId) &&
+            (ask.folderId === undefined || row.folderId === ask.folderId) &&
             (ask.reach === undefined || row.reach === ask.reach) &&
             (query === undefined || row.name.toLocaleLowerCase().includes(query)),
         )

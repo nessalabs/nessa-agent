@@ -24,7 +24,7 @@ type Pressed<C> = C extends unknown ? Omit<C, "pageId" | "over"> : never
 
 export function publishContract(
   name: string,
-  make: (artifact: "published" | "unpublished") => PublishWorld,
+  make: (artifact: "published" | "unpublished" | "clashing") => PublishWorld,
 ) {
   const pageOf = async ({ source, artifact }: PublishWorld): Promise<PublishedPage> => {
     const standing = await source.standing(artifact)
@@ -303,6 +303,84 @@ export function publishContract(
           ...each,
           live: each.releaseId === older.releaseId,
         })),
+      )
+    })
+
+    it("[BUILDUI-005|test|copy-opens] a copy is one new artifact, however often it is asked for", async () => {
+      const world = make("published")
+      const { source, artifact } = world
+      const { url, options } = await pageOf(world)
+      if (!options.copies)
+        await change(world, {
+          kind: "set_options",
+          options: { ...options, copies: true },
+        })
+      const before = await pageOf(world)
+      const id = nextId()
+      const copy = await source.bring(id, { kind: "copy", url })
+      expect(copy.artifact.artifactId).not.toBe(artifact.artifactId)
+      expect(await source.bring(id, { kind: "copy", url })).toEqual(copy)
+      expect(await pageOf(world)).toEqual(before)
+      const second = await source.bring(nextId(), { kind: "copy", url })
+      expect(second.artifact).not.toEqual(copy.artifact)
+    })
+
+    it("[BUILDUI-005|test|copies-off] nothing is copied when the owner does not allow it, or from a private page", async () => {
+      const world = make("published")
+      const { source } = world
+      const { url, options } = await pageOf(world)
+      await change(world, { kind: "set_options", options: { ...options, copies: false } })
+      const refused = source.bring(nextId(), { kind: "copy", url })
+      expect(await refusalFrom(refused)).toEqual({ kind: "copies_off" })
+      await change(world, { kind: "make_private" })
+      const { url: privateUrl } = await pageOf(world)
+      const hidden = source.bring(nextId(), { kind: "copy", url: privateUrl })
+      expect(await refusalFrom(hidden)).toEqual({ kind: "gone" })
+    })
+
+    it("[BUILDUI-005|test|get-app] the version people see comes to the artifact that is already here", async () => {
+      const world = make("published")
+      const { source, artifact, pageId } = world
+      const live = await source.bring(nextId(), { kind: "live", pageId })
+      expect(live).toEqual({ artifact, version: (await pageOf(world)).liveVersion })
+    })
+
+    it("[BUILDUI-001|test|draft-has-live] a draft has the live version until another one goes live, and then cannot be published", async () => {
+      const world = make("published")
+      const { source, artifact, pageId } = world
+      const { liveVersion: version = 0 } = await pageOf(world)
+      await source.change(nextId(), { kind: "publish_draft", pageId, artifact, version })
+      const { draft } = await pageOf(world)
+      if (!draft) throw new Error("No draft")
+      expect(draft.hasLive).toBe(true)
+      const { releases } = await source.releases(pageId)
+      const other = releases.find((each) => !each.live)
+      if (!other) throw new Error("The world has one release")
+      await change(world, { kind: "make_live", releaseId: other.releaseId })
+      expect((await pageOf(world)).draft?.hasLive).toBe(false)
+      const late = change(world, { kind: "make_live", releaseId: draft.releaseId })
+      expect((await refusalFrom(late)).kind).toBe("changed_since")
+    })
+
+    it("[BUILDUI-001|test|merge-over-clash] a merge is for the clash that was seen, and its number moves", async () => {
+      const { source, pageId } = make("clashing")
+      const clash = await source.clash(pageId)
+      if (!clash) throw new Error("The world has no clash")
+      const { ready, change: over } = await source.page(pageId)
+      const update = {
+        kind: "update",
+        pageId,
+        version: ready?.version ?? 0,
+        over,
+      } as const
+      expect((await refusalFrom(source.change(nextId(), update))).kind).toBe(
+        "changed_since",
+      )
+      const merge = { kind: "merge", pageId, overClash: clash.change } as const
+      await source.change(nextId(), merge)
+      expect((await source.clash(pageId))?.change).not.toBe(clash.change)
+      expect((await refusalFrom(source.change(nextId(), merge))).kind).toBe(
+        "changed_since",
       )
     })
   })

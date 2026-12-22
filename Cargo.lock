@@ -4035,6 +4035,31 @@ name = "nessa-apps-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-artifacts"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-artifacts",
+ "nessa-artifacts-core",
+ "nessa-auth",
+ "nessa-local-storage",
+ "nessa-protocol",
+ "nessa-sdk",
+ "nessa-sql",
+ "nessa-timer",
+ "nessa-types",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nessa-artifacts-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-attachments"
 version = "0.1.0"
 dependencies = [
@@ -4605,6 +4630,7 @@ dependencies = [
  "nessa-enterprise",
  "nessa-gateway-endpoint",
  "nessa-host-core",
+ "nessa-hpke",
  "nessa-https-archives",
  "nessa-images",
  "nessa-issues",
@@ -4709,6 +4735,15 @@ name = "nessa-host-pattern"
 version = "0.1.0"
 dependencies = [
  "idna",
+]
+
+[[package]]
+name = "nessa-hpke"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "x25519-dalek 2.0.1",
+ "zeroize",
 ]
 
 [[package]]
@@ -5276,12 +5311,20 @@ dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
  "getrandom 0.3.4",
+ "nessa-hpke",
  "nessa-local-storage",
+ "nessa-vault",
+ "nessa-vault-core",
+ "ring",
  "serde",
  "serde_json",
  "tempfile",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-vault-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-webhooks"

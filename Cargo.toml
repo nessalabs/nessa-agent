@@ -1,7 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/nessa-vault","crates/nessa-mcp", "crates/nessa-server", "crates/nessa-protocol", "crates/nessa-client-core", "crates/nessa-routing-core", "crates/nessa-device-client", "crates/nessa-auth", "crates/nessa-auth-core", "crates/nessa-agent-credentials", "crates/nessa-local-storage", "crates/nessa-local-database", "crates/nessa-gateway-endpoint", "crates/nessa-sdk", "crates/nessa-images", "crates/nessa-timer", "crates/nessa-types", "crates/nessa-projection", "crates/nessa-projection-core", "crates/nessa-attachments", "crates/nessa-peer-gateways", "crates/nessa-mcp-authorization", "crates/nessa-mcp-auth-core", "crates/nessa-webhooks", "crates/nessa-device-pairing", "crates/nessa-ssh-forward", "crates/nessa-https-archives",
+  "crates/nessa-vault","crates/nessa-vault-core","crates/nessa-hpke","crates/nessa-mcp", "crates/nessa-server", "crates/nessa-protocol", "crates/nessa-client-core", "crates/nessa-routing-core", "crates/nessa-device-client", "crates/nessa-auth", "crates/nessa-auth-core", "crates/nessa-agent-credentials", "crates/nessa-local-storage", "crates/nessa-local-database", "crates/nessa-gateway-endpoint", "crates/nessa-sdk", "crates/nessa-images", "crates/nessa-timer", "crates/nessa-types", "crates/nessa-projection", "crates/nessa-projection-core", "crates/nessa-attachments", "crates/nessa-peer-gateways", "crates/nessa-mcp-authorization", "crates/nessa-mcp-auth-core", "crates/nessa-webhooks", "crates/nessa-device-pairing", "crates/nessa-ssh-forward", "crates/nessa-https-archives",
+    "crates/nessa-artifacts",
+    "crates/nessa-artifacts-core",
     "crates/nessa-placement",
     "crates/nessa-enterprise",
     "crates/nessa-enterprise-core",

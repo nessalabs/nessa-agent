@@ -3,6 +3,7 @@ import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
 import type { PageClash } from "../../model/clash"
 import type {
   ContentCopy,
+  PageDraft,
   PageRelease,
   PublishedPage,
   ReadyVersion,
@@ -11,11 +12,15 @@ import type { PageChange } from "../../model/page-change"
 import type { PagePerson } from "../../model/people"
 import type { VisitDay } from "../../model/visits"
 
+export type HeldDraft = Omit<PageDraft, "hasLive"> & {
+  readonly over: string | undefined
+}
+
 export interface HeldPage {
   readonly page: Omit<
     PublishedPage,
-    "badge" | "ready" | "releaseId" | "liveVersion" | "publishedAt"
-  >
+    "badge" | "ready" | "releaseId" | "liveVersion" | "publishedAt" | "draft"
+  > & { readonly draft?: HeldDraft }
   readonly releases: readonly Omit<PageRelease, "live">[]
   readonly liveId: string
   readonly newest: ReadyVersion
@@ -59,13 +64,19 @@ export function checkMayChange(
   if (held.refuses.includes(change.kind)) refuse({ kind: "not_allowed" })
   if ("over" in change && change.over !== held.page.change)
     refuse({ kind: "changed_since" })
+  if ("overClash" in change && change.overClash !== held.clash?.change)
+    refuse({ kind: "changed_since" })
   if ("overTogether" in change && change.overTogether !== held.page.together.change)
     refuse({ kind: "changed_since" })
 }
 
 function waitsForMerge({ clash }: HeldPage, version: number | undefined): boolean {
   if (clash === null) return false
-  return clash.merge.kind !== "merged" || clash.merge.version !== version
+  return (
+    clash.merge.kind !== "merged" ||
+    version === undefined ||
+    version < clash.merge.version
+  )
 }
 
 function inOtherMode(held: HeldPage, tools: PageTools): HeldPage {
@@ -96,7 +107,11 @@ export function mergedPage(held: HeldPage, now: number): HeldPage {
   return {
     ...held,
     newest: { version, what: "Both changes together", at: now },
-    clash: { ...held.clash, merge: { kind: "merged", version } },
+    clash: {
+      ...held.clash,
+      change: held.clash.change + 1,
+      merge: { kind: "merged", version },
+    },
   }
 }
 
@@ -113,10 +128,7 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
       return madeLive(held, { ...release, ...(what === undefined ? {} : { what }) })
     }
     case "make_live":
-      if (
-        change.releaseId === page.draft?.releaseId &&
-        waitsForMerge(held, page.draft.version)
-      )
+      if (change.releaseId === page.draft?.releaseId && !draftOf(held)?.hasLive)
         refuse({ kind: "changed_since" })
       return change.releaseId === page.draft?.releaseId
         ? madeLive(withDraft(held, undefined), draftRelease(page.draft))
@@ -224,6 +236,7 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         by: tools.you,
         at: tools.now,
         url: `https://${releaseId}.nessa.page`,
+        over: waitsForMerge(held, change.version) ? undefined : held.liveId,
       })
     }
     case "close_draft":
@@ -232,7 +245,10 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
     case "merge":
       if (clash?.merge.kind !== "not_started" && clash?.merge.kind !== "failed")
         return refuse({ kind: "not_allowed" })
-      return { ...held, clash: { ...clash, merge: { kind: "merging" } } }
+      return {
+        ...held,
+        clash: { ...clash, change: clash.change + 1, merge: { kind: "merging" } },
+      }
   }
 }
 
@@ -248,14 +264,18 @@ function madeLive(held: HeldPage, release: HeldPage["releases"][number]): HeldPa
   }
 }
 
-function draftRelease(
-  draft: NonNullable<PublishedPage["draft"]>,
-): HeldPage["releases"][number] {
+export function draftOf({ page, liveId }: HeldPage): PublishedPage["draft"] {
+  if (!page.draft) return undefined
+  const { over, ...draft } = page.draft
+  return { ...draft, hasLive: over === liveId }
+}
+
+function draftRelease(draft: HeldDraft): HeldPage["releases"][number] {
   const { releaseId, version, by, at } = draft
   return { releaseId, by, at, ...(version === undefined ? {} : { version }) }
 }
 
-function withDraft(held: HeldPage, draft: PublishedPage["draft"]): HeldPage {
+function withDraft(held: HeldPage, draft: HeldDraft | undefined): HeldPage {
   const { draft: _closed, ...page } = held.page
   return { ...held, page: { ...page, ...(draft ? { draft } : {}) } }
 }

@@ -72,8 +72,15 @@ impl SqlSchema {
 
 pub(crate) type Body<'a> = &'a mut dyn FnMut(&mut dyn Tx) -> Result<bool, SqlError>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    Snapshot,
+    LockingRead,
+    Fenced(Epoch),
+}
+
 pub(crate) trait Engine: Send + Sync + 'static {
-    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError>;
+    fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError>;
 
     fn raise(&self, epoch: Epoch) -> Result<(), SqlError>;
 
@@ -104,7 +111,7 @@ impl SqlReader {
         &self,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        run(self.engine.as_ref(), None, work)
+        run(self.engine.as_ref(), Access::Snapshot, work)
     }
 }
 
@@ -162,29 +169,36 @@ impl SqlStore {
         epoch: Epoch,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        self.run(Some(epoch), work)
+        self.run(Access::Fenced(epoch), work)
     }
 
     pub fn read<T, E: From<SqlError>>(
         &self,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        self.run(None, work)
+        self.run(Access::Snapshot, work)
+    }
+
+    pub fn read_locking<T, E: From<SqlError>>(
+        &self,
+        work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
+    ) -> Result<T, E> {
+        self.run(Access::LockingRead, work)
     }
 
     pub fn write<T, E: From<SqlError>>(
         &self,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        self.run(Some(self.epoch), work)
+        self.run(Access::Fenced(self.epoch), work)
     }
 
     fn run<T, E: From<SqlError>>(
         &self,
-        fenced: Option<Epoch>,
+        access: Access,
         work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
     ) -> Result<T, E> {
-        run(self.engine.as_ref(), fenced, work)
+        run(self.engine.as_ref(), access, work)
     }
 }
 
@@ -235,12 +249,12 @@ impl Tx for Paced<'_> {
 
 fn run<T, E: From<SqlError>>(
     engine: &dyn Engine,
-    fenced: Option<Epoch>,
+    access: Access,
     work: impl FnOnce(&mut dyn Tx) -> Result<T, E>,
 ) -> Result<T, E> {
     let mut work = Some(work);
     let mut answer = None;
-    engine.transaction(fenced, &mut |tx| {
+    engine.transaction(access, &mut |tx| {
         let work = work
             .take()
             .ok_or_else(|| SqlError::Invalid("a transaction body ran twice".into()))?;
