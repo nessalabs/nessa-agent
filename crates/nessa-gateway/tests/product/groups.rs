@@ -462,9 +462,7 @@ async fn spec_livedoc_015_a_group_change_asks_again() {
     use nessa_auth::domain::AppNamespace;
     use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
     use nessa_docs::domain::{DocId, PersonId};
-    use nessa_docs::stand_ins::{
-        ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge,
-    };
+    use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
     let (doc, person) = (DocId::new("doc"), PersonId::new("principal"));
@@ -472,7 +470,6 @@ async fn spec_livedoc_015_a_group_change_asks_again() {
     versions.publish(&doc, "plan");
     access.allow(&doc, &person, Some(AccessAsk::Write));
     let docs = Arc::new(LiveDocs::new(DocPorts {
-        merge: Arc::new(PlainMerge),
         log: Arc::new(MemoryDocLog::default()),
         versions: Arc::new(versions),
         access: Arc::new(access.clone()),

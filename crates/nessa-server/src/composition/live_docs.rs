@@ -3,7 +3,7 @@ use crate::conversation::application::{ConversationAccessPolicyEvaluator, MAX_DO
 use nessa_artifacts::application::ArtifactStore;
 use nessa_docs::{
     application::{keep_tended, DocPorts, LiveDocs},
-    infrastructure::{follow_removals, ArtifactVersions, SqlDocLog, WallClock, YrsMerge},
+    infrastructure::{follow_removals, ArtifactVersions, SqlDocLog, WallClock},
 };
 use nessa_gateway::live_docs::ArtifactAccess;
 use std::sync::Arc;
@@ -15,7 +15,6 @@ pub(super) fn open(
 ) -> Option<Arc<LiveDocs>> {
     let log = leader.sql(&LIVE_DOCS)?;
     let docs = Arc::new(LiveDocs::new(DocPorts {
-        merge: Arc::new(YrsMerge),
         log: Arc::new(SqlDocLog::new(log.store)),
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
@@ -39,7 +38,7 @@ mod tests {
         ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     };
     use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
-    use nessa_docs::application::{DocMerge, LiveEvent, Piece};
+    use nessa_docs::application::{markdown_merge, LiveEvent, Markdown, Merge, Merged, Piece};
     use nessa_docs::domain::{
         Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId,
     };
@@ -122,7 +121,7 @@ mod tests {
         assert_eq!(stranger.err(), Some(DocRefusal::NotFound));
         let joined = docs.join(&doc, caller("ana"), None).await.unwrap();
         assert!(joined.can_write);
-        let mut copy = YrsMerge.open(joined.live.writer).unwrap();
+        let mut copy = markdown_merge().open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         let typed = Splice {
             at: 4,

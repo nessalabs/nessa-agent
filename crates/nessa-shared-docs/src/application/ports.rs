@@ -7,7 +7,7 @@ use nessa_cloud_contract::{
     UploadedContent,
 };
 use nessa_cloud_sealing::Entropy;
-use nessa_docs::application::{DocMerge, LiveDocs};
+use nessa_docs::application::LiveDocs;
 use nessa_docs::domain::Author;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -129,7 +129,6 @@ pub struct SharedDocPorts {
     pub live: Arc<dyn LiveService>,
     pub keys: Arc<dyn PageKeys>,
     pub docs: Arc<LiveDocs>,
-    pub merge: Arc<dyn DocMerge>,
     pub names: Arc<dyn LocalNames>,
     pub moving: Arc<dyn AppMoving>,
     pub entropy: Arc<dyn Entropy>,

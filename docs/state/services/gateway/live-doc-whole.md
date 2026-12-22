@@ -10,6 +10,7 @@ summary: A whole document replaces the live text only while that is still the
 sourceRevision: "6da98170dd0c1973898e051f82945f9c5d5ca667"
 sources:
   - design/features/gateway/live-docs.md
+  - crates/nessa-docs/src/application/host.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
   - crates/nessa-docs/src/infrastructure/artifact_versions.rs

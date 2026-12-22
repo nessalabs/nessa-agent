@@ -5,9 +5,8 @@ use nessa_cloud_contract::{
     LiveRefusal, PageRole,
 };
 use nessa_cloud_sealing::Entropy;
-use nessa_docs::application::{DocMerge, MergedDoc};
+use nessa_docs::application::{markdown_merge, Markdown, Merge, Merged, YrsDoc};
 use nessa_docs::domain::WriterId;
-use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::{
     digest_of, open, seal, Cover, Cursor, LiveService, PageKeys, RoomLine,
@@ -20,7 +19,7 @@ use std::time::Duration;
 pub struct Outsider {
     pub service: Arc<dyn LiveService>,
     pub page: String,
-    pub copy: Box<dyn MergedDoc>,
+    pub copy: YrsDoc,
     pub cursors: Vec<Cursor>,
     pub ended: Option<EndReason>,
     pub refused: Vec<LiveRefusal>,
@@ -55,7 +54,7 @@ impl Outsider {
         Self {
             service,
             page: page.to_owned(),
-            copy: YrsMerge.open(WriterId::new(writer)).unwrap(),
+            copy: markdown_merge().open(WriterId::new(writer)).unwrap(),
             cursors: Vec::new(),
             ended: None,
             refused: Vec::new(),
@@ -171,7 +170,7 @@ impl Outsider {
 
     pub async fn adds(&mut self, text: &str) {
         self.hears().await;
-        self.splice(self.copy.text().len(), 0, text).await;
+        self.splice(self.copy.markdown().len(), 0, text).await;
     }
 
     pub async fn points(&mut self, at: Option<Vec<u8>>) {
@@ -294,11 +293,11 @@ pub async fn all_the_same(world: &World, outsiders: &mut [&mut Outsider]) -> Str
             outsider.stays().await;
         }
         let text = world.text().await;
-        let same = |one: &&mut Outsider| one.copy.text() == text && one.unplaced.is_empty();
+        let same = |one: &&mut Outsider| one.copy.markdown() == text && one.unplaced.is_empty();
         if outsiders.iter().all(same) {
             return text;
         }
     }
-    let seen: Vec<String> = outsiders.iter().map(|one| one.copy.text()).collect();
+    let seen: Vec<String> = outsiders.iter().map(|one| one.copy.markdown()).collect();
     panic!("here {:?}, outside {seen:?}", world.text().await);
 }

@@ -6,6 +6,7 @@ use super::signal::Cursor;
 use crate::domain::Then;
 use nessa_cloud_contract::{ChangePart, LiveMessageRequest, LivePage};
 use nessa_cloud_sealing::CONTENT_OVERHEAD;
+use nessa_docs::application::{Markdown, Merged};
 use nessa_docs::domain::{Author, AuthorKind, WriterId};
 use nessa_shared_docs_core::waits::replace_wait_ms;
 use nessa_timer::clock;
@@ -51,7 +52,7 @@ impl Carrier {
         let inspected = self.room()?.mirror.inspect(&change);
         let adds_letters = inspected.is_ok_and(|inspected| !inspected.writers.is_empty());
         if !adds_letters {
-            if text == self.room()?.mirror.text() {
+            if text == self.room()?.mirror.markdown() {
                 return Ok(());
             }
             if !self.changes_the_mirror(&change)? {
@@ -73,12 +74,12 @@ impl Carrier {
     }
 
     fn changes_the_mirror(&mut self, change: &[u8]) -> Kept<bool> {
-        let mut after = empty(&*self.ports.merge).ok_or(Then::AGAIN)?;
+        let mut after = empty().ok_or(Then::AGAIN)?;
         let mirror = &self.room()?.mirror;
         let whole = mirror.lacking(None).map_err(|_| Then::AGAIN)?;
         after.merge(&whole).map_err(|_| Then::AGAIN)?;
         after.merge(change).map_err(|_| Then::AGAIN)?;
-        Ok(after.text() != mirror.text())
+        Ok(after.markdown() != mirror.markdown())
     }
 
     async fn send(&mut self, stay: &mut Stay) -> Kept<()> {
@@ -167,7 +168,7 @@ impl Carrier {
         desk: &mut Desk,
         through: u64,
     ) -> Kept<LivePage> {
-        let nothing = empty(&*self.ports.merge).ok_or(Then::AGAIN)?.state();
+        let nothing = empty().ok_or(Then::AGAIN)?.state();
         let state = self.lacking(desk, &nothing).await?;
         self.side.fill(page, through, &state).await
     }

@@ -11,7 +11,7 @@ use nessa_cloud_contract::{
     LivePerson, LiveRefusal, Mode, Person, SavedContent,
 };
 use nessa_cloud_sealing::Entropy;
-use nessa_docs::application::{LiveEvents, LiveId, Outside, OutsidePresence};
+use nessa_docs::application::{LiveEvents, LiveId, Merged, Outside, OutsidePresence};
 use nessa_docs::domain::{Caller, DocId, PersonId, WriterId};
 use nessa_shared_docs_core::carry::{Next, Welcome};
 use nessa_shared_docs_core::waits::join_wait_ms;
@@ -170,7 +170,7 @@ impl Carrier {
 
     pub(super) fn enter(&mut self, id: &str) -> Kept<&mut Room> {
         if self.room.as_ref().is_none_or(|room| room.id != id) {
-            self.room = Room::new(id.to_owned(), &*self.ports.merge);
+            self.room = Room::new(id.to_owned());
         }
         self.room()
     }
@@ -368,8 +368,7 @@ impl Carrier {
         welcome: Welcome,
         saved: Option<SavedContent>,
     ) -> Kept<()> {
-        let merge = self.ports.merge.clone();
-        let fresh = || empty(&*merge).ok_or(Then::AGAIN);
+        let fresh = || empty().ok_or(Then::AGAIN);
         let room = self.room()?;
         let Ok(joined) = room.carry.joined(welcome) else {
             tracing::warn!(room = %room.id, "the live service's welcome does not add up");

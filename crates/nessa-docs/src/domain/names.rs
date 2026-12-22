@@ -23,23 +23,6 @@ macro_rules! text_name {
     )*};
 }
 
-macro_rules! number_name {
-    ($($name:ident: $number:ty),*) => {$(
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-        pub struct $name($number);
-
-        impl $name {
-            pub const fn new(value: $number) -> Self {
-                Self(value)
-            }
-
-            pub const fn get(self) -> $number {
-                self.0
-            }
-        }
-    )*};
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: RequestId,
@@ -47,4 +30,3 @@ pub struct Request {
 }
 
 text_name!(DocId, PersonId, RequestId, ThreadId);
-number_name!(SessionNumber: u64, WriterId: u32);

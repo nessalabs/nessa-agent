@@ -2,7 +2,7 @@ use super::carrier::{Carrier, Desk, Stay, ANSWER_WAIT};
 use super::page_side::Kept;
 use crate::domain::{Rest, Then};
 use nessa_cloud_contract::LivePage;
-use nessa_docs::application::{LiveEvent, Outside};
+use nessa_docs::application::{LiveEvent, Merged, Outside};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal};
 use nessa_shared_docs_core::switch::Step;
 use nessa_timer::clock;

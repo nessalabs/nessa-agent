@@ -1,4 +1,4 @@
-use nessa_docs::application::{DocMerge, MergedDoc};
+use nessa_docs::application::{markdown_merge, Merge, Merged, YrsDoc};
 use nessa_docs::domain::WriterId;
 use nessa_shared_docs_core::carry::Carry;
 
@@ -12,20 +12,20 @@ pub(super) struct Ours {
 pub(super) struct Room {
     pub(super) id: String,
     pub(super) carry: Carry,
-    pub(super) mirror: Box<dyn MergedDoc>,
+    pub(super) mirror: YrsDoc,
     pub(super) ours: Option<Ours>,
 }
 
-pub(super) fn empty(merge: &dyn DocMerge) -> Option<Box<dyn MergedDoc>> {
-    merge.open(NOBODY).ok()
+pub(super) fn empty() -> Option<YrsDoc> {
+    markdown_merge().open(NOBODY).ok()
 }
 
 impl Room {
-    pub(super) fn new(id: String, merge: &dyn DocMerge) -> Option<Self> {
+    pub(super) fn new(id: String) -> Option<Self> {
         Some(Self {
             id,
             carry: Carry::new(),
-            mirror: empty(merge)?,
+            mirror: empty()?,
             ours: None,
         })
     }

@@ -2,10 +2,10 @@ use async_trait::async_trait;
 use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_cloud_contract::Mode;
 use nessa_docs::application::{
-    AccessAsk, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, MergedDoc, Piece,
+    markdown_merge, AccessAsk, DocPorts, JoinedDoc, LiveDocs, LiveEvent, Markdown, Merge, Merged,
+    Piece, YrsDoc,
 };
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
-use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::{
@@ -69,7 +69,6 @@ impl World {
         let access = MemoryAccess::default();
         access.allow(&doc, &PersonId::new("ana"), Some(AccessAsk::Write));
         let doc_ports = DocPorts {
-            merge: Arc::new(YrsMerge),
             log: Arc::new(log),
             versions: Arc::new(versions),
             access: Arc::new(access.clone()),
@@ -107,10 +106,6 @@ impl World {
         world.carrying.follow(world.shared.clone(), 0);
         world.in_step().await;
         world
-    }
-
-    pub fn merge(&self) -> &dyn DocMerge {
-        &*self.doc_ports.merge
     }
 
     pub async fn stop(&mut self) {
@@ -164,7 +159,7 @@ impl World {
 
     pub async fn window(&self) -> Window {
         let joined = self.docs.join(&self.shared.doc, ana(), None).await.unwrap();
-        let mut copy = self.merge().open(joined.live.writer).unwrap();
+        let mut copy = markdown_merge().open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         Window { copy, joined }
     }
@@ -194,7 +189,6 @@ pub fn ports_over(
         live,
         keys,
         docs: docs.clone(),
-        merge: Arc::new(YrsMerge),
         names: names(),
         moving: Arc::new(ProcessAppMoving::new(
             env!("CARGO_BIN_EXE_nessa-move-app-content").into(),
@@ -205,7 +199,7 @@ pub fn ports_over(
 }
 
 pub struct Window {
-    pub copy: Box<dyn MergedDoc>,
+    pub copy: YrsDoc,
     pub joined: JoinedDoc,
 }
 
@@ -232,7 +226,7 @@ impl Window {
 
     pub async fn adds_to(&mut self, docs: &LiveDocs, text: &str) {
         self.hears().await;
-        let end = self.copy.text().len();
+        let end = self.copy.markdown().len();
         self.splice(docs, end, 0, text).await;
     }
 

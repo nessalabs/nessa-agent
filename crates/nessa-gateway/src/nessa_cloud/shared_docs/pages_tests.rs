@@ -12,7 +12,7 @@ use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef,
 use nessa_cloud_contract::{Mode, PageKind, PageRole};
 use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
 use nessa_docs::domain::{Author, DocId, PersonId};
-use nessa_docs::infrastructure::{ArtifactVersions, YrsMerge};
+use nessa_docs::infrastructure::ArtifactVersions;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog};
 use nessa_publish::application::Ledger;
 use nessa_publish::domain::{PageProblem, PageRecord};
@@ -151,14 +151,12 @@ impl Gateway {
             live: Arc::new(live.clone()),
             keys: Arc::new(keys.clone()),
             docs: Arc::new(LiveDocs::new(DocPorts {
-                merge: Arc::new(YrsMerge),
                 log: Arc::new(MemoryDocLog::default()),
                 versions: Arc::new(ArtifactVersions::new(self.artifacts.clone())),
                 access: Arc::new(access),
                 clock: Arc::new(ManualClock::default()),
                 document_bytes: 1 << 20,
             })),
-            merge: Arc::new(YrsMerge),
             names: Arc::new(Nobody),
             moving: Arc::new(NoApps),
             entropy: Arc::new(StandInEntropy::default()),

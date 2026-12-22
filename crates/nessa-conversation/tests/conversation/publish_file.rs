@@ -642,10 +642,11 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
             .any(|hold| hold.stored().digest() == stored.digest())
     };
 
+    let longest = "r".repeat(nessa_artifacts::application::WriteRequest::MAX_ID_BYTES);
     let mine = upload(b"# Plan\n\nmine\n").await;
     let written = fixture
         .service
-        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .revise(fixture.source.clone(), caller(&longest), ask(&mine, 1))
         .await
         .unwrap();
     assert_eq!((written.id, written.version), (id, 2));
@@ -653,7 +654,7 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     let mine = upload(b"# Plan\n\nmine\n").await;
     let again = fixture
         .service
-        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .revise(fixture.source.clone(), caller(&longest), ask(&mine, 1))
         .await
         .unwrap();
     let answered = nessa_artifacts::application::Written {
@@ -717,7 +718,7 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
         .unwrap();
     let after = fixture
         .service
-        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .revise(fixture.source.clone(), caller(&longest), ask(&mine, 1))
         .await;
     assert!(
         matches!(after, Err(ConversationError::ArtifactNotFound)),

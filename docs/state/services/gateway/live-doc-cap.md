@@ -9,7 +9,7 @@ summary: Someone else can take a document's last version while one is owed; the
 sourceRevision: "e7e0f5da5fb90753f32f60b1423a6bde020e80d4"
 sources:
   - design/features/gateway/live-docs.md
-  - crates/nessa-docs-core/src/saved_log.rs
+  - crates/nessa-docs-core/src/version_ledger.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
 diagramLinks: {}

@@ -10,7 +10,7 @@ summary: A version is a copy of the saved text at one place in the change log,
 sourceRevision: "19cbb9efa1e987212d6402bfc7a1f079d4de0e21"
 sources:
   - design/features/gateway/live-docs.md
-  - crates/nessa-docs-core/src/saved_log.rs
+  - crates/nessa-docs-core/src/version_ledger.rs
   - crates/nessa-docs-core/src/edits.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/infrastructure/artifact_versions.rs

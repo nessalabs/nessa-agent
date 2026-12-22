@@ -5,8 +5,7 @@ use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
 };
 use async_trait::async_trait;
-use nessa_docs_core::admission::is_outside;
-use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -319,13 +318,13 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
         return Err(corrupt("its head moved"));
     }
     let mut versioned: u64 = row.get(1)?;
-    if let (Some(author), Some(request)) = (&entry.author, &entry.request) {
+    if let Some((person, request)) = &entry.request {
         tx.execute(
             "INSERT INTO receipts(doc, person, request, ask, seq, version)
              VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 doc,
-                author.person.as_str(),
+                person.as_str(),
                 request.id.as_str(),
                 request.ask,
                 entry.head,
@@ -410,15 +409,15 @@ impl DocLog for SqlDocLog {
                  RETURNING next_writer",
                 params![doc],
             )?;
-            let writer = row.get::<u32>(0)? - 1;
-            if is_outside(writer) {
+            let writer = WriterId::new(row.get::<u32>(0)? - 1);
+            if writer.is_outside() {
                 return Err(corrupt("its writer numbers ran out"));
             }
             tx.execute(
                 "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)",
-                params![doc, writer, person],
+                params![doc, writer.get(), person],
             )?;
-            Ok(WriterId::new(writer))
+            Ok(writer)
         })
         .await
     }
