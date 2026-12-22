@@ -996,6 +996,26 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
+        let fixture = fixture().await;
+        let review = fixture.install("notes", &["list"]).await;
+        let issue = |request: &str, digest: Value| {
+            fixture.call(
+                "apps.issueCredential",
+                json!({ "requestId": request, "appId": "notes", "digest": digest }),
+            )
+        };
+        assert_eq!(
+            code_of(issue("c1", json!("0".repeat(64))).await),
+            "app_review_stale"
+        );
+        assert!(fixture.store.issued.lock().unwrap().is_empty());
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
+        let issued = payload(issue("c2", review["digest"].clone()).await);
+        assert_eq!(issued["capabilities"], json!(["list"]));
+    }
+
+    #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_on_the_sheet_is_never_issued() {
         let fixture = fixture().await;
         fixture
@@ -1147,6 +1167,67 @@ mod credentials {
             ),
             json!({ "requestId": "p2", "turnedOff": [] })
         );
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_019_permissions_answers_what_was_asked_for_and_what_is_off() {
+        let fixture = fixture().await;
+        fixture
+            .install_off("notes", &["send", "list", "allChats"], &["allChats"])
+            .await;
+        fixture.install("quiet", &[]).await;
+        let read = |app: &'static str| {
+            fixture.call("apps.permissions", json!({ "appId": app }))
+        };
+        assert_eq!(
+            payload(read("notes").await),
+            json!({ "requested": ["list", "send", "allChats"], "turnedOff": ["allChats"] })
+        );
+        for (request, on, off) in [("p1", true, json!([])), ("p2", false, json!(["allChats"]))] {
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": request, "appId": "notes", "permission": "allChats", "on": on }),
+                    )
+                    .await,
+            );
+            assert_eq!(payload(read("notes").await)["turnedOff"], off);
+            let issued = payload(
+                fixture
+                    .call(
+                        "apps.issueCredential",
+                        json!({ "requestId": format!("c-{request}"), "appId": "notes" }),
+                    )
+                    .await,
+            );
+            let mut wanted = vec!["list", "send"];
+            wanted.extend(on.then_some("allChats"));
+            assert_eq!(issued["capabilities"], json!(wanted));
+        }
+        assert_eq!(
+            payload(read("quiet").await),
+            json!({ "requested": [], "turnedOff": [] })
+        );
+        assert_eq!(code_of(read("gone").await), "app_not_installed");
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_019_a_permission_the_app_did_not_ask_for_is_refused() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list"]).await;
+        let recorded = fixture.kept.0.lock().unwrap().len();
+        for on in [true, false] {
+            let refused = fixture
+                .call(
+                    "apps.setPermission",
+                    json!({ "requestId": "p1", "appId": "notes", "permission": "allChats", "on": on }),
+                )
+                .await;
+            assert_eq!(code_of(refused), "app_permission_not_requested");
+        }
+        assert_eq!(fixture.kept.0.lock().unwrap().len(), recorded);
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -33,7 +33,6 @@ const host = vi.hoisted(() => ({
   runningInstalledApps: vi.fn(async () => [] as string[]),
   onInstalledAppsChanged: vi.fn(async (_handler: () => void) => () => undefined),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
-  installedAppHasCredential: vi.fn(async (_appId: string) => false),
   installedAppGrants: vi.fn(async (_appId: string) => ({
     requested: [] as string[],
     granted: [] as string[],
@@ -69,7 +68,6 @@ beforeEach(() => {
   host.stopInstalledApp.mockReset().mockResolvedValue(undefined)
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
-  host.installedAppHasCredential.mockReset().mockResolvedValue(false)
   // Dynamic apps here were installed with this computer's yes: their
   // program may run, so they are handed a credential.
   host.installedAppGrants
@@ -176,6 +174,7 @@ function keeping() {
       installed.set(appId, updated)
       return updated
     }),
+    permissions: vi.fn(async () => ({ requested: [], turnedOff: [] })),
     setPermission: vi.fn(async () => [] as AppCapability[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
@@ -369,7 +368,7 @@ it("hands a new app with a server its credential, and only that app", async () =
     turnedOff: [],
     mountedSidebar: false,
   })
-  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
+  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req", DIGEST)
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",
     "secret-for-notes",
@@ -379,16 +378,13 @@ it("hands a new app with a server its credential, and only that app", async () =
     host.handInstalledAppCredential.mock.invocationCallOrder[0] ?? 0,
   )
 
-  // Its launcher lost its credential: Open issues one before it runs.
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.handInstalledAppCredential.mock.invocationCallOrder[1]).toBeLessThan(
     host.openInstalledApp.mock.invocationCallOrder[0] ?? 0,
   )
-  // Still holding one, it is opened as it is.
-  host.installedAppHasCredential.mockResolvedValue(true)
   await press('[data-installed-app-open="notes"]')
-  expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
   expect(host.openInstalledApp).toHaveBeenCalledTimes(2)
 })
 
@@ -436,9 +432,10 @@ it("starts again an app opened while its credential was replaced", async () => {
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   host.stopInstalledApp.mockClear()
-  // Not running when asked; opened from the Dock while the new one was
-  // issued, so it started with the one issuing ended.
-  host.runningInstalledApps.mockResolvedValueOnce([]).mockResolvedValueOnce(["notes"])
+  host.runningInstalledApps
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(["notes"])
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
@@ -461,7 +458,6 @@ it("hands a page no credential", async () => {
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
-  expect(host.installedAppHasCredential).not.toHaveBeenCalled()
 })
 
 it("says the chats an app started, and Stop ends the ones still running", async () => {

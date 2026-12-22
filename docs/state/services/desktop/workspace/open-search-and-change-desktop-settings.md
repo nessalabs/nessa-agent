@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "a409dec107244568af539f1d0f470ab64b10d984"
+sourceRevision: "e9a8b5da5bb25ea40f995241ac611510ee302168"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -74,7 +74,8 @@ Plugins (PLUGIN-017, `ui/plugins-tab.tsx`) uses it to send each card on to
 the page that owns it. Plugins only reads its sources; the changes it
 starts are adding a plugin it offers (PLUGIN-018), which the installed apps'
 setup sheet asks about and installs, and updating one Nessa made to the
-version Nessa ships (PLUGIN-020), which asks there only when it asks for more.
+version Nessa ships (PLUGIN-020), which asks there only when it asks for more,
+and turning a permission of an installed one on or off (PLUGIN-019).
 `openTab` and a search hit's `go` select through one step; only
 `go` marks the result picked. A page that drills into an item of its own
 claims the page header with `useOwnHeader` (`SettingsOwnHeader`): while it

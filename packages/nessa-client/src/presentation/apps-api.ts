@@ -16,6 +16,7 @@ import {
   type AppsPackageResult,
   type AppsRevokeCredentialsResult,
   type AppsSetMountedResult,
+  type AppsPermissionsResult,
   type AppsSetPermissionResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
@@ -138,6 +139,7 @@ export type AppsApi = {
     requestId: string,
   ): Promise<readonly string[]>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -149,7 +151,11 @@ export type AppsApi = {
    * installed package requests (`AppReview.requestedCapabilities`), and any
    * credential the app held before is revoked. The secret is answered once.
    */
-  issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  issueCredential(
+    appId: string,
+    requestId: string,
+    digest?: string,
+  ): Promise<AppsIssueCredentialResult>
   /**
    * Revoke every credential issued to `appId`, then stop what it left
    * running; how many credentials were live.
@@ -334,6 +340,10 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       }
       return installedApp(answer.app)
     },
+    permissions: async (appId) =>
+      (await session.request(ProductMethod.AppsPermissions, {
+        appId,
+      })) as AppsPermissionsResult,
     setPermission: async (appId, permission, on, requestId) =>
       echoed(
         (await session.request(ProductMethod.AppsSetPermission, {
@@ -346,11 +356,12 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         undefined,
         "Invalid app permission response",
       ).turnedOff,
-    issueCredential: async (appId, requestId) =>
+    issueCredential: async (appId, requestId, digest) =>
       echoed(
         (await session.request(ProductMethod.AppsIssueCredential, {
           requestId,
           appId,
+          ...(digest === undefined ? {} : { digest }),
         })) as AppsIssueCredentialResult,
         requestId,
         appId,

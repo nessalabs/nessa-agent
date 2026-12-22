@@ -8,7 +8,6 @@ import {
   removeInstalledApp,
   runningInstalledApps,
   setInstalledAppGrant,
-  stopInstalledApp,
   type DesktopGrant,
   type InstalledAppGrants,
 } from "../../../host"
@@ -25,6 +24,7 @@ import {
   appSignsIn,
   handAppCredential,
   openStandaloneApp,
+  stopStandaloneApp,
 } from "../adapters/open-standalone-app"
 import { OutsideApps } from "./outside-apps"
 import { appName } from "../model/app-name"
@@ -185,7 +185,7 @@ export function InstalledAppsTab() {
   // shown may be older than a chat the app started since, or missing.
   const stop = (app: InstalledApp) =>
     run(`stop:${app.appId}`, async () => {
-      await stopInstalledApp(app.appId)
+      await stopStandaloneApp(app.appId)
       if (!gateway) return
       try {
         await gateway.stop(app.appId, requestId())
@@ -199,7 +199,7 @@ export function InstalledAppsTab() {
       if (!gateway) return
       // The app stops first, so none runs from bytes the gateway removed,
       // and its launcher goes once the gateway has removed it.
-      await stopInstalledApp(appId)
+      await stopStandaloneApp(appId)
       try {
         await gateway.uninstall(appId, requestId())
       } finally {

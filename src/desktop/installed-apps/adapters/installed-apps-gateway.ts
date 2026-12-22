@@ -13,6 +13,7 @@ import {
   type AppServerRuntime,
   type AppsApi,
   type AppsIssueCredentialResult,
+  type AppsPermissionsResult,
   type AppUpdate,
   type AppUpdateApproval,
   type CheckedAppPackage,
@@ -35,6 +36,7 @@ export interface InstalledAppsClient {
     | "catalogueRead"
     | "uninstall"
     | "setMounted"
+    | "permissions"
     | "setPermission"
     | "issueCredential"
     | "revokeCredentials"
@@ -71,13 +73,18 @@ export interface InstalledAppsGateway {
   catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
     permission: AppCapability,
     on: boolean,
     requestId: string,
   ): Promise<readonly AppCapability[]>
-  issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
+  issueCredential(
+    appId: string,
+    requestId: string,
+    digest?: string,
+  ): Promise<AppsIssueCredentialResult>
   /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
@@ -106,10 +113,11 @@ export function installedAppsGateway(
       (await connected()).apps.uninstall(appId, requestId),
     setMounted: async (appId, sidebar, requestId) =>
       (await connected()).apps.setMounted(appId, sidebar, requestId),
+    permissions: async (appId) => (await connected()).apps.permissions(appId),
     setPermission: async (appId, permission, on, requestId) =>
       (await connected()).apps.setPermission(appId, permission, on, requestId),
-    issueCredential: async (appId, requestId) =>
-      (await connected()).apps.issueCredential(appId, requestId),
+    issueCredential: async (appId, requestId, digest) =>
+      (await connected()).apps.issueCredential(appId, requestId, digest),
     revokeCredentials: async (appId, requestId) =>
       (await connected()).apps.revokeCredentials(appId, requestId),
     stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
@@ -153,6 +161,29 @@ export function refusalWords(cause: unknown): string {
       return "Apps aren’t available on this gateway right now."
     default:
       return "That didn’t work. Try again."
+  }
+}
+
+export function permissionUntouched(cause: unknown): boolean {
+  return (
+    cause instanceof NessaRpcError &&
+    ["app_permission_not_requested", "app_not_installed", "forbidden"].includes(
+      cause.code,
+    )
+  )
+}
+
+export function permissionRefusalWords(cause: unknown): string {
+  const code = cause instanceof NessaRpcError ? cause.code : undefined
+  switch (code) {
+    case "app_permission_not_requested":
+      return "It doesn’t ask for this any more."
+    case "app_not_installed":
+      return refusalWords(cause)
+    case "forbidden":
+      return "Only an administrator can change this."
+    default:
+      return "That didn’t finish, and it may be signed out. Try again."
   }
 }
 

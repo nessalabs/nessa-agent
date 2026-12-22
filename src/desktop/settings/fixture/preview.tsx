@@ -530,9 +530,11 @@ const pluginsAppsFixture = pluginsPreview
   ? sampleInstalledApps(
       params.get("apps") === "none"
         ? { installed: [] }
-        : params.get("apps") === "old"
-          ? { outdated: ["student-workspace"] }
-          : {},
+        : params.get("apps") === "lab"
+          ? { installed: ["student-workspace", "lab-notes"] }
+          : params.get("apps") === "old"
+            ? { outdated: ["student-workspace"] }
+            : {},
     )
   : undefined
 if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)

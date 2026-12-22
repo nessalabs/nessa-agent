@@ -184,9 +184,9 @@ describe("one app session per app in a window (PLUGIN-003, PLUGIN-015)", () => {
     expect(result.violation?.invariant).toBe(invariant)
   })
 
-  it("ends the app only when it is gone or asks for nothing", () => {
+  it("[PLUGIN-019|test|on-again-gives-it-back] ends the app only when it is gone, since what is turned off can be turned on again", () => {
     expect(issueEnds("app_not_installed")).toBe(true)
-    expect(issueEnds("app_requests_nothing")).toBe(true)
+    expect(issueEnds("app_requests_nothing")).toBe(false)
     expect(issueEnds("temporarily_unavailable")).toBe(false)
     expect(issueEnds(undefined)).toBe(false)
   })
