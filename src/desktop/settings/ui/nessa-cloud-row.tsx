@@ -5,7 +5,7 @@ import {
   type NessaCloudStatus,
 } from "@nessa/client"
 import { useVisibilityPoll } from "../../../clock"
-import { WhoCanUnlockRow } from "../../account-key"
+import { WhoCanUnlockRow } from "../../account-key/ui/who-can-unlock-row"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import {
   nessaCloudDetail,
@@ -375,7 +375,14 @@ export function NessaCloudRow({
           />
         ) : undefined}
       </ItemRow>
-      {account.sync ? <CloudSyncRow view={account.sync} account={account} /> : null}
+      {account.sync && signedIn ? (
+        <CloudSyncRow
+          key={`sync ${signedIn.userId}`}
+          view={account.sync}
+          account={account}
+          userId={signedIn.userId}
+        />
+      ) : null}
       {signedIn ? (
         <WhoCanUnlockRow key={signedIn.userId} account={signedIn.userId} />
       ) : null}

@@ -139,7 +139,7 @@ describe("the account key stand-in", () => {
 
   it("[CLOUDUI-011|test|create] a key is made once, and only beside a recovery code", async () => {
     const none: AccountKeyStanding = { kind: "none" }
-    const bare = inMemoryAccountKey(none, standInWorld().ports, false)
+    const bare = inMemoryAccountKey(none, standInWorld().ports, () => false)
     expect(await refusalFrom(bare.change("press-1", { kind: "create" }))).toEqual({
       kind: "recovery_code_missing",
     })

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import { createPortal, flushSync } from "react-dom"
 import { expect, it, vi } from "vitest"
 import { VaultProvider, useVaultChangeOwnership, useVaultUnlock } from "./provider"
+import { VaultDialog } from "./dialog"
 import { VaultPassphraseControl } from "./change-control"
 import {
   VaultRefusal,
@@ -109,7 +110,7 @@ it("keeps change recovery foreground after StrictMode replay, then explicitly op
     await act(async () =>
       root.render(
         <StrictMode>
-          <VaultProvider source={source}>
+          <VaultProvider dialog={VaultDialog} source={source}>
             <VaultPassphraseControl />
             <ProtectedUse result={result} />
           </VaultProvider>
@@ -146,7 +147,7 @@ it("releases foreground ownership on requester unmount without queueing an unloc
   document.body.append(host)
   const root = createRoot(host)
   const view = (children: ReactNode) => (
-    <VaultProvider source={source}>
+    <VaultProvider dialog={VaultDialog} source={source}>
       {children}
       <ProtectedUse result={result} />
     </VaultProvider>
@@ -180,7 +181,7 @@ it("releases the old foreground lease when its source is replaced", async () => 
   const root = createRoot(host)
   const result = vi.fn()
   const view = (source: VaultSource) => (
-    <VaultProvider source={source}>
+    <VaultProvider dialog={VaultDialog} source={source}>
       <VaultPassphraseControl />
       <ProtectedUse result={result} />
     </VaultProvider>
@@ -218,7 +219,7 @@ it("rejects an old source completion queued across replacement before foreground
   const root = createRoot(host)
   const result = vi.fn()
   const view = (source: VaultSource) => (
-    <VaultProvider source={source}>
+    <VaultProvider dialog={VaultDialog} source={source}>
       <VaultPassphraseControl />
       <ProtectedUse result={result} />
     </VaultProvider>
@@ -275,7 +276,7 @@ it("cancels a nonbusy delayed normal read before acquiring foreground ownership"
   try {
     await act(async () =>
       root.render(
-        <VaultProvider source={source}>
+        <VaultProvider dialog={VaultDialog} source={source}>
           <ForegroundProbe result={begun} />
           <ProtectedUse result={result} />
         </VaultProvider>,
@@ -315,7 +316,7 @@ it("refuses foreground takeover during an admitted normal unlock submission", as
   try {
     await act(async () =>
       root.render(
-        <VaultProvider source={source}>
+        <VaultProvider dialog={VaultDialog} source={source}>
           <ForegroundProbe result={begun} />
           <ProtectedUse result={result} />
         </VaultProvider>,
@@ -352,7 +353,7 @@ it("releases a pending change's UI ownership on unmount and ignores its late com
   const root = createRoot(host)
   const result = vi.fn()
   const view = (show: boolean) => (
-    <VaultProvider source={source}>
+    <VaultProvider dialog={VaultDialog} source={source}>
       {show ? <VaultPassphraseControl /> : null}
       <ProtectedUse result={result} />
     </VaultProvider>
@@ -387,7 +388,7 @@ it("a stale requester release cannot remove a newer foreground owner", async () 
   try {
     await act(async () =>
       root.render(
-        <VaultProvider source={source}>
+        <VaultProvider dialog={VaultDialog} source={source}>
           <ForegroundProbe result={begun} label="first" />
           <ForegroundProbe result={begun} label="second" />
           <ProtectedUse result={result} />

@@ -203,6 +203,15 @@ impl ArtifactRecords for FaultyRecords {
             .await
     }
 
+    async fn owned(
+        &self,
+        owner: Owner,
+        after: Option<ArtifactId>,
+        limit: usize,
+    ) -> Result<Vec<Changed>, RecordsError> {
+        self.through(self.inner.owned(owner, after, limit)).await
+    }
+
     async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError> {
         self.through(self.inner.artifact(id)).await
     }

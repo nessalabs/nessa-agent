@@ -55,15 +55,16 @@ const trip = here(tripArtifacts.trip)
 function sourcesOf(query: string): Required<CloudSources> {
   const scene = sampleCloudScene(`?cloud=${query}`)
   if (!scene) throw new Error("No scene")
-  const { publish, copies, accountKey, usage } = sampleCloud(scene, {
+  const { publish, copies, accountKey, usage, vaultHere } = sampleCloud(scene, {
     now: () => testNow,
     after: (_ms, run) => {
       run()
       return () => {}
     },
   })
-  if (!publish || !copies || !accountKey || !usage) throw new Error("A part is missing")
-  return { publish, copies, accountKey, usage }
+  if (!publish || !copies || !accountKey || !usage || !vaultHere)
+    throw new Error("A part is missing")
+  return { publish, copies, accountKey, usage, vaultHere }
 }
 
 describe("the sample window's cloud", () => {

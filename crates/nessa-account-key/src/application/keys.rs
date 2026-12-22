@@ -280,10 +280,14 @@ impl AccountKeys {
         self.replaced.send_modify(|times| *times += 1);
     }
 
+    pub(super) fn nobody_is_ready(&self) {
+        self.ready.tells_nobody();
+    }
+
     pub(super) async fn open(&self) -> Result<Open, AccountKeyProblem> {
         let opened = self.open_now().await;
         if opened.is_err() {
-            self.ready.tells_nobody();
+            self.nobody_is_ready();
         }
         opened
     }

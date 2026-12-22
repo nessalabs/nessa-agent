@@ -9,14 +9,10 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { FailureState } from "@nessa-ui/react/failure-art"
 import { CopyErrorDetails } from "../ui/copy-error-details"
-import {
-  idleSurface,
-  surfaceLoadStep,
-  type SurfaceLoad,
-  type SurfaceLoadEvent,
-} from "./surface-load"
+import { createPortal } from "react-dom"
+import type { SurfaceLoad } from "./surface-load"
 import { reloadWindow } from "../../host/window"
-import { registerSurface } from "./surface-registry"
+import { lazyCode, SurfaceLoadFailure } from "./lazy-code"
 import "./lazy-surface.css"
 
 export type SurfaceModule<P> = Promise<{ readonly default: ComponentType<P> }>
@@ -31,68 +27,27 @@ export function lazySurface<P extends object>(
   name: string,
   importModule: () => SurfaceModule<P>,
 ): LazySurface<P> {
-  let state = idleSurface
-  let loaded: ComponentType<P> | undefined
-  let pending: Promise<ComponentType<P>> = Promise.reject(
-    new Error(`${name} was never asked for`),
-  )
-  pending.catch(() => {})
-  const apply = (event: SurfaceLoadEvent) => {
-    const step = surfaceLoadStep(state, event)
-    state = step.state
-    return step.start
-  }
-  const request = () => {
-    if (!apply({ type: "request" })) return pending
-    pending = importModule().then(
-      (module) => {
-        apply({ type: "resolved" })
-        loaded = module.default
-        return module.default
-      },
-      (cause: unknown) => {
-        apply({ type: "rejected" })
-        throw new SurfaceLoadFailure(name, cause)
-      },
-    )
-    pending.catch(() => {})
-    return pending
-  }
-  const Waiting: ComponentType<P> = lazy(() =>
-    request().then((component) => ({ default: component })),
-  )
+  const code = lazyCode(name, importModule)
+  const Waiting: ComponentType<P> = lazy(code.request)
   function Surface(props: P) {
-    const Drawn = state.kind === "ready" && loaded ? loaded : Waiting
+    const Drawn = code.loaded()?.default ?? Waiting
     return <Drawn {...props} />
   }
   Surface.displayName = `LazySurface(${name})`
-  const surface: LazySurface<P> = {
-    Surface,
-    preload: () =>
-      request().then(
-        () => {},
-        () => {},
-      ),
-    load: () => state,
-  }
-  registerSurface(surface)
-  return surface
+  return { Surface, preload: code.preload, load: code.load }
 }
 
-export class SurfaceLoadFailure extends Error {
-  constructor(
-    readonly surface: string,
-    cause: unknown,
-  ) {
-    super(`${surface} did not load`, { cause })
-  }
-}
+export { SurfaceLoadFailure }
 
 export const WindowReload = createContext<() => void>(reloadWindow)
 
 export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
-  | { readonly place: "overlay"; readonly onClose: () => void }
-  | { readonly place: "inline"; readonly onClose?: never }
+  | {
+      readonly place: "overlay"
+      readonly onClose: () => void
+      readonly container?: HTMLElement | null
+    }
+  | { readonly place: "inline"; readonly onClose?: never; readonly container?: never }
 )
 
 export interface WindowFailure {
@@ -208,8 +163,8 @@ export class SurfaceBoundary extends Component<
     const { failure } = this.state
     if (!failure) return this.props.children
     const loading = failure.error instanceof SurfaceLoadFailure
-    const { onClose } = this.props
-    return (
+    const { onClose, container } = this.props
+    const drawn = (
       <div
         className={
           this.props.place === "overlay"
@@ -249,5 +204,6 @@ export class SurfaceBoundary extends Component<
         />
       </div>
     )
+    return container ? createPortal(drawn, container) : drawn
   }
 }

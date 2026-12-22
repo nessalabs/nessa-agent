@@ -93,6 +93,13 @@ pub trait ArtifactRecords: Send + Sync {
         at_ms: u64,
     ) -> Result<Vec<Changed>, RecordsError>;
 
+    async fn owned(
+        &self,
+        owner: Owner,
+        after: Option<ArtifactId>,
+        limit: usize,
+    ) -> Result<Vec<Changed>, RecordsError>;
+
     async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError>;
 
     async fn versions(&self, id: ArtifactId) -> Result<Vec<ArtifactVersion>, RecordsError>;

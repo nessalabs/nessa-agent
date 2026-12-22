@@ -34,7 +34,7 @@ import { describedAgentsByGateway } from "./settings/adapters/described-agents"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
-} from "./settings/ui/environment-context"
+} from "./settings/ui/environments-provider"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
@@ -54,7 +54,7 @@ import {
   enterpriseGateway,
   type EnterpriseClient,
   type EnterpriseGateway,
-} from "./settings/enterprise"
+} from "./settings/enterprise/adapters/enterprise-gateway"
 import {
   usageGateway,
   type UsageClient,
@@ -573,10 +573,11 @@ export function createDesktopDependencies(
         initialChosen: options.initialWorkspaceChosen,
       })
     : undefined
+  const activeGatewayId = () =>
+    activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID
   const activeWorkspaceClient = async (): Promise<WindowGatewayClient> => {
     if (!source) throw new Error("No gateway connected.")
-    const id = activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID
-    return (await clientOf(id)) as WindowGatewayClient
+    return (await clientOf(activeGatewayId())) as WindowGatewayClient
   }
   const toasts = createToasts({ now, after })
   const sshHosts =
@@ -735,6 +736,7 @@ export function createDesktopDependencies(
     : samples?.installedApps
   const settingsGateways = (
     connected: () => Promise<WindowGatewayClient>,
+    gatewayId: () => string,
   ): WorkspaceSettingsGateways => {
     const open = options.openInBrowser ?? openInBrowser(false)
     return {
@@ -751,6 +753,7 @@ export function createDesktopDependencies(
           visible: () => document.visibilityState === "visible",
           after,
         }),
+        vaultHere: () => gatewayId() === LOCAL_GATEWAY_ID,
       },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
       replyStyle: replyStyleGateway(connected),
@@ -765,7 +768,10 @@ export function createDesktopDependencies(
   const settingsGatewaysOf = (id: string): WorkspaceSettingsGateways => {
     const held = settingsGatewaysById.get(id)
     if (held) return held
-    const made = settingsGateways(async () => (await clientOf(id)) as WindowGatewayClient)
+    const made = settingsGateways(
+      async () => (await clientOf(id)) as WindowGatewayClient,
+      () => id,
+    )
     settingsGatewaysById.set(id, made)
     return made
   }
@@ -779,7 +785,7 @@ export function createDesktopDependencies(
     chat: environmentChatSettings(environments, settingsGatewaysOf),
   }
   const activeGateways = source
-    ? settingsGateways(activeWorkspaceClient)
+    ? settingsGateways(activeWorkspaceClient, activeGatewayId)
     : noSettingsGateways
   return {
     workspace,
