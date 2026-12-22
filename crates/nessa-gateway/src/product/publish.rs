@@ -222,6 +222,7 @@ fn elsewhere(now: &Elsewhere) -> PageChangedDetails {
         seen: now.seen,
         change: now.change,
         release: now.release.clone(),
+        person_id: None,
         by: now.by.clone(),
         at: now.at_ms,
     }
