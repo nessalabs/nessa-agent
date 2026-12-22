@@ -1,7 +1,7 @@
 use crate::{
     placeholders::numbered,
     value::{values, Value},
-    Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
+    Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
 use bytes::{BufMut, BytesMut};
 use nessa_deployment::Fenced;
@@ -12,7 +12,10 @@ use std::{
     error::Error,
     sync::{mpsc, Arc},
 };
-use tokio_postgres::types::{self, IsNull, Type};
+use tokio_postgres::{
+    types::{self, IsNull, Type},
+    IsolationLevel,
+};
 
 const FENCE_TABLE: &str = "nessa_store_fence";
 
@@ -182,8 +185,8 @@ enum Command {
 }
 
 impl Engine for PostgresEngine {
-    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
-        if self.read_only && fenced.is_some() {
+    fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
+        if self.read_only && matches!(access, Access::Fenced(_)) {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
@@ -201,7 +204,11 @@ impl Engine for PostgresEngine {
                     return;
                 }
             };
-            let transaction = match client.transaction().await {
+            let mut transaction = client.build_transaction();
+            if access == Access::Snapshot {
+                transaction = transaction.isolation_level(IsolationLevel::RepeatableRead);
+            }
+            let transaction = match transaction.start().await {
                 Ok(transaction) => transaction,
                 Err(error) => {
                     let _ = started.send(Err(error.into()));
@@ -213,7 +220,7 @@ impl Engine for PostgresEngine {
                     opened(&transaction, &schema, component, version).await?;
                 }
                 transaction.batch_execute(&search_path).await?;
-                if let Some(epoch) = fenced {
+                if let Access::Fenced(epoch) = access {
                     let answer = fence.check(&transaction, epoch).await?;
                     if !crate::fence_off() {
                         admitted(answer)?;

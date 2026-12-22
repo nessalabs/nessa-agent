@@ -1,0 +1,263 @@
+import { useMemo, useState, type DragEvent, type ReactElement } from "react"
+import { FolderTile } from "@nessa-ui/react/folder-tile"
+import { DesktopIcon } from "../../ui/icons"
+import { IconButton } from "../../ui/icon-button"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+  MenuSeparator,
+  MenuShortcut,
+  useAfterMenuCloses,
+} from "../../ui/menu"
+import { folderKey, newFolderName, type LibraryFolder } from "../model/library-folders"
+import { sameFolder } from "../model/library-place"
+import { useFocusKept } from "./use-focus-kept"
+import { pendingOn } from "./use-library-folders"
+import type { LibraryShelf } from "./use-library-shelf"
+
+export interface LibraryMaking {
+  readonly artifact?: () => void
+  readonly folder?: () => void
+  readonly busy?: boolean
+}
+
+export function folderMaking(shelf: LibraryShelf, clear: () => void): LibraryMaking {
+  if (!shelf.folders.offered || shelf.place.folder !== null) return {}
+  return {
+    busy: shelf.folders.busy,
+    folder: () => {
+      clear()
+      shelf.go({ type: "newFolder" })
+    },
+  }
+}
+
+const makesNothing = (making: LibraryMaking) => !making.artifact && !making.folder
+
+function MakingItems({
+  making,
+  choose,
+}: {
+  making: LibraryMaking
+  choose: (action: () => void) => () => void
+}) {
+  return (
+    <>
+      {making.artifact ? (
+        <MenuItem onSelect={choose(making.artifact)}>
+          <DesktopIcon name="file" size={16} aria-hidden="true" />
+          New artifact
+        </MenuItem>
+      ) : null}
+      {making.folder ? (
+        <MenuItem
+          data-library-new="folder"
+          disabled={making.busy ?? false}
+          onSelect={choose(making.folder)}
+        >
+          <DesktopIcon name="folderAdd" size={16} aria-hidden="true" />
+          New folder
+        </MenuItem>
+      ) : null}
+    </>
+  )
+}
+
+export function LibraryArea({
+  making,
+  children,
+}: {
+  making: LibraryMaking
+  children: ReactElement
+}) {
+  const after = useAfterMenuCloses()
+  return (
+    <ContextMenu onOpenChange={after.onOpenChange}>
+      <ContextMenuTrigger
+        asChild
+        disabled={makesNothing(making)}
+        onContextMenuCapture={(event) => {
+          const { target, currentTarget } = event
+          if (!(target instanceof Element)) return
+          const typing = target.closest("input, textarea") !== null
+          const floating = !currentTarget.contains(target)
+          if (floating && !typing) event.preventDefault()
+          if (floating || typing) event.stopPropagation()
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={after.onCloseAutoFocus}>
+        <MakingItems making={making} choose={after.choose} />
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+export function LibraryAdd({ making }: { making: LibraryMaking }) {
+  const after = useAfterMenuCloses()
+  if (makesNothing(making)) return null
+  return (
+    <DropdownMenu onOpenChange={after.onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <IconButton icon="add" label="New" data-library-add="" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={after.onCloseAutoFocus}>
+        <MakingItems making={making} choose={after.choose} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
+  const { folders, tiles, place, go } = shelf
+  const [over, setOver] = useState<string | null>(null)
+  const naming = place.naming?.kind === "new"
+  const making = folders.pending?.kind === "create" ? folders.pending : null
+  const drafting = naming || making !== null
+  const focus = useFocusKept(
+    useMemo(
+      () => [...tiles.map(folderKey), ...(drafting ? ["draft"] : [])],
+      [tiles, drafting],
+    ),
+  )
+  const unread = folders.failed && (folders.busy || !shelf.narrowed)
+  const note = unread ? (
+    <p className="library-note library-folders-failed">
+      Couldn’t read your folders.{" "}
+      <button type="button" className="library-again" onClick={folders.retry}>
+        Try again
+      </button>
+    </p>
+  ) : null
+  if (tiles.length === 0 && !drafting) return note
+  return (
+    <>
+      {note}
+      <ul
+        role="list"
+        aria-label="Folders"
+        className="library-own-folders"
+        data-library-own-folders
+        {...focus}
+      >
+        {tiles.map((folder) => (
+          <li key={folderKey(folder)}>
+            <Folder
+              folder={folder}
+              shelf={shelf}
+              over={over === folderKey(folder)}
+              onOver={setOver}
+            />
+          </li>
+        ))}
+        {naming ? (
+          <li>
+            <FolderTile
+              name={newFolderName}
+              renaming
+              onRenameEnd={(name) => {
+                go({ type: "named" })
+                folders.create(name)
+              }}
+            />
+          </li>
+        ) : making ? (
+          <li>
+            <FolderTile name={making.name} aria-disabled aria-busy />
+          </li>
+        ) : null}
+      </ul>
+    </>
+  )
+}
+
+function Folder({
+  folder,
+  shelf: { folders, place, go },
+  over,
+  onOver,
+}: {
+  folder: LibraryFolder
+  shelf: LibraryShelf
+  over: boolean
+  onOver: (key: string | null) => void
+}) {
+  const after = useAfterMenuCloses()
+  const pending = pendingOn(folders.pending, folder)
+  const renaming =
+    place.naming?.kind === "rename" && sameFolder(place.naming.folder, folder)
+  const name = pending?.kind === "rename" ? pending.name : folder.name
+  const rename = () => go({ type: "renameFolder", folder })
+  const remove = () => folders.remove(folder)
+  const canDrop = folders.mayDrop(folder)
+  const leave = (event: DragEvent<HTMLButtonElement>) => {
+    const { relatedTarget, currentTarget } = event
+    if (!(relatedTarget instanceof Node) || !currentTarget.contains(relatedTarget))
+      onOver(null)
+  }
+  return (
+    <ContextMenu onOpenChange={after.onOpenChange}>
+      <ContextMenuTrigger asChild>
+        <FolderTile
+          name={name}
+          data-library-own-folder={folder.name}
+          aria-busy={pending !== null || undefined}
+          renaming={renaming}
+          onRenameEnd={(next) => {
+            go({ type: "named" })
+            if (next !== null) folders.rename(folder, next)
+          }}
+          dropTarget={over && canDrop}
+          aria-keyshortcuts="F2 Delete Meta+Backspace"
+          onClick={() => go({ type: "folder", folder })}
+          onKeyDown={(event) => {
+            if (folders.busy || event.repeat) return
+            if (event.key === "F2") rename()
+            else if (
+              event.key === "Delete" ||
+              (event.metaKey && event.key === "Backspace")
+            )
+              remove()
+            else return
+            event.preventDefault()
+          }}
+          onDragOver={(event) => {
+            if (!canDrop) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = "move"
+            onOver(folderKey(folder))
+          }}
+          onDragLeave={leave}
+          onDrop={(event) => {
+            onOver(null)
+            if (!canDrop || !folders.carried) return
+            event.preventDefault()
+            folders.move(folders.carried, folder)
+          }}
+        />
+      </ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={after.onCloseAutoFocus}>
+        <MenuItem onSelect={() => go({ type: "folder", folder })}>
+          <DesktopIcon name="open" size={16} aria-hidden="true" />
+          Open
+        </MenuItem>
+        <MenuItem disabled={folders.busy} onSelect={after.choose(rename)}>
+          <DesktopIcon name="rename" size={16} aria-hidden="true" />
+          Rename
+          <MenuShortcut>F2</MenuShortcut>
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem disabled={folders.busy} onSelect={remove}>
+          <DesktopIcon name="delete" size={16} aria-hidden="true" />
+          Delete folder
+        </MenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}

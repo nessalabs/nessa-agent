@@ -1,0 +1,53 @@
+use nessa_auth::domain::Owner;
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
+};
+use nessa_sdk::domain::common::value_objects::MediaType;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VersionDraft {
+    pub media_type: MediaType,
+    pub source: ArtifactSource,
+    pub author: ActionContext,
+    pub contributors: Vec<ActionContext>,
+    pub recorded_at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactVersion {
+    pub number: u32,
+    pub file: PublishedFile,
+    pub source: ArtifactSource,
+    pub author: ActionContext,
+    pub contributors: Vec<ActionContext>,
+    pub recorded_at_ms: u64,
+    pub replaced: Option<ArtifactReplacement>,
+    pub comment: Option<ArtifactId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Artifact {
+    pub id: ArtifactId,
+    pub owner: Owner,
+    pub name: ArtifactName,
+    pub made_in: Option<ConversationId>,
+    pub created_at_ms: u64,
+    pub change: u64,
+    pub held: u64,
+    pub newest: ArtifactVersion,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatLink {
+    pub conversation: ConversationId,
+    pub name: Option<ArtifactName>,
+    pub linked_at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedArtifact {
+    pub link: ChatLink,
+    pub artifact: Artifact,
+}

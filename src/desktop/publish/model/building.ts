@@ -1,0 +1,153 @@
+import type { PageClash } from "./clash"
+import type { PageDraft, PublishedPage } from "./page"
+import type { BuildingChange, OverPageChange, PageChange } from "./page-change"
+import type { PagePerson } from "./people"
+
+export interface Building {
+  readonly page: PublishedPage
+  readonly clash: PageClash | null
+}
+
+export type ClashStep =
+  | { readonly kind: "settled" }
+  | { readonly kind: "merging"; readonly clash: PageClash }
+  | {
+      readonly kind: "behind" | "failed"
+      readonly clash: PageClash
+      readonly merge: BuildingChange
+    }
+  | {
+      readonly kind: "merged"
+      readonly clash: PageClash
+      readonly version: number
+      readonly publish: OverPageChange
+    }
+
+export type DraftStep =
+  | { readonly kind: "none" }
+  | { readonly kind: "old"; readonly draft: PageDraft }
+  | {
+      readonly kind: "open"
+      readonly draft: PageDraft
+      readonly publish: OverPageChange
+    }
+
+export function clashStep({ page, clash }: Building): ClashStep {
+  if (clash === null) return { kind: "settled" }
+  const { merge, change: overClash } = clash
+  switch (merge.kind) {
+    case "merging":
+      return { kind: "merging", clash }
+    case "not_started":
+    case "failed":
+      return {
+        kind: merge.kind === "failed" ? "failed" : "behind",
+        clash,
+        merge: { kind: "merge", pageId: page.pageId, overClash },
+      }
+    case "merged": {
+      const version = Math.max(merge.version, page.ready?.version ?? 0)
+      const { pageId, change: over } = page
+      return {
+        kind: "merged",
+        clash,
+        version,
+        publish: { kind: "update", pageId, version, over },
+      }
+    }
+  }
+}
+
+export function draftStep({ draft, pageId, change: over }: PublishedPage): DraftStep {
+  if (!draft) return { kind: "none" }
+  if (!draft.hasLive) return { kind: "old", draft }
+  const { releaseId } = draft
+  return { kind: "open", draft, publish: { kind: "make_live", pageId, releaseId, over } }
+}
+
+export function nextDraft({
+  artifact,
+  ready,
+  draft,
+  pageId,
+}: PublishedPage): Extract<BuildingChange, { kind: "publish_draft" }> | undefined {
+  if (!artifact || !ready || ready.version === draft?.version) return undefined
+  return {
+    kind: "publish_draft",
+    pageId,
+    artifact,
+    version: ready.version,
+    ...(draft ? { replaces: draft.releaseId } : {}),
+  }
+}
+
+export function isSamePress(one: unknown, other: unknown): boolean {
+  return JSON.stringify(one) === JSON.stringify(other)
+}
+
+export function buildingAwaits(building: Building, change: PageChange): boolean {
+  const { page } = building
+  switch (change.kind) {
+    case "update": {
+      const step = clashStep(building)
+      return step.kind === "merged" && isSamePress(step.publish, change)
+    }
+    case "make_live": {
+      const step = draftStep(page)
+      return step.kind === "open" && isSamePress(step.publish, change)
+    }
+    case "publish_draft":
+      return isSamePress(nextDraft(page), change)
+    case "close_draft":
+      return page.draft?.releaseId === change.releaseId
+    case "merge": {
+      const step = clashStep(building)
+      return "merge" in step && isSamePress(step.merge, change)
+    }
+    default:
+      return false
+  }
+}
+
+export function hasInvited(
+  people: readonly PagePerson[],
+  invite: Extract<PageChange, { kind: "invite" }>,
+): boolean {
+  return people.some(
+    ({ email, role }) =>
+      role === invite.role && email?.toLowerCase() === invite.email.toLowerCase(),
+  )
+}
+
+export function peopleAwait(people: readonly PagePerson[], change: PageChange): boolean {
+  switch (change.kind) {
+    case "invite":
+      return !hasInvited(people, change)
+    case "remove_person":
+      return people.some(
+        ({ personId, change: at }) =>
+          personId === change.personId && at === change.overPerson,
+      )
+    default:
+      return false
+  }
+}
+
+export function buildersOf(people: readonly PagePerson[]): readonly PagePerson[] {
+  return people.filter(({ role }) => role === "owner" || role === "build")
+}
+
+export function mayInvite({ yourRole }: PublishedPage): boolean {
+  return yourRole === "owner"
+}
+
+export function mayBuild({ yourRole }: PublishedPage): boolean {
+  return yourRole === "owner" || yourRole === "build"
+}
+
+export function isMissingHere({ page, clash }: Building): boolean {
+  const { artifact, liveVersion, releaseId } = page
+  return (
+    !artifact || (clash === null && releaseId !== undefined && liveVersion === undefined)
+  )
+}

@@ -56,6 +56,7 @@ export {
   SettingsHost,
   useSettingsOpening,
 } from "./ui/settings-view"
+export { EnvironmentsProvider } from "./ui/environment-context"
 export { useUsageAccess } from "./ui/teams-context"
 export { useMockedAgents } from "./ui/use-mocked-agents"
 export {
@@ -99,7 +100,10 @@ export {
   type NativeHooksClient,
   type NativeHooksGateway,
 } from "./adapters/native-hooks-gateway"
-export { AgentRuntimesProvider } from "./ui/agent-runtimes-provider"
+export {
+  AgentRuntimesProvider,
+  type AgentDescriptionsOf,
+} from "./ui/agent-runtimes-provider"
 export type { AgentRuntimesHost } from "./ui/agent-runtimes-context"
 export {
   agentRuntimesGateway,

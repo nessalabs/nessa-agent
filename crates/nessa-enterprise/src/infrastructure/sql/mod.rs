@@ -512,7 +512,7 @@ impl EnterpriseFeed for SqlEnterpriseStore {
         let max_age_ms = self.max_age_ms;
         self.blocking(move |store| {
             let dialect = store.dialect();
-            store.read(|tx| {
+            store.read_locking(|tx| {
                 hold_write_row(tx, dialect)?;
                 view_in(
                     &mut Writer(tx),

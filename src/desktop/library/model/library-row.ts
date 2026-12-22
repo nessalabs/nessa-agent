@@ -38,7 +38,7 @@ export function whenOf(
   if (sort === "newest" || row.recentAt === undefined) return ago(row.recordedAt, now)
   return row.openedAt === row.recentAt
     ? `Opened ${ago(row.recentAt, now)}`
-    : `Published ${ago(row.recentAt, now)}`
+    : `Updated ${ago(row.recentAt, now)}`
 }
 
 export function fileOf(row: LibraryRow): FilePart {

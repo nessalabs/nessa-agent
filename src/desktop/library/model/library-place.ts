@@ -1,0 +1,122 @@
+import type { ArtifactPlace } from "../../cloud/model/copies"
+
+export type LibraryTab = "recents" | "artifacts" | "projects"
+
+export type LibraryWhere = "any" | ArtifactPlace
+
+export interface FolderRef {
+  readonly gatewayId: string
+  readonly folderId: string
+}
+
+export type FolderNaming =
+  { readonly kind: "new" } | { readonly kind: "rename"; readonly folder: FolderRef }
+
+export interface LibraryPlace {
+  readonly tab: LibraryTab
+  readonly project: string | null
+  readonly folder: FolderRef | null
+  readonly where: LibraryWhere
+  readonly naming: FolderNaming | null
+}
+
+export type LibraryPlaceEvent =
+  | { readonly type: "tab"; readonly tab: LibraryTab }
+  | { readonly type: "project"; readonly project: string }
+  | { readonly type: "folder"; readonly folder: FolderRef }
+  | { readonly type: "up" }
+  | { readonly type: "top" }
+  | { readonly type: "where"; readonly where: LibraryWhere }
+  | { readonly type: "newFolder" }
+  | { readonly type: "renameFolder"; readonly folder: FolderRef }
+  | { readonly type: "named" }
+  | { readonly type: "folders"; readonly folders: readonly FolderRef[] }
+  | {
+      readonly type: "openAt"
+      readonly tab?: LibraryTab
+      readonly where?: LibraryWhere
+    }
+
+export const libraryStart: LibraryPlace = {
+  tab: "recents",
+  project: null,
+  folder: null,
+  where: "any",
+  naming: null,
+}
+
+export function projectPlace(project: string): LibraryPlace {
+  return { ...libraryStart, tab: "artifacts", project }
+}
+
+export function sameFolder(a: FolderRef | null, b: FolderRef | null): boolean {
+  return a === null || b === null
+    ? a === b
+    : a.gatewayId === b.gatewayId && a.folderId === b.folderId
+}
+
+export function browsingProjects(place: LibraryPlace): boolean {
+  return place.tab === "projects" && place.project === null && place.folder === null
+}
+
+export function showsFolders(place: LibraryPlace): boolean {
+  return place.folder === null && (place.project !== null || place.tab === "artifacts")
+}
+
+export function stepLibraryPlace(
+  place: LibraryPlace,
+  event: LibraryPlaceEvent,
+): LibraryPlace {
+  switch (event.type) {
+    case "tab":
+      return { ...place, tab: event.tab, project: null, folder: null, naming: null }
+    case "project":
+      return { ...place, project: event.project, folder: null, naming: null }
+    case "folder":
+      return showsFolders(place)
+        ? { ...place, folder: event.folder, naming: null }
+        : place
+    case "up":
+      return place.folder !== null
+        ? { ...place, folder: null, naming: null }
+        : { ...place, project: null, naming: null }
+    case "top":
+      return { ...place, project: null, folder: null, naming: null }
+    case "where":
+      return { ...place, where: event.where }
+    case "newFolder":
+      return {
+        ...place,
+        tab: place.project === null ? "artifacts" : place.tab,
+        folder: null,
+        where: "any",
+        naming: { kind: "new" },
+      }
+    case "renameFolder":
+      return showsFolders(place)
+        ? { ...place, naming: { kind: "rename", folder: event.folder } }
+        : place
+    case "named":
+      return place.naming === null ? place : { ...place, naming: null }
+    case "folders":
+      return withFolders(place, event.folders)
+    case "openAt":
+      return {
+        ...libraryStart,
+        tab: event.tab ?? "artifacts",
+        where: event.where ?? "any",
+      }
+  }
+}
+
+function withFolders(place: LibraryPlace, folders: readonly FolderRef[]): LibraryPlace {
+  const exists = (folder: FolderRef) => folders.some((each) => sameFolder(each, folder))
+  const lostFolder = place.folder !== null && !exists(place.folder)
+  const lostNaming = place.naming?.kind === "rename" && !exists(place.naming.folder)
+  if (!lostFolder && !lostNaming) return place
+  return {
+    ...place,
+    folder: lostFolder ? null : place.folder,
+    naming: lostNaming ? null : place.naming,
+  }
+}
