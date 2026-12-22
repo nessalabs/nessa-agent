@@ -18,6 +18,7 @@ const chats = [
   { kind: "channel", id: "a", gatewayId: "guest:k.1" },
 ] as const
 const apps = ["student-workspace", "notes"] as const
+const pages = [undefined, "trip", "notes-page"] as const
 const states: SidebarViewState[] = [
   ...(["tasks", "places"] as const).flatMap((view) =>
     sidebarPlaces.map((place) => ({ view, place: place.id, shared: null, appId: null })),
@@ -30,12 +31,15 @@ const states: SidebarViewState[] = [
       appId: null,
     })),
   ),
-  ...sidebarPlaces.map((place) => ({
-    view: "library" as const,
-    place: place.id,
-    shared: null,
-    appId: null,
-  })),
+  ...sidebarPlaces.flatMap((place) =>
+    pages.map((page) => ({
+      view: "library" as const,
+      place: place.id,
+      shared: null,
+      appId: null,
+      ...(page === undefined ? {} : { page }),
+    })),
+  ),
   ...sidebarPlaces.flatMap((place) =>
     apps.map((appId) => ({
       view: "app" as const,
@@ -50,7 +54,10 @@ const events: SidebarViewEvent[] = [
   { type: "workspaceMoved" },
   ...sidebarPlaces.map((place) => ({ type: "pick" as const, place: place.id })),
   ...chats.map((open) => ({ type: "showShared" as const, open })),
-  { type: "showLibrary" },
+  ...pages.map((page) => ({
+    type: "showLibrary" as const,
+    ...(page === undefined ? {} : { page }),
+  })),
   ...apps.map((appId) => ({ type: "showApp" as const, appId })),
   { type: "closeApp" },
   ...apps.map((appId) => ({ type: "appRemoved" as const, appId })),
@@ -59,7 +66,7 @@ const events: SidebarViewEvent[] = [
 /** Every state reachable from the first by any run of events. */
 function reachable(): SidebarViewState[] {
   const key = (state: SidebarViewState) =>
-    `${state.view}/${state.place}/${JSON.stringify(state.shared)}/${state.appId ?? ""}`
+    `${state.view}/${state.place}/${JSON.stringify(state.shared)}/${state.appId ?? ""}/${state.page ?? ""}`
   const seen = new Map([[key(initialSidebarView), initialSidebarView]])
   const queue = [initialSidebarView]
   while (queue.length) {
@@ -129,7 +136,19 @@ describe("the sidebar's view, every state by every event", () => {
           shared: null,
           appId: null,
         })
-        if (state.view === "library") expect(next).toBe(state)
+        if (state.view === "library" && state.page === undefined) expect(next).toBe(state)
+      })
+
+      it("[SHARE-008|test|settings-place] a page's settings open in the Library and lead back to it", () => {
+        const next = nextSidebarView(state, { type: "showLibrary", page: "trip" })
+        expect(next).toEqual({
+          view: "library",
+          place: state.place,
+          shared: null,
+          appId: null,
+          page: "trip",
+        })
+        expect(nextSidebarView(next, { type: "showLibrary" })).not.toHaveProperty("page")
       })
 
       for (const appId of apps)

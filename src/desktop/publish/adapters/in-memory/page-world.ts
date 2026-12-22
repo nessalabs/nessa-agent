@@ -14,7 +14,7 @@ import type { VisitDay } from "../../model/visits"
 export interface HeldPage {
   readonly page: Omit<
     PublishedPage,
-    "badge" | "ready" | "releaseId" | "liveVersion" | "publishedAt"
+    "address" | "badge" | "ready" | "releaseId" | "liveVersion" | "publishedAt"
   >
   readonly releases: readonly Omit<PageRelease, "live">[]
   readonly liveId: string

@@ -67,6 +67,9 @@ import {
   pendingStillShown,
   type PendingComment,
 } from "../../model/artifact-comment-pending"
+import { ShareAction } from "../../../publish"
+import { useCloudSources } from "../../../cloud"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
@@ -435,6 +438,12 @@ export function ArtifactDocument({
         >
           <PenLine />
         </IconAction>
+      ) : null}
+      {file && !gone ? (
+        <ShareAction
+          artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
+          name={title}
+        />
       ) : null}
       {file && text !== undefined ? (
         <ShareMenu
@@ -851,6 +860,7 @@ function ShareMenu({
   text: string
 }) {
   const { save } = useSaveHeldFile(sessionId, file, file.name)
+  const { publish } = useCloudSources()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -858,11 +868,11 @@ function ShareMenu({
           <Button
             variant="ghost"
             size="icon"
-            label="Share"
+            label={publish ? "Copy or save" : "Share"}
             className="artifact-action"
             data-artifact-action="share"
           >
-            <Share />
+            {publish ? <Download /> : <Share />}
           </Button>
         </Tooltip>
       </DropdownMenuTrigger>

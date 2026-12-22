@@ -1,0 +1,86 @@
+import { useEffect } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { refusalOf } from "../../cloud"
+import { ArtifactGlyph } from "../../workspace/ui/artifacts/artifact-glyph"
+import type { PublishSource } from "../application/ports"
+import type { PageKind } from "../model/page"
+import { ChangeNote, isBusy, isMoving } from "./change-note"
+import { linkText } from "./link-row"
+import { ReadShown } from "./read-shown"
+import { FrameCancel, ShareFrame } from "./share-frame"
+import { useSharing } from "./use-sharing"
+import "./publish.css"
+
+export function PageGlyph({ kind }: { kind: PageKind }) {
+  return <ArtifactGlyph kind={kind === "app" ? "page" : "document"} />
+}
+
+export function DeletePage({
+  source,
+  pageId,
+  onClose,
+  onDeleted,
+}: {
+  source: PublishSource
+  pageId: string
+  onClose: () => void
+  onDeleted: () => void
+}) {
+  const sharing = useSharing(source, { pageId })
+  const { read } = sharing
+  const gone = read.kind === "failed" && refusalOf(read.error).kind === "gone"
+  useEffect(() => {
+    if (gone) onDeleted()
+  }, [gone, onDeleted])
+  if (gone) return null
+  const shown = read.kind === "read" ? read.value : undefined
+  const page = shown?.standing.kind === "page" ? shown.standing.page : undefined
+  const here =
+    shown?.people.filter((each) => each.here && each.role !== "owner").length ?? 0
+  return (
+    <ShareFrame
+      title={page ? `Delete ${page.name}?` : "Delete this page?"}
+      onClose={onClose}
+      footer={
+        <>
+          <FrameCancel onClick={onClose} />
+          <Button
+            variant="danger"
+            size="30"
+            className="publish-delete"
+            disabled={!page || isBusy(sharing)}
+            onClick={() => {
+              if (page) sharing.send({ kind: "delete", pageId, over: page.change })
+            }}
+          >
+            {isMoving(sharing) ? "Deleting…" : "Delete"}
+          </Button>
+        </>
+      }
+    >
+      <ReadShown read={read}>
+        {() =>
+          page ? (
+            <div className="publish-what">
+              <PageGlyph kind={page.kind} />
+              <span className="publish-row-text">
+                <span className="publish-row-name">{page.name}</span>
+                <small>{linkText(page.url)}</small>
+              </span>
+              {here > 0 ? <small>{here} here now</small> : null}
+            </div>
+          ) : null
+        }
+      </ReadShown>
+      <p className="publish-lead">
+        The link stops working for everyone, and what people added on the page is deleted.
+        This can’t be undone. Your own copy stays in your Library.
+      </p>
+      <ChangeNote
+        change={sharing.change}
+        onRetry={sharing.retry}
+        onAside={sharing.dismiss}
+      />
+    </ShareFrame>
+  )
+}

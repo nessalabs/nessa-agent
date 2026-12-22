@@ -1,4 +1,5 @@
 import type { ArtifactAsk } from "./artifacts"
+import type { PublishAsk } from "./publish-ask"
 import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
@@ -501,6 +502,7 @@ export interface Approval {
   /** Present when this review answers itself if nobody does. */
   readonly deadline?: ApprovalDeadline
   readonly browser?: BrowserAsk
+  readonly publish?: PublishAsk
 }
 
 /** Whether `approval` offers `choice`. A button and an answer both ask this. */

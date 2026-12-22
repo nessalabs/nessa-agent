@@ -1,0 +1,98 @@
+# Publishing, sharing and a page's settings
+
+## User intent
+
+A person made an app or a doc with their agent and wants others to have it. They
+press Publish, choose who can open it, and send a link. Later they come back to
+see who is using it, bring out a new version, change who can open it, or delete
+it. Nobody should be able to open more than the person meant, and the screen must
+never say that something is done when it is not. The
+[mock](https://claude.ai/artifact/EapuWRqJ8Jj4J6xq6pg6nw) shows every screen.
+
+An agent may also ask to publish. Then the person sees in the chat what would be
+published, where, and for whom, before anything leaves the computer.
+
+## Sources
+
+- What the screens read and change: [cloud-contract.md](cloud-contract.md),
+  through `useHeld` and `PublishSource`.
+- Which screen shows, and what the next step is:
+  `src/desktop/publish/model/share.ts`.
+- The screens: `src/desktop/publish/ui`.
+- Building together, drafts and merging: `src/desktop/publish/ui/builders`,
+  owned by its own feature.
+
+## Observations
+
+- The Share box holds one read: the artifact's standing, the page's people and
+  whether two versions clash. It holds one change at a time.
+- The toolbar button and the box read the same standing.
+- "Going private" is one press that may take several changes: one for each person
+  the owner leaves out, then the page itself.
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: Make public or private is chosen
+    open --> removing: Make private, someone left out
+    open --> switching: Make private, nobody left out
+    removing --> removing: removed, another is still on the list
+    removing --> switching: removed, nobody left out is on the list
+    switching --> done: the page is private
+    removing --> stopped: refused, lost or put aside
+    switching --> stopped: refused, lost or put aside
+    stopped --> removing: Try again
+    stopped --> switching: Try again
+    stopped --> open: put aside
+```
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| Whether an artifact is published, by whom it can be opened, its people | `PublishSource` |
+| Whether a press is done, lost or refused | `cloud/model/held.ts` |
+| Which screen a standing shows, and the next step to private | `publish/model/share.ts` |
+| Who may change a page | the gateway, through Cedar; a screen shows its refusal |
+| Whether an agent may publish | the approval in the conversation, answered in its card |
+| Words for a refusal | `publish/ui/refusal-words.ts` |
+| Which page's settings the Library shows | the sidebar's view |
+
+## Requirements
+
+- **SHARE-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. An answer that has not come yet is not shown as "not published".
+  Required scenarios: every-standing, standing-screens, not-read-yet
+- **SHARE-002**: A first publish says where the page will be and who can open it before the press. An app starts open to anyone with the link, and a doc starts with only the people added.
+  Required scenarios: first-app, first-doc, address-faults, address-taken
+- **SHARE-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept.
+  Required scenarios: every-order-to-private, private-first-is-caught, going-on-after-a-refusal-is-caught, going-on-after-put-aside-is-caught, make-private
+- **SHARE-004**: Going public asks for the address and says that anyone with the link can open it. Nothing changes until the person agrees.
+  Required scenarios: make-public, asked-first
+- **SHARE-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again.
+  Required scenarios: shows-what-was-pressed, refused-goes-back, lost-offers-again
+- **SHARE-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update.
+  Required scenarios: ready-version, updated
+- **SHARE-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost.
+  Required scenarios: delete-asks, delete-done, delete-other-artifact
+- **SHARE-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. A page that is gone says so.
+  Required scenarios: settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone
+- **SHARE-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. Publish allows that one request, and Not now and Change… publish nothing.
+  Required scenarios: ask-card, ask-update, ask-answers, ask-change
+
+## Alternatives
+
+- Showing a change as done at once and undoing it when refused. A person could
+  send a link that nobody can open, so the control only shows what was pressed and
+  that it is still on its way.
+- Making the page private first and removing people after. A person the owner left
+  out would be let into the private page if a removal failed.
+- A second link that lets people join. The page's own link already does, so there
+  is one link to send and one place that says what it allows.
+- Moving a public page to another address. The cloud has no command for it, so the
+  mock's Change button is left out until it does.
+
+## Plan
+
+1. `share.ts` and its exhaustive checks.
+2. The frame, link, person and pick pieces, shared with the building screens.
+3. The Share box, the settings page, the delete dialog and the chat card.
+4. Their places in the artifact toolbar, the Library and the transcript.

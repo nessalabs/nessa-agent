@@ -49,6 +49,7 @@ export interface SidebarViewState {
   /** The shared work open in Shared with you, or null for its list; null on any other view. */
   readonly shared: SharedOpen | null
   readonly appId: string | null
+  readonly page?: string
 }
 
 export type SidebarViewEvent =
@@ -66,7 +67,7 @@ export type SidebarViewEvent =
   | { readonly type: "workspaceMoved" }
   /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
-  | { readonly type: "showLibrary" }
+  | { readonly type: "showLibrary"; readonly page?: string }
   | { readonly type: "showApp"; readonly appId: string }
   | { readonly type: "closeApp" }
   | { readonly type: "appRemoved"; readonly appId: string }
@@ -86,10 +87,11 @@ export function nextSidebarView(
   state: SidebarViewState,
   event: SidebarViewEvent,
 ): SidebarViewState {
+  const { page, ...rest } = state
   switch (event.type) {
     case "flip":
       return {
-        ...state,
+        ...rest,
         view: state.view === "places" ? "tasks" : "places",
         shared: null,
         appId: null,
@@ -101,26 +103,32 @@ export function nextSidebarView(
     case "workspaceMoved":
       return state.view === "tasks"
         ? state
-        : { ...state, view: "tasks", shared: null, appId: null }
+        : { ...rest, view: "tasks", shared: null, appId: null }
     case "showShared":
       return state.view === "shared" && sameOpen(state.shared, event.open)
         ? state
-        : { ...state, view: "shared", shared: event.open, appId: null }
+        : { ...rest, view: "shared", shared: event.open, appId: null }
     case "showLibrary":
-      return state.view === "library"
+      return state.view === "library" && page === event.page
         ? state
-        : { ...state, view: "library", shared: null, appId: null }
+        : {
+            ...rest,
+            view: "library",
+            shared: null,
+            appId: null,
+            ...(event.page === undefined ? {} : { page: event.page }),
+          }
     case "showApp":
       return state.view === "app" && state.appId === event.appId
         ? state
-        : { ...state, view: "app", shared: null, appId: event.appId }
+        : { ...rest, view: "app", shared: null, appId: event.appId }
     case "closeApp":
       return state.view === "app"
-        ? { ...state, view: "tasks", shared: null, appId: null }
+        ? { ...rest, view: "tasks", shared: null, appId: null }
         : state
     case "appRemoved":
       return state.view === "app" && state.appId === event.appId
-        ? { ...state, view: "tasks", shared: null, appId: null }
+        ? { ...rest, view: "tasks", shared: null, appId: null }
         : state
   }
 }

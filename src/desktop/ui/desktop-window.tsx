@@ -31,6 +31,7 @@ import type { ShownApp } from "../workspace/ui/app-content"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
+import { LibraryPlace } from "../publish"
 import { paneViews } from "../installed-apps/model/app-views"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
@@ -78,7 +79,9 @@ const placeViews = {
   library: (
     <SurfaceBoundary place="inline">
       <Suspense fallback={null}>
-        <libraryPage.Surface />
+        <LibraryPlace>
+          <libraryPage.Surface />
+        </LibraryPlace>
       </Suspense>
     </SurfaceBoundary>
   ),
