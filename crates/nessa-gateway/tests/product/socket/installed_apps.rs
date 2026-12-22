@@ -1868,6 +1868,14 @@ mod catalogue {
             json!({ "requestId": "a2", "changed": true })
         );
         let entries = catalogue(&state, &session).await;
+        let shipped = |index: usize| {
+            nessa_app_package::shipped_package(&SHIPPED[index])
+                .unwrap()
+                .manifest()
+                .package_version()
+                .to_string()
+        };
+        let (workspace, experiments) = (shipped(0), shipped(1));
         assert_eq!(
             entries
                 .iter()
@@ -1878,8 +1886,8 @@ mod catalogue {
                 ))
                 .collect::<Vec<_>>(),
             vec![
-                (SHIPPED[1].name, "0.2.0", "nessa"),
-                (SHIPPED[0].name, "0.1.0", "nessa"),
+                (SHIPPED[1].name, experiments.as_str(), "nessa"),
+                (SHIPPED[0].name, workspace.as_str(), "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
             ]
