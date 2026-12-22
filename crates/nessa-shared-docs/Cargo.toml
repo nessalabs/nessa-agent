@@ -31,7 +31,10 @@ url = "2"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-account-key-core = { path = "../nessa-account-key-core" }
+nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-shared-docs = { path = ".", features = ["stand-in"] }
+getrandom = "0.3"
 axum = { version = "0.8", features = ["ws"] }
 nessa-docs-core = { path = "../nessa-docs-core" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "net"] }

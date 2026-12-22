@@ -114,7 +114,7 @@ async fn spec_shareddoc_005_random_edits() {
                 0..3 => {
                     ana.hears().await;
                     let (at, delete) = dice.splice(&ana.copy.text());
-                    ana.splice(&world, at, delete, letters).await;
+                    ana.splice(&world.docs, at, delete, letters).await;
                 }
                 3..5 => {
                     let (at, delete) = dice.splice(&zoe.copy.text());

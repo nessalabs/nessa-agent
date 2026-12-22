@@ -196,7 +196,7 @@ pub struct Window {
 }
 
 impl Window {
-    pub async fn splice(&mut self, world: &World, at: usize, delete: usize, insert: &str) {
+    pub async fn splice(&mut self, docs: &LiveDocs, at: usize, delete: usize, insert: &str) {
         let splice = Splice {
             at,
             delete,
@@ -208,14 +208,18 @@ impl Window {
                 data: &change,
                 more: false,
             };
-            world.docs.change(&self.joined.live, piece).await.unwrap();
+            docs.change(&self.joined.live, piece).await.unwrap();
         }
     }
 
     pub async fn adds(&mut self, world: &World, text: &str) {
+        self.adds_to(&world.docs, text).await;
+    }
+
+    pub async fn adds_to(&mut self, docs: &LiveDocs, text: &str) {
         self.hears().await;
         let end = self.copy.text().len();
-        self.splice(world, end, 0, text).await;
+        self.splice(docs, end, 0, text).await;
     }
 
     pub async fn hears(&mut self) -> Vec<LiveEvent> {

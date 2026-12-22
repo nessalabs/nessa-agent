@@ -195,12 +195,15 @@ impl Outsider {
                         Some(key) => self.keys.open(key).await.ok(),
                         None => None,
                     };
-                    let stored = self.service.read(&self.room, &saved.content).await;
+                    let Ok(stored) = self.service.read(&self.room, &saved.content).await else {
+                        self.line = None;
+                        return;
+                    };
                     let cover = Cover::Saved {
                         room: &self.room,
                         request: &saved.request_id,
                     };
-                    let plain = cover.open_bytes(key.as_ref(), &stored.unwrap());
+                    let plain = cover.open_bytes(key.as_ref(), &stored);
                     self.copy.merge(&plain.unwrap()).unwrap();
                 }
             }
