@@ -8,6 +8,9 @@ import type { BrowserControls } from "./browser-surface"
 import type { BrowserLocation } from "./browser-view"
 import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { shownAddress } from "./address-rows"
+import { noTint, stepTint } from "./model/page-tint"
+import { pageTintProps } from "./page-tint-props"
+import { samplePageColor } from "./sample-journal"
 import "./browser-view.css"
 
 type Stop = { url: string; title: string | null }
@@ -61,6 +64,15 @@ export function SampleBrowser({
       show(stop)
       return { ...now, at }
     })
+  const tint = pageTintProps(
+    here
+      ? stepTint(noTint, {
+          kind: "read",
+          url: here.url,
+          color: samplePageColor(here.url),
+        })
+      : noTint,
+  )
   const { host, rest } = here
     ? shownAddress(here.url, here.title)
     : { host: "", rest: "" }
@@ -69,22 +81,25 @@ export function SampleBrowser({
       className={["workspace-browser", className].filter(Boolean).join(" ")}
       hidden={!active}
     >
-      <div className="workspace-browser-toolbar">
+      <div className="workspace-browser-toolbar" {...tint}>
         <IconButton
           icon="back"
           label="Back"
+          className="workspace-browser-travel"
           disabled={stops.at <= 0}
           onClick={() => travel(-1)}
         />
         <IconButton
           icon="forward"
           label="Forward"
+          className="workspace-browser-travel"
           disabled={stops.at >= stops.list.length - 1}
           onClick={() => travel(1)}
         />
         <IconButton
           icon={<RotateCw />}
           label="Reload"
+          className="workspace-browser-travel"
           disabled={!here}
           onClick={() => undefined}
         />
@@ -103,17 +118,18 @@ export function SampleBrowser({
           }
           onGo={(url) => void go(url)}
           {...(onAsk ? { onAsk } : {})}
-        />
-        <span className="workspace-browser-actions">
-          <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
-          <IconButton
-            icon="privateBrowsing"
-            label="Private browsing"
-            onClick={() => undefined}
-          />
-        </span>
+        >
+          <span className="workspace-browser-actions">
+            <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
+            <IconButton
+              icon="privateBrowsing"
+              label="Private browsing"
+              onClick={() => undefined}
+            />
+          </span>
+        </AddressBar>
       </div>
-      <div className="workspace-browser-page workspace-browser-sample">
+      <div className="workspace-browser-page workspace-browser-sample" {...tint}>
         {here ? (
           <>
             <DesktopIcon name="site" size={22} />

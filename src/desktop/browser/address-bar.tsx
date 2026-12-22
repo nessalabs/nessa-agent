@@ -29,6 +29,7 @@ export function AddressBar({
   onGo,
   onAsk,
   onPrepare,
+  children,
 }: {
   url: string
   title: string | null
@@ -41,6 +42,7 @@ export function AddressBar({
   onGo: (url: string) => void
   onAsk?: (query: string) => void
   onPrepare?: () => void
+  children?: ReactNode
 }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState("")
@@ -107,98 +109,100 @@ export function AddressBar({
     if (row.kind === "ask") onAsk?.(row.query)
     else onGo(row.url)
   }
-  if (!editing) {
-    const { host, rest } = shownAddress(url, title)
-    return (
-      <button
-        ref={atRest}
-        type="button"
-        className="browser-address"
-        aria-label="Web address"
-        data-url={url}
-        onPointerEnter={onPrepare}
-        onClick={edit}
-      >
-        {url ? (
-          <>
-            {favicon ? (
-              <img className="browser-address-favicon" src={favicon} alt="" />
-            ) : null}
-            <span className="browser-address-host">{host}</span>
-            {rest ? <span className="browser-address-rest">/ {rest}</span> : null}
-          </>
-        ) : (
-          <span className="browser-address-rest">{placeholder}</span>
-        )}
-      </button>
-    )
-  }
+  const { host, rest } = shownAddress(url, title)
   return (
-    <div className="browser-address" data-editing="">
-      <input
-        ref={input}
-        aria-label="Web address"
-        placeholder={placeholder}
-        type="text"
-        inputMode="url"
-        autoCapitalize="none"
-        autoComplete="off"
-        spellCheck={false}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={list}
-        aria-activedescendant={open ? `${list}-${shown}` : undefined}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value)
-          setAt(0)
-          setChose(false)
-          lookup(event.target.value)
-        }}
-        onBlur={stop}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === "Escape") {
-            event.preventDefault()
-            refocus.current = true
-            stop()
-          } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            if (rows.length === 0) return
-            event.preventDefault()
-            const step = event.key === "ArrowDown" ? 1 : -1
-            setAt((shown + step + rows.length) % rows.length)
-            setChose(true)
-          } else if (event.key === "Enter") {
-            event.preventDefault()
-            const row = rows[shown]
-            if (text.trim() === url && !chose) {
-              refocus.current = true
-              stop()
-            } else if (row) pick(row)
-          }
-        }}
-      />
-      {open ? (
-        <div
-          id={list}
-          role="listbox"
-          aria-label="Go to"
-          className="browser-address-rows"
-          data-cover="address-rows"
-        >
-          {rows.map((row, index) => (
-            <Row
-              key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
-              id={`${list}-${index}`}
-              row={row}
-              engine={engine}
-              selected={index === shown}
-              onPoint={() => setAt(index)}
-              onPick={() => pick(row)}
-            />
-          ))}
+    <div className="browser-address-box">
+      {editing ? (
+        <div className="browser-address" data-editing="">
+          <input
+            ref={input}
+            aria-label="Web address"
+            placeholder={placeholder}
+            type="text"
+            inputMode="url"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={list}
+            aria-activedescendant={open ? `${list}-${shown}` : undefined}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              setAt(0)
+              setChose(false)
+              lookup(event.target.value)
+            }}
+            onBlur={stop}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
+              if (event.key === "Escape") {
+                event.preventDefault()
+                refocus.current = true
+                stop()
+              } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                if (rows.length === 0) return
+                event.preventDefault()
+                const step = event.key === "ArrowDown" ? 1 : -1
+                setAt((shown + step + rows.length) % rows.length)
+                setChose(true)
+              } else if (event.key === "Enter") {
+                event.preventDefault()
+                const row = rows[shown]
+                if (text.trim() === url && !chose) {
+                  refocus.current = true
+                  stop()
+                } else if (row) pick(row)
+              }
+            }}
+          />
+          {open ? (
+            <div
+              id={list}
+              role="listbox"
+              aria-label="Go to"
+              className="browser-address-rows"
+              data-cover="address-rows"
+            >
+              {rows.map((row, index) => (
+                <Row
+                  key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
+                  id={`${list}-${index}`}
+                  row={row}
+                  engine={engine}
+                  selected={index === shown}
+                  onPoint={() => setAt(index)}
+                  onPick={() => pick(row)}
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      ) : (
+        <button
+          ref={atRest}
+          type="button"
+          className="browser-address"
+          aria-label="Web address"
+          data-url={url}
+          onPointerEnter={onPrepare}
+          onClick={edit}
+        >
+          {url ? (
+            <>
+              {favicon ? (
+                <img className="browser-address-favicon" src={favicon} alt="" />
+              ) : null}
+              <span className="browser-address-host">{host}</span>
+              {rest ? <span className="browser-address-rest">/ {rest}</span> : null}
+            </>
+          ) : (
+            <span className="browser-address-rest">{placeholder}</span>
+          )}
+        </button>
+      )}
+      {children}
     </div>
   )
 }

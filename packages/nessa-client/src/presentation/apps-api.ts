@@ -3,11 +3,13 @@ import {
   bounds,
   ProductMethod,
   type AppCapability,
+  type AppCatalogueEntry,
   type AppPackage,
   type AppReview,
   type AppServerRuntime,
   type AppsApproveVersionResult,
   type AppsBlockSourceResult,
+  type AppsCatalogueResult,
   type AppsInstallResult,
   type AppsInstalledResult,
   type AppsIssueCredentialResult,
@@ -43,6 +45,9 @@ export type AppUpdateApproval = {
   readonly reviewedDigest: string
   readonly turnedOff: readonly AppCapability[]
 }
+
+export type AppVersionApproval =
+  { readonly approved: true; readonly package: AppPackage } | { readonly approved: false }
 
 export type AppUpdate =
   | {
@@ -113,6 +118,8 @@ export type AppsApi = {
   installed(): Promise<readonly InstalledApp[]>
   /** One installed app's verified package, to render it. */
   read(appId: string): Promise<CheckedAppPackage>
+  catalogue(): Promise<readonly AppCatalogueEntry[]>
+  catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   /**
    * Remove one installed app and every file it holds; other apps are
    * untouched. Its credentials are revoked first.
@@ -121,7 +128,7 @@ export type AppsApi = {
   approveVersion(
     appId: string,
     digest: string,
-    approved: boolean,
+    approval: AppVersionApproval,
     requestId: string,
   ): Promise<boolean>
   blockSource(
@@ -258,6 +265,18 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       if (checked.review.appId !== appId) throw new Error("Invalid app read response")
       return checked
     },
+    catalogue: async () =>
+      ((await session.request(ProductMethod.AppsCatalogue, {})) as AppsCatalogueResult)
+        .entries,
+    catalogueRead: async (appId, digest) => {
+      const checked = await checkedPackage(
+        session,
+        await session.request(ProductMethod.AppsCatalogueRead, { appId, digest }),
+      )
+      if (checked.review.appId !== appId || checked.review.digest !== digest)
+        throw new Error("Invalid app catalogue read response")
+      return checked
+    },
     uninstall: async (appId, requestId) => {
       echoed(
         (await session.request(ProductMethod.AppsUninstall, {
@@ -269,13 +288,16 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         "Invalid app uninstall response",
       )
     },
-    approveVersion: async (appId, digest, approved, requestId) =>
+    approveVersion: async (appId, digest, approval, requestId) =>
       echoed(
         (await session.request(ProductMethod.AppsApproveVersion, {
           requestId,
           appId,
           digest,
-          approved,
+          approved: approval.approved,
+          ...(approval.approved
+            ? { transfer: await sendTransfer(session, packageBytes(approval.package)) }
+            : {}),
         })) as AppsApproveVersionResult,
         requestId,
         undefined,

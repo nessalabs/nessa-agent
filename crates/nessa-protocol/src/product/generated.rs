@@ -1621,6 +1621,8 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -1636,6 +1638,8 @@ pub struct ArtifactLibraryRow {
     pub digest: String,
     pub recorded_at: u64,
     pub publisher: ArtifactActorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
@@ -1655,6 +1659,8 @@ pub struct ArtifactLibraryResult {
     pub whole: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<ArtifactKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apps: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4448,6 +4454,45 @@ pub struct AppsInstalledResult {
 pub struct AppsReadParams {
     pub app_id: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppCatalogueEntry {
+    pub app_id: String,
+    pub name: String,
+    pub package_version: String,
+    pub digest: AppDigest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub trust: AppCatalogueTrust,
+    pub requested_capabilities: Vec<AppCapability>,
+    pub desktop: Vec<AppDesktopRequest>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppCatalogueTrust {
+    #[serde(rename = "nessa")]
+    Nessa,
+    #[serde(rename = "team")]
+    Team,
+}
+impl AppCatalogueTrust {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => "nessa",
+            Self::Team => "team",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsCatalogueResult {
+    pub entries: Vec<AppCatalogueEntry>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsCatalogueReadParams {
+    pub app_id: String,
+    pub digest: AppDigest,
+}
 pub type AppDigest = String;
 pub type AppSource = String;
 #[derive(Deserialize, Serialize)]
@@ -4457,6 +4502,10 @@ pub struct AppsApproveVersionParams {
     pub app_id: String,
     pub digest: AppDigest,
     pub approved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11874,6 +11923,8 @@ pub mod product_method {
     pub const APPS_UPDATE: &str = "apps.update";
     pub const APPS_INSTALLED: &str = "apps.installed";
     pub const APPS_READ: &str = "apps.read";
+    pub const APPS_CATALOGUE: &str = "apps.catalogue";
+    pub const APPS_CATALOGUE_READ: &str = "apps.catalogueRead";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
     pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
     pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
@@ -12326,7 +12377,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 365
+                items.len() <= 367
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12477,6 +12528,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.update",
     "apps.installed",
     "apps.read",
+    "apps.catalogue",
+    "apps.catalogueRead",
     "apps.uninstall",
     "apps.approveVersion",
     "apps.blockSource",
@@ -12910,6 +12963,8 @@ pub enum ProductMethod {
     AppsUpdate,
     AppsInstalled,
     AppsRead,
+    AppsCatalogue,
+    AppsCatalogueRead,
     AppsUninstall,
     AppsApproveVersion,
     AppsBlockSource,
@@ -13281,6 +13336,8 @@ impl ProductMethod {
         ProductMethod::AppsUpdate,
         ProductMethod::AppsInstalled,
         ProductMethod::AppsRead,
+        ProductMethod::AppsCatalogue,
+        ProductMethod::AppsCatalogueRead,
         ProductMethod::AppsUninstall,
         ProductMethod::AppsApproveVersion,
         ProductMethod::AppsBlockSource,
@@ -13657,6 +13714,8 @@ impl ProductMethod {
             "apps.update" => Some(ProductMethod::AppsUpdate),
             "apps.installed" => Some(ProductMethod::AppsInstalled),
             "apps.read" => Some(ProductMethod::AppsRead),
+            "apps.catalogue" => Some(ProductMethod::AppsCatalogue),
+            "apps.catalogueRead" => Some(ProductMethod::AppsCatalogueRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
             "apps.approveVersion" => Some(ProductMethod::AppsApproveVersion),
             "apps.blockSource" => Some(ProductMethod::AppsBlockSource),
@@ -14036,6 +14095,8 @@ impl ProductMethod {
             ProductMethod::AppsUpdate => "apps.update",
             ProductMethod::AppsInstalled => "apps.installed",
             ProductMethod::AppsRead => "apps.read",
+            ProductMethod::AppsCatalogue => "apps.catalogue",
+            ProductMethod::AppsCatalogueRead => "apps.catalogueRead",
             ProductMethod::AppsUninstall => "apps.uninstall",
             ProductMethod::AppsApproveVersion => "apps.approveVersion",
             ProductMethod::AppsBlockSource => "apps.blockSource",
@@ -14409,6 +14470,8 @@ impl ProductMethod {
             ProductMethod::AppsUpdate => Some("credential.manage"),
             ProductMethod::AppsInstalled => Some("credential.manage"),
             ProductMethod::AppsRead => Some("credential.manage"),
+            ProductMethod::AppsCatalogue => Some("credential.manage"),
+            ProductMethod::AppsCatalogueRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
             ProductMethod::AppsApproveVersion => Some("org.policy.set"),
             ProductMethod::AppsBlockSource => Some("org.policy.set"),
@@ -14783,6 +14846,8 @@ impl ProductMethod {
             ProductMethod::AppsUpdate => false,
             ProductMethod::AppsInstalled => false,
             ProductMethod::AppsRead => false,
+            ProductMethod::AppsCatalogue => false,
+            ProductMethod::AppsCatalogueRead => false,
             ProductMethod::AppsUninstall => false,
             ProductMethod::AppsApproveVersion => false,
             ProductMethod::AppsBlockSource => false,
@@ -15155,6 +15220,8 @@ impl ProductMethod {
             ProductMethod::AppsUpdate => ProductLane::Requests,
             ProductMethod::AppsInstalled => ProductLane::Requests,
             ProductMethod::AppsRead => ProductLane::Requests,
+            ProductMethod::AppsCatalogue => ProductLane::Requests,
+            ProductMethod::AppsCatalogueRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
             ProductMethod::AppsApproveVersion => ProductLane::Requests,
             ProductMethod::AppsBlockSource => ProductLane::Requests,
@@ -15542,6 +15609,8 @@ impl ProductMethod {
             ProductMethod::AppsUpdate => Some(&["AppsUpdateResult"]),
             ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
+            ProductMethod::AppsCatalogue => Some(&["AppsCatalogueResult"]),
+            ProductMethod::AppsCatalogueRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
             ProductMethod::AppsApproveVersion => Some(&["AppsApproveVersionResult"]),
             ProductMethod::AppsBlockSource => Some(&["AppsBlockSourceResult"]),
@@ -16202,6 +16271,13 @@ impl ProductMethod {
             ProductMethod::AppsRead => {
                 ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::AppsCatalogue => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AppsCatalogue,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AppsCatalogueRead => ProductParams::AppsCatalogueRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -17114,6 +17190,8 @@ pub enum ProductParams {
     AppsUpdate(AppsUpdateParams),
     AppsInstalled,
     AppsRead(AppsReadParams),
+    AppsCatalogue,
+    AppsCatalogueRead(AppsCatalogueReadParams),
     AppsUninstall(AppsUninstallParams),
     AppsApproveVersion(AppsApproveVersionParams),
     AppsBlockSource(AppsBlockSourceParams),
@@ -17504,6 +17582,8 @@ impl ProductParams {
             ProductParams::AppsUpdate(_) => ProductMethod::AppsUpdate,
             ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
+            ProductParams::AppsCatalogue => ProductMethod::AppsCatalogue,
+            ProductParams::AppsCatalogueRead(_) => ProductMethod::AppsCatalogueRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
             ProductParams::AppsApproveVersion(_) => ProductMethod::AppsApproveVersion,
             ProductParams::AppsBlockSource(_) => ProductMethod::AppsBlockSource,

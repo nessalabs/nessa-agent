@@ -342,11 +342,13 @@ export {
   type AppSetupChoice,
   type AppUpdate,
   type AppUpdateApproval,
+  type AppVersionApproval,
   type CheckedAppPackage,
 } from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
   AppCapability,
+  type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,
   type AppReview,

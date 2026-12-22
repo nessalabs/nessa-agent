@@ -3,6 +3,7 @@ import {
   nativeHooksAgents,
   type NativeHooksAgentName,
   type NativeHooksChoice,
+  type NativeHooksGateway,
 } from "../adapters/native-hooks-gateway"
 import { Group, ItemRow, Toggle } from "./settings-controls"
 import { NativeHooksContext } from "./settings-wiring"
@@ -34,15 +35,32 @@ type Phase =
 
 type Request = { readonly kind: "read" } | { readonly kind: "save" }
 
-export function NativeHooksRows() {
+export type NativeHooksPhase = Phase
+
+export const hooksChoiceWords = { on: "On", off: "Off" } as const
+
+interface Held {
+  readonly gateway: NativeHooksGateway | undefined
+  readonly phase: Phase
+}
+
+const restingPhase = (gateway: NativeHooksGateway | undefined): Phase =>
+  gateway ? { kind: "reading" } : { kind: "absent" }
+
+export function useNativeHooksChoice() {
   const gateway = useContext(NativeHooksContext)
-  const [phase, setPhase] = useState<Phase>({ kind: "absent" })
+  const [held, setHeld] = useState<Held>(() => ({
+    gateway,
+    phase: restingPhase(gateway),
+  }))
+  const phase = held.gateway === gateway ? held.phase : restingPhase(gateway)
   // A save owns admission through its reread, before React disables either
   // switch. Cleanup retires that owner before a replacement source reads.
   const latest = useRef<Request>({ kind: "read" })
   useEffect(() => {
     if (!gateway) return
     let current = true
+    const setPhase = (next: Phase) => setHeld({ gateway, phase: next })
     const read = () => {
       if (latest.current.kind === "save") return
       const request: Request = { kind: "read" }
@@ -77,6 +95,7 @@ export function NativeHooksRows() {
   }, [gateway])
   const set = (agent: NativeHooksAgentName, enabled: boolean) => {
     if (!gateway || phase.kind !== "ready" || latest.current.kind === "save") return
+    const setPhase = (next: Phase) => setHeld({ gateway, phase: next })
     const request: Request = { kind: "save" }
     latest.current = request
     const previous = phase.choice
@@ -117,6 +136,11 @@ export function NativeHooksRows() {
       )
     })
   }
+  return { gateway, phase, set }
+}
+
+export function NativeHooksRows() {
+  const { phase, set } = useNativeHooksChoice()
   return (
     <Group title="Native hooks" note={warning}>
       {nativeHooksAgents().map((agent) => (
@@ -124,7 +148,7 @@ export function NativeHooksRows() {
           key={agent.id}
           agent={agent.id}
           label={`${agent.name} hooks`}
-          phase={gateway ? phase : { kind: "absent" }}
+          phase={phase}
           onChange={(enabled) => set(agent.id, enabled)}
         />
       ))}

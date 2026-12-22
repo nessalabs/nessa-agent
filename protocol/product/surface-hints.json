@@ -500,6 +500,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "apps.catalogue": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.catalogueRead": {
+    "readOnly": true,
+    "destructive": false
+  },
   "apps.setMounted": {
     "readOnly": false,
     "destructive": false

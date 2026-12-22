@@ -76,11 +76,11 @@ impl ArtifactListingStore for Marks {
     fn walk(&self, _: Walk) -> ConversationFuture<'_, Vec<WalkedRow>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    fn chat_media_types(
+    fn chat_facets(
         &self,
         _: Option<String>,
         _: KindsBound,
-    ) -> ConversationFuture<'_, Option<Vec<ChatMediaTypes>>> {
+    ) -> ConversationFuture<'_, Option<Vec<ChatFacets>>> {
         Box::pin(async { Ok(Some(Vec::new())) })
     }
     fn mark_opened(&self, _: OpenedMark) -> ConversationFuture<'_, Marked> {

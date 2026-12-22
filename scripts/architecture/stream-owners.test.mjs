@@ -248,3 +248,22 @@ test("the waiting phones have one reader in the window", () => {
     )
   }
 })
+
+test("the plugins the person could add have one reader in the window", () => {
+  for (const line of [
+    "const entries = await gateway.catalogue()",
+    "await client.apps.catalogueRead(appId, digest)",
+    'await session.request("apps.catalogue", {})',
+  ]) {
+    assert.ok(
+      streamOwnerViolations("src/desktop/settings/ui/plugins-tab.tsx", line).some(
+        (violation) => /use-app-catalogue\.ts/.test(violation),
+      ),
+      line,
+    )
+    assert.deepEqual(
+      streamOwnerViolations("src/desktop/installed-apps/ui/use-app-catalogue.ts", line),
+      [],
+    )
+  }
+})

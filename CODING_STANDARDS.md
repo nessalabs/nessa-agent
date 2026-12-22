@@ -180,7 +180,8 @@ reviews the screens without the author's visual commentary:
 
 1. **Shoot changed screens.** Run `node verification/eval/desktop/coherence.ts
    --shots <dir>` (dark + light, hovered row). All printed findings are
-   blockers: 1–6 px near-miss column edges, icons off the first line of a
+   blockers: 1–6 px near-miss column edges (leading icons
+   may share a centre line instead), icons off the first line of a
    two-line row (framing tiles center on the text block), or rows showing >1
    action (single-item dialogs allow up to 2 icon tools). Add missing screens
    to `lib/coherence-screens.mjs` in the same change.

@@ -471,6 +471,7 @@ export function initialMcpServersState(limits: McpServersLimits): McpServersStat
 
 const quoted = (name: string) => `“${name}”`
 const seconds = (ms: number) => `${Math.round(ms / 1000)} seconds`
+const sharedCount = (count: number) => `${count} servers share this name`
 
 export const sentences = {
   notAdmin: "Only an administrator can manage MCP servers.",
@@ -568,8 +569,9 @@ export const sentences = {
   /** A name typed against a list too large to show may be stored more than once (G9). */
   removeByNameAsk: (name: string) =>
     `Remove ${quoted(name)}? This removes the first server stored under that name. New conversations stop getting it. Open ones keep it until they close.`,
+  sharedCount,
   nameShared: (count: number) =>
-    `${count} servers share this name. Only the first can be removed here, and none edited.`,
+    `${sharedCount(count)}. Only the first can be removed here, and none edited.`,
   /** A form whose server's name a list read since stores more than once (G8). */
   formShared: (name: string) =>
     `${quoted(name)} is now stored more than once, so the form was closed.`,
@@ -1033,6 +1035,67 @@ export function groupsOf(list: Extract<ListState, { phase: "listed" }>) {
   return {
     groups: groups as readonly ServerGroup[],
     managed: managed as readonly ListedRow[],
+  }
+}
+
+export type ServerPlace = "managed" | "remote" | "local"
+
+export function serverPlace(server: ListedServer): ServerPlace {
+  return server.managed ? "managed" : server.url ? "remote" : "local"
+}
+
+export function serverLabel(server: ListedServer): string {
+  return server.managed ? "Nessa" : server.name
+}
+
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url
+  } catch {
+    return url
+  }
+}
+
+export function rowDetail(server: ListedServer): string {
+  if (server.managed) return sentences.managed
+  if (server.url) return authorizationLabel(server) ?? hostOf(server.url)
+  return server.envNames.length === 0
+    ? sentences.local
+    : `${sentences.local} · ${sentences.variables(server.envNames.length)}`
+}
+
+export function sharedRowDetail(server: ListedServer): string {
+  return [
+    sentences.variables(server.envNames.length),
+    ...(server.enabled ? [] : [sentences.notOffered]),
+  ].join(" · ")
+}
+
+export type ListStanding =
+  | { readonly kind: "reading" }
+  | { readonly kind: "none" }
+  | { readonly kind: "unread"; readonly text: string }
+  | ({ readonly kind: "read" } & ReturnType<typeof groupsOf>)
+
+export function listStanding(state: McpServersState): ListStanding {
+  if (state.access === "notAdmin") return { kind: "unread", text: sentences.notAdmin }
+  const list = state.list
+  switch (list.phase) {
+    case "listed":
+      return { kind: "read", ...groupsOf(list) }
+    case "notConfigured":
+      return { kind: "none" }
+    case "tooLarge":
+      return { kind: "unread", text: sentences.listTooLarge }
+    case "failed":
+      return {
+        kind: "unread",
+        text: state.notice?.from === "list" ? state.notice.text : sentences.listFailed,
+      }
+    case "loading":
+      return state.connection === "unreachable"
+        ? { kind: "unread", text: sentences.unreachable }
+        : { kind: "reading" }
   }
 }
 

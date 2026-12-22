@@ -15,6 +15,7 @@ use nessa_protocol::product::generated::{
     DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_types::app_identity::ExtensionAppId;
 
 pub(super) async fn dispatch(
     state: &ProductRouteState,
@@ -95,6 +96,10 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
             ArtifactReach::Share => LibraryReach::Share,
         }),
         kind: params.kind.map(domain_kind),
+        app: params
+            .app
+            .map(|app| ExtensionAppId::new(app).map_err(|_| ConversationError::InvalidInput))
+            .transpose()?,
         query: params.query,
     })
 }
@@ -147,6 +152,9 @@ fn fitted(
         kinds: page
             .kinds
             .map(|kinds| kinds.into_iter().map(wire_kind).collect()),
+        apps: page
+            .apps
+            .map(|apps| apps.iter().map(|app| app.as_str().to_owned()).collect()),
     })
 }
 
@@ -169,6 +177,7 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> Result<ArtifactLibraryRow, Co
             ListedActor::Agent => ArtifactActorKind::Agent,
             ListedActor::Person => ArtifactActorKind::Person,
         },
+        app: row.artifact.app.map(|app| app.as_str().to_owned()),
         reach: match row.reach {
             LibraryReach::Own => ArtifactReach::Own,
             LibraryReach::Group => ArtifactReach::Group,

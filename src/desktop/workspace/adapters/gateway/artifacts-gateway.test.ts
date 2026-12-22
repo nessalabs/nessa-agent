@@ -63,6 +63,20 @@ describe("library through the gateway adapter", () => {
     expect(asked.map((each) => each.channelId)).toEqual(["ch_abcdefghij", undefined])
   })
 
+  it("[PLUGIN-010|unit|library-filters-by-app] asks for an app's artifacts and keeps each row's app and the apps that exist", async () => {
+    const { source, asked } = gatewayAnswering(() =>
+      Promise.resolve({
+        rows: [{ ...row, publisher: "person", app: "student-workspace" }, row],
+        whole: true,
+        apps: ["notes", "student-workspace"],
+      }),
+    )
+    const page = await source.library("local", { ...first, app: "student-workspace" })
+    expect(asked[0]?.app).toBe("student-workspace")
+    expect(page.rows.map((each) => each.app)).toEqual(["student-workspace", undefined])
+    expect(page.apps).toEqual(["notes", "student-workspace"])
+  })
+
   it("[LIBRARY-024] reads invalid_request as a stale cursor only when a cursor was sent", async () => {
     const { source } = gatewayAnswering(() =>
       Promise.reject(new NessaRpcError("invalid_request", "bad")),

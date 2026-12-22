@@ -20,9 +20,12 @@ export interface LibraryTarget {
 
 export type GatewayKinds = "pending" | "unknown" | readonly LibraryKind[]
 
+export type GatewayApps = "pending" | "unknown" | readonly string[]
+
 export interface GatewayFeed {
   readonly gatewayId: string
   readonly kinds: GatewayKinds
+  readonly apps: GatewayApps
   readonly ask: LibraryAsk | null
   readonly waiting: readonly LibraryRow[]
   readonly next: LibraryCursor | "first" | null
@@ -39,6 +42,7 @@ export interface LibraryFeed {
   readonly held: readonly LibraryRow[] | null
   readonly wanted: number
   readonly kinds: readonly LibraryKind[] | null
+  readonly apps: readonly string[] | null
 }
 
 export type LibraryFeedEvent =
@@ -71,12 +75,14 @@ export const noFeed: LibraryFeed = {
   held: null,
   wanted: 0,
   kinds: [],
+  apps: [],
 }
 
 function fresh({ gatewayId, ask }: LibraryTarget): GatewayFeed {
   return {
     gatewayId,
     kinds: ask === null ? [] : "pending",
+    apps: ask === null ? [] : "pending",
     ask,
     waiting: [],
     next: ask === null ? null : "first",
@@ -123,6 +129,7 @@ function drawn(
 
 function settled(state: LibraryFeed): LibraryFeed {
   const kinds = kindsOf(state.gateways)
+  const apps = appsOf(state.gateways)
   const next = drawn(state.gateways, state.shown, state.question.sort)
   const answeredAll = next.gateways.every(
     (gateway) => gateway.next !== "first" || gateway.refused !== null,
@@ -133,6 +140,7 @@ function settled(state: LibraryFeed): LibraryFeed {
     shown: next.shown,
     held: state.held !== null && answeredAll ? null : state.held,
     kinds: kinds === undefined ? state.kinds : kinds,
+    apps: apps === undefined ? state.apps : apps,
   }
 }
 
@@ -146,6 +154,15 @@ function kindsOf(
       (gateway) => Array.isArray(gateway.kinds) && gateway.kinds.includes(kind),
     ),
   )
+}
+
+function appsOf(gateways: readonly GatewayFeed[]): readonly string[] | null | undefined {
+  if (gateways.some((gateway) => gateway.apps === "pending")) return undefined
+  if (gateways.some((gateway) => gateway.apps === "unknown")) return null
+  const apps = new Set(
+    gateways.flatMap((gateway) => (typeof gateway.apps === "string" ? [] : gateway.apps)),
+  )
+  return [...apps].sort()
 }
 
 function at(state: LibraryFeed, gatewayId: string): number {
@@ -174,6 +191,7 @@ export function stepLibraryFeed(
         held: event.keep ? (state.held ?? state.shown) : null,
         wanted: event.keep ? Math.max(state.wanted, 1) : 1,
         kinds: state.kinds,
+        apps: state.apps,
       })
     case "fetching": {
       const index = at(state, event.gatewayId)
@@ -204,6 +222,8 @@ export function stepLibraryFeed(
           ...gateway,
           kinds:
             gateway.kinds === "pending" ? (event.page.kinds ?? "unknown") : gateway.kinds,
+          apps:
+            gateway.apps === "pending" ? (event.page.apps ?? "unknown") : gateway.apps,
           waiting: [...gateway.waiting, ...rows],
           next: event.page.next ?? null,
           loading: false,
@@ -220,6 +240,7 @@ export function stepLibraryFeed(
         gateways: replaced(state, index, {
           ...gateway,
           kinds: gateway.kinds === "pending" ? [] : gateway.kinds,
+          apps: gateway.apps === "pending" ? [] : gateway.apps,
           loading: false,
           refused: event.refusal,
         }),

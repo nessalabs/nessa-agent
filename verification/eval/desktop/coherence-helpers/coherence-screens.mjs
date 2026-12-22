@@ -219,6 +219,19 @@ export const screens = [
       await page.locator(".issues-side-row[data-space]").first().hover()
       await page.waitForTimeout(400)
     },
+    check: (page) =>
+      page.evaluate(() => {
+        const centres = [...document.querySelectorAll(".issues-side-slot > *")].map(
+          (mark) => {
+            const box = mark.getBoundingClientRect()
+            return (box.left + box.right) / 2
+          },
+        )
+        const spread = Math.max(...centres) - Math.min(...centres)
+        return spread <= 0.5
+          ? []
+          : [`the sidebar's icons and project badges are centred ${spread} px apart`]
+      }),
     sources: [
       "src/desktop/issues/ui/issues-sidebar.",
       "src/desktop/issues/ui/general-tabs.tsx",
@@ -900,6 +913,92 @@ export const screens = [
       "src/desktop/settings/ui/integrations-tab.tsx",
       "src/desktop/settings/ui/settings.css",
       "src/desktop/ui/skeleton.",
+    ],
+  },
+  {
+    name: "settings-plugins",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="mcpServer:name:github"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/settings/ui/use-mcp-servers.ts",
+      "src/desktop/settings/model/mcp-servers.ts",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-page",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="mcpServer:name:github"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugin="mcpServer:name:github"] .settings-plugin-open')
+        .click()
+      await page.locator("[data-plugin-page]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-catalogue",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="team"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/installed-apps/model/app-catalogue.ts",
+      "src/desktop/installed-apps/ui/use-app-catalogue.ts",
+      "src/desktop/installed-apps/adapters/sample-installed-apps.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-catalogue-page",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugins-section="nessa"] .settings-plugin-open')
+        .first()
+        .click()
+      await page.locator("[data-plugin-page] [data-plugin-add]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-setup-sheet",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugins-section="nessa"] [data-plugin-add]').click()
+      await page.locator("[data-settings-layers] [data-setup-sheet]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings.css",
     ],
   },
   {
@@ -2021,6 +2120,18 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "library-app-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.locator('[data-library-filter="app"]').click()
+      await page.getByRole("menuitemradio").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "library-list",
     page: "/desktop.html",
     ready: css.workspace,
@@ -2997,6 +3108,7 @@ async function answerBrowserPane(page) {
           favicon: null,
           faviconSettled: true,
           title: "Example Domain",
+          color: "#0d1117",
           audible: false,
           snapshot: null,
           canGoBack: false,

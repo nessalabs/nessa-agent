@@ -3534,6 +3534,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AppsUpdate
         | ProductMethod::AppsInstalled
         | ProductMethod::AppsRead
+        | ProductMethod::AppsCatalogue
+        | ProductMethod::AppsCatalogueRead
         | ProductMethod::AppsUninstall
         | ProductMethod::AppsApproveVersion
         | ProductMethod::AppsBlockSource

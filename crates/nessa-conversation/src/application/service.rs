@@ -68,7 +68,7 @@ pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactE
 mod artifact_library;
 mod artifact_opened;
 pub use artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
     LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ,
     SHARE_READ,
 };

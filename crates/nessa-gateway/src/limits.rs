@@ -272,6 +272,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the characters of an artifact.library name query; a longer one is refused invalid_request",
         },
         Limit {
+            id: "artifact.library_apps",
+            tier: "fixed",
+            owner: "LIBRARY_APPS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            meaning: "the apps a first artifact.library page names as having saved an artifact; past it the page names no apps",
+        },
+        Limit {
             id: "artifact.library_scan",
             tier: "fixed",
             owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/artifact_library.rs",
@@ -666,6 +672,10 @@ pub fn effective_json(
     put("artifact.library_page", count(MAX_LIBRARY_PAGE));
     put("artifact.library_page_bytes", count(LIBRARY_PAGE_BYTES));
     put("artifact.library_query", count(MAX_LIBRARY_QUERY_CHARS));
+    put(
+        "artifact.library_apps",
+        count(crate::conversation::application::LIBRARY_APPS),
+    );
     put(
         "artifact.library_scan",
         count(crate::conversation::application::LIBRARY_SCAN_BUDGET),

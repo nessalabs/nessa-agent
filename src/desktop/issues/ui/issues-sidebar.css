@@ -253,9 +253,8 @@
 .issues-side-slot {
   display: inline-grid;
   flex: none;
-  place-items: center start;
+  place-items: center;
   width: var(--issues-side-slot);
-  height: var(--issues-side-icon);
 }
 
 .issues-side-slot > svg {

@@ -9,6 +9,7 @@ import type { PermissionGrants } from "./permissions/model/grant-port"
 import { PermissionGrantsProvider } from "./permissions/ui/permission-grants-context"
 import { TerminalSourceProvider } from "./workspace/ui/terminals/terminal-source"
 import { openInBrowser } from "./settings/adapters/boat-gateway"
+import { nativeCookieHelpers } from "./settings/adapters/cookie-helpers-source"
 import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-context"
 import { TeamsProvider } from "./settings/ui/teams-context"
 import { SharesProvider } from "./shares"
@@ -338,6 +339,7 @@ function startWindow(
   }
   const dependencies = createDesktopDependencies({
     vault: hasNativeHost() ? nativeVault : undefined,
+    cookieHelpers: hasNativeHost() ? nativeCookieHelpers : undefined,
     terminalSignIn: { open: signInToProvider, available: providerLoginAvailable },
     paths: channelPaths,
     openInBrowser: openInBrowser(hasNativeHost()),
@@ -563,6 +565,9 @@ function startWindow(
                                                   >
                                                     <NativeHooksProvider
                                                       gateway={dependencies.nativeHooks}
+                                                      cookieHelpers={
+                                                        dependencies.cookieHelpers
+                                                      }
                                                     >
                                                       <LaunchSourcesProvider
                                                         gateway={

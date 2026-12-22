@@ -15,6 +15,7 @@ import type { PublishedOutputs } from "../../application/ports"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
 import type { FilePart } from "../../model/transcript"
+import { AppNotPlacedError } from "../../../installed-apps/adapters/installed-apps-gateway"
 import { useOutputsMenu } from "./outputs-menu"
 
 const held = vi.hoisted(() => ({
@@ -175,6 +176,19 @@ it("[TOAST-004|test|output-open-window-fails] a window that doesn’t open raise
   await chooseWith("openWindow", kept(), toasts)
   expect(held.open).toHaveBeenCalledTimes(2)
   expect(toasts.state().toasts).toEqual([])
+})
+
+it("[TOAST-004|test|output-install-fails] an install only this computer could not finish is not said to have failed", async () => {
+  held.read = bytes
+  held.install = () => Promise.reject(new AppNotPlacedError("notes", new Error("disk")))
+  const toasts = quiet()
+  await chooseWith("installApp", kept(), toasts)
+  expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
+    {
+      title: "Couldn’t finish setting up this page",
+      body: "Notes is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.",
+    },
+  ])
 })
 
 it("[TOAST-004|test|output-install-fails] an install that is refused raises a toast, and one that then goes through closes it", async () => {

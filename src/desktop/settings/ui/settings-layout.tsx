@@ -4,6 +4,8 @@
  */
 import {
   Fragment,
+  useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +18,7 @@ import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { DesktopAmbient } from "../../ui/ambient-light"
 import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
   categoryGroup,
@@ -33,7 +36,15 @@ import {
   type SettingsTabId,
 } from "../model/settings-catalogue"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import { FoundSetting, SettingsGateOpen, SettingsGroupSurface } from "./settings-controls"
+import {
+  FoundSetting,
+  SettingsGateOpen,
+  SettingsGroupSurface,
+  SettingsOpenTab,
+  SettingsOwnHeader,
+  SettingsPageChosen,
+  settingsHeadingId,
+} from "./settings-controls"
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
@@ -45,6 +56,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   appearance: "appearance",
   workspace: "workspace",
   chat: "chatSettings",
+  plugins: "installApp",
   terminal: "terminal",
   browser: "site",
   accounts: "connections",
@@ -94,6 +106,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     pageKey,
     categories,
     chooseCategory,
+    chosen,
     gateOpen,
     tab,
     tabs,
@@ -105,6 +118,9 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     picked,
     showTab,
     go,
+    openTab,
+    ownHeader,
+    setOwnHeader,
     moveInResults,
   } = model
   const Page = settingsCategoryPages[category]
@@ -117,6 +133,14 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   // tooltip. Settings is a fixed layer above the window, so one portalled to
   // the body would be drawn underneath it; inside, it paints over the page.
   const [layers, setLayers] = useState<HTMLDivElement | null>(null)
+  const { showSheetIn } = useContext(InstalledAppsContext)
+  const placeLayers = useCallback(
+    (node: HTMLDivElement | null) => {
+      setLayers(node)
+      showSheetIn(node)
+    },
+    [showSheetIn],
+  )
   const onScopeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const index = scopes.findIndex((each) => each.id === scope)
     const next =
@@ -394,12 +418,12 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
         <main
           ref={contentRef}
           className="settings-content"
-          aria-labelledby="settings-heading"
+          aria-labelledby={settingsHeadingId}
         >
           {/* The page's drag strip; its title shows once the masthead's has scrolled away. */}
           <div className="settings-bar" data-tauri-drag-region>
             <span className="settings-bar-title" aria-hidden="true">
-              {pageTitle}
+              {ownHeader ? null : pageTitle}
             </span>
             <span
               className="settings-bar-workspace"
@@ -418,17 +442,24 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                 tab={tab}
                 tabs={tabsShown ? tabs : undefined}
                 onTab={showTab}
+                ownHeader={ownHeader}
               >
                 <SettingsGateOpen.Provider value={gateOpen}>
                   <FoundSetting.Provider value={found}>
-                    <Page />
+                    <SettingsOpenTab.Provider value={openTab}>
+                      <SettingsOwnHeader.Provider value={setOwnHeader}>
+                        <SettingsPageChosen.Provider value={chosen}>
+                          <Page />
+                        </SettingsPageChosen.Provider>
+                      </SettingsOwnHeader.Provider>
+                    </SettingsOpenTab.Provider>
                   </FoundSetting.Provider>
                 </SettingsGateOpen.Provider>
               </SettingsPage>
             </SettingsGroupSurface.Provider>
           </div>
         </main>
-        <div ref={setLayers} className="settings-layers" data-settings-layers />
+        <div ref={placeLayers} className="settings-layers" data-settings-layers />
       </div>
     </PortalContainerProvider>
   )
@@ -443,8 +474,10 @@ function SettingsPage({
   tab,
   tabs,
   onTab,
+  ownHeader,
   children,
 }: {
+  ownHeader: boolean
   title: string
   eyebrow: string
   kind: SettingsCategoryKind
@@ -455,9 +488,11 @@ function SettingsPage({
 }) {
   return (
     <div className="settings-column settings-page" data-settings-kind={kind}>
-      <SettingsMasthead title={title} eyebrow={eyebrow} headingId="settings-heading">
-        {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
-      </SettingsMasthead>
+      {ownHeader ? null : (
+        <SettingsMasthead title={title} eyebrow={eyebrow} headingId={settingsHeadingId}>
+          {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
+        </SettingsMasthead>
+      )}
       <div
         id="settings-panel"
         className="settings-panel"
