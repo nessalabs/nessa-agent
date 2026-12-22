@@ -1,0 +1,4059 @@
+{
+  "common": {
+    "valid": [
+      {
+        "type": "Person",
+        "value": {
+          "kind": "account",
+          "account": "user_2abc"
+        }
+      },
+      {
+        "type": "Person",
+        "value": {
+          "kind": "guest",
+          "guest": "guest_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      {
+        "type": "PageId",
+        "value": "page_0123456789abcdef0123456789abcdef"
+      },
+      {
+        "type": "AccountId",
+        "value": "user_2abc"
+      },
+      {
+        "type": "ArtifactId",
+        "value": "00000000000000000000000000000000"
+      },
+      {
+        "type": "RequestId",
+        "value": "request_ffffffffffffffffffffffffffffffff"
+      },
+      {
+        "type": "Digest",
+        "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "type": "Base64Url",
+        "value": ""
+      },
+      {
+        "type": "Base64Url",
+        "value": "QQ"
+      },
+      {
+        "type": "Base64Url",
+        "value": "QUI"
+      },
+      {
+        "type": "Base64Url",
+        "value": "_-_-"
+      },
+      {
+        "type": "Revision",
+        "value": 1
+      },
+      {
+        "type": "TimeMs",
+        "value": 0
+      },
+      {
+        "type": "TimeMs",
+        "value": 9007199254740991
+      },
+      {
+        "type": "Mode",
+        "value": "private"
+      },
+      {
+        "type": "Cursor",
+        "value": "djE6NDI"
+      },
+      {
+        "type": "KeyHolders",
+        "value": {
+          "key": {
+            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_2abc",
+                "accountKeyVersion": 1
+              },
+              "locked": "QUJD"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_9xyz",
+                "accountKeyVersion": 4
+              },
+              "locked": "QUI"
+            },
+            {
+              "holder": {
+                "kind": "server",
+                "masterKey": "alias/nessa-artifacts"
+              },
+              "locked": "QQ"
+            }
+          ]
+        }
+      },
+      {
+        "type": "InvalidRequest",
+        "value": {
+          "code": "invalid_request",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "InvalidRequest",
+        "value": {
+          "code": "invalid_request",
+          "message": "Shown in logs only",
+          "field": "/files/0/path"
+        }
+      },
+      {
+        "type": "SignInRequired",
+        "value": {
+          "code": "sign_in_required",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "Forbidden",
+        "value": {
+          "code": "forbidden",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "NotFound",
+        "value": {
+          "code": "not_found",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "Changed",
+        "value": {
+          "code": "changed",
+          "message": "Shown in logs only",
+          "current": 4
+        }
+      },
+      {
+        "type": "RequestReused",
+        "value": {
+          "code": "request_reused",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "TooLarge",
+        "value": {
+          "code": "too_large",
+          "message": "Shown in logs only",
+          "allowedBytes": 5242880
+        }
+      },
+      {
+        "type": "CursorExpired",
+        "value": {
+          "code": "cursor_expired",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "SlowDown",
+        "value": {
+          "code": "slow_down",
+          "message": "Shown in logs only",
+          "retryAfterSeconds": 30
+        }
+      },
+      {
+        "type": "TemporarilyUnavailable",
+        "value": {
+          "code": "temporarily_unavailable",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "NotFound",
+        "value": {
+          "code": "not_found",
+          "message": "Shown in logs only",
+          "addedLater": true
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "Person",
+        "why": "a guest named by an account id",
+        "value": {
+          "kind": "guest",
+          "guest": "user_2abc"
+        }
+      },
+      {
+        "type": "PageId",
+        "why": "upper case is a second spelling of the same id",
+        "value": "page_0123456789ABCDEF0123456789abcdef"
+      },
+      {
+        "type": "PageId",
+        "why": "an id of another kind",
+        "value": "release_00000000000000000000000000000000"
+      },
+      {
+        "type": "PageId",
+        "why": "no prefix",
+        "value": "00000000000000000000000000000000"
+      },
+      {
+        "type": "ReleaseId",
+        "why": "too short",
+        "value": "release_0000000000000000000000000000000"
+      },
+      {
+        "type": "AccountId",
+        "why": "empty",
+        "value": ""
+      },
+      {
+        "type": "AccountId",
+        "why": "too long",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "type": "Digest",
+        "why": "no algorithm",
+        "value": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "type": "Base64Url",
+        "why": "unused bits are not zero, a second spelling of QQ",
+        "value": "QR"
+      },
+      {
+        "type": "Base64Url",
+        "why": "one character holds no byte",
+        "value": "Q"
+      },
+      {
+        "type": "Base64Url",
+        "why": "padding",
+        "value": "QQ=="
+      },
+      {
+        "type": "Base64Url",
+        "why": "the other base64 alphabet",
+        "value": "+/+/"
+      },
+      {
+        "type": "Revision",
+        "why": "the first revision is 1",
+        "value": 0
+      },
+      {
+        "type": "Revision",
+        "why": "not whole",
+        "value": 1.5
+      },
+      {
+        "type": "TimeMs",
+        "why": "larger than a JavaScript number keeps exactly",
+        "value": 9007199254740992
+      },
+      {
+        "type": "Mode",
+        "why": "not a mode",
+        "value": "unlisted"
+      },
+      {
+        "type": "Cursor",
+        "why": "empty",
+        "value": ""
+      },
+      {
+        "type": "KeyHolders",
+        "why": "a key nobody can open",
+        "value": {
+          "key": {
+            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": []
+        }
+      },
+      {
+        "type": "KeyHolders",
+        "why": "the first key version is 1",
+        "value": {
+          "key": {
+            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": 0
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_2abc",
+                "accountKeyVersion": 1
+              },
+              "locked": "QUJD"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_9xyz",
+                "accountKeyVersion": 4
+              },
+              "locked": "QUI"
+            },
+            {
+              "holder": {
+                "kind": "server",
+                "masterKey": "alias/nessa-artifacts"
+              },
+              "locked": "QQ"
+            }
+          ]
+        }
+      },
+      {
+        "type": "KeyHolders",
+        "why": "not a kind of holder",
+        "value": {
+          "key": {
+            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "staff"
+              },
+              "locked": "QQ"
+            }
+          ]
+        }
+      },
+      {
+        "type": "KeyHolders",
+        "why": "a server holder without its master key",
+        "value": {
+          "key": {
+            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "server",
+                "account": "user_2abc"
+              },
+              "locked": "QQ"
+            }
+          ]
+        }
+      },
+      {
+        "type": "Changed",
+        "why": "does not say the current revision",
+        "value": {
+          "code": "changed",
+          "message": "Shown in logs only"
+        }
+      },
+      {
+        "type": "SlowDown",
+        "why": "no wait",
+        "value": {
+          "code": "slow_down",
+          "message": "Shown in logs only",
+          "retryAfterSeconds": 0
+        }
+      },
+      {
+        "type": "Forbidden",
+        "why": "another refusal's code",
+        "value": {
+          "code": "not_found",
+          "message": "Shown in logs only"
+        }
+      }
+    ]
+  },
+  "copies": {
+    "valid": [
+      {
+        "type": "CopyDetails",
+        "value": {
+          "conversationId": "00000000-0000-4000-8000-000000000001",
+          "chatTitle": "Launch",
+          "files": [
+            {
+              "kind": "content",
+              "version": 1,
+              "name": "plan.md",
+              "mimeType": "text/markdown",
+              "bytes": 16,
+              "parts": 1,
+              "recordedAtMs": 1797900000000
+            }
+          ]
+        }
+      },
+      {
+        "type": "Copy",
+        "value": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "savedAtMs": 1797900000001,
+          "parts": [
+            {
+              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+              "bytes": 44
+            }
+          ]
+        }
+      },
+      {
+        "type": "CopyEntry",
+        "value": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "savedAtMs": 1797900000001,
+          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+          "bytes": 285
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "CopyDetails",
+        "why": "nothing in it",
+        "value": {
+          "conversationId": "00000000-0000-4000-8000-000000000001",
+          "chatTitle": "Launch",
+          "files": []
+        }
+      },
+      {
+        "type": "Copy",
+        "why": "a part shorter than a nonce, a tag and a byte",
+        "value": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "savedAtMs": 1797900000001,
+          "parts": [
+            {
+              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+              "bytes": 28
+            }
+          ]
+        }
+      },
+      {
+        "type": "Copy",
+        "why": "a part over 8 MiB",
+        "value": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "savedAtMs": 1797900000001,
+          "parts": [
+            {
+              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+              "bytes": 8388637
+            }
+          ]
+        }
+      },
+      {
+        "type": "SaveCopyRequest",
+        "why": "a client may not name the save time",
+        "value": {
+          "requestId": "request_00000000000000000000000000000000",
+          "run": 1,
+          "attempt": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "parts": [
+            {
+              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+              "bytes": 44
+            }
+          ],
+          "savedAtMs": 1
+        }
+      }
+    ],
+    "bindings": {
+      "place": {
+        "owner": "user_ana",
+        "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifact": "00000000000000000000000000000001"
+      },
+      "revision": 1,
+      "parts": [
+        {
+          "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+          "bytes": 44
+        }
+      ],
+      "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+      "partFields": "AAAAAAAAAAljb3B5X3BhcnQAAAAAAAAACHVzZXJfYW5hAAAAAAAAACdkZXZpY2VfYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEAAAAAAAAAIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAx",
+      "detailsFields": "AAAAAAAAAAxjb3B5X2RldGFpbHMAAAAAAAAACHVzZXJfYW5hAAAAAAAAACdkZXZpY2VfYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEAAAAAAAAAIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxAAAAAAAAAAExAAAAAAAAACAlcqUXFMGNjRdeTFpxT-AiszTetFCa17WG2uD7AX_NSg"
+    },
+    "details": {
+      "key": "key_11111111111111111111111111111111",
+      "version": 1,
+      "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+      "sealed": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+      "opened": {
+        "conversationId": "00000000-0000-4000-8000-000000000001",
+        "chatTitle": "Launch",
+        "files": [
+          {
+            "kind": "content",
+            "version": 1,
+            "name": "plan.md",
+            "mimeType": "text/markdown",
+            "bytes": 16,
+            "parts": 1,
+            "recordedAtMs": 1797900000000
+          }
+        ]
+      }
+    }
+  },
+  "identity": {
+    "valid": [
+      {
+        "type": "TokenClaims",
+        "value": {
+          "kind": "account",
+          "account": "user_2abc",
+          "device": "device_00000000000000000000000000000000",
+          "issuedAtMs": 1797933540000,
+          "expiresAtMs": 1800525540000
+        }
+      },
+      {
+        "type": "TokenClaims",
+        "value": {
+          "kind": "visitor",
+          "account": "user_2abc",
+          "origin": "https://trip-planner-saurav.nessa.page",
+          "issuedAtMs": 1797933540000,
+          "expiresAtMs": 1797937140000
+        }
+      },
+      {
+        "type": "TokenClaims",
+        "value": {
+          "kind": "service",
+          "service": "pages",
+          "issuedAtMs": 1797933599000,
+          "expiresAtMs": 1797933840000
+        }
+      },
+      {
+        "type": "SignedToken",
+        "value": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA"
+      },
+      {
+        "type": "PageOrigin",
+        "value": "http://localhost:8787"
+      }
+    ],
+    "invalid": [
+      {
+        "type": "TokenClaims",
+        "why": "not a kind",
+        "value": {
+          "kind": "operator",
+          "account": "user_2abc",
+          "device": "device_00000000000000000000000000000000",
+          "issuedAtMs": 1797933540000,
+          "expiresAtMs": 1800525540000
+        }
+      },
+      {
+        "type": "TokenClaims",
+        "why": "a visitor with no page",
+        "value": {
+          "kind": "visitor",
+          "account": "user_2abc",
+          "issuedAtMs": 1797933540000,
+          "expiresAtMs": 1797937140000
+        }
+      },
+      {
+        "type": "PageOrigin",
+        "why": "a path is not part of an origin",
+        "value": "https://trip-planner-saurav.nessa.page/"
+      },
+      {
+        "type": "PageOrigin",
+        "why": "upper case is a second spelling",
+        "value": "https://Trip.nessa.page"
+      },
+      {
+        "type": "ServiceName",
+        "why": "empty",
+        "value": ""
+      },
+      {
+        "type": "SignedToken",
+        "why": "no signature",
+        "value": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0"
+      }
+    ],
+    "keys": {
+      "nessaCloud": [
+        "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "ca93ac1705187071d67b83c7ff0efe8108e8ec4530575d7726879333dbdabe7c"
+      ],
+      "services": {
+        "pages": [
+          "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394"
+        ],
+        "hooks": [
+          "ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1"
+        ]
+      }
+    },
+    "tokens": [
+      {
+        "name": "a person's device",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "a person's browser, with no device",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.rQgUKm0VCK5ioYLSxhto8_-6lUiCvmqmpIY02dV0MLrpJ9Y4lmOioyWe9XBnbuAPGGP1cbhbOL0aXAMaHuSzAg",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "a browser on the page it signed in for",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.in1gFJK3-CsaB2w6ucnYk8N-TIbe86zmLnoAeQOIAfZz4Z2eyriHytuNS37_CvgiNKTDhVqXNpCwslVK8MwhCQ",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "one of Nessa's services",
+        "token": "eyJraW5kIjoic2VydmljZSIsInNlcnZpY2UiOiJwYWdlcyIsImlzc3VlZEF0TXMiOjE3OTc5MzM1OTkwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTMzODQwMDAwfQ.HmQvx5UFNW9DyAD85ruKJHJh6u7QUtswEMqb8Azxa6Ouy2l-biRDorfwwpUAjckrSmmuBjB2lABjHJDEyNaKAw",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "a visitor's token used as a person's",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.in1gFJK3-CsaB2w6ucnYk8N-TIbe86zmLnoAeQOIAfZz4Z2eyriHytuNS37_CvgiNKTDhVqXNpCwslVK8MwhCQ",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a person's token used as a visitor's",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a person's token used as a service's",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a visitor's token at another page",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL290aGVyLm5lc3NhLnBhZ2UiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTc5NzkzNzE0MDAwMH0.79HtCyDgkbempt4Q_RSw2y0kxQXeb-5MhTHSD1AlnBxUGe8hxlESt85zHQTqKsV1Y3cyZR82udAAdonPeZhsAA",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "signed with Nessa Cloud's next key",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0._9eBaS1xixT-w7R4N1YsW5QQTeAvHcQBo2c-sOli-Q5BAG4jBSp2516Vvc_OloaikIMDHJabaEi4WioPjncFDg",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "a person's token signed by a service",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.I0gInufbrRgiz_bXyH2jI5hpe5ZSmiJZIBHNfGcVbjjxme610lcZcRLJDs2gnePPhkH3d2eBVZT8z_v2_NXYBA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a service's token signed by another service",
+        "token": "eyJraW5kIjoic2VydmljZSIsInNlcnZpY2UiOiJwYWdlcyIsImlzc3VlZEF0TXMiOjE3OTc5MzM1OTkwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTMzODQwMDAwfQ.wd-ePZ0LNxpkWUzlZtRNBp2tme4bEBK6PzL8Pcj9eEskHE6CwQ6iNvjlU4c34Td09KBg9RBVu3LtiiZX0wGfAg",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a service's token signed with Nessa Cloud's key",
+        "token": "eyJraW5kIjoic2VydmljZSIsInNlcnZpY2UiOiJwYWdlcyIsImlzc3VlZEF0TXMiOjE3OTc5MzM1OTkwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTMzODQwMDAwfQ.1zOQymciLuTRV0Yfsev1eSfHtzaQT612_ushw_iIk0wr2We8RvR2zxXdAGFljQ5qzJuqM0dVvpkms7NcKlMYDg",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a service nobody knows",
+        "token": "eyJraW5kIjoic2VydmljZSIsInNlcnZpY2UiOiJvdGhlciIsImlzc3VlZEF0TXMiOjE3OTc5MzM1OTkwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTMzODQwMDAwfQ.LimvGnzLnYOSd8E4LSkzADuF2XhTG_fad-UIN063KH-hSUdn8ApAuSAevNF7KWbHxRdjQBVG2EBWqjvQMnSyAA",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "signed for another use",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.UCt5APYpYz96g9Q7NuJ9SJOih8vn15EhnarTtBvs5vJoR3iWmkuFqk4knh2lXjVLQd6IOUL-v8MgyIei_fmWBg",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "claims changed after signing",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzl4eXoiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a second spelling of the signature",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDB",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "the last moment, with a minute for clocks that differ",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1800525599999,
+        "accepted": true
+      },
+      {
+        "name": "expired",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1800525600000,
+        "accepted": false
+      },
+      {
+        "name": "made a minute ahead",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933480000,
+        "accepted": true
+      },
+      {
+        "name": "made too far ahead",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0.uZwmKInZqpKg3fj7O-fo5op1avcZrXa-taaocr4LGANMaDSHLA_hXNxcm4Q_ySjcolW6DTh-4z8COnluf2xxDA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933479999,
+        "accepted": false
+      },
+      {
+        "name": "lives longer than 30 days",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMX0.sLGpsdXSonf2iVEVcnxM5B5HDcFzZjSwYhmaR-5HSylKPSS7KuUJJe3PmXMrkZVN3rkXLLpyPWpMVpgLVJAHDQ",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a visitor's token that lives longer than an hour",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAxfQ.nWwP9t1-94qlDU-jiXzxWNtMePQG4Jp0bwGNY7RV-rk3V_QmkH1oyVof8qCYcxBqq0CSMbRrCGFWQZzsjp3vDQ",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a service's token that lives longer than five minutes",
+        "token": "eyJraW5kIjoic2VydmljZSIsInNlcnZpY2UiOiJwYWdlcyIsImlzc3VlZEF0TXMiOjE3OTc5MzM1OTkwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTMzODk5MDAxfQ.BoV1UlxzW5L5j6yh0Ud3WT0kqm5MnV2xw-jV6yv1M8nkSeS4UfdP7lJEeBEcrTE1Yv3DYLcZVISqnL7ZqJbFDQ",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a service's token of exactly five minutes",
+        "token": "eyJraW5kIjoic2VydmljZSIsInNlcnZpY2UiOiJwYWdlcyIsImlzc3VlZEF0TXMiOjE3OTc5MzM1OTkwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTMzODk5MDAwfQ.hVKAGkMm17tOWBTo8e-wImnX39xvKwBmDtHTM8PT6vbgjtcVG-q5nOnJUb61tWdA4QpTnwZHRt03PZvity8wBQ",
+        "expected": {
+          "kind": "service"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "ends before it starts",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNjMwMDAwLCJleHBpcmVzQXRNcyI6MTc5NzkzMzYwMDAwMH0.aKl06HvZbu8dUrDLvZojTB_zLoMaxKai0QB73EewGz0h10jUFwdP6OYLmCHNt1iXFl7Eve2p4KKFWjsrW1hyCg",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "ends as it starts",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNjAwMDAwLCJleHBpcmVzQXRNcyI6MTc5NzkzMzYwMDAwMH0.8CP_KStg8hstMzrLMb5IhctU7zZPWLRq0LY_DuPeHwJoA7zBg1i0daRqpTIDOhsqCcggcIwcew9V5XBKkYWOBg",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "no account",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImRldmljZSI6ImRldmljZV8wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxODAwNTI1NTQwMDAwfQ.UoP6Ia6G04NcaL4SKHIe-kcxlqSZymgDZ6lE90a9OihlC2xhdnyP3BGBLig5Y0uJvh3KQsNJ_fIPd8qRnZ2FBg",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a page that is not an origin",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZS8iLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTc5NzkzNzE0MDAwMH0.vt0ZqG52hrXG942-biAyGF_knt3spPm1PcXy0bmZ7xbg5X_XPrZXW_vs6QPiW1aFR9JAKnCwajpkfkUL4LxZDA",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page/"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "no expiry",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwfQ.pbxQfdHN6kFzcnwpc_pz2QGf819rIqeukTt7hlA3RsPf57Ko_3GA4heOOXLPyNV3eE5tSolIQbRyaKVbyIe3Aw",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "not JSON",
+        "token": "aGVsbG8.uLhYvL6Ax5OVz_v8wcw_qNLx7m6i-srPXqnF1MHvCX4_v9_Kbs9SJ63oiayCABtnaGyYhAYn0S7o2fUGD3m3CA",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "no signature",
+        "token": "eyJraW5kIjoiYWNjb3VudCIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJkZXZpY2UiOiJkZXZpY2VfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTgwMDUyNTU0MDAwMH0",
+        "expected": {
+          "kind": "account"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      }
+    ]
+  },
+  "keys": {
+    "valid": [
+      {
+        "type": "AccountKey",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        }
+      },
+      {
+        "type": "AccountKey",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "continues": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [
+            {
+              "version": 1,
+              "locked": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
+            }
+          ],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+            }
+          ],
+          "signature": "RUTzt_lFFmaNsmyo4pnfiP_CxsRPvW5VXOH6oU4ZRKh9WM7KqwzzFjR9uYaIVBVLkQTM0ppVwcm9tgBdVC-SAw"
+        }
+      },
+      {
+        "type": "ArtifactKey",
+        "value": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            },
+            {
+              "holder": {
+                "kind": "server",
+                "masterKey": "alias/nessa-artifacts"
+              },
+              "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
+            }
+          ],
+          "signature": "Jgu1haA1h1l9HwTUpRk8eon31CLK-VjyYYe0x-ryWJeGNKWzS89N4LWU3QCWN3kHazsOCUkRuzc-tQbS3ZzkDg"
+        }
+      },
+      {
+        "type": "Sealed",
+        "value": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "AccountKey",
+        "why": "nobody can open it",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [],
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        }
+      },
+      {
+        "type": "AccountKey",
+        "why": "a password stretched too little",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 1024,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        }
+      },
+      {
+        "type": "AccountKey",
+        "why": "not signed",
+        "value": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ]
+        }
+      },
+      {
+        "type": "Bytes32",
+        "why": "31 bytes",
+        "value": "2TTzfLjZjAEPlJjvJ2gyoMYL8mYHReL8R2SOQ97ryg"
+      },
+      {
+        "type": "Signature",
+        "why": "a second spelling of the last character",
+        "value": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBB"
+      },
+      {
+        "type": "Sealed",
+        "why": "shorter than its nonce and tag",
+        "value": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "sealed": "QUJD"
+        }
+      },
+      {
+        "type": "Sealed",
+        "why": "does not say which key",
+        "value": {
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+        }
+      },
+      {
+        "type": "LockForServersRequest",
+        "why": "a client may not send unknown fields",
+        "value": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "owner": "user_ana"
+        }
+      }
+    ],
+    "makes": [
+      {
+        "kind": "bound",
+        "name": "text and a number",
+        "input": {
+          "fields": [
+            "nessa",
+            "",
+            7
+          ]
+        },
+        "output": "AAAAAAAAAAVuZXNzYQAAAAAAAAAAAAAAAAAAAAE3"
+      },
+      {
+        "kind": "bound",
+        "name": "text outside ASCII counts bytes",
+        "input": {
+          "fields": [
+            "é"
+          ]
+        },
+        "output": "AAAAAAAAAALDqQ"
+      },
+      {
+        "kind": "account_from_secret",
+        "name": "the first version",
+        "input": {
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": {
+          "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+        }
+      },
+      {
+        "kind": "account_from_secret",
+        "name": "the next version",
+        "input": {
+          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4"
+        },
+        "output": {
+          "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+          "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw"
+        }
+      },
+      {
+        "kind": "account_from_secret",
+        "name": "another person",
+        "input": {
+          "secret": "y3xkdKv9W7jCgG5sXmvIllhTa-0tNjcxwWrIrqSbl6E"
+        },
+        "output": {
+          "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
+        }
+      },
+      {
+        "kind": "lock_artifact_key",
+        "name": "for the owner",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_ana",
+          "account": "user_ana",
+          "accountKeyVersion": 1,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+          "oneTimeSecret": "O--dLzzxHN7xQN8_bdnJBv2R_poBkLEvt5serIJoxEs"
+        },
+        "output": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+      },
+      {
+        "kind": "lock_artifact_key",
+        "name": "for a person it is shared with",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_ana",
+          "account": "user_bo",
+          "accountKeyVersion": 4,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+          "oneTimeSecret": "X_tzqMI7p4hAE_EG9FtdcwPihxy9KYvj3v97xs56Eu4"
+        },
+        "output": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+      },
+      {
+        "kind": "lock_account_secret",
+        "name": "for a device, the first computer",
+        "input": {
+          "kind": "device",
+          "account": "user_ana",
+          "version": 1,
+          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+          "oneTimeSecret": "jiKlhM00slcHxJPywloeC2j5xWKu_zGLOpfSRuwNlpc"
+        },
+        "output": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+      },
+      {
+        "kind": "lock_account_secret",
+        "name": "for a device, the phone",
+        "input": {
+          "kind": "device",
+          "account": "user_ana",
+          "version": 1,
+          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+          "oneTimeSecret": "gc93O0bbU1x9Jo3xhGwCnvwcUW8rzl39svhPW5OioSg"
+        },
+        "output": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+      },
+      {
+        "kind": "lock_account_secret",
+        "name": "for a device, the first computer after a new account key",
+        "input": {
+          "kind": "device",
+          "account": "user_ana",
+          "version": 2,
+          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4",
+          "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs",
+          "oneTimeSecret": "g_zsjncYMoE7W0bFlvV8GALcDb2cdhSNvJVfEwfDE7w"
+        },
+        "output": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+      },
+      {
+        "kind": "lock_account_secret",
+        "name": "for the recovery code",
+        "input": {
+          "kind": "recovery",
+          "account": "user_ana",
+          "version": 1,
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk",
+          "oneTimeSecret": "j5pj1Plu4Jd3YdjLE4tcU9D4lyv3cEErm7isO7GFNJE"
+        },
+        "output": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+      },
+      {
+        "kind": "lock_with_password",
+        "name": "stretched with Argon2id",
+        "input": {
+          "password": "correct horse battery staple",
+          "account": "user_ana",
+          "version": 1,
+          "salt": "suJTzmm5F4TaHUjyJvObiA",
+          "memoryKib": 65536,
+          "passes": 3,
+          "lanes": 1,
+          "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "nonce": "pgHHQFvHeazyHmOh"
+        },
+        "output": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+      },
+      {
+        "kind": "seal",
+        "name": "a part of a copy",
+        "input": {
+          "key": "key_11111111111111111111111111111111",
+          "version": 1,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "nonce": "jAKWgwzBu8paGBGG",
+          "fields": [
+            "copy_part",
+            "user_ana",
+            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "00000000000000000000000000000001"
+          ],
+          "plain": "# Plan\n\nShip it."
+        },
+        "output": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+      },
+      {
+        "kind": "sign_account_key",
+        "name": "the first record",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+      },
+      {
+        "kind": "sign_account_key",
+        "name": "a device added",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 2,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            },
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ"
+              },
+              "locked": "gIr6vVMwacCBPQ7DhmpGGnT6xCVHfedvygBckmE3WhW8LoQopqf1_BaelT5qeHnhjaerYi73KH5WxQN1gOzWZOjiNcZJzWeTBBPDleJRFx0"
+            }
+          ],
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "ul1P8FWYMwaz9FXm2n99KJZRVBoTLwsezjfz3U007uQy--Fl6M21CbCO9KLcSnoPcdEa-5_VwW2hRX7EhZ3zCA"
+      },
+      {
+        "kind": "sign_next_account_key",
+        "name": "the next version",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw"
+          },
+          "previousSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+      },
+      {
+        "kind": "lock_account_secret",
+        "name": "an earlier version, for the newest",
+        "input": {
+          "kind": "newest",
+          "account": "user_ana",
+          "version": 1,
+          "newest": 2,
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+          "oneTimeSecret": "P9pVtGI7EWDOd-xKyIgdj2SmEEK8IPjK_79O253-j54"
+        },
+        "output": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
+      },
+      {
+        "kind": "sign_account_key",
+        "name": "a new version, with the earlier secret",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "continues": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [
+            {
+              "version": 1,
+              "locked": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
+            }
+          ],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+            }
+          ],
+          "secret": "pkbDAwDDy4_peYSWglF3XQ2Cof_jX9SaKMrRctVoVN4"
+        },
+        "output": "RUTzt_lFFmaNsmyo4pnfiP_CxsRPvW5VXOH6oU4ZRKh9WM7KqwzzFjR9uYaIVBVLkQTM0ppVwcm9tgBdVC-SAw"
+      },
+      {
+        "kind": "sign_artifact_key",
+        "name": "the owner alone",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 1,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            }
+          ],
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+      },
+      {
+        "kind": "sign_artifact_key",
+        "name": "shared with a person",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 2,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            }
+          ],
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+      },
+      {
+        "kind": "sign_artifact_key",
+        "name": "and the servers",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            },
+            {
+              "holder": {
+                "kind": "server",
+                "masterKey": "alias/nessa-artifacts"
+              },
+              "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
+            }
+          ],
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "Jgu1haA1h1l9HwTUpRk8eon31CLK-VjyYYe0x-ryWJeGNKWzS89N4LWU3QCWN3kHazsOCUkRuzc-tQbS3ZzkDg"
+      },
+      {
+        "kind": "approval_promise",
+        "name": "of the phone",
+        "input": {
+          "account": "user_ana",
+          "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+          "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
+        },
+        "output": "sha256:c9659826e07e061a5f4ef440d8b339b2f8779dba618a4c9b64a1fb57209addaf"
+      },
+      {
+        "kind": "approval_number",
+        "name": "on both screens",
+        "input": {
+          "asker": {
+            "account": "user_ana",
+            "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+            "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
+          },
+          "approver": {
+            "by": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "nonce": "u-TXjrkJLOUHfdTy8e_aVC8BsviUw0rSmq1M77SquUA",
+            "publicKey": {
+              "version": 1,
+              "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+              "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+            }
+          }
+        },
+        "output": "946398"
+      },
+      {
+        "kind": "approval_number",
+        "name": "when the server swapped the account key",
+        "input": {
+          "asker": {
+            "account": "user_ana",
+            "device": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sealing": "5ySShOaEz5V90puTtCtc6s5jO-m3Lx8KQv5s5JOpliQ",
+            "nonce": "g40H4grgZK_g3EEmtPbcV_-pjGTXt05Xfl6tU19sAms"
+          },
+          "approver": {
+            "by": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "nonce": "u-TXjrkJLOUHfdTy8e_aVC8BsviUw0rSmq1M77SquUA",
+            "publicKey": {
+              "version": 1,
+              "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+              "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
+            }
+          }
+        },
+        "output": "630953"
+      },
+      {
+        "kind": "sign_copy",
+        "name": "the first save",
+        "input": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg"
+      },
+      {
+        "kind": "sign_copy",
+        "name": "the next save",
+        "input": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 2,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "accountKeyVersion": 1,
+          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+          "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+        },
+        "output": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw"
+      }
+    ],
+    "opens": [
+      {
+        "kind": "open_artifact_key",
+        "name": "by the owner",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_ana",
+          "account": "user_ana",
+          "accountKeyVersion": 1,
+          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+        },
+        "output": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM"
+      },
+      {
+        "kind": "open_artifact_key",
+        "name": "by the person it is shared with",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_ana",
+          "account": "user_bo",
+          "accountKeyVersion": 4,
+          "accountSecret": "y3xkdKv9W7jCgG5sXmvIllhTa-0tNjcxwWrIrqSbl6E",
+          "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+        },
+        "output": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM"
+      },
+      {
+        "kind": "open_artifact_key",
+        "name": "with the wrong account secret",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_ana",
+          "account": "user_ana",
+          "accountKeyVersion": 1,
+          "accountSecret": "y3xkdKv9W7jCgG5sXmvIllhTa-0tNjcxwWrIrqSbl6E",
+          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_artifact_key",
+        "name": "said to be another version of the key",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 2
+          },
+          "owner": "user_ana",
+          "account": "user_ana",
+          "accountKeyVersion": 1,
+          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_artifact_key",
+        "name": "said to be another owner's",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_bo",
+          "account": "user_ana",
+          "accountKeyVersion": 1,
+          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_artifact_key",
+        "name": "with one bit changed",
+        "input": {
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "owner": "user_ana",
+          "account": "user_ana",
+          "accountKeyVersion": 1,
+          "accountSecret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM",
+          "locked": "ASAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "on the first computer",
+        "input": {
+          "kind": "device",
+          "account": "user_ana",
+          "version": 1,
+          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sealingSecret": "_R2957DjJZUCNJLlgPRuJpOWIPJrK4oCYBn5CsHKfec",
+          "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+        },
+        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "with the recovery code",
+        "input": {
+          "kind": "recovery",
+          "account": "user_ana",
+          "version": 1,
+          "sealingSecret": "d3Jjhho242xX58abXP2y0GcpaGfJr-hNQrTMe3_8ev8",
+          "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+        },
+        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "on another device",
+        "input": {
+          "kind": "device",
+          "account": "user_ana",
+          "version": 1,
+          "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sealingSecret": "1z3-kJIIDlYvM3FTR_so-AgPYGWDjP-X-d3PwGvr4lM",
+          "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "a device's lock said to be the recovery code's",
+        "input": {
+          "kind": "recovery",
+          "account": "user_ana",
+          "version": 1,
+          "sealingSecret": "_R2957DjJZUCNJLlgPRuJpOWIPJrK4oCYBn5CsHKfec",
+          "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_with_password",
+        "name": "with the right password",
+        "input": {
+          "account": "user_ana",
+          "version": 1,
+          "salt": "suJTzmm5F4TaHUjyJvObiA",
+          "memoryKib": 65536,
+          "passes": 3,
+          "lanes": 1,
+          "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
+          "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+        },
+        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+      },
+      {
+        "kind": "open_with_password",
+        "name": "with the wrong password",
+        "input": {
+          "account": "user_ana",
+          "version": 1,
+          "salt": "suJTzmm5F4TaHUjyJvObiA",
+          "memoryKib": 65536,
+          "passes": 3,
+          "lanes": 1,
+          "argon2id": "k1kPw0QPqPJwfe0jo8qx4sUbIHFbe6l13XZOE3Sn0Sw",
+          "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_with_password",
+        "name": "with an easier setting swapped in",
+        "input": {
+          "account": "user_ana",
+          "version": 1,
+          "salt": "suJTzmm5F4TaHUjyJvObiA",
+          "memoryKib": 65536,
+          "passes": 4,
+          "lanes": 1,
+          "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
+          "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+        },
+        "output": null
+      },
+      {
+        "kind": "open",
+        "name": "with the right key",
+        "input": {
+          "key": "key_11111111111111111111111111111111",
+          "version": 1,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "fields": [
+            "copy_part",
+            "user_ana",
+            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "00000000000000000000000000000001"
+          ],
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+        },
+        "output": "# Plan\n\nShip it."
+      },
+      {
+        "kind": "open",
+        "name": "with the wrong key",
+        "input": {
+          "key": "key_11111111111111111111111111111111",
+          "version": 1,
+          "secret": "1kqa7weGLK0oNBfh3dva5qKwty-vdOYQaenAnVMvZ8g",
+          "fields": [
+            "copy_part",
+            "user_ana",
+            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "00000000000000000000000000000001"
+          ],
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+        },
+        "output": null
+      },
+      {
+        "kind": "open",
+        "name": "said to be another version of the key",
+        "input": {
+          "key": "key_11111111111111111111111111111111",
+          "version": 2,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "fields": [
+            "copy_part",
+            "user_ana",
+            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "00000000000000000000000000000001"
+          ],
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+        },
+        "output": null
+      },
+      {
+        "kind": "open",
+        "name": "said to be another artifact's",
+        "input": {
+          "key": "key_11111111111111111111111111111111",
+          "version": 1,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "fields": [
+            "copy_part",
+            "user_ana",
+            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "ffffffffffffffffffffffffffffffff"
+          ],
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWr0"
+        },
+        "output": null
+      },
+      {
+        "kind": "open",
+        "name": "cut short",
+        "input": {
+          "key": "key_11111111111111111111111111111111",
+          "version": 1,
+          "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
+          "fields": [
+            "copy_part",
+            "user_ana",
+            "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "00000000000000000000000000000001"
+          ],
+          "sealed": "jAKWgwzBu8paGBGG-WjCLQ7CsS_kEPHgxtqLmcKQutzgq3nu0HorzKyZWg"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_account_secret",
+        "name": "an earlier version, with the newest",
+        "input": {
+          "kind": "newest",
+          "account": "user_ana",
+          "version": 1,
+          "newest": 2,
+          "sealingSecret": "rJiBBDaprVtJOieXWHK9XPYIG9pJk2mv9rvHZDQGdYo",
+          "locked": "d1Nl_Rn-ViSiVIh_FxqROw3y9lt_XP6z1db0YkSLlUtojnMmfOON8MOQwUOKuo4X8MquiFC4ZenxnyMh8H13aBQxp8B47y5-FU0n2xCntUA"
+        },
+        "output": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
+      },
+      {
+        "kind": "check_account_key",
+        "name": "as it was signed",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with server access switched on by someone else",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "on",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with another recovery code swapped in",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 1,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "kdjqPysqzNmLEsSC9DE0ms5xlF6WAw1iKgoE4_xfqx8"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_account_key",
+        "name": "with the earlier secrets left out",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 2,
+            "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+            "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+            "continues": "-SbsPi4bhJ1cnGnmLOvawo50n7X6vuWZ9YIRinYBC-ubhEGKfVclb_IGS_VW3NQWtrrK2HaNAB0BzJF6UEuUAg"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "HgRvjd37iHsV1jGS85FfHVJrPJgz_SyUYMZmrJi3LkOl-C8f7SU2G3oCBgzfmOYSWYIoBalbOAHry71kWT7sjHoz0HiBCcQ_k3Vdx8QqEow"
+            }
+          ],
+          "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw",
+          "signature": "RUTzt_lFFmaNsmyo4pnfiP_CxsRPvW5VXOH6oU4ZRKh9WM7KqwzzFjR9uYaIVBVLkQTM0ppVwcm9tgBdVC-SAw"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_account_key",
+        "name": "an old record said to be newer",
+        "input": {
+          "publicKey": {
+            "account": "user_ana",
+            "version": 1,
+            "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+            "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+          },
+          "revision": 3,
+          "serverAccess": "off",
+          "earlier": [],
+          "locks": [
+            {
+              "holder": {
+                "kind": "device",
+                "device": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sealing": "XEODCpSYq9g0pBMxWkGXYkFW9ft26tCORdJg3KQWNXs"
+              },
+              "locked": "JIQDumuTT8EeBgZa0kvsEyL_77qLFI5W1qrXISIxrD77Vmb9XXdNGJCquwMcmbRkCtU6QXM_BTpWHLWwLxC9COuLCpUlrUyQBSzS_kwHEMs"
+            },
+            {
+              "holder": {
+                "kind": "recovery",
+                "sealing": "Qm2KHTc6ymWsegdjmWcbZaqfrzwD1cIPHh0sqdepyVk"
+              },
+              "locked": "8jvhSQlsaidsNZzA02t3hCxlkWmXGtz8im7gwq9Y1i-UbZF6xUgfa9WIsdC3XuixGLajD2QlPXCctFZi6szSgg0PeOTa7y73EI7c_YsmW3U"
+            },
+            {
+              "holder": {
+                "kind": "password",
+                "salt": "suJTzmm5F4TaHUjyJvObiA",
+                "memoryKib": 65536,
+                "passes": 3,
+                "lanes": 1
+              },
+              "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "gC-Y2-YohWfTTM5oOhnX9Wk5gghqG4DV7Mlb7NkSUdbSzu6vhbNjIKHeIZnpMf2VFrP6kbTBeDG-Ha7yAdAIBw"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_artifact_key",
+        "name": "as the owner signed it",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 2,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_artifact_key",
+        "name": "signed by someone else",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 2,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            }
+          ],
+          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY",
+          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_artifact_key",
+        "name": "with the servers added by someone else",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "revision": 2,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            },
+            {
+              "holder": {
+                "kind": "server",
+                "masterKey": "alias/nessa-artifacts"
+              },
+              "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_copy",
+        "name": "as its owner signed it",
+        "input": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg"
+        },
+        "output": "signed"
+      },
+      {
+        "kind": "check_copy",
+        "name": "signed by someone else who holds the key",
+        "input": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+          "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY",
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_copy",
+        "name": "shown as another artifact",
+        "input": {
+          "owner": "user_ana",
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "ffffffffffffffffffffffffffffffff",
+          "revision": 1,
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "accountKeyVersion": 1,
+          "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg"
+        },
+        "output": null
+      }
+    ]
+  },
+  "limits": {
+    "valid": [
+      {
+        "type": "AccountLimits",
+        "value": {
+          "account": "user_2abc",
+          "plan": "free",
+          "limits": {
+            "publishedPages": 10,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760,
+            "copyBytes": 262144000
+          },
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "on"
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "lifetimes": {
+            "freshForSeconds": 60,
+            "usableForSeconds": 3600
+          }
+        }
+      },
+      {
+        "type": "AccountLimits",
+        "value": {
+          "account": "user_2abc",
+          "plan": "free",
+          "limits": {
+            "publishedPages": 10,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760,
+            "copyBytes": 262144000
+          },
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "on"
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "lifetimes": {
+            "freshForSeconds": 60,
+            "usableForSeconds": 3600
+          },
+          "addedLater": true
+        }
+      },
+      {
+        "type": "PersonalLimits",
+        "value": {}
+      },
+      {
+        "type": "PersonalLimits",
+        "value": {
+          "copyBytes": 0
+        }
+      },
+      {
+        "type": "SharedSettings",
+        "value": {
+          "plans": {
+            "free": {
+              "publishedPages": 10,
+              "pageBytes": 5242880,
+              "publishesPerDay": 50,
+              "peopleAtOnce": 10,
+              "liveSecondsPerMonth": 72000,
+              "liveBytes": 10485760,
+              "copyBytes": 262144000
+            },
+            "pro": {
+              "publishedPages": 100,
+              "pageBytes": 52428800,
+              "publishesPerDay": 200,
+              "peopleAtOnce": 50,
+              "liveSecondsPerMonth": 720000,
+              "liveBytes": 52428800,
+              "copyBytes": 5368709120
+            },
+            "max": {
+              "publishedPages": 500,
+              "pageBytes": 262144000,
+              "publishesPerDay": 1000,
+              "peopleAtOnce": 100,
+              "liveSecondsPerMonth": 3600000,
+              "liveBytes": 209715200,
+              "copyBytes": 26843545600
+            },
+            "custom": {
+              "publishedPages": 500,
+              "pageBytes": 262144000,
+              "publishesPerDay": 1000,
+              "peopleAtOnce": 100,
+              "liveSecondsPerMonth": 3600000,
+              "liveBytes": 209715200,
+              "copyBytes": 26843545600
+            }
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": true
+          },
+          "lifetimes": {
+            "freshForSeconds": 60,
+            "usableForSeconds": 3600
+          }
+        }
+      },
+      {
+        "type": "LimitReached",
+        "value": {
+          "message": "Shown in logs only",
+          "code": "limit_reached",
+          "limit": "published_pages",
+          "allowed": 10,
+          "used": 12,
+          "asked": 1
+        }
+      },
+      {
+        "type": "LimitReached",
+        "value": {
+          "message": "Shown in logs only",
+          "code": "limit_reached",
+          "limit": "publishes_per_day",
+          "allowed": 50,
+          "used": 50,
+          "asked": 1,
+          "resetsAtMs": 1797984000000
+        }
+      },
+      {
+        "type": "Paused",
+        "value": {
+          "message": "Shown in logs only",
+          "code": "paused",
+          "feature": "live",
+          "forEveryone": true
+        }
+      },
+      {
+        "type": "UsageReportRequest",
+        "value": {
+          "sequence": 1,
+          "used": 0
+        }
+      },
+      {
+        "type": "UsageReportRequest",
+        "value": {
+          "sequence": 9,
+          "used": 3,
+          "periodStartMs": 1797897600000
+        }
+      },
+      {
+        "type": "ReportUsagePath",
+        "value": {
+          "account": "user_2abc",
+          "limit": "copy_bytes"
+        }
+      },
+      {
+        "type": "ChangePersonalLimitsRequest",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "reason": "Asked for more room",
+          "settings": {
+            "plan": "free",
+            "personal": {},
+            "switches": {
+              "publishing": true,
+              "live": true,
+              "copies": true
+            }
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "AccountLimits",
+        "why": "a missing limit",
+        "value": {
+          "account": "user_2abc",
+          "plan": "free",
+          "limits": {
+            "publishedPages": 10,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760
+          },
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "on"
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "lifetimes": {
+            "freshForSeconds": 60,
+            "usableForSeconds": 3600
+          }
+        }
+      },
+      {
+        "type": "AccountLimits",
+        "why": "an answer that stays fresh for more than a minute",
+        "value": {
+          "account": "user_2abc",
+          "plan": "free",
+          "limits": {
+            "publishedPages": 10,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760,
+            "copyBytes": 262144000
+          },
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "on"
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "lifetimes": {
+            "freshForSeconds": 61,
+            "usableForSeconds": 3600
+          }
+        }
+      },
+      {
+        "type": "AccountLimits",
+        "why": "an answer that never expires",
+        "value": {
+          "account": "user_2abc",
+          "plan": "free",
+          "limits": {
+            "publishedPages": 10,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760,
+            "copyBytes": 262144000
+          },
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "on"
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "lifetimes": {
+            "freshForSeconds": 60,
+            "usableForSeconds": 86401
+          }
+        }
+      },
+      {
+        "type": "PersonalLimits",
+        "why": "no limit is not a value",
+        "value": {
+          "copyBytes": null
+        }
+      },
+      {
+        "type": "PersonalLimits",
+        "why": "below 0",
+        "value": {
+          "copyBytes": -1
+        }
+      },
+      {
+        "type": "LimitReached",
+        "why": "does not say how much was asked",
+        "value": {
+          "message": "Shown in logs only",
+          "code": "limit_reached",
+          "limit": "published_pages",
+          "allowed": 10,
+          "used": 12
+        }
+      },
+      {
+        "type": "LimitReached",
+        "why": "a page that is too large is refused with too_large",
+        "value": {
+          "message": "Shown in logs only",
+          "code": "limit_reached",
+          "limit": "page_bytes",
+          "allowed": 10,
+          "used": 0,
+          "asked": 12
+        }
+      },
+      {
+        "type": "UsageReportRequest",
+        "why": "a difference below 0",
+        "value": {
+          "sequence": 2,
+          "used": -1
+        }
+      },
+      {
+        "type": "UsageReportRequest",
+        "why": "no sequence",
+        "value": {
+          "used": 1
+        }
+      },
+      {
+        "type": "ReportUsagePath",
+        "why": "a limit nobody counts for an account",
+        "value": {
+          "account": "user_2abc",
+          "limit": "people_at_once"
+        }
+      },
+      {
+        "type": "ChangePersonalLimitsRequest",
+        "why": "a misspelled limit",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "reason": "Asked for more room",
+          "settings": {
+            "plan": "free",
+            "personal": {
+              "copybytes": 5
+            },
+            "switches": {
+              "publishing": true,
+              "live": true,
+              "copies": true
+            }
+          }
+        }
+      },
+      {
+        "type": "ChangePersonalLimitsRequest",
+        "why": "no reason",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "reason": "",
+          "settings": {
+            "plan": "free",
+            "personal": {},
+            "switches": {
+              "publishing": true,
+              "live": true,
+              "copies": true
+            }
+          }
+        }
+      },
+      {
+        "type": "ChangePersonalLimitsRequest",
+        "why": "does not say which switches are on",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "reason": "Asked for more room",
+          "settings": {
+            "plan": "free",
+            "personal": {},
+            "switches": {
+              "live": true
+            }
+          }
+        }
+      }
+    ],
+    "shared": {
+      "plans": {
+        "free": {
+          "publishedPages": 10,
+          "pageBytes": 5242880,
+          "publishesPerDay": 50,
+          "peopleAtOnce": 10,
+          "liveSecondsPerMonth": 72000,
+          "liveBytes": 10485760,
+          "copyBytes": 262144000
+        },
+        "pro": {
+          "publishedPages": 100,
+          "pageBytes": 52428800,
+          "publishesPerDay": 200,
+          "peopleAtOnce": 50,
+          "liveSecondsPerMonth": 720000,
+          "liveBytes": 52428800,
+          "copyBytes": 5368709120
+        },
+        "max": {
+          "publishedPages": 500,
+          "pageBytes": 262144000,
+          "publishesPerDay": 1000,
+          "peopleAtOnce": 100,
+          "liveSecondsPerMonth": 3600000,
+          "liveBytes": 209715200,
+          "copyBytes": 26843545600
+        },
+        "custom": {
+          "publishedPages": 500,
+          "pageBytes": 262144000,
+          "publishesPerDay": 1000,
+          "peopleAtOnce": 100,
+          "liveSecondsPerMonth": 3600000,
+          "liveBytes": 209715200,
+          "copyBytes": 26843545600
+        }
+      },
+      "overall": {
+        "storedBytes": 8589934592,
+        "writesPerMonth": 800000,
+        "liveSecondsPerMonth": 3600000
+      },
+      "switches": {
+        "publishing": true,
+        "live": true,
+        "copies": true
+      },
+      "lifetimes": {
+        "freshForSeconds": 60,
+        "usableForSeconds": 3600
+      }
+    },
+    "effective": [
+      {
+        "name": "nothing personal follows the plan",
+        "settings": {
+          "plan": "free",
+          "personal": {},
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": true
+          }
+        },
+        "expect": {
+          "plan": "free",
+          "limits": {
+            "publishedPages": 10,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760,
+            "copyBytes": 262144000
+          },
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "on"
+          },
+          "overall": {
+            "storedBytes": 8589934592,
+            "writesPerMonth": 800000,
+            "liveSecondsPerMonth": 3600000
+          },
+          "lifetimes": {
+            "freshForSeconds": 60,
+            "usableForSeconds": 3600
+          }
+        }
+      },
+      {
+        "name": "a personal value can be more than the plan's",
+        "settings": {
+          "plan": "free",
+          "personal": {
+            "publishedPages": 40
+          },
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": true
+          }
+        },
+        "expect": {
+          "limits": {
+            "publishedPages": 40,
+            "pageBytes": 5242880,
+            "publishesPerDay": 50,
+            "peopleAtOnce": 10,
+            "liveSecondsPerMonth": 72000,
+            "liveBytes": 10485760,
+            "copyBytes": 262144000
+          }
+        }
+      },
+      {
+        "name": "a personal value can be less, and 0 is a value",
+        "settings": {
+          "plan": "pro",
+          "personal": {
+            "peopleAtOnce": 0
+          },
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": true
+          }
+        },
+        "expect": {
+          "limits": {
+            "publishedPages": 100,
+            "pageBytes": 52428800,
+            "publishesPerDay": 200,
+            "peopleAtOnce": 0,
+            "liveSecondsPerMonth": 720000,
+            "liveBytes": 52428800,
+            "copyBytes": 5368709120
+          }
+        }
+      },
+      {
+        "name": "publishing paused for one account",
+        "settings": {
+          "plan": "free",
+          "personal": {},
+          "switches": {
+            "publishing": false,
+            "live": true,
+            "copies": true
+          }
+        },
+        "expect": {
+          "features": {
+            "publishing": "paused_for_account",
+            "live": "on",
+            "copies": "on"
+          }
+        }
+      },
+      {
+        "name": "live use paused for everyone",
+        "shared": {
+          "switches": {
+            "publishing": true,
+            "live": false,
+            "copies": true
+          }
+        },
+        "settings": {
+          "plan": "free",
+          "personal": {},
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": true
+          }
+        },
+        "expect": {
+          "features": {
+            "publishing": "on",
+            "live": "paused_for_everyone",
+            "copies": "on"
+          }
+        }
+      },
+      {
+        "name": "paused for both says everyone",
+        "shared": {
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": false
+          }
+        },
+        "settings": {
+          "plan": "free",
+          "personal": {},
+          "switches": {
+            "publishing": true,
+            "live": true,
+            "copies": false
+          }
+        },
+        "expect": {
+          "features": {
+            "publishing": "on",
+            "live": "on",
+            "copies": "paused_for_everyone"
+          }
+        }
+      }
+    ],
+    "decisions": [
+      {
+        "name": "well under every limit",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "name": "the last one that fits",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 9,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "name": "at the limit",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 10,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "published_pages",
+          "allowed": 10,
+          "used": 10,
+          "asked": 1
+        }
+      },
+      {
+        "name": "over the limit, after it was lowered",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 12,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "published_pages",
+          "allowed": 10,
+          "used": 12,
+          "asked": 1
+        }
+      },
+      {
+        "name": "a new version of an old page still works at the limit",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 12,
+              "asked": 0
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "name": "the day's publishes are used up",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 50,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "publishes_per_day",
+          "allowed": 50,
+          "used": 50,
+          "asked": 1,
+          "resetsAtMs": 1797984000000
+        }
+      },
+      {
+        "name": "the month's live time is used up",
+        "use": {
+          "feature": "live",
+          "limits": [
+            {
+              "of": "live_seconds_per_month",
+              "used": 72000,
+              "asked": 1,
+              "periodStartMs": 1796083200000
+            }
+          ],
+          "overall": []
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "live_seconds_per_month",
+          "allowed": 72000,
+          "used": 72000,
+          "asked": 1,
+          "resetsAtMs": 1798761600000
+        }
+      },
+      {
+        "name": "a page of exactly the allowed size",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 5242880,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 5242880
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "name": "a page one byte too large",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 5242881,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 5242881
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "too_large",
+          "allowedBytes": 5242880
+        }
+      },
+      {
+        "name": "an 11th person joins",
+        "use": {
+          "feature": "live",
+          "limits": [
+            {
+              "of": "people_at_once",
+              "used": 10,
+              "asked": 1
+            },
+            {
+              "of": "live_seconds_per_month",
+              "used": 10,
+              "asked": 1,
+              "periodStartMs": 1796083200000
+            }
+          ],
+          "overall": []
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "people_at_once",
+          "allowed": 10,
+          "used": 10,
+          "asked": 1
+        }
+      },
+      {
+        "name": "a copy that does not fit",
+        "use": {
+          "feature": "copies",
+          "limits": [
+            {
+              "of": "copy_bytes",
+              "used": 262143990,
+              "asked": 11
+            }
+          ],
+          "overall": []
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "copy_bytes",
+          "allowed": 262144000,
+          "used": 262143990,
+          "asked": 11
+        }
+      },
+      {
+        "name": "everyone together reached the storage cap",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 8589934592,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "paused",
+          "feature": "publishing",
+          "forEveryone": true
+        }
+      },
+      {
+        "name": "the person's own limit is named before the cap",
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 10,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 8589934592,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "limit_reached",
+          "limit": "published_pages",
+          "allowed": 10,
+          "used": 10,
+          "asked": 1
+        }
+      },
+      {
+        "name": "paused for this account",
+        "account": {
+          "features": {
+            "publishing": "paused_for_account",
+            "live": "on",
+            "copies": "on"
+          }
+        },
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "paused",
+          "feature": "publishing",
+          "forEveryone": false
+        }
+      },
+      {
+        "name": "paused is named before a limit",
+        "account": {
+          "features": {
+            "publishing": "paused_for_everyone",
+            "live": "on",
+            "copies": "on"
+          }
+        },
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 10,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": {
+          "code": "paused",
+          "feature": "publishing",
+          "forEveryone": true
+        }
+      },
+      {
+        "name": "another feature being paused changes nothing",
+        "account": {
+          "features": {
+            "publishing": "on",
+            "live": "paused_for_everyone",
+            "copies": "on"
+          }
+        },
+        "use": {
+          "feature": "publishing",
+          "pageBytes": 1048576,
+          "limits": [
+            {
+              "of": "published_pages",
+              "used": 0,
+              "asked": 1
+            },
+            {
+              "of": "publishes_per_day",
+              "used": 0,
+              "asked": 1,
+              "periodStartMs": 1797897600000
+            }
+          ],
+          "overall": [
+            {
+              "of": "storedBytes",
+              "used": 0,
+              "asked": 1048576
+            },
+            {
+              "of": "writesPerMonth",
+              "used": 0,
+              "asked": 3
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "name": "everyone together used the month's live time",
+        "use": {
+          "feature": "live",
+          "limits": [
+            {
+              "of": "people_at_once",
+              "used": 1,
+              "asked": 1
+            }
+          ],
+          "overall": [
+            {
+              "of": "liveSecondsPerMonth",
+              "used": 3600000,
+              "asked": 1
+            }
+          ]
+        },
+        "expect": {
+          "code": "paused",
+          "feature": "live",
+          "forEveryone": true
+        }
+      }
+    ],
+    "periods": [
+      {
+        "name": "the first moment of a day",
+        "limit": "publishes_per_day",
+        "nowMs": 1797897600000,
+        "startMs": 1797897600000,
+        "endMs": 1797984000000
+      },
+      {
+        "name": "the last moment of a day",
+        "limit": "publishes_per_day",
+        "nowMs": 1797983999999,
+        "startMs": 1797897600000,
+        "endMs": 1797984000000
+      },
+      {
+        "name": "the last moment of a year",
+        "limit": "live_seconds_per_month",
+        "nowMs": 1798761599999,
+        "startMs": 1796083200000,
+        "endMs": 1798761600000
+      },
+      {
+        "name": "a February in a leap year",
+        "limit": "live_seconds_per_month",
+        "nowMs": 1835438400000,
+        "startMs": 1832976000000,
+        "endMs": 1835481600000
+      }
+    ],
+    "reports": [
+      {
+        "name": "a day",
+        "limit": "publishes_per_day",
+        "report": {
+          "sequence": 1,
+          "used": 2,
+          "periodStartMs": 1797897600000
+        },
+        "fits": true
+      },
+      {
+        "name": "a month",
+        "limit": "live_seconds_per_month",
+        "report": {
+          "sequence": 1,
+          "used": 2,
+          "periodStartMs": 1796083200000
+        },
+        "fits": true
+      },
+      {
+        "name": "a total has no period",
+        "limit": "copy_bytes",
+        "report": {
+          "sequence": 1,
+          "used": 2
+        },
+        "fits": true
+      },
+      {
+        "name": "a day's count without its day",
+        "limit": "publishes_per_day",
+        "report": {
+          "sequence": 1,
+          "used": 2
+        },
+        "fits": false
+      },
+      {
+        "name": "not the start of a day",
+        "limit": "publishes_per_day",
+        "report": {
+          "sequence": 1,
+          "used": 2,
+          "periodStartMs": 1797897600001
+        },
+        "fits": false
+      },
+      {
+        "name": "a day given for a month's count",
+        "limit": "live_seconds_per_month",
+        "report": {
+          "sequence": 1,
+          "used": 2,
+          "periodStartMs": 1797897600000
+        },
+        "fits": false
+      },
+      {
+        "name": "a total with a period",
+        "limit": "published_pages",
+        "report": {
+          "sequence": 1,
+          "used": 2,
+          "periodStartMs": 1796083200000
+        },
+        "fits": false
+      }
+    ]
+  },
+  "releases": {
+    "valid": [
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "index.html",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "js/app.min.js",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": ".well-known/a.json",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "My file (1).html",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "a..b/c",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PageName",
+        "value": "trip"
+      },
+      {
+        "type": "PageName",
+        "value": "trip-2"
+      },
+      {
+        "type": "PageAddress",
+        "value": "trip-planner-saurav"
+      },
+      {
+        "type": "PageAddress",
+        "value": "trip-a--b"
+      },
+      {
+        "type": "PageAddress",
+        "value": "k7x2m9qp4t3w"
+      },
+      {
+        "type": "PageAccess",
+        "value": {
+          "mode": "public",
+          "name": "trip"
+        }
+      },
+      {
+        "type": "PageAccess",
+        "value": {
+          "mode": "private"
+        }
+      },
+      {
+        "type": "Page",
+        "value": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "stoppedByNessa": false,
+          "revision": 2,
+          "createdAtMs": 1797926300000
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "_next/[id].js",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "café.png",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "100%.html",
+          "mediaType": "text/html"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "PublicFile",
+        "why": "leaves the page",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "../a",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "leaves its folder",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "a/../b",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "a second spelling of a",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "./a",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "starts with a slash",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "/a",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "an empty folder",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "a//b",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "ends with a slash",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "a/",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "a backslash",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "a\\b",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "empty",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "",
+          "mediaType": "text/html"
+        }
+      },
+      {
+        "type": "PageName",
+        "why": "starts with a dash",
+        "value": "-trip"
+      },
+      {
+        "type": "PageName",
+        "why": "two dashes, which browsers read as another alphabet",
+        "value": "xn--trip"
+      },
+      {
+        "type": "PageName",
+        "why": "a capital letter",
+        "value": "Trip"
+      },
+      {
+        "type": "PageName",
+        "why": "too long",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "type": "PageAddress",
+        "why": "no dash: single words belong to Nessa",
+        "value": "saurav"
+      },
+      {
+        "type": "PageAddress",
+        "why": "a random address has 12 characters",
+        "value": "k7x2m9qp4t3"
+      },
+      {
+        "type": "PageAccess",
+        "why": "a public page needs a name",
+        "value": {
+          "mode": "public"
+        }
+      },
+      {
+        "type": "Page",
+        "why": "live with no version",
+        "value": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "sinceMs": 1
+          },
+          "stoppedByNessa": false,
+          "revision": 2,
+          "createdAtMs": 1797926300000
+        }
+      },
+      {
+        "type": "StartReleaseRequest",
+        "why": "private files with no key",
+        "value": {
+          "requestId": "request_11111111111111111111111111111111",
+          "content": {
+            "mode": "private",
+            "files": [
+              {
+                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                "bytes": 5120,
+                "path": "index.html",
+                "mediaType": "text/html"
+              },
+              {
+                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                "bytes": 900,
+                "path": "js/app.js",
+                "mediaType": "text/javascript"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "StartReleaseRequest",
+        "why": "a private file that shows its path",
+        "value": {
+          "requestId": "request_11111111111111111111111111111111",
+          "content": {
+            "mode": "private",
+            "key": {
+              "key": "key_dddddddddddddddddddddddddddddddd",
+              "version": 1
+            },
+            "index": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "files": [
+              {
+                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                "bytes": 1,
+                "path": "secret-plan.html"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "PublicFile",
+        "why": "a line break",
+        "value": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "bytes": 1,
+          "path": "a\nb",
+          "mediaType": "text/html"
+        }
+      }
+    ]
+  }
+}

@@ -2883,6 +2883,15 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 (`NativeNessaCloud`, `NativeCloudGateway`), with
 `NativeDeviceSession::introduce` (`tests/session/introduce.rs`).
 
+## Nessa Cloud formats
+
+- `crates/nessa-cloud-contract`: the generated copy of the contract in nessa-pages
+  (types and test values). `generated/` is never edited; `tests/copy.rs` holds it to
+  its digest.
+- `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
+  approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
+  README maps each file to the library it uses.
+
 ## Reusable local vault
 
 - `crates/nessa-vault`: domain passphrase/name/secret values; application repository,
