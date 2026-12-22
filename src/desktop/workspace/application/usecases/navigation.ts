@@ -4,6 +4,7 @@
  * columns themselves.
  */
 import { byRecency } from "../../model/workspace-index"
+import { focusedPane } from "../../../split-panes/model/pane-layout"
 import type { PaneRoom } from "../../../split-panes/model/pane-sizing"
 import { chosen, fitted } from "../../../model/side-column"
 import {
@@ -15,6 +16,7 @@ import {
 import {
   channelOf,
   draftOf,
+  sessionIn,
   keepShownFailures,
   listedSessions,
   sameContent,
@@ -95,6 +97,15 @@ export function selectChannel(
 export function projectChosen(now: WorkspaceState, before: WorkspaceState): boolean {
   const was = before.view.channelId
   return now.view.channelId !== was && channelOf(now, was) !== undefined
+}
+
+export function chatInFrontWent(now: WorkspaceState, before: WorkspaceState): boolean {
+  const held = before.panes && sessionIn(focusedPane(before.panes))
+  return (
+    held != null &&
+    Object.hasOwn(before.sessions, held) &&
+    !Object.hasOwn(now.sessions, held)
+  )
 }
 
 /**
