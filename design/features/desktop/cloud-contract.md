@@ -123,17 +123,20 @@ and the screens do not depend on how:
   timer until there is one. `changed-elsewhere` in the shared checks holds it to
   that.
 - **Merging two versions.** `clash` and the `merge` change have no method yet.
-- **What an offer suggests.** The longest address name and the first rules are
-  not answered by a method yet. Whether another computer is awake is optional
-  for the same reason.
+- **What an offer suggests.** No method answers it. An adapter makes the name
+  from the title, takes the longest name from the schema of `page.publish`, and
+  starts with the mock's first rules. Whether another computer is awake is
+  optional, because no method says that either.
 - **Whole lists.** `standing().computers`, `publishedAmong` and `statesOf` are
   whole for what was asked, so an adapter reads every page. `visits` has one row
   for each day asked for, with zero for a day nobody came.
 - **Refusal codes.** `stale_change` is `changed_since`. `publish_unconfirmed` and
   a socket that closed before its answer are `unanswered`.
   `nessa_cloud_upstream_unavailable` and storage or audit failures are
-  `unavailable`. Both may have happened, because the cloud saves some changes
-  before it can confirm them. `nessa_cloud_not_connected` is `signed_out`, `vault_locked` and `account_key_missing` are `locked`, every
+  `unavailable`. Both count as "may have happened". For copies and
+  the key the cloud saves some changes before it can confirm them. For pages
+  `nessa_cloud_upstream_unavailable` says that nothing was sent, and sending the
+  same press again is right there too. `nessa_cloud_not_connected` is `signed_out`, `vault_locked` and `account_key_missing` are `locked`, every
   `*_not_found` is `gone`, `not_available_yet` is `not_available`, and an address
   refused as `invalid_request` is `address_not_allowed`.
   `version_cap` and `library_limit_reached` are `limit_reached`.
