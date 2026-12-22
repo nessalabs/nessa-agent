@@ -57,6 +57,7 @@ export function decisionFrom({
   outcome,
   autoPickPaused,
   autoPickDueAtMs,
+  canShowAnyway,
 }: OwnerDecision): Decision {
   const autoPick: Decision["autoPick"] = autoPickPaused
     ? { state: "paused" }
@@ -68,6 +69,7 @@ export function decisionFrom({
     askedAtMs: ask.askedAtMs,
     outcome: outcomeFrom(outcome),
     ...(autoPick ? { autoPick } : {}),
+    ...(canShowAnyway ? { canShowAnyway } : {}),
   }
 }
 

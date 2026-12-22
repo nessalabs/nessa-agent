@@ -18,7 +18,7 @@ import {
 } from "./gateway-invitation"
 import { gatewayEnrollmentCommand } from "../model/gateway-pairing"
 import { bytesToHex, deviceKeyFingerprint } from "../../settings/model/device-key"
-import { sentences } from "../../settings/model/linked-devices"
+import { sentences } from "../../settings/model/linked-device-words"
 
 type PairingOwnerStatus = GatewayInvitationStatus
 

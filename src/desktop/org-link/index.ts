@@ -9,7 +9,6 @@ export {
   type SignedInOrganization,
 } from "./application/link-mac"
 export { offerKeeper, type OfferKeeper } from "./application/offer-keeper"
-export { MacOrganization } from "./ui/mac-organization"
 export {
   OrgLinkProvider,
   useMacLinkStatus,

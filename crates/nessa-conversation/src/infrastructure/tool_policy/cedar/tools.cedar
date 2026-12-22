@@ -14,6 +14,30 @@ permit (
   resource is Nessa::Tool
 );
 
+@id("tool.helper")
+permit (
+  principal is Nessa::Helper,
+  action == Nessa::Action::"tool.call",
+  resource is Nessa::Tool
+)
+when {
+  (resource.source == "claude" && ["Read", "Glob", "Grep", "LS", "ToolSearch"].contains(resource.name)) ||
+  (resource.source == "codex" && resource.name == "read") ||
+  (resource.source == "gateway" &&
+    [
+      "decision_screen",
+      "helper_read_project_context",
+      "helper_read_chat",
+      "helper_list_project_artifacts",
+      "helper_read_project_artifact",
+      "helper_notes_edit",
+      "helper_propose_rule",
+      "read_turn",
+      "read_changes",
+      "project_rules"
+    ].contains(resource.name))
+};
+
 // Tools that only read this machine's files, for read_only_tools and
 // no_shell. Codex names the kind of action when it names no tool of its own;
 // its "search" kind is also its web search, so it is not listed here.

@@ -72,6 +72,12 @@ refused side by itself.
 passing failure and `unauthorized` for a refusal. `forbidden` is a policy
 decision that refused the action, not an error.
 
+A live connection also rechecks its own standing, which reads the store and asks
+Cedar. When that recheck cannot be answered, the connection closes with
+`temporary_unavailable`, marked retryable. The window connects again with the
+same credential, so a request during an outage sees either that close or the
+`temporarily_unavailable` answer. Both mean wait.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Live

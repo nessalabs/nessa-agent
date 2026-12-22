@@ -15,7 +15,7 @@ pub const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
-const MAX_REQUESTED_CAPABILITIES: usize = 12;
+const MAX_REQUESTED_CAPABILITIES: usize = 13;
 
 /// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]
@@ -61,6 +61,7 @@ pub enum RequestedCapability {
     Tabs,
     ReadOthers,
     Github,
+    Records,
 }
 
 impl RequestedCapability {
@@ -79,6 +80,7 @@ impl RequestedCapability {
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
             Self::Github => "github",
+            Self::Records => "records",
         }
     }
 
@@ -96,6 +98,7 @@ impl RequestedCapability {
             "tabs" => Some(Self::Tabs),
             "readOthers" => Some(Self::ReadOthers),
             "github" => Some(Self::Github),
+            "records" => Some(Self::Records),
             _ => None,
         }
     }

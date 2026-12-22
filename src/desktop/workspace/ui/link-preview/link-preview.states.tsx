@@ -9,7 +9,7 @@ import {
   type LinkLanding,
 } from "../../adapters/store/link-commands"
 import { fakeSource, testStore } from "../../testing"
-import { LinkPreviewHost } from "./link-preview"
+import { LinkPreviewHost } from "./link-preview-host"
 
 function PopUp({ landing }: { landing: LinkLanding }) {
   const [store, setStore] = useState<ReturnType<typeof testStore>>()

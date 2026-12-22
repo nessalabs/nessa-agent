@@ -454,14 +454,14 @@ fn spec_ndev_011_released_defaults_name_the_devices_service() {
         NessaCloudDefaults::parse(without_devices),
         Err(DefaultsProblem::Malformed)
     );
-    let local = br#"{"webUrl":"http://localhost:3000","hooksUrl":"https://c.d","devicesUrl":"http://127.0.0.1:8787","issuerPublicKey":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}"#;
+    let local = br#"{"webUrl":"http://localhost:3000","hooksUrl":"https://c.d","devicesUrl":"http://127.0.0.1:8787","pagesUrl":"http://localhost:8788","issuerPublicKey":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}"#;
     let parsed = NessaCloudDefaults::parse(local).unwrap();
     assert_eq!(parsed.devices_origin(), "http://127.0.0.1:8787");
     assert_eq!(
         parse_service_base("http://devices.example.com"),
         Err(DefaultsProblem::Url)
     );
-    let bad_key = br#"{"webUrl":"https://a.b","hooksUrl":"https://c.d","devicesUrl":"https://e.f","issuerPublicKey":"zz"}"#;
+    let bad_key = br#"{"webUrl":"https://a.b","hooksUrl":"https://c.d","devicesUrl":"https://e.f","pagesUrl":"https://g.h","issuerPublicKey":"zz"}"#;
     assert_eq!(
         NessaCloudDefaults::parse(bad_key),
         Err(DefaultsProblem::IssuerKey)

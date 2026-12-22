@@ -60,8 +60,8 @@ export function VaultDialog({
       title={title}
       description={description}
       open
-      onOpenChange={(open) => {
-        if (!open && !codeStepBusy(step)) actions.cancel()
+      onOpenChange={(shown) => {
+        if (!shown && !codeStepBusy(step)) actions.cancel()
       }}
     >
       <div className="vault-dialog" data-vault-dialog={view.kind}>

@@ -19,6 +19,7 @@ import {
   type Absence,
   absences,
   evalRoot,
+  isCapability,
   missing,
   warpClash,
   presence,
@@ -46,6 +47,7 @@ import {
 export type RunOptions = {
   readonly only: readonly string[]
   readonly tier: Tier | undefined
+  readonly require: readonly Capability[]
   readonly seed: number
   readonly shard: { readonly index: number; readonly count: number }
   readonly retries: number
@@ -82,6 +84,7 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
     options: {
       only: { type: "string", multiple: true },
       tier: { type: "string" },
+      require: { type: "string", multiple: true },
       seed: { type: "string" },
       shard: { type: "string" },
       retries: { type: "string" },
@@ -95,6 +98,10 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
   const tier = values.tier
   if (tier !== undefined && !TIERS.includes(tier as Tier))
     throw new Error(`unknown tier ${tier}`)
+  const require = (values.require ?? []).map((name) => {
+    if (!isCapability(name)) throw new Error(`unknown capability ${name}`)
+    return name
+  })
   const profile = values.profile
   if (profile !== undefined && !PROFILES.includes(profile as ProfileName))
     throw new Error(`unknown profile ${profile}`)
@@ -113,6 +120,7 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
   return {
     only: values.only ?? [],
     tier: tier as Tier | undefined,
+    require,
     seed,
     shard: values.shard === undefined ? { index: 1, count: 1 } : parseShard(values.shard),
     retries,
@@ -537,6 +545,28 @@ export function tierFloors(
   return floors
 }
 
+export function requiredCases(
+  required: readonly Capability[],
+  absence: Absence,
+): readonly RunCase[] {
+  return required.flatMap((capability) => {
+    const why = absence(capability)
+    if (why === undefined) return []
+    return [
+      {
+        suite: "eval",
+        classname: "eval.required",
+        title: `this run requires ${capability}`,
+        seconds: 0,
+        result: {
+          status: "failed" as const,
+          message: `this run requires ${capability}, which is absent: ${why}`,
+        },
+      },
+    ]
+  })
+}
+
 export function floorCases(
   floors: readonly TierFloor[],
   absence: Absence,
@@ -688,7 +718,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     process.stderr.write(`eval: seed ${options.seed}, ${planned.length} checks\n`)
     const capabilities = systemCapabilityEnv()
     const absence = absences(capabilities)
-    const floor = floorCases(tierFloors(planned, options, evalRoot, selected), absence)
+    const floor = [
+      ...requiredCases(options.require, absence),
+      ...floorCases(tierFloors(planned, options, evalRoot, selected), absence),
+    ]
     writeReceipts(options.out, options.seed, floor)
     const late = lateStops()
     const spans = new Map<string, { from: number; to: number; checks: number }>()

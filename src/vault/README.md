@@ -31,5 +31,6 @@ the window only asks it to unlock, and passes `remember` with a typed unlock.
 the screen tests and the preview. Unit tests cover stale results, overlap and redacted refusals. The
 `vault-*.ts` stories in `verification/eval/desktop/stories/` drive the dialog in
 a browser, with a stand-in vault or a built gateway, and `github-live-events.ts` there checks the
-window's GitHub side with scripted answers. Neither covers the native lease.
+window's GitHub side with scripted answers. `BUILTAPP-003` covers the native lease:
+it sets up, unlocks and changes the gateway's own vault in the packaged Linux app.
 See the [lifecycle](../../docs/state/services/gateway/local-vault.md).

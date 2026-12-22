@@ -25,6 +25,7 @@ use crate::domain::{ToolCall, ToolPolicy};
 pub enum ToolInitiator<'a> {
     /// The conversation's owner.
     Owner,
+    Helper,
     /// A Drive grant, with the policy at the revision its turn was admitted
     /// under.
     Grant {

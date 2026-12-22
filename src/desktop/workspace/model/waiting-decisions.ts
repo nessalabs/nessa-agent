@@ -13,6 +13,7 @@
  * An access request is not here: it is answered on its red card in the chat,
  * where Approve raises the chat's access first.
  */
+import { isScreeningAsk, screeningLabel } from "../../../conversation"
 import type { TranscriptAsked, TranscriptQuestion } from "./transcript"
 import {
   agentName,
@@ -64,6 +65,8 @@ export interface WaitingDecision {
   readonly blocking: boolean
 }
 
+export { isScreeningAsk, screeningLabel }
+
 export function waitingDecisions(
   sessions: readonly SessionSummary[],
 ): readonly WaitingDecision[] {
@@ -79,7 +82,9 @@ export function waitingDecisions(
         blocking: session.running !== true,
       }
       const asked =
-        session.ask !== undefined && session.ask.access === undefined
+        session.ask !== undefined &&
+        session.ask.access === undefined &&
+        !isScreeningAsk(session.ask)
           ? [{ ...asker, item: session.ask.askId, ask: session.ask }]
           : []
       return [
@@ -111,6 +116,8 @@ export function questionsWaitingIn(
 export function stakesOf(decision: Pick<WaitingDecision, "blocking" | "ask">): number {
   if (decision.ask.kind === "rule") return 2
   if (!decision.blocking) return 3
+  if (decision.ask.stakes === "high") return 0
+  if (decision.ask.stakes === "low") return 1
   return suggested(decision.ask)?.undo === "no" ? 0 : 1
 }
 

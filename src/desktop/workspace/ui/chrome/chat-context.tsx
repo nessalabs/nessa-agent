@@ -11,6 +11,7 @@ import { selectChatContextFolded, selectTranscript } from "../../adapters/store/
 import type { Transcript } from "../../model/transcript"
 import { useNativePlugins } from "../../../widgets"
 import { useAccessoryOpen } from "../../adapters/store/widget-hosts"
+import { toDecide } from "../../model/decisions"
 import { useDecisions } from "./decisions-source"
 import { ChangesSection } from "./changes-section"
 import "./chat-context.css"
@@ -61,7 +62,7 @@ function DecisionsRow({ sessionId }: { sessionId: string }) {
       </div>
     )
   if (!decisions || decisions.length === 0) return null
-  const waiting = decisions.filter((each) => each.outcome.state === "waiting").length
+  const waiting = toDecide(decisions)
   return (
     <div className="chat-context-section" data-chat-context-section="decisions">
       <button
