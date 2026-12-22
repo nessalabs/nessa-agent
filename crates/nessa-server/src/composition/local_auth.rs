@@ -624,7 +624,9 @@ pub(super) async fn product_state(
         access: store.clone(),
         policy: policy.clone(),
         native: native.as_ref().map(|(prepared, _, _)| prepared),
-        epoch: leader.epoch(),
+        copies_store: leader
+            .sql(&super::leader::CLOUD_COPIES)
+            .map(|opened| opened.store),
     });
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);

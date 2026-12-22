@@ -3141,7 +3141,7 @@ key; this crate only asks for them. In the gateway:
 | `crates/nessa-gateway/src/nessa_cloud/copies/infrastructure` | The copies' ports, answered by the sign-in, the account key and the artifact store; `locks.rs` lets the account key lock copies again |
 | `crates/nessa-gateway/src/product/copies.rs` | The `copies.*` methods, and who may use them |
 | `crates/nessa-gateway/src/product/copied_chats.rs` | A copy's comments, in the shape `artifact.comments` has |
-| `crates/nessa-server/src/composition/cloud_copies.rs` | Puts these together, with `namespace/nessa-cloud/copies.sqlite3` |
+| `crates/nessa-server/src/composition/cloud_copies.rs` | Puts these together, over the leader's `cloud-copies.sqlite3` |
 
 ## Issues
 

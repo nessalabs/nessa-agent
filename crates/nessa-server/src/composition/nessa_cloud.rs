@@ -59,7 +59,7 @@ pub(super) struct Inputs<'a> {
     pub(super) access: Arc<dyn AccessReader>,
     pub(super) policy: Arc<dyn PolicyEvaluator>,
     pub(super) native: Option<&'a super::native_pairing::PreparedNative>,
-    pub(super) epoch: nessa_sql::Epoch,
+    pub(super) copies_store: Option<nessa_sql::SqlStore>,
 }
 
 pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
@@ -71,7 +71,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         access,
         policy,
         native,
-        epoch,
+        copies_store,
     } = inputs;
     let config = match std::env::var_os("NESSA_CLOUD_APP") {
         None => NessaCloudConfig::released(),
@@ -153,8 +153,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             });
             copies = account.as_ref().and_then(|account| {
                 super::cloud_copies::compose(super::cloud_copies::Inputs {
-                    namespace,
-                    epoch,
+                    store: copies_store?,
                     connections: &connections,
                     account,
                     locks: &locks,

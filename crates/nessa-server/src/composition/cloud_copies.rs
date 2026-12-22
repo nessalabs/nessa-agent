@@ -1,9 +1,9 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use nessa_account_key::infrastructure::os::OsEntropy;
 use nessa_copies::{
     application::CopyPorts,
-    infrastructure::{HttpCopyService, SqlCopies, WallClock, SCHEMA},
+    infrastructure::{HttpCopyService, SqlCopies, WallClock},
 };
 use nessa_gateway::nessa_cloud::{
     application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
@@ -13,14 +13,12 @@ use nessa_gateway::nessa_cloud::{
     },
     infrastructure::NessaCloudConfig,
 };
-use nessa_local_storage::create_directory;
-use nessa_sql::{Epoch, SqlStore};
+use nessa_sql::SqlStore;
 
 use super::account_key::Composed;
 
 pub(super) struct Inputs<'a> {
-    pub(super) namespace: &'a Path,
-    pub(super) epoch: Epoch,
+    pub(super) store: SqlStore,
     pub(super) connections: &'a NessaCloudConnections,
     pub(super) account: &'a Composed,
     pub(super) locks: &'a CloudCopyLocks,
@@ -30,21 +28,13 @@ pub(super) struct Inputs<'a> {
 
 pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<CopyKeeper>> {
     let Inputs {
-        namespace,
-        epoch,
+        store,
         connections,
         account,
         locks,
         artifacts,
         config,
     } = inputs;
-    let store = match open(&namespace.join("nessa-cloud"), epoch) {
-        Ok(store) => store,
-        Err(error) => {
-            tracing::error!(%error, "cloud copies are off this run: their store could not be opened");
-            return None;
-        }
-    };
     let service = match HttpCopyService::new() {
         Ok(service) => service,
         Err(problem) => {
@@ -80,10 +70,4 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<CopyKeeper>> {
             .run(account.keys.ready(), account.keys.keys_replaced()),
     );
     Some(keeper)
-}
-
-fn open(directory: &Path, epoch: Epoch) -> Result<SqlStore, String> {
-    create_directory(directory).map_err(|error| error.to_string())?;
-    SqlStore::sqlite(&directory.join("copies.sqlite3"), SCHEMA, epoch)
-        .map_err(|error| error.to_string())
 }

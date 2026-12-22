@@ -100,6 +100,13 @@ pub(crate) const ARTIFACTS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::Artifacts, path, error),
 };
 
+pub(crate) const CLOUD_COPIES: SqlStoreSpec = SqlStoreSpec {
+    name: "cloudcopies",
+    file: "cloud-copies.sqlite3",
+    schema: nessa_copies::infrastructure::SCHEMA,
+    opening: |path, error| opening_sql(crate::core::Dataset::CloudCopies, path, error),
+};
+
 pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
     name: "enterprise",
     file: "enterprise-authority.sqlite3",
@@ -133,7 +140,7 @@ pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     },
 };
 
-const SQL_STORES: [SqlStoreSpec; 10] = [
+const SQL_STORES: [SqlStoreSpec; 11] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
@@ -141,6 +148,7 @@ const SQL_STORES: [SqlStoreSpec; 10] = [
     SECRETS,
     ARTIFACT_COMMENTS,
     ARTIFACTS,
+    CLOUD_COPIES,
     ENTERPRISE,
     ENTERPRISE_OF_ONE,
     ENTERPRISE_LINK,
