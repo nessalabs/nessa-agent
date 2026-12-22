@@ -18,7 +18,6 @@ export function workspaceSplitPanes(store: DesktopStore): SplitPanesSource {
     subscribe: (onChange) => store.subscribe(onChange),
     // What the content region shows, and the side columns: a drag read both.
     watched: () => [workspace().content, workspace().chrome],
-    // Carried from outside the grid: a listed session's row or a page's tab, by its pane item.
     holds: (key) => {
       const item = paneItemOf(key)
       return (
