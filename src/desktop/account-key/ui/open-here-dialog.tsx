@@ -17,7 +17,7 @@ import {
   sawStanding,
   type OpeningView,
 } from "../model/opening"
-import { useAccountKey } from "./account-key"
+import { useAccountKey, type AccountKeyControls } from "./account-key"
 import { RestedButton } from "./rested-button"
 import { SharedNumber } from "./shared-number"
 import "./account-key.css"
@@ -29,9 +29,17 @@ export function OpenHereDialog({
   account: string
   onClose: () => void
 }) {
+  return <OpenHere controls={useAccountKey(account)} onClose={onClose} />
+}
+
+export function OpenHere({
+  controls: { heard, change, opening, send, retry, readAgain, dismiss },
+  onClose,
+}: {
+  controls: AccountKeyControls
+  onClose: () => void
+}) {
   const id = useId()
-  const { heard, change, opening, send, retry, readAgain, dismiss } =
-    useAccountKey(account)
   const [typing, setTyping] = useState(false)
   const [typed, setTyped] = useState("")
   const [session, setSession] = useState(newSession)

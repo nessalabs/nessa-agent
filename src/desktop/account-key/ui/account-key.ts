@@ -22,13 +22,18 @@ export interface AccountKeyControls {
 
 export function useAccountKey(
   key: string,
-  { newsClearsRefusal = false }: { newsClearsRefusal?: boolean } = {},
+  {
+    newsClearsRefusal = false,
+    onStillLocked,
+  }: { newsClearsRefusal?: boolean; onStillLocked?: () => void } = {},
 ): AccountKeyControls {
   const { accountKey } = useCloudSources()
   const ensure = useVaultUnlock()
   const settled = useVaultSettled()
   const [opening, setOpening] = useState(false)
   const clearsRefusal = useRef<() => boolean>(() => false)
+  const stillLocked = useRef(onStillLocked)
+  stillLocked.current = onStillLocked
   const { read, change, send, retry, dismiss, reread } = useHeld<
     AccountKeyStanding | null,
     AccountKeyChange
@@ -60,6 +65,7 @@ export function useAccountKey(
       setOpening(true)
       try {
         if (await ensure()) then()
+        else stillLocked.current?.()
       } finally {
         setOpening(false)
       }

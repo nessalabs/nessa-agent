@@ -622,6 +622,41 @@ async fn spec_keyrun_005_nobody_signed_in_or_a_locked_vault_is_said_as_it_is() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_keyrun_002_who_waits_for_the_key_hears_of_a_locked_and_an_opened_vault() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    gateway.runs();
+    let mut ready = gateway.keeper.keys().await.unwrap().ready();
+    seconds(10).await;
+    assert_eq!(*ready.borrow_and_update(), Some(1));
+    gateway.vault.generation.store(0, Ordering::SeqCst);
+    seconds(10).await;
+    assert!(ready.has_changed().unwrap());
+    assert_eq!(*ready.borrow_and_update(), None);
+    gateway.vault.generation.store(2, Ordering::SeqCst);
+    seconds(10).await;
+    assert_eq!(*ready.borrow_and_update(), Some(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_002_a_vault_opened_and_locked_between_two_looks_leaves_nobody_ready() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    let ready = gateway.keeper.keys().await.unwrap().ready();
+    gateway.vault.generation.store(0, Ordering::SeqCst);
+    gateway.runs();
+    seconds(1).await;
+    gateway.vault.generation.store(2, Ordering::SeqCst);
+    gateway.status().await.unwrap();
+    assert_eq!(*ready.borrow(), Some(1));
+    gateway.vault.generation.store(0, Ordering::SeqCst);
+    seconds(10).await;
+    assert_eq!(*ready.borrow(), None);
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_keyrun_003_a_window_that_reads_during_a_pause_asks_the_service_nothing() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;

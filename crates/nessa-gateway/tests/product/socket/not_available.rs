@@ -132,25 +132,6 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
             "page.checkOut",
             json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001"}),
         ),
-        ("copies.status", json!({})),
-        ("copies.set", json!({"requestId": "request-1", "on": true})),
-        (
-            "copies.setArtifact",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "copy": true}),
-        ),
-        ("copies.computers", json!({})),
-        (
-            "copies.list",
-            json!({"computerId": "device_00000000000000000000000000000001"}),
-        ),
-        (
-            "copies.find",
-            json!({"artifactIds": ["00000000000000000000000000000001"]}),
-        ),
-        (
-            "copies.read",
-            json!({"computerId": "device_00000000000000000000000000000001", "artifactId": "00000000000000000000000000000001", "version": 1, "offset": 0}),
-        ),
         ("accountKey.unlocks", json!({})),
     ]
 }
@@ -272,24 +253,6 @@ async fn a_paired_device_cannot_reach_the_library_or_live_docs() {
             answers(&state, &session, method, params).await,
             "forbidden",
             "{method}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn copies_find_takes_at_most_its_page_of_artifacts() {
-    let (state, session) = signed_in(MembershipRole::Admin, &["credential.manage"]).await;
-    let artifacts = |count: usize| json!({"artifactIds": (0..count).map(|id| format!("{id:032x}")).collect::<Vec<_>>()});
-    for (count, code) in [
-        (0, "invalid_request"),
-        (1, "not_available_yet"),
-        (100, "not_available_yet"),
-        (101, "invalid_request"),
-    ] {
-        assert_eq!(
-            answers(&state, &session, "copies.find", artifacts(count)).await,
-            code,
-            "{count}"
         );
     }
 }

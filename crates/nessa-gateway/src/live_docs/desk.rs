@@ -1,8 +1,8 @@
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
 use nessa_docs::application::{LiveDocs, LiveEnd, LiveEvent, LiveEvents, LiveId, Piece};
-use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId, WriterId};
+use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, WriterId};
 use nessa_protocol::product::generated::DocPersonKind;
 use nessa_shared_docs::application::is_guest;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -29,6 +29,7 @@ pub struct DocHub {
 pub struct DocOwner {
     pub organization: OrganizationId,
     pub principal: PrincipalId,
+    pub app: AppNamespace,
     pub surface: String,
 }
 
@@ -68,6 +69,11 @@ pub struct DocDesk {
 impl DocHub {
     pub fn new(docs: Arc<LiveDocs>, people: Option<Arc<dyn PersonAdmin>>) -> Self {
         Self { docs, people }
+    }
+
+    pub fn ask_access_again(&self) {
+        let docs = self.docs.clone();
+        tokio::spawn(async move { docs.access_changed(None, None).await });
     }
 
     pub fn connect(&self, owner: DocOwner) -> (DocDesk, DocSignals) {
@@ -194,13 +200,17 @@ impl DocDesk {
     }
 
     pub async fn join(&self, doc: &str, have: Option<&[u8]>) -> Result<Joined, DocRefusal> {
-        let author = Author {
-            kind: AuthorKind::Person,
-            person: PersonId::new(self.owner.principal.as_str()),
-            surface: self.owner.surface.clone(),
+        let caller = Caller {
+            author: Author {
+                kind: AuthorKind::Person,
+                person: PersonId::new(self.owner.principal.as_str()),
+                surface: self.owner.surface.clone(),
+            },
+            organization: self.owner.organization.clone(),
+            app: self.owner.app.clone(),
         };
         let docs = &self.hub.docs;
-        let joined = docs.join(&DocId::new(doc), author, have).await?;
+        let joined = docs.join(&DocId::new(doc), caller, have).await?;
         let live_id = Uuid::new_v4().simple().to_string();
         let parts = joined.change.len().div_ceil(PIECE_BYTES).max(1);
         let told = Joined {

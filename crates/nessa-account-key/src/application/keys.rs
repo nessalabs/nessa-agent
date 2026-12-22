@@ -280,10 +280,14 @@ impl AccountKeys {
         self.replaced.send_modify(|times| *times += 1);
     }
 
+    pub(super) fn nobody_is_ready(&self) {
+        self.ready.tells_nobody();
+    }
+
     pub(super) async fn open(&self) -> Result<Open, AccountKeyProblem> {
         let opened = self.open_now().await;
         if opened.is_err() {
-            self.ready.tells_nobody();
+            self.nobody_is_ready();
         }
         opened
     }
@@ -925,12 +929,11 @@ impl AccountKeys {
             if open.line.account_key().await?.is_some() {
                 return Err(AccountKeyProblem::AlreadyExists);
             }
-            let code = self
+            let recovery = self
                 .vault_code(&line)
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-            let halves = code.halves;
-            let first = self.first_key(&mut open, halves).await?;
+            let first = self.first_key(&mut open, recovery.halves).await?;
             let mine = open.kept.card(&line.session.device)?;
             let draft = first_record(
                 &*self.world.entropy,

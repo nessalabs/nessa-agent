@@ -617,15 +617,18 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
-    let nessa_cloud = super::nessa_cloud::compose(
+    let nessa_cloud = super::nessa_cloud::compose(super::nessa_cloud::Inputs {
         namespace,
-        vault.vault.clone(),
-        audience.clone(),
-        Resource::new(organization.clone(), gateway.clone()),
-        store.clone(),
-        policy.clone(),
-        native.as_ref().map(|(prepared, _, _)| prepared),
-    );
+        vault: vault.vault.clone(),
+        audience: audience.clone(),
+        gateway_resource: Resource::new(organization.clone(), gateway.clone()),
+        access: store.clone(),
+        policy: policy.clone(),
+        native: native.as_ref().map(|(prepared, _, _)| prepared),
+        copies_store: leader
+            .sql(&super::leader::CLOUD_COPIES)
+            .map(|opened| opened.store),
+    });
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
@@ -1041,12 +1044,18 @@ pub(super) async fn product_state(
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
+    let copied_artifacts = nessa_cloud
+        .as_ref()
+        .map(|cloud| cloud.copied_artifacts.clone());
     if let Some(nessa_cloud) = nessa_cloud {
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
             .with_nessa_cloud_hooks(nessa_cloud.webhooks);
         if let Some(account_key) = nessa_cloud.account_key {
             product = product.with_account_key(account_key);
+        }
+        if let Some(copies) = nessa_cloud.copies {
+            product = product.with_copies(copies);
         }
         if let Some(directory) = nessa_cloud.directory {
             product = product.with_nessa_cloud_directory(directory);
@@ -1397,9 +1406,30 @@ pub(super) async fn product_state(
             shared_service.bind_app_holdings(by_principal.clone());
             record_tools.attach((*shared_service).clone(), by_principal);
         }
+        if let Some((copied, store)) =
+            copied_artifacts.zip(shared_service.artifact_store().cloned())
+        {
+            copied.bind(
+                store,
+                organization.clone(),
+                Arc::new(nessa_gateway::product::copied_chats::CopiedChats {
+                    conversations: shared_service.as_ref().clone(),
+                    people: product.accounts.people.clone(),
+                    organization: organization.clone(),
+                }),
+            );
+        }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
             let _ = hooks.list_hooks().await;
+        }
+        #[cfg(unix)]
+        if let Some(docs) = shared_service
+            .artifact_store()
+            .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()))
+        {
+            let people = product.accounts.people.clone();
+            product = product.with_live_docs(nessa_gateway::live_docs::DocHub::new(docs, people));
         }
         if let (Some(connections), Some(pages_url)) =
             (product.accounts.nessa_cloud.clone(), pages_url)

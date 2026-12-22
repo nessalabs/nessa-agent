@@ -22,7 +22,7 @@ CREATE TABLE artifacts(
     seq INTEGER NOT NULL UNIQUE,
     recent_at INTEGER NOT NULL);
 CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
-CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner);
+CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE TABLE versions(
     artifact TEXT NOT NULL,
@@ -152,7 +152,7 @@ CREATE TABLE artifacts(
     seq bigint NOT NULL UNIQUE,
     recent_at bigint NOT NULL);
 CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
-CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner);
+CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE TABLE versions(
     artifact text NOT NULL,
