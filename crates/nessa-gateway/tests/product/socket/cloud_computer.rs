@@ -293,7 +293,7 @@ impl Computer {
                 base: base.clone(),
             }),
             service: cloud.copies.clone(),
-            keys: Arc::new(AccountCopyKeys(keeper.clone())),
+            keys: Arc::new(AccountCopyKeys::new(keeper.clone())),
             source: copied.clone(),
             store: Arc::new(SqlCopies::new(kept)),
             clock: Arc::new(CopyTime(time.clone())),

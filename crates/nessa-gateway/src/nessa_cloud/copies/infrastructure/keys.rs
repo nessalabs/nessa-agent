@@ -3,36 +3,80 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeeper, CopySignature, Initiator, KeySecret, Order, Status, UnsignedCopy,
+    AccountKeeper, CopySignature, Initiator, KeySecret, Status, UnsignedCopy,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_cloud_contract::{KeyRef, KeyUse};
 use nessa_copies::application::{CopyKey, CopyKeys, Signature, Unsigned};
-use nessa_copies::domain::KeyProblem;
+use nessa_copies::domain::{KeyProblem, Place};
+use tokio::sync::watch;
 
-pub struct AccountCopyKeys(pub Arc<AccountKeeper>);
+pub struct AccountCopyKeys {
+    keeper: Arc<AccountKeeper>,
+    under_way: watch::Sender<usize>,
+}
+
+struct UnderWay(watch::Sender<usize>);
+
+impl UnderWay {
+    fn on(works: &watch::Sender<usize>) -> Self {
+        works.send_modify(|count| *count += 1);
+        Self(works.clone())
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        self.0.send_modify(|count| *count -= 1);
+    }
+}
 
 impl AccountCopyKeys {
-    async fn order(&self) -> Result<Order, KeyProblem> {
-        let order = self.0.admits(Initiator::Upkeep).await;
-        order.map_err(problem_of)
+    pub fn new(keeper: Arc<AccountKeeper>) -> Self {
+        Self {
+            keeper,
+            under_way: watch::Sender::new(0),
+        }
+    }
+
+    async fn to_its_end<Made, Work>(
+        &self,
+        work: impl FnOnce(Arc<AccountKeeper>) -> Work,
+    ) -> Result<Made, KeyProblem>
+    where
+        Made: Send + 'static,
+        Work: Future<Output = Result<Made, AccountKeyProblem>> + Send + 'static,
+    {
+        let under_way = UnderWay::on(&self.under_way);
+        let work = work(self.keeper.clone());
+        let ended = tokio::spawn(async move {
+            let _under_way = under_way;
+            work.await
+        });
+        ended
+            .await
+            .map_err(|_| KeyProblem::Unavailable)?
+            .map_err(problem_of)
     }
 }
 
 #[async_trait]
 impl CopyKeys for AccountCopyKeys {
     async fn ready(&self) -> Result<(), KeyProblem> {
-        let status = self.0.status(&self.order().await?).await;
-        match status.map_err(problem_of)?.status {
+        let status = self.to_its_end(|keeper| async move {
+            let order = keeper.admits(Initiator::Upkeep).await?;
+            keeper.status(&order).await
+        });
+        match status.await?.status {
             Status::Ready | Status::Changing => Ok(()),
             Status::NoneYet | Status::Missing | Status::Waiting => Err(KeyProblem::Missing),
         }
     }
 
     async fn key_for(&self, key: &str) -> Result<CopyKey, KeyProblem> {
-        let order = self.order().await?;
-        let (keeper, key) = (self.0.clone(), key.to_owned());
-        let made = to_its_end(async move {
+        let key = key.to_owned();
+        let made = self.to_its_end(|keeper| async move {
+            let order = keeper.admits(Initiator::Upkeep).await?;
             let keys = keeper.keys().await?;
             keys.artifact_key_for(order, &key, KeyUse::Copy).await
         });
@@ -40,22 +84,30 @@ impl CopyKeys for AccountCopyKeys {
     }
 
     async fn open_key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, KeyProblem> {
-        let keys = self.0.keys().await.map_err(problem_of)?;
-        let opened = keys.open_artifact_key(owner, &key.key, KeyUse::Copy, Some(key.version));
-        opened.await.map(copy_key).map_err(problem_of)
+        let (owner, key) = (owner.to_owned(), key.clone());
+        let opened = self.to_its_end(|keeper| async move {
+            let keys = keeper.keys().await?;
+            keys.open_artifact_key(&owner, &key.key, KeyUse::Copy, Some(key.version))
+                .await
+        });
+        opened.await.map(copy_key)
     }
 
     async fn remove_key(&self, key: &str) -> Result<(), KeyProblem> {
-        let order = self.order().await?;
-        let (keeper, key) = (self.0.clone(), key.to_owned());
-        to_its_end(async move { keeper.keys().await?.remove_artifact_key(order, &key).await }).await
+        let key = key.to_owned();
+        let removed = self.to_its_end(|keeper| async move {
+            let order = keeper.admits(Initiator::Upkeep).await?;
+            keeper.keys().await?.remove_artifact_key(order, &key).await
+        });
+        removed.await
     }
 
     async fn sign(&self, copy: Unsigned<'_>) -> Result<Signature, KeyProblem> {
-        let keys = self.0.keys().await.map_err(problem_of)?;
-        let contents = copy.contents.to_owned();
-        let signed = keys.sign_copy(unsigned(copy, &contents));
-        let signed = signed.await.map_err(problem_of)?;
+        let copy = OwnCopy::of(copy);
+        let signed = self.to_its_end(|keeper| async move {
+            keeper.keys().await?.sign_copy(copy.unsigned()).await
+        });
+        let signed = signed.await?;
         Ok(Signature {
             account_key_version: signed.account_key_version,
             signature: signed.signature,
@@ -67,38 +119,56 @@ impl CopyKeys for AccountCopyKeys {
         copy: Unsigned<'_>,
         signature: &Signature,
     ) -> Result<bool, KeyProblem> {
-        let keys = self.0.keys().await.map_err(problem_of)?;
         let signed = CopySignature {
             account_key_version: signature.account_key_version,
             signature: signature.signature.clone(),
         };
-        let contents = copy.contents.to_owned();
-        let copied = unsigned(copy, &contents);
-        let answer = keys.copy_is_signed(&copy.place.owner, copied, &signed);
-        match answer.await.map_err(problem_of) {
+        let copy = OwnCopy::of(copy);
+        let answer = self.to_its_end(|keeper| async move {
+            let keys = keeper.keys().await?;
+            keys.copy_is_signed(&copy.place.owner, copy.unsigned(), &signed)
+                .await
+        });
+        match answer.await {
             Err(KeyProblem::NotTrusted) => Ok(false),
             answer => answer,
         }
     }
+
+    async fn all_ended(&self) {
+        let mut under_way = self.under_way.subscribe();
+        let _ = under_way.wait_for(|count| *count == 0).await;
+    }
 }
 
-async fn to_its_end<Made: Send + 'static>(
-    change: impl Future<Output = Result<Made, AccountKeyProblem>> + Send + 'static,
-) -> Result<Made, KeyProblem> {
-    let ended = tokio::spawn(change).await;
-    ended
-        .map_err(|_| KeyProblem::Unavailable)?
-        .map_err(problem_of)
+struct OwnCopy {
+    place: Place,
+    revision: u64,
+    key: KeyRef,
+    details: String,
+    contents: String,
 }
 
-fn unsigned<'a>(copy: Unsigned<'a>, contents: &'a String) -> UnsignedCopy<'a> {
-    UnsignedCopy {
-        gateway: &copy.place.gateway,
-        artifact: &copy.place.artifact,
-        revision: copy.revision,
-        key: copy.key,
-        details: copy.details,
-        contents,
+impl OwnCopy {
+    fn of(copy: Unsigned<'_>) -> Self {
+        Self {
+            place: copy.place.clone(),
+            revision: copy.revision,
+            key: copy.key.clone(),
+            details: copy.details.to_owned(),
+            contents: copy.contents.to_owned(),
+        }
+    }
+
+    fn unsigned(&self) -> UnsignedCopy<'_> {
+        UnsignedCopy {
+            gateway: &self.place.gateway,
+            artifact: &self.place.artifact,
+            revision: self.revision,
+            key: &self.key,
+            details: &self.details,
+            contents: &self.contents,
+        }
     }
 }
 

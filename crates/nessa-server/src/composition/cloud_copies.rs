@@ -51,7 +51,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<CopyKeeper>> {
             base: config.pages_url.clone(),
         }),
         service: Arc::new(service),
-        keys: Arc::new(AccountCopyKeys(account.routes.keeper.clone())),
+        keys: Arc::new(AccountCopyKeys::new(account.routes.keeper.clone())),
         source: artifacts,
         store: Arc::new(SqlCopies::new(store)),
         clock: Arc::new(WallClock),

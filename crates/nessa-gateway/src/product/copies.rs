@@ -121,7 +121,8 @@ fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
         .then_some(Asked::Find(artifact_ids)),
         ProductParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
             && is_artifact(&asked.artifact_id)
-            && asked.version > 0)
+            && asked.version > 0
+            && asked.offset < MOST_FILE_BYTES)
             .then_some(Asked::Read(asked)),
         _ => None,
     };
@@ -175,11 +176,13 @@ async fn makes(
 }
 
 async fn computers(keeper: &CopyKeeper, after: Option<String>, id: &str) -> Answered {
+    let reading = keeper.reader.reading().await.map_err(unread)?;
     let found = keeper.reader.computers(after.as_deref()).await;
     let (found, next) = found.map_err(unread)?;
     whole_page(&found)?;
     let devices: Vec<&str> = found.iter().map(|one| one.computer.as_str()).collect();
     let named = keeper.devices.named(&devices).await;
+    keeper.reader.still(&reading).await.map_err(unread)?;
     let computers = found
         .iter()
         .zip(named)
@@ -321,6 +324,7 @@ fn refused(problem: ChangeProblem) -> CopiesErrorCode {
         ChangeProblem::AccountKeyMissing => Code::AccountKeyMissing,
         ChangeProblem::CloudUnavailable => Code::NessaCloudUpstreamUnavailable,
         ChangeProblem::ArtifactNotFound => Code::ArtifactNotFound,
+        ChangeProblem::NotCopyable => Code::NotCopyable,
         ChangeProblem::RequestReused => Code::RequestConflict,
         ChangeProblem::StorageUnavailable => Code::CopiesStorageUnavailable,
     }

@@ -125,7 +125,7 @@ pub struct CopyReader {
     held: StdMutex<Held>,
 }
 
-struct Reading {
+pub struct Reading {
     signed_in: SignedIn,
     forgotten: u64,
 }
@@ -150,7 +150,7 @@ impl CopyReader {
         };
     }
 
-    async fn reading(&self) -> Result<Reading, ReadProblem> {
+    pub async fn reading(&self) -> Result<Reading, ReadProblem> {
         let forgotten = self.held().forgotten;
         let signed_in = self.ports.signed_in().await?;
         Ok(Reading {
@@ -159,7 +159,7 @@ impl CopyReader {
         })
     }
 
-    async fn still(&self, reading: &Reading) -> Result<(), ReadProblem> {
+    pub async fn still(&self, reading: &Reading) -> Result<(), ReadProblem> {
         let now = self.reading().await?.signed_in;
         let is_same = now.account == reading.signed_in.account;
         is_same.then_some(()).ok_or(ReadProblem::NotConnected)
@@ -169,8 +169,9 @@ impl CopyReader {
         &self,
         after: Option<&str>,
     ) -> Result<(Vec<CopyComputer>, Option<String>), ReadProblem> {
-        let signed_in = self.reading().await?.signed_in;
-        let page = self.ports.service.shelves(&signed_in, after).await?;
+        let reading = self.reading().await?;
+        let signed_in = &reading.signed_in;
+        let page = self.ports.service.shelves(signed_in, after).await?;
         let computers = page
             .items
             .into_iter()
@@ -180,6 +181,7 @@ impl CopyReader {
                 copies: one.copies.into(),
             })
             .collect();
+        self.still(&reading).await?;
         Ok((computers, page.next))
     }
 

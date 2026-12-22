@@ -11671,7 +11671,7 @@ export const CopiesErrorCode = {
   CopiesAuditUnavailable: "copies_audit_unavailable",
 } as const
 export type CopiesErrorCode = (typeof CopiesErrorCode)[keyof typeof CopiesErrorCode]
-/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, and it goes on by itself. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
+/** off: nothing is copied. starting: turned on, and nothing sent yet. copying: some artifacts are still to send. up_to_date: every one is copied but those counted in failed. waiting: Nessa Cloud can't be reached, the vault is locked, this computer has no account key yet, or storage failed; it goes on by itself once that ends. full: the plan's space is used up. stopping: turned off, and the copies are being deleted. */
 export const CopiesState = {
   Off: "off",
   Starting: "starting",

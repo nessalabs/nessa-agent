@@ -108,7 +108,7 @@ the copies of a computer that is off.
 - **COPY-011**: A copy is shown only if its signature is right, its key belongs to its owner, each part has its digest, and it isn't older than one this computer has seen. Anything else is `copy_unreadable`, and a list says how many it left out. Locking again and sending trust a copy by the same rule.
   Required scenarios: bad-signature, wrong-part, older-copy, unknown-key, how-many-were-left-out
 - **COPY-012**: Reading a version in pieces gives that version's bytes, 32 KiB each until the end, even if the copy is replaced in between, or says it is gone. A copy that was looked up is used for 10 seconds, so a long file asks the cloud once for each part, and a removal shows within that time. A read or a list that ends after signing out, another sign-in or a locked vault shows nothing.
-  Required scenarios: replaced-while-reading, removed-while-reading, one-request-for-each-part, signed-out-or-locked-while-reading
+  Required scenarios: replaced-while-reading, removed-while-reading, one-request-for-each-part, signed-out-or-locked-while-reading, computers-after-a-switch
 - **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
 - **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, starting, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. Once it is made, the answer says so, even if the counts can't be read. A key that is being made or removed ends on record, also when the copies stop meanwhile. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
@@ -119,14 +119,14 @@ the copies of a computer that is off.
   Required scenarios: another-computer-reads
 - **COPY-017**: A copy carries every comment with every reply, up to 8 MiB of comment text, in the shape `artifact.comments` answers with. If there is more, `next` says where it was cut. If the names or the chat's title can't be read now, the copy waits instead of leaving them out.
   Required scenarios: every-comment-and-reply, names-that-were-not-read
-- **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted. Every way a sign-out can end is told to them after that, so copies can start again.
-  Required scenarios: turned-on-kept-and-signed-out, sign-out-leaves-no-copy, sign-out-whose-history-failed, every-end-of-a-sign-out-is-told
+- **COPY-018**: Through the real gateway, copies stay off until turned on, go on after a restart, and are gone after signing out. Copies and the account key are both done before the sign-in is deleted, and a key change that had begun ends first, for up to 10 seconds. Every way a sign-out can end is told to them after that, so copies can start again.
+  Required scenarios: turned-on-kept-and-signed-out, sign-out-leaves-no-copy, sign-out-whose-history-failed, sign-out-waits-for-a-key-change, every-end-of-a-sign-out-is-told
 - **COPY-019**: Replacing the account key locks this person's copies again for the new one, and they stay readable.
   Required scenarios: a-new-account-key
 - **COPY-020**: Each refusal has its own code, and params outside the contract are refused. A store that can't be read is never called a locked vault, and copies aren't turned on where artifacts can't be read.
   Required scenarios: each-refusal, params-outside-the-contract, storage-is-not-a-locked-vault, on-without-a-store
 - **COPY-021**: Copies that wait for the account key or the vault start by themselves once they are there.
-  Required scenarios: a-key-made-later, an-opened-vault
+  Required scenarios: a-key-made-later, an-opened-vault, a-change-of-the-key-wakes
 - **COPY-022**: All of a person's artifacts are walked, each once, through every app they came from.
   Required scenarios: every-app-once
 
@@ -218,4 +218,5 @@ Reading a piece costs at most two parts, and the last one is kept.
   turned into an ordinary answer where two parts meet, such as a missing name, a
   locked vault or "nothing left out". Each part says what failed now, and every match on
   a key problem names all of them. They also found that opening the vault woke nobody,
-  and that stopping the copies could cut off a key change before its record.
+  and that stopping the copies could cut off a key change before its record. Every
+  call to the account key runs to its end in one place now, and a sign-out waits for them.

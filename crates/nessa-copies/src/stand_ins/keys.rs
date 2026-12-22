@@ -226,4 +226,6 @@ impl CopyKeys for StandInKeys {
         let fault = self.check().await?;
         after(fault, self.accepts(copy, signature)).await
     }
+
+    async fn all_ended(&self) {}
 }

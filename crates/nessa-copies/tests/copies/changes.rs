@@ -355,6 +355,30 @@ async fn a_change_that_was_made_is_answered_when_the_status_cannot_be_read() {
     world.source.faults.always(Fault::Refuse);
     let status = copies.set(by(), "off", false).await.unwrap();
     assert_eq!(status.state, CopiesState::Stopping);
+    settle(&copies).await;
+    world.source.faults.heal();
+    world.source.faults.break_from(1, Fault::Refuse);
+    let status = copies.set_artifact(by(), "one", "a", false).await.unwrap();
+    assert_eq!(status.state, CopiesState::Off);
+}
+
+#[tokio::test]
+async fn an_artifact_of_somebody_else_is_not_chosen_while_copies_are_on_for_another() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    world.source.write("somebody else", "theirs", vec![1]);
+    let copies = turn_on(&world).await;
+    let somebody = nessa_copies::domain::ByPerson {
+        principal: "somebody else".into(),
+        ..by()
+    };
+    let refused = copies.set_artifact(somebody, "r", "theirs", true).await;
+    assert_eq!(refused, Err(ChangeProblem::NotCopyable));
+    let causes = world.causes().await;
+    assert!(
+        causes.last().unwrap().contains("not_copyable"),
+        "{causes:?}"
+    );
 }
 
 #[tokio::test]

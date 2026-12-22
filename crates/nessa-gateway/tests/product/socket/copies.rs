@@ -382,6 +382,7 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
         ("copies.find", many(101)),
         ("copies.read", json!({"computerId": device, "artifactId": "x", "version": 1, "offset": 0})),
         ("copies.read", json!({"computerId": device, "artifactId": artifact, "version": 0, "offset": 0})),
+        ("copies.read", json!({"computerId": device, "artifactId": artifact, "version": 1, "offset": 67_108_864})),
     ] {
         has_code(&first, method, params, "invalid_request").await;
     }
@@ -530,7 +531,6 @@ async fn spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it() {
     first.vault.lock(&first.window.lease()).unwrap();
     becomes(None).await;
     let more = first.writes("more.md", "more").await;
-    first.copies.copies.look_now();
     first.vault.unlock(&first.window.lease(), passphrase()).unwrap();
     let there = async {
         while clouds.copies.copy_at(&first.device(), &more.to_string()).is_none() {
@@ -539,4 +539,60 @@ async fn spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it() {
     };
     tokio::time::timeout(Duration::from_secs(20), there).await.unwrap();
     running.iter().for_each(|one| one.abort());
+}
+
+#[tokio::test]
+async fn spec_copy_021_a_change_of_the_key_wakes_copies_that_rest() {
+    let (clouds, first, _, _) = a_computer_with_copies().await;
+    let (ready, heard) = tokio::sync::watch::channel(Some(1));
+    let (_replaced, replaced) = tokio::sync::watch::channel(0);
+    let running = tokio::spawn(first.copies.clone().run(heard, replaced));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let more = first.writes("more.md", "more").await;
+    let is_there = || clouds.copies.copy_at(&first.device(), &more.to_string()).is_some();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!is_there());
+    ready.send(Some(2)).unwrap();
+    let there = async {
+        while !is_there() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), there).await.unwrap();
+    running.abort();
+}
+
+#[tokio::test]
+async fn spec_copy_018_a_sign_out_waits_for_a_key_change_that_had_begun() {
+    let (_, first, _, _) = a_computer_with_copies().await;
+    first.writes("more.md", "more").await;
+    first.copies.copies.look_now();
+    let pause = first.service.pause_at_make();
+    let copies = first.copies.copies.clone();
+    let working = tokio::spawn(async move { copies.work().await });
+    pause.reached.notified().await;
+    let (out, ()) = tokio::join!(first.connections.disconnect(cloud_caller()), async {
+        working.await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(first.signed_in.sign_in().is_some());
+        pause.go_on.notify_one();
+    });
+    out.unwrap();
+    let records = first.records();
+    let last = records.last().unwrap();
+    assert_eq!(last["outcome"], "done", "{last}");
+}
+
+#[tokio::test]
+async fn spec_copy_012_computers_are_not_shown_after_signing_out_while_names_were_read() {
+    let (_, first, second, _) = a_computer_with_copies().await;
+    lets_in(&first, &second).await;
+    second.time.set(NOW_MS + 30_000);
+    second.names.at_list.store(true, Ordering::SeqCst);
+    let (refused, ()) = tokio::join!(second.refuses("copies.computers", json!({})), async {
+        second.names.reached.notified().await;
+        second.connections.disconnect(cloud_caller()).await.unwrap();
+        second.names.go_on.notify_one();
+    });
+    assert_eq!(refused, "nessa_cloud_not_connected");
 }

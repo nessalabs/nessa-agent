@@ -284,3 +284,24 @@ async fn a_read_under_way_shows_nothing_after_the_sign_in_or_the_vault_went() {
         assert_eq!(reading.await.unwrap(), Err(answer));
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn computers_asked_for_before_a_switch_are_not_shown_after_it() {
+    let desk = World::new();
+    desk.source.write(PERSON, "a", b"x".to_vec());
+    turn_on(&desk).await;
+    let laptop = laptop(&desk);
+    let reader = Arc::new(laptop.reader());
+    assert_eq!(reader.computers(None).await.unwrap().0.len(), 1);
+    let slow = Fault::Slow(std::time::Duration::from_secs(30));
+    desk.cloud.faults.break_next(1, slow);
+    let asked = tokio::spawn({
+        let reader = reader.clone();
+        async move { reader.computers(None).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let another = signed_in("another", LAPTOP);
+    laptop.sign_ins.set(Ok(Some(another)));
+    let answer = asked.await.unwrap();
+    assert_eq!(answer.err(), Some(ReadProblem::NotConnected));
+}

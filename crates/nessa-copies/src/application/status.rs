@@ -37,7 +37,7 @@ pub struct CopiesStatus {
 }
 
 impl CopiesStatus {
-    pub(super) const OFF: Self = Self {
+    const OFF: Self = Self {
         state: CopiesState::Off,
         waiting: 0,
         copied: 0,
@@ -109,22 +109,31 @@ impl Copies {
             .find(|one| one.account == signed_in.account))
     }
 
-    pub async fn status(&self) -> Result<CopiesStatus, StatusProblem> {
-        let Some(standing) = self.current_standing().await? else {
-            return Ok(CopiesStatus::OFF);
-        };
-        let state = match standing.standing.phase {
-            Phase::Off => return Ok(CopiesStatus::OFF),
+    pub(super) fn uncounted(&self, phase: Phase) -> CopiesStatus {
+        let state = match phase {
+            Phase::Off => CopiesState::Off,
             Phase::Starting if self.waiting().is_some() => CopiesState::Waiting,
             Phase::Starting => CopiesState::Starting,
             Phase::Stopping => CopiesState::Stopping,
             Phase::On => CopiesState::UpToDate,
         };
-        let mut status = CopiesStatus {
+        CopiesStatus {
             state,
-            last_copied_at_ms: standing.last_copied_at_ms,
             ..CopiesStatus::OFF
+        }
+    }
+
+    pub async fn status(&self) -> Result<CopiesStatus, StatusProblem> {
+        let Some(standing) = self.current_standing().await? else {
+            return Ok(CopiesStatus::OFF);
         };
+        let mut status = CopiesStatus {
+            last_copied_at_ms: standing.last_copied_at_ms,
+            ..self.uncounted(standing.standing.phase)
+        };
+        if status.state == CopiesState::Off {
+            return Ok(CopiesStatus::OFF);
+        }
         let mut full = false;
         let mut leaving = false;
         let mut after: Option<String> = None;
@@ -186,13 +195,11 @@ impl Copies {
                 continue;
             };
             let state = match &standing {
-                Some(standing)
-                    if matches!(standing.standing.phase, Phase::Starting | Phase::On) =>
-                {
-                    match standing.person == person {
-                        true => self.state_in(standing, artifact, change).await?,
-                        false => ArtifactCopyState::NotCopyable,
-                    }
+                Some(standing) if standing.copies_for_another(person) => {
+                    ArtifactCopyState::NotCopyable
+                }
+                Some(standing) if standing.copies() => {
+                    self.state_in(standing, artifact, change).await?
                 }
                 _ => ArtifactCopyState::Off,
             };

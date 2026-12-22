@@ -1,7 +1,7 @@
 use super::door::Pass;
 use super::follower::Copies;
 use super::halt::{artifacts_failed, storage_failed, Halt, Waiting};
-use super::{CopiesState, CopiesStatus};
+use super::CopiesStatus;
 use crate::domain::{
     By, ByPerson, Cause, CopyNote, CopyRequest, FactsChange, KeyProblem, Refused, SignedIn,
     SourceProblem, StoreProblem,
@@ -23,6 +23,7 @@ pub enum ChangeProblem {
     AccountKeyMissing,
     CloudUnavailable,
     ArtifactNotFound,
+    NotCopyable,
     RequestReused,
     StorageUnavailable,
 }
@@ -97,6 +98,7 @@ impl ChangeProblem {
             Self::AccountKeyMissing => "account_key_missing",
             Self::CloudUnavailable => "cloud_unavailable",
             Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotCopyable => "not_copyable",
             Self::RequestReused => "request_conflict",
             Self::StorageUnavailable => "storage_unavailable",
         }
@@ -108,7 +110,6 @@ struct Asked<'a> {
     request: &'a str,
     artifact: Option<&'a str>,
     what: &'static str,
-    leads_to: CopiesState,
 }
 
 struct Nudge<'a> {
@@ -137,10 +138,6 @@ impl Copies {
             request,
             artifact: None,
             what: if on { "on" } else { "off" },
-            leads_to: match on {
-                true => CopiesState::Starting,
-                false => CopiesState::Stopping,
-            },
         };
         let mut account = None;
         let answer = self.turn(&asked, on, &mut account).await;
@@ -159,7 +156,6 @@ impl Copies {
             request,
             artifact: Some(artifact),
             what: if copy { "copy" } else { "leave_out" },
-            leads_to: CopiesState::Copying,
         };
         let mut account = None;
         let answer = self.include(&asked, artifact, copy, &mut account).await;
@@ -170,13 +166,14 @@ impl Copies {
         &self,
         asked: &Asked<'_>,
         account: Option<String>,
-        answer: Result<(), ChangeProblem>,
+        answer: Result<Phase, ChangeProblem>,
     ) -> Result<CopiesStatus, ChangeProblem> {
-        let Err(problem) = answer else {
-            return Ok(self.status().await.unwrap_or(CopiesStatus {
-                state: asked.leads_to,
-                ..CopiesStatus::OFF
-            }));
+        let problem = match answer {
+            Ok(phase) => {
+                let counted = self.status().await;
+                return Ok(counted.unwrap_or_else(|_| self.uncounted(phase)));
+            }
+            Err(problem) => problem,
         };
         let refused = Refused {
             account,
@@ -202,7 +199,7 @@ impl Copies {
         asked: &Asked<'_>,
         on: bool,
         account: &mut Option<String>,
-    ) -> Result<(), ChangeProblem> {
+    ) -> Result<Phase, ChangeProblem> {
         let pass = self.door.pass()?;
         let _nudge = Nudge {
             copies: self,
@@ -217,7 +214,7 @@ impl Copies {
             what: format!("{} {}", signed_in.account, asked.what),
         };
         if self.ports.store.was_asked(&request).await? {
-            return Ok(());
+            return Ok(self.standing_of(&signed_in.account).await?.standing.phase);
         }
         if on {
             self.ports.keys.ready().await?;
@@ -235,7 +232,7 @@ impl Copies {
         artifact: &str,
         copy: bool,
         account: &mut Option<String>,
-    ) -> Result<(), ChangeProblem> {
+    ) -> Result<Phase, ChangeProblem> {
         let pass = self.door.pass()?;
         let signed_in = self.signed_in().await?;
         *account = Some(signed_in.account.clone());
@@ -244,14 +241,19 @@ impl Copies {
             request: asked.request.to_owned(),
             what: format!("{} {artifact} {}", signed_in.account, asked.what),
         };
+        let standing = self.standing_of(&signed_in.account).await?;
+        let phase = standing.standing.phase;
         if self.ports.store.was_asked(&request).await? {
-            return Ok(());
+            return Ok(phase);
         }
         self.ports
             .source
             .change_of(&asked.by.principal, artifact)
             .await?
             .ok_or(ChangeProblem::ArtifactNotFound)?;
+        if standing.copies_for_another(&asked.by.principal) {
+            return Err(ChangeProblem::NotCopyable);
+        }
         let _deciding = self.door.decide(pass).await?;
         let note = self.note(By::Person(asked.by.clone()), Cause::Asked);
         self.ports
@@ -259,7 +261,7 @@ impl Copies {
             .leave_out(&signed_in.account, artifact, !copy, note, request)
             .await?;
         self.artifacts_changed();
-        Ok(())
+        Ok(phase)
     }
 
     pub async fn departing(&self, signed_in: &SignedIn, by: ByPerson) {
@@ -268,7 +270,10 @@ impl Copies {
         self.memory()
             .signed_out
             .push((signed_in.account.clone(), note));
-        let left = nessa_timer::clock::timeout(LEAVING_LASTS, self.leave(signed_in)).await;
+        let (left, _) = tokio::join!(
+            nessa_timer::clock::timeout(LEAVING_LASTS, self.leave(signed_in)),
+            nessa_timer::clock::timeout(LEAVING_LASTS, self.ports.keys.all_ended()),
+        );
         match left {
             Ok(Ok(())) => {}
             Ok(Err(halt)) => tracing::warn!(?halt, "cloud copies: the stop stays owed"),
@@ -366,7 +371,7 @@ impl Copies {
         by: ByPerson,
         request: CopyRequest,
         on: bool,
-    ) -> Result<(), ChangeProblem> {
+    ) -> Result<Phase, ChangeProblem> {
         for _ in 0..MOST_RACES {
             let _deciding = self.door.decide(pass).await?;
             let mut standing = self.standing_of(&signed_in.account).await?;
@@ -390,10 +395,10 @@ impl Copies {
                 )
                 .await
             {
-                Ok(_) => return Ok(()),
+                Ok(_) => return Ok(to.phase),
                 Err(Halt::Moved) => {
                     if self.ports.store.was_asked(&request).await? {
-                        return Ok(());
+                        return Ok(to.phase);
                     }
                 }
                 Err(halt) => return Err(halt.into()),
