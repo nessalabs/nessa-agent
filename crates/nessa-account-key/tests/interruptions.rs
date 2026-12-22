@@ -16,7 +16,7 @@ fn names(holders: &[LockedKey], person: &str) -> bool {
         .any(|one| matches!(&one.holder, KeyHolder::Account { account, .. } if account == person))
 }
 fn opens(who: &Device, record: &ArtifactKey) -> bool {
-    let keys = KeyPairs::of(&who.vault.kept(&who.account).held.unwrap().secret).unwrap();
+    let keys = KeyPairs::of(&who.vault.kept(&who.account).held.unwrap().key.secret).unwrap();
     record.holders.iter().any(|one| {
         let KeyHolder::Account {
             account,
@@ -71,7 +71,7 @@ async fn spec_acctkey_017_another_device_never_locks_a_shared_key_for_a_key_the_
         .unwrap();
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await
         .unwrap();
     desktop.directory.tell(Lie::NewestPerson(Box::new(public(
@@ -247,16 +247,14 @@ async fn spec_acctkey_023_a_failed_yes_can_be_taken_back_after_the_service_calls
         .await;
     let removed = laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await;
+    assert_eq!(away, Err(AccountKeyProblem::RecoveryCodeNeeded));
+    assert_eq!(removed, Ok(()));
     cloud.service.replace_account(&laptop.account, vec![held]);
     phone.keys().status().await.unwrap();
     let _ = laptop.keys().status().await;
-    assert_ne!(
-        phone.secret(),
-        laptop.secret(),
-        "away {away:?}, removed {removed:?}"
-    );
+    assert_ne!(phone.secret(), laptop.secret());
 }
 
 #[tokio::test]
@@ -277,16 +275,14 @@ async fn spec_acctkey_023_a_failed_yes_can_be_taken_back_after_ten_minutes() {
         .await;
     let removed = laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await;
+    assert_eq!(away, Err(AccountKeyProblem::RecoveryCodeNeeded));
+    assert_eq!(removed, Ok(()));
     cloud.service.replace_account(&laptop.account, vec![held]);
     phone.keys().status().await.unwrap();
     let _ = laptop.keys().status().await;
-    assert_ne!(
-        phone.secret(),
-        laptop.secret(),
-        "away {away:?}, removed {removed:?}"
-    );
+    assert_ne!(phone.secret(), laptop.secret());
 }
 
 #[tokio::test]
@@ -362,7 +358,9 @@ async fn spec_acctkey_021_a_run_for_an_older_account_key_never_brings_old_signat
             .versions(&laptop_key(&cloud, &meddler).await)
             .pop()
             .unwrap();
-        keys.remove_device(order(&keys), &thief.name).await.unwrap();
+        keys.remove_device(order(&keys), &thief.name, Some("code 1"))
+            .await
+            .unwrap();
         keys.keep_up().await.unwrap();
         assert_eq!(
             laptop.vault.kept(&laptop.account).settled.unwrap().version,
@@ -586,7 +584,7 @@ async fn spec_acctkey_017_an_older_key_of_a_person_changes_nothing() {
     let before = public(&cloud, &friend);
     friend
         .keys()
-        .remove_device(order(friend.keys()), &tablet.name)
+        .remove_device(order(friend.keys()), &tablet.name, Some("code 2"))
         .await
         .unwrap();
     laptop.keys().check_code(&friend.account).await.unwrap();
@@ -616,7 +614,7 @@ async fn spec_acctkey_017_a_person_two_devices_know_by_different_keys_is_left_ou
         .unwrap();
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await
         .unwrap();
     let evil = public(&elsewhere, &service_made);
@@ -644,13 +642,13 @@ async fn spec_acctkey_017_a_friends_next_key_is_followed_from_the_list() {
         .unwrap();
     friend
         .keys()
-        .remove_device(order(friend.keys()), &tablet.name)
+        .remove_device(order(friend.keys()), &tablet.name, Some("code 2"))
         .await
         .unwrap();
     desktop.keys().check_code(&friend.account).await.unwrap();
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await
         .unwrap();
     desktop.keys().keep_up().await.unwrap();
@@ -673,7 +671,7 @@ async fn spec_acctkey_021_a_removed_device_can_not_make_a_key_for_the_owner() {
         .unwrap();
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &thief.name)
+        .remove_device(order(laptop.keys()), &thief.name, Some("code 1"))
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -724,13 +722,13 @@ async fn spec_acctkey_023_a_failed_yes_is_over_once_the_account_key_changed() {
     a_failed_yes(&cloud, &laptop, &phone).await;
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name, Some("code 1"))
         .await
         .unwrap();
     assert_eq!(
         laptop
             .keys()
-            .remove_device(order(laptop.keys()), &phone.name)
+            .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
             .await,
         Err(AccountKeyProblem::DeviceNotFound)
     );
@@ -747,9 +745,10 @@ async fn spec_acctkey_023_a_yes_is_not_sent_for_a_key_it_was_not_noted_for() {
     let pause = meddler.stop("account_key", 2);
     let (let_in, ()) = tokio::join!(keys.let_in(order(&keys), &approval, &here), async {
         pause.reached.notified().await;
+        desktop.vault.new_code(9);
         desktop
             .keys()
-            .set_server_access(order(desktop.keys()), false)
+            .replace_code(order(desktop.keys()), Some("code 1"))
             .await
             .unwrap();
         pause.go_on.notify_one();
@@ -848,7 +847,7 @@ async fn spec_acctkey_011_a_device_that_was_shut_out_forgets_its_approvals() {
     numbers(&desktop, &phone).await;
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &desktop.name)
+        .remove_device(order(laptop.keys()), &desktop.name, Some("code 1"))
         .await
         .unwrap();
     desktop
@@ -879,7 +878,10 @@ async fn spec_acctkey_016_an_answer_with_another_change_is_not_taken() {
     laptop.vault.new_code(9);
     let (meddler, keys) = Meddler::over(&laptop);
     *meddler.saved.lock().unwrap() = Some(on);
-    assert!(keys.keep_up().await.is_err());
+    assert!(keys
+        .replace_code(order(&keys), Some("code 1"))
+        .await
+        .is_err());
     let kept = laptop.vault.kept(&laptop.account);
     assert!(!kept.held.unwrap().server_access);
 }
@@ -901,7 +903,7 @@ async fn every_call_can_run_on_any_thread() {
     may_move(&keys.let_in(order(keys), &id, &id));
     may_move(&keys.turn_away(order(keys), &id));
     may_move(&keys.devices(&order(keys)));
-    may_move(&keys.remove_device(order(keys), &id));
+    may_move(&keys.remove_device(order(keys), &id, Some("code 1")));
     may_move(&keys.set_server_access(order(keys), true));
     may_move(&keys.artifact_key_for(order_by(keys, Initiator::Upkeep), &id, KeyUse::Page));
     may_move(&keys.open_artifact_key(&id, &id, KeyUse::Page, None));

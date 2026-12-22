@@ -102,6 +102,12 @@ The order of the locks is asking, derivation, state, then files.
 
 `Vault::recovery` answers the recovery lock only once the held key proves nobody
 else wrote it; `recovery_set_at` is read without a key and is for display only.
+The code makes two key pairs from its random bits: one opens what is locked to the
+code, the other approves a new account key (`RecoveryKey::approve`). Their public
+halves are one value, `RecoveryPublicKey`, so neither is kept, changed or taken from
+another computer without the other. `protocol/fixtures/recovery-code.json` holds the
+published vectors for both.
+
 `use_persons_code` locks the vault to the public half set on another computer: it
 must come from the owner's own verified account key, never from the cloud's word
 alone. It keeps the mark that says the account key still has to follow, and only

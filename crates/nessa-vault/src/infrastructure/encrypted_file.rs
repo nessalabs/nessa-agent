@@ -230,7 +230,7 @@ impl EncryptedFileVault {
         let data = self.random::<32>()?;
         let sealed = nessa_hpke::seal(
             &*self.random::<32>()?,
-            &recovery.public_key.0,
+            &recovery.public_key.sealing,
             RECOVERY_USE,
             &Header::recovery_bound(&recovery.public_key),
             data.as_ref(),

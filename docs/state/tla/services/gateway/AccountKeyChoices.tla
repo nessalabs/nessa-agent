@@ -7,13 +7,16 @@
 \* accepted. It can fail for the device and still be stored later. A device
 \* can't know that about a change another device sent, so a choice is always
 \* written, also when the record already says it. "on" stands for letting
-\* Nessa's servers open things. Turning it off makes a new account key version.
-\* The same holds for a device that was let in and then turned away: the second
-\* choice makes a new version.
+\* Nessa's servers open things. The same holds for a device that was let in and
+\* then removed.
+\* Turning access off keeps the account key. An artifact key the servers were
+\* given gets a new number, which is a new secret.
 \* A run locks the artifact keys again for the record it started with. A key
 \* can be made while a run is under way, for a record that is no longer the
 \* newest. Whoever made it raises a doubt, so that a run that missed it does
-\* not count as finished. A key is given to the servers in one step with asking
+\* not count as finished. So does a device whose record changed the choice, or
+\* skipped a revision: a key may have been made for what was wanted in between.
+\* A key is given to the servers in one step with asking
 \* whether they may have it: no choice made here falls between the two.
 \* Each run looks at one part: how a choice reaches the record, or how the
 \* artifact keys follow the record.
@@ -26,7 +29,8 @@ AlwaysWrite == TRUE
 WriteUntilStored == TRUE
 AskWhenSending == TRUE
 CountDoubts == TRUE
-NewVersionWhenOff == TRUE
+NewKeyWhenOff == TRUE
+DoubtAfterAChange == TRUE
 FinishOnlyWhatIsWanted == TRUE
 
 VARIABLES
@@ -34,9 +38,10 @@ VARIABLES
   accepted,  \* the record this device accepted last
   chosen,    \* what the person was last told is done, "none" while it is open
   asking,    \* the change the device waits for, or none
-  key,       \* the artifact key: which version it is for, and with servers or not
-  sawKey,    \* the versions of the artifact key the servers were given
-  late,      \* a key made for an older record, not locked again yet
+  key,       \* the artifact key: its number, the account key version it is for,
+             \* and with servers or not
+  sawKey,    \* the numbers of the artifact key the servers were given
+  other,     \* a second key, made later: what it is locked for, or none
   making,    \* the record a key is being made for, revision 0 for none
   gave,      \* the key being made was given to the servers
   telling,   \* a late key was made and its doubt is not raised yet
@@ -45,12 +50,13 @@ VARIABLES
   settled,   \* what the last finished run was for
   tooLate,   \* something went to the servers after "off" was done
   part       \* what this run looks at, "choices" or "keys"
-vars == <<sent, accepted, chosen, asking, key, sawKey, late,
+vars == <<sent, accepted, chosen, asking, key, sawKey, other,
           making, gave, telling, doubts, run, settled, tooLate, part>>
 
 First == [revision |-> 1, version |-> 1, on |-> FALSE]
 None == [revision |-> 0, version |-> 0, on |-> FALSE]
-NoRun == [for |-> None, doubts |-> 0, listedLate |-> FALSE]
+NoRun == [for |-> None, doubts |-> 0, listed |-> FALSE]
+NoKey == [version |-> 0, on |-> FALSE]
 Wants(record) == [version |-> record.version, on |-> record.on]
 
 Records == [revision : 0..MaxRevision, version : 0..MaxRevision, on : BOOLEAN]
@@ -61,14 +67,14 @@ TypeOK ==
   /\ accepted \in Records
   /\ chosen \in {"none", "on", "off"}
   /\ asking \in Records
-  /\ key \in Wanted
-  /\ sawKey \subseteq 0..MaxRevision
-  /\ late \in BOOLEAN
+  /\ key \in [number : 1..MaxRevision, version : 1..MaxRevision, on : BOOLEAN]
+  /\ sawKey \subseteq 1..MaxRevision
+  /\ other \in Wanted
   /\ making \in Records
   /\ gave \in BOOLEAN
   /\ telling \in BOOLEAN
   /\ doubts \in 0..MaxDoubts
-  /\ run \in [for : Records, doubts : 0..MaxDoubts, listedLate : BOOLEAN]
+  /\ run \in [for : Records, doubts : 0..MaxDoubts, listed : BOOLEAN]
   /\ settled \in [version : 0..MaxRevision, on : BOOLEAN, doubts : 0..MaxDoubts]
   /\ tooLate \in BOOLEAN
   /\ part \in {"choices", "keys"}
@@ -78,9 +84,9 @@ Init ==
   /\ accepted = First
   /\ chosen = "off"
   /\ asking = None
-  /\ key = Wants(First)
+  /\ key = [number |-> 1, version |-> 1, on |-> FALSE]
   /\ sawKey = {}
-  /\ late = FALSE
+  /\ other = NoKey
   /\ making = None
   /\ gave = FALSE
   /\ telling = FALSE
@@ -91,13 +97,10 @@ Init ==
   /\ part \in {"choices", "keys"}
 
 keep_record == <<sent, accepted, chosen, asking>>
-keep_keys == <<key, sawKey, late, making, gave, telling, doubts, run, settled, tooLate>>
+keep_keys == <<key, sawKey, other, making, gave, telling, doubts, run, settled, tooLate>>
 
 Change(on) ==
-  [revision |-> accepted.revision + 1,
-   version |-> IF ~on /\ NewVersionWhenOff
-               THEN accepted.version + 1 ELSE accepted.version,
-   on |-> on]
+  [accepted EXCEPT !.revision = @ + 1, !.on = on]
 
 \* The person presses "on" or "off". Pressing again means the change before it
 \* failed, or its answer never came.
@@ -144,33 +147,50 @@ ChoiceIsDone(on) ==
   /\ accepted.revision < MaxRevision
   /\ accepted' = Change(on)
   /\ chosen' = IF on THEN "on" ELSE "off"
-  /\ UNCHANGED <<sent, asking, keep_keys>>
+  /\ doubts' = IF on # accepted.on /\ DoubtAfterAChange THEN doubts + 1 ELSE doubts
+  /\ UNCHANGED <<sent, asking, key, sawKey, other, making, gave, telling, run, settled, tooLate>>
+
+\* Another device turned access on, made a key and turned access off again. This
+\* one reads only the last record.
+OnAndOffElsewhere ==
+  /\ accepted.revision + 1 < MaxRevision
+  /\ ~accepted.on
+  /\ other = NoKey
+  /\ accepted' = [accepted EXCEPT !.revision = @ + 2]
+  /\ other' = [version |-> accepted.version, on |-> TRUE]
+  /\ doubts' = IF DoubtAfterAChange THEN doubts + 1 ELSE doubts
+  /\ UNCHANGED <<sent, asking, chosen, key, sawKey, making, gave, telling, run, settled, tooLate>>
+
+\* A device was removed.
+AccountKeyIsReplaced ==
+  /\ accepted.revision < MaxRevision
+  /\ accepted' = [accepted EXCEPT !.revision = @ + 1, !.version = @ + 1]
+  /\ UNCHANGED <<sent, asking, chosen, keep_keys>>
 
 StartsMaking ==
   /\ making = None
-  /\ ~late
+  /\ other = NoKey
   /\ ~telling
-  /\ doubts < MaxDoubts
   /\ making' = accepted
-  /\ UNCHANGED <<keep_record, key, sawKey, late, gave, telling, doubts, run, settled, tooLate>>
+  /\ UNCHANGED <<keep_record, key, sawKey, other, gave, telling, doubts, run, settled, tooLate>>
 
 GivesToServers ==
   /\ making.on
   /\ ~gave
   /\ AskWhenSending => Wants(making) = Wants(accepted)
   /\ gave' = TRUE
-  /\ sawKey' = sawKey \cup {making.version}
   /\ tooLate' = (tooLate \/ chosen = "off")
-  /\ UNCHANGED <<keep_record, key, late, making, telling, doubts, run, settled>>
+  /\ UNCHANGED <<keep_record, key, sawKey, other, making, telling, doubts, run, settled>>
 
 \* The key arrives. When the record moved on meanwhile, it is a late one.
 Made ==
   /\ making # None
+  /\ other = NoKey
   /\ gave = making.on
   /\ making' = None
   /\ gave' = FALSE
-  /\ late' = (Wants(making) # Wants(accepted))
-  /\ telling' = late'
+  /\ other' = Wants(making)
+  /\ telling' = (Wants(making) # Wants(accepted))
   /\ UNCHANGED <<keep_record, key, sawKey, doubts, run, settled, tooLate>>
 
 NotMade ==
@@ -178,14 +198,14 @@ NotMade ==
   /\ Wants(making) # Wants(accepted)
   /\ making' = None
   /\ gave' = FALSE
-  /\ UNCHANGED <<keep_record, key, sawKey, late, telling, doubts, run, settled, tooLate>>
+  /\ UNCHANGED <<keep_record, key, sawKey, other, telling, doubts, run, settled, tooLate>>
 
 RaisesDoubt ==
   /\ telling
   /\ telling' = FALSE
   /\ doubts' = IF CountDoubts THEN doubts + 1 ELSE doubts
   /\ settled' = IF CountDoubts THEN settled ELSE [settled EXCEPT !.version = 0]
-  /\ UNCHANGED <<keep_record, key, sawKey, late, making, gave, run, tooLate>>
+  /\ UNCHANGED <<keep_record, key, sawKey, other, making, gave, run, tooLate>>
 
 Settled(record) == [version |-> record.version, on |-> record.on, doubts |-> doubts]
 KeysLeft == settled # Settled(accepted)
@@ -193,31 +213,37 @@ KeysLeft == settled # Settled(accepted)
 RunStarts ==
   /\ run = NoRun
   /\ KeysLeft
-  /\ run' = [for |-> accepted, doubts |-> doubts, listedLate |-> late]
-  /\ UNCHANGED <<keep_record, key, sawKey, late, making, gave, telling, doubts, settled, tooLate>>
+  /\ run' = [for |-> accepted, doubts |-> doubts, listed |-> other # NoKey]
+  /\ UNCHANGED <<keep_record, key, sawKey, other, making, gave, telling, doubts, settled, tooLate>>
 
-\* One key. A key gets a new version when it is for an older account key
+\* One key. A key gets a new number when it is for an older account key
 \* version, or when the servers have it and should not.
+NeedsNewNumber ==
+  key.version # run.for.version \/ (NewKeyWhenOff /\ key.on /\ ~run.for.on)
+
+IsLocked(record) == key.version = record.version /\ key.on = record.on
+
 RunLocksKey ==
   /\ run # NoRun
-  /\ key # Wants(run.for)
+  /\ ~IsLocked(run.for)
   /\ AskWhenSending => Wants(run.for) = Wants(accepted)
-  /\ key' = Wants(run.for)
-  /\ sawKey' = IF run.for.on THEN sawKey \cup {run.for.version} ELSE sawKey
+  /\ key' = [number |-> IF NeedsNewNumber THEN key.number + 1 ELSE key.number,
+              version |-> run.for.version, on |-> run.for.on]
+  /\ sawKey' = IF run.for.on THEN sawKey \cup {key'.number} ELSE sawKey
   /\ tooLate' = (tooLate \/ (run.for.on /\ chosen = "off"))
-  /\ UNCHANGED <<keep_record, late, making, gave, telling, doubts, run, settled>>
+  /\ UNCHANGED <<keep_record, other, making, gave, telling, doubts, run, settled>>
 
 RunStops ==
   /\ run # NoRun
   /\ Wants(run.for) # Wants(accepted)
   /\ run' = NoRun
-  /\ UNCHANGED <<keep_record, key, sawKey, late, making, gave, telling, doubts, settled, tooLate>>
+  /\ UNCHANGED <<keep_record, key, sawKey, other, making, gave, telling, doubts, settled, tooLate>>
 
 RunFinishes ==
   /\ run # NoRun
-  /\ key = Wants(run.for)
+  /\ IsLocked(run.for)
   /\ FinishOnlyWhatIsWanted => Wants(run.for) = Wants(accepted)
-  /\ late' = (late /\ ~run.listedLate)
+  /\ other' = IF run.listed THEN Wants(run.for) ELSE other
   /\ settled' = [Settled(accepted) EXCEPT !.doubts = IF CountDoubts THEN run.doubts ELSE doubts]
   /\ run' = NoRun
   /\ UNCHANGED <<keep_record, key, sawKey, making, gave, telling, doubts, tooLate>>
@@ -229,6 +255,8 @@ HowAChoiceIsStored ==
 
 HowTheKeysFollow ==
   \/ \E on \in BOOLEAN: ChoiceIsDone(on)
+  \/ OnAndOffElsewhere
+  \/ AccountKeyIsReplaced
   \/ StartsMaking
   \/ GivesToServers
   \/ Made
@@ -246,8 +274,8 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 \* Must be reachable: a probe expects each to break.
-NeverOffAgain == ~(chosen = "off" /\ accepted.version > 1 /\ ~KeysLeft /\ sawKey # {})
-NeverLate == ~late
+NeverOffAgain == ~(chosen = "off" /\ key.number > 1 /\ ~KeysLeft /\ sawKey # {})
+NeverLate == telling = FALSE
 
 \* Once the person was told it is done, this device never sees it undone, and
 \* no change that failed can still undo it.
@@ -260,12 +288,11 @@ ChoiceStays ==
 \* Nothing goes to the servers once "off" was done.
 NothingSentAfterOff == ~tooLate
 
-\* While access is off, a device uses no key the servers were given. A device
-\* knows a key only by the account key version its owner signed it with.
+\* While access is off, a device uses no key the servers were given.
 ServersCannotOpenNewThings ==
-  chosen = "off" /\ ~KeysLeft => key.version \notin sawKey
+  chosen = "off" /\ ~KeysLeft => key.number \notin sawKey
 
 \* A device that says it is finished has every key locked for its record.
 SettledMeansLocked ==
-  ~KeysLeft /\ ~telling => key = Wants(accepted) /\ ~late
+  ~KeysLeft /\ ~telling => IsLocked(accepted) /\ other \in {NoKey, Wants(accepted)}
 ====

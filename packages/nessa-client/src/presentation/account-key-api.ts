@@ -3,6 +3,7 @@ import type { RpcRequester } from "../application/session-port.js"
 import {
   AccountKeyErrorCode,
   ProductMethod,
+  type AccountKeyAcceptReplacedParams,
   type AccountKeyApprovalsResult,
   type AccountKeyApproveParams,
   type AccountKeyChangeResult,
@@ -11,6 +12,7 @@ import {
   type AccountKeyDevicesResult,
   type AccountKeyRecoverParams,
   type AccountKeyRemoveDeviceParams,
+  type AccountKeyReplaceCodeParams,
   type AccountKeyRequestParams,
   type AccountKeySetServerAccessParams,
   type AccountKeyStatus,
@@ -29,6 +31,8 @@ export type AccountKeyApi = {
   recover(params: AccountKeyRecoverParams): Promise<AccountKeyChangeResult>
   devices(cursor?: string): Promise<AccountKeyDevicesResult>
   removeDevice(params: AccountKeyRemoveDeviceParams): Promise<AccountKeyChangeResult>
+  replaceCode(params: AccountKeyReplaceCodeParams): Promise<AccountKeyChangeResult>
+  acceptReplaced(params: AccountKeyAcceptReplacedParams): Promise<AccountKeyChangeResult>
   setServerAccess(
     params: AccountKeySetServerAccessParams,
   ): Promise<AccountKeyChangeResult>
@@ -68,6 +72,8 @@ export function createAccountKeyApi(port: RpcRequester): AccountKeyApi {
     recover: (params) => call(ProductMethod.AccountKeyRecover, params),
     devices: (cursor) => call(ProductMethod.AccountKeyDevices, from(cursor)),
     removeDevice: (params) => call(ProductMethod.AccountKeyRemoveDevice, params),
+    replaceCode: (params) => call(ProductMethod.AccountKeyReplaceCode, params),
+    acceptReplaced: (params) => call(ProductMethod.AccountKeyAcceptReplaced, params),
     setServerAccess: (params) => call(ProductMethod.AccountKeySetServerAccess, params),
   }
 }

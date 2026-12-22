@@ -25,8 +25,10 @@ Sources:
   4 to 14 also need a random key kept in this computer's key store.
 - A short password needs a recovery code the person has typed back, because a
   lost key store would otherwise lose the vault.
-- One person has one recovery code. It makes an X25519 key pair; the vault keeps
-  only the public half, and the cloud account key is locked to the same half.
+- One person has one recovery code. It makes two key pairs: X25519, to which the
+  vault and the cloud account key are locked, and Ed25519, which approves a new
+  account key. The vault keeps only the two public halves, always together, so a
+  stolen computer can open what it could open but can't approve a new account key.
 - One count of wrong passwords for the whole vault. A paired device that types
   wrong passwords can make the owner wait, and the recovery code opens the vault
   meanwhile.

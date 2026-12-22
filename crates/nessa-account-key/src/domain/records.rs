@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
-use super::DeviceCard;
+use super::{halves_of, CodeHalves, DeviceCard, OwnKey};
+use nessa_account_key_core::Seen;
 use nessa_cloud_contract::{
     AccountKey, AccountKeyHolder, AccountKeyLock, AccountPublicKey, DeviceIntroduction,
-    EarlierSecret, SaveAccountKeyRequest, ServerAccess,
+    EarlierSecret, FollowedKey, SaveAccountKeyRequest, ServerAccess,
 };
 use nessa_cloud_sealing::{
     account_key_statement, from_text, from_text_32, lock_account_secret,
@@ -31,6 +32,36 @@ impl Draft {
             earlier: record.earlier.clone(),
             locks: record.locks.clone(),
         }
+    }
+
+    pub fn goes_by(
+        &mut self,
+        entropy: &dyn Entropy,
+        own: &OwnKey,
+        mine: &DeviceCard,
+    ) -> Result<(), SealingProblem> {
+        let account = self.public_key.account.clone();
+        self.earlier = lock_earlier(
+            entropy,
+            &account,
+            self.public_key.version,
+            &own.secret,
+            own,
+            &self.earlier,
+        )?;
+        let is_mine = |lock: &AccountKeyLock| device_of(lock) == Some(&mine.device);
+        let introductions = match self.locks.iter().find(|lock| is_mine(lock)) {
+            Some(AccountKeyLock {
+                holder: AccountKeyHolder::Device { introductions, .. },
+                ..
+            }) => introductions.clone(),
+            _ => Vec::new(),
+        };
+        self.locks.retain(|lock| !is_mine(lock));
+        let version = self.public_key.version;
+        let lock = device_lock(entropy, &account, version, &own.secret, mine, introductions)?;
+        self.locks.push(lock);
+        Ok(())
     }
 
     #[must_use]
@@ -62,26 +93,55 @@ impl Draft {
     }
 }
 
-fn public_key(
+fn lock_earlier(
+    entropy: &dyn Entropy,
     account: &str,
-    version: u32,
-    halves: &Halves,
-    continues: Option<String>,
-) -> AccountPublicKey {
+    newest: u32,
+    secret: &AccountSecret,
+    own: &OwnKey,
+    before: &[EarlierSecret],
+) -> Result<Vec<EarlierSecret>, SealingProblem> {
+    let sealing = AccountKeys::of(secret)?.halves().sealing;
+    let earlier = own.earlier.iter().map(|one| one.version);
+    let itself = (own.version != newest).then_some(own.version);
+    earlier
+        .chain(itself)
+        .map(|version| {
+            let one = own.secret_of(version);
+            let stored = before.iter().find(|one| one.version == version);
+            if let (None, Some(stored)) = (one, stored) {
+                return Ok(stored.clone());
+            }
+            let (one, sealing) = match one {
+                Some(one) => (one.clone(), sealing),
+                None => {
+                    let nobodys = AccountSecret::random(entropy)?;
+                    let half = AccountKeys::of(&nobodys)?.halves().sealing;
+                    (nobodys, half)
+                }
+            };
+            let lock = AccountSecretLock {
+                account,
+                version,
+                holder: AccountSecretFor::Newest(newest),
+            };
+            Ok(EarlierSecret {
+                version,
+                locked: lock_account_secret(entropy, &one, lock, &sealing)?,
+            })
+        })
+        .collect()
+}
+
+fn public_key(account: &str, version: u32, halves: &Halves, code: &CodeHalves) -> AccountPublicKey {
     AccountPublicKey {
         account: account.to_owned(),
         version,
         sealing: to_text(&halves.sealing),
         signing: to_text(&halves.signing),
-        continues,
+        approver: Some(to_text(&code.approver)),
+        follows: None,
     }
-}
-
-pub fn halves_of(key: &AccountPublicKey) -> Result<Halves, SealingProblem> {
-    Ok(Halves {
-        sealing: from_text_32(&key.sealing)?,
-        signing: from_text_32(&key.signing)?,
-    })
 }
 
 pub fn device_lock(
@@ -141,17 +201,17 @@ pub fn first_record(
     account: &str,
     secret: &AccountSecret,
     device: &DeviceCard,
-    recovery: &[u8; 32],
+    code: &CodeHalves,
 ) -> Result<Draft, SealingProblem> {
     let halves = AccountKeys::of(secret)?.halves();
     Ok(Draft {
         base: None,
-        public_key: public_key(account, 1, &halves, None),
+        public_key: public_key(account, 1, &halves, code),
         server_access: ServerAccess::Off,
         earlier: Vec::new(),
         locks: vec![
             device_lock(entropy, account, 1, secret, device, Vec::new())?,
-            recovery_lock(entropy, account, 1, secret, recovery)?,
+            recovery_lock(entropy, account, 1, secret, &code.sealing)?,
         ],
     })
 }
@@ -178,107 +238,107 @@ pub fn with_device(
     Ok(draft)
 }
 
-pub fn with_recovery(
-    entropy: &dyn Entropy,
-    record: &AccountKey,
-    secret: &AccountSecret,
-    half: &[u8; 32],
-) -> Result<Draft, SealingProblem> {
-    let mut draft = Draft::of(record);
-    draft
-        .locks
-        .retain(|lock| !matches!(lock.holder, AccountKeyHolder::Recovery { .. }));
-    draft.locks.push(recovery_lock(
-        entropy,
-        &record.public_key.account,
-        record.public_key.version,
-        secret,
-        half,
-    )?);
-    Ok(draft)
+type Approve<'a> = dyn Fn(&[u8]) -> Result<Option<[u8; 64]>, SealingProblem> + 'a;
+
+pub struct Replacing<'a> {
+    pub account: &'a str,
+    pub follows: &'a OwnKey,
+    pub newest: Seen,
+    pub server_access: ServerAccess,
+    pub next: &'a AccountSecret,
+    pub code: CodeHalves,
+    pub devices: &'a [(DeviceCard, Vec<DeviceIntroduction>)],
+    pub approve: &'a Approve<'a>,
 }
 
 pub fn next_version(
     entropy: &dyn Entropy,
-    record: &AccountKey,
-    secret: &AccountSecret,
-    next: &AccountSecret,
-    left_out: &[String],
-    server_access: ServerAccess,
+    replacing: &Replacing<'_>,
 ) -> Result<Draft, SealingProblem> {
-    let account = &record.public_key.account;
-    let version = record
-        .public_key
+    let Replacing {
+        account,
+        follows,
+        newest,
+        server_access,
+        next,
+        code,
+        devices,
+        approve,
+    } = replacing;
+    let version = newest
         .version
         .checked_add(1)
         .ok_or(SealingProblem::Malformed)?;
-    let before = AccountKeys::of(secret)?;
     let after = AccountKeys::of(next)?.halves();
-    let mut key = public_key(account, version, &after, None);
-    key.continues = Some(to_text(&before.sign(&next_account_key_statement(&key)?)));
-    let mut earlier = Vec::with_capacity(record.earlier.len() + 1);
-    let lock_earlier = |old: u32, one: &AccountSecret| {
-        Ok::<_, SealingProblem>(EarlierSecret {
-            version: old,
-            locked: lock_account_secret(
-                entropy,
-                one,
-                AccountSecretLock {
-                    account,
-                    version: old,
-                    holder: AccountSecretFor::Newest(version),
-                },
-                &after.sealing,
-            )?,
-        })
-    };
-    for one in &record.earlier {
-        let opened = earlier_secret(record, secret, one.version)?;
-        earlier.push(lock_earlier(one.version, &opened)?);
+    let mut key = public_key(account, version, &after, code);
+    key.follows = Some(FollowedKey {
+        version: follows.version,
+        continues: String::new(),
+        approved: None,
+    });
+    let statement = next_account_key_statement(&key)?;
+    key.follows = Some(FollowedKey {
+        version: follows.version,
+        continues: to_text(&AccountKeys::of(&follows.secret)?.sign(&statement)),
+        approved: approve(&statement)?.map(|signature| to_text(&signature)),
+    });
+    let earlier = lock_earlier(entropy, account, version, next, follows, &[])?;
+    let mut locks = Vec::with_capacity(devices.len() + 1);
+    for (card, introductions) in *devices {
+        let introductions = introductions.clone();
+        locks.push(device_lock(
+            entropy,
+            account,
+            version,
+            next,
+            card,
+            introductions,
+        )?);
     }
-    earlier.push(lock_earlier(record.public_key.version, secret)?);
-    let mut locks = Vec::with_capacity(record.locks.len());
+    locks.push(recovery_lock(
+        entropy,
+        account,
+        version,
+        next,
+        &code.sealing,
+    )?);
+    Ok(Draft {
+        base: Some(newest.revision),
+        public_key: key,
+        server_access: *server_access,
+        earlier,
+        locks,
+    })
+}
+
+pub fn staying(
+    record: &AccountKey,
+    left_out: &[String],
+    mine: &DeviceCard,
+) -> Result<Vec<(DeviceCard, Vec<DeviceIntroduction>)>, SealingProblem> {
+    let mut stay = Vec::with_capacity(record.locks.len() + 1);
+    if !left_out.contains(&mine.device) {
+        stay.push((mine.clone(), Vec::new()));
+    }
     for lock in &record.locks {
-        match &lock.holder {
-            AccountKeyHolder::Device { device, .. } if left_out.contains(device) => {}
-            AccountKeyHolder::Device {
-                device,
-                sealing,
-                signing,
-                introductions,
-            } => {
+        if let AccountKeyHolder::Device {
+            device,
+            sealing,
+            signing,
+            introductions,
+        } = &lock.holder
+        {
+            if *device != mine.device && !left_out.contains(device) {
                 let card = DeviceCard {
                     device: device.clone(),
                     sealing: from_text_32(sealing)?,
                     signing: from_text_32(signing)?,
                 };
-                let introductions = introductions.clone();
-                locks.push(device_lock(
-                    entropy,
-                    account,
-                    version,
-                    next,
-                    &card,
-                    introductions,
-                )?);
+                stay.push((card, introductions.clone()));
             }
-            AccountKeyHolder::Recovery { sealing } => locks.push(recovery_lock(
-                entropy,
-                account,
-                version,
-                next,
-                &from_text_32(sealing)?,
-            )?),
-            AccountKeyHolder::Password { .. } => {}
         }
     }
-    Ok(Draft {
-        base: Some(record.revision),
-        public_key: key,
-        server_access,
-        earlier,
-        locks,
-    })
+    Ok(stay)
 }
 
 pub fn earlier_secret(
@@ -303,17 +363,6 @@ pub fn earlier_secret(
         },
         &earlier.locked,
     )
-}
-
-pub fn follows(before: &Halves, next: &AccountPublicKey) -> Result<bool, SealingProblem> {
-    let Some(continues) = &next.continues else {
-        return Ok(false);
-    };
-    Ok(signed_by(
-        &before.signing,
-        &next_account_key_statement(next)?,
-        &from_text(continues)?,
-    ))
 }
 
 pub fn same_key(record: &AccountKey, halves: &Halves) -> Result<bool, SealingProblem> {
@@ -353,17 +402,6 @@ pub fn own_secret(
         return Err(SealingProblem::CannotOpen);
     }
     Ok(Some(secret))
-}
-
-pub fn recovery_half(record: &AccountKey) -> Result<Option<[u8; 32]>, SealingProblem> {
-    record
-        .locks
-        .iter()
-        .find_map(|lock| match &lock.holder {
-            AccountKeyHolder::Recovery { sealing } => Some(from_text_32(sealing)),
-            _ => None,
-        })
-        .transpose()
 }
 
 pub fn device_of(lock: &AccountKeyLock) -> Option<&str> {
