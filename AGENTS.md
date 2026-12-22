@@ -56,6 +56,9 @@ examples.
   before it gets a branch.
 - [Rust imports and type names](CODING_STANDARDS.md#rust-imports-and-type-names)
   — applies to generated code through its generator, not by hand.
+- [What we missed](CODING_STANDARDS.md#what-we-missed) — the kinds of problem
+  reviews keep finding, each with the question that catches it. Read it before
+  you start and again before marking a pull request ready.
 - [Tracking work on the project board](CODING_STANDARDS.md#tracking-work-on-the-project-board)
   — move the issue you are working on as the work moves: In progress when it
   starts, In review when its PR opens — and keep the issue's description
@@ -137,6 +140,9 @@ review does not advance unrelated pages.
 - [Evidence and closure](CODING_STANDARDS.md#evidence-and-closure) — what every
   review reports against, and how its findings are closed; also when an
   external reviewer (Codex) cannot review, and what replaces it.
+- [What we missed](CODING_STANDARDS.md#what-we-missed) — when a reviewer, CI, or a
+  person finds a real problem, record it in the pull request with the fix. The
+  labels are set from that list.
 
 The checklist itself stays in the standards document. Do not copy it into a
 review rule, a subagent prompt file, or this file.

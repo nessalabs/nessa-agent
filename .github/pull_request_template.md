@@ -65,6 +65,18 @@ the UX note. For a change to UI, gateway, ACP, or MCP behavior, add the
 evaluation run. CODING_STANDARDS.md says what each holds.
 -->
 
+## What we missed
+
+<!--
+One line per real problem someone else found after this pull request opened,
+or that had already shipped and this one fixes. Classes, who, and what counts
+are in CODING_STANDARDS.md, "What we missed":
+- **stale** (codex, 9f1a51e): a slot call could post after its page closed.
+- **ui** (shipped, #2233): toolbar icons sat under the Add button.
+Write "None" until something is found, and "None: why" when a review bot
+commented but every comment was rejected.
+-->
+
 ## Tradeoffs and follow-ups
 
 <!--

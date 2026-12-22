@@ -399,6 +399,66 @@ check cross-field/cross-layer invariants and state which boundaries were tested:
   fresh local reviewer under this gate at the current head and post its report
   and dispositions on the PR — an unrun external review is not a pass.
 
+### What we missed
+
+Every pull request records the real problems its author did not catch, so we can
+see which kinds keep coming back and fix the cause.
+
+**Before marking a pull request ready,** ask each question below of the diff.
+The most frequent classes in December 2026 come first. For real examples, list
+recent pull requests with a class's label:
+
+```sh
+gh api "repos/nessalabs/nessa-agent/issues?state=closed&labels=miss:stale&per_page=5" --jq '.[].html_url'
+```
+
+| Class | What was missed | Ask before review |
+| --- | --- | --- |
+| `stale` | Something changed, closed or was replaced while the code waited | After each wait, is this still the thing it started for? |
+| `logic` | It does the wrong thing for an ordinary input or state | What does it do with none, one, two, odd text, and the second time through? |
+| `failure` | A failure, retry, cancel or cleanup is lost, hidden or left half done | If each step fails, who is told, what is left behind, and does a retry work? |
+| `proof` | A check is missing, was not run, or passes with the code broken | Which check fails if this line is reverted, and does it go through the real window? |
+| `coverage` | One place was changed and another that needed it was not | Where else is this shown, listed, opened, moved, restored or deleted? |
+| `limits` | A size, count or page bound is missing, wrong or cuts off silently | What happens at the bound, one past it, and after encoding? |
+| `ui` | Layout, motion, focus, keyboard or wording is off | Does it hold when narrow, by keyboard, with reduced motion, and beside its neighbours? |
+| `audit` | Evidence is missing, or names the wrong cause or person | Does every outcome, refusals included, record who, what and why? |
+| `access` | The wrong person or app is allowed or refused | Who else can reach this, and does Cedar decide it? |
+| `owner` | A second copy of a fact, rule, limit or client | Who already owns this, and does the change ask them? |
+| `other` | None of the above, such as a document that says something untrue | |
+
+**After a problem is found,** add one line under **What we missed** in the pull
+request description when you push its fix:
+
+```markdown
+- **stale** (codex, 9f1a51e): a slot call could post after its page closed.
+- **ui** (shipped, #2233): toolbar icons sat under the Add button.
+```
+
+| Who found it | When | Then name |
+| --- | --- | --- |
+| `codex` | Codex's review | The commit that fixes it |
+| `coderabbit` | CodeRabbit's review | The commit that fixes it |
+| `agent` | Another agent's review, posted on the pull request | The commit that fixes it |
+| `ci` | A CI check this change broke | The commit that fixes it |
+| `person` | A person looking at the pull request or trying the build | The commit that fixes it |
+| `shipped` | Anyone, once the bug had reached `main` | The pull request that brought it in, or nothing when unknown |
+
+- **Class:** the first cause, one per line. Two reviewers finding the same
+  problem is one line, for whoever found it first.
+- **What counts:** real problems only. Leave out rejected findings, failures
+  inherited from `main`, and anything your own local reviews caught, whenever
+  they ran. A problem found after the merge goes in the pull request that fixes
+  it, as `shipped`.
+- **Nothing to list:** write `None` alone, and `None: <why>` when a review bot
+  commented and every comment was rejected.
+- **Only these lines.** The section holds entries, with any extra detail indented
+  under them, or the `None` line. The check refuses anything else.
+- **Labels follow the list.** The `What we missed` workflow
+  ([`scripts/pr-misses.mjs`](scripts/pr-misses.mjs)) reads the section and sets
+  the `miss:<class>` and `miss:shipped` labels. Do not set them by hand.
+- **A repeat needs a guard.** When a class comes back in the same module, the fix
+  adds a check, type or lint that catches the class there, or says why none can.
+
 ## GitHub updates
 
 When an issue or pull request comment explains behavior whose order matters,
@@ -1184,7 +1244,8 @@ three runners if placed in the matrix).
 - **Reuse existing jobs.** Add Linux-only or platform-independent checks to
   `gateway-contract`; reserve the `local-auth` matrix for platform-dependent
   checks. Only checks triggered on PR title/body edits need a standalone
-  workflow on `edited` (`phase-lane.yml`, `visual-review.yml`).
+  workflow on `edited` (`phase-lane.yml`, `visual-review.yml`,
+  `pr-misses.yml`).
 - **One runner per fact ([gate 13](#gates)).** `cargo fmt --all` in
   `gateway-contract` covers every platform. Lint before test so `-D warnings`
   fails fast. Build caches write only from `main`; PRs read `main`'s cache.
