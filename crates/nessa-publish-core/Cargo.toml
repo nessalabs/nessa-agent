@@ -1,0 +1,10 @@
+[package]
+name = "nessa-publish-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The pure decisions of publishing an artifact as a page: what is sent once, what a lost answer means, and which files a version holds"
+
+[lints]
+workspace = true

@@ -165,9 +165,10 @@ pub use artifact_comments::{
 };
 pub use artifact_listing::{
     ArtifactListingIndex, ArtifactListingStore, ChatFacets, FileFacet, KindsBound, ListedActor,
-    ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk,
-    WalkOrder, WalkedRow,
+    ListedArtifact, ListingPlace, ListingStorage, Located, Marked, OpenedMark, OwedToken, Replaced,
+    Walk, WalkOrder, WalkedRow,
 };
+mod agent_pages;
 mod agent_tools;
 pub use agent_tools::{
     derived_id, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -316,10 +317,15 @@ pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnv
 pub(crate) use service::browser_act::{site_host, BrowserRequest};
 pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
+pub use agent_pages::{
+    AgentPages, AgentPublish, AgentPublished, NotPublished, PageAccessAsk, ReadyToPublish,
+    PUBLISH_PAGE_TOOL,
+};
 pub use agent_switches::{
     ConversationAgentSwitch, ConversationAgentSwitchState, SelectionRecord, SwitchAuditPhase,
     SwitchOrigin,
 };
+pub use app_reviews::ReviewAnswerer;
 pub use drive_tools::MAX_ADMITTED_POLICIES;
 pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
@@ -375,6 +381,7 @@ pub use resource_shares::{
     ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk,
     SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
+pub use service::ArtifactHome;
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{

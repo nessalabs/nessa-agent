@@ -48,6 +48,7 @@ CREATE TABLE artifact_listing (
     PRIMARY KEY (conversation, artifact)
 ) STRICT;
 CREATE INDEX artifact_listing_recent ON artifact_listing (recent_ms, seq);
+CREATE INDEX artifact_listing_artifact ON artifact_listing (artifact);
 
 CREATE TABLE artifact_opened (
     person TEXT NOT NULL,
@@ -58,4 +59,4 @@ CREATE TABLE artifact_opened (
 ) STRICT;
 CREATE INDEX artifact_opened_recent ON artifact_opened (person, opened_at_ms);
 CREATE INDEX artifact_opened_row ON artifact_opened (conversation, artifact);
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
