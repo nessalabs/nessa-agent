@@ -520,7 +520,9 @@ const permissionRulesFixture: PermissionRulesGateway = {
 }
 
 const pluginsPreview = view === "plugins"
-const pluginsAppsFixture = pluginsPreview ? sampleInstalledApps() : undefined
+const pluginsAppsFixture = pluginsPreview
+  ? sampleInstalledApps(params.get("apps") === "none" ? { installed: [] } : {})
+  : undefined
 if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
@@ -670,7 +672,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                               >
                                 <InstalledAppsProvider
                                   gateway={pluginsAppsFixture}
-                                  installable={pluginsPreview ? false : undefined}
+                                  installable={pluginsPreview ? true : undefined}
                                   outsideKeys={
                                     view === "apps" ? outsideKeysFixture : undefined
                                   }

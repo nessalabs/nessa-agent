@@ -400,7 +400,10 @@ against a private scripted gateway.
   servers uses too; `useNativeHooksChoice`; `useCookieHelpers`, over the
   source in `adapters/cookie-helpers-source.ts` that `main.tsx` passes to
   composition only in the desktop app) and sends
-  each card on to the page that owns it (`SettingsOpenTab`). A card's page
+  each card on to the page that owns it (`SettingsOpenTab`). What the person
+  could add (PLUGIN-018) is read by `useAppCatalogue` in
+  `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
+  sheet of `installed-apps/ui/installed-apps-context.tsx`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in

@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
-import { act, useLayoutEffect, useState } from "react"
+import { act, useContext, useLayoutEffect, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { InstalledApp } from "@nessa/client"
+import {
+  NessaRpcError,
+  type AppCatalogueEntry,
+  type CheckedAppPackage,
+  type InstalledApp,
+} from "@nessa/client"
 import {
   InstalledAppsContext,
+  InstalledAppsProvider,
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
@@ -21,6 +27,14 @@ import {
   SettingsPageChosen,
 } from "./settings-controls"
 import { McpServersProvider, NativeHooksProvider } from "./settings-wiring"
+
+const hostWindow = vi.hoisted(() => ({
+  acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
+}))
+vi.mock("../../../host", async (original) => ({
+  ...(await original<typeof import("../../../host")>()),
+  ...hostWindow,
+}))
 
 let root: Root
 let host: HTMLDivElement
@@ -92,9 +106,13 @@ const hookGateway: NativeHooksGateway = {
   set: pending,
 }
 
+const emptyCatalogue = {
+  catalogue: async () => [],
+} as Partial<InstalledAppsGateway> as InstalledAppsGateway
+
 function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
   return {
-    gateway: {} as InstalledAppsGateway,
+    gateway: emptyCatalogue,
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,
@@ -107,6 +125,7 @@ function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
     setMounted: async () => undefined,
     setUp: async () => false,
     update: async () => false,
+    showSheetIn: () => {},
   }
 }
 
@@ -517,4 +536,460 @@ it("[PLUGIN-017|test|chosen-again-lists] goes back to the list when Plugins is c
   expect(owned.at(-1)).toBe(false)
   expect(document.activeElement).toBe(elsewhere)
   elsewhere.remove()
+})
+
+const studentEntry: AppCatalogueEntry = {
+  appId: "student-workspace",
+  name: "Student workspace",
+  packageVersion: "0.1.0",
+  digest: "d".repeat(64),
+  description: "Courses and deadlines in one place.",
+  trust: "nessa",
+  requestedCapabilities: ["tabs"],
+  desktop: [],
+}
+
+const labEntry: AppCatalogueEntry = {
+  appId: "lab-notes",
+  name: "lab-notes",
+  packageVersion: "0.4.2",
+  digest: "e".repeat(64),
+  trust: "team",
+  requestedCapabilities: ["list"],
+  desktop: [],
+}
+
+const packageOf = (entry: AppCatalogueEntry): CheckedAppPackage => ({
+  package: {
+    manifest: btoa(entry.appId),
+    assets: [{ path: "index.html", bytes: btoa(entry.name) }],
+  },
+  review: {
+    appId: entry.appId,
+    packageVersion: entry.packageVersion,
+    entrypoint: "index.html",
+    assetCount: 1,
+    digest: entry.digest,
+    requestedCapabilities: entry.requestedCapabilities,
+    desktop: entry.desktop,
+    trust: entry.trust,
+  },
+})
+
+function offering(
+  entries: readonly AppCatalogueEntry[],
+  overrides: Partial<InstalledAppsGateway> = {},
+) {
+  const installed = new Map<string, InstalledApp>()
+  const gateway = {
+    installed: vi.fn(async () => [...installed.values()]),
+    catalogue: vi.fn(async () => entries.filter((each) => !installed.has(each.appId))),
+    catalogueRead: vi.fn(async (appId: string, digest: string) => {
+      const entry = entries.find(
+        (each) => each.appId === appId && each.digest === digest && !installed.has(appId),
+      )
+      if (!entry) throw new NessaRpcError("app_not_installed", "not offered", undefined)
+      return packageOf(entry)
+    }),
+    install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
+      const entry = entries.find((each) => each.digest === digest)
+      if (!entry || pkg.manifest !== btoa(entry.appId))
+        throw new NessaRpcError("app_review_stale", "stale", undefined)
+      const app = {
+        appId: entry.appId,
+        packageVersion: entry.packageVersion,
+        digest,
+        setup: { step: "live", trust: entry.trust },
+      } as InstalledApp
+      installed.set(entry.appId, app)
+      return app
+    }),
+    ...overrides,
+  }
+  return gateway as typeof gateway & InstalledAppsGateway
+}
+
+function Catalogued({
+  gateway,
+  installable = true,
+}: {
+  gateway: InstalledAppsGateway | undefined
+  installable?: boolean
+}) {
+  return (
+    <InstalledAppsProvider
+      gateway={gateway}
+      installable={installable}
+      requestId={() => "r"}
+    >
+      <PluginsTab />
+      <Probe />
+    </InstalledAppsProvider>
+  )
+}
+
+async function drawCatalogue(
+  gateway: InstalledAppsGateway | undefined,
+  installable?: boolean,
+) {
+  await act(async () =>
+    root.render(<Catalogued gateway={gateway} installable={installable} />),
+  )
+}
+
+const section = (trust: "nessa" | "team") =>
+  [...host.querySelectorAll(`[data-plugins-section="${trust}"] [data-plugin]`)].map(
+    (card) => card.getAttribute("data-plugin"),
+  )
+
+const installedCards = () =>
+  [...host.querySelectorAll("[data-plugins] > .settings-plugins-grid [data-plugin]")].map(
+    (card) => card.getAttribute("data-plugin"),
+  )
+
+const studentId = `catalogue:student-workspace:${studentEntry.digest}`
+const labId = `catalogue:lab-notes:${labEntry.digest}`
+
+const addButton = (id?: string) =>
+  host.querySelector<HTMLButtonElement>(
+    id === undefined
+      ? "[data-plugin-page] [data-plugin-add]"
+      : `[data-plugin="${id}"] [data-plugin-add]`,
+  )
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
+const sheet = () => document.querySelector<HTMLElement>("[data-setup-sheet]")
+
+async function pressAdd(id?: string) {
+  await act(async () => addButton(id)?.click())
+  await vi.waitFor(async () => {
+    await settle()
+    expect(sheet()).not.toBeNull()
+  })
+}
+
+async function answer(which: "accept" | "cancel") {
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>(`[data-setup-${which}]`)?.click(),
+  )
+  await settle()
+  await settle()
+}
+
+it("[PLUGIN-018|test|add-through-setup-sheet] lists what could be added under who vouches for it, with + only there", async () => {
+  await drawCatalogue(offering([studentEntry, labEntry]))
+  expect(
+    [...host.querySelectorAll(".settings-plugins-heading")].map(
+      (each) => each.textContent,
+    ),
+  ).toEqual(["Installed", "Made by Nessa", "From your team"])
+  expect(section("nessa")).toEqual([studentId])
+  expect(section("team")).toEqual([labId])
+  expect(addButton(studentId)?.getAttribute("aria-label")).toBe("Add Student workspace")
+  expect(addButton(labId)?.getAttribute("aria-label")).toBe("Add Lab notes")
+  expect(host.querySelector("[data-plugin-more]")).toBeNull()
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] opens the setup sheet with the trust tag, and Cancel sends nothing and gives + its focus back", async () => {
+  const gateway = offering([studentEntry, labEntry])
+  await drawCatalogue(gateway)
+  await pressAdd(studentId)
+  expect(gateway.catalogueRead).toHaveBeenCalledWith(
+    "student-workspace",
+    studentEntry.digest,
+  )
+  expect(sheet()?.getAttribute("data-setup-digest")).toBe(studentEntry.digest)
+  expect(sheet()?.querySelector("[data-setup-trust]")?.textContent).toBe("Made by Nessa")
+  await answer("cancel")
+  expect(sheet()).toBeNull()
+  expect(gateway.install).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(addButton(studentId))
+  await pressAdd(labId)
+  expect(sheet()?.querySelector("[data-setup-trust]")?.textContent).toBe(
+    "Approved by your team",
+  )
+  await answer("cancel")
+  expect(section("team")).toEqual([labId])
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] installs the reviewed bytes, moves the card to Installed and focuses it there", async () => {
+  const gateway = offering([studentEntry, labEntry])
+  await drawCatalogue(gateway)
+  await pressAdd(studentId)
+  await answer("accept")
+  expect(gateway.install).toHaveBeenCalledTimes(1)
+  expect(gateway.install).toHaveBeenCalledWith(
+    packageOf(studentEntry).package,
+    studentEntry.digest,
+    "r",
+    { turnedOff: [], mountedSidebar: false },
+  )
+  await settle()
+  expect(installedCards()).toEqual(["app:student-workspace"])
+  expect(section("nessa")).toEqual([])
+  expect(section("team")).toEqual([labId])
+  expect(document.activeElement).toBe(openButton("app:student-workspace"))
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] focuses the search when it hides the card just added", async () => {
+  await drawCatalogue(
+    offering([{ ...studentEntry, description: "Deadlines and study cards." }, labEntry]),
+  )
+  const field = host.querySelector<HTMLInputElement>('input[aria-label="Search plugins"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      "deadlines",
+    )
+    field?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await pressAdd(studentId)
+  await answer("accept")
+  await settle()
+  expect(installedCards()).toEqual([])
+  expect(document.activeElement).toBe(field)
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] has Add on the page of a plugin not installed, and the page becomes the installed app's", async () => {
+  await drawCatalogue(offering([studentEntry, labEntry]))
+  await open(studentId)
+  const page = () => host.querySelector("[data-plugin-page]")
+  expect(page()?.querySelector("[data-plugin-owner]")).toBeNull()
+  expect(page()?.textContent).toContain("Courses and deadlines in one place.")
+  expect(page()?.textContent).toContain("Open tabs in its project")
+  await pressAdd()
+  await answer("cancel")
+  expect(document.activeElement).toBe(addButton())
+  await pressAdd()
+  await answer("accept")
+  await settle()
+  expect(page()?.getAttribute("data-plugin-page")).toBe("app:student-workspace")
+  expect(addButton()).toBeNull()
+  expect(page()?.querySelector("[data-plugin-owner]")).not.toBeNull()
+  expect(page()?.textContent).toContain("By Nessa")
+  expect(document.activeElement).toBe(page()?.querySelector("#settings-heading"))
+  await act(async () => back())
+  expect(document.activeElement).toBe(openButton("app:student-workspace"))
+})
+
+it("[PLUGIN-018|test|catalogue-unread-said] says a refused or unanswered catalogue in its own sentence", async () => {
+  const refusing = (cause: unknown) =>
+    offering([], { catalogue: () => Promise.reject(cause) })
+  const said = () => host.querySelector('[data-plugins-catalogue="unread"]')?.textContent
+  await drawCatalogue(refusing(new NessaRpcError("forbidden", "no", undefined)))
+  expect(said()).toBe("Only an administrator can see the plugins you could add.")
+  await drawCatalogue(refusing(new NessaRpcError("apps_not_configured", "", undefined)))
+  expect(said()).toBe("This gateway can’t list plugins to add right now.")
+  await drawCatalogue(refusing(new Error("closed")))
+  expect(said()).toBe("Couldn’t read the plugins you could add.")
+  await drawCatalogue(offering([], { catalogue: pending }))
+  expect(host.querySelector('[data-plugins-catalogue="reading"]')).not.toBeNull()
+  await drawCatalogue(undefined)
+  expect(host.querySelector("[data-plugins-catalogue]")).toBeNull()
+})
+
+it("[PLUGIN-018|test|catalogue-unread-said] draws nothing of a replaced gateway, even when it answers late", async () => {
+  const late = held<readonly AppCatalogueEntry[]>()
+  await drawCatalogue(offering([studentEntry]))
+  expect(section("nessa")).toEqual([studentId])
+  painted.length = 0
+  await drawCatalogue(offering([], { catalogue: late.promise }))
+  await drawCatalogue(offering([], { catalogue: pending }))
+  await act(async () => late.answer([labEntry]))
+  expect(painted.length).toBeGreaterThan(0)
+  expect(painted.flat()).toEqual([])
+  expect(host.querySelector('[data-plugins-catalogue="reading"]')).not.toBeNull()
+})
+
+it("[PLUGIN-018|test|catalogue-read-listed-only] says a plugin is no longer offered, and reads the catalogue again", async () => {
+  const entries = [studentEntry, labEntry]
+  const gateway = offering(entries)
+  await drawCatalogue(gateway)
+  entries.splice(1, 1)
+  await act(async () => addButton(labId)?.click())
+  await settle()
+  expect(host.querySelector("[data-plugins-refused]")?.textContent).toBe(
+    "Lab notes isn’t offered any more.",
+  )
+  expect(section("team")).toEqual([])
+  expect(sheet()).toBeNull()
+  expect(gateway.install).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] opens no sheet for a version read from a gateway since replaced", async () => {
+  const reading = held<CheckedAppPackage>()
+  const first = offering([studentEntry], { catalogueRead: reading.promise })
+  await drawCatalogue(first)
+  await act(async () => addButton(studentId)?.click())
+  const second = offering([studentEntry])
+  await drawCatalogue(second)
+  await act(async () => reading.answer(packageOf(studentEntry)))
+  await settle()
+  expect(sheet()).toBeNull()
+  expect(second.install).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] offers no + in a window that cannot install apps, and says where to", async () => {
+  await drawCatalogue(offering([studentEntry]), false)
+  expect(section("nessa")).toEqual([studentId])
+  expect(addButton(studentId)).toBeNull()
+  expect(host.textContent).toContain("Plugins are added in the Nessa desktop app.")
+  await open(studentId)
+  expect(addButton()).toBeNull()
+  expect(host.textContent).toContain("Plugins are added in the Nessa desktop app.")
+})
+
+const refusals = () =>
+  [...host.querySelectorAll("[data-plugins-refused]")].map((each) => each.textContent)
+
+function failing<T>() {
+  let refuse: (cause: unknown) => void = () => {}
+  const promise = () =>
+    new Promise<T>((_, reject) => {
+      refuse = reject
+    })
+  return { promise, refuse: (cause: unknown) => refuse(cause) }
+}
+
+it("[PLUGIN-018|test|add-through-setup-sheet] says nothing about a read a replaced gateway refused, and asks the new one nothing for it", async () => {
+  const reading = failing<CheckedAppPackage>()
+  await drawCatalogue(offering([studentEntry], { catalogueRead: reading.promise }))
+  await act(async () => addButton(studentId)?.click())
+  const second = offering([studentEntry])
+  await drawCatalogue(second)
+  await settle()
+  const installed = vi.mocked(second.installed)
+  const asked = installed.mock.calls.length
+  await act(async () => reading.refuse(new NessaRpcError("app_blocked", "", undefined)))
+  await settle()
+  expect(refusals()).toEqual([])
+  expect(installed).toHaveBeenCalledTimes(asked)
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] drops a refusal shown for a gateway once it is replaced", async () => {
+  const refusing = offering([studentEntry], {
+    catalogueRead: () => Promise.reject(new NessaRpcError("app_blocked", "", undefined)),
+  })
+  await drawCatalogue(refusing)
+  await act(async () => addButton(studentId)?.click())
+  await settle()
+  expect(refusals()).toEqual([
+    "Your team blocked Student workspace, so it can’t be added.",
+  ])
+  await drawCatalogue(offering([studentEntry]))
+  await settle()
+  expect(refusals()).toEqual([])
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] still adds on a new gateway while a replaced one never answers", async () => {
+  await drawCatalogue(offering([studentEntry], { catalogueRead: pending }))
+  await act(async () => addButton(studentId)?.click())
+  expect(addButton(studentId)?.getAttribute("aria-busy")).toBe("true")
+  await drawCatalogue(offering([studentEntry, labEntry]))
+  await settle()
+  expect(addButton(studentId)?.hasAttribute("aria-busy")).toBe(false)
+  await pressAdd(labId)
+  expect(sheet()?.getAttribute("data-setup-digest")).toBe(labEntry.digest)
+  await answer("cancel")
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] installs nothing on a gateway the package was not read from, and closes a sheet whose gateway was replaced", async () => {
+  let context: InstalledAppsContextValue | undefined
+  function Take() {
+    context = useContext(InstalledAppsContext)
+    return null
+  }
+  const drawTake = (gateway: InstalledAppsGateway) =>
+    act(async () =>
+      root.render(
+        <InstalledAppsProvider gateway={gateway} installable requestId={() => "r"}>
+          <Take />
+        </InstalledAppsProvider>,
+      ),
+    )
+  const first = offering([studentEntry])
+  const second = offering([studentEntry])
+  const read = packageOf(studentEntry)
+  await drawTake(second)
+  await settle()
+  await expect(context?.setUp(first, read.package, read.review)).resolves.toBe(false)
+  await expect(context?.update(first, read.package)).resolves.toBe(false)
+  expect(sheet()).toBeNull()
+  await drawTake(first)
+  let asked: Promise<boolean> | undefined
+  await act(async () => {
+    asked = context?.setUp(first, read.package, read.review)
+  })
+  await settle()
+  expect(sheet()).not.toBeNull()
+  await drawTake(second)
+  await expect(asked).resolves.toBe(false)
+  expect(sheet()).toBeNull()
+  expect(first.install).not.toHaveBeenCalled()
+  expect(second.install).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] shows an add under way on its card and on its page", async () => {
+  await drawCatalogue(offering([studentEntry, labEntry], { catalogueRead: pending }))
+  await act(async () => addButton(studentId)?.click())
+  expect(openButton(studentId)?.textContent).toContain("Adding…")
+  expect(addButton(studentId)?.querySelector(".desktop-working")).not.toBeNull()
+  expect(openButton(labId)?.textContent).not.toContain("Adding…")
+  await open(studentId)
+  expect(addButton()?.textContent).toBe("Adding…")
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] says a refused add by the card or the page it was pressed on", async () => {
+  await drawCatalogue(
+    offering([studentEntry, labEntry], {
+      catalogueRead: () =>
+        Promise.reject(new NessaRpcError("app_blocked", "", undefined)),
+    }),
+  )
+  await act(async () => addButton(labId)?.click())
+  await settle()
+  expect(refusals()).toEqual(["Your team blocked Lab notes, so it can’t be added."])
+  expect(
+    host.querySelector(`[data-plugin="${labId}"] [data-plugins-refused]`),
+  ).not.toBeNull()
+  await open(labId)
+  expect(refusals()).toEqual([])
+  await act(async () => addButton()?.click())
+  await settle()
+  expect(refusals()).toEqual(["Your team blocked Lab notes, so it can’t be added."])
+})
+
+it("[PLUGIN-018|test|catalogue-leaves-out-installed] says nothing against a plugin another window installed first", async () => {
+  const gateway = offering([studentEntry, labEntry])
+  await drawCatalogue(gateway)
+  await gateway.install(packageOf(labEntry).package, labEntry.digest, "other", {
+    turnedOff: [],
+    mountedSidebar: false,
+  })
+  await act(async () => addButton(labId)?.click())
+  await settle()
+  await settle()
+  expect(installedCards()).toEqual(["app:lab-notes"])
+  expect(section("team")).toEqual([])
+  expect(refusals()).toEqual([])
+})
+
+it("[PLUGIN-018|test|add-through-setup-sheet] says the plugin is installed when only this computer's part failed", async () => {
+  hostWindow.acceptAppSetup.mockRejectedValueOnce(new Error("no disk"))
+  await drawCatalogue(offering([studentEntry]))
+  await pressAdd(studentId)
+  await answer("accept")
+  await settle()
+  expect(installedCards()).toEqual(["app:student-workspace"])
+  expect(
+    host.querySelector('[data-plugin="app:student-workspace"] [data-plugins-refused]')
+      ?.textContent,
+  ).toBe(
+    "Student workspace is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.",
+  )
+  expect(refusals()).toHaveLength(1)
 })

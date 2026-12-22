@@ -35,6 +35,7 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
             crate::product::listing_fits,
+            crate::product::catalogue_fits,
         )),
         kept,
     )
@@ -816,6 +817,7 @@ mod credentials {
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
             crate::product::listing_fits,
+            crate::product::catalogue_fits,
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);
@@ -1208,7 +1210,7 @@ mod credentials {
                 fixture
                     .call(
                         "apps.approveVersion",
-                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true }),
+                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": made["package"] }),
                     )
                     .await
             ),
@@ -1416,6 +1418,443 @@ mod credentials {
         assert_eq!(
             nessa_protocol::product::generated::action_for_method("apps.update"),
             Some("credential.manage")
+        );
+    }
+}
+
+mod catalogue {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use nessa_apps_core::shipped::{MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED};
+    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+
+    async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
+        owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await
+    }
+
+    async fn call(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        method: &str,
+        params: Value,
+    ) -> OutgoingMessage {
+        dispatch(state, session, with("1", method, params)).await
+    }
+
+    async fn shaped(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        app: &str,
+        version: &str,
+        shape: impl FnOnce(&mut Value),
+    ) -> (Value, String) {
+        let made = payload(
+            call(
+                state,
+                session,
+                "apps.starter",
+                json!({ "appId": app, "packageVersion": version }),
+            )
+            .await,
+        );
+        let mut manifest: Value = serde_json::from_slice(
+            &STANDARD
+                .decode(made["package"]["manifest"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        shape(&mut manifest);
+        let mut package = made["package"].clone();
+        package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
+        let review = payload(call(state, session, "apps.review", json!({ "package": package })).await);
+        (package, review["digest"].as_str().unwrap().to_owned())
+    }
+
+    async fn catalogue(state: &ProductRouteState, session: &AuthenticatedSession) -> Vec<Value> {
+        payload(call(state, session, "apps.catalogue", json!({})).await)["entries"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    fn listed(entries: &[Value]) -> Vec<(String, String)> {
+        entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry["appId"].as_str().unwrap().to_owned(),
+                    entry["trust"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    fn nessa() -> (String, String) {
+        (SHIPPED[0].app.to_owned(), "nessa".to_owned())
+    }
+
+    #[test]
+    fn spec_plugin_018_the_catalogue_and_its_read_are_admitted_as_credential_manage() {
+        for method in ["apps.catalogue", "apps.catalogueRead"] {
+            assert_eq!(
+                nessa_protocol::product::generated::action_for_method(method),
+                Some("credential.manage"),
+                "{method}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_a_session_without_credential_manage_reads_no_catalogue() {
+        let (state, session, _kept, _folder) =
+            owner(&["conversation.write"], MembershipRole::Member).await;
+        for (method, params) in [
+            ("apps.catalogue", json!({})),
+            (
+                "apps.catalogueRead",
+                json!({ "appId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
+            ),
+        ] {
+            assert_eq!(
+                code_of(call(&state, &session, method, params).await),
+                "forbidden",
+                "{method}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_shipped_is_made_by_nessa() {
+        let (state, session, _kept, _folder) = admin().await;
+        let entries = catalogue(&state, &session).await;
+        assert_eq!(listed(&entries), vec![nessa()]);
+        let shipped = &entries[0];
+        assert_eq!(shipped["name"], json!(SHIPPED[0].name));
+        assert_eq!(shipped["description"], json!(SHIPPED[0].description));
+        assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
+        assert_eq!(
+            shipped["requestedCapabilities"],
+            json!(["issues", "artifacts", "tabs"])
+        );
+        assert_eq!(shipped["desktop"], json!([]));
+        let read = payload(
+            call(
+                &state,
+                &session,
+                "apps.catalogueRead",
+                json!({ "appId": SHIPPED[0].app, "digest": SHIPPED[0].digest }),
+            )
+            .await,
+        );
+        assert_eq!(read["review"]["trust"], json!("nessa"));
+        assert_eq!(read["review"]["digest"], json!(SHIPPED[0].digest));
+        assert!(read.get("package").is_none(), "a page past one frame is a transfer");
+        let package = read_back(&state, &session, &read["transfer"]).await;
+        let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
+        assert_eq!(reviewed["trust"], json!("nessa"));
+        assert_eq!(reviewed["digest"], json!(SHIPPED[0].digest));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_approval_keeps_bytes_and_the_catalogue_offers_them() {
+        let (state, session, kept, _folder) = admin().await;
+        let (package, digest) = shaped(&state, &session, "notes", "1.0.0", |_| {}).await;
+        assert_eq!(
+            payload(
+                call(
+                    &state,
+                    &session,
+                    "apps.approveVersion",
+                    json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+                )
+                .await
+            ),
+            json!({ "requestId": "a1", "changed": true })
+        );
+        let (next, next_digest) = shaped(&state, &session, "notes", "1.1.0", |_| {}).await;
+        let transfer = sent(&state, &session, &serde_json::to_vec(&next).unwrap()).await;
+        assert_eq!(
+            payload(
+                call(
+                    &state,
+                    &session,
+                    "apps.approveVersion",
+                    json!({ "requestId": "a2", "appId": "notes", "digest": next_digest, "approved": true, "transfer": transfer }),
+                )
+                .await
+            ),
+            json!({ "requestId": "a2", "changed": true })
+        );
+        let entries = catalogue(&state, &session).await;
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| (
+                    entry["name"].as_str().unwrap(),
+                    entry["packageVersion"].as_str().unwrap(),
+                    entry["trust"].as_str().unwrap()
+                ))
+                .collect::<Vec<_>>(),
+            vec![
+                (SHIPPED[0].name, "0.1.0", "nessa"),
+                ("notes", "1.0.0", "team"),
+                ("notes", "1.1.0", "team"),
+            ]
+        );
+        assert!(entries[1].get("description").is_none());
+        assert_eq!(entries[1]["digest"], json!(digest));
+        let read = payload(
+            call(
+                &state,
+                &session,
+                "apps.catalogueRead",
+                json!({ "appId": "notes", "digest": digest }),
+            )
+            .await,
+        );
+        assert_eq!(read["package"], package, "the bytes read are the bytes approved");
+        assert_eq!(read["review"]["trust"], json!("team"));
+        assert_eq!(kept.0.lock().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_approval_digest_mismatch_keeps_nothing() {
+        let (state, session, kept, _folder) = admin().await;
+        let (package, digest) = shaped(&state, &session, "notes", "1.0.0", |_| {}).await;
+        let (_, other) = shaped(&state, &session, "notes", "1.1.0", |_| {}).await;
+        let (calendar, _) = shaped(&state, &session, "calendar", "1.0.0", |_| {}).await;
+        for (app, named, bytes) in [
+            ("notes", other.as_str(), &package),
+            ("notes", digest.as_str(), &calendar),
+        ] {
+            assert_eq!(
+                code_of(
+                    call(
+                        &state,
+                        &session,
+                        "apps.approveVersion",
+                        json!({ "requestId": "a1", "appId": app, "digest": named, "approved": true, "package": bytes }),
+                    )
+                    .await
+                ),
+                "app_review_stale"
+            );
+        }
+        for params in [
+            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true }),
+            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": false, "package": package }),
+            json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package, "transfer": "00000000-0000-0000-0000-000000000000" }),
+        ] {
+            assert_eq!(
+                code_of(call(&state, &session, "apps.approveVersion", params).await),
+                "invalid_request"
+            );
+        }
+        assert!(kept.0.lock().unwrap().is_empty());
+        assert_eq!(listed(&catalogue(&state, &session).await), vec![nessa()]);
+        let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
+        assert_eq!(reviewed["trust"], json!("local"));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_withdrawal_drops_bytes() {
+        let (state, session, _kept, _folder) = admin().await;
+        let (package, digest) = shaped(&state, &session, "notes", "1.0.0", |_| {}).await;
+        payload(
+            call(
+                &state,
+                &session,
+                "apps.approveVersion",
+                json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
+            )
+            .await,
+        );
+        assert_eq!(
+            payload(
+                call(
+                    &state,
+                    &session,
+                    "apps.approveVersion",
+                    json!({ "requestId": "a2", "appId": "notes", "digest": digest, "approved": false }),
+                )
+                .await
+            ),
+            json!({ "requestId": "a2", "changed": true })
+        );
+        assert_eq!(listed(&catalogue(&state, &session).await), vec![nessa()]);
+        let reviewed = payload(call(&state, &session, "apps.review", json!({ "package": package })).await);
+        assert_eq!(reviewed["trust"], json!("local"), "an approval is one record");
+        assert_eq!(
+            code_of(
+                call(
+                    &state,
+                    &session,
+                    "apps.catalogueRead",
+                    json!({ "appId": "notes", "digest": digest }),
+                )
+                .await
+            ),
+            "app_not_installed"
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_catalogue_leaves_out_installed_and_blocked() {
+        let (state, session, _kept, _folder) = admin().await;
+        let (notes, notes_digest) = shaped(&state, &session, "notes", "1.0.0", |_| {}).await;
+        let (later, later_digest) = shaped(&state, &session, "notes", "1.1.0", |_| {}).await;
+        let (sourced, sourced_digest) = shaped(&state, &session, "calendar", "1.0.0", |manifest| {
+            manifest["source"] = json!("apps.example.com");
+        })
+        .await;
+        for (request, package, digest, app) in [
+            ("a1", &notes, &notes_digest, "notes"),
+            ("a2", &later, &later_digest, "notes"),
+            ("a3", &sourced, &sourced_digest, "calendar"),
+        ] {
+            payload(
+                call(
+                    &state,
+                    &session,
+                    "apps.approveVersion",
+                    json!({ "requestId": request, "appId": app, "digest": digest, "approved": true, "package": package }),
+                )
+                .await,
+            );
+        }
+        payload(
+            call(
+                &state,
+                &session,
+                "apps.blockSource",
+                json!({ "requestId": "b1", "source": "example.com", "blocked": true }),
+            )
+            .await,
+        );
+        assert_eq!(
+            listed(&catalogue(&state, &session).await),
+            vec![nessa(), ("notes".into(), "team".into()), ("notes".into(), "team".into())]
+        );
+        payload(
+            call(
+                &state,
+                &session,
+                "apps.install",
+                json!({ "requestId": "i1", "package": notes, "reviewedDigest": notes_digest }),
+            )
+            .await,
+        );
+        assert_eq!(
+            listed(&catalogue(&state, &session).await),
+            vec![nessa()],
+            "an app installed at any version is left out"
+        );
+        for (digest, app) in [(&later_digest, "notes"), (&sourced_digest, "calendar")] {
+            assert_eq!(
+                code_of(
+                    call(
+                        &state,
+                        &session,
+                        "apps.catalogueRead",
+                        json!({ "appId": app, "digest": digest }),
+                    )
+                    .await
+                ),
+                "app_not_installed"
+            );
+        }
+        payload(
+            call(
+                &state,
+                &session,
+                "apps.uninstall",
+                json!({ "requestId": "u1", "appId": "notes" }),
+            )
+            .await,
+        );
+        assert_eq!(listed(&catalogue(&state, &session).await).len(), 3);
+        let read = payload(
+            call(
+                &state,
+                &session,
+                "apps.catalogueRead",
+                json!({ "appId": "notes", "digest": later_digest }),
+            )
+            .await,
+        );
+        assert_eq!(read["package"], later);
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_018_the_largest_catalogue_fits_one_frame() {
+        let (state, session, kept, _folder) = admin().await;
+        let app = format!("a{}", "b".repeat(63));
+        let mut approved = 0;
+        let refused = loop {
+            assert!(approved < nessa_app_package::MAX_APPROVED_VERSIONS, "never refused");
+            let version = format!("{approved:0>128}");
+            let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
+                manifest["requestedCapabilities"] = json!([
+                    "list", "read", "create", "subscribe", "stop", "send", "issues", "allIssues",
+                    "artifacts", "tabs", "readOthers", "github"
+                ]);
+                manifest["desktop"] = json!(["notifications", "tray"]);
+            })
+            .await;
+            let answer = call(
+                &state,
+                &session,
+                "apps.approveVersion",
+                json!({ "requestId": format!("a{approved}"), "appId": app, "digest": digest, "approved": true, "package": package }),
+            )
+            .await;
+            match answer {
+                OutgoingMessage::Response(ref response) if response.ok => approved += 1,
+                other => break (code_of(other), digest),
+            }
+        };
+        assert_eq!(refused.0, "app_team_rules_full");
+        assert!(approved > 0);
+        let answer = call(&state, &session, "apps.catalogue", json!({})).await;
+        let text = answer.to_wire_text().unwrap();
+        assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
+        let schema: Value =
+            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+        let entry = &schema["$defs"]["AppCatalogueEntry"]["properties"];
+        let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
+        assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
+        assert_eq!(bound("description"), MAX_SHIPPED_DESCRIPTION_BYTES);
+        assert_eq!(bound("packageVersion"), nessa_app_package::MAX_PACKAGE_VERSION_BYTES);
+        let another = bound("appId") + bound("name") + bound("description") + bound("packageVersion");
+        assert!(
+            text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another
+                <= MAX_PAYLOAD_BYTES as usize,
+            "a full store leaves no room for the versions a later Nessa ships"
+        );
+        assert_eq!(
+            payload(answer)["entries"].as_array().unwrap().len(),
+            approved + SHIPPED.len()
+        );
+        let last = kept.0.lock().unwrap().last().unwrap().event.clone();
+        assert!(matches!(
+            &last,
+            crate::installed_apps::application::AppsEvent::ApprovalChangeFailed {
+                digest,
+                reason: "team_rules_full",
+                ..
+            } if *digest == refused.1
+        ));
+        assert_eq!(
+            code_of(
+                call(
+                    &state,
+                    &session,
+                    "apps.catalogueRead",
+                    json!({ "appId": app, "digest": refused.1 }),
+                )
+                .await
+            ),
+            "app_not_installed"
         );
     }
 }

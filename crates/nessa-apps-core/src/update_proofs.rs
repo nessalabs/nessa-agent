@@ -1,4 +1,4 @@
-use crate::update::{decide, widens, UpdateDecision, UpdateFacts, VersionTrust};
+use crate::update::{decide, trust_of, widens, UpdateDecision, UpdateFacts, VersionTrust};
 
 fn any_trust() -> VersionTrust {
     match kani::any::<u8>() & 3 {
@@ -55,5 +55,29 @@ fn proof_plugin_005_an_update_widens_exactly_when_it_asks_something_not_asked_be
     }
     if !before.contains(&asks[index]) {
         assert!(wider);
+    }
+}
+
+#[kani::proof]
+fn proof_plugin_018_made_by_nessa_and_blocked_are_never_one_answer() {
+    let install: bool = kani::any();
+    let made_by_nessa: bool = kani::any();
+    let install_on_check: bool = kani::any();
+    let trust = trust_of(install, made_by_nessa, install_on_check);
+    kani::cover!(trust == VersionTrust::Blocked);
+    kani::cover!(trust == VersionTrust::MadeByNessa);
+    kani::cover!(trust == VersionTrust::ApprovedByTeam);
+    kani::cover!(trust == VersionTrust::Local);
+    if !install {
+        assert_eq!(trust, VersionTrust::Blocked);
+    }
+    if trust == VersionTrust::MadeByNessa {
+        assert!(install && made_by_nessa);
+    }
+    if trust == VersionTrust::ApprovedByTeam {
+        assert!(install && !made_by_nessa && install_on_check);
+    }
+    if trust == VersionTrust::Local {
+        assert!(install && !made_by_nessa && !install_on_check);
     }
 }

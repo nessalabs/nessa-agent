@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use nessa_app_package::{
-    AppSetup, InstalledApp, InstalledAppStore, StoreError, TeamRules, VerifiedPackage,
+    AppSetup, InstalledApp, InstalledAppStore, PackageManifest, StoreError, TeamRules,
+    VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
@@ -130,15 +131,32 @@ impl AppStore for SqliteAppStore {
         self.store.team_rules().map_err(refusal)
     }
 
-    fn set_approved(
+    fn approve(&mut self, package: &VerifiedPackage) -> Result<bool, StoreRefusal> {
+        self.store.approve(package).map_err(refusal)
+    }
+
+    fn withdraw(&mut self, app: &ExtensionAppId, digest: &str) -> Result<bool, StoreRefusal> {
+        self.store.withdraw(app, digest).map_err(refusal)
+    }
+
+    fn approved_manifests(&mut self) -> Result<Vec<PackageManifest>, StoreRefusal> {
+        self.store.approved_manifests().map_err(refusal)
+    }
+
+    fn load_approved(
         &mut self,
         app: &ExtensionAppId,
         digest: &str,
-        approved: bool,
-    ) -> Result<bool, StoreRefusal> {
-        self.store
-            .set_approved(app, digest, approved)
-            .map_err(refusal)
+    ) -> Result<Option<VerifiedPackage>, StoreRefusal> {
+        self.store.load_approved(app, digest).map_err(refusal)
+    }
+
+    fn dropped_approvals(&mut self) -> Result<Vec<(ExtensionAppId, String)>, StoreRefusal> {
+        self.store.dropped_approvals().map_err(refusal)
+    }
+
+    fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreRefusal> {
+        self.store.forget_dropped(app, digest).map_err(refusal)
     }
 
     fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreRefusal> {

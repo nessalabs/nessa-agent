@@ -12,7 +12,10 @@ import {
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
-import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
+import {
+  AppNotPlacedError,
+  type InstalledAppsGateway,
+} from "../adapters/installed-apps-gateway"
 import { InstalledAppsProvider } from "./installed-apps-context"
 import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
 
@@ -148,6 +151,8 @@ function keeping() {
     uninstall: vi.fn(async (appId: string) => {
       installed.delete(appId)
     }),
+    catalogue: vi.fn(async () => []),
+    catalogueRead: vi.fn(async (appId: string) => checked(appId, "1.0.0")),
     setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
       const current = installed.get(appId) ?? {
         appId,
@@ -917,4 +922,53 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
   await expect(first).resolves.toBe(true)
   await expect(second).resolves.toBe(true)
   expect(order).toEqual(["update a", "accept a", "update b", "accept b"])
+})
+
+it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a replaced gateway answers late", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  const answering = gateway.update.getMockImplementation()
+  if (!answering) throw new Error("the gateway has no update")
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  gateway.update.mockImplementation(async (...asked) => {
+    await held
+    return answering(...asked)
+  })
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const updated = probe.install?.("notes", "PGgxPg==")
+  await settle()
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+  await probeInstallPage(keeping()).draw()
+  release()
+  setUpAnswer = true
+  await answerSheets()
+  await expect(updated).resolves.toBe(false)
+  expect(sheetsShown).toEqual([])
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+})
+
+it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed here when this computer's grants can't be read", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  updating.onCheck = true
+  host.installedAppGrants.mockRejectedValue(new Error("disk"))
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const refused = probe.install?.("notes", "PGgxPg==").catch((cause: unknown) => cause)
+  await settle()
+  expect(await refused).toBeInstanceOf(AppNotPlacedError)
 })

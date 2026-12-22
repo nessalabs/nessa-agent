@@ -971,6 +971,20 @@
       "destructive": false
     },
     {
+      "name": "apps.catalogue",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "apps.catalogueRead",
+      "params": "AppsCatalogueReadParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "apps.approveVersion",
       "params": "AppsApproveVersionParams",
       "grant": "org.policy.set",

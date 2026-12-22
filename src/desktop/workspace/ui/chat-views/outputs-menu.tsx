@@ -4,7 +4,10 @@ import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@nessa-ui/react/dropdown-menu"
 import { useReadHeldFile } from "../../../../conversation"
 import { openOutputWindow, toBase64 } from "../../../../host"
-import { refusalWords } from "../../../installed-apps/adapters/installed-apps-gateway"
+import {
+  AppNotPlacedError,
+  refusalWords,
+} from "../../../installed-apps/adapters/installed-apps-gateway"
 import { useInstallPage } from "../../../installed-apps/ui/installed-apps-tab"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
@@ -97,7 +100,10 @@ export function useOutputsMenu({
             (cause: unknown) =>
               raise({
                 key: keyOf(action, file),
-                title: "Couldn’t install this page",
+                title:
+                  cause instanceof AppNotPlacedError
+                    ? "Couldn’t finish setting up this page"
+                    : "Couldn’t install this page",
                 body: refusalWords(cause),
               }),
           )

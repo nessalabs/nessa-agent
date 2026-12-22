@@ -229,6 +229,11 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_team_approval",
             json!({ "digest": digest, "before": before, "requested": approved, "after": before, "reason": reason }),
         ),
+        AppsEvent::ApprovalDropped { digest } => (
+            "dropped",
+            "app_team_approval",
+            json!({ "digest": digest, "before": true, "after": false }),
+        ),
         AppsEvent::SourceBlockRequested {
             source,
             before,
@@ -265,6 +270,16 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
     let (cause, blocked_source) = match &record.cause {
         AppsCause::CallerRequested => ("caller_requested", None),
         AppsCause::SourceBlocked { source } => ("source_blocked", Some(source)),
+        AppsCause::StoreUpgraded => ("store_upgraded", None),
+    };
+    let initiator = match &record.cause {
+        AppsCause::StoreUpgraded => json!({ "kind": "system" }),
+        AppsCause::CallerRequested | AppsCause::SourceBlocked { .. } => json!({
+            "kind": "caller",
+            "organizationId": record.caller.organization_id,
+            "principalId": record.caller.principal_id,
+            "credentialId": record.caller.credential_id,
+        }),
     };
     let mut value = json!({
             "kind": kind,
@@ -274,12 +289,7 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "phase": phase,
             "details": details,
             "cause": cause,
-            "initiator": {
-                "kind": "caller",
-                "organizationId": record.caller.organization_id,
-                "principalId": record.caller.principal_id,
-                "credentialId": record.caller.credential_id,
-            },
+            "initiator": initiator,
     });
     if let (Some(source), Value::Object(fields)) = (blocked_source, &mut value) {
         fields.insert("blockedSource".into(), json!(source));
@@ -307,15 +317,15 @@ impl AppsAudit for DurableAppsAudit {
             Ok(()) => {}
             Err(error)
                 if error.kind() == std::io::ErrorKind::AlreadyExists
-                    && same_record(&path, &value) => {}
+                    && same_record(&path, phase, &value) => {}
             Err(_) => return Err(AuditUnavailable),
         }
         sync_directory(&self.directory).map_err(|_| AuditUnavailable)
     }
 }
 
-fn same_record(path: &std::path::Path, value: &Value) -> bool {
-    if value.get("kind") != Some(&json!("app_setup")) {
+fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
+    if value.get("kind") != Some(&json!("app_setup")) && phase != "dropped" {
         return false;
     }
     let Ok(text) = std::fs::read_to_string(path) else {

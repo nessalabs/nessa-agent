@@ -93,7 +93,7 @@ mod github_feed;
 mod groups;
 mod id_page;
 mod installed_apps;
-pub use installed_apps::listing_fits;
+pub use installed_apps::{catalogue_fits, listing_fits};
 mod issue_github;
 mod issue_source;
 mod issues;

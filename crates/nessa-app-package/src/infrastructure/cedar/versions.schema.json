@@ -25,7 +25,8 @@
           "attributes": {
             "app": { "type": "String" },
             "digest": { "type": "String" },
-            "sourceDomains": { "type": "Set", "element": { "type": "String" } }
+            "sourceDomains": { "type": "Set", "element": { "type": "String" } },
+            "shipped": { "type": "Boolean" }
           }
         }
       }
@@ -39,6 +40,13 @@
         }
       },
       "installOnCheck": {
+        "appliesTo": {
+          "principalTypes": ["Team"],
+          "resourceTypes": ["Version"],
+          "context": { "type": "Record", "attributes": {} }
+        }
+      },
+      "madeByNessa": {
         "appliesTo": {
           "principalTypes": ["Team"],
           "resourceTypes": ["Version"],

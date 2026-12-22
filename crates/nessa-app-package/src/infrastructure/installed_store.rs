@@ -62,6 +62,37 @@ CREATE TABLE team_blocked_sources (
 
 PRAGMA user_version = 4;",
     ),
+    Upgrade::new(
+        4,
+        "CREATE TABLE team_approved_packages (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    manifest BLOB NOT NULL,
+    PRIMARY KEY (app_id, digest)
+) STRICT;
+
+CREATE TABLE team_approved_package_assets (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    path TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (app_id, digest, path),
+    FOREIGN KEY (app_id, digest) REFERENCES team_approved_packages(app_id, digest)
+) STRICT;
+
+CREATE TABLE team_approvals_dropped (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    PRIMARY KEY (app_id, digest)
+) STRICT;
+
+INSERT INTO team_approvals_dropped (app_id, digest)
+    SELECT app_id, digest FROM team_approved_versions;
+
+DROP TABLE team_approved_versions;
+
+PRAGMA user_version = 5;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;
@@ -537,7 +568,7 @@ impl InstalledAppStore {
         let mut approved = Vec::new();
         {
             let mut query = self.connection.prepare(
-                "SELECT app_id, digest FROM team_approved_versions ORDER BY app_id, digest",
+                "SELECT app_id, digest FROM team_approved_packages ORDER BY app_id, digest",
             )?;
             let mut rows = query.query([])?;
             while let Some(row) = rows.next()? {
@@ -560,43 +591,144 @@ impl InstalledAppStore {
         Ok(TeamRules::new(approved, blocked))
     }
 
-    pub fn set_approved(
-        &mut self,
-        app: &ExtensionAppId,
-        digest: &str,
-        approved: bool,
-    ) -> Result<bool, StoreError> {
+    pub fn approve(&mut self, package: &VerifiedPackage) -> Result<bool, StoreError> {
+        let app_id = package.manifest().app_id().as_str();
+        let digest = package.digest();
         let transaction = self.connection.transaction()?;
         let before = transaction
             .query_row(
-                "SELECT 1 FROM team_approved_versions WHERE app_id = ?1 AND digest = ?2",
-                params![app.as_str(), digest],
+                "SELECT 1 FROM team_approved_packages WHERE app_id = ?1 AND digest = ?2",
+                params![app_id, digest],
                 |_| Ok(()),
             )
             .optional()?
             .is_some();
-        if approved && !before {
-            let held: i64 = transaction.query_row(
-                "SELECT count(*) FROM team_approved_versions",
-                [],
-                |row| row.get(0),
-            )?;
-            if usize::try_from(held).map_or(true, |held| held >= MAX_APPROVED_VERSIONS) {
-                return Err(StoreError::TeamRulesFull);
-            }
-            transaction.execute(
-                "INSERT INTO team_approved_versions (app_id, digest) VALUES (?1, ?2)",
-                params![app.as_str(), digest],
-            )?;
+        if before {
+            return Ok(true);
         }
-        if !approved && before {
-            transaction.execute(
-                "DELETE FROM team_approved_versions WHERE app_id = ?1 AND digest = ?2",
-                params![app.as_str(), digest],
+        let held: i64 =
+            transaction.query_row("SELECT count(*) FROM team_approved_packages", [], |row| {
+                row.get(0)
+            })?;
+        if usize::try_from(held).map_or(true, |held| held >= MAX_APPROVED_VERSIONS) {
+            return Err(StoreError::TeamRulesFull);
+        }
+        transaction.execute(
+            "INSERT INTO team_approved_packages (app_id, digest, manifest) VALUES (?1, ?2, ?3)",
+            params![app_id, digest, package.manifest().json()],
+        )?;
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO team_approved_package_assets (app_id, digest, path, bytes)
+                 VALUES (?1, ?2, ?3, ?4)",
             )?;
+            for (path, bytes) in package.assets() {
+                insert.execute(params![app_id, digest, path, bytes])?;
+            }
         }
         transaction.commit()?;
-        Ok(before)
+        Ok(false)
+    }
+
+    pub fn withdraw(&mut self, app: &ExtensionAppId, digest: &str) -> Result<bool, StoreError> {
+        let transaction = self.connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM team_approved_package_assets WHERE app_id = ?1 AND digest = ?2",
+            params![app.as_str(), digest],
+        )?;
+        let removed = transaction.execute(
+            "DELETE FROM team_approved_packages WHERE app_id = ?1 AND digest = ?2",
+            params![app.as_str(), digest],
+        )?;
+        transaction.commit()?;
+        Ok(removed > 0)
+    }
+
+    pub fn approved_manifests(&self) -> Result<Vec<PackageManifest>, StoreError> {
+        let mut query = self.connection.prepare(
+            "SELECT app_id, digest, CASE WHEN length(manifest) <= ?1 THEN manifest END
+             FROM team_approved_packages ORDER BY app_id, digest",
+        )?;
+        let mut rows = query.query([MAX_MANIFEST_BYTES as i64])?;
+        let mut manifests = Vec::new();
+        while let Some(row) = rows.next()? {
+            let app: String = row.get(0)?;
+            let app = ExtensionAppId::new(app).map_err(|_| StoreError::InvalidTeamRule)?;
+            let digest: String = row.get(1)?;
+            let manifest = stored_manifest(row.get_ref(2)?, 2, &app)?;
+            if manifest.digest() != digest {
+                return Err(StoreError::AppIdentityMismatch);
+            }
+            manifests.push(manifest);
+        }
+        Ok(manifests)
+    }
+
+    pub fn load_approved(
+        &mut self,
+        app: &ExtensionAppId,
+        digest: &str,
+    ) -> Result<Option<VerifiedPackage>, StoreError> {
+        let transaction = self.connection.transaction()?;
+        let app_id = app.as_str();
+        let manifest = transaction
+            .query_row(
+                "SELECT CASE WHEN length(manifest) <= ?3 THEN manifest END
+                 FROM team_approved_packages WHERE app_id = ?1 AND digest = ?2",
+                params![app_id, digest, MAX_MANIFEST_BYTES as i64],
+                |row| Ok(stored_manifest(row.get_ref(0)?, 0, app)),
+            )
+            .optional()?;
+        let Some(manifest) = manifest.transpose()? else {
+            return Ok(None);
+        };
+        if manifest.digest() != digest {
+            return Err(StoreError::AppIdentityMismatch);
+        }
+        validate_asset_metadata(
+            &transaction,
+            &manifest,
+            "SELECT CASE WHEN octet_length(path) <= ?2 THEN path END, length(bytes)
+             FROM team_approved_package_assets WHERE app_id = ?1 AND digest = ?3 ORDER BY path",
+            params![app_id, MAX_PATH_BYTES as i64, digest],
+        )?;
+        let assets = {
+            let mut query = transaction.prepare(
+                "SELECT path, bytes FROM team_approved_package_assets
+                 WHERE app_id = ?1 AND digest = ?2 ORDER BY path",
+            )?;
+            let rows = query.query_map(params![app_id, digest], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+            rows.collect::<rusqlite::Result<BTreeMap<_, _>>>()?
+        };
+        transaction.commit()?;
+        let package = manifest
+            .verify_held(assets)
+            .map_err(StoreError::InvalidPackage)?;
+        Ok(Some(package))
+    }
+
+    pub fn dropped_approvals(&self) -> Result<Vec<(ExtensionAppId, String)>, StoreError> {
+        let mut query = self
+            .connection
+            .prepare("SELECT app_id, digest FROM team_approvals_dropped ORDER BY app_id, digest")?;
+        let mut rows = query.query([])?;
+        let mut dropped = Vec::new();
+        while let Some(row) = rows.next()? {
+            let app: String = row.get(0)?;
+            let app = ExtensionAppId::new(app).map_err(|_| StoreError::InvalidTeamRule)?;
+            dropped.push((app, row.get::<_, String>(1)?));
+        }
+        Ok(dropped)
+    }
+
+    pub fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreError> {
+        self.connection.execute(
+            "DELETE FROM team_approvals_dropped WHERE app_id = ?1 AND digest = ?2",
+            params![app.as_str(), digest],
+        )?;
+        Ok(())
     }
 
     pub fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreError> {
@@ -681,7 +813,13 @@ impl InstalledAppStore {
             return Ok(None);
         };
         // Validate metadata first, then fetch only from that same snapshot.
-        validate_asset_metadata(&transaction, &manifest)?;
+        validate_asset_metadata(
+            &transaction,
+            &manifest,
+            "SELECT CASE WHEN octet_length(path) <= ?2 THEN path END, length(bytes)
+             FROM installed_app_assets WHERE app_id = ?1 ORDER BY path",
+            params![app_id, MAX_PATH_BYTES as i64],
+        )?;
         let assets = {
             let mut query = transaction.prepare(
                 "SELECT path, bytes FROM installed_app_assets WHERE app_id = ?1 ORDER BY path",
@@ -700,14 +838,13 @@ impl InstalledAppStore {
 fn validate_asset_metadata(
     transaction: &Transaction<'_>,
     manifest: &PackageManifest,
+    metadata: &str,
+    keys: impl rusqlite::Params,
 ) -> Result<(), StoreError> {
     // For stored BLOB columns SQLite obtains length from the record header.
     // The query has no asset payload in its result columns.
-    let mut query = transaction.prepare(
-        "SELECT CASE WHEN octet_length(path) <= ?2 THEN path END, length(bytes)
-         FROM installed_app_assets WHERE app_id = ?1 ORDER BY path",
-    )?;
-    let mut rows = query.query(params![manifest.app_id().as_str(), MAX_PATH_BYTES as i64])?;
+    let mut query = transaction.prepare(metadata)?;
+    let mut rows = query.query(keys)?;
     let mut count = 0;
     while let Some(row) = rows.next()? {
         if count == MAX_FILES {
@@ -738,37 +875,34 @@ fn validate_asset_metadata(
 fn validate_shape(connection: &Connection) -> Result<(), OpenError> {
     let mut query = connection.prepare(
         "SELECT sql FROM sqlite_schema
-         WHERE name NOT GLOB 'sqlite_*'
-         ORDER BY sql",
+         WHERE name NOT GLOB 'sqlite_*'",
     )?;
-    let mut rows = query.query([])?;
     // The same definition owns creation and validation. SQLite stores each
     // CREATE statement without its terminating semicolon.
-    let mut expected = SCHEMA
+    let mut found = query
+        .query_map([], |row| row.get::<_, Option<String>>(0))?
+        .map(|sql| sql.map(|sql| sql.map(|sql| sql.replace("\r\n", "\n"))))
+        .collect::<Result<Vec<_>, _>>()?;
+    let schema = SCHEMA.replace("\r\n", "\n");
+    let mut expected = schema
         .split(';')
         .map(str::trim)
         .filter(|statement| statement.starts_with("CREATE TABLE "))
+        .map(|statement| Some(statement.to_owned()))
         .collect::<Vec<_>>();
+    found.sort_unstable();
     expected.sort_unstable();
-    for definition in expected {
-        let Some(row) = rows.next()? else {
-            return Err(OpenError::Damaged(
-                "installed app schema is incomplete".into(),
-            ));
-        };
-        let found: Option<String> = row.get(0)?;
-        if found.as_deref() != Some(definition) {
-            return Err(OpenError::Damaged(
-                "installed app schema does not match its definition".into(),
-            ));
+    if found == expected {
+        return Ok(());
+    }
+    Err(OpenError::Damaged(
+        match found.len().cmp(&expected.len()) {
+            std::cmp::Ordering::Less => "installed app schema is incomplete",
+            std::cmp::Ordering::Equal => "installed app schema does not match its definition",
+            std::cmp::Ordering::Greater => "installed app schema has unexpected entries",
         }
-    }
-    if rows.next()?.is_some() {
-        return Err(OpenError::Damaged(
-            "installed app schema has unexpected entries".into(),
-        ));
-    }
-    Ok(())
+        .into(),
+    ))
 }
 
 fn stored_manifest(

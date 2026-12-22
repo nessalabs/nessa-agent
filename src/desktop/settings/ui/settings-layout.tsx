@@ -4,6 +4,8 @@
  */
 import {
   Fragment,
+  useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +18,7 @@ import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { DesktopAmbient } from "../../ui/ambient-light"
 import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
   categoryGroup,
@@ -130,6 +133,14 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   // tooltip. Settings is a fixed layer above the window, so one portalled to
   // the body would be drawn underneath it; inside, it paints over the page.
   const [layers, setLayers] = useState<HTMLDivElement | null>(null)
+  const { showSheetIn } = useContext(InstalledAppsContext)
+  const placeLayers = useCallback(
+    (node: HTMLDivElement | null) => {
+      setLayers(node)
+      showSheetIn(node)
+    },
+    [showSheetIn],
+  )
   const onScopeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const index = scopes.findIndex((each) => each.id === scope)
     const next =
@@ -448,7 +459,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             </SettingsGroupSurface.Provider>
           </div>
         </main>
-        <div ref={setLayers} className="settings-layers" data-settings-layers />
+        <div ref={placeLayers} className="settings-layers" data-settings-layers />
       </div>
     </PortalContainerProvider>
   )
