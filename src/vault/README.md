@@ -18,6 +18,7 @@ host says it is available. The host keeps the passphrase (see the lifecycle page
 the window only asks it to unlock, and passes `remember` with a typed unlock.
 
 Unit tests cover stale results, overlap and redacted refusals. The
-`vault-*.ts` stories in `verification/eval/desktop/stories/` drive the dialog
-against a real gateway; `github-live-events.ts` there covers GitHub as a consumer.
+`vault-*.ts` stories in `verification/eval/desktop/stories/` drive the dialog in
+a browser with a stand-in vault, and `github-live-events.ts` there checks the
+window's GitHub side with scripted answers. Neither covers the native lease.
 See the [lifecycle](../../docs/state/services/gateway/local-vault.md).

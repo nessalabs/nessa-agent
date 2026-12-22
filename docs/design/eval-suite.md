@@ -79,7 +79,7 @@ behind the signatures in `src/api.ts`.
 {
   "area": "turns",
   "crates": ["nessa-conversation", "nessa-sdk"],
-  "paths": ["src/desktop/chat/**", "scripts/mcp-test-server/**"]
+  "paths": ["src/desktop/chat/**"]
 }
 ```
 
@@ -848,8 +848,11 @@ What the census changed in the plan:
 
 ## Old places
 
+Every list below is empty now. The rules stay, so a deleted place cannot come
+back without a check refusing it.
+
 Each area's `verification/eval/<area>/old-places.json` lists the old files that
-area deletes, with their replacement; `verification/eval/census/old-places.json`
+area still has to delete, with their replacement; `verification/eval/census/old-places.json`
 lists the shared pieces (phase `final`). The
 [old places table](eval-suite/census-old-places.md) counts them. An area pull
 request edits only its own list. The lists only shrink: an entry missing from

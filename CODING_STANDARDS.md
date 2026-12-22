@@ -1044,8 +1044,7 @@ WKWebView, so Chrome alone is not evidence.
   cover the change, says passed or not run for each needed rule on each engine it
   applies to, and quotes every line that did not pass. A story reported as not
   reached, or over budget before it started, did not run and is listed as not
-  run. Live provider checks that need an owner credential stay separate
-  (`pnpm agent:e2e`).
+  run. Live provider checks that need an owner credential stay separate.
 
 ## Covers
 

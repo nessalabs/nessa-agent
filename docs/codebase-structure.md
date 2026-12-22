@@ -1661,8 +1661,7 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
 
 #### Watching the update flow locally
 
-Two recipes, and they stop in different places. Neither publishes anything and
-neither needs a release build.
+One recipe. It publishes nothing and needs no release build.
 
 - **`NESSA_FAKE_UPDATE=<version> pnpm app` — the decision, with no network.**
   A debug build reads the variable and answers the check from it instead of
@@ -1691,32 +1690,9 @@ neither needs a release build.
   the install. It is the panel and the decision, nothing else — including the
   tab's refused state, which is the one part of a real download it can show.
 
-- **`--check-only` plus a `--config` merge on `dev` — the real plugin, a local
-  server.** This is the more valuable of the two, because the code doing the
-  work is `tauri-plugin-updater` itself rather than a substitute:
-
-      node scripts/desktop/updater-harness.mjs --check-only
-      pnpm tauri dev --config '{"plugins":{"updater":{"endpoints":["http://127.0.0.1:7430/latest.json"]}}}'
-
-  `--config` merges on `dev` exactly as it does on `build` (verified against the
-  CLI in this tree, `@tauri-apps/cli` 2.x), so this needs no new runtime switch
-  and adds nothing to the shipped config. Check-only mode serves a well-formed
-  manifest announcing `99.0.0` — above whatever `tauri.conf.json` says, so it
-  reads as newer without lowering the build — and no artifact at all, which is
-  what lets it skip the slow release build the full harness requires.
-
-  Real, through the plugin: the HTTP fetch, the manifest parse including its
-  RFC 3339 `pub_date`, the `{os}-{arch}` lookup, and the version comparison.
-  Not reached, on purpose: the announced URL 404s, so the update tab ends in its
-  refused state and signature verification never happens — the manifest's
-  `signature` field is a base64 sentence saying so. Install and restart are
-  untested here. The banner and the 404 log line both say this; a clean run is
-  not an end-to-end pass. For the download, the signature, the install, and the
-  restart, build a real artifact and run the harness without `--check-only`.
-
 #### Verifying the updater before a release exists
 
-Two layers, because the updater has one failure that cannot be repaired after
+This needs a gate, because the updater has one failure that cannot be repaired after
 shipping: if `plugins.updater.pubkey` is not the public half of the key releases
 are signed with, every shipped build rejects every update forever and the only
 remedy is a manual reinstall by every person who installed it. No later release
@@ -1741,24 +1717,15 @@ can fix it, because no later release can be installed.
   a release cannot be built on a runner where the secret silently went missing.
   A release job must run this test with that variable set before it bundles.
 
-- `scripts/desktop/updater-harness.mjs` is the end-to-end harness, run on demand.
-  It takes an artifact `createUpdaterArtifacts` already produced (it does not
-  build one — that is slow and needs the whole bundled runtime), signs it, copies
-  it clear of the bundle directory, writes a `latest.json` in the plugin's own
-  shape, serves both from `node:http` on localhost, and prints the `pnpm
-  app:build --config` command that builds an older app pointed at it. Its header
-  says what a successful run looks like from the tray and separates the three
-  failures being tested: endpoint unreachable, manifest unreadable or
-  inapplicable, and signature rejected. `scripts/desktop/updater-manifest.mjs`
-  holds the parts worth testing without a key or a server — the `{os}-{arch}`
-  target key the plugin looks up, the manifest fields, the check-only manifest,
-  the artifact locations — and `updater-harness.test.mjs` covers them.
+- `scripts/desktop/updater-manifest.mjs` holds the `{os}-{arch}` target key the
+  plugin looks up, the manifest fields and the artifact locations.
 
   Redirection is a build-time `--config` merge and nothing else. The shipped
   `tauri.conf.json` keeps the GitHub endpoint and gains no switch: a setting that
   redirects the updater is a setting an attacker can redirect it with.
 
-  What neither layer covers: that the release workflow signs with the key the
+  What the gate does not cover: the download, install and restart, for which no
+  local check is left (`updater-harness.mjs` was deleted); that the release workflow signs with the key the
   gate was run against (run the gate *in* that workflow), and GitHub's release
   hosting, redirects, and TLS, which only a published release exercises.
 
@@ -2343,14 +2310,10 @@ adapter, clock, identities and stdout/stderr. `nessa doctor` adds `timings`
 from the gateway's `core/local_timings.rs`, read from the log directory on this
 machine and not sent. The gateway appends first-token samples
 through `product/turn_timing.rs`.
-`scripts/measure-subscription-bytes.mjs` counts `conversation.view` bytes for
-one streamed turn over a local proxy shaped like a slow link.
-Tests mirror those responsibilities under `tests/cli/`; `scripts/smoke-auth.mjs`
-checks actual process output and authenticated server effects.
-`scripts/smoke-conversation.mjs` drives the real gateway and `@nessa/client`
-through authentication, attachments, retry/reconnect, controls, persistence and
-cleanup; `scripts/conversation-smoke/` supplies its bounded deterministic Claude
-ACP process and evidence helpers. Offline bootstrap
+`LISTCOST-001` records the chat list's WebSocket frames.
+Tests mirror those responsibilities under `tests/cli/`. `AUTHSMOKE-001` checks the
+sign-in session, credentials and browser protection, and `TURN-001` drives a
+conversation with attachments; both are stories in `verification/eval/`. Offline bootstrap
 remains in `composition/auth_command.rs`; it requires explicit `--local` selection.
 Cloud auth is reserved but not implemented. See [local auth](guides/local-auth.md).
 
@@ -2932,7 +2895,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   No UI or RPC exposes stored secrets. The `vault-*.ts` stories
-  in `verification/eval/desktop/stories/` drive the dialog against a real gateway.
+  in `verification/eval/desktop/stories/` drive the dialog in a browser with a
+  stand-in vault; they do not cover the native lease.
 
 ## Channel workspaces
 
