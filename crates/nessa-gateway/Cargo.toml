@@ -31,6 +31,8 @@ nessa-vault = { path = "../nessa-vault" }
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }

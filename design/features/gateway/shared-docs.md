@@ -55,16 +55,16 @@ Sources:
   Required scenarios: both-sides-type, connection-lost-before-the-answer, gateway-stops, random-edits, content-replaced-elsewhere
 - **SHAREDOC-006**: A change from outside is saved under the person Nessa Cloud names, after the owner's right to edit was asked again. A change under somebody else's writer number is not taken.
   Required scenarios: outside-person-is-the-author, another-persons-number, owner-may-no-longer-edit
-- **SHAREDOC-007**: What the document can't take is skipped, the rest is kept, and the room's content is replaced with the document. After three replacements in a row that didn't help the carrier stops and says so.
-  Required scenarios: broken-change, broken-change-between-good-ones, replaced-while-someone-types, gives-up-after-three
+- **SHAREDOC-007**: What the document can't take is skipped, the rest is kept, and the room's content is replaced with the document. Each replacement within an hour waits longer than the one before: none, 30 seconds, 5 minutes, then 30 minutes.
+  Required scenarios: broken-changes, replaced-while-someone-types, waits-longer-each-time
 - **SHAREDOC-008**: The carrier does what the contract asks for each way a connection ends or a message is refused: it joins again, waits longer each time, gets a new key, reads the page again, or stops.
-  Required scenarios: every-end, every-refusal, waits-grow, sign-in-ended, number-missing
-- **SHAREDOC-009**: Moving a page's content after a switch works for documents and apps, can be repeated after a stop at any step, and leaves nothing in the clear in a private room.
-  Required scenarios: public-to-private, private-to-public, stopped-at-every-step, switched-twice, an-app-moves-unread
+  Required scenarios: every-end, every-join-refusal, every-change-refusal, waits-as-long-as-it-was-told, waits-grow, limit-reached, sign-in-ended
+- **SHAREDOC-009**: Moving a document's content after a switch loses nothing, can be repeated after a stop at any step, and leaves nothing in the clear in a private room.
+  Required scenarios: both-ways, stopped-at-every-step, switched-twice, key-can-not-be-made-yet, key-got-a-new-version, old-room-is-gone, service-says-public-when-the-owner-did-not
 - **SHAREDOC-010**: Someone who accepts an invite gets the key, someone removed loses it, and when the people list can't be read nothing changes.
-  Required scenarios: joined-gets-the-key, removed-loses-it, list-unknown, step-fails, public-page-needs-no-key
+  Required scenarios: keys-follow-the-people, joined-gets-the-key-by-itself, a-removal-waits-for-the-step-before-it, list-unknown, one-failed-step-holds-nobody-else-back, public-page-needs-no-key, who-still-reads-a-key, carrying-follows-the-record
 - **SHAREDOC-011**: The stand-in for Nessa Cloud's live service and the real adapter give the same answers to the same calls, and a slow, absent, refusing or malformed service changes nothing in the document.
-  Required scenarios: port-contract, service-slow, service-absent, service-refuses, service-malformed
+  Required scenarios: port-contract-page, port-contract-key, port-contract-content, port-contract-connection, port-contract-refused-join, port-contract-failures, service-slow, service-absent-refusing-or-malformed, nobody-is-there
 - **SHAREDOC-012**: Removing someone closes their page before the owner is answered, on the local cloud.
   Required scenarios: removed-while-typing
 
@@ -81,18 +81,19 @@ the shared pages of a gateway.
 - People: O(p) for each read of the list, every few seconds only while an
   invite is open. After that once when the page changes.
 - A switch: O(n + changes since the last saved copy).
-- Starting a gateway: O(d) connections, a few at a time.
+- Starting a gateway, or signing in again: O(d) connections.
+- Who still reads a key: O(d) calls, only when keys are being locked again.
 
 ## Plan
 
 - [x] `model` SharedDocCarry, SharedDocSwitch and SharedDocKeys, with sixteen
   controls in `scripts/state-docs/probes/shared-doc.mjs`.
-- [ ] `core` `nessa-shared-docs-core`: the carrier's state, the switch's next
+- [x] `core` `nessa-shared-docs-core`: the carrier's state, the switch's next
   step, the difference of two lists, the answers to every end and refusal, and
   the key's name, with Kani proofs.
-- [ ] `shell` `nessa-shared-docs`: the ports and a stand-in for each, the
+- [x] `shell` `nessa-shared-docs`: the ports and a stand-in for each, the
   carrier, the switch and the key hand-over.
-- [ ] `docs` Carrying a change under another person in `nessa-docs`.
+- [x] `docs` Carrying a change under another person in `nessa-docs`.
 - [ ] `adapters` The live service over HTTPS and WebSocket, and the gateway's
   wiring.
 - [ ] `run` The local cloud from both sides.
