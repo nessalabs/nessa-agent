@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: One artifact's encrypted copy follows the artifact, survives a stop at
   any step, and is gone when it should be.
-sourceRevision: "6c8717b5b8908326a3b693744520470fcde2e927"
+sourceRevision: "b278d90e8643d5a85440778527c6dda6a52482b9"
 sources:
   - design/features/gateway/cloud-copies.md
   - crates/nessa-copies-core/src/artifact.rs
