@@ -5430,7 +5430,7 @@ dependencies = [
 [[package]]
 name = "nessa-sync"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/sync-engine?rev=1530478e5fff3f2fb6e19e81f1062ddbb800c2cd#1530478e5fff3f2fb6e19e81f1062ddbb800c2cd"
+source = "git+https://github.com/nessalabs/sync-engine?rev=71dd64ee76f12bc5e82a0198a78f8adaba070efa#71dd64ee76f12bc5e82a0198a78f8adaba070efa"
 dependencies = [
  "sha2 0.10.9",
  "tokio",

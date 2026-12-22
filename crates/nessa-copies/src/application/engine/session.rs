@@ -31,6 +31,22 @@ impl engine::Session for Session {
     }
 }
 
+impl From<KeyProblem> for Why {
+    fn from(problem: KeyProblem) -> Self {
+        match problem {
+            KeyProblem::NotSignedIn => Self::SignIn,
+            KeyProblem::VaultLocked => Self::Host("vault_locked"),
+            KeyProblem::Missing => Self::Host("account_key_missing"),
+            KeyProblem::StorageUnavailable => Self::Storage,
+            KeyProblem::Changing
+            | KeyProblem::Unavailable
+            | KeyProblem::SlowDown { .. }
+            | KeyProblem::NotFound
+            | KeyProblem::NotTrusted => Self::Shelf,
+        }
+    }
+}
+
 pub struct SignedInNow(pub Arc<dyn SignIns>);
 
 impl Accounts<super::CopyHost> for SignedInNow {
@@ -41,16 +57,7 @@ impl Accounts<super::CopyHost> for SignedInNow {
                 None => Why::Storage,
             },
             Ok(None) | Err(KeyProblem::NotSignedIn) => return WhoIsIn::Nobody,
-            Err(KeyProblem::VaultLocked) => Why::Host("vault_locked"),
-            Err(KeyProblem::Missing) => Why::Host("account_key_missing"),
-            Err(KeyProblem::StorageUnavailable) => Why::Storage,
-            Err(
-                KeyProblem::Changing
-                | KeyProblem::Unavailable
-                | KeyProblem::SlowDown { .. }
-                | KeyProblem::NotFound
-                | KeyProblem::NotTrusted,
-            ) => Why::Shelf,
+            Err(problem) => problem.into(),
         };
         WhoIsIn::CantTell(why)
     }

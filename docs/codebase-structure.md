@@ -3231,7 +3231,8 @@ answer `not_available_yet`.
 A computer's encrypted copies in Nessa Cloud are made, removed and read by
 [`nessa-copies`](../crates/nessa-copies/src/lib.rs). Its rules are
 [encrypted copies](../design/features/gateway/cloud-copies.md). The
-sending is the sync engine's publisher, `nessa_sync::publishing`.
+sending is the sync engine's publisher and the reading its `ShelfReader`, both in
+`nessa_sync::publishing`.
 
 | Where | What it owns |
 | --- | --- |
@@ -3239,9 +3240,9 @@ sending is the sync engine's publisher, `nessa_sync::publishing`.
 | `crates/nessa-copies/src/application/engine` | The sync engine's ports: which artifacts are wanted, packing and sealing one, the cloud as a shelf, the store and the sign-in |
 | `crates/nessa-copies/src/application/copies.rs` | `Copies`: the engine's publisher, and what wakes it |
 | `crates/nessa-copies/src/application/control.rs` | What a person asks for: turning copies on and off and leaving an artifact out; and stopping at sign-out |
-| `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
+| `crates/nessa-copies/src/application/engine/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
 | `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
-| `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |
+| `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies over the engine's reader, and what a person is told when it fails |
 | `crates/nessa-copies/src/application/ports.rs` | `CopyService`, `CopyKeys`, `CopySource`, `CopiesStore`, `SignIns` and `CopyClock` |
 | `crates/nessa-copies/src/application/sealing` | What a part and the details are sealed as |
 | `crates/nessa-copies/src/infrastructure` | The cloud over HTTP, the SQL store and the wall clock |

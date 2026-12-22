@@ -6,7 +6,7 @@ export function publishWhenUsed(load: () => Promise<PublishSource>): PublishSour
   return {
     standing: async (artifact) => (await part()).standing(artifact),
     publishedAmong: async (artifacts) => (await part()).publishedAmong(artifacts),
-    pages: async (after) => (await part()).pages(after),
+    pages: async (gatewayId, after) => (await part()).pages(gatewayId, after),
     page: async (pageId) => (await part()).page(pageId),
     releases: async (pageId, after) => (await part()).releases(pageId, after),
     people: async (pageId, after) => (await part()).people(pageId, after),

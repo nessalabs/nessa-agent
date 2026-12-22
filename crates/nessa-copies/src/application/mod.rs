@@ -3,8 +3,6 @@ mod control;
 mod copies;
 mod engine;
 mod lock_again;
-mod opening;
-mod paging;
 mod ports;
 mod reading;
 mod sealing;

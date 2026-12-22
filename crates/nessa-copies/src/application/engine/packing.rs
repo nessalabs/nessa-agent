@@ -1,19 +1,18 @@
 use super::{artifacts_failed, CopyHost, Entry, SealedPart};
 use crate::application::engine::shelf::place_of;
-use crate::application::opening::signed_details;
 use crate::application::sealing::{
     contents_digest, new_id, open_part, seal_details, seal_part, FilesOf,
 };
-use crate::application::{
-    CopyKey, CopyKeys, CopySource, Signature, SourceArtifact, SourceVersion, Unsigned,
-};
+use crate::application::{CopyKey, CopyKeys, CopySource, SourceArtifact, SourceVersion, Unsigned};
 use crate::domain::{KeyProblem, SourceProblem};
 use nessa_cloud_contract::{CopyDetails, CopyFile, CopyFileKind, CopyPart};
 use nessa_cloud_sealing::{Entropy, SealingProblem};
 use nessa_copies_core::files::{
     first_that_fits, parts_of, Room, MOST_DETAILS_BYTES, MOST_PARTS, PART_BYTES,
 };
-use nessa_sync::publishing::application::{OnShelf, Packing, PackingProblem, Place, Plan, Says};
+use nessa_sync::publishing::application::{
+    OnShelf, Opening, Packing, PackingProblem, Place, Plan, Says,
+};
 use nessa_sync::publishing::domain::Id;
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,7 +26,7 @@ pub struct ArtifactPacking {
 }
 
 pub struct Contents {
-    details: CopyDetails,
+    pub(super) details: CopyDetails,
     newest_first: Vec<usize>,
     artifact: String,
     comments: Vec<u8>,
@@ -57,7 +56,7 @@ impl Piece {
     }
 }
 
-fn key_failed(problem: KeyProblem) -> PackingProblem {
+pub(super) fn key_failed(problem: KeyProblem) -> PackingProblem {
     match problem {
         KeyProblem::VaultLocked => PackingProblem::NotNow("vault_locked"),
         KeyProblem::Missing => PackingProblem::NotNow("account_key_missing"),
@@ -210,6 +209,27 @@ impl ArtifactPacking {
     }
 }
 
+pub(super) fn artifact_says(
+    artifact: String,
+    details: CopyDetails,
+    entry: &Entry,
+) -> Says<CopyHost> {
+    let part = |part: &CopyPart| SealedPart {
+        part: part.clone(),
+        key_version: entry.key.version,
+    };
+    Says {
+        change: details.change,
+        contents: Contents {
+            details,
+            newest_first: Vec::new(),
+            artifact,
+            comments: Vec::new(),
+        },
+        parts: entry.parts.iter().map(part).collect(),
+    }
+}
+
 impl Packing<CopyHost> for ArtifactPacking {
     async fn ready(&self) -> Result<(), PackingProblem> {
         self.keys.ready().await.map_err(key_failed)
@@ -354,43 +374,10 @@ impl Packing<CopyHost> for ArtifactPacking {
         entry: &OnShelf<Entry>,
         key: &CopyKey,
     ) -> Result<Option<Says<CopyHost>>, PackingProblem> {
-        let OnShelf { revision, entry } = entry;
-        let Ok(digest) = contents_digest(&entry.parts) else {
-            return Ok(None);
-        };
-        let cloud = place_of(place);
-        let unsigned = Unsigned {
-            place: &cloud,
-            revision: *revision,
-            key: &entry.key,
-            details: &entry.details,
-            contents: &digest,
-        };
-        let signature = Signature {
-            account_key_version: entry.account_key_version,
-            signature: entry.signature.clone(),
-        };
-        let opened = signed_details(&*self.keys, unsigned, &signature, Some(key.clone())).await;
-        let opened = opened.map_err(key_failed)?;
-        let details = opened
-            .map(|(_, details)| details)
-            .filter(|details| details.is_whole(entry.parts.len()));
-        Ok(details.map(|details| Says {
-            change: details.change,
-            contents: Contents {
-                details,
-                newest_first: Vec::new(),
-                artifact: cloud.artifact,
-                comments: Vec::new(),
-            },
-            parts: entry
-                .parts
-                .iter()
-                .map(|part| SealedPart {
-                    part: part.clone(),
-                    key_version: entry.key.version,
-                })
-                .collect(),
-        }))
+        let known = Some(Arc::new(key.clone()));
+        Ok(self
+            .open_entry(place, entry, known)
+            .await?
+            .map(|one| one.what))
     }
 }

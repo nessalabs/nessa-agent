@@ -7,7 +7,7 @@ use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, Priv
 use serde::{Deserialize, Serialize};
 use std::{
     io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 /// Secret-free bounded journal, independently readable while the vault is locked.
@@ -18,6 +18,19 @@ pub struct FileAudit {
 impl FileAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn ObservationClock>) -> Self {
         Self { directory, clock }
+    }
+
+    fn set_aside(&self, journal: &Path) -> Result<(), Failure> {
+        let mut number = self.clock.unix_millis()?;
+        let beside = loop {
+            let beside = self.directory.join(format!("events.damaged-{number}.json"));
+            if !beside.try_exists().map_err(problem)? {
+                break beside;
+            }
+            number = number.checked_add(1).ok_or(Failure::AuditUnavailable)?;
+        };
+        std::fs::rename(journal, beside).map_err(problem)?;
+        sync_directory(&self.directory).map_err(problem)
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -43,23 +56,23 @@ impl Audit for FileAudit {
             open(&self.directory.join("audit.lock"), OpenMode::OpenOrCreate).map_err(problem)?;
         lock.lock().map_err(problem)?;
         let path = self.directory.join("events.json");
-        let mut rows: Vec<Stored> = match open(&path, OpenMode::Read) {
+        let mut rows = match open(&path, OpenMode::Read) {
             Ok(file) => {
                 let mut bytes = Vec::new();
                 file.take(2_097_153)
                     .read_to_end(&mut bytes)
                     .map_err(problem)?;
-                if bytes.len() > 2_097_152 {
-                    return Err(Failure::AuditUnavailable);
+                match undamaged(&bytes) {
+                    Some(rows) => rows,
+                    None => {
+                        self.set_aside(&path)?;
+                        Vec::new()
+                    }
                 }
-                serde_json::from_slice(&bytes).map_err(|_| Failure::AuditUnavailable)?
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(_) => return Err(Failure::AuditUnavailable),
         };
-        if rows.len() > contract::AUDIT_ROWS {
-            return Err(Failure::AuditUnavailable);
-        }
         let sequence = rows
             .last()
             .map_or(Some(1), |row| row.sequence.checked_add(1))
@@ -102,6 +115,14 @@ impl Audit for FileAudit {
         sync_directory(&self.directory).map_err(problem)
     }
 }
+fn undamaged(bytes: &[u8]) -> Option<Vec<Stored>> {
+    if bytes.len() > 2_097_152 {
+        return None;
+    }
+    let rows: Vec<Stored> = serde_json::from_slice(bytes).ok()?;
+    (rows.len() <= contract::AUDIT_ROWS && validate(&rows).is_ok()).then_some(rows)
+}
+
 fn problem(_: std::io::Error) -> Failure {
     Failure::AuditUnavailable
 }

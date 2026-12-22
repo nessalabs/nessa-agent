@@ -126,6 +126,7 @@ export function nextStepToPrivate(
 }
 
 export interface GoingPrivate {
+  readonly pageId: string
   readonly leftOut: readonly string[]
 }
 
