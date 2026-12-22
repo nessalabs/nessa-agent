@@ -84,7 +84,7 @@ stateDiagram-v2
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
   Required scenarios: copy-states, every-page, locked-copies, one-place, published-among
 - **CLOUDUI-010**: Publishing, updating, drafts, going back, taking down and deleting act on the page the person saw. The page, its shared part and each person have their own change number, and a change over an older one is refused.
-  Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, deleted-page, go-back, two-versions, builder, draft, draft-checks, clash-stays, address-name, visit-span, visit-total
+  Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, down-other-mode, deleted-page, go-back, two-versions, builder, draft, draft-checks, clash-stays, address-name, visit-span, visit-total
 - **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
   Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
 
@@ -147,7 +147,8 @@ and the screens do not depend on how:
 - **Changing between public and private.** The cloud takes the page down and
   removes every version. The person asked for the same page in the other mode, so
   the port promises that the version people see is up again when the change is
-  done. The gateway publishes it again as part of the change.
+  done, also when the page was taken down before. The gateway publishes it again
+  as part of the change.
 - **Another address for a public page.** The cloud names an address when a page
   is first public or goes public again, and has no command that moves a public
   page. The port has none either.

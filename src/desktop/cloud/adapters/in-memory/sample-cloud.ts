@@ -354,6 +354,7 @@ function plainPage(
     clash: null,
     contents: [],
     visits: visits(at, [4]),
+    refuses: [],
   }
 }
 
@@ -439,8 +440,23 @@ function tripPage(scene: Scene, now: number): HeldPage {
         3, 8, 6, 2, 4, 7, 3, 1,
       ],
     ),
+    refuses: scene.building ? refusedToBuilder : [],
   }
 }
+
+const refusedToBuilder: HeldPage["refuses"] = [
+  "make_public",
+  "make_private",
+  "set_options",
+  "set_together",
+  "go_back_to_content",
+  "take_down",
+  "delete",
+  "invite",
+  "set_role",
+  "remove_person",
+  "let_servers_read",
+]
 
 function tripPeople(scene: Scene): readonly PagePerson[] {
   if (scene.building)

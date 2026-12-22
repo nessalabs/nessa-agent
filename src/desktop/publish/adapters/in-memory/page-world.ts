@@ -23,6 +23,7 @@ export interface HeldPage {
   readonly clash: PageClash | null
   readonly contents: readonly ContentCopy[]
   readonly visits: readonly VisitDay[]
+  readonly refuses: readonly PageChange["kind"][]
 }
 
 export interface PageTools {
@@ -34,27 +35,6 @@ export interface PageTools {
 }
 
 export type KeptPageChange = Exclude<PageChange, { kind: "publish" | "delete" }>
-
-const mayDo: Readonly<
-  Record<Exclude<PageChange["kind"], "publish">, "owner" | "builder">
-> = {
-  update: "builder",
-  make_live: "builder",
-  publish_draft: "builder",
-  close_draft: "builder",
-  merge: "builder",
-  make_public: "owner",
-  make_private: "owner",
-  set_options: "owner",
-  set_together: "owner",
-  take_down: "owner",
-  delete: "owner",
-  invite: "owner",
-  set_role: "owner",
-  remove_person: "owner",
-  go_back_to_content: "owner",
-  let_servers_read: "owner",
-}
 
 export function refuse(refusal: CloudRefusal): never {
   throw new CloudRefused(refusal)
@@ -76,9 +56,7 @@ export function checkMayChange(
   held: HeldPage,
   change: Exclude<PageChange, { kind: "publish" }>,
 ): void {
-  const role = held.page.yourRole
-  if (role !== "owner" && !(role === "build" && mayDo[change.kind] === "builder"))
-    refuse({ kind: "not_allowed" })
+  if (held.refuses.includes(change.kind)) refuse({ kind: "not_allowed" })
   if ("over" in change && change.over !== held.page.change)
     refuse({ kind: "changed_since" })
   if ("overTogether" in change && change.overTogether !== held.page.together.change)
@@ -92,8 +70,10 @@ function waitsForMerge({ clash }: HeldPage, version: number | undefined): boolea
 
 function inOtherMode(held: HeldPage, tools: PageTools): HeldPage {
   const releaseId = tools.newId("release")
+  const kept = withDraft(held, undefined)
   return {
-    ...withDraft(held, undefined),
+    ...kept,
+    page: { ...kept.page, state: "live" },
     liveId: releaseId,
     releases: [{ ...liveRelease(held), releaseId, by: tools.you, at: tools.now }],
   }

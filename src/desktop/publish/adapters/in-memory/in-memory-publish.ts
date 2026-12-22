@@ -273,5 +273,6 @@ function firstPage(
     clash: null,
     contents: [],
     visits: [],
+    refuses: [],
   }
 }
