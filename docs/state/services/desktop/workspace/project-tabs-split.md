@@ -3,7 +3,7 @@ id: desktop-workspace-project-tabs-split
 title: Keep a project's tabs still beside a split
 kind: statechart
 status: implemented
-sourceRevision: "0782ec0198b8d8d3d68d96d552975d38d0b65159"
+sourceRevision: "d4688798b5eca52ba5a157b7a9e30201cf515969"
 parent: desktop-workspace
 summary: In the tabs view a chat can open beside the one a tab draws, and focus
   can move between the two. The tabs, and the project the sidebar marks, follow
