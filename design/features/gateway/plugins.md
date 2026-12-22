@@ -185,7 +185,9 @@ trust tag, and the app then shows under Installed.
   (`model/frame-bridge.ts`, `AListeningDocumentKnowsItsContext`). The relay is `@nessa/client`'s
   `appRelay.call` on the app's session, the answer checked against the
   method's declared result: the window keeps no list of methods an app may
-  call, so `APP_METHODS` and Cedar stay the only ones.
+  call, so `APP_METHODS` and Cedar stay the only ones. Opening something in the
+  window is `nessa/open`: the window asks `reference.open` on the same session
+  first ([APPREF-001](../desktop/app-references.md)).
 - Who made an issue is one fact, written once: the issue's `created_by` and
   each entry's author. An app's write is recorded as the person (the
   credential's approving owner, `AppCredentialBinding::person`) with the

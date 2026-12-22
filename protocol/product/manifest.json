@@ -498,6 +498,12 @@
       "lane": "controls",
       "result": "AppRecordDeleteResult"
     },
+    "reference.open": {
+      "params": "ReferenceOpenParams",
+      "grant": "conversation.read",
+      "lane": "controls",
+      "result": "ReferenceOpenResult"
+    },
     "artifact.comments": {
       "guest": true,
       "params": "ArtifactCommentsParams",

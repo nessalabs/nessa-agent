@@ -4440,6 +4440,30 @@ pub struct AppRecordDeleteResult {
     pub deleted: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReferenceKind {
+    #[serde(rename = "chat")]
+    Chat,
+}
+impl ReferenceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReferenceOpenParams {
+    pub kind: ReferenceKind,
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReferenceOpenResult {
+    pub kind: ReferenceKind,
+    pub conversation_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppRecordErrorCode {
     #[serde(rename = "app_record_conflict")]
     AppRecordConflict,
@@ -12052,6 +12076,7 @@ pub mod product_method {
     pub const RECORD_READ: &str = "record.read";
     pub const RECORD_WRITE: &str = "record.write";
     pub const RECORD_DELETE: &str = "record.delete";
+    pub const REFERENCE_OPEN: &str = "reference.open";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
     pub const ARTIFACT_COMMENT: &str = "artifact.comment";
@@ -12663,6 +12688,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "record.read",
     "record.write",
     "record.delete",
+    "reference.open",
     "artifact.comments",
     "artifact.replies",
     "artifact.comment",
@@ -13103,6 +13129,7 @@ pub enum ProductMethod {
     RecordRead,
     RecordWrite,
     RecordDelete,
+    ReferenceOpen,
     ArtifactComments,
     ArtifactReplies,
     ArtifactComment,
@@ -13481,6 +13508,7 @@ impl ProductMethod {
         ProductMethod::RecordRead,
         ProductMethod::RecordWrite,
         ProductMethod::RecordDelete,
+        ProductMethod::ReferenceOpen,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
         ProductMethod::ArtifactComment,
@@ -13862,6 +13890,7 @@ impl ProductMethod {
             "record.read" => Some(ProductMethod::RecordRead),
             "record.write" => Some(ProductMethod::RecordWrite),
             "record.delete" => Some(ProductMethod::RecordDelete),
+            "reference.open" => Some(ProductMethod::ReferenceOpen),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
             "artifact.comment" => Some(ProductMethod::ArtifactComment),
@@ -14248,6 +14277,7 @@ impl ProductMethod {
             ProductMethod::RecordRead => "record.read",
             ProductMethod::RecordWrite => "record.write",
             ProductMethod::RecordDelete => "record.delete",
+            ProductMethod::ReferenceOpen => "reference.open",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
             ProductMethod::ArtifactComment => "artifact.comment",
@@ -14630,6 +14660,7 @@ impl ProductMethod {
             ProductMethod::RecordRead => Some("conversation.read"),
             ProductMethod::RecordWrite => Some("conversation.write"),
             ProductMethod::RecordDelete => Some("conversation.write"),
+            ProductMethod::ReferenceOpen => Some("conversation.read"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
             ProductMethod::ArtifactComment => Some("conversation.write"),
@@ -15011,6 +15042,7 @@ impl ProductMethod {
             ProductMethod::RecordRead => false,
             ProductMethod::RecordWrite => false,
             ProductMethod::RecordDelete => false,
+            ProductMethod::ReferenceOpen => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
             ProductMethod::ArtifactComment => true,
@@ -15390,6 +15422,7 @@ impl ProductMethod {
             ProductMethod::RecordRead => ProductLane::Controls,
             ProductMethod::RecordWrite => ProductLane::Controls,
             ProductMethod::RecordDelete => ProductLane::Controls,
+            ProductMethod::ReferenceOpen => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
             ProductMethod::ArtifactComment => ProductLane::Requests,
@@ -15776,6 +15809,7 @@ impl ProductMethod {
             ProductMethod::RecordRead => Some(&["AppRecordReadResult"]),
             ProductMethod::RecordWrite => Some(&["AppRecordWriteResult"]),
             ProductMethod::RecordDelete => Some(&["AppRecordDeleteResult"]),
+            ProductMethod::ReferenceOpen => Some(&["ReferenceOpenResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
             ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
@@ -16343,6 +16377,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::RecordDelete => ProductParams::RecordDelete(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ReferenceOpen => ProductParams::ReferenceOpen(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
@@ -17385,6 +17422,7 @@ pub enum ProductParams {
     RecordRead(AppRecordReadParams),
     RecordWrite(AppRecordWriteParams),
     RecordDelete(AppRecordDeleteParams),
+    ReferenceOpen(ReferenceOpenParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
     ArtifactComment(ArtifactCommentParams),
@@ -17774,6 +17812,7 @@ impl ProductParams {
             ProductParams::RecordRead(_) => ProductMethod::RecordRead,
             ProductParams::RecordWrite(_) => ProductMethod::RecordWrite,
             ProductParams::RecordDelete(_) => ProductMethod::RecordDelete,
+            ProductParams::ReferenceOpen(_) => ProductMethod::ReferenceOpen,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
             ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,

@@ -560,7 +560,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 9] = [
+const APP_CALLS: [(&str, &[&str]); 10] = [
     ("list", &["conversation.list"]),
     (
         "read",
@@ -586,6 +586,7 @@ const APP_CALLS: [(&str, &[&str]); 9] = [
             "record.delete",
         ],
     ),
+    ("tabs", &["reference.open"]),
 ];
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
@@ -1221,6 +1222,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         "app_call.issues",
         "app_call.artifacts",
         "app_call.records",
+        "app_call.references",
     ] {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));
