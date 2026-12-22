@@ -114,7 +114,11 @@ async fn its_person(
         Refusal::VaultLocked => AccountKeyErrorCode::VaultLocked.into(),
         Refusal::StorageUnavailable => AccountKeyErrorCode::AccountKeyStorageUnavailable.into(),
         Refusal::NobodySignedIn => AccountKeyErrorCode::NessaCloudNotConnected.into(),
-        Refusal::SomebodyElses => Refused::SomebodyElses,
+        Refusal::SomebodyElses => {
+            let by = session.context().principal_id().as_str();
+            tracing::warn!(by, "account key: a change by another admin was refused");
+            Refused::SomebodyElses
+        }
     })
 }
 

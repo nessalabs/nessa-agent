@@ -31,6 +31,7 @@ pub enum CloudError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CloudSignInView {
     Waiting {
+        by: String,
         url: String,
         provider: Option<SignInProvider>,
     },
@@ -512,6 +513,7 @@ impl NessaCloudConnections {
             match &tracker.slot {
                 AttemptSlot::Waiting(running) if running.generation == generation => {
                     Some(CloudSignInView::Waiting {
+                        by: running.caller.principal_id.clone(),
                         url: running.url.clone(),
                         provider: running.provider,
                     })

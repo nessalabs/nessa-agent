@@ -328,13 +328,15 @@ export function NessaCloudRow({
             </RowAction>
           ) : waiting ? (
             <span className="settings-boat-status">
-              <RowAction
-                disabled={busy}
-                onClick={cloud.reopen}
-                data-nessa-cloud="open-again"
-              >
-                Open again
-              </RowAction>
+              {status.signIn?.url ? (
+                <RowAction
+                  disabled={busy}
+                  onClick={cloud.reopen}
+                  data-nessa-cloud="open-again"
+                >
+                  Open again
+                </RowAction>
+              ) : null}
               <RowAction
                 disabled={busy}
                 onClick={() => void cloud.cancelSignIn()}

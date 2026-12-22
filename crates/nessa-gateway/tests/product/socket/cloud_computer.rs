@@ -192,6 +192,7 @@ struct Computer {
     names: Arc<Names>,
     keeper: Arc<AccountKeeper>,
     copies: Arc<CopyKeeper>,
+    records: Arc<SqlCopies>,
     artifacts: ArtifactStore,
     copied: Arc<StoredArtifacts>,
     signed_in: Arc<SignedIn>,
@@ -288,6 +289,7 @@ impl Computer {
         nessa_local_storage::create_directory(&kept).unwrap();
         let kept = kept.join("copies.sqlite3");
         let kept = SqlStore::sqlite(&kept, SCHEMA, Epoch::new(1).unwrap()).unwrap();
+        let records = Arc::new(SqlCopies::new(kept));
         let ports = CopyPorts {
             sign_ins: Arc::new(CopySignIns {
                 signed_in: signed_in.clone(),
@@ -296,7 +298,7 @@ impl Computer {
             service: cloud.copies.clone(),
             keys: Arc::new(AccountCopyKeys::new(keeper.clone())),
             source: copied.clone(),
-            store: Arc::new(SqlCopies::new(kept)),
+            store: records.clone(),
             clock: Arc::new(CopyTime(time.clone())),
             entropy: Arc::new(OsEntropy),
         };
@@ -333,6 +335,7 @@ impl Computer {
             names,
             keeper,
             copies,
+            records,
             artifacts,
             copied,
             signed_in,

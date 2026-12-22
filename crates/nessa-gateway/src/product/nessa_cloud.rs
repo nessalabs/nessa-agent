@@ -1,4 +1,5 @@
 use super::{
+    cloud_account::is_its_person,
     socket::{failure, success},
     state::ProductRouteState,
 };
@@ -64,6 +65,7 @@ pub(super) async fn dispatch(
 
     match outcome {
         Ok(view) => {
+            let view = without_anothers_page(state, session, view).await;
             let directory = state
                 .accounts
                 .nessa_cloud_directory
@@ -73,6 +75,26 @@ pub(super) async fn dispatch(
         }
         Err(error) => failure(&frame.id, map_error_code(error).as_str()),
     }
+}
+
+async fn without_anothers_page(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    mut view: CloudStatusView,
+) -> CloudStatusView {
+    let sign_in = match &mut view {
+        CloudStatusView::Locked => return view,
+        CloudStatusView::Disconnected { sign_in } | CloudStatusView::Connected { sign_in, .. } => {
+            sign_in
+        }
+    };
+    if let Some(CloudSignInView::Waiting { by, url, .. }) = sign_in {
+        let is_theirs = is_its_person(state, session, by.clone(), "accountKey.manage").await;
+        if !matches!(is_theirs, Ok(true)) {
+            url.clear();
+        }
+    }
+    view
 }
 
 fn caller_from_session(session: &AuthenticatedSession) -> CloudCaller {
@@ -124,9 +146,9 @@ fn to_wire_cause(end: ConnectEnd) -> NessaCloudSignInCause {
 
 fn to_wire_sign_in(sign_in: CloudSignInView) -> NessaCloudSignInState {
     match sign_in {
-        CloudSignInView::Waiting { url, provider } => NessaCloudSignInState {
+        CloudSignInView::Waiting { url, provider, .. } => NessaCloudSignInState {
             state: "waiting".into(),
-            url: Some(url),
+            url: (!url.is_empty()).then_some(url),
             provider: provider.map(to_wire_provider),
             cause: None,
         },

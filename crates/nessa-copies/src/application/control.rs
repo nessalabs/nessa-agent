@@ -1,11 +1,11 @@
 use super::copies::Copies;
-use super::engine::{artifacts_failed, storage_failed, Session, SETTINGS};
+use super::engine::{artifacts_failed, asked_text, storage_failed, Session, SETTINGS};
 use super::sealing::digest_of;
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
     ByPerson, Id, KeyProblem, LeaveOut, Phase, Refused, SignedIn, SourceProblem, StoreProblem,
 };
-use nessa_sync::publishing::application::{Left, Why};
+use nessa_sync::publishing::application::{Ask, Left, Why};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeProblem {
@@ -129,22 +129,50 @@ impl Copies {
             Ok(phase) => return self.counted(phase).await,
             Err(problem) => problem,
         };
+        let asked = Self::asked_to_include(copy);
+        let artifact = Some(artifact.to_owned());
+        self.refused(by, account, artifact, asked, problem.cause())
+            .await;
+        Err(problem)
+    }
+
+    #[must_use]
+    pub fn asked_to_turn(on: bool) -> &'static str {
+        asked_text(if on { Ask::TurnOn } else { Ask::TurnOff })
+    }
+
+    #[must_use]
+    pub fn asked_to_include(copy: bool) -> &'static str {
+        if copy {
+            "copy"
+        } else {
+            "leave_out"
+        }
+    }
+
+    pub async fn refused(
+        &self,
+        by: ByPerson,
+        account: Option<String>,
+        artifact: Option<String>,
+        asked: &'static str,
+        cause: &'static str,
+    ) {
         let refused = Refused {
             account,
-            artifact: Some(artifact.to_owned()),
-            asked: Some(if copy { "copy" } else { "leave_out" }),
+            artifact,
+            asked: Some(asked),
             by: Some(by),
-            cause: problem.cause(),
+            cause,
             at_ms: self.now_ms(),
         };
         if let Err(unwritten) = self.ports.store.refused(refused).await {
             tracing::warn!(
                 ?unwritten,
-                ?problem,
+                cause,
                 "cloud copies: a refusal was not recorded"
             );
         }
-        Err(problem)
     }
 
     async fn counted(&self, phase: Phase) -> Result<CopiesStatus, ChangeProblem> {

@@ -252,7 +252,7 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.ComputerNotFound]: "gone",
   [CopiesErrorCode.CopyNotFound]: "gone",
   [CopiesErrorCode.NotCopyable]: "not_available",
-  [CopiesErrorCode.RequestConflict]: "not_allowed",
+  [CopiesErrorCode.RequestConflict]: "changed_since",
   [CopiesErrorCode.CopyUnreadable]: "not_available",
   [CopiesErrorCode.CopiesStorageUnavailable]: "unavailable",
   [CopiesErrorCode.CopiesAuditUnavailable]: "unavailable",

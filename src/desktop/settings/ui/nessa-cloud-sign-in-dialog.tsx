@@ -113,16 +113,18 @@ export function NessaCloudSignInDialog({
               Finish signing in in your browser. Nessa connects when you’re done.
             </p>
             <div className="nessa-cloud-waiting-actions">
-              <Button
-                type="button"
-                variant="secondary"
-                size="28"
-                disabled={busy}
-                data-nessa-cloud="reopen"
-                onClick={onReopenBrowser}
-              >
-                Open browser again
-              </Button>
+              {waiting.url ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="28"
+                  disabled={busy}
+                  data-nessa-cloud="reopen"
+                  onClick={onReopenBrowser}
+                >
+                  Open browser again
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"

@@ -38,7 +38,23 @@ pub(super) async fn admits_its_person(
     let (sign_in, span) = signed_in
         .sign_in_and_span()
         .ok_or(Refusal::StorageUnavailable)?;
-    let person = PrincipalId::new(sign_in.person).map_err(|_| Refusal::SomebodyElses)?;
+    if !is_its_person(state, session, sign_in.person, action).await? {
+        return Err(Refusal::SomebodyElses);
+    }
+    if span.is_still(signed_in) {
+        Ok(span)
+    } else {
+        Err(Refusal::NobodySignedIn)
+    }
+}
+
+pub(super) async fn is_its_person(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    person: String,
+    action: &str,
+) -> Result<bool, Refusal> {
+    let person = PrincipalId::new(person).map_err(|_| Refusal::SomebodyElses)?;
     let account = state.gateway.clone().with_account_person(person);
     let action = Action::new(action).map_err(|_| Refusal::SomebodyElses)?;
     let decided = AuthorizeAction {
@@ -49,9 +65,7 @@ pub(super) async fn admits_its_person(
     .execute(session, &action, &account)
     .await;
     match decided {
-        Ok(Decision::Allow) if span.is_still(signed_in) => Ok(span),
-        Ok(Decision::Allow) => Err(Refusal::NobodySignedIn),
-        Ok(Decision::Deny) => Err(Refusal::SomebodyElses),
+        Ok(decision) => Ok(decision == Decision::Allow),
         Err(_) => Err(Refusal::StorageUnavailable),
     }
 }

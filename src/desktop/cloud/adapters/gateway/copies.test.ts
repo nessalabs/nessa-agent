@@ -307,7 +307,7 @@ describe("the gateway's copies", () => {
     ["copy_not_found", "gone"],
     ["computer_not_found", "gone"],
     ["artifact_not_found", "gone"],
-    ["request_conflict", "not_allowed"],
+    ["request_conflict", "changed_since"],
     ["forbidden", "not_allowed"],
     ["copies_storage_unavailable", "unavailable"],
     ["a_code_from_later", "unanswered"],

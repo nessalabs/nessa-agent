@@ -146,7 +146,7 @@ and the database.
   Required scenarios: sent-again-after-the-key-was-taken-back, kept-on-another-computer, sent-again-twice, sent-again-does-not-fit, sent-again-breaks-anywhere
 - **COPY-024**: A change of an artifact, also a file published in a chat, starts being copied about 2 seconds after it, or when the work in hand is done. Changes in between are taken together. If the hint is lost, it is copied within 10 minutes.
   Required scenarios: written-while-resting, published-in-a-chat
-- **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `forbidden`, whichever call they make. Who that person is, is kept with the sign-in. When somebody else signs in while something is read, the answer is not given.
+- **COPY-025**: Only the person who signed in to Nessa Cloud here sees the copies or changes them, or changes the account key. Another admin of the same gateway is refused with `forbidden`, whichever call they make. Who that person is, is kept with the sign-in. The address of a sign-in that is still waiting is shown only to the person who started it, so nobody finishes it for another. When somebody else signs in while something is read, the answer is not given. A refused change of copies is recorded as in COPY-014. Any admin can still sign this computer out or sign in as themselves, which ends the copies as COPY-005 says. The owner's terminal counts as another person than their window, as it does for chats.
   Checked in Cedar's table of requests too: `nessa_account.its_person_only`.
   Required scenarios: another-admin, only-the-person
 

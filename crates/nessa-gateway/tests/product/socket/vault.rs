@@ -1384,7 +1384,7 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
         Arc::new(ZeroAuthClock),
     ));
 
-    let (unconfigured_state, _) = fixture(MembershipRole::Admin);
+    let (unconfigured_state, authority) = fixture(MembershipRole::Admin);
     let admin_session = authenticate(&unconfigured_state).await;
     let unconfigured_reply = serde_json::to_value(
         crate::product::nessa_cloud::dispatch(
@@ -1435,6 +1435,24 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     assert_eq!(sign_in_reply["payload"]["state"], "connected");
     assert_eq!(sign_in_reply["payload"]["signIn"]["state"], "waiting");
     assert_eq!(sign_in_reply["payload"]["signIn"]["provider"], "github");
+    assert!(sign_in_reply["payload"]["signIn"]["url"].is_string());
+    let own = authority.target_principal.lock().unwrap().insert(
+        "credential".into(),
+        nessa_auth::domain::PrincipalId::new("colleague").unwrap(),
+    );
+    let colleague = authenticate(&state).await;
+    let seen = crate::product::nessa_cloud::dispatch(
+        &state,
+        &colleague,
+        RequestFrame::new("s2", "nessaCloud.status", &json!({})).unwrap(),
+    );
+    let seen = serde_json::to_value(seen.await).unwrap();
+    assert_eq!(seen["payload"]["signIn"]["state"], "waiting");
+    assert!(seen["payload"]["signIn"].get("url").is_none());
+    match own {
+        Some(own) => authority.target_principal.lock().unwrap().insert("credential".into(), own),
+        None => authority.target_principal.lock().unwrap().remove("credential"),
+    };
 
     let cancel_reply = serde_json::to_value(
         crate::product::nessa_cloud::dispatch(

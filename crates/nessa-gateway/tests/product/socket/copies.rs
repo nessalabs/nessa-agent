@@ -13,7 +13,7 @@ use nessa_account_key::infrastructure::stand_in::SLOWED_SECONDS;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{AppNamespace, Owner, PersonName};
-use nessa_copies::application::CopySource;
+use nessa_copies::application::{CopiesStore, CopySource};
 use nessa_copies::application::ReadProblem;
 use nessa_copies::domain::SourceProblem;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
@@ -256,6 +256,14 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
         assert_eq!(second.refuses(method, params).await, "forbidden", "{method}");
     }
     assert_eq!(second.state().await["state"], "ready");
+    let events = second.records.events(USER).await.unwrap();
+    let refused: Vec<_> = events
+        .iter()
+        .filter(|one| one.cause == "forbidden")
+        .map(|one| (one.asked.as_deref(), one.principal.as_deref()))
+        .collect();
+    let by = Some("colleague");
+    assert_eq!(refused, [(Some("on"), by), (Some("copy"), by)]);
 }
 
 #[tokio::test]

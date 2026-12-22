@@ -652,7 +652,7 @@ async fn spec_ncloud_002_sign_in_saved_and_audited() {
         .await
         .unwrap();
     let CloudStatusView::Disconnected {
-        sign_in: Some(CloudSignInView::Waiting { url, provider }),
+        sign_in: Some(CloudSignInView::Waiting { url, provider, .. }),
     } = started
     else {
         panic!("expected waiting sign-in");
