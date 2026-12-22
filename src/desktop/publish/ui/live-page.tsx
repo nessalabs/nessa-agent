@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { PublishSource } from "../application/ports"
+import { clashStep } from "../model/building"
 import type { PageClash } from "../model/clash"
 import type { PageAccess, PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
@@ -21,6 +22,7 @@ export interface LiveProps {
   readonly people: readonly PagePerson[]
   readonly clash: PageClash | null
   readonly onAccess: (access: PageAccess) => void
+  readonly onMerge: () => void
 }
 
 const tabNames = { link: "Link", people: "People" } as const
@@ -31,7 +33,7 @@ export function LiveApp({
   onSettings,
   ...live
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
-  const { sharing, page, clash } = live
+  const { sharing, page } = live
   const [tab, setTab] = useState<Tab>("link")
   return (
     <ShareFrame title={page.name} onClose={onClose}>
@@ -56,7 +58,7 @@ export function LiveApp({
         ) : (
           <>
             <LinkRow url={page.url} />
-            <ReadyVersion sharing={sharing} page={page} clash={clash} />
+            <ReadyVersion {...live} />
             <div className="publish-rows">
               <AppRules {...live} />
             </div>
@@ -81,7 +83,7 @@ export function LiveDoc({
   onSettings,
   ...live
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
-  const { sharing, page, people, clash } = live
+  const { sharing, page, people } = live
   return (
     <ShareFrame title={`Share ${page.name}`} onClose={onClose}>
       <AccessRow
@@ -92,7 +94,7 @@ export function LiveDoc({
         onAccess={live.onAccess}
       />
       <LinkRow url={page.url} />
-      <ReadyVersion sharing={sharing} page={page} clash={clash} />
+      <ReadyVersion {...live} />
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} />
       <div className="publish-foot">
@@ -169,21 +171,26 @@ function ReadyVersion({
   sharing,
   page,
   clash,
-}: Pick<LiveProps, "sharing" | "page" | "clash">) {
+  onMerge,
+}: Pick<LiveProps, "sharing" | "page" | "clash" | "onMerge">) {
   const { ready, pageId, change: over, liveVersion } = page
-  if (!ready) return null
-  if (clash && clash.merge.kind !== "merged")
+  const step = clashStep({ page, clash })
+  if (step.kind !== "settled" && step.kind !== "merged")
     return (
       <div className="publish-callout">
         <span>
           <strong>Two versions need merging</strong>
           <small>
-            {clash.theirs.by} published after your last look. Your version waits until
-            both are one.
+            {step.clash.theirs.by} published after your last look. Your version waits
+            until both are one.
           </small>
         </span>
+        <Button variant="tinted" size="28" onClick={onMerge}>
+          Merge…
+        </Button>
       </div>
     )
+  if (!ready) return null
   const updating = openChange(sharing.change)?.kind === "update"
   return (
     <div className="publish-callout">

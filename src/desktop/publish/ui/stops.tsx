@@ -4,6 +4,7 @@ import { useHeld } from "../../cloud"
 import { openSettings } from "../../settings"
 import { ago } from "../../workspace/model/decisions"
 import type { PublishSource } from "../application/ports"
+import { clashStep } from "../model/building"
 import type { PageClash } from "../model/clash"
 import { openChange } from "../model/share"
 import type { PageSummary, PublishedPage, PublishStop } from "../model/page"
@@ -191,7 +192,8 @@ export function NotPublished({
   onClose: () => void
 }) {
   const { pageId, change: over, releaseId, liveVersion, name } = page
-  const ready = clash && clash.merge.kind !== "merged" ? undefined : page.ready
+  const step = clashStep({ page, clash }).kind
+  const ready = step === "settled" || step === "merged" ? page.ready : undefined
   const busy = isBusy(sharing)
   const sent = openChange(sharing.change)?.kind
   return (

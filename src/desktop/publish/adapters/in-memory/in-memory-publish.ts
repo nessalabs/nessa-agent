@@ -4,6 +4,7 @@ import {
   type StandInPorts,
 } from "../../../cloud/adapters/in-memory/stand-in"
 import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-ref"
+import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
 import type { PublishSource } from "../../application/ports"
 import {
   nameFault,
@@ -13,10 +14,12 @@ import {
   type PublishOffer,
   type PublishStop,
 } from "../../model/page"
+import type { BringFrom, Brought } from "../../model/bring"
 import type { FirstPublish, PageChange } from "../../model/page-change"
 import {
   changedPage,
   checkMayChange,
+  draftOf,
   hasSharedContent,
   liveRelease,
   mergedPage,
@@ -70,9 +73,12 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
   }
   const shown = (held: HeldPage): PublishedPage => {
     const { releaseId, version, at } = liveRelease(held)
-    const ready = readyVersion(held)
+    const ready = held.page.artifact ? readyVersion(held) : undefined
+    const { draft: _held, ...page } = held.page
+    const draft = draftOf(held)
     return {
-      ...held.page,
+      ...page,
+      ...(draft ? { draft } : {}),
       releaseId,
       publishedAt: at,
       ...(version === undefined ? {} : { liveVersion: version }),
@@ -163,6 +169,40 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     pages.set(change.pageId, changedPage(now, change, tools))
     if (change.kind === "merge") finishMerge(change.pageId)
   })
+  const copied = (url: string): Brought => {
+    const found = [...pages.values()].find(({ page }) => page.url === url)
+    if (!found || found.page.access === "private" || found.page.state !== "live")
+      return refuse({ kind: "gone" })
+    if (!found.page.options.copies) refuse({ kind: "copies_off" })
+    return { artifact: newArtifact(), version: 1 }
+  }
+  const liveHere = (pageId: string): Brought => {
+    const now = held(pageId)
+    const { artifact, yourRole } = now.page
+    if (yourRole !== "owner" && yourRole !== "build") refuse({ kind: "not_allowed" })
+    if (!artifact) {
+      const made = newArtifact()
+      const { what, at } = liveRelease(now)
+      const newest = { version: 1, at, ...(what === undefined ? {} : { what }) }
+      pages.set(pageId, {
+        ...now,
+        page: { ...now.page, artifact: made },
+        releases: now.releases.map((each) =>
+          each.releaseId === now.liveId ? { ...each, version: 1 } : each,
+        ),
+        newest,
+      })
+      return { artifact: made, version: 1 }
+    }
+    if (readyVersion(now)) refuse({ kind: "unpublished_versions" })
+    return { artifact, version: now.newest.version }
+  }
+  const newArtifact = (): ArtifactRef => ({
+    gatewayId: LOCAL_GATEWAY_ID,
+    artifactId: newId("artifact"),
+  })
+  const brought = (from: BringFrom) =>
+    from.kind === "copy" ? copied(from.url) : liveHere(from.pageId)
   return {
     count,
     standing: (artifact) =>
@@ -225,6 +265,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
         const { items, next } = pageOf(held(pageId).contents, atOnce, after)
         return { copies: items, ...(next ? { next } : {}) }
       }),
+    bring: (requestId, from) => part.once(requestId, from, () => brought(from)),
     change: part.change,
     follow: part.follow,
   }

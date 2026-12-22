@@ -3,6 +3,7 @@ import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import type { PublishSource } from "../application/ports"
 import type { PageAccess } from "../model/page"
 import { shareScreen } from "../model/share"
+import { PageClash } from "./builders"
 import { DeletePage } from "./delete-page"
 import { FirstPublish } from "./first-publish"
 import { LiveApp, LiveDoc } from "./live-page"
@@ -29,6 +30,8 @@ export function ShareBox({
   const [asked, setAsked] = useState<PageAccess | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const { read, reread } = sharing
+  const [merging, setMerging] = useState(false)
+  const settled = useCallback(() => setMerging(false), [])
   const close = useCallback(() => {
     dropRefusal(sharing)
     onClose()
@@ -96,6 +99,7 @@ export function ShareBox({
         return (
           <GoPrivate sharing={sharing} page={page} people={people} onDone={answered} />
         )
+      if (merging) return <PageClash page={page} onClose={settled} onSettled={settled} />
       const Live = page.kind === "app" ? LiveApp : LiveDoc
       return (
         <Live
@@ -105,6 +109,10 @@ export function ShareBox({
           people={people}
           clash={clash}
           onAccess={ask}
+          onMerge={() => {
+            dropRefusal(sharing)
+            setMerging(true)
+          }}
           onClose={close}
           {...(sidebar
             ? {

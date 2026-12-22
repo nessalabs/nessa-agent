@@ -7,6 +7,7 @@ import {
   type SidebarViewEvent,
 } from "../../workspace/model/sidebar-view"
 import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
+import { ArtifactDraft } from "./artifact-draft"
 import { ShareAction } from "./share-action"
 import { openShareBox, ShareBoxHost } from "./share-host"
 import {
@@ -361,5 +362,23 @@ describe("the Share box", () => {
     await press("button", "Cancel")
     await press("button", "Close")
     await vi.waitFor(() => expect(document.activeElement).toBe(named("button", "Share")))
+  })
+
+  it("[SHARE-006|test|clash-first] merges from the box, then goes on from there", async () => {
+    await opened("build-merge")
+    await press("button", "Merge…")
+    expect(said()).toContain("published first")
+    await press("button", "Merge with agent")
+    expect(changes()).toEqual([expect.objectContaining({ kind: "merge" })])
+  })
+
+  it("[SHARE-006|test|draft-above-app] shows an app's open draft, and nothing without one", async () => {
+    window_ = shareWindow("build-draft")
+    await window_.show(<ArtifactDraft artifact={trip} />)
+    await vi.waitFor(() => expect(named("button", "Publish draft")).toBeDefined())
+    await window_.close()
+    window_ = shareWindow("publish-live")
+    await window_.show(<ArtifactDraft artifact={trip} />)
+    expect(maybe("button", "Publish draft")).toBeUndefined()
   })
 })

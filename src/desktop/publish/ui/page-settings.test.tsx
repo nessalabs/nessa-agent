@@ -36,7 +36,7 @@ const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].m
 describe("a page's settings", () => {
   it("[SHARE-008|test|settings-tabs] shows its rules, people, opens and versions, and leads back", async () => {
     await opened("page-general")
-    expect(tabs()).toEqual(["General", "People", "Visits", "Versions"])
+    expect(tabs()).toEqual(["General", "People", "Visits", "Versions", "Builders"])
     expect(said()).toContain("trip-planner-sam.nessa.page")
     expect(said()).not.toContain("The whole Library")
     await press("tab", "People")
@@ -138,5 +138,14 @@ describe("a page's settings", () => {
     expect(isOff("button", "Go back to this")).toBe(true)
     await press("button", "Try again")
     expect(isOff("button", "Go back to this")).toBe(false)
+  })
+
+  it("[SHARE-008|test|settings-tabs] shows who builds an app, and has no builders for a doc", async () => {
+    await opened("build-builders")
+    await press("tab", "Builders")
+    expect(maybe("textbox", "Invite a builder by email")).toBeDefined()
+    await window_.close()
+    await opened("page-doc", "page-lisbon-notes")
+    expect(tabs()).not.toContain("Builders")
   })
 })

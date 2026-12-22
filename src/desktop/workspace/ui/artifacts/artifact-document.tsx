@@ -67,7 +67,7 @@ import {
   pendingStillShown,
   type PendingComment,
 } from "../../model/artifact-comment-pending"
-import { ShareAction } from "../../../publish"
+import { ArtifactDraft, ShareAction } from "../../../publish"
 import { useCloudSources } from "../../../cloud"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactGlyph } from "./artifact-glyph"
@@ -412,6 +412,7 @@ export function ArtifactDocument({
   )
 
   const visibleComments = comments ?? []
+  const shared = { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }
   const actions = (
     <>
       {commentsOffered ? (
@@ -441,7 +442,7 @@ export function ArtifactDocument({
       ) : null}
       {file && !gone ? (
         <ShareAction
-          artifact={{ gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId }}
+          artifact={shared}
           name={title}
           onLeave={() => dispatch(closeView())}
         />
@@ -611,7 +612,12 @@ export function ArtifactDocument({
         kind,
         version: version?.version,
         actions,
-        body,
+        body: (
+          <>
+            {kind === "page" && !gone ? <ArtifactDraft artifact={shared} /> : null}
+            {body}
+          </>
+        ),
         leading,
         note,
         onEscape,

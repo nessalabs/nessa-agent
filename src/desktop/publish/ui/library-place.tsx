@@ -14,6 +14,9 @@ export function LibraryPlace({ children }: { children: ReactNode }) {
   return sidebar && page !== undefined ? (
     <pageSettings.Surface
       pageId={page}
+      onArtifacts={() =>
+        sidebar.dispatch({ type: "showLibrary", at: { tab: "artifacts" } })
+      }
       onBack={() => sidebar.dispatch({ type: "showLibrary", at })}
     />
   ) : (

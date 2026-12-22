@@ -1,3 +1,4 @@
+import { hasNativeHost } from "../../../host"
 import { useCallback, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
@@ -5,11 +6,13 @@ import { useNow } from "../../../clock"
 import { refusalOf, useCloudSources, useHeld } from "../../cloud"
 import { DesktopIcon } from "../../ui/icons"
 import { ago } from "../../workspace/model/decisions"
+import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import type { PublishSource } from "../application/ports"
 import type { PageAccess, PageRelease } from "../model/page"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
+import { PageBuilders, PageClash } from "./builders"
 import { DeletePage } from "./delete-page"
 import { LinkRow } from "./link-row"
 import { AppRules, type LiveProps } from "./live-page"
@@ -28,29 +31,34 @@ const tabNames = {
   people: "People",
   visits: "Visits",
   versions: "Versions",
+  builders: "Builders",
 } as const
 type Tab = keyof typeof tabNames
 
-export function PageSettings({ pageId, onBack }: { pageId: string; onBack: () => void }) {
+interface PageSettingsProps {
+  readonly pageId: string
+  readonly onBack: () => void
+  readonly onArtifacts: () => void
+}
+
+export function PageSettings(props: PageSettingsProps) {
   const { publish } = useCloudSources()
-  return publish ? (
-    <Settings key={pageId} source={publish} pageId={pageId} onBack={onBack} />
-  ) : null
+  return publish ? <Settings key={props.pageId} source={publish} {...props} /> : null
 }
 
 function Settings({
   source,
   pageId,
   onBack,
-}: {
-  source: PublishSource
-  pageId: string
-  onBack: () => void
-}) {
+  onArtifacts,
+}: PageSettingsProps & { source: PublishSource }) {
   const sharing = useSharing(source, { pageId })
   const [tab, setTab] = useState<Tab>("general")
   const [asked, setAsked] = useState<PageAccess | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [merging, setMerging] = useState(false)
+  const settled = useCallback(() => setMerging(false), [])
+  const merge = useCallback(() => setMerging(true), [])
   const answered = useCallback(() => setAsked(null), [])
   const { read } = sharing
   const value = read.kind === "read" ? read.value : undefined
@@ -58,7 +66,9 @@ function Settings({
   const people = value?.people ?? []
   const gone = read.kind === "failed" && refusalOf(read.error).kind === "gone"
   const tabs = (Object.keys(tabNames) as Tab[]).filter(
-    (each) => each !== "visits" || page?.access !== "private",
+    (each) =>
+      (each !== "visits" || page?.access !== "private") &&
+      (each !== "builders" || page?.kind === "app"),
   )
   const shownTab = tabs.includes(tab) ? tab : "general"
   const live: LiveProps | undefined = page && {
@@ -67,6 +77,7 @@ function Settings({
     page,
     people,
     clash: value?.clash ?? null,
+    onMerge: merge,
     onAccess: (access) => {
       dropRefusal(sharing)
       setAsked(access)
@@ -123,7 +134,18 @@ function Settings({
             {shownTab === "versions" ? (
               <Versions source={source} sharing={sharing} page={live.page} />
             ) : null}
+            {shownTab === "builders" ? (
+              <PageBuilders
+                page={live.page}
+                onMerge={merge}
+                onOpenLink={openInBrowser(hasNativeHost())}
+                onOpenArtifact={onArtifacts}
+              />
+            ) : null}
           </div>
+          {merging ? (
+            <PageClash page={live.page} onClose={settled} onSettled={settled} />
+          ) : null}
           {asked === "public" ? (
             <GoPublic sharing={sharing} page={live.page} onDone={answered} />
           ) : null}

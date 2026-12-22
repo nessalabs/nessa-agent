@@ -1,6 +1,7 @@
 export * from "./model/page"
 export * from "./model/people"
 export * from "./model/clash"
+export * from "./model/bring"
 export * from "./model/visits"
 export type {
   BuildingChange,
@@ -12,6 +13,7 @@ export type {
   TogetherChange,
 } from "./model/page-change"
 export type { PublishSource } from "./application/ports"
+export { ArtifactDraft } from "./ui/artifact-draft"
 export { LinkAddress } from "./ui/link-address"
 export { LibraryPlace } from "./ui/library-place"
 export { ShareAction } from "./ui/share-action"

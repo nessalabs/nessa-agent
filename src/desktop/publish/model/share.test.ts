@@ -61,8 +61,9 @@ const of = (standing: PublishStanding, clash = false) =>
     people: [],
     clash: clash
       ? {
-          theirs: { by: "Maya", at: 1 },
-          yours: { at: 2 },
+          change: 1,
+          theirs: { personId: "maya", by: "Maya", at: 1 },
+          yours: { personId: "you", at: 2 },
           merge: { kind: "not_started" },
         }
       : null,

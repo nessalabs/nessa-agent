@@ -1905,6 +1905,19 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...[
+    ["builders", "?cloud=build-builders&view=builders", ".building-row"],
+    ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
+    ["two-changes", "?cloud=build-merge"],
+    ["two-changes-merged", "?cloud=build-merged"],
+    ["copy", "?cloud=publish-live&view=copy"],
+  ].map(([name, query, ready = '[role="dialog"]']) => ({
+    name: `building-${name}`,
+    page: `/building-preview.html${query}`,
+    ready,
+    size: { width: 760, height: 480 },
+    sources: ["building-preview.html", "src/desktop/publish/ui/"],
+  })),
   {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
