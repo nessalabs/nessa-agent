@@ -922,6 +922,7 @@ impl Builders for JustMe {
     async fn everyone(&self, _page: &str) -> Vec<Builder> {
         vec![Builder {
             person: "person_me".to_owned(),
+            role: PageRole::Owner,
             account: self.account.clone(),
             name: Some("Saurav".to_owned()),
         }]
@@ -943,6 +944,16 @@ impl Builders for JustMe {
         _release: &str,
     ) -> Result<bool, PageProblem> {
         Ok(true)
+    }
+
+    async fn version_with(
+        &self,
+        _caller: &Caller,
+        _page: &str,
+        _artifact: &str,
+        _release: &str,
+    ) -> Result<Option<u32>, PageProblem> {
+        Ok(None)
     }
 
     async fn made(

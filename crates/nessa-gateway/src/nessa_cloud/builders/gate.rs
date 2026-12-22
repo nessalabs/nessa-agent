@@ -29,6 +29,14 @@ impl BuildersGate {
     }
 }
 
+fn asking(caller: &Caller) -> BuildersCaller {
+    BuildersCaller {
+        organization_id: caller.organization.clone(),
+        principal_id: caller.principal.clone(),
+        credential_id: caller.credential.clone(),
+    }
+}
+
 fn has_live(decided: Result<(), BuildersProblem>) -> Result<bool, PageProblem> {
     match decided {
         Ok(()) => Ok(true),
@@ -70,6 +78,7 @@ impl Builders for BuildersGate {
             .into_iter()
             .filter_map(|member| {
                 Some(Builder {
+                    role: member.role,
                     person: member.member,
                     account: member.account?,
                     name: Some(member.name).filter(|name| !name.is_empty()),
@@ -85,14 +94,9 @@ impl Builders for BuildersGate {
         artifact: &str,
         version: u32,
     ) -> Result<bool, PageProblem> {
-        let caller = BuildersCaller {
-            organization_id: caller.organization.clone(),
-            principal_id: caller.principal.clone(),
-            credential_id: caller.credential.clone(),
-        };
         has_live(
             self.builders()?
-                .may_go_live(&caller, page, artifact, version)
+                .may_go_live(&asking(caller), page, artifact, version)
                 .await,
         )
     }
@@ -104,6 +108,19 @@ impl Builders for BuildersGate {
     ) -> Result<bool, PageProblem> {
         self.builders()?
             .draft_has_live(page, release)
+            .await
+            .map_err(unanswered)
+    }
+
+    async fn version_with(
+        &self,
+        caller: &Caller,
+        page: &str,
+        artifact: &str,
+        release: &str,
+    ) -> Result<Option<u32>, PageProblem> {
+        self.builders()?
+            .version_with(&asking(caller), page, artifact, release)
             .await
             .map_err(unanswered)
     }

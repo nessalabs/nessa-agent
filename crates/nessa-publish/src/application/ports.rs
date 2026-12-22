@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
     DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, Mode, Page, PageKind, PageOptions,
-    PagePage, PageStanding, PageVisits, Release, ReleaseSummaryPage, StartReleaseRequest,
+    PagePage, PageRole, PageStanding, PageVisits, Release, ReleaseSummaryPage, StartReleaseRequest,
     SwitchPageRequest, TakeDownPageRequest,
 };
 use nessa_cloud_sealing::ArtifactSecret;
@@ -195,11 +195,20 @@ pub trait PageKeys: Send + Sync {
         account: &str,
         room: &str,
     ) -> Result<KeySecret, KeyProblem>;
+
+    async fn shared_key_for_room(
+        &self,
+        caller: &Caller,
+        account: &str,
+        owner: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Builder {
     pub person: String,
+    pub role: PageRole,
     pub account: String,
     pub name: Option<String>,
 }
@@ -221,6 +230,14 @@ pub trait Builders: Send + Sync {
         page: &Page,
         release: &str,
     ) -> Result<bool, PageProblem>;
+
+    async fn version_with(
+        &self,
+        caller: &Caller,
+        page: &str,
+        artifact: &str,
+        release: &str,
+    ) -> Result<Option<u32>, PageProblem>;
 
     async fn made(&self, page: &str, release: &str, digest: &str) -> Result<(), LedgerUnavailable>;
 

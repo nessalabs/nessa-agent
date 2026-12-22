@@ -132,6 +132,8 @@ pub trait Shelf: Send + Sync {
         page: &str,
     ) -> Result<Option<String>, BuildersProblem>;
 
+    async fn may_open_up(&self, caller: &Caller, page: &str) -> Result<(), BuildersProblem>;
+
     async fn versions(
         &self,
         caller: &Caller,

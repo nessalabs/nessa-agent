@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use crate::support::*;
-use nessa_cloud_contract::{Mode, Page, PageAccess, PageRole, PageStanding};
+use nessa_cloud_contract::{Mode, Page, PageAccess, PageRole, PageStanding, ReleaseContent};
 use nessa_publish::{
     application::{
         Builder, Builders, Caller, LedgerUnavailable, Outcome, PageAct, PageView, ReleaseAsk,
-        TakeIn,
+        SetAccess, TakeIn,
     },
     domain::PageProblem,
     infrastructure::stand_in::{Fault, Operation},
@@ -192,16 +192,25 @@ async fn spec_pagepub_017_taking_in_is_recorded_before_and_after() {
         }));
 }
 
-struct SomeoneWasFaster;
+struct Others {
+    has_live: bool,
+    holds: Option<u32>,
+}
 
 #[async_trait::async_trait]
-impl Builders for SomeoneWasFaster {
+impl Builders for Others {
     async fn everyone(&self, _page: &str) -> Vec<Builder> {
-        vec![Builder {
-            person: "person_mia".to_owned(),
-            account: ACCOUNT.to_owned(),
-            name: Some("Mia".to_owned()),
-        }]
+        [
+            ("person_mia", ACCOUNT, "Mia", PageRole::Build),
+            ("person_ana", "user_ana", "Ana", PageRole::Owner),
+        ]
+        .map(|(person, account, name, role)| Builder {
+            person: person.to_owned(),
+            role,
+            account: account.to_owned(),
+            name: Some(name.to_owned()),
+        })
+        .to_vec()
     }
 
     async fn has_what_is_live(
@@ -211,7 +220,7 @@ impl Builders for SomeoneWasFaster {
         _artifact: &str,
         _version: u32,
     ) -> Result<bool, PageProblem> {
-        Ok(false)
+        Ok(self.has_live)
     }
 
     async fn release_has_what_is_live(
@@ -219,7 +228,17 @@ impl Builders for SomeoneWasFaster {
         _page: &Page,
         _release: &str,
     ) -> Result<bool, PageProblem> {
-        Ok(false)
+        Ok(self.has_live)
+    }
+
+    async fn version_with(
+        &self,
+        _caller: &Caller,
+        _page: &str,
+        _artifact: &str,
+        _release: &str,
+    ) -> Result<Option<u32>, PageProblem> {
+        Ok(self.holds)
     }
 
     async fn made(
@@ -302,7 +321,10 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
         .publish(&caller(), &again("request_two", "planner", 2, &one))
         .await
         .unwrap();
-    fixture.world.builders = Arc::new(SomeoneWasFaster);
+    fixture.world.builders = Arc::new(Others {
+        has_live: false,
+        holds: None,
+    });
     fixture.restart();
     let PageStanding::Live { release, .. } = one.page.standing else {
         panic!("not live");
@@ -340,4 +362,62 @@ async fn a_refusal_is_read_whole_when_a_small_file_was_asked_for() {
         .unwrap();
     assert!(answer.status >= 400);
     assert!(answer.body.len() > 3);
+}
+
+#[tokio::test]
+async fn spec_pagepub_017_a_builder_locks_with_the_owners_key() {
+    let (mut fixture, view) = somebody_elses(PageAccess::Private, PageRole::Build).await;
+    let page = &view.page.page;
+    let taken = take("request_take", &view, "planner", Mode::Private);
+    fixture.pages.take_in(&caller(), &taken).await.unwrap();
+    fixture.world.builders = Arc::new(Others {
+        has_live: true,
+        holds: None,
+    });
+    fixture.restart();
+    let release = fixture
+        .pages
+        .make_release(&caller(), &draft_of(&view, 2))
+        .await
+        .unwrap();
+    let made = fixture.cloud.release(page, &release).unwrap();
+    let ReleaseContent::Private { key: used, .. } = made.content else {
+        panic!("sent open");
+    };
+    assert_eq!(used, key(&format!("{}_of_user_ana", view.page.room)));
+}
+
+#[tokio::test]
+async fn spec_pagepub_010_a_live_version_somebody_else_made_moves_once_it_is_here() {
+    let mut fixture = fixture();
+    let view = fixture.published("planner", public("trip")).await;
+    fixture
+        .world
+        .ledger
+        .forget_page(ACCOUNT, &view.page.page)
+        .await
+        .unwrap();
+    let record = view.record.clone().unwrap();
+    fixture
+        .world
+        .ledger
+        .save_page(ACCOUNT, &record)
+        .await
+        .unwrap();
+    let private = SetAccess {
+        ask: ask("request_access", &view),
+        access: PageAccess::Private,
+    };
+    for (holds, answer) in [
+        (None, Err(PageProblem::ArtifactNotFound)),
+        (Some(2), Ok(Some(2))),
+    ] {
+        fixture.world.builders = Arc::new(Others {
+            has_live: true,
+            holds,
+        });
+        fixture.restart();
+        let moved = fixture.pages.set_access(&caller(), &private).await;
+        assert_eq!(moved.map(|view| view.artifact_version), answer);
+    }
 }

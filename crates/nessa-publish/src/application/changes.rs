@@ -661,15 +661,23 @@ impl Pages {
         let PageStanding::Live { release, .. } = &page.standing else {
             return Ok(None);
         };
-        let version = self
+        let made_here = self
             .world
             .ledger
             .releases(&session.account.id, &page.page)
             .await?
             .into_iter()
             .find(|note| note.release == *release && note.artifact == record.artifact)
-            .map(|note| note.version)
-            .ok_or(PageProblem::ArtifactNotFound)?;
+            .map(|note| note.version);
+        let version = match made_here {
+            Some(version) => version,
+            None => self
+                .world
+                .builders
+                .version_with(caller, &page.page, &record.artifact, release)
+                .await?
+                .ok_or(PageProblem::ArtifactNotFound)?,
+        };
         self.world
             .artifacts
             .version(caller, &record.artifact, version)

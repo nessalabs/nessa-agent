@@ -86,6 +86,16 @@ impl PageKeys for OneKey {
             secret: ArtifactSecret::read(&[7; 32]).unwrap(),
         })
     }
+
+    async fn shared_key_for_room(
+        &self,
+        caller: &Caller,
+        account: &str,
+        _owner: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
+        self.key_for_room(caller, account, room).await
+    }
 }
 
 #[derive(Default)]

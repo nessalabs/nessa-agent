@@ -379,3 +379,23 @@ async fn spec_pagebuild_022_a_gateway_without_a_store_says_so() {
         .await;
     assert_eq!(made.err(), Some(BuildersProblem::StorageUnavailable));
 }
+
+#[tokio::test]
+async fn spec_pagebuild_023_a_colleagues_page_is_not_opened_to_others() {
+    let here = Here::new().await;
+    let may = |who: &'static str| {
+        let (shelf, page) = (here.shelf.clone(), here.page.clone());
+        async move { shelf.may_open_up(&person(who), &page).await }
+    };
+    assert_eq!(may("kai").await, Ok(()));
+    let made = here.made("take-1", "<p>one</p>").await;
+    let refused = Err(BuildersProblem::ArtifactNotFound);
+    assert_eq!((may("ana").await, may("kai").await), (Ok(()), refused.clone()));
+    let by = nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+        "ana", "desktop", "delete",
+    )
+    .unwrap();
+    let id = ArtifactId::read(&made.artifact).unwrap();
+    here.store.delete(id, by, 8).await.unwrap();
+    assert_eq!((may("ana").await, may("kai").await), (Ok(()), refused));
+}

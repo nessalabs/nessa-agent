@@ -20,10 +20,13 @@ fn seen_as(access: Mode, now: Mode) -> Mode {
 }
 
 impl Pages {
-    pub async fn artifact_of(&self, page: &str) -> Result<Option<String>, PageProblem> {
+    pub async fn kept(&self, page: &str) -> Result<Option<PageRecord>, PageProblem> {
         let session = self.session().await?;
-        let record = self.world.ledger.page(&session.account.id, page).await?;
-        Ok(record.map(|record| record.artifact))
+        Ok(self.world.ledger.page(&session.account.id, page).await?)
+    }
+
+    pub async fn artifact_of(&self, page: &str) -> Result<Option<String>, PageProblem> {
+        Ok(self.kept(page).await?.map(|record| record.artifact))
     }
 
     pub async fn is_another_page(&self, page: &str, artifact: &str) -> Result<bool, PageProblem> {

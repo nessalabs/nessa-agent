@@ -116,6 +116,20 @@ impl PageKeys for Keys {
             }),
         }
     }
+
+    async fn shared_key_for_room(
+        &self,
+        _caller: &Caller,
+        account: &str,
+        owner: &str,
+        room: &str,
+    ) -> Result<KeySecret, KeyProblem> {
+        assert_eq!(account, ACCOUNT);
+        Ok(KeySecret {
+            key: key(&format!("{room}_of_{owner}")),
+            secret: secret(),
+        })
+    }
 }
 
 #[derive(Default)]

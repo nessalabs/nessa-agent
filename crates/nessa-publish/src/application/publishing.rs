@@ -1,4 +1,4 @@
-use nessa_cloud_contract::{Mode, Page, PageKind, PageStanding, StartReleaseRequest};
+use nessa_cloud_contract::{Mode, Page, PageKind, PageRole, PageStanding, StartReleaseRequest};
 use nessa_publish_core::{
     begin,
     content::{files, kind_of, File, Kind},
@@ -10,8 +10,8 @@ use super::{
     files::{private_version, public_version, Version},
     first::{first_is_allowed, Mine},
     service::Acting,
-    After, ArtifactVersion, AuditRecord, Caller, Outcome, PageAct, PageView, Pages, PublishFirst,
-    ReleaseAsk, Session,
+    After, ArtifactVersion, AuditRecord, Caller, KeySecret, Outcome, PageAct, PageView, Pages,
+    PublishFirst, ReleaseAsk, Session,
 };
 use crate::domain::{
     digest, has_access, is_made_as, mode_of, name_of, request_id, same_address, Asked, Making,
@@ -458,9 +458,7 @@ impl Pages {
             Mode::Public => Ok(public_version(files.to_vec())),
             Mode::Private => {
                 let held = self
-                    .world
-                    .keys
-                    .key_for_room(caller, &session.account.id, room)
+                    .key_of(caller, session, page, record.role, room)
                     .await?;
                 private_version(
                     self.world.entropy.as_ref(),
@@ -472,6 +470,28 @@ impl Pages {
                 .map_err(|_| PageProblem::StorageUnavailable)
             }
         }
+    }
+
+    async fn key_of(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        page: &str,
+        role: PageRole,
+        room: &str,
+    ) -> Result<KeySecret, PageProblem> {
+        let (keys, account) = (&self.world.keys, &session.account.id);
+        if role == PageRole::Owner {
+            return Ok(keys.key_for_room(caller, account, room).await?);
+        }
+        let everyone = self.world.builders.everyone(page).await;
+        let owner = everyone
+            .iter()
+            .find(|person| person.role == PageRole::Owner)
+            .ok_or(PageProblem::Unavailable)?;
+        Ok(keys
+            .shared_key_for_room(caller, account, &owner.account, room)
+            .await?)
     }
 
     pub(super) async fn send_files(

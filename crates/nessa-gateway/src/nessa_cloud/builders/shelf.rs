@@ -286,6 +286,25 @@ impl Shelf for ArtifactShelf {
         Ok(self.kept(&artifact).await?.map(|_| artifact))
     }
 
+    async fn may_open_up(&self, caller: &Caller, page: &str) -> Result<(), BuildersProblem> {
+        let Some(record) = self.pages.kept(page).await.map_err(not_done)? else {
+            return Ok(());
+        };
+        let Some(artifact) = self.kept(&record.artifact).await? else {
+            return if record.owner == caller.principal_id {
+                Ok(())
+            } else {
+                Err(BuildersProblem::ArtifactNotFound)
+            };
+        };
+        let reader = self.writer(caller, "page.open_up")?;
+        self.conversations
+            .readable_artifact(&reader.caller, artifact.id)
+            .await
+            .map(|_| ())
+            .map_err(not_read)
+    }
+
     async fn versions(
         &self,
         caller: &Caller,

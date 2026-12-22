@@ -221,7 +221,7 @@ const tryOut: Action = {
   name: "try-out",
   async run(context) {
     const { client, here } = await building(context)
-    const { newest } = await client.pages.standing({ pageId: here.page })
+    const { newest, hasLive } = await client.pages.standing({ pageId: here.page })
     const { page } = await client.pages.read({ pageId: here.page })
     assert.ok(newest, "the page is built from the artifact here")
     const { draft } = page
@@ -233,7 +233,7 @@ const tryOut: Action = {
         expectedChange: page.summary.change,
         release: draft.release,
       }
-      await asked(() => client.pages.restore(params), ["stale_change"])
+      await asked(() => client.pages.restore(params), [])
       return
     }
     const params = {
@@ -243,7 +243,8 @@ const tryOut: Action = {
       version: newest,
       ...(draft === undefined ? {} : { replaces: draft.release }),
     }
-    await asked(() => client.pages.publishDraft(params), ["stale_change"])
+    const tried = await asked(() => client.pages.publishDraft(params), [])
+    assert.equal(tried?.page.draft?.hasLive, hasLive, "a draft says what its version has")
   },
 }
 

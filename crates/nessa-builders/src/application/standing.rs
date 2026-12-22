@@ -261,6 +261,24 @@ impl PageBuilders {
         Ok((decision, live))
     }
 
+    pub async fn version_with(
+        &self,
+        caller: &Caller,
+        page: &str,
+        artifact: &str,
+        release: &str,
+    ) -> Result<Option<u32>, BuildersProblem> {
+        let records = self.parts.records.of(page).await?;
+        let Some(record) = records.iter().find(|record| record.release == release) else {
+            return Ok(None);
+        };
+        let versions = self.parts.shelf.versions(caller, artifact).await?;
+        let same = versions
+            .iter()
+            .find(|version| version.digest == record.digest);
+        Ok(same.map(|version| version.number))
+    }
+
     pub async fn made(
         &self,
         page: &str,

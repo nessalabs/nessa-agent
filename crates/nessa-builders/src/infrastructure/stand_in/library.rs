@@ -28,6 +28,7 @@ struct Library {
     before_add: Option<Vec<u8>>,
     refuse_filing: bool,
     refuse_link: bool,
+    is_closed: bool,
     unavailable: bool,
 }
 
@@ -116,6 +117,10 @@ impl StandInShelf {
         hold(&self.library).refuse_filing = true;
     }
 
+    pub fn close_to_everyone(&self) {
+        hold(&self.library).is_closed = true;
+    }
+
     pub fn stop_before_the_next_link(&self) {
         hold(&self.library).refuse_link = true;
     }
@@ -181,6 +186,15 @@ fn number(versions: usize) -> u32 {
 impl Shelf for StandInShelf {
     async fn artifact_of(&self, _: &Caller, page: &str) -> Result<Option<String>, BuildersProblem> {
         Ok(self.open()?.links.get(page).cloned())
+    }
+
+    async fn may_open_up(&self, _: &Caller, page: &str) -> Result<(), BuildersProblem> {
+        let library = self.open()?;
+        if library.is_closed && library.links.contains_key(page) {
+            Err(BuildersProblem::ArtifactNotFound)
+        } else {
+            Ok(())
+        }
     }
 
     async fn versions(
