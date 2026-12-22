@@ -116,34 +116,16 @@ src-tauri/examples/
 src-tauri/tests/
   page_load_server.rs     runs the fixture regressions in the desktop host suite
 verification/             scripts that drive real browsers against the running app
-  eval/                   the evaluation suite: every e2e-like check (src/ core, census/, legacy/ bridge, one folder per area)
-  desktop/                the desktop window: CHECKLIST.md, scripts/, scripts/lib/ (old place, moving into eval/)
+  eval/                   the evaluation suite: every e2e-like check (src/ core, census/, one folder per area)
 crates/nessa-policy-table/ test-only: row tables and @id mutations over a Cedar policy string
 crates/nessa-eval-control/ eval builds only: the one reader of an eval world's control folder (sim clock, faults, acknowledgements)
 ```
 
-Every e2e-like check lives in `verification/eval/`; its contract, census and
-the list of old places being deleted are in
-[docs/design/eval-suite.md](design/eval-suite.md). Nothing new is added to an
-old place.
-
-`verification/` is not product code and not a CI gate: its scripts measure
-what a person sees in Chromium and WebKit (frames, rects, focus, what is
-painted under the window's controls), and hold the contracts listed in
-`verification/desktop/CHECKLIST.md`. The rule for when a UI change needs them
-is [browser verification for UI](../CODING_STANDARDS.md#browser-verification-for-ui);
-how the folder is laid out and run is [`verification/README.md`](../verification/README.md).
-
-The conversation stress runner's background pause and confirmed drain live in
-`verification/desktop/scripts/lib/stress-run.mjs`. Its step evidence helper,
-`stress-step-evidence.mjs`, captures assertion failures and thrown browser errors
-before navigation cleans up the fixture, then reports outcomes through the CLI's
-failure owner. Their sibling tests enforce the drain deadline, release paths,
-capture order, and reporting of both step and cleanup failures.
-The [coding agent alpha checks](../verification/conversation/provider-alpha.md)
-use the same runner for fresh sends, tool settlement, and cold reopening under
-each scripted ACP profile. The procedure records live provider qualification
-separately.
+Every e2e-like check lives in `verification/eval/`; its contract and census are
+in [docs/design/eval-suite.md](design/eval-suite.md), and how to run it is in
+[its README](../verification/eval/README.md). The rule for when a UI change
+needs a browser check is
+[browser verification for UI](../CODING_STANDARDS.md#browser-verification-for-ui).
 
 The Tauri command layer is an **adapter**, not a home for logic. A
 `#[tauri::command]` function should read like: deserialise, call one use case,
@@ -302,8 +284,8 @@ The panel Messages list follows the explicit active and archived catalogues in
 paired publication and cleanup ordering is in
 [record subscriptions](design/record-subscriptions.md#panel-messages-list--issue-722).
 Feature tests live beside the history store, gateway adapter and list UI;
-`verification/desktop/scripts/panel-list-follow.mjs` drives the production panel
-against a private scripted gateway.
+`verification/eval/desktop/stories/panel-list-follow.ts` checks that the window's
+list follows a chat created, archived, unarchived and deleted elsewhere.
 
 - Product commands live in `src/conversation/application/usecases/`. The store
   is a projection: thunks call injected effects and reducers apply returned views.
@@ -522,12 +504,12 @@ against a private scripted gateway.
 - The shared desktop light's fixed grain tile lives in
   `src/desktop/ui/ambient-grain.png`, drawn by `.desktop-grain` in the desktop
   stylesheet. It is pre-rendered to keep SVG turbulence out of runtime raster
-  work (#370); `verification/desktop/scripts/smoke.mjs` checks its image format,
-  tile size and compositing in both engines. The two drifting washes are the
+  work (#370); `verification/eval/desktop/stories/desktop-smoke.ts` checks its image
+  format, tile size and compositing in Chromium. The two drifting washes are the
   same idea (#1249): `DesktopAmbient` (`src/desktop/ui/ambient-light.tsx`)
   paints each once into a small texture and the stylesheet scales that
   texture by the drift, so WebKit does not re-blur a full-window gradient
-  on every frame. `ambient-overview.mjs` checks the overview still finishes
+  on every frame. `ambient-overview.ts` checks the overview still finishes
   inside its 10s wait.
 - Split panes are a module of the desktop window's, not of the workspace:
   `src/desktop/split-panes/` (its map is `index.ts`) owns the pane layout, its
@@ -1375,7 +1357,7 @@ the sandbox already ships in `PLAYWRIGHT_BROWSERS_PATH`: it links that build und
 the revision this checkout's Playwright expects in `<cloud root>/browsers`,
 points `PLAYWRIGHT_BROWSERS_PATH` there through `<cloud root>/browsers.sh` and
 records `browsers=sandbox-chromium`. WebKit has no stand-in, so WebKit checks
-(and `pnpm test:e2e:scripted`, which runs both engines) need those hosts
+(`pnpm eval --engine webkit`) need those hosts
 allowed. Only a download refused with a 403 falls back; a stall, an apt failure
 or any other install error fails preparation. Once a run gets both of
 Playwright's browsers, it removes the links and `browsers.sh`.
@@ -1544,12 +1526,6 @@ the update that names that call (`acp/sessions/forwarded.rs`). The desktop's
 transcript's `widget` part. The MCP server list is not part of the
 restoration fingerprint (`acp/sessions/identity.rs`, ADR 344).
 
-`scripts/mcp-test-server/` is developer tooling, not a Nessa tool: a
-dependency-free stdio MCP server whose tools return structured results, resource
-blocks, a dotted name, an error, and an MCP Apps UI resource, and a live check
-that runs it under a real gateway and agent and records every ACP and MCP frame.
-See [its README](../scripts/mcp-test-server/README.md).
-
 `src/conversation/adapters/agent-stream/` maps replacement gateway projections to
 Nessa UI AgentEvent/TranscriptBuilder. `ui/agent-transcript-view.ts` derives one
 turn-level activity row from the shared Transcript; `ui/turn-activity.tsx` opens
@@ -1580,25 +1556,15 @@ covers installed-command, durable, live and journal agreement. Linux replacement
 validates the actual prior configuration
 and reuses a generation only for the complete desired command ([ADR 689](adr/689-linux-service-definition-replacement.md)).
 
-- `scripts/desktop/native-window-smoke.mjs` owns the Linux WebKitGTK end-to-end
-  boundary. Its adjacent `native-smoke-*` modules isolate executable discovery,
-  process cleanup, WebDriver request lifecycles, failure evidence, and the
-  deterministic ACP provider so each boundary can be tested without launching
-  the native window. Those script tests run in bare Node with no installed
-  packages. `src/host/load-fallback.test.ts` owns the embedded fallback's surface
-  and window-size rules in the frontend jsdom gate;
-  `verification/desktop/scripts/load-fallback.mjs` measures where it lands on
-  a stage larger than the window, in WebKit and Chromium.
-  `xvfb-run --auto-servernum pnpm desktop:smoke --app-package` selects the
-  disposable installed-package fixture on the same Linux runner. The fixture
-  starts with no Nessa window, installs and reloads two packages through the
-  private store, then opens two Tauri surfaces from their verified bytes. It
-  requests Stop for the first surface after both render and waits for that
-  surface's native destruction event and removal from the window manager.
-  A missing or mismatched event fails the fixture. After Stop, the fixture
-  checks the first app is still installed, uninstalls its exact ID and reopens
-  the store. The second surface must still render and its stored bytes must
-  still match. The fixture executable is separate from the shipped host.
+- `pnpm desktop:smoke` runs the `NATIVESMOKE-001` story
+  (`verification/eval/desktop/stories/native-window-smoke.ts`): the desktop
+  window mounts, completes a turn and opens and ends a terminal with no errors.
+  It runs in Chromium with a fake desktop host, so it does not cover the built
+  Linux window or its WebKitGTK engine.
+  `src/host/load-fallback.test.ts` owns the embedded fallback's surface and
+  window-size rules in the frontend jsdom gate, and
+  `verification/eval/desktop/stories/load-fallback.ts` measures where it lands
+  on a stage larger than the window, in Chromium.
 - `scripts/desktop/stage.mjs` resolves one named stage for the Tauri command and its Vite child. Vite records the stage beside the assets it builds; `src-tauri/build.rs` resolves Tauri's effective base, platform, and `TAURI_CONFIG` layers and reads that record from the `build.frontendDist` Tauri will embed. It refuses a frontend whose stage differs from the host bundle stage, and the host accepts only an equal runtime `NESSA_STAGE` override.
 - `scripts/desktop/prepare.mjs` selects runtime preparation on macOS and Linux;
   Windows leaves it disabled.
@@ -1622,7 +1588,7 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
   the release build against. Native Linux CI uses the explicit Ubuntu release
   baseline, with its Rust cache keyed by distribution to avoid reusing binaries
   built against a newer glibc; `ci-harness.test.mjs` checks that agreement and
-  retains the required native smoke commands. Its bare-Node
+  retains the `desktop:smoke` command. Its bare-Node
   [prerequisite reader](../scripts/desktop/workflow-prerequisites.mjs) checks
   any run block that mentions a desktop build against the earlier shared installer in the
   same job. Literal non-Linux hosted runners and exact step guards can
@@ -2560,8 +2526,9 @@ check.
 `crates/nessa-server/examples/protected_sync_bench.rs` is a non-CI harness that runs the same flow
 against a real `nessa server` and real client processes and reports timings and
 bytes on the wire as JSON. [Two-window chat latency](design/multiplayer-latency.md)
-times a real composer send up to the remote desktop paint on the owner and retained
-routes. Its entry point is `verification/desktop/scripts/two-window-chat.mjs`.
+records measured send-to-paint times on the owner and retained routes. The script
+that measured them was deleted. `ENTLOAD-002` checks that two windows stay in step,
+not how fast.
 `crates/nessa-client-core/examples/weak_link_measure.rs` prints the #262 schedule
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
 runs one page only after that decision. The example copies a real SDK record
@@ -2858,7 +2825,8 @@ across late End acknowledgement and a later opening, including duplicate/missing
 cleanup counterexamples. The SDK session manager distinguishes an applied scheduling
 decision from its persistence acknowledgement; the decline owner audits that actual
 decision and retains independent persistence and audit failures.
-`verification/desktop/scripts/parent-stop.mjs` exercises the ordinary Stop button.
+`verification/eval/turns/stories/thread-stop-reaches-child-and-grandchild.ts`
+presses the ordinary Stop button.
 
 `nessa-server/src/composition/github_tools.rs` serves fixed repository, issue
 and pull request GETs as a separate built-in MCP server. It uses the same live
@@ -2963,8 +2931,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
-  No UI or RPC exposes stored secrets. `verification/desktop/scripts/vault.mjs`
-  tests the native lease through the real gateway and browser dialog.
+  No UI or RPC exposes stored secrets. The `vault-*.ts` stories
+  in `verification/eval/desktop/stories/` drive the dialog against a real gateway.
 
 ## Channel workspaces
 
@@ -2982,8 +2950,7 @@ refusal evidence; the SDK checks provider state and VM receipts, and the
 adapter maps its refusals into these values. `assignments.rs` retains proof and terminal
 refusals in private histories, while old receipts are read only as Unverified.
 Tests live in `tests/workspaces`; real-provider
-verification lives in `scripts/workspaces`, with the single-file local MCP fixture
-under `scripts/mcp-test-server`. Composition maps recovery evidence into the
+verification lives in `scripts/workspaces`. Composition maps recovery evidence into the
 existing durable EnvironmentAudit store; failed receipt publication retains its
 VM target independently of the assignment writer and initiating observer.
 

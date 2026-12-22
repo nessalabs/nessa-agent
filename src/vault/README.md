@@ -17,7 +17,7 @@ does not unlock data. Setup strength consumes the published vault contract.
 host says it is available. The host keeps the passphrase (see the lifecycle page);
 the window only asks it to unlock, and passes `remember` with a typed unlock.
 
-Unit tests cover stale results, overlap and redacted refusals. The real gateway,
-native pipe and browser flow is `verification/desktop/scripts/vault.mjs`; GitHub
-consumer coverage is `github-live-events.mjs` and the conversation stress GitHub
-step. See the [lifecycle](../../docs/state/services/gateway/local-vault.md).
+Unit tests cover stale results, overlap and redacted refusals. The
+`vault-*.ts` stories in `verification/eval/desktop/stories/` drive the dialog
+against a real gateway; `github-live-events.ts` there covers GitHub as a consumer.
+See the [lifecycle](../../docs/state/services/gateway/local-vault.md).
