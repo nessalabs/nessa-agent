@@ -10,7 +10,7 @@ pub use artifact_keys::{CopySignature, KeySeen, UnsignedCopy};
 pub use keys::{AccountKeys, DeviceView, Status, StatusView, World};
 pub use ports::{
     AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Caller, Clock, Initiator, KeptStore,
-    KeyDirectory, KeyReaders, KeySecret, LockedCopies, Outcome, PeopleStore, Person, RecoveryCodes,
-    Session, Sessions, StoreProblem, VaultCode,
+    KeyDirectory, KeyReaders, KeySecret, KeyServices, LockedCopies, Outcome, PeopleStore, Person,
+    RecoveryCodes, Session, Sessions, StoreProblem, VaultCode,
 };
 pub use upkeep::Upkept;

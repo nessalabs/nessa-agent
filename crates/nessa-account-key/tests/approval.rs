@@ -401,7 +401,7 @@ async fn spec_acctkey_022_ending_approvals_early_gives_the_service_no_more_guess
                     ),
                     device: support::device(2),
                     revision: 1,
-                    expires_at_ms: support::START_MS + 1,
+                    expires_at_ms: support::START_MS + 30_000,
                     promise: format!("sha256:{}", "ab".repeat(32)),
                 })
                 .collect();
@@ -416,7 +416,7 @@ async fn spec_acctkey_022_ending_approvals_early_gives_the_service_no_more_guess
                         approval,
                         device,
                         revision: 2,
-                        expires_at_ms: support::START_MS + 1,
+                        expires_at_ms: support::START_MS + 30_000,
                     },
                     other => other,
                 })
@@ -488,4 +488,76 @@ async fn spec_acctkey_012_an_approval_that_met_a_stranger_ends_by_itself() {
         desktop.keys().status().await.unwrap().status,
         Status::Missing
     );
+}
+
+#[tokio::test]
+async fn spec_acctkey_023_a_device_turned_away_after_a_failed_yes_stays_out() {
+    for by_name in [false, true] {
+        let cloud = Cloud::new();
+        let laptop = cloud.first_device(1, 1, 1).await;
+        let phone = cloud.device(1, 2, None);
+        let (approval, here, there) = numbers(&laptop, &phone).await;
+        phone
+            .keys()
+            .confirm_number(caller(), &approval, &there)
+            .await
+            .unwrap();
+        cloud.service.hold_back_saves(true);
+        assert!(laptop
+            .keys()
+            .let_in(caller(), &approval, &here)
+            .await
+            .is_err());
+        cloud.service.hold_back_saves(false);
+        let held = cloud.service.held_back().pop().unwrap();
+        if by_name {
+            laptop
+                .keys()
+                .remove_device(caller(), &phone.name)
+                .await
+                .unwrap();
+        } else {
+            laptop.keys().turn_away(caller(), &approval).await.unwrap();
+        }
+        phone.directory.tell(Lie::AccountKey(Box::new(held)));
+        let _ = phone.keys().status().await;
+        assert_ne!(phone.secret(), laptop.secret());
+        assert_eq!(laptop.keys().devices().await.unwrap().len(), 1);
+        phone.directory.tell(Lie::None);
+        laptop
+            .keys()
+            .set_server_access(caller(), true)
+            .await
+            .unwrap();
+        phone.keys().status().await.unwrap();
+        assert_eq!(phone.secret(), None);
+    }
+}
+
+#[tokio::test]
+async fn spec_acctkey_016_a_device_that_joins_again_does_not_start_from_an_older_record() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let phone = cloud.next_device(&laptop, 2).await;
+    laptop
+        .keys()
+        .remove_device(caller(), &phone.name)
+        .await
+        .unwrap();
+    phone.keys().status().await.unwrap();
+    let (approval, here, there) = numbers(&laptop, &phone).await;
+    laptop
+        .keys()
+        .let_in(caller(), &approval, &here)
+        .await
+        .unwrap();
+    phone.directory.tell(Lie::OldAccountKey(2));
+    let _ = phone
+        .keys()
+        .confirm_number(caller(), &approval, &there)
+        .await;
+    assert_eq!(phone.secret(), None);
+    phone.directory.tell(Lie::None);
+    phone.keys().status().await.unwrap();
+    assert_eq!(phone.secret(), laptop.secret());
 }

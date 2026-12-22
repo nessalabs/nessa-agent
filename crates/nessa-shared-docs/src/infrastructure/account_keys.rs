@@ -1,18 +1,17 @@
 use crate::application::{KeyKeeper, KeyProblem, PageKeys, SharedPages};
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeys, Caller, Initiator, KeyReaders, KeySecret, KeySeen, Sessions,
+    AccountKeys, Caller, Initiator, KeyReaders, KeySecret, Sessions,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_cloud_contract::{KeyRef, Mode};
-use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use nessa_cloud_contract::{KeyRef, KeyUse, Mode};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 pub struct AccountPageKeys {
     keys: Arc<AccountKeys>,
     sessions: Arc<dyn Sessions>,
     caller: Caller,
-    seen: Mutex<HashMap<String, KeySeen>>,
 }
 
 impl AccountPageKeys {
@@ -21,12 +20,7 @@ impl AccountPageKeys {
             keys,
             sessions,
             caller,
-            seen: Mutex::default(),
         }
-    }
-
-    fn seen(&self) -> MutexGuard<'_, HashMap<String, KeySeen>> {
-        self.seen.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -48,17 +42,14 @@ fn problem(problem: AccountKeyProblem) -> KeyProblem {
 impl PageKeys for AccountPageKeys {
     async fn key_for(&self, key: &str) -> Result<KeySecret, KeyProblem> {
         let by = Initiator::Person(self.caller.clone());
-        let seen = self.seen().get(key).copied();
-        let found = self.keys.artifact_key_for(by, key, seen).await;
-        let (secret, seen) = found.map_err(problem)?;
-        self.seen().insert(key.to_owned(), seen);
-        Ok(secret)
+        let found = self.keys.artifact_key_for(by, key, KeyUse::Page).await;
+        found.map_err(problem)
     }
 
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
         let session = self.sessions.current().ok_or(KeyProblem::Later)?;
         self.keys
-            .open_artifact_key(&session.account, &key.key, Some(key.version), None)
+            .open_artifact_key(&session.account, &key.key, KeyUse::Page, Some(key.version), None)
             .await
             .map(|(secret, _)| secret)
             .map_err(problem)

@@ -30,7 +30,6 @@ pub enum AccountKeyProblem {
     NeedsUnlock,
     ApprovalNotFound,
     ApprovalNumberWrong,
-    TooManyApprovals,
     DeviceNotFound,
     LastDevice,
     NotTrusted,
@@ -45,7 +44,10 @@ pub enum AccountKeyProblem {
 
 impl From<KeyServiceProblem> for AccountKeyProblem {
     fn from(problem: KeyServiceProblem) -> Self {
-        Self::Service(problem)
+        match problem {
+            KeyServiceProblem::AccountKeyReplaced { .. } => Self::KeyChanging,
+            other => Self::Service(other),
+        }
     }
 }
 
@@ -96,7 +98,6 @@ impl AccountKeyProblem {
             Self::RecoveryCodeWrong => "recovery_code_wrong",
             Self::ApprovalNotFound => "approval_not_found",
             Self::ApprovalNumberWrong => "approval_number_wrong",
-            Self::TooManyApprovals => "too_many_approvals",
             Self::DeviceNotFound => "device_not_found",
             Self::LastDevice => "last_device",
             Self::NotTrusted => "not_trusted",

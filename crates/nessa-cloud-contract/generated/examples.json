@@ -12,7 +12,7 @@
               "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "run": 1,
               "copies": 1,
-              "bytes": 285
+              "bytes": 296
             }
           ],
           "next": null
@@ -205,12 +205,12 @@
                 "key": "key_11111111111111111111111111111111",
                 "version": 1
               },
-              "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+              "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
               "accountKeyVersion": 1,
-              "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+              "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
               "savedAtMs": 1797900000001,
               "contents": "sha256:2572a51714c18d8d175e4c5a714fe022b334deb4509ad7b586dae0fb017fcd4a",
-              "bytes": 285
+              "bytes": 296
             }
           ],
           "next": null
@@ -256,9 +256,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "Z4iPnRitgzeVHoUbT5nQtBS7IQJVO695rYIIJkYzq63irbZmZGQzDkb2ENhCh5J_LqvDmqDyP1xdRnIX1DDIFHceqNk2amLX6-sHfqnYvLDZ83tR7hJcAky0oQZKdgx8F0j5Z8QoniJtfqMBn7tMovjgIrzCUHhSs5pV7bO29kyLMDkpaFv21QuWhGtlQHyTudI4Yl_GOWQ4b6Kh9lL7k41wmkVossqQ3J6ooFgb_OSG-HyefPMfe5xoJW1MjS4pnPCWaNmPhqjVDHJkF68-a8Ddpt4W1x0aagEpV6A8t8fGkytKpBl7JzogPs5Pxj7Bjg",
+          "details": "Z4iPnRitgzeVHoUbT5nQsxujIxUEYOw84I8uLBJs--6z6e85Oh1nAUzkENhfg5J_LrbWmqDyIkFZRnIXyTjIFHcDqcsqeDGPuq9jJ-2F-77Bsl9R7yhWHgL9oVoBVgh6WxHKPsphkSVlOeoBxo9Z9PbnOPrMSCxUrodI57Pg7lGFZDI6dle7gQvc2SYpAHCa_twgLUbHPV5vcqOh4FLin5hh4VF5pYPOkZ2j-gAW8_yA9mvTMawLe5x6PWtdjS4pnOqYOMyNm67CSywUT8A_LJmD44NEimxeF0I7XaE7862CPky6naIXrcg3SJE7KclRNA9XpPBqpFv5NCFI",
           "accountKeyVersion": 1,
-          "signature": "TpSbNPPiZ_oOFREXXwBr8MAcNSx-DAGEYlYgS_YlwSZNRjmwPFIlGNnqA42H7jH6vYvU1Ex1isfuHmFz15swCg",
+          "signature": "D1v1exoHwW1vTwIOB3R7uQ5Xu6fA66erYaqP9Qnhs3yuYEYl_VgJZ5ZKmeDPMElcBpdmk_nwx3OnbLuReTZZDg",
           "savedAtMs": 1797900000001,
           "parts": [
             {
@@ -425,9 +425,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -447,9 +447,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "savedAtMs": 1797900000002,
           "parts": [
             {
@@ -478,9 +478,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -517,9 +517,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -556,9 +556,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -596,9 +596,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -635,9 +635,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -674,9 +674,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -713,9 +713,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -753,9 +753,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -795,9 +795,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -835,9 +835,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -874,9 +874,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -917,9 +917,9 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "details": "p09IlSfbDVJjw2agA9OSciYtLgU7p4w2pvOvoDaYSBCRQDmZ1yjmZiTZd7ccJJWMJzGT7iyao7-xj1EzNbutQDCXvzUxkxFMN3mbcwyd_VS56kydeg3WDXanVV8I9R4IULxjlRlmdOFr5ojGAcGuTT-AJx2BRzjtjXwZLswbZVVyXiqncEstD02C0Jjv-DqUIkHbq3WDGGcTp3lAuV9JtRuLTgqItMULN6pl3gi4_Lq32pkZQKGc6Ea2ZdcssqWqQUBmhnyeP1eNqK5XWA5z1ONf-o7RoeN7E5jDkcizPWHVuWvJIq1Ji1t5LxAC1wGDpA",
+          "details": "p09IlSfbDVJjw2agA9OSdSk1LBJq_M9z6_6JqmLHGFPABGDGiVGyaS7Ld7cBIJWMJyyG7iyavqK1j1EzKLOtQDCKvictgUIUZj3_KkjAulqhq2idezfcETjuVQND1RoOHOVQzBcve-ZjocHGWPW7GzGHPVuPX2zrkGEEJMxNfUh8CiG0bkdgW03IjdWjuDadZU_D5GyCHF1EunhAr19QuQ6aNR6Zo4xVeqluhFC186Kx1I5UDf6I6EakfdE9sqWqQVpo1mmcIlGa7_AnAGFyk7oBv9OD_JI_btvRm8m0eQuRmSxcDCUsOUSSYoQQfiYN2V-dtNtEBrSLbXpx",
           "accountKeyVersion": 1,
-          "signature": "IFeLTV94EJL1NUrV9xLqHPB5KWE_3QpJI44ldKFwBMk9PPYIoehgSnzn38oWQu-KI27_sXynkjrnUvQUI-HECw",
+          "signature": "SSrL083l0PfcUBhiAPDRonLckCq8tWoUc_a9z6EuZI38l0H_o2GMfYArUdGeYrt8d16E6dp0ZdpOhoSWLlRQCg",
           "parts": [
             {
               "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
@@ -2847,6 +2847,7 @@
                 "key": "key_11111111111111111111111111111111",
                 "version": 1
               },
+              "use": "copy",
               "revision": 2,
               "serverAccess": "off",
               "accountKeyVersion": 1
@@ -2884,6 +2885,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -2894,7 +2896,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -2905,6 +2907,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "revision": 1,
           "holders": [
             {
@@ -2916,7 +2919,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       }
     },
@@ -2930,6 +2933,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -2940,7 +2944,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -2964,6 +2968,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -2974,7 +2979,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -2997,6 +3002,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -3007,7 +3013,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -3030,6 +3036,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -3040,7 +3047,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -3063,6 +3070,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -3073,7 +3081,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -3097,6 +3105,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "holders": [
             {
               "holder": {
@@ -3107,7 +3116,7 @@
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
-          "signature": "7ymCqs6De0zz0pFb4S9-mnH0GB6PTStVkMsdxoJlUB-ygkWoZoYVFLCz5rpOfnw_neDgAViCxJnsAkBiPpnUCQ"
+          "signature": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
         }
       },
       "answer": {
@@ -3130,6 +3139,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 2
           },
+          "use": "copy",
           "previousRevision": 3,
           "holders": [
             {
@@ -3141,7 +3151,7 @@
               "locked": "q1oyknto-ON_lqQk5yiaVfH9iaPp4C6SDkfEmOAS_16hu3boh4jxIQncpwiILO1tnJ8zP1Cg6fpzRTT-gr3sSHA_2c5X-6fMX4TGz_MiySs"
             }
           ],
-          "signature": "ZV4tGyTwb5jb-kMIHbIZgXIweXTJAK2dX09VS7dTaLB7jvcduHlPDG0g_pv9S97NWfRrAxpwLQ8q4Aw-qvXtCw"
+          "signature": "5aXwnDXDnqgw_DisP18au2UBDJWCVnGSLttoWcLDtbcCkGDbfqfIHg-MKZdBf5BPTe6kyJ24OdI0gO0Qn8TUCw"
         }
       },
       "answer": {
@@ -3152,6 +3162,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 2
           },
+          "use": "copy",
           "revision": 1,
           "holders": [
             {
@@ -3163,7 +3174,7 @@
               "locked": "q1oyknto-ON_lqQk5yiaVfH9iaPp4C6SDkfEmOAS_16hu3boh4jxIQncpwiILO1tnJ8zP1Cg6fpzRTT-gr3sSHA_2c5X-6fMX4TGz_MiySs"
             }
           ],
-          "signature": "ZV4tGyTwb5jb-kMIHbIZgXIweXTJAK2dX09VS7dTaLB7jvcduHlPDG0g_pv9S97NWfRrAxpwLQ8q4Aw-qvXtCw"
+          "signature": "5aXwnDXDnqgw_DisP18au2UBDJWCVnGSLttoWcLDtbcCkGDbfqfIHg-MKZdBf5BPTe6kyJ24OdI0gO0Qn8TUCw"
         }
       }
     },
@@ -3183,6 +3194,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "revision": 2,
           "holders": [
             {
@@ -3202,7 +3214,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       }
     },
@@ -3253,7 +3265,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3264,6 +3276,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "use": "copy",
           "revision": 2,
           "holders": [
             {
@@ -3283,7 +3296,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       }
     },
@@ -3316,7 +3329,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3359,7 +3372,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3401,7 +3414,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3443,7 +3456,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3485,7 +3498,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3528,7 +3541,7 @@
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
-          "signature": "-Y10aLIQf9kKgikstoTLFgm69lGnzEQ6k582MBxhsFDILt4WPad4ZIlDz0YZ-Cu6sQqQa7dtVrnE47-W59uIBQ"
+          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
         }
       },
       "answer": {
@@ -3680,11 +3693,11 @@
       "name": "lock it",
       "request": {
         "body": {
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
           "key": {
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
-          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
           "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM"
         }
       },
@@ -6772,6 +6785,7 @@
           "standing": {
             "state": "unpublished"
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 1,
           "createdAtMs": 1797926300000
@@ -6806,6 +6820,7 @@
           "standing": {
             "state": "unpublished"
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 1,
           "createdAtMs": 1797926300000
@@ -7080,6 +7095,7 @@
                 "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "sinceMs": 1797926400000
               },
+              "draft": null,
               "stoppedByNessa": false,
               "revision": 2,
               "createdAtMs": 1797926300000
@@ -7150,6 +7166,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 2,
           "createdAtMs": 1797926300000
@@ -7182,6 +7199,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": true,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -7190,6 +7208,74 @@
     },
     {
       "operation": "readPage",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageVisits",
+      "name": "a page people opened",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "days": [
+            {
+              "startMs": 1797897600000,
+              "opens": 14,
+              "from": {
+                "direct": 3,
+                "whatsapp": 9,
+                "email": 0,
+                "search": 0,
+                "other": 2
+              }
+            }
+          ],
+          "peopleThisWeek": 8,
+          "peopleThisMonth": 8,
+          "readAtMs": 1797926500000
+        }
+      }
+    },
+    {
+      "operation": "readPageVisits",
+      "name": "a page nobody opened yet",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "days": [],
+          "peopleThisWeek": 0,
+          "peopleThisMonth": 0,
+          "readAtMs": 1797926500000
+        }
+      }
+    },
+    {
+      "operation": "readPageVisits",
       "name": "no such page, or no role on it",
       "request": {
         "path": {
@@ -7237,6 +7323,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 2,
           "createdAtMs": 1797926300000
@@ -7464,6 +7551,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 4,
           "createdAtMs": 1797926300000
@@ -7499,6 +7587,7 @@
             "state": "taken_down",
             "sinceMs": 1797926500000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -7648,6 +7737,7 @@
             "state": "taken_down",
             "sinceMs": 1797926500000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -7741,6 +7831,7 @@
             "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "sinceMs": 1797926400000
           },
+          "draft": null,
           "stoppedByNessa": false,
           "revision": 3,
           "createdAtMs": 1797926300000
@@ -9040,6 +9131,537 @@
           }
         }
       }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a first draft",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "draft": {
+            "release": "release_dddddddddddddddddddddddddddddddd",
+            "room": "room_22222222222222222222222222222222",
+            "address": "k7x2m9qp4t3w",
+            "url": "https://nessa.page/p/k7x2m9qp4t3w",
+            "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "by": "user_2abc",
+            "atMs": 1797926500000
+          },
+          "stoppedByNessa": false,
+          "revision": 2,
+          "createdAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "another builder's draft is there",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "draft_changed",
+            "message": "Shown in logs only",
+            "current": {
+              "release": "release_dddddddddddddddddddddddddddddddd",
+              "room": "room_22222222222222222222222222222222",
+              "address": "k7x2m9qp4t3w",
+              "url": "https://nessa.page/p/k7x2m9qp4t3w",
+              "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "by": "user_2abc",
+              "atMs": 1797926500000
+            }
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "someone ended the draft meanwhile",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "draft_changed",
+            "message": "Shown in logs only",
+            "current": null
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "files still missing",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "release_incomplete",
+            "message": "Shown in logs only",
+            "missing": [
+              "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "the draft ends",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "kind": "app",
+          "address": "trip-planner-saurav",
+          "url": "https://trip-planner-saurav.nessa.page",
+          "mode": "public",
+          "options": {
+            "copies": false,
+            "searchable": false
+          },
+          "room": "room_11111111111111111111111111111111",
+          "standing": {
+            "state": "live",
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sinceMs": 1797926400000
+          },
+          "draft": null,
+          "stoppedByNessa": false,
+          "revision": 2,
+          "createdAtMs": 1797926300000
+        }
+      }
+    },
+    {
+      "operation": "readPageToCopy",
+      "name": "an app anyone may copy",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": {
+          "kind": "app",
+          "release": {
+            "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "createdBy": "user_2abc",
+            "createdAtMs": 1797926350000,
+            "lastLiveAtMs": 1797926400000,
+            "content": {
+              "mode": "public",
+              "files": [
+                {
+                  "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                  "bytes": 5120,
+                  "path": "index.html",
+                  "mediaType": "text/html"
+                },
+                {
+                  "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                  "bytes": 900,
+                  "path": "js/app.js",
+                  "mediaType": "text/javascript"
+                }
+              ]
+            },
+            "missing": []
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageToCopy",
+      "name": "copies are off",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "copies_off",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "readPageToCopy",
+      "name": "no such page, or a private one",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "one file",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "the page was taken down and published again",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "release_gone",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a role that may not do this",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a request id used for another change",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "publishing is paused",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "publishing",
+            "forEveryone": false
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a version that was removed",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 410,
+        "body": {
+          "error": {
+            "code": "release_gone",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "setDraft",
+      "name": "a page Nessa stopped",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_99999999999999999999999999999999",
+          "release": "release_dddddddddddddddddddddddddddddddd",
+          "replaces": null,
+          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "page_stopped",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "a role that may not do this",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "a request id used for another change",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "closeDraft",
+      "name": "no such page, or no role on it",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_88888888888888888888888888888888",
+          "release": "release_dddddddddddddddddddddddddddddddd"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "no such page, or a private one",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      }
+    },
+    {
+      "operation": "downloadFileToCopy",
+      "name": "copies were turned off meanwhile",
+      "request": {
+        "path": {
+          "address": "trip-planner-saurav",
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      },
+      "answer": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "copies_off",
+            "message": "Shown in logs only"
+          }
+        }
+      }
     }
   ],
   "unlock": [
@@ -9190,6 +9812,7 @@
           "artifact": "00000000000000000000000000000001",
           "revision": 1,
           "details": {
+            "change": 7,
             "conversationId": "00000000-0000-4000-8000-000000000001",
             "chatTitle": "Launch",
             "files": [

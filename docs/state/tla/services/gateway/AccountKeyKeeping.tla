@@ -14,8 +14,8 @@
 \* Each computer's vault is locked to a recovery code. A new code is made on
 \* one computer. Its vault keeps a mark until the service holds the lock for
 \* the new code and no longer the old one.
-\* After any change the artifact keys are locked again. A device remembers for
-\* which revision it finished that.
+\* What the person chose, and locking the artifact keys again, are in
+\* AccountKeyChoices.
 EXTENDS Naturals, Sequences
 
 CONSTANTS MaxRevision, MaxCode, MaxSecret
@@ -31,8 +31,6 @@ JoinOnce == TRUE
 ClearOnlyWhenStored == TRUE
 KeepNewCodeOverStored == TRUE
 RemovalMakesANewKey == TRUE
-FinishWhatWasStarted == TRUE
-NewDeviceChecksKeys == TRUE
 
 VARIABLES
   record,   \* every record the service ever held, the last one current
@@ -47,14 +45,11 @@ VARIABLES
   mark,     \* the vault's "needs locking again"
   codes,    \* how many codes were ever made
   made,     \* the last code made on each computer, only to state a rule
-  run,      \* the revision a device is locking artifact keys for
-  settled,  \* the revision it finished that for
-  keysFor,  \* the revision the artifact keys are locked for
   part      \* what this run looks at, chosen once so each part stays small
 vars == <<record, sent, secrets, first, secret, seen, top, view, code, mark,
-          codes, made, run, settled, keysFor, part>>
+          codes, made, part>>
 
-Parts == {"devices", "codes", "removals", "keys"}
+Parts == {"devices", "codes", "removals"}
 Nothing == [version |-> 0, secret |-> 0, locks |-> {}, recovery |-> 0]
 Current == IF record = <<>> THEN Nothing ELSE record[Len(record)]
 At(revision) == IF revision = 0 THEN Nothing ELSE record[revision]
@@ -81,14 +76,10 @@ TypeOK ==
   /\ mark \in [Devices -> BOOLEAN]
   /\ codes \in 0..MaxCode
   /\ made \in [Devices -> 0..MaxCode]
-  /\ run \in [Devices -> 0..MaxRevision]
-  /\ settled \in [Devices -> 0..MaxRevision]
-  /\ keysFor \in 0..MaxRevision
   /\ part \in Parts
 
 Started == [version |-> 1, secret |-> 1, locks |-> Devices, recovery |-> 1]
-StartsIn == IF part = "removals" THEN Devices
-            ELSE IF part = "keys" THEN {"one"} ELSE {}
+StartsIn == IF part = "removals" THEN Devices ELSE {}
 
 Init ==
   /\ part \in Parts
@@ -104,9 +95,6 @@ Init ==
   /\ mark = [d \in Devices |-> FALSE]
   /\ made = [d \in Devices |-> 0]
   /\ codes = IF part = "codes" THEN 0 ELSE MaxCode
-  /\ run = [d \in Devices |-> 0]
-  /\ settled = seen
-  /\ keysFor = IF StartsIn = {} THEN 0 ELSE 1
 
 In(d) == secret[d] > 0 /\ view[d] > 0
 Send(base, to) == sent' = sent \cup {[base |-> base, to |-> to]}
@@ -117,7 +105,6 @@ Handed(d) == {change.to.secret : change \in
 
 keep_device == <<first, secret, seen, top, view>>
 keep_codes == <<code, mark, codes, made>>
-keep_keys == <<run, settled, keysFor>>
 
 \* A new recovery code, made on this computer. The old one opens this vault
 \* no longer.
@@ -127,7 +114,7 @@ NewCode(d) ==
   /\ code' = [code EXCEPT ![d] = codes + 1]
   /\ mark' = [mark EXCEPT ![d] = TRUE]
   /\ made' = [made EXCEPT ![d] = codes + 1]
-  /\ UNCHANGED <<record, sent, secrets, keep_device, keep_keys, part>>
+  /\ UNCHANGED <<record, sent, secrets, keep_device, part>>
 
 \* The first key of the account. Trying again uses the secret that was saved.
 MakeFirst(d) ==
@@ -140,7 +127,7 @@ MakeFirst(d) ==
        /\ secrets' = IF new > secrets THEN new ELSE secrets
        /\ first' = [first EXCEPT ![d] = new]
        /\ Send(0, [version |-> 1, secret |-> new, locks |-> {d}, recovery |-> code[d]])
-  /\ UNCHANGED <<record, secret, seen, top, view, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<record, secret, seen, top, view, keep_codes, part>>
 
 \* The device reads the first record and finds the key it made, or another's.
 FindsFirst(d) ==
@@ -153,7 +140,7 @@ FindsFirst(d) ==
           /\ top' = [top EXCEPT ![d] = 1]
           /\ view' = [view EXCEPT ![d] = 1]
      ELSE UNCHANGED <<secret, seen, top, view>>
-  /\ UNCHANGED <<record, sent, secrets, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<record, sent, secrets, keep_codes, part>>
 
 \* The device that lets another in, after the approval said yes.
 LetIn(d) ==
@@ -161,7 +148,7 @@ LetIn(d) ==
   /\ In(d)
   /\ \E other \in Acting \ At(view[d]).locks:
        Send(view[d], [At(view[d]) EXCEPT !.locks = @ \cup {other}])
-  /\ UNCHANGED <<record, secrets, keep_device, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<record, secrets, keep_device, keep_codes, part>>
 
 \* Shutting a lost device out makes a new account secret.
 Remove(d) ==
@@ -178,7 +165,7 @@ Remove(d) ==
          /\ secrets' = IF new > secrets THEN new ELSE secrets
          /\ Send(view[d], [At(view[d]) EXCEPT !.version = @ + 1, !.secret = new,
                                               !.locks = @ \ {other}])
-  /\ UNCHANGED <<record, keep_device, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<record, keep_device, keep_codes, part>>
 
 LockForNewCode(d) ==
   /\ In(d)
@@ -186,7 +173,7 @@ LockForNewCode(d) ==
   /\ At(view[d]).recovery # code[d]
   /\ Send(view[d], [At(view[d]) EXCEPT !.recovery = code[d]])
   /\ mark' = [mark EXCEPT ![d] = ClearOnlyWhenStored]
-  /\ UNCHANGED <<record, secrets, keep_device, code, codes, made, keep_keys, part>>
+  /\ UNCHANGED <<record, secrets, keep_device, code, codes, made, part>>
 
 \* The service stores a change it was sent, now or much later, or never.
 Arrives(change) ==
@@ -194,7 +181,7 @@ Arrives(change) ==
   /\ Len(record) < MaxRevision
   /\ \A i \in 1..Len(record): record[i] # change.to
   /\ record' = Append(record, change.to)
-  /\ UNCHANGED <<sent, secrets, keep_device, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<sent, secrets, keep_device, keep_codes, part>>
 
 \* A read of any record the service cares to show. A device that is in follows
 \* it when it is named there. Otherwise it was shut out, drops the secret, and
@@ -209,8 +196,7 @@ Reads(d, revision) ==
             IF named \/ RememberWhenShutOut
             THEN (IF revision > @ THEN revision ELSE @) ELSE 0]
        /\ top' = [top EXCEPT ![d] = IF revision > @ THEN revision ELSE @]
-       /\ settled' = [settled EXCEPT ![d] = IF named THEN @ ELSE 0]
-  /\ UNCHANGED <<record, sent, secrets, first, keep_codes, run, keysFor, part>>
+  /\ UNCHANGED <<record, sent, secrets, first, keep_codes, part>>
 
 \* A device that was let in, after both screens were confirmed. The approval
 \* is its own model; what it gives is a trusted secret. It counts once.
@@ -225,8 +211,7 @@ Joins(d, revision) ==
   /\ seen' = [seen EXCEPT ![d] = IF revision > @ THEN revision ELSE @]
   /\ top' = [top EXCEPT ![d] = IF revision > @ THEN revision ELSE @]
   /\ view' = [view EXCEPT ![d] = revision]
-  /\ settled' = [settled EXCEPT ![d] = IF NewDeviceChecksKeys THEN 0 ELSE revision]
-  /\ UNCHANGED <<record, sent, secrets, first, keep_codes, run, keysFor, part>>
+  /\ UNCHANGED <<record, sent, secrets, first, keep_codes, part>>
 
 \* A device that has the recovery code, and nothing else, starts from a record
 \* no older than what it saw before.
@@ -238,7 +223,7 @@ Recovers(d, revision) ==
   /\ LET to == [record[revision] EXCEPT !.locks = @ \cup {d}] IN
        /\ d \notin record[revision].locks
        /\ Send(revision, to)
-  /\ UNCHANGED <<record, secrets, keep_device, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<record, secrets, keep_device, keep_codes, part>>
 
 \* Reading back a record that has the lock for this vault's code and only it.
 ClearMark(d) ==
@@ -246,7 +231,7 @@ ClearMark(d) ==
   /\ In(d)
   /\ At(view[d]).recovery = code[d]
   /\ mark' = [mark EXCEPT ![d] = FALSE]
-  /\ UNCHANGED <<record, sent, secrets, keep_device, code, codes, made, keep_keys, part>>
+  /\ UNCHANGED <<record, sent, secrets, keep_device, code, codes, made, part>>
 
 \* The person's one code changed on another computer.
 TakePersonsCode(d) ==
@@ -255,43 +240,16 @@ TakePersonsCode(d) ==
   /\ In(d)
   /\ At(view[d]).recovery # code[d]
   /\ code' = [code EXCEPT ![d] = At(view[d]).recovery]
-  /\ UNCHANGED <<record, sent, secrets, keep_device, mark, codes, made, keep_keys, part>>
-
-\* Any change to the record made elsewhere, for the part about artifact keys.
-OtherChange ==
-  /\ part = "keys"
-  /\ Len(record) < MaxRevision
-  /\ secrets < MaxSecret
-  /\ secrets' = secrets + 1
-  /\ record' = Append(record, [Current EXCEPT !.version = @ + 1, !.secret = secrets + 1,
-                                             !.locks = {"one", "two"}])
-  /\ UNCHANGED <<sent, keep_device, keep_codes, keep_keys, part>>
-
-StartsLockingKeys(d) ==
-  /\ part = "keys"
-  /\ In(d)
-  /\ settled[d] # view[d]
-  /\ run[d] = 0
-  /\ run' = [run EXCEPT ![d] = view[d]]
-  /\ UNCHANGED <<record, sent, secrets, keep_device, keep_codes, settled, keysFor, part>>
-
-FinishesLockingKeys(d) ==
-  /\ run[d] > 0
-  /\ keysFor' = IF run[d] > keysFor THEN run[d] ELSE keysFor
-  /\ settled' = [settled EXCEPT ![d] =
-       IF ~In(d) THEN @ ELSE IF FinishWhatWasStarted THEN run[d] ELSE view[d]]
-  /\ run' = [run EXCEPT ![d] = 0]
-  /\ UNCHANGED <<record, sent, secrets, keep_device, keep_codes, part>>
+  /\ UNCHANGED <<record, sent, secrets, keep_device, mark, codes, made, part>>
 
 \* What was not saved is gone.
 Crash(d) ==
   /\ ~SaveTheFirstSecret
   /\ first[d] > 0
   /\ first' = [first EXCEPT ![d] = 0]
-  /\ UNCHANGED <<record, sent, secrets, secret, seen, top, view, keep_codes, keep_keys, part>>
+  /\ UNCHANGED <<record, sent, secrets, secret, seen, top, view, keep_codes, part>>
 
 Next ==
-  \/ OtherChange
   \/ \E change \in sent: Arrives(change)
   \/ \E d \in Acting:
        \/ NewCode(d)
@@ -302,8 +260,6 @@ Next ==
        \/ LockForNewCode(d)
        \/ ClearMark(d)
        \/ TakePersonsCode(d)
-       \/ StartsLockingKeys(d)
-       \/ FinishesLockingKeys(d)
        \/ Crash(d)
        \/ \E revision \in 1..Len(record):
             Reads(d, revision) \/ Joins(d, revision) \/ Recovers(d, revision)
@@ -344,7 +300,4 @@ UnmarkedMeansStored == \A d \in Devices:
 
 \* A marked vault keeps the code the person was just shown.
 NewCodeIsKept == \A d \in Devices: mark[d] => code[d] = made[d]
-
-\* A device that says it finished has seen the keys locked for that record.
-SettledMeansLocked == \A d \in Devices: part = "keys" => settled[d] <= keysFor
 ====

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use nessa_account_key_core::CopyLock;
 use nessa_cloud_contract::{
@@ -81,6 +83,10 @@ pub trait RecoveryCodes: Send + Sync {
     async fn take(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem>;
 
     fn read(&self, typed: &str) -> Option<SealingSecret>;
+}
+
+pub trait KeyServices: Send + Sync {
+    fn of(&self, session: &Session) -> Arc<dyn KeyDirectory>;
 }
 
 #[async_trait]

@@ -4,17 +4,17 @@ use std::sync::Arc;
 
 use axum::routing::any;
 use axum::Router;
-use nessa_account_key::application::{Initiator, KeyDirectory, Status, Upkept};
+use nessa_account_key::application::{Initiator, KeyDirectory, Session, Status, Upkept};
 use nessa_account_key::domain::{Kept, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
-    AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
+    AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef, KeyUse,
     LockForServersRequest, MakeArtifactKeyRequest, RemoveArtifactKeyRequest, SaveAccountKeyRequest,
     ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{approval_promise, to_text, ApprovalNonce, Asking};
-use support::served::{over_http, serve, served, TOKEN};
+use support::served::{over_http, serve, served, signed_in_as, TOKEN};
 use support::{account, caller, device, Cloud, OsEntropy};
 
 fn request(number: u8) -> String {
@@ -161,10 +161,9 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
             made.push(
                 laptop
                     .keys()
-                    .artifact_key_for(Initiator::Upkeep, &support::key_id(), None)
+                    .artifact_key_for(Initiator::Upkeep, &support::key_id(), KeyUse::Copy)
                     .await
                     .unwrap()
-                    .0
                     .key,
             );
         }
@@ -203,6 +202,7 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
                 key: format!("key_{:032x}", 1),
                 version: 1,
             },
+            r#use: KeyUse::Copy,
             previous_revision: None,
             holders: record.holders,
             signature: record.signature,
@@ -304,10 +304,9 @@ async fn a_whole_life_runs_over_the_network() {
     let there = desktop.keys_over(served(desktop.directory.clone()).await);
     here.create(caller()).await.unwrap();
     let key = here
-        .artifact_key_for(Initiator::Upkeep, &support::key_id(), None)
+        .artifact_key_for(Initiator::Upkeep, &support::key_id(), KeyUse::Copy)
         .await
-        .unwrap()
-        .0;
+        .unwrap();
     let asked = there.ask_to_be_let_in(caller()).await.unwrap();
     here.approvals().await.unwrap();
     let number = there
@@ -332,7 +331,7 @@ async fn a_whole_life_runs_over_the_network() {
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
     assert_eq!(here.status().await.unwrap().status, Status::Missing);
     let (opened, _) = there
-        .open_artifact_key(&account(1), &key.key.key, None, None)
+        .open_artifact_key(&account(1), &key.key.key, KeyUse::Copy, None, None)
         .await
         .unwrap();
     assert_eq!(opened.key.version, 2);
@@ -345,4 +344,22 @@ fn no_secret_is_printed() {
         zeroize::Zeroizing::new([171; 32]),
     ));
     assert!(!format!("{next:?}").contains("171"));
+}
+
+#[tokio::test]
+async fn a_connection_never_speaks_for_another_person() {
+    let services = support::served::services(Some(("http://127.0.0.1:1".to_owned(), TOKEN)));
+    let mine = services.of(&signed_in_as());
+    let theirs = services.of(&Session {
+        account: account(2),
+        ..signed_in_as()
+    });
+    assert_eq!(
+        mine.account_key().await,
+        Err(KeyServiceProblem::Unavailable)
+    );
+    assert_eq!(
+        theirs.account_key().await,
+        Err(KeyServiceProblem::SignInRequired)
+    );
 }

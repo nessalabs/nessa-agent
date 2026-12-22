@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use nessa_cloud_contract::{
     AccountKey, AccountKeyHolder, AccountPublicKey, AnswerApprovalRequest, Approval,
     ApprovalAnswer, ApprovalShown, ArtifactKey, AskForApprovalRequest, ChangeArtifactKeyRequest,
-    CloseApprovalRequest, KeyHolder, KeyRef, LockForServersRequest, LockedKey,
+    CloseApprovalRequest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
     MakeArtifactKeyRequest, OwnedKey, OwnedKeyPage, RemoveArtifactKeyRequest,
     SaveAccountKeyRequest, ServerAccess, ServerLock, ShowApprovalRequest,
 };
@@ -18,7 +18,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
-use crate::application::{Clock, KeyDirectory};
+use crate::application::{Clock, KeyDirectory, KeyServices, Session};
 use crate::domain::{follows, halves_of, KeyServiceProblem, APPROVAL_LASTS_MS};
 
 type Answer<Value> = Result<Value, KeyServiceProblem>;
@@ -48,6 +48,7 @@ pub enum Lie {
     Shown(ApprovalShown),
     Approvals(Vec<Approval>),
     NoServersListed,
+    NewestPerson(Box<AccountPublicKey>),
 }
 
 #[derive(Clone)]
@@ -89,7 +90,9 @@ pub struct StandInDirectory {
     waiting: Notify,
     answers_given: AtomicUsize,
     saves_sent: AtomicUsize,
+    server_locks: AtomicUsize,
     pause: Mutex<Option<Arc<Pause>>>,
+    pause_read: Mutex<Option<Arc<Pause>>>,
     at_read: Mutex<Option<Hook>>,
 }
 
@@ -127,7 +130,9 @@ impl StandInKeyService {
             waiting: Notify::new(),
             answers_given: AtomicUsize::new(0),
             saves_sent: AtomicUsize::new(0),
+            server_locks: AtomicUsize::new(0),
             pause: Mutex::default(),
+            pause_read: Mutex::default(),
             at_read: Mutex::default(),
         })
     }
@@ -195,6 +200,16 @@ impl StandInDirectory {
         if let Some(hook) = hook {
             hook();
         }
+    }
+
+    pub fn pause_at_read(&self) -> Arc<Pause> {
+        let pause = Arc::new(Pause::default());
+        *hold(&self.pause_read) = Some(pause.clone());
+        pause
+    }
+
+    pub fn server_locks(&self) -> usize {
+        self.server_locks.load(Ordering::SeqCst)
     }
 
     pub fn saves_sent(&self) -> usize {
@@ -267,6 +282,14 @@ impl StandInDirectory {
             Ok(answer)
         })
         .await
+    }
+}
+
+async fn waits(at: &Mutex<Option<Arc<Pause>>>) {
+    let pause = hold(at).take();
+    if let Some(pause) = pause {
+        pause.reached.notify_one();
+        pause.go_on.notified().await;
     }
 }
 
@@ -405,6 +428,7 @@ fn check_holders(
     stored: &Stored,
     owner: &str,
     key: &KeyRef,
+    made_for: KeyUse,
     revision: u64,
     holders: &[LockedKey],
     signature: &str,
@@ -439,7 +463,8 @@ fn check_holders(
     if version != newest {
         return Err(KeyServiceProblem::AccountKeyReplaced { newest });
     }
-    let statement = artifact_key_statement(owner, key, revision, holders).map_err(refused)?;
+    let statement =
+        artifact_key_statement(owner, key, made_for, revision, holders).map_err(refused)?;
     let signing = from_text_32(&account.public_key.signing).map_err(refused)?;
     if signed_by(
         &signing,
@@ -468,6 +493,7 @@ fn reads(record: &ArtifactKey, account: &str) -> bool {
 fn owned(record: &ArtifactKey) -> OwnedKey {
     OwnedKey {
         key: record.key.clone(),
+        r#use: record.r#use,
         revision: record.revision,
         server_access: if servers_in(&record.holders) {
             ServerAccess::On
@@ -513,6 +539,14 @@ impl Stored {
     }
 }
 
+pub struct AlwaysTo(pub Arc<dyn KeyDirectory>);
+
+impl KeyServices for AlwaysTo {
+    fn of(&self, _: &Session) -> Arc<dyn KeyDirectory> {
+        self.0.clone()
+    }
+}
+
 #[async_trait]
 impl KeyDirectory for StandInDirectory {
     async fn account_key(&self) -> Answer<Option<AccountKey>> {
@@ -545,6 +579,9 @@ impl KeyDirectory for StandInDirectory {
         version: Option<u32>,
     ) -> Answer<Option<AccountPublicKey>> {
         self.reads();
+        if let (Lie::NewestPerson(key), None) = (hold(&self.lie).clone(), version) {
+            return Ok(Some(*key));
+        }
         self.answers(|stored, _| {
             Ok(stored.accounts.get(account).and_then(|history| {
                 history
@@ -727,6 +764,7 @@ impl KeyDirectory for StandInDirectory {
 
     async fn artifact_key(&self, key: &str, version: Option<u32>) -> Answer<Option<ArtifactKey>> {
         self.reads();
+        waits(&self.pause_read).await;
         let lie = hold(&self.lie).clone();
         let hides = matches!(lie, Lie::NoArtifactKeyOnce);
         if hides {
@@ -755,11 +793,7 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn make_artifact_key(&self, request: &MakeArtifactKeyRequest) -> Answer<ArtifactKey> {
-        let pause = hold(&self.pause).take();
-        if let Some(pause) = pause {
-            pause.reached.notify_one();
-            pause.go_on.notified().await;
-        }
+        waits(&self.pause).await;
         self.once("artifacts", &request.request_id, request, |stored, _| {
             let newest = stored
                 .keys
@@ -782,6 +816,9 @@ impl KeyDirectory for StandInDirectory {
                     });
                 }
             }
+            if newest.is_some_and(|newest| newest.r#use != request.r#use) {
+                return Err(KeyServiceProblem::Refused);
+            }
             let used = stored.used.get(&request.key.key).copied().unwrap_or(0);
             if request.key.version != used + 1 {
                 return Err(KeyServiceProblem::Refused);
@@ -790,12 +827,14 @@ impl KeyDirectory for StandInDirectory {
                 stored,
                 &self.account,
                 &request.key,
+                request.r#use,
                 1,
                 &request.holders,
                 &request.signature,
             )?;
             let record = ArtifactKey {
                 owner: self.account.clone(),
+                r#use: request.r#use,
                 key: request.key.clone(),
                 revision: 1,
                 holders: request.holders.clone(),
@@ -846,6 +885,7 @@ impl KeyDirectory for StandInDirectory {
                 stored,
                 &self.account,
                 key,
+                newest.r#use,
                 newest.revision + 1,
                 &request.holders,
                 &request.signature,
@@ -900,6 +940,7 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn lock_for_servers(&self, request: &LockForServersRequest) -> Answer<ServerLock> {
+        self.server_locks.fetch_add(1, Ordering::SeqCst);
         let secret = from_text_32(&request.secret).map_err(refused)?;
         let signing = from_text_32(&request.signing).map_err(refused)?;
         let locked = to_text(&[secret, signing].concat());

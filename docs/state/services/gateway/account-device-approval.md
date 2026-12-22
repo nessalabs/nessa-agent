@@ -130,4 +130,4 @@ Joining with the recovery code is not an approval. Its limit is in the
 
 ## Further reading
 
-- [Keep, replace and re-lock the account key](account-key-keeping.md)
+- [Keep and replace the account key](account-key-keeping.md)

@@ -1,4 +1,4 @@
-use nessa_account_key_core::{may_answer, Joining, LettingIn, Seen};
+use nessa_account_key_core::{may_answer, Joining, LettingIn};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
     AskForApprovalRequest, CloseApprovalRequest, ShowApprovalRequest,
@@ -9,12 +9,12 @@ use nessa_cloud_sealing::{
 };
 
 use super::{
-    keys::{In, Open},
+    keys::{In, Open, Trusted},
     AccountKeys, Action, Caller, Initiator, Session, Status, StatusView,
 };
 use crate::domain::{
-    earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
-    KeptLettingIn, KeyServiceProblem, APPROVAL_LASTS_MS, DEVICE_PREFIX,
+    devices_of, earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept,
+    KeptJoining, KeptLettingIn, KeyServiceProblem, APPROVAL_LASTS_MS, DEVICE_PREFIX,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -220,12 +220,6 @@ fn ends(kept: &mut Kept, approval: &str) {
     }
 }
 
-fn finished_for(kept: &Kept, now: &In) -> bool {
-    kept.settled.is_some_and(|settled| {
-        settled.seen.version == now.version() && settled.server_access == now.has_servers()
-    })
-}
-
 impl AccountKeys {
     pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
@@ -236,10 +230,10 @@ impl AccountKeys {
         let found = self.refresh(&mut open).await?;
         if let Some(now) = found {
             return Ok(StatusView {
-                status: if finished_for(&open.kept, &now) {
-                    Status::Ready
-                } else {
+                status: if open.kept.keys_left() {
                     Status::Changing
+                } else {
+                    Status::Ready
                 },
                 server_access: Some(now.has_servers()),
                 joining: None,
@@ -248,11 +242,12 @@ impl AccountKeys {
         let joining = joining_view(&open)?;
         let status = if joining.is_some() {
             Status::Waiting
-        } else if self.world.directory.account_key().await?.is_some() {
+        } else if open.directory.account_key().await?.is_some() {
             Status::Missing
         } else {
             Status::NoneYet
         };
+        self.still(&open.session, open.generation)?;
         Ok(StatusView {
             status,
             server_access: None,
@@ -272,7 +267,7 @@ impl AccountKeys {
                 if self.refresh(&mut open).await?.is_some() {
                     return Err(AccountKeyProblem::AlreadyExists);
                 }
-                if self.world.directory.account_key().await?.is_none() {
+                if open.directory.account_key().await?.is_none() {
                     return Err(AccountKeyProblem::Missing);
                 }
                 open.kept.joining = Some(KeptJoining {
@@ -344,7 +339,7 @@ impl AccountKeys {
                 };
                 self.save(&open).await?;
                 if let Some(approval) = joining.approval {
-                    self.close(&approval).await?;
+                    self.close(&open, &approval).await?;
                 }
                 Ok(())
             },
@@ -352,9 +347,9 @@ impl AccountKeys {
         .await
     }
 
-    async fn close(&self, approval: &str) -> Result<(), AccountKeyProblem> {
+    async fn close(&self, open: &Open, approval: &str) -> Result<(), AccountKeyProblem> {
         for _ in 0..2 {
-            let found = self.world.directory.approval(approval).await?;
+            let found = open.directory.approval(approval).await?;
             let Some(record) = found.map(read).transpose()? else {
                 return Ok(());
             };
@@ -365,12 +360,7 @@ impl AccountKeys {
                 request_id: new_id(&*self.world.entropy, "request_")?,
                 revision: record.revision,
             };
-            match self
-                .world
-                .directory
-                .close_approval(approval, &request)
-                .await
-            {
+            match open.directory.close_approval(approval, &request).await {
                 Ok(()) | Err(KeyServiceProblem::NotFound) => return Ok(()),
                 Err(KeyServiceProblem::Changed { .. }) => {}
                 Err(problem) => return Err(problem.into()),
@@ -399,16 +389,14 @@ impl AccountKeys {
         let device = open.session.device.clone();
         let sealing = public_half(&open.kept.sealing)?;
         let record = match &joining.approval {
-            Some(approval) => self
-                .world
+            Some(approval) => open
                 .directory
                 .approval(approval)
                 .await?
                 .map(read)
                 .transpose()?,
             None => Some(read(
-                self.world
-                    .directory
+                open.directory
                     .ask_for_approval(&AskForApprovalRequest {
                         request_id: joining.request.clone(),
                         device: device.clone(),
@@ -451,12 +439,7 @@ impl AccountKeys {
                 nonce: to_text(joining.nonce.expose()),
             },
         };
-        match self
-            .world
-            .directory
-            .show_approval(&record.approval, &shown)
-            .await
-        {
+        match open.directory.show_approval(&record.approval, &shown).await {
             Ok(_) | Err(KeyServiceProblem::Changed { .. }) => Ok(()),
             Err(KeyServiceProblem::NotFound) => self.stop_joining(open).await,
             Err(problem) => Err(problem.into()),
@@ -479,14 +462,15 @@ impl AccountKeys {
         if self.world.clock.now_ms() >= joining.expires_at_ms + APPROVAL_LASTS_MS {
             return self.stop_joining(open).await;
         }
-        let trusted = Seen {
+        let trusted = Trusted {
             version: answer.version,
-            revision: 0,
+            halves: answer.halves,
+            accepted: None,
         };
-        let Some(record) = self.world.directory.account_key().await? else {
+        let Some(record) = open.directory.account_key().await? else {
             return Ok(());
         };
-        let Ok(found) = self.check(open, (trusted, answer.halves), record).await? else {
+        let Ok(found) = self.check(open, trusted, record).await? else {
             return Ok(());
         };
         let answered = earlier_secret(&found.record, &found.secret, answer.version)?;
@@ -509,7 +493,7 @@ impl AccountKeys {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
         let now = self.is_in(&mut open).await?;
-        let listed = self.world.directory.approvals().await?;
+        let listed = open.directory.approvals().await?;
         let time = self.world.clock.now_ms();
         let before = open.kept.letting_in.len();
         open.kept
@@ -567,6 +551,7 @@ impl AccountKeys {
                     expires_at_ms: record.expires_at_ms.min(time + APPROVAL_LASTS_MS),
                     counts_until_ms: time + APPROVAL_LASTS_MS,
                     over: false,
+                    sent: false,
                     answer_request: new_id(&*self.world.entropy, "request_")?,
                     answer: Answered {
                         by: open.session.device.clone(),
@@ -628,8 +613,7 @@ impl AccountKeys {
                 },
             },
         };
-        match self
-            .world
+        match open
             .directory
             .answer_approval(&one.approval, &request)
             .await
@@ -677,6 +661,10 @@ impl AccountKeys {
                     .may_let_in(same, time, one.expires_at_ms)
                     .ok_or(AccountKeyProblem::ApprovalNumberWrong)?;
                 let (half, _) = read_shown(shown)?;
+                for sent in &mut open.kept.letting_in {
+                    sent.sent |= sent.approval == approval;
+                }
+                self.save(&open).await?;
                 self.change(&mut open, |now| {
                     let is_named = now.record.locks.iter().any(|lock| {
                         matches!(&lock.holder,
@@ -713,15 +701,24 @@ impl AccountKeys {
                 approval: approval.to_owned(),
             },
             async {
-                if !open
+                let one = open
                     .kept
                     .letting_in
                     .iter()
-                    .any(|one| one.approval == approval && !one.over)
-                {
-                    return Err(AccountKeyProblem::ApprovalNotFound);
+                    .find(|one| one.approval == approval && !one.over)
+                    .cloned()
+                    .ok_or(AccountKeyProblem::ApprovalNotFound)?;
+                if one.sent {
+                    let mut tried = false;
+                    self.replace(&mut open, |_, now| {
+                        let named = devices_of(&now.record).any(|device| device == one.device);
+                        let first = !std::mem::replace(&mut tried, true);
+                        Ok((first || named)
+                            .then(|| (Some(one.device.clone()), now.record.server_access)))
+                    })
+                    .await?;
                 }
-                self.close(approval).await?;
+                self.close(&open, approval).await?;
                 ends(&mut open.kept, approval);
                 self.save(&open).await
             },

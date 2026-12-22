@@ -193,6 +193,7 @@ pub type ArtifactId = String;
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactKey {
     pub owner: AccountId,
+    pub r#use: KeyUse,
     pub key: KeyRef,
     pub revision: Revision,
     pub holders: Vec<LockedKey>,
@@ -275,6 +276,13 @@ pub struct CloseApprovalRequest {
     pub revision: Revision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseDraftRequest {
+    pub request_id: RequestId,
+    pub release: ReleaseId,
+}
+
 pub type ConnectionId = String;
 
 pub type ContentsDigest = String;
@@ -299,7 +307,9 @@ pub type CopyAttempt = u64;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CopyDetails {
-    pub conversation_id: String,
+    pub change: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_title: Option<String>,
     pub files: Vec<CopyFile>,
@@ -425,6 +435,18 @@ pub struct DeleteSaveRequest {
 pub type DeviceId = String;
 
 pub type Digest = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub release: ReleaseId,
+    pub room: RoomId,
+    pub address: PageAddress,
+    pub url: String,
+    pub over: Option<ReleaseId>,
+    pub by: AccountId,
+    pub at_ms: TimeMs,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -563,6 +585,14 @@ pub type KeyId = String;
 pub struct KeyRef {
     pub key: KeyId,
     pub version: KeyVersion,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum KeyUse {
+    #[serde(rename = "copy")]
+    Copy,
+    #[serde(rename = "page")]
+    Page,
 }
 
 pub type KeyVersion = u32;
@@ -877,6 +907,7 @@ pub type LockedSecret = String;
 pub struct MakeArtifactKeyRequest {
     pub request_id: RequestId,
     pub key: KeyRef,
+    pub r#use: KeyUse,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_revision: Option<Revision>,
     pub holders: Vec<LockedKey>,
@@ -990,6 +1021,7 @@ pub struct OwnCopyName {
 #[serde(rename_all = "camelCase")]
 pub struct OwnedKey {
     pub key: KeyRef,
+    pub r#use: KeyUse,
     pub revision: Revision,
     pub server_access: ServerAccess,
     pub account_key_version: AccountKeyVersion,
@@ -1013,6 +1045,7 @@ pub struct Page {
     pub options: PageOptions,
     pub room: RoomId,
     pub standing: PageStanding,
+    pub draft: Option<Draft>,
     pub stopped_by_nessa: bool,
     pub revision: Revision,
     pub created_at_ms: TimeMs,
@@ -1085,6 +1118,31 @@ pub enum PageStanding {
     },
     #[serde(rename = "taken_down", rename_all = "camelCase")]
     TakenDown { since_ms: TimeMs },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageToCopy {
+    pub kind: PageKind,
+    pub release: Release,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageVisitDay {
+    pub start_ms: TimeMs,
+    pub opens: u64,
+    pub from: VisitSources,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageVisits {
+    pub page: PageId,
+    pub days: Vec<PageVisitDay>,
+    pub people_this_week: u64,
+    pub people_this_month: u64,
+    pub read_at_ms: TimeMs,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1355,6 +1413,15 @@ pub type ServiceName = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SetDraftRequest {
+    pub request_id: RequestId,
+    pub release: ReleaseId,
+    pub replaces: Option<ReleaseId>,
+    pub over: Option<ReleaseId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SharedLimits {
     pub revision: Revision,
     pub settings: SharedSettings,
@@ -1589,6 +1656,16 @@ pub type Username = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VisitSources {
+    pub direct: u64,
+    pub whatsapp: u64,
+    pub email: u64,
+    pub search: u64,
+    pub other: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VisitorSignedIn {
     pub token: SignedToken,
     pub expires_at_ms: TimeMs,
@@ -1619,10 +1696,17 @@ pub enum Refusal {
     Changed { message: String, current: Revision },
     #[serde(rename = "content_missing", rename_all = "camelCase")]
     ContentMissing { message: String },
+    #[serde(rename = "copies_off", rename_all = "camelCase")]
+    CopiesOff { message: String },
     #[serde(rename = "copies_stopped", rename_all = "camelCase")]
     CopiesStopped { message: String },
     #[serde(rename = "cursor_expired", rename_all = "camelCase")]
     CursorExpired { message: String },
+    #[serde(rename = "draft_changed", rename_all = "camelCase")]
+    DraftChanged {
+        message: String,
+        current: Option<Draft>,
+    },
     #[serde(rename = "forbidden", rename_all = "camelCase")]
     Forbidden { message: String },
     #[serde(rename = "host_changed", rename_all = "camelCase")]
@@ -1988,6 +2072,16 @@ pub const LIST_PAGES: Route = Route {
     path: "/_api/v1/pages",
 };
 
+pub const READ_PAGE_TO_COPY: Route = Route {
+    method: "GET",
+    path: "/_api/v1/pages-to-copy/{address}",
+};
+
+pub const DOWNLOAD_FILE_TO_COPY: Route = Route {
+    method: "GET",
+    path: "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
+};
+
 pub const READ_PAGE: Route = Route {
     method: "GET",
     path: "/_api/v1/pages/{page}",
@@ -1996,6 +2090,16 @@ pub const READ_PAGE: Route = Route {
 pub const DELETE_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/pages/{page}/delete",
+};
+
+pub const SET_DRAFT: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/draft",
+};
+
+pub const CLOSE_DRAFT: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/draft/close",
 };
 
 pub const CHANGE_PAGE_MODE: Route = Route {
@@ -2041,6 +2145,11 @@ pub const SWITCH_PAGE: Route = Route {
 pub const TAKE_DOWN_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/pages/{page}/take-down",
+};
+
+pub const READ_PAGE_VISITS: Route = Route {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/visits",
 };
 
 pub const LIST_UNLOCKS: Route = Route {

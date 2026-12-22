@@ -49,16 +49,6 @@ export const probes = [
     "OneFirstKey",
     "ShutOutStaysOut",
   ]),
-  without(
-    "FinishWhatWasStarted",
-    "Call the newest record finished instead of the one started for",
-    ["SettledMeansLocked"],
-  ),
-  without(
-    "NewDeviceChecksKeys",
-    "Let a new device assume the artifact keys are locked again",
-    ["SettledMeansLocked"],
-  ),
   reaches("NeverRemoved", "A device can be shut out"),
   reaches("NeverSettled", "Both devices end with the second code"),
   reaches(

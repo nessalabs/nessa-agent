@@ -7,9 +7,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use nessa_account_key::application::KeyDirectory;
+use nessa_account_key::application::{KeyDirectory, KeyServices, Session};
 use nessa_account_key::domain::KeyServiceProblem;
-use nessa_account_key::infrastructure::http::{HttpKeyDirectory, ServiceAccess, ServiceAccesses};
+use nessa_account_key::infrastructure::http::{HttpKeyServices, ServiceAccess, ServiceAccesses};
 use nessa_account_key::infrastructure::stand_in::StandInDirectory;
 use nessa_cloud_contract::{ApprovalPage, KeyRef};
 use serde::Serialize;
@@ -194,19 +194,31 @@ pub fn router(directory: Arc<StandInDirectory>) -> Router {
     Router::new().nest("/_api/v1/keys", keys)
 }
 
+pub fn signed_in_as() -> Session {
+    Session {
+        account: super::account(1),
+        device: super::device(1),
+    }
+}
+
 struct Access(Option<(String, &'static str)>);
 
 impl ServiceAccesses for Access {
-    fn current(&self) -> Option<ServiceAccess> {
-        self.0.as_ref().map(|(base, token)| ServiceAccess {
+    fn access(&self, session: &Session) -> Option<ServiceAccess> {
+        let mine = self.0.as_ref().filter(|_| *session == signed_in_as());
+        mine.map(|(base, token)| ServiceAccess {
             base: base.parse().unwrap(),
             token: Zeroizing::new((*token).to_owned()),
         })
     }
 }
 
-pub fn over_http(base: Option<(String, &'static str)>) -> Arc<HttpKeyDirectory> {
-    Arc::new(HttpKeyDirectory::new(Arc::new(Access(base))).unwrap())
+pub fn over_http(base: Option<(String, &'static str)>) -> Arc<dyn KeyDirectory> {
+    services(base).of(&signed_in_as())
+}
+
+pub fn services(base: Option<(String, &'static str)>) -> Arc<dyn KeyServices> {
+    Arc::new(HttpKeyServices::new(Arc::new(Access(base))).unwrap())
 }
 
 pub async fn serve(router: Router) -> String {
@@ -216,6 +228,6 @@ pub async fn serve(router: Router) -> String {
     format!("http://{address}")
 }
 
-pub async fn served(directory: Arc<StandInDirectory>) -> Arc<HttpKeyDirectory> {
+pub async fn served(directory: Arc<StandInDirectory>) -> Arc<dyn KeyDirectory> {
     over_http(Some((serve(router(directory)).await, TOKEN)))
 }

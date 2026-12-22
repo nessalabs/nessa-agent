@@ -1,14 +1,15 @@
 mod support;
 
-use std::sync::atomic::Ordering;
+use std::sync::{atomic::Ordering, Arc};
 
 use nessa_account_key::application::{
     Action, CopySignature, Initiator, KeySeen, Outcome, Status, UnsignedCopy, Upkept,
 };
 use nessa_account_key::domain::{devices_of, recovery_half, AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
-use nessa_cloud_contract::{ArtifactKey, ContentsDigest, KeyHolder, KeyRef};
+use nessa_cloud_contract::{ArtifactKey, ContentsDigest, KeyHolder, KeyRef, KeyUse};
 use support::{account, caller, half, Cloud};
+use tokio::sync::Notify;
 
 #[tokio::test]
 async fn spec_acctkey_013_the_first_key_needs_a_recovery_code() {
@@ -86,7 +87,7 @@ async fn spec_acctkey_014_losing_every_device_takes_the_recovery_code() {
     assert_eq!(new.keys().status().await.unwrap().status, Status::Ready);
     let (opened, _) = new
         .keys()
-        .open_artifact_key(&new.account, &key.key.key, None, None)
+        .open_artifact_key(&new.account, &key.key.key, KeyUse::Copy, None, None)
         .await
         .unwrap();
     assert_eq!(opened.secret.expose(), key.secret.expose());
@@ -173,7 +174,7 @@ async fn spec_acctkey_015_a_removed_device_is_out_and_things_made_later_stay_clo
     desktop.vault.put_back(&desktop.account, kept_by_thief);
     assert!(desktop
         .keys()
-        .open_artifact_key(&desktop.account, &old.key.key, None, None)
+        .open_artifact_key(&desktop.account, &old.key.key, KeyUse::Copy, None, None)
         .await
         .is_err());
     assert_eq!(desktop.secret(), None);
@@ -276,19 +277,19 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
         .unwrap();
     let (opened, seen) = friend
         .keys()
-        .open_artifact_key(&mine.account, id, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
         .await
         .unwrap();
     assert_eq!(opened.secret.expose(), key.secret.expose());
     assert!(other
         .keys()
-        .open_artifact_key(&mine.account, id, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
         .await
         .is_err());
     assert_eq!(
         friend
             .keys()
-            .open_artifact_key(&other.account, id, None, None)
+            .open_artifact_key(&other.account, id, KeyUse::Copy, None, None)
             .await
             .err(),
         Some(AccountKeyProblem::NotTrusted)
@@ -300,7 +301,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
     assert_eq!(
         friend
             .keys()
-            .open_artifact_key(&mine.account, id, None, Some(ahead))
+            .open_artifact_key(&mine.account, id, KeyUse::Copy, None, Some(ahead))
             .await
             .err(),
         Some(AccountKeyProblem::Service(KeyServiceProblem::Unavailable))
@@ -311,7 +312,7 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
         .unwrap();
     assert!(friend
         .keys()
-        .open_artifact_key(&mine.account, id, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
         .await
         .is_err());
 }
@@ -339,14 +340,14 @@ async fn spec_acctkey_017_people_keep_access_when_keys_are_replaced_and_leave_wh
     assert_eq!(mine.keys().keep_up().await, Ok(Upkept::Resting));
     let (opened, _) = friend
         .keys()
-        .open_artifact_key(&mine.account, id, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
         .await
         .unwrap();
     assert_eq!(opened.key.version, 2);
     assert_ne!(opened.secret.expose(), key.secret.expose());
     assert!(left
         .keys()
-        .open_artifact_key(&mine.account, id, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
         .await
         .is_err());
 }
@@ -578,6 +579,9 @@ async fn spec_acctkey_021_a_copy_is_the_owners_only_when_the_owner_signed_those_
     );
     let removed = cloud.next_device(&mine, 5).await;
     keys.remove_device(caller(), &removed.name).await.unwrap();
+    let is_signed = keys.copy_is_signed(&mine.account, copy, &signed).await;
+    assert_eq!(is_signed, Ok(true));
+    keys.keep_up().await.unwrap();
     assert_eq!(
         keys.copy_is_signed(&mine.account, copy, &signed).await,
         Err(AccountKeyProblem::KeyChanging)
@@ -701,7 +705,7 @@ async fn spec_acctkey_017_a_key_the_service_made_or_changed_is_never_used() {
         assert_eq!(
             reader
                 .keys()
-                .open_artifact_key(&mine.account, &id, None, None)
+                .open_artifact_key(&mine.account, &id, KeyUse::Copy, None, None)
                 .await
                 .err(),
             Some(AccountKeyProblem::NotTrusted)
@@ -1075,4 +1079,368 @@ async fn spec_acctkey_019_a_key_made_while_access_is_turned_on_reaches_the_serve
     assert!(!has_servers(&cloud, &id));
     assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
     assert!(has_servers(&cloud, &id));
+}
+
+#[tokio::test]
+async fn spec_acctkey_017_a_key_that_only_pretends_to_follow_is_not_shared_with() {
+    let cloud = Cloud::new();
+    let mine = cloud.first_device(1, 1, 1).await;
+    let friend = cloud.first_device(2, 2, 2).await;
+    let spare = cloud.next_device(&friend, 3).await;
+    let key = mine.new_key().await;
+    mine.keys().check_code(&friend.account).await.unwrap();
+    friend
+        .keys()
+        .remove_device(caller(), &spare.name)
+        .await
+        .unwrap();
+    let elsewhere = Cloud::new();
+    elsewhere.first_device(2, 2, 2).await;
+    let mut forged = elsewhere.service.history(&friend.account)[0]
+        .public_key
+        .clone();
+    forged.version = 2;
+    mine.directory.tell(Lie::NewestPerson(Box::new(forged)));
+    let shared = mine
+        .keys()
+        .share_artifact_key(caller(), &key.key.key, &friend.account)
+        .await;
+    assert!(matches!(
+        shared,
+        Err(AccountKeyProblem::PersonChanged { .. })
+    ));
+    mine.directory.tell(Lie::None);
+    mine.keys()
+        .share_artifact_key(caller(), &key.key.key, &friend.account)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_acctkey_019_an_old_list_does_not_bring_back_a_key_the_servers_had() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let id = support::key_id();
+    let key = laptop.key(&id).await.unwrap();
+    let old = cloud.service.versions(&id).pop().unwrap();
+    laptop
+        .keys()
+        .set_server_access(caller(), true)
+        .await
+        .unwrap();
+    laptop.keys().keep_up().await.unwrap();
+    assert!(has_servers(&cloud, &id));
+    laptop
+        .keys()
+        .set_server_access(caller(), false)
+        .await
+        .unwrap();
+    laptop.directory.tell(Lie::ArtifactKey(Box::new(old)));
+    let _ = laptop.keys().keep_up().await;
+    assert_eq!(
+        laptop.key(&id).await.err(),
+        Some(AccountKeyProblem::KeyChanging)
+    );
+    laptop.directory.tell(Lie::None);
+    assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
+    assert_ne!(
+        laptop.key(&id).await.unwrap().secret.expose(),
+        key.secret.expose()
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_019_nothing_more_goes_to_the_servers_once_access_is_off() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    for number in 0..6 {
+        let key = laptop.new_key().await;
+        cloud.copies.put(&format!("doc {number}"), &key, 1);
+    }
+    laptop
+        .keys()
+        .set_server_access(caller(), true)
+        .await
+        .unwrap();
+    laptop
+        .keys()
+        .remove_device(caller(), &desktop.name)
+        .await
+        .unwrap();
+    let (reached, go_on) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    *cloud.copies.pause.lock().unwrap() = Some((reached.clone(), go_on.clone()));
+    let (kept, at_off) = tokio::join!(laptop.keys().keep_up(), async {
+        reached.notified().await;
+        laptop
+            .keys()
+            .set_server_access(caller(), false)
+            .await
+            .unwrap();
+        go_on.notify_one();
+        laptop.directory.server_locks()
+    });
+    assert_eq!(kept, Ok(Upkept::Resting));
+    assert_eq!((at_off, laptop.directory.server_locks()), (1, 1));
+}
+
+#[tokio::test]
+async fn spec_acctkey_019_a_run_that_missed_a_key_does_not_count_as_finished() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    laptop.new_key().await;
+    laptop
+        .keys()
+        .set_server_access(caller(), true)
+        .await
+        .unwrap();
+    laptop.keys().keep_up().await.unwrap();
+    let id = support::key_id();
+    let make = laptop.directory.pause_at_make();
+    let (up, told) = (Notify::new(), Notify::new());
+    let (made, kept, ()) = tokio::join!(
+        async {
+            let made = laptop.key(&id).await;
+            told.notify_one();
+            made
+        },
+        async {
+            up.notified().await;
+            laptop.keys().keep_up().await
+        },
+        async {
+            make.reached.notified().await;
+            laptop
+                .keys()
+                .set_server_access(caller(), false)
+                .await
+                .unwrap();
+            let read = laptop.directory.pause_at_read();
+            up.notify_one();
+            read.reached.notified().await;
+            make.go_on.notify_one();
+            told.notified().await;
+            read.go_on.notify_one();
+        }
+    );
+    assert!(made.is_err());
+    kept.unwrap();
+    assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
+    assert!(!has_servers(&cloud, &id));
+}
+
+#[tokio::test]
+async fn spec_acctkey_023_a_choice_that_failed_can_not_come_back_after_the_opposite_one() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    cloud.service.hold_back_saves(true);
+    assert!(laptop
+        .keys()
+        .set_server_access(caller(), true)
+        .await
+        .is_err());
+    cloud.service.hold_back_saves(false);
+    let on = cloud.service.held_back().pop().unwrap();
+    laptop
+        .keys()
+        .set_server_access(caller(), false)
+        .await
+        .unwrap();
+    laptop.directory.tell(Lie::AccountKey(Box::new(on)));
+    assert!(laptop.keys().status().await.is_err());
+    laptop.directory.tell(Lie::None);
+    let status = laptop.keys().status().await.unwrap();
+    assert_eq!(status.server_access, Some(false));
+}
+
+#[tokio::test]
+async fn spec_acctkey_016_another_record_in_the_place_of_an_accepted_one_is_refused() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    cloud.service.hold_back_saves(true);
+    assert!(laptop
+        .keys()
+        .set_server_access(caller(), true)
+        .await
+        .is_err());
+    cloud.service.hold_back_saves(false);
+    let on = cloud.service.held_back().pop().unwrap();
+    let phone = cloud.next_device(&laptop, 2).await;
+    laptop.keys().keep_up().await.unwrap();
+    laptop.directory.tell(Lie::AccountKey(Box::new(on)));
+    assert!(laptop.keys().status().await.is_err());
+    assert!(laptop.key(&support::key_id()).await.is_err());
+    assert_eq!(laptop.directory.server_locks(), 0);
+    laptop.directory.tell(Lie::None);
+    assert_eq!(laptop.keys().devices().await.unwrap().len(), 2);
+    assert_eq!(phone.secret(), laptop.secret());
+}
+
+#[tokio::test]
+async fn spec_acctkey_019_keys_that_always_fail_do_not_keep_the_others_waiting() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    let mut made = Vec::new();
+    for number in 0..6 {
+        let key = laptop.new_key().await;
+        let copy = format!("doc {number}");
+        cloud.copies.put(&copy, &key, 1);
+        made.push((key.key.key, copy));
+    }
+    made.sort();
+    let bad = made[..3].iter().map(|(_, copy)| copy.clone());
+    cloud.copies.bad.lock().unwrap().extend(bad);
+    laptop
+        .keys()
+        .remove_device(caller(), &desktop.name)
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        assert!(laptop.keys().keep_up().await.is_err());
+    }
+    for (id, _) in &made[3..] {
+        let versions = cloud.service.versions(id);
+        assert_eq!(versions.last().unwrap().key.version, 2);
+    }
+}
+
+fn a_copy<'a>(key: &'a KeyRef, contents: &'a ContentsDigest) -> UnsignedCopy<'a> {
+    UnsignedCopy {
+        gateway: "gateway",
+        artifact: "report",
+        revision: 9,
+        key,
+        details: "AAAA",
+        contents,
+    }
+}
+
+#[tokio::test]
+async fn spec_acctkey_021_a_removed_device_signs_nothing_once_its_removal_is_finished() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let thief = cloud.next_device(&laptop, 2).await;
+    let before = thief.vault.kept(&thief.account);
+    let revision = before.held.as_ref().unwrap().accepted.seen.revision;
+    laptop
+        .keys()
+        .remove_device(caller(), &thief.name)
+        .await
+        .unwrap();
+    laptop.keys().keep_up().await.unwrap();
+    thief.vault.put_back(&thief.account, before);
+    thief.directory.tell(Lie::OldAccountKey(revision));
+    let key = KeyRef {
+        key: support::key_id(),
+        version: 1,
+    };
+    let contents = format!("sha256:{}", "cd".repeat(32));
+    let copy = a_copy(&key, &contents);
+    let forged = thief.keys().sign_copy(copy).await.unwrap();
+    assert_eq!(
+        laptop
+            .keys()
+            .copy_is_signed(&laptop.account, copy, &forged)
+            .await,
+        Err(AccountKeyProblem::KeyChanging)
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_015_a_removed_device_drops_the_key_when_the_audit_is_full() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    laptop
+        .keys()
+        .remove_device(caller(), &desktop.name)
+        .await
+        .unwrap();
+    desktop.audit.full.store(true, Ordering::SeqCst);
+    assert_eq!(
+        desktop.keys().status().await.err(),
+        Some(AccountKeyProblem::AuditUnavailable)
+    );
+    assert_eq!(desktop.secret(), None);
+}
+
+#[tokio::test]
+async fn spec_acctkey_018_a_list_of_people_is_not_told_after_signing_out() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let id = laptop.new_key().await.key.key;
+    laptop.sign_out_at_next_read();
+    assert_eq!(
+        laptop.keys().people_with_key(&id).await,
+        Err(AccountKeyProblem::NotConnected)
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    let keys = laptop.keys();
+    let (copy, page) = (support::key_id(), support::key_id());
+    laptop.key(&copy).await.unwrap();
+    keys.artifact_key_for(Initiator::Upkeep, &page, KeyUse::Page)
+        .await
+        .unwrap();
+    let refused = Some(AccountKeyProblem::NotTrusted);
+    assert_eq!(laptop.key(&page).await.err(), refused);
+    assert_eq!(
+        keys.open_artifact_key(&laptop.account, &copy, KeyUse::Page, None, None)
+            .await
+            .err(),
+        refused
+    );
+    let mut told = cloud.service.versions(&copy).pop().unwrap();
+    told.r#use = KeyUse::Page;
+    laptop.directory.tell(Lie::ArtifactKey(Box::new(told)));
+    assert_eq!(
+        keys.open_artifact_key(&laptop.account, &copy, KeyUse::Page, None, None)
+            .await
+            .err(),
+        refused
+    );
+    laptop.directory.tell(Lie::None);
+    let first = cloud.service.versions(&page)[0].key.clone();
+    cloud.service.use_versions(vec![first]);
+    keys.remove_device(caller(), &desktop.name).await.unwrap();
+    assert_eq!(keys.keep_up().await, Ok(Upkept::Resting));
+    let versions = cloud.service.versions(&page);
+    assert_eq!(versions.len(), 2);
+    assert!(versions.iter().all(|one| one.r#use == KeyUse::Page));
+}
+
+#[tokio::test]
+async fn spec_acctkey_019_open_work_is_told_when_its_key_is_replaced_on_every_device() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    let phone = cloud.next_device(&laptop, 3).await;
+    let id = support::key_id();
+    laptop.key(&id).await.unwrap();
+    for device in [&laptop, &desktop] {
+        device.keys().keep_up().await.unwrap();
+    }
+    let mut told: Vec<_> = [&laptop, &desktop]
+        .map(|device| device.keys().keys_replaced())
+        .into();
+    laptop
+        .keys()
+        .remove_device(caller(), &phone.name)
+        .await
+        .unwrap();
+    for (device, told) in [&laptop, &desktop].into_iter().zip(&mut told) {
+        assert!(!told.has_changed().unwrap());
+        device.keys().keep_up().await.unwrap();
+        assert!(told.has_changed().unwrap());
+        told.mark_unchanged();
+        assert_eq!(device.key(&id).await.unwrap().key.version, 2);
+        device.keys().keep_up().await.unwrap();
+        assert!(!told.has_changed().unwrap());
+    }
 }

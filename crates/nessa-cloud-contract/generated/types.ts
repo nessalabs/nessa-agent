@@ -186,6 +186,7 @@ export type ArtifactId = string
 
 export type ArtifactKey = {
   readonly owner: AccountId
+  readonly use: KeyUse
   readonly key: KeyRef
   readonly revision: Revision
   readonly holders: readonly (LockedKey)[]
@@ -281,6 +282,11 @@ export type CloseApprovalRequest = {
   readonly revision: Revision
 }
 
+export type CloseDraftRequest = {
+  readonly requestId: RequestId
+  readonly release: ReleaseId
+}
+
 export type ConnectionId = `connection_${string}`
 
 export type ContentMissing = {
@@ -289,6 +295,11 @@ export type ContentMissing = {
 }
 
 export type ContentsDigest = string
+
+export type CopiesOff = {
+  readonly code: "copies_off"
+  readonly message: string
+}
 
 export type CopiesStopped = {
   readonly code: "copies_stopped"
@@ -311,7 +322,8 @@ export type Copy = {
 export type CopyAttempt = number
 
 export type CopyDetails = {
-  readonly conversationId: string
+  readonly change: number
+  readonly conversationId?: string
   readonly chatTitle?: string
   readonly files: readonly (CopyFile)[]
 }
@@ -411,6 +423,22 @@ export type DeviceHolder = {
 export type DeviceId = `device_${string}`
 
 export type Digest = string
+
+export type Draft = {
+  readonly release: ReleaseId
+  readonly room: RoomId
+  readonly address: PageAddress
+  readonly url: string
+  readonly over: ReleaseId | null
+  readonly by: AccountId
+  readonly atMs: TimeMs
+}
+
+export type DraftChanged = {
+  readonly code: "draft_changed"
+  readonly message: string
+  readonly current: Draft | null
+}
 
 export type EarlierSecret = {
   readonly version: AccountKeyVersion
@@ -543,6 +571,8 @@ export type KeyReplaced = {
   readonly newest: KeyVersion
 }
 
+export type KeyUse = "copy" | "page"
+
 export type KeyVersion = number
 
 export type LimitChange = SharedLimitChange | PersonalLimitChange
@@ -662,6 +692,7 @@ export type LockedSecret = string
 export type MakeArtifactKeyRequest = {
   readonly requestId: RequestId
   readonly key: KeyRef
+  readonly use: KeyUse
   readonly previousRevision?: Revision
   readonly holders: readonly (LockedKey)[]
   readonly signature: Signature
@@ -755,6 +786,7 @@ export type OwnCopyName = {
 
 export type OwnedKey = {
   readonly key: KeyRef
+  readonly use: KeyUse
   readonly revision: Revision
   readonly serverAccess: ServerAccess
   readonly accountKeyVersion: AccountKeyVersion
@@ -774,6 +806,7 @@ export type Page = {
   readonly options: PageOptions
   readonly room: RoomId
   readonly standing: PageStanding
+  readonly draft: Draft | null
   readonly stoppedByNessa: boolean
   readonly revision: Revision
   readonly createdAtMs: TimeMs
@@ -810,6 +843,25 @@ export type PageStanding = Unpublished | Live | TakenDown
 export type PageStopped = {
   readonly code: "page_stopped"
   readonly message: string
+}
+
+export type PageToCopy = {
+  readonly kind: PageKind
+  readonly release: Release
+}
+
+export type PageVisitDay = {
+  readonly startMs: TimeMs
+  readonly opens: number
+  readonly from: VisitSources
+}
+
+export type PageVisits = {
+  readonly page: PageId
+  readonly days: readonly (PageVisitDay)[]
+  readonly peopleThisWeek: number
+  readonly peopleThisMonth: number
+  readonly readAtMs: TimeMs
 }
 
 export type PartsMissing = {
@@ -1129,6 +1181,13 @@ export type ServiceTokenClaims = {
   readonly expiresAtMs: TimeMs
 }
 
+export type SetDraftRequest = {
+  readonly requestId: RequestId
+  readonly release: ReleaseId
+  readonly replaces: ReleaseId | null
+  readonly over: ReleaseId | null
+}
+
 export type SharedLimitChange = {
   readonly kind: "shared"
   readonly requestId: RequestId
@@ -1337,6 +1396,14 @@ export type Username = string
 export type UsernameNeeded = {
   readonly code: "username_needed"
   readonly message: string
+}
+
+export type VisitSources = {
+  readonly direct: number
+  readonly whatsapp: number
+  readonly email: number
+  readonly search: number
+  readonly other: number
 }
 
 export type VisitorSignedIn = {
@@ -1590,11 +1657,29 @@ export type ListPagesQuery = {
   readonly limit?: number
 }
 
+export type ReadPageToCopyPath = {
+  readonly address: PageAddress
+}
+
+export type DownloadFileToCopyPath = {
+  readonly address: PageAddress
+  readonly release: ReleaseId
+  readonly digest: Digest
+}
+
 export type ReadPagePath = {
   readonly page: PageId
 }
 
 export type DeletePagePath = {
+  readonly page: PageId
+}
+
+export type SetDraftPath = {
+  readonly page: PageId
+}
+
+export type CloseDraftPath = {
   readonly page: PageId
 }
 
@@ -1641,6 +1726,10 @@ export type SwitchPagePath = {
 }
 
 export type TakeDownPagePath = {
+  readonly page: PageId
+}
+
+export type ReadPageVisitsPath = {
   readonly page: PageId
 }
 
@@ -2067,6 +2156,20 @@ export type Operations = {
     readonly answer: PagePage
     readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
+  readPageToCopy: {
+    readonly path: ReadPageToCopyPath
+    readonly query: null
+    readonly body: null
+    readonly answer: PageToCopy
+    readonly refusal: InvalidRequest | SignInRequired | CopiesOff | NotFound | SlowDown | TemporarilyUnavailable
+  }
+  downloadFileToCopy: {
+    readonly path: DownloadFileToCopyPath
+    readonly query: null
+    readonly body: null
+    readonly answer: Bytes
+    readonly refusal: InvalidRequest | SignInRequired | CopiesOff | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+  }
   readPage: {
     readonly path: ReadPagePath
     readonly query: null
@@ -2080,6 +2183,20 @@ export type Operations = {
     readonly body: DeletePageRequest
     readonly answer: null
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+  }
+  setDraft: {
+    readonly path: SetDraftPath
+    readonly query: null
+    readonly body: SetDraftRequest
+    readonly answer: Page
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | PageStopped | NotFound | RequestReused | DraftChanged | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
+  }
+  closeDraft: {
+    readonly path: CloseDraftPath
+    readonly query: null
+    readonly body: CloseDraftRequest
+    readonly answer: Page
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | SlowDown | TemporarilyUnavailable
   }
   changePageMode: {
     readonly path: ChangePageModePath
@@ -2143,6 +2260,13 @@ export type Operations = {
     readonly body: TakeDownPageRequest
     readonly answer: Page
     readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | NotLive | SlowDown | TemporarilyUnavailable
+  }
+  readPageVisits: {
+    readonly path: ReadPageVisitsPath
+    readonly query: null
+    readonly body: null
+    readonly answer: PageVisits
+    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   listUnlocks: {
     readonly path: null
@@ -2492,6 +2616,16 @@ export const routes = {
     "path": "/_api/v1/pages",
     "status": 200
   },
+  "readPageToCopy": {
+    "method": "GET",
+    "path": "/_api/v1/pages-to-copy/{address}",
+    "status": 200
+  },
+  "downloadFileToCopy": {
+    "method": "GET",
+    "path": "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
+    "status": 200
+  },
   "readPage": {
     "method": "GET",
     "path": "/_api/v1/pages/{page}",
@@ -2501,6 +2635,16 @@ export const routes = {
     "method": "POST",
     "path": "/_api/v1/pages/{page}/delete",
     "status": 204
+  },
+  "setDraft": {
+    "method": "POST",
+    "path": "/_api/v1/pages/{page}/draft",
+    "status": 200
+  },
+  "closeDraft": {
+    "method": "POST",
+    "path": "/_api/v1/pages/{page}/draft/close",
+    "status": 200
   },
   "changePageMode": {
     "method": "POST",
@@ -2545,6 +2689,11 @@ export const routes = {
   "takeDownPage": {
     "method": "POST",
     "path": "/_api/v1/pages/{page}/take-down",
+    "status": 200
+  },
+  "readPageVisits": {
+    "method": "GET",
+    "path": "/_api/v1/pages/{page}/visits",
     "status": 200
   },
   "listUnlocks": {
@@ -2624,10 +2773,12 @@ export const refusalStatus = {
   "content_missing": 409,
   "username_needed": 409,
   "address_taken": 409,
-  "wrong_mode": 409,
-  "page_stopped": 403,
+  "copies_off": 403,
   "release_gone": 410,
+  "page_stopped": 403,
+  "draft_changed": 409,
   "release_incomplete": 409,
+  "wrong_mode": 409,
   "not_live": 409,
   "task_ended": 403,
   "servers_not_allowed": 403,

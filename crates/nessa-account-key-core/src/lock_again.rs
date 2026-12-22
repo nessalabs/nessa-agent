@@ -34,6 +34,7 @@ pub enum LockAgainStep<Artifact> {
     SealCopyAgain(Artifact),
     SignCopyAgain(Artifact),
     RemoveKeyVersion(u32),
+    AddServers,
 }
 
 #[must_use]
@@ -63,7 +64,8 @@ pub fn next_lock_again_step<Artifact: Clone>(
     {
         return Some(LockAgainStep::SignCopyAgain(copy.artifact.clone()));
     }
-    older
-        .first()
-        .map(|one| LockAgainStep::RemoveKeyVersion(one.version))
+    if let Some(one) = older.first() {
+        return Some(LockAgainStep::RemoveKeyVersion(one.version));
+    }
+    (wanted.server_access && !newest.has_servers).then_some(LockAgainStep::AddServers)
 }

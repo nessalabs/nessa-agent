@@ -13,7 +13,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
 use zeroize::Zeroizing;
 
-use crate::application::KeyDirectory;
+use crate::application::{KeyDirectory, KeyServices, Session};
 use crate::domain::KeyServiceProblem;
 
 const MOST_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
@@ -25,16 +25,32 @@ pub struct ServiceAccess {
 }
 
 pub trait ServiceAccesses: Send + Sync {
-    fn current(&self) -> Option<ServiceAccess>;
+    fn access(&self, session: &Session) -> Option<ServiceAccess>;
 }
 
-pub struct HttpKeyDirectory {
+pub struct HttpKeyServices {
     http: reqwest::Client,
-    access: Arc<dyn ServiceAccesses>,
+    accesses: Arc<dyn ServiceAccesses>,
 }
 
-impl HttpKeyDirectory {
-    pub fn new(access: Arc<dyn ServiceAccesses>) -> Result<Self, KeyServiceProblem> {
+struct HttpKeyDirectory {
+    http: reqwest::Client,
+    accesses: Arc<dyn ServiceAccesses>,
+    session: Session,
+}
+
+impl KeyServices for HttpKeyServices {
+    fn of(&self, session: &Session) -> Arc<dyn KeyDirectory> {
+        Arc::new(HttpKeyDirectory {
+            http: self.http.clone(),
+            accesses: self.accesses.clone(),
+            session: session.clone(),
+        })
+    }
+}
+
+impl HttpKeyServices {
+    pub fn new(accesses: Arc<dyn ServiceAccesses>) -> Result<Self, KeyServiceProblem> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
             .user_agent("Nessa-Account-Key")
@@ -42,9 +58,11 @@ impl HttpKeyDirectory {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| KeyServiceProblem::Unavailable)?;
-        Ok(Self { http, access })
+        Ok(Self { http, accesses })
     }
+}
 
+impl HttpKeyDirectory {
     async fn send<Body: Serialize + Sync>(
         &self,
         method: Method,
@@ -53,8 +71,8 @@ impl HttpKeyDirectory {
         body: Option<&Body>,
     ) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
         let access = self
-            .access
-            .current()
+            .accesses
+            .access(&self.session)
             .ok_or(KeyServiceProblem::SignInRequired)?;
         let mut url = access.base;
         url.path_segments_mut()

@@ -1,0 +1,106 @@
+---
+id: gateway-account-key-choices
+title: Turn server access on and off
+kind: statechart
+status: proposed
+parent: gateway
+summary: A choice about the account key that failed for a device can still be
+  stored later, so the opposite choice is always written and turning server
+  access off makes a new account key; the artifact keys then follow, and a
+  device says it finished only for the record its run started with.
+sources:
+  - crates/nessa-account-key-core/src/reading.rs
+  - crates/nessa-account-key-core/src/lock_again.rs
+  - crates/nessa-account-key/src/application/keys.rs
+  - crates/nessa-account-key/src/application/lock_again.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/AccountKeyChoices.tla
+  config: tla/services/gateway/AccountKeyChoices.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-22T10:32:45.842Z
+  config: tla/services/gateway/AccountKeyChoices.cfg
+  modelDigest: 3659c9d58b62016f2e05a4b9ddf7c85e187d140c111fa206dc19e4c5a9c9b673
+  states: 1937
+  held:
+    - TypeOK
+    - ChoiceStays
+    - NothingSentAfterOff
+    - ServersCannotOpenNewThings
+    - SettledMeansLocked
+  broke: []
+  unchecked: []
+---
+# Turn server access on and off
+
+A person can let Nessa's servers open their things, and take that back. The
+same shape holds for letting a device in and then turning it away. Both are
+changes to the signed account key record, and both can fail on this device and
+still be stored later, because the service may keep a change it was sent.
+
+## One choice
+
+```mermaid
+stateDiagram-v2
+    [*] --> Done: the record says so
+    Done --> Asked: the person chooses the opposite
+    Asked --> Done: the record holds this change
+    Asked --> Unsure: no answer, or no
+    Unsure --> Asked: any choice, also the one the record already shows
+```
+
+While a change may still land, the opposite choice is written, even when the
+record already says it. It takes the revision the failed change needed, so
+only one of the two can be stored. A device refuses a second record with a
+revision it already accepted.
+
+Turning access off makes a new account key version. A record signed with the
+old version, from while access was on, is then recognised as old.
+
+## The artifact keys follow
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unsettled: just let in
+    Unsettled --> Running: start for the newest accepted record
+    Running --> Running: ask again, then lock one key
+    Running --> Unsettled: the record wants something else now
+    Running --> Settled: every key listed is locked for that record
+    Settled --> Unsettled: a new account key, a change of access, or a doubt
+```
+
+A run asks for the record before every key, so nothing more goes to the
+servers once access is off. A key made while the record changed may be missing
+from the list a run works from. The device that made it raises a doubt. A run
+settles only the doubts it knew when it started.
+
+## Rules the model checks
+
+One device, three revisions, and a service that keeps every change it was sent
+and shows it whenever it likes.
+
+| Rule | Meaning |
+|---|---|
+| `ChoiceStays` | Once the person was told a choice is done, this device never sees it undone, and no failed change can still undo it. |
+| `NothingSentAfterOff` | No key goes to the servers after "off" was done. |
+| `ServersCannotOpenNewThings` | With access off and the keys settled, the device uses no key version the servers were given. |
+| `SettledMeansLocked` | A device says it finished only when every artifact key is locked for the newest record it accepted. |
+
+Each control in
+[account-key-choices.mjs](../../../../scripts/state-docs/probes/account-key-choices.mjs)
+takes one of these away and breaks a rule. Two more show that access can go on
+and off again, and that a key can be made too late.
+
+## Left out
+
+- A service that shows two devices two different records with the same
+  revision. Each device keeps to the one it accepted.
+- A change by another device of the person. It is one more record to accept.
+- The order of steps for one key. It is proven, with an old version and two
+  copies, in `lock_again_proofs.rs`.
+
+## Further reading
+
+- [Keep and replace the account key](account-key-keeping.md)
+- [Let a new device into the account key](account-device-approval.md)

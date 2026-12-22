@@ -4,13 +4,13 @@ use nessa_account_key_core::{
     next_lock_again_step, KeyVersionLock, LockAgain, LockAgainStep, Wanted,
 };
 use nessa_cloud_contract::{
-    ArtifactKey, KeyHolder, KeyRef, OwnedKey, RemoveArtifactKeyRequest, ServerAccess,
+    ArtifactKey, KeyHolder, KeyRef, KeyUse, OwnedKey, RemoveArtifactKeyRequest, ServerAccess,
 };
 use nessa_cloud_sealing::AccountKeys as KeyPairs;
 
 use super::{
     artifact_keys::{has_servers, owner_version},
-    keys::Here,
+    keys::{hold, Here},
     AccountKeys, Action, Initiator, KeySecret, Person,
 };
 use crate::domain::{has_hex, new_id, AccountKeyProblem, KeyServiceProblem};
@@ -18,7 +18,6 @@ use crate::domain::{has_hex, new_id, AccountKeyProblem, KeyServiceProblem};
 const MOST_PASSES: usize = 16;
 const MOST_PAGES: usize = 1_000;
 const MOST_ON_A_PAGE: usize = 100;
-const MOST_STEPS_PER_KEY: usize = 100_000;
 const MOST_PROBLEMS_IN_A_ROW: usize = 3;
 
 fn lock_of(one: &OwnedKey) -> KeyVersionLock {
@@ -33,17 +32,24 @@ impl AccountKeys {
     pub(super) async fn lock_keys_again(&self) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         for _ in 0..MOST_PASSES {
+            let owned = self.owned_keys(&here).await?;
             let (mut changed, mut first_problem, mut in_a_row) = (false, None, 0);
-            for (key, listed) in &self.owned_keys().await? {
+            let last = hold(&self.last_failed).take();
+            let (before, after): (Vec<_>, Vec<_>) = owned
+                .iter()
+                .partition(|(key, _)| last.as_ref().is_some_and(|last| *key <= last));
+            for (key, listed) in after.into_iter().chain(before) {
                 match self.lock_key_again(&here, key, listed).await {
                     Ok(one) => {
                         changed |= one;
                         in_a_row = 0;
                     }
+                    Err(AccountKeyProblem::KeyChanging) => return Ok(()),
                     Err(problem) => {
                         first_problem.get_or_insert(problem);
                         in_a_row += 1;
                         if in_a_row == MOST_PROBLEMS_IN_A_ROW {
+                            *hold(&self.last_failed) = Some(key.clone());
                             break;
                         }
                     }
@@ -53,7 +59,9 @@ impl AccountKeys {
                 return Err(problem);
             }
             if !changed {
-                return self.settles(&here, Some(here.now.settled())).await;
+                self.finished(&here).await?;
+                self.tells_replaced();
+                return Ok(());
             }
         }
         Err(KeyServiceProblem::Unavailable.into())
@@ -64,28 +72,32 @@ impl AccountKeys {
         initiator: Initiator,
         key: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let session = self.here().await?.session;
+        let here = self.here().await?;
         let action = Action::RemoveArtifactKey {
             key: key.to_owned(),
         };
-        self.audited(&session, initiator, action, async {
-            let Some(mut versions) = self.owned_keys().await?.remove(key) else {
+        self.audited(&here.session, initiator, action, async {
+            let Some(mut versions) = self.owned_keys(&here).await?.remove(key) else {
                 return Ok(());
             };
             versions.sort_by_key(|one| one.key.version);
             for one in &versions {
-                self.remove_version(&versions, one.key.version).await?;
+                self.remove_version(&here, &versions, one.key.version)
+                    .await?;
             }
             Ok(())
         })
         .await
     }
 
-    async fn owned_keys(&self) -> Result<BTreeMap<String, Vec<OwnedKey>>, AccountKeyProblem> {
+    async fn owned_keys(
+        &self,
+        here: &Here,
+    ) -> Result<BTreeMap<String, Vec<OwnedKey>>, AccountKeyProblem> {
         let mut found: BTreeMap<String, Vec<OwnedKey>> = BTreeMap::new();
         let mut after = None;
         for _ in 0..MOST_PAGES {
-            let page = self.world.directory.artifact_keys(after.as_deref()).await?;
+            let page = here.directory.artifact_keys(after.as_deref()).await?;
             if page.items.len() > MOST_ON_A_PAGE {
                 return Err(KeyServiceProblem::Malformed.into());
             }
@@ -112,7 +124,7 @@ impl AccountKeys {
         key: &str,
         listed: &[OwnedKey],
     ) -> Result<bool, AccountKeyProblem> {
-        let Some(record) = self.world.directory.artifact_key(key, None).await? else {
+        let Some(record) = here.directory.artifact_key(key, None).await? else {
             return Ok(false);
         };
         if record.key.key != key {
@@ -139,12 +151,14 @@ impl AccountKeys {
             key: key.to_owned(),
         };
         self.audited(&here.session, Initiator::Upkeep, action, async {
-            for _ in 0..MOST_STEPS_PER_KEY {
+            let mut changed = false;
+            let copies = self.world.copies.of_key(key).await?.len();
+            let most_steps = 2 * copies + versions.len() + 4;
+            for _ in 0..most_steps {
                 let Some(step) = self.next_step(here, key, &versions).await? else {
-                    return Ok(true);
+                    return Ok(changed);
                 };
-                self.still(&here.session, here.generation)?;
-                self.take_step(here, key, step, &mut versions).await?;
+                changed |= self.take_step(here, key, step, &mut versions).await?;
             }
             Err(KeyServiceProblem::Unavailable.into())
         })
@@ -189,9 +203,7 @@ impl AccountKeys {
             Some(LockAgainStep::RemoveKeyVersion(version)) => {
                 Some(Step::RemoveKeyVersion { version })
             }
-            None if wanted.server_access && newest.server_access == ServerAccess::Off => {
-                Some(Step::AddServers)
-            }
+            Some(LockAgainStep::AddServers) => Some(Step::AddServers),
             None => None,
         })
     }
@@ -202,20 +214,23 @@ impl AccountKeys {
         key: &str,
         step: Step,
         versions: &mut Vec<OwnedKey>,
-    ) -> Result<(), AccountKeyProblem> {
-        let newest = versions
+    ) -> Result<bool, AccountKeyProblem> {
+        self.still_wanted(here).await?;
+        let (newest, made_for) = versions
             .last()
-            .map(|one| one.key.clone())
+            .map(|one| (one.key.clone(), one.r#use))
             .ok_or(KeyServiceProblem::Malformed)?;
         match step {
             Step::ReplaceKey => {
                 let made = self.replace_key(here, &newest).await?;
                 versions.push(OwnedKey {
+                    r#use: made_for,
                     key: made.key,
                     revision: 1,
                     server_access: here.now.record.server_access,
                     account_key_version: here.now.version(),
                 });
+                self.tells_replaced();
             }
             Step::SealCopyAgain { artifact, from } => {
                 let from = self.key_secret(here, key, from).await?;
@@ -227,8 +242,13 @@ impl AccountKeys {
                 self.world.copies.sign_again(&artifact, &to).await?;
             }
             Step::RemoveKeyVersion { version } => {
-                self.remove_version(versions, version).await?;
+                let removed = self.remove_version(here, versions, version).await;
                 versions.retain(|one| one.key.version != version);
+                let in_use = AccountKeyProblem::Service(KeyServiceProblem::KeyInUse);
+                if made_for == KeyUse::Page && removed == Err(in_use) {
+                    return Ok(false);
+                }
+                removed?;
             }
             Step::AddServers => {
                 let stored = self.add_servers(here, &newest).await?;
@@ -236,16 +256,16 @@ impl AccountKeys {
                 versions.push(owned(&stored)?);
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     async fn stored_version(
         &self,
+        here: &Here,
         key: &str,
         version: u32,
     ) -> Result<ArtifactKey, AccountKeyProblem> {
-        let record = self
-            .world
+        let record = here
             .directory
             .artifact_key(key, Some(version))
             .await?
@@ -262,7 +282,7 @@ impl AccountKeys {
         key: &str,
         version: u32,
     ) -> Result<KeySecret, AccountKeyProblem> {
-        let record = self.stored_version(key, version).await?;
+        let record = self.stored_version(here, key, version).await?;
         let secret = self.own_artifact_secret(&here.now, &record)?;
         Ok(KeySecret {
             key: record.key,
@@ -275,7 +295,9 @@ impl AccountKeys {
         here: &Here,
         newest: &KeyRef,
     ) -> Result<KeySecret, AccountKeyProblem> {
-        let record = self.stored_version(&newest.key, newest.version).await?;
+        let record = self
+            .stored_version(here, &newest.key, newest.version)
+            .await?;
         self.own_artifact_secret(&here.now, &record)?;
         let people = self.people_who_stay(here, &record).await?;
         let next = KeyRef {
@@ -285,7 +307,7 @@ impl AccountKeys {
                 .checked_add(1)
                 .ok_or(KeyServiceProblem::Malformed)?,
         };
-        self.make_version(&here.now, next, Some(record.revision), &people)
+        self.make_version(here, next, record.r#use, Some(record.revision), &people)
             .await
     }
 
@@ -333,19 +355,25 @@ impl AccountKeys {
         here: &Here,
         newest: &KeyRef,
     ) -> Result<ArtifactKey, AccountKeyProblem> {
-        let record = self.stored_version(&newest.key, newest.version).await?;
+        let record = self
+            .stored_version(here, &newest.key, newest.version)
+            .await?;
         let secret = self.own_artifact_secret(&here.now, &record)?;
         if has_servers(&record) {
             return Ok(record);
         }
         let signing = KeyPairs::of(&here.now.secret)?.halves().signing;
         let mut holders = record.holders.clone();
-        holders.push(self.server_holder(&secret, &record.key, &signing).await?);
-        self.save_holders(&here.now, &record, holders).await
+        holders.push(
+            self.server_holder(here, &secret, &record.key, &signing)
+                .await?,
+        );
+        self.save_holders(here, &record, holders).await
     }
 
     async fn remove_version(
         &self,
+        here: &Here,
         versions: &[OwnedKey],
         version: u32,
     ) -> Result<(), AccountKeyProblem> {
@@ -357,12 +385,7 @@ impl AccountKeys {
             request_id: new_id(&*self.world.entropy, "request_")?,
             revision: one.revision,
         };
-        match self
-            .world
-            .directory
-            .remove_artifact_key(&one.key, &request)
-            .await
-        {
+        match here.directory.remove_artifact_key(&one.key, &request).await {
             Ok(()) | Err(KeyServiceProblem::NotFound) => Ok(()),
             Err(problem) => Err(problem.into()),
         }
@@ -380,6 +403,7 @@ enum Step {
 fn owned(record: &ArtifactKey) -> Result<OwnedKey, AccountKeyProblem> {
     Ok(OwnedKey {
         key: record.key.clone(),
+        r#use: record.r#use,
         revision: record.revision,
         server_access: if has_servers(record) {
             ServerAccess::On
