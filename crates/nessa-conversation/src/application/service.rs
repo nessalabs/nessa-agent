@@ -1,5 +1,6 @@
 mod agent_tools;
 mod artifacts;
+mod live_documents;
 mod publish_page;
 pub use artifacts::{
     artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
@@ -236,6 +237,7 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_types::app_identity::ExtensionAppId;
 pub use plans::PlanWriteError;
 pub use publish_file::{
     PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES, PUBLISH_READ,
@@ -1000,6 +1002,7 @@ pub(super) enum Writer {
     /// the share grant that admitted it. The flag is whether this membership
     /// may use a remember choice. A grant turn is not offered one.
     Person(Initiation, bool),
+    Plugin(ExtensionAppId),
     /// A message from another turn's agent, with gateway-verified origin.
     Agent(AgentSource),
     /// Retain report admission through its supervised queue write.
@@ -1043,7 +1046,7 @@ impl Writer {
             Self::Agent(source) | Self::ThreadReport { source, .. } => {
                 Initiation::agent(source.clone())
             }
-            Self::App { .. } | Self::Internal => Initiation::owner(),
+            Self::App { .. } | Self::Internal | Self::Plugin(_) => Initiation::owner(),
             Self::Nudge(initiation) => initiation.clone(),
         }
     }
@@ -1053,7 +1056,7 @@ impl Writer {
     fn offers_remember(&self) -> bool {
         match self {
             Self::Person(_, offered) => *offered,
-            Self::Agent(_) => false,
+            Self::Agent(_) | Self::Plugin(_) => false,
             Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
             Self::ThreadReport { .. } => false,
@@ -1066,6 +1069,7 @@ impl Writer {
                 MessageSender::Agent(source.clone())
             }
             Self::Internal | Self::Nudge(_) => MessageSender::Internal,
+            Self::Plugin(plugin) => MessageSender::Plugin(plugin.clone()),
             Self::App { sender, .. } => MessageSender::App(sender.clone()),
         }
     }
@@ -1086,7 +1090,7 @@ impl Writer {
     /// admitted in ended or its mount was released. Never the person's.
     fn opening_ended(&self) -> bool {
         match self {
-            Self::Agent(_) => false,
+            Self::Agent(_) | Self::Plugin(_) => false,
             Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal | Self::Nudge(_) => {
                 false
             }
@@ -1352,6 +1356,7 @@ struct Inner {
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
     artifact_store: OnceLock<artifacts::BoundArtifacts>,
+    live_docs: OnceLock<Arc<nessa_docs::application::LiveDocs>>,
     publishing: tokio::sync::Semaphore,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
@@ -1362,6 +1367,7 @@ struct Inner {
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
+    app_reaches: OnceLock<Arc<dyn nessa_auth::application::app_credential::AppReaches>>,
     team_profiles: OnceLock<crate::application::agent_profiles::TeamProfiles>,
     resource_shares: OnceLock<Arc<dyn crate::application::ResourceShares>>,
     org_links: OnceLock<Arc<dyn crate::application::OrgLinkStore>>,
@@ -1897,9 +1903,7 @@ fn question_entries(
         .filter(|pending| {
             recorded
                 .get(&(&pending.execution_id, &pending.id))
-                .is_some_and(|(asked, initiator)| {
-                    **asked == *pending.question && shown(Some(initiator))
-                })
+                .is_some_and(|(asked, initiator)| **asked == *pending.question && shown(*initiator))
         })
         .map(|pending| question_entry(&pending.key(), pending.question.message()))
         .collect()
@@ -2071,10 +2075,12 @@ impl ConversationService {
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
                 artifact_store: OnceLock::new(),
+                live_docs: OnceLock::new(),
                 publishing: tokio::sync::Semaphore::new(publish_file::MAX_PUBLISHES),
                 credential_devices: OnceLock::new(),
                 browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),
+                app_reaches: OnceLock::new(),
                 team_profiles: OnceLock::new(),
                 resource_shares: OnceLock::new(),
                 org_links: OnceLock::new(),
@@ -2360,7 +2366,7 @@ impl ConversationService {
         let steady = service.inner.owner_moves.steady().await;
         let owner = match channel.as_ref() {
             Some(channel) => service.channel_owner_now(channel, &steady).await?,
-            None => caller.owner(),
+            None => service.unplaced_owner(&caller, proposed_under)?,
         };
         let proposed = proposed_under(owner)?
             .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
@@ -5011,6 +5017,7 @@ impl ConversationService {
             let actor = caller.actor()?;
             let expected_ask_id = message.expected_ask_id.clone();
             let returns_ask = message.returns_ask;
+            let follows_up = message.follow_up_of.is_some();
             let voice_grant_id = message.voice_grant_id.clone();
             let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
@@ -5626,8 +5633,7 @@ impl ConversationService {
                 return Err(ConversationError::TurnRunning.into());
             }
             let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
-            let settler = writer
-                .is_person()
+            let settler = (writer.is_person() && !follows_up)
                 .then(|| {
                     settle::settlement_of(
                         origin.as_ref().and_then(|o| o.as_ref()),
@@ -5746,7 +5752,8 @@ impl ConversationService {
             // (rows J15 and J27).
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
             let settler_principal =
-                settler_principal_for(&actor, initiation.initiator()).to_owned();
+                settler_principal_for(message.sender(), &actor, initiation.initiator())
+                    .map(str::to_owned);
             let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
@@ -5870,7 +5877,7 @@ impl ConversationService {
                         answered
                             .as_ref()
                             .map(|(ask, settler)| (ask.as_str(), *settler)),
-                        Some(settler_principal.as_str()),
+                        settler_principal.as_deref(),
                         answer_writes,
                     )
                     .await;
@@ -5943,7 +5950,7 @@ impl ConversationService {
         // Inspect the actual SDK receipt, not a second admission ledger. A retry
         // can already be settled; dropping this wait never cancels SDK work.
         if let Some(_result) = completion.as_mut().now_or_never() {
-            self.wake_thread_reports(conversation);
+            self.turns_ended(conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
             if new_submission {
                 self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
@@ -5973,7 +5980,7 @@ impl ConversationService {
             let _result = completion.await;
             // The SDK receipt follows final settlement, unlike invocation hooks.
             // Wake reports before summaries or resumption can wait on other work.
-            service.wake_thread_reports(&conversation);
+            service.turns_ended(&conversation);
             let snapshot = live.agent.session_manager().snapshot().await;
             service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
             let reply = completed_reply(snapshot.as_ref(), &id);
@@ -6287,6 +6294,8 @@ impl ConversationService {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
         )
     }
@@ -6352,7 +6361,7 @@ impl ConversationService {
                 .invocations
                 .iter()
                 .find(|invocation| &invocation.request.execution_id == execution)
-                .map(asked_of)
+                .and_then(asked_of)
         });
         Ok(self.access().asked_of(&record, initiator, caller)?)
     }
@@ -6379,11 +6388,6 @@ impl ConversationService {
             known
         }
     }
-    /// The listed conversations `caller` may act on, in order: a listing is
-    /// an index, and each row it found is admitted again here, rows that
-    /// differ only in what the policy never sees sharing one decision
-    /// ([`OwnerAccess::admits_each`]). A policy that cannot decide fails the
-    /// list rather than shortening it.
     fn admitted(
         &self,
         listed: Vec<ListedConversation>,
@@ -6670,9 +6674,9 @@ impl ConversationService {
             let execution =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let live = service.resolve(&id, &caller).await?;
-            let result = live.agent.remove_queued(execution.clone(), actor).await?;
+            let result = live.agent.remove_queued(execution, actor).await?;
             if result == QueueRemoval::Removed {
-                service.wake_thread_reports(&id);
+                service.turns_ended(&id);
             }
             Ok(result == QueueRemoval::Removed)
         })
@@ -7160,7 +7164,7 @@ impl ConversationService {
         // Turns a closed agent held were cancelled with no invocation to
         // follow. Every close attempt looks, whatever it answers: one that did
         // not close finds nothing new.
-        self.wake_thread_reports(&closing);
+        self.turns_ended(&closing);
         closed
     }
     /// Archive the conversation, or unarchive it: whether `list` shows it by
@@ -9545,20 +9549,25 @@ struct LiveTurn {
 }
 
 pub(super) fn settler_principal_for<'a>(
+    sender: &MessageSender,
     actor: &'a ActionContext,
     initiator: &'a Initiator,
-) -> &'a str {
-    match initiator {
+) -> Option<&'a str> {
+    if matches!(sender, MessageSender::Plugin(_)) {
+        return None;
+    }
+    Some(match initiator {
         Initiator::Shared(person) => person.person(),
         Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => actor.principal_id(),
-    }
+    })
 }
 
-/// Who the questions of the turn `record` are for: the person a share let
-/// start it, or else the principal the turn acts as. Every reader of "whose
-/// question is this" asks here.
-pub(super) fn asked_of(record: &InvocationRecord) -> &str {
-    settler_principal_for(&record.actor, record.initiation.initiator())
+pub(super) fn asked_of(record: &InvocationRecord) -> Option<&str> {
+    settler_principal_for(
+        record.request.user_message.sender(),
+        &record.actor,
+        record.initiation.initiator(),
+    )
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
@@ -9588,7 +9597,7 @@ fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {
         since_ms: running_edge.and_then(|edge| edge.at_ms),
         plan,
         questions: Vec::new(),
-        initiator: Some(asked_of(turn).to_owned()),
+        initiator: asked_of(turn).map(str::to_owned),
     }
 }
 

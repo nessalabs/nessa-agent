@@ -26,6 +26,8 @@ nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
@@ -33,6 +35,7 @@ nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-projection = { path = "../nessa-projection" }
+nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-sdk = { path = "../nessa-sdk" }

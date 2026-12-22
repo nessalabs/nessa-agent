@@ -117,8 +117,8 @@ function check(after: After) {
   })
 }
 
-describe("Changes to an installed app (PLUGIN-019)", () => {
-  it("[PLUGIN-019|property|one-change-at-a-time] holds every invariant in every reachable state", () => {
+describe("Changes to an installed app (PLUGIN-022)", () => {
+  it("[PLUGIN-022|property|one-change-at-a-time] holds every invariant in every reachable state", () => {
     const result = check(appChangesAfter)
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
@@ -170,7 +170,7 @@ describe("Changes to an installed app (PLUGIN-019)", () => {
     expect(result.violation?.invariant).toBe(invariant)
   })
 
-  it("[PLUGIN-019|unit|refusal-names-its-app] keeps a refusal until the next change or until it is dismissed", () => {
+  it("[PLUGIN-022|unit|refusal-names-its-app] keeps a refusal until the next change or until it is dismissed", () => {
     const asked = appChangesAfter(noAppChanges, {
       type: "ask",
       appId: "notes",
@@ -191,7 +191,7 @@ describe("Changes to an installed app (PLUGIN-019)", () => {
     ).toBeUndefined()
   })
 
-  it("[PLUGIN-019|unit|app-page-settles-it] says the chats an app keeps and runs, and nothing when it has none", () => {
+  it("[PLUGIN-022|unit|app-page-settles-it] says the chats an app keeps and runs, and nothing when it has none", () => {
     expect(chatsLine({})).toBeUndefined()
     expect(chatsLine({ conversations: 0, running: 0 })).toBeUndefined()
     expect(chatsLine({ conversations: 1, running: 0 })).toBe("1 chat")

@@ -15,6 +15,8 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 import { PluginTile } from "@nessa-ui/react/plugin-tile"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { AppCommands } from "../../installed-apps/ui/app-commands"
+import { AppPermissions } from "../../installed-apps/ui/app-permissions"
 import {
   AppRunButton,
   AppSettings,
@@ -89,6 +91,8 @@ const kindIcons: Record<PluginPartKind, DesktopIconRole> = {
 
 const addedElsewhere = "Plugins are added in the Nessa desktop app."
 
+const updatedElsewhere = "Update it in the Nessa desktop app."
+
 const iconOf = (kind: PluginPartKind, of: { readonly place?: PluginPart["place"] }) =>
   of.place ? serverIcons[of.place] : kindIcons[kind]
 
@@ -105,6 +109,7 @@ function useAppsReading(): Reading<InstalledAppFacts> {
         appId: app.appId,
         name: appName(app.appId),
         version: app.packageVersion,
+        digest: app.digest,
         ...(app.source === undefined ? {} : { source: app.source }),
         ...(app.setup === undefined ? {} : { trust: app.setup.trust }),
         live: setupIsLive(app.setup),
@@ -171,7 +176,7 @@ export function PluginsTab() {
   const listing = pluginsListing(sources, workspace)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
-  const { add } = catalogue
+  const { add, update } = catalogue
   const { listing: installed, refresh } = useContext(InstalledAppsContext)
   const changes = useAppChanges()
   const { running, refused } = changes.state
@@ -234,6 +239,13 @@ export function PluginsTab() {
       dispatch({ kind: "add", id: card.id })
       void add({ ...offer, name: card.name })
     })
+  const onUpdate =
+    update &&
+    ((card: PluginCard, control: HTMLButtonElement) => {
+      if (running !== undefined || card.update === undefined) return
+      control.focus()
+      void update({ ...card.update, name: card.name })
+    })
   const saidOn = (id: string) => (said?.card === id ? said : undefined)
   if (shown)
     return (
@@ -250,6 +262,7 @@ export function PluginsTab() {
         changes={changes}
         said={saidOn(shown.id)}
         onAdd={onAdd}
+        onUpdate={onUpdate}
         heading={heading}
         onBack={() => go({ kind: "back" })}
         openTab={openTab}
@@ -422,6 +435,11 @@ function Refusal({ words }: { words: string | undefined }) {
   )
 }
 
+function changeLine(said: ChangeShown | undefined): string | undefined {
+  if (!said?.adding) return undefined
+  return said.updates ? "Updating…" : "Adding…"
+}
+
 type AddPlugin = (card: PluginCard, control: HTMLButtonElement) => void
 
 function PluginCardView({
@@ -440,7 +458,7 @@ function PluginCardView({
       <PluginTile
         icon={<DesktopIcon name={iconOf(card.kind, card)} />}
         name={card.name}
-        description={said?.adding ? "Adding…" : cardLine(card)}
+        description={changeLine(said) ?? cardLine(card)}
         problem={card.attention}
         installed={!offered}
         onClick={onOpen}
@@ -457,6 +475,7 @@ function PluginPage({
   said,
   heading,
   onAdd,
+  onUpdate,
   onBack,
   openTab,
 }: {
@@ -466,10 +485,15 @@ function PluginPage({
   said: ChangeShown | undefined
   heading: RefObject<HTMLHeadingElement | null>
   onAdd: AddPlugin | undefined
+  onUpdate: AddPlugin | undefined
   onBack: () => void
   openTab: (tab: SettingsTabId) => void
 }) {
   const { settledBy } = card
+  const current = card.update === undefined
+  useEffect(() => {
+    if (current && focusIsLost()) heading.current?.focus()
+  }, [current, heading])
   return (
     <div className="settings-plugin-page" data-plugin-page={card.id}>
       <Breadcrumb
@@ -509,9 +533,34 @@ function PluginPage({
             {said?.adding ? "Adding…" : "Add"}
           </Button>
         ) : null}
+        {card.update && onUpdate ? (
+          <Button
+            size="sm"
+            variant="tinted"
+            aria-busy={said?.adding || undefined}
+            disabled={changes.state.running !== undefined && !said?.adding}
+            onClick={(event) => onUpdate(card, event.currentTarget)}
+            data-plugin-update=""
+          >
+            {said?.adding ? "Updating…" : "Update"}
+          </Button>
+        ) : null}
       </div>
       <Refusal words={said?.words} />
-      {app ? <AppSettings app={app} name={card.name} changes={changes} /> : null}
+      {card.update ? (
+        <p className="settings-plugin-about">
+          {`Version ${card.update.version} is ready. ${
+            onUpdate
+              ? "Updating stops any chats it has running. Its data stays."
+              : updatedElsewhere
+          }`}
+        </p>
+      ) : null}
+      {app ? (
+        <AppSettings app={app} name={card.name} changes={changes}>
+          <AppInNessa app={app} name={card.name} />
+        </AppSettings>
+      ) : null}
       {card.offer?.description === undefined ? null : (
         <p className="settings-plugin-about">{card.offer.description}</p>
       )}
@@ -540,5 +589,39 @@ function PluginPage({
         </section>
       ))}
     </div>
+  )
+}
+
+function AppInNessa({ app, name }: { app: InstalledApp; name: string }) {
+  const { appId, digest } = app
+  return (
+    <>
+      <section className="settings-plugin-parts" data-plugin-commands="">
+        <AppCommands
+          key={appId}
+          appId={appId}
+          heading={(count) => (
+            <h3 className="settings-plugin-parts-heading">
+              Commands on a chat
+              <span>{count}</span>
+            </h3>
+          )}
+        />
+      </section>
+      <section className="settings-plugin-parts">
+        <AppPermissions
+          key={appId}
+          appId={appId}
+          digest={digest}
+          name={name}
+          heading={(count) => (
+            <h3 className="settings-plugin-parts-heading">
+              {pluginPartWords.askInNessa}
+              {count === undefined ? null : <span>{count}</span>}
+            </h3>
+          )}
+        />
+      </section>
+    </>
   )
 }

@@ -60,6 +60,8 @@ stateDiagram-v2
   was still pending, so one that arrives late opens nothing.
 - **Every change from here settles a pending opening first**, because it moves
   the page past the one revision that proves it.
+- **Only someone who can read the artifact may ask to open its page.** Anyone
+  else is refused before the request is saved, so `Moving` never starts.
 - **Disagreement sends nothing.** Publishing answers `access_changed`.
 
 ## Rules the model checks

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { randomUUID } from "node:crypto"
+import type { PersonClient } from "../src/api.ts"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { libraryRows } from "./library.ts"
@@ -23,18 +24,22 @@ export async function loadStudentWorkspacePackage() {
   }
 }
 
-export async function saveStudySheetInWindow({ people, abort }: CheckContext) {
+export async function saveStudySheetInWindow(
+  { people, abort }: CheckContext,
+  installer?: PersonClient,
+) {
   const owner = await people.owner.app()
+  const installs = installer ?? owner
   const pkg = await loadStudentWorkspacePackage()
-  const review = await owner.apps.review(pkg)
+  const review = await installs.apps.review(pkg)
   assert.deepEqual([...review.requestedCapabilities].sort(), [
     "artifacts",
     "issues",
     "tabs",
   ])
-  await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-  await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
-  const own = (await owner.apps.installed()).find(
+  await installs.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
+  await installs.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
+  const own = (await installs.apps.installed()).find(
     (app) => app.appId === "student-workspace",
   )?.setup?.projectId
   assert.ok(own, "setup made the app's own project")

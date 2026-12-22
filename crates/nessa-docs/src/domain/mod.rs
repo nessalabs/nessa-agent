@@ -5,5 +5,5 @@ mod refusal;
 
 pub use author::{Author, AuthorKind};
 pub use caller::Caller;
-pub use names::{DocId, PersonId, RequestId, SessionNumber, WriterId};
-pub use refusal::{ConnectionEnd, DocRefusal};
+pub use names::{DocId, PersonId, Request, RequestId, SessionNumber, ThreadId, WriterId};
+pub use refusal::{ConnectionEnd, DocRefusal, NoRoom};

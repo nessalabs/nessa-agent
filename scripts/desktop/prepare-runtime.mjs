@@ -93,6 +93,13 @@ export function rustHostTarget(versionOutput) {
   return host
 }
 
+export function runtimeProfile(environment) {
+  const name = environment.NESSA_RUNTIME_PROFILE ?? "release"
+  if (name === "release") return { flags: ["--release"], directory: "release" }
+  if (name === "dev") return { flags: [], directory: "debug" }
+  throw new Error(`NESSA_RUNTIME_PROFILE takes release or dev, not ${name}`)
+}
+
 /**
  * Assemble the platform-independent part of a desktop runtime. The active
  * platform adapter supplies Node and performs the final checks its package requires.
@@ -108,6 +115,7 @@ export function assembleDesktopRuntime({
   environment = process.env,
   run = execFileSync,
 }) {
+  const profile = runtimeProfile(environment)
   const host = rustHostTarget(
     run("rustc", ["-vV"], { encoding: "utf8", env: environment }),
   )
@@ -132,7 +140,7 @@ export function assembleDesktopRuntime({
   if (terminalHelper) {
     run(
       "cargo",
-      ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
+      ["build", ...profile.flags, "-p", "nessa-terminal-helper", "--features", "engine"],
       { cwd: root, env: environment, stdio: "inherit" },
     )
     run("scripts/terminal/assert-server-omits-ghostty.sh", [], {
@@ -145,7 +153,7 @@ export function assembleDesktopRuntime({
     "cargo",
     [
       "build",
-      "--release",
+      ...profile.flags,
       "-p",
       "nessa-server",
       ...(terminalHelper ? ["--features", "nessa-server/terminals"] : []),
@@ -169,7 +177,7 @@ export function assembleDesktopRuntime({
     ...(terminalHelper ? [terminalHelper] : []),
   ]
   for (const name of produced) {
-    if (!existsSync(join(metadata.target_directory, "release", name)))
+    if (!existsSync(join(metadata.target_directory, profile.directory, name)))
       throw new Error(`cargo did not produce the desktop runtime executable: ${name}`)
   }
 
@@ -177,7 +185,7 @@ export function assembleDesktopRuntime({
   const stage = mkdtempSync(join(dirname(out), ".runtime-prepare-"))
   try {
     for (const name of produced)
-      cpSync(join(metadata.target_directory, "release", name), join(stage, name))
+      cpSync(join(metadata.target_directory, profile.directory, name), join(stage, name))
 
     const nodeVersion = prepareNode({ executable: executables.node, out: stage })
     if (typeof nodeVersion !== "string" || nodeVersion.length === 0)

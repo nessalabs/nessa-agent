@@ -200,6 +200,13 @@ impl AppCredentialAuthority for LocalAppCredentials {
             .map(|principal| principal.as_str().to_owned())
             .map_err(|_| CredentialRefusal::Unavailable)
     }
+
+    fn person(&self) -> Result<String, CredentialRefusal> {
+        self.store
+            .catalogue_owner()
+            .map(|(_, principal)| principal)
+            .map_err(|_| CredentialRefusal::Unavailable)
+    }
 }
 
 #[cfg(all(test, unix))]

@@ -382,6 +382,12 @@ fn carried_turn(record: &InvocationRecord) -> Option<CarriedTurn> {
             _ => None,
         },
     )
+    .map(|turn| {
+        turn.by_plugin(match record.request.user_message.sender() {
+            MessageSender::Plugin(plugin) => Some(plugin.clone()),
+            _ => None,
+        })
+    })
 }
 
 /// The handoff a turn admitted now takes: the latest, when no turn took it.

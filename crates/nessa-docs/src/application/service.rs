@@ -1,24 +1,36 @@
 use super::connection::{LiveEvents, Piece};
 use super::ports::{AccessAsk, DocPorts, LoggedDoc, VersionRefusal};
-use super::session::{may, Session};
-use crate::domain::{Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, WriterId};
+use super::session::{may, receipt, Session};
+use crate::domain::{
+    Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, Request, ThreadId, WriterId,
+};
 use nessa_docs_core::edits::TextEdit;
 use nessa_docs_core::saved_log::EndReason;
 use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
 const RECOVERY_PAGE: usize = 128;
+const MADE_WAITING: usize = 256;
 const PAGE_WAIT: Duration = Duration::from_secs(5);
 pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AgentEdit {
-    pub caller: Caller,
-    pub request: RequestId,
-    pub edits: Vec<TextEdit>,
+pub struct Save {
+    pub author: Author,
+    pub request: Request,
+    pub new: NewText,
+    pub thread: Option<ThreadId>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NewText {
+    Edits(Vec<TextEdit>),
+    Whole { base: u32, text: String },
+    Replacement { base: u32, text: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -96,6 +108,7 @@ impl Slot {
 pub struct LiveDocs {
     ports: DocPorts,
     slots: Mutex<HashMap<DocId, Arc<Slot>>>,
+    made: broadcast::Sender<DocId>,
 }
 
 async fn opened<'a>(
@@ -181,7 +194,12 @@ impl LiveDocs {
         Self {
             ports,
             slots: Mutex::default(),
+            made: broadcast::Sender::new(MADE_WAITING),
         }
+    }
+
+    pub fn versions_made(&self) -> broadcast::Receiver<DocId> {
+        self.made.subscribe()
     }
 
     fn slots(&self) -> MutexGuard<'_, HashMap<DocId, Arc<Slot>>> {
@@ -316,41 +334,86 @@ impl LiveDocs {
         self.tend(&live.doc, &slot).await;
     }
 
-    pub async fn edit(&self, doc: &DocId, edit: &AgentEdit) -> Result<u32, DocRefusal> {
-        if !self.may(doc, &edit.caller, AccessAsk::Write).await? {
-            let reads = self.may(doc, &edit.caller, AccessAsk::Read).await?;
-            return Err(if reads {
-                DocRefusal::ReadOnly
-            } else {
-                DocRefusal::NotFound
-            });
+    pub async fn answered(
+        &self,
+        doc: &DocId,
+        person: &PersonId,
+        request: &Request,
+    ) -> Result<Option<u32>, DocRefusal> {
+        match receipt(&self.ports, doc, person, request).await? {
+            Some(receipt) => match receipt.version {
+                Some(version) => Ok(Some(version)),
+                None => {
+                    let version = self.versioned(doc, person, request, receipt.seq);
+                    version.await.map(Some)
+                }
+            },
+            None => Ok(None),
         }
+    }
+
+    pub async fn save(&self, doc: &DocId, save: &Save) -> Result<u32, DocRefusal> {
+        self.make_ready(doc).await?;
+        let taken = self.take(doc, save).await;
+        self.finish(doc, save, taken).await
+    }
+
+    pub async fn make_ready(&self, doc: &DocId) -> Result<(), DocRefusal> {
         let slot = self.slot(doc);
         opened(&self.ports, doc, &slot, &mut *slot.session.lock().await).await?;
-        match self.settle(doc, &slot).await {
-            Ok(()) | Err(DocRefusal::VersionCap) => {}
-            Err(refusal) => return Err(refusal),
-        }
-        let head = {
-            let mut session = slot.session.lock().await;
-            let session = opened(&self.ports, doc, &slot, &mut session).await?;
-            session.edit(edit).await?
-        };
-        loop {
-            match self.settle(doc, &slot).await {
-                Ok(()) | Err(DocRefusal::VersionCap) => {}
-                Err(refusal) => return Err(refusal),
+        self.settle_if_room(doc, &slot).await
+    }
+
+    pub async fn take(&self, doc: &DocId, save: &Save) -> Result<u64, DocRefusal> {
+        let slot = self.slot(doc);
+        let mut session = slot.session.lock().await;
+        let session = opened(&self.ports, doc, &slot, &mut session).await?;
+        session.take_save(save).await
+    }
+
+    pub async fn finish(
+        &self,
+        doc: &DocId,
+        save: &Save,
+        taken: Result<u64, DocRefusal>,
+    ) -> Result<u32, DocRefusal> {
+        match taken {
+            Ok(head) => {
+                let person = &save.author.person;
+                self.versioned(doc, person, &save.request, head).await
             }
+            Err(refusal @ (DocRefusal::Stale | DocRefusal::Edit(_))) => {
+                self.settle(doc, &self.slot(doc)).await?;
+                Err(refusal)
+            }
+            Err(refusal) => Err(refusal),
+        }
+    }
+
+    async fn versioned(
+        &self,
+        doc: &DocId,
+        person: &PersonId,
+        request: &Request,
+        head: u64,
+    ) -> Result<u32, DocRefusal> {
+        let slot = self.slot(doc);
+        loop {
+            self.settle_if_room(doc, &slot).await?;
             let mut session = slot.session.lock().await;
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
-            let receipt = session.receipt(&edit.caller.author, &edit.request);
-            let version = match receipt.await? {
-                Some(receipt) => receipt.version,
-                None => session.version_of(head).ok(),
-            };
+            let receipt = receipt(&self.ports, doc, person, request).await?;
+            let version = receipt.and_then(|receipt| receipt.version);
             if version.is_some() || !session.owes(head) {
                 return version.ok_or(DocRefusal::SavedWithoutVersion);
             }
+        }
+    }
+
+    async fn settle_if_room(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
+        match self.settle(doc, slot).await {
+            Err(DocRefusal::NoRoom(_)) => Ok(()),
+            settled => settled,
         }
     }
 
@@ -511,8 +574,8 @@ impl LiveDocs {
                 recorded = versions.record(doc, next).await;
             }
             let version = match recorded {
-                Ok(version) => Some(version),
-                Err(VersionRefusal::Capped) => None,
+                Ok(version) => Ok(version),
+                Err(VersionRefusal::NoRoom(room)) => Err(room),
                 Err(VersionRefusal::Gone) => {
                     self.removed(doc).await?;
                     return Err(DocRefusal::NotFound);
@@ -525,10 +588,13 @@ impl LiveDocs {
                 .filter(|session| session.number() == number);
             let same = same.ok_or(DocRefusal::Ended)?;
             match version {
-                Some(version) => same.made(seq, version).await?,
-                None => {
-                    same.capped().await?;
-                    return Err(DocRefusal::VersionCap);
+                Ok(version) => {
+                    same.made(seq, version).await?;
+                    let _nobody_listens = self.made.send(doc.clone());
+                }
+                Err(room) => {
+                    same.capped(room).await?;
+                    return Err(DocRefusal::NoRoom(room));
                 }
             }
         }

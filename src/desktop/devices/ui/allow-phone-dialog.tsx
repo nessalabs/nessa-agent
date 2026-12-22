@@ -7,14 +7,12 @@ import { useNow } from "../../../clock"
 import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
 import { ago } from "../../workspace/model/decisions"
 import {
-  allowAnswer,
   allowPhoneText,
   allowShown,
-  declineAnswer,
-  type AllowAnswer,
   type AllowStep,
   type IntroducedPhone,
 } from "../model/introduced-phones"
+import { allowAnswer, declineAnswer, type AllowAnswer } from "../model/phone-answers"
 import { DialogAlert } from "../../ui/dialog-alert"
 import "./allow-phone-dialog.css"
 

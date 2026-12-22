@@ -113,7 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_plugin_021_the_chosen_folder_is_read_and_handed_over() {
+    fn spec_plugin_023_the_chosen_folder_is_read_and_handed_over() {
         let folder = PathBuf::from("/apps/notes");
         let (outcome, read) = run(Ok(Some(folder.clone())), Ok(app()));
         assert_eq!(outcome, Ok(Some(handed(app()))));
@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_plugin_021_nothing_is_read_when_no_folder_was_chosen() {
+    fn spec_plugin_023_nothing_is_read_when_no_folder_was_chosen() {
         assert_eq!(run(Ok(None), Ok(app())), (Ok(None), vec![]));
         let closed = Err("the picker did not open".to_string());
         assert_eq!(
@@ -131,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_plugin_021_a_refused_folder_is_answered_by_its_code() {
+    fn spec_plugin_023_a_refused_folder_is_answered_by_its_code() {
         let (outcome, _) = run(Ok(Some("/apps/notes".into())), Err(FolderRefusal::NoApp));
         assert_eq!(outcome, Err("app_folder_no_app".into()));
     }

@@ -1211,11 +1211,16 @@ impl AccountKeys {
         let _turn = self.turn.lock().await;
         let (mut open, _) = self.open_for(order).await?;
         let now = self.is_in(&mut open).await?;
-        let gone_or_named = match &open.kept.held {
+        let mut may_have_it: Vec<String> = match &open.kept.held {
             Some(held) => held.devices.clone(),
             None => devices_of(&now.record).map(str::to_owned).collect(),
         };
-        Ok(gone_or_named
+        for coming in &open.kept.sent_yes {
+            if !may_have_it.contains(&coming.device) {
+                may_have_it.push(coming.device.clone());
+            }
+        }
+        Ok(may_have_it
             .into_iter()
             .map(|device| DeviceView {
                 this: device == open.line.session.device,

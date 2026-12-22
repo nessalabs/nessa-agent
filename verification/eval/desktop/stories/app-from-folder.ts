@@ -19,7 +19,7 @@ async function addFromFolder(page: Page) {
 
 export default story(
   {
-    rule: "PLUGIN-021",
+    rule: "PLUGIN-023",
     scenario: "folder-through-setup-sheet",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },

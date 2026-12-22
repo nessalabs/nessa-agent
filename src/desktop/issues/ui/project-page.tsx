@@ -16,6 +16,7 @@ import { isMac } from "../../adapters/platform"
 import { useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { keysReach } from "../../workspace/ui/keys-in-front"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -24,7 +25,6 @@ import {
 import {
   selectInFront,
   selectWindowWidget,
-  selectWorkspaceKeysSuspended,
 } from "../../workspace/adapters/store/selectors"
 import { type ProjectTab, leadTab, shownFront } from "../model/project-tabs"
 import { pagesOf, stripTabs } from "../model/page-panes"
@@ -170,14 +170,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     (command: TabCommand, event: globalThis.KeyboardEvent) => {
       const root = page.current
       const now = store.getState()
-      if (
-        !root ||
-        root.closest("[inert]") ||
-        document.querySelector('[aria-modal="true"]') ||
-        selectWorkspaceKeysSuspended(now) ||
-        selectWindowWidget(now) !== null
-      )
-        return false
+      if (!root || !keysReach(root, now) || selectWindowWidget(now) !== null) return false
       if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)

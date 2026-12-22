@@ -1,7 +1,8 @@
-import type {
-  AppOffer,
-  CatalogueReading,
-  OfferTrust,
+import {
+  updateFor,
+  type AppOffer,
+  type CatalogueReading,
+  type OfferTrust,
 } from "../../installed-apps/model/app-catalogue"
 import type { AppChanges } from "../../installed-apps/model/app-changes"
 import {
@@ -70,6 +71,7 @@ export interface InstalledAppFacts {
   readonly appId: string
   readonly name: string
   readonly version: string
+  readonly digest: string
   readonly source?: string
   readonly trust?: Trust
   readonly live: boolean
@@ -120,6 +122,12 @@ export type PluginSettledBy =
   | { readonly kind: "tab"; readonly tab: SettingsTabId }
   | { readonly kind: "app"; readonly appId: string }
 
+export interface PluginUpdate {
+  readonly appId: string
+  readonly digest: string
+  readonly version: string
+}
+
 export interface PluginCard {
   readonly id: string
   readonly kind: PluginKind
@@ -132,6 +140,7 @@ export interface PluginCard {
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
   readonly offer?: PluginOffer
+  readonly update?: PluginUpdate
 }
 
 export type CatalogueStanding =
@@ -174,16 +183,26 @@ function appParts(app: { readonly name: string; readonly version: string }): Plu
   return { kind: "app", items: [{ name: app.name, detail: `Version ${app.version}` }] }
 }
 
-function appCard(app: InstalledAppFacts): PluginCard {
+function appCard(app: InstalledAppFacts, catalogue: CatalogueReading): PluginCard {
+  const update = catalogue.kind === "read" ? updateFor(app, catalogue.items) : undefined
   return {
     id: cardId("app", app.appId),
     kind: "app",
     settledBy: { kind: "app", appId: app.appId },
     name: app.name,
-    state: app.live ? "Ready" : unfinishedSetup,
+    state: update ? "Update available" : app.live ? "Ready" : unfinishedSetup,
     attention: !app.live,
     author: `${appAuthor(app.trust, app.source)} · Version ${app.version}`,
     parts: [],
+    ...(update === undefined
+      ? {}
+      : {
+          update: {
+            appId: update.appId,
+            digest: update.digest,
+            version: update.version,
+          },
+        }),
   }
 }
 
@@ -235,7 +254,9 @@ function offerCards({ app, catalogue }: PluginSources): PluginCard[] {
   const installed = new Set(
     app.kind === "read" ? app.items.map((each) => each.appId) : [],
   )
-  return catalogue.items.filter((offer) => !installed.has(offer.appId)).map(offerCard)
+  return catalogue.items
+    .filter((offer) => offer.replaces === undefined && !installed.has(offer.appId))
+    .map(offerCard)
 }
 
 function offeredDetail(server: ListedRow["server"]): string {
@@ -331,7 +352,9 @@ function cardsOf(
 ): PluginCard[] {
   switch (kind) {
     case "app":
-      return sources.app.kind === "read" ? sources.app.items.map(appCard) : []
+      return sources.app.kind === "read"
+        ? sources.app.items.map((app) => appCard(app, sources.catalogue))
+        : []
     case "mcpServer":
       return sources.mcpServer.kind === "read"
         ? serverCards(sources.mcpServer.groups, sources.mcpServer.managed, workspace)
@@ -451,6 +474,7 @@ export function addedPlugin(
 export interface ChangeShown {
   readonly card: string
   readonly adding: boolean
+  readonly updates?: true
   readonly words?: string
 }
 
@@ -458,13 +482,20 @@ export function changeShown(
   listing: PluginsListing,
   { running, refused }: AppChanges,
 ): ChangeShown | undefined {
-  if (running !== undefined)
-    return running.digest === undefined
-      ? undefined
-      : { card: offerId({ ...running, digest: running.digest }), adding: true }
+  if (running !== undefined) {
+    const { appId, digest, change } = running
+    if (digest === undefined) return undefined
+    return change === "update"
+      ? { card: cardId("app", appId), adding: true, updates: true }
+      : { card: offerId({ appId, digest }), adding: true }
+  }
   if (refused === undefined) return undefined
-  const { appId, digest, words } = refused
+  const { appId, digest, change, gone, words } = refused
   const app = { card: cardId("app", appId), adding: false, words }
+  if (change === "update") {
+    const still = listedPlugin(listing, app.card)?.update?.digest === digest
+    return gone && !still ? undefined : { ...app, updates: true }
+  }
   if (digest === undefined || refused.installed) return app
   const card = offerId({ appId, digest })
   return addedPlugin(listing, card) ? undefined : { ...app, card }

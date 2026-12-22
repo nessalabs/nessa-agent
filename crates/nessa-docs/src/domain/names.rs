@@ -40,5 +40,11 @@ macro_rules! number_name {
     )*};
 }
 
-text_name!(DocId, PersonId, RequestId);
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Request {
+    pub id: RequestId,
+    pub ask: String,
+}
+
+text_name!(DocId, PersonId, RequestId, ThreadId);
 number_name!(SessionNumber: u64, WriterId: u32);

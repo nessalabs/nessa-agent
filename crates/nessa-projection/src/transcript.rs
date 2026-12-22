@@ -92,8 +92,8 @@ fn matches(turn: &TranscriptTurn, query: &str) -> bool {
             .any(|tool| contains(&tool.title) || contains(&tool.input) || contains(&tool.details))
 }
 
-fn fit(turn: &mut TranscriptTurn) -> Result<usize, PageError> {
-    let mut budget = PAGE_BYTES;
+pub fn fit_within(turn: &mut TranscriptTurn, most: usize) -> Result<usize, PageError> {
+    let mut budget = most;
     loop {
         if let Some(tools) = &mut turn.tools {
             if tools.len() > 100 {
@@ -110,7 +110,7 @@ fn fit(turn: &mut TranscriptTurn) -> Result<usize, PageError> {
         let size = serde_json::to_vec(turn)
             .map_err(|_| PageError::Unavailable)?
             .len();
-        if size <= PAGE_BYTES {
+        if size <= most {
             return Ok(size);
         }
         turn.clipped = true;
@@ -208,7 +208,7 @@ pub fn page(
         if query.is_some_and(|q| !matches(&turn, q)) {
             continue;
         }
-        let size = fit(&mut turn)?;
+        let size = fit_within(&mut turn, PAGE_BYTES)?;
         if let PageStep::Stop { next } = stepper.accept_turn(index, size) {
             result.next = Some(next);
             break;

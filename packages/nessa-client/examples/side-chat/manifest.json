@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "appId": "side-chat",
+  "packageVersion": "0.1.0",
+  "entrypoint": "index.html",
+  "icon": null,
+  "requestedCapabilities": ["allChats", "tabs"],
+  "views": [
+    { "id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside" }
+  ],
+  "commands": [
+    { "id": "start", "title": "Start side chat", "on": ["chat"], "view": "aside" }
+  ],
+  "assets": [
+    {
+      "path": "index.html",
+      "sizeBytes": 7069,
+      "sha256": "b18f5e7a56b09ac4d3dba365bf1061b2052d8dcc6d27e6fb2e06d635c9d76fb0"
+    }
+  ]
+}

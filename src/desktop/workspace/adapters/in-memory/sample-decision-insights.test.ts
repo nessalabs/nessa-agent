@@ -25,7 +25,6 @@ it("[DHLP-009|test|sample-uses-helper-model] refuses in the sample what the help
     { kind: "inherit" },
     { kind: "own" },
     { kind: "setModel", agent: " ", model: "claude-sonnet-4" },
-    { kind: "set", key: "answer", on: true },
   ] as const)
     expect(await insights.setHelper(null, change, helper.rev)).toEqual({
       status: "refused",

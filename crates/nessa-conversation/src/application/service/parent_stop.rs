@@ -565,7 +565,7 @@ impl ConversationService {
                     .decline_turn(turn, root.actor().clone())
                     .await
                     .map_err(ConversationError::Agent)?;
-                self.wake_thread_reports(id);
+                self.turns_ended(id);
                 return Ok(true);
             }
         }

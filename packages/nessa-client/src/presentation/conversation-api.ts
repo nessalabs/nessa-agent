@@ -30,6 +30,7 @@ import type {
   DecisionExplainResult,
   DecisionForgetNoteResult,
   DecisionHelperQueueResult,
+  DecisionHelperSettingsState,
   DecisionLogResult,
   DecisionOverviewResult,
   DecisionSetHelperParams,
@@ -45,7 +46,6 @@ import type {
   SessionIdentity,
   TranscriptPage,
   TranscriptAttachmentRange,
-  DecisionSettings,
   ConversationObserveCursor,
   ConversationObserveResult,
   ConversationView,
@@ -93,11 +93,11 @@ import {
   decisionExplain,
   decisionForgetNote,
   decisionHelperQueue,
+  decisionHelperSettingsState,
   decisionLog,
   decisionOverview,
   decisionSetHelper,
   decisionShowAnyway,
-  decisionSettings,
   pauseAutoPickApplied,
   projectRules,
   ruleChange,
@@ -158,6 +158,7 @@ export type ConversationDeleteOptions = ConversationActionOptions & {
 export type ConversationPrepareOptions = ConversationActionOptions & {
   expectedAskId?: string
   returnsAsk?: true
+  followUpOf?: string
   voiceGrantId?: string
   expectedSelection?: Readonly<ConversationExpectedSelection>
   /** Original stored inputs. Files are placed where the agent executes. */ uploads?: readonly UploadedFileAttachment[]
@@ -492,10 +493,6 @@ export type ConversationApi = {
   ) => Promise<ConversationMutationResult>
   /** What `conversationId`'s agents asked its owner with `ask_owner`, and what became of each — waiting, decided by the owner's next message, or replaced by a newer ask — newest first, at most 100. The owner's alone: anyone else is refused `conversation_not_found`. */
   decisions: (conversationId: string) => Promise<ConversationDecisionsResult>
-  /** How the caller's decisions behave: whether an ask its agent allowed it on, whose recommended choice is easy to undo, is answered with that choice after `autoPickAfterSeconds` with no answer. Until set: on, after 300 seconds. */
-  decisionSettings: () => Promise<DecisionSettings>
-  /** Keep how the caller's decisions behave; answers with what was kept. A wait outside 60 to 86,400 seconds is refused here, before it is sent. */
-  setDecisionSettings: (settings: DecisionSettings) => Promise<DecisionSettings>
   /** Hold, or let go, auto-pick on one decision still waiting in `conversationId`. `applied` is false when that ask is not waiting any more. The owner's alone, as for `decisions`. */
   pauseAutoPick: (
     conversationId: string,
@@ -518,6 +515,7 @@ export type ConversationApi = {
     options?: Omit<ProjectRulesParams, "projectId">,
   ) => Promise<ProjectRulesResult>
   changeRule: (params: RuleChangeParams) => Promise<RuleChangeResult>
+  decisionHelperSettings: (projectId?: string) => Promise<DecisionHelperSettingsState>
   setDecisionHelper: (params: DecisionSetHelperParams) => Promise<DecisionSetHelperResult>
   decisionHelperQueue: (projectId?: string) => Promise<DecisionHelperQueueResult>
   showDecisionAnyway: (
@@ -726,6 +724,7 @@ function validConversationId(value: string): string {
 export type SubmissionInput = {
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly followUpOf?: string
   readonly voiceGrantId?: string
   readonly expectedSelection?: Readonly<ConversationExpectedSelection>
   readonly conversationId: string
@@ -836,6 +835,12 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     (input.returnsAsk !== true || expectedAskId === undefined)
   )
     throw new TypeError("Only an answer to an expected ask can send it back")
+  const followUpOf = input.followUpOf
+  if (
+    followUpOf !== undefined &&
+    (!validOwnerAskId(followUpOf) || expectedAskId !== undefined)
+  )
+    throw new TypeError("Invalid follow-up ask ID")
   const expectedSelection = input.expectedSelection
   const expected =
     expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
@@ -844,6 +849,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   const prepared = Object.freeze({
     ...(expectedAskId === undefined ? {} : { expectedAskId }),
     ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
+    ...(followUpOf === undefined ? {} : { followUpOf }),
     ...(input.voiceGrantId === undefined ? {} : { voiceGrantId: input.voiceGrantId }),
     ...(expected ? { expectedSelection: expected } : {}),
     conversationId,
@@ -1297,6 +1303,7 @@ export function createConversationApi(
         uploads: options.uploads,
         expectedAskId: options.expectedAskId,
         ...(options.returnsAsk === true ? { returnsAsk: true as const } : {}),
+        ...(options.followUpOf === undefined ? {} : { followUpOf: options.followUpOf }),
         ...(options.voiceGrantId === undefined
           ? {}
           : { voiceGrantId: options.voiceGrantId }),
@@ -1320,6 +1327,7 @@ export function createConversationApi(
         artifact,
         expectedAskId,
         returnsAsk,
+        followUpOf,
         voiceGrantId,
         expectedSelection,
         target,
@@ -1340,6 +1348,7 @@ export function createConversationApi(
           ...(artifact ? { artifact } : {}),
           ...(expectedAskId === undefined ? {} : { expectedAskId }),
           ...(returnsAsk === true ? { returnsAsk: true } : {}),
+          ...(followUpOf === undefined ? {} : { followUpOf }),
           ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
           ...(expectedSelection ? { expectedSelection } : {}),
         },
@@ -1534,20 +1543,6 @@ export function createConversationApi(
           conversationId: validConversationId(id),
         }),
       ),
-    decisionSettings: async () =>
-      decisionSettings(
-        await session.request(ProductMethod.ConversationDecisionSettings, {}),
-      ),
-    setDecisionSettings: async (settings) => {
-      if (!fitsProductShape(settings, "DecisionSettings"))
-        throw new TypeError("Invalid decision settings")
-      return decisionSettings(
-        await session.request(
-          ProductMethod.ConversationSetDecisionSettings,
-          decisionSettings(settings),
-        ),
-      )
-    },
     pauseAutoPick: async (id, askId, paused) => {
       if (!validOwnerAskId(askId)) throw new Error("Invalid ask ID")
       const answer = await session.request(ProductMethod.ConversationPauseAutoPick, {
@@ -1613,6 +1608,14 @@ export function createConversationApi(
       if (!fitsProductShape(params, "RuleChangeParams"))
         throw new TypeError("Invalid rule change params")
       return ruleChange(await session.request(ProductMethod.RuleChange, params))
+    },
+    decisionHelperSettings: async (projectId) => {
+      const params = projectId === undefined ? {} : { projectId }
+      if (!fitsProductShape(params, "DecisionHelperSettingsParams"))
+        throw new TypeError("Invalid decision helperSettings params")
+      return decisionHelperSettingsState(
+        await session.request(ProductMethod.DecisionHelperSettings, params),
+      )
     },
     setDecisionHelper: async (params) => {
       if (!fitsProductShape(params, "DecisionSetHelperParams"))

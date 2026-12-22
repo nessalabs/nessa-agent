@@ -16,6 +16,8 @@ export function refusalText(refusal: CloudRefusal): string {
       return "Nessa Cloud can’t do this yet."
     case "recovery_code_missing":
       return "Make a recovery code in Settings › Security first."
+    case "recovery_code_needed":
+      return "This takes your recovery code."
     case "unanswered":
     case "malformed":
     case "unavailable":
@@ -40,12 +42,36 @@ export function refusalText(refusal: CloudRefusal): string {
   }
 }
 
+export function alertFor(outcome: Outcome): string | undefined {
+  switch (outcome.kind) {
+    case "none":
+    case "busy":
+      return undefined
+    case "unread":
+      return refusalText(outcome.refusal)
+    case "unsure":
+      return `${refusalText(outcome.refusal)} Try again.`
+    case "refused":
+      return outcome.refusal.kind === "wrong_code"
+        ? "That code doesn’t fit. If you just made a new one, use the one you had before."
+        : refusalText(outcome.refusal)
+  }
+}
+
+export function againAfter({ kind }: Outcome): "change" | "read" | undefined {
+  return kind === "unsure" ? "change" : kind === "unread" ? "read" : undefined
+}
+
 export type Outcome =
   | { readonly kind: "none" }
   | { readonly kind: "busy" }
   | { readonly kind: "unread"; readonly refusal: CloudRefusal }
   | { readonly kind: "unsure"; readonly refusal: CloudRefusal }
   | { readonly kind: "refused"; readonly refusal: CloudRefusal }
+
+export function saysNo({ kind }: CloudRefusal): boolean {
+  return ["wrong_code", "gone", "recovery_code_needed"].includes(kind)
+}
 
 export function outcomeOf(
   change: HeldChange<AccountKeyChange>,
@@ -62,7 +88,7 @@ export function outcomeOf(
       return { kind: "refused", refusal: change.refusal }
     case "unsure":
       return {
-        kind: ["wrong_code", "gone"].includes(change.refusal.kind) ? "refused" : "unsure",
+        kind: saysNo(change.refusal) ? "refused" : "unsure",
         refusal: change.refusal,
       }
   }

@@ -100,7 +100,12 @@ stateDiagram-v2
   delete leaves them: they are the person's, and go with the project.
 - **Only the app's project.** Uninstall removes nothing outside the
   project made for the install, and the app cannot act on a chat in any
-  other project of the person's, even while that chat exists.
+  other project of the person's, even while that chat exists. The exception
+  is a permission the person turns on, `readOthers` or `allChats`
+  ([full chat access](../../../../design/features/gateway/plugin-chat-access.md)):
+  it is a separate permit read from the app's live credential, and a chat
+  reached only that way is not the app's work. Uninstall leaves it, and the
+  app's stop does not end it.
 
 ## Bounded rule model
 

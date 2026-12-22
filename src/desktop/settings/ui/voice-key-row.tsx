@@ -10,7 +10,7 @@ import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { VoiceKeyContext } from "./settings-wiring"
-import { VoiceKeyDialog } from "./voice-key-dialog"
+import { VoiceKeyDialog } from "./voice-key-button"
 
 export function VoiceKeyRow() {
   const gateway = useContext(VoiceKeyContext)
