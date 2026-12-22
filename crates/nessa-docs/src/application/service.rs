@@ -4,7 +4,7 @@ use super::session::{may, Session};
 use crate::domain::{Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, WriterId};
 use nessa_docs_core::edits::TextEdit;
 use nessa_docs_core::saved_log::EndReason;
-use nessa_timer::clock;
+use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 
 const RECOVERY_PAGE: usize = 128;
 const PAGE_WAIT: Duration = Duration::from_secs(5);
-pub(super) const LOOK_AGAIN_MS: u64 = 60_000;
+pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentEdit {
@@ -45,7 +45,7 @@ struct Slot {
 
 #[derive(Clone, Copy)]
 struct Look {
-    at_ms: u64,
+    at: Instant,
     unsettled: bool,
 }
 
@@ -54,9 +54,17 @@ impl Slot {
         self.look.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn look_again(&self, now_ms: u64, unsettled: bool) {
-        let at_ms = now_ms.saturating_add(LOOK_AGAIN_MS);
-        *self.look() = Some(Look { at_ms, unsettled });
+    fn look_from(&self, at: Instant, unsettled: bool) {
+        let mut look = self.look();
+        let known = look.is_some_and(|look| look.unsettled);
+        *look = Some(Look {
+            at,
+            unsettled: unsettled || known,
+        });
+    }
+
+    fn look_again(&self, unsettled: bool) {
+        self.look_from(clock::now() + LOOK_AGAIN, unsettled);
     }
 
     fn finished(&self) {
@@ -76,19 +84,54 @@ async fn opened<'a>(
     session: &'a mut Option<Session>,
 ) -> Result<&'a mut Session, DocRefusal> {
     if session.as_mut().is_some_and(|open| open.ready().is_err()) {
-        *session = None;
+        close(ports, doc, slot, session).await?;
     }
     match session {
         Some(open) => Ok(open),
-        None => {
-            slot.look_again(ports.clock.now_ms(), true);
-            let open = Session::open(ports, doc).await;
-            if let Err(DocRefusal::NotFound | DocRefusal::NotADocument) = &open {
-                slot.finished();
+        None => match Session::open(ports, doc).await {
+            Ok(open) => Ok(session.insert(open)),
+            Err(refusal) => {
+                if refusal == DocRefusal::NotFound {
+                    forget(ports, doc, slot).await?;
+                }
+                Err(refusal)
             }
-            Ok(session.insert(open?))
+        },
+    }
+}
+
+async fn close(
+    ports: &DocPorts,
+    doc: &DocId,
+    slot: &Slot,
+    session: &mut Option<Session>,
+) -> Result<(), DocRefusal> {
+    let ended = session.take().and_then(|open| open.ended());
+    match ended {
+        None => Ok(()),
+        Some(EndReason::Idle) => {
+            slot.finished();
+            Ok(())
+        }
+        Some(EndReason::Reload) => {
+            slot.look_again(true);
+            Ok(())
+        }
+        Some(EndReason::Removed) => {
+            forget(ports, doc, slot).await?;
+            Err(DocRefusal::NotFound)
         }
     }
+}
+
+async fn forget(ports: &DocPorts, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
+    slot.look_again(false);
+    if let Err(error) = ports.log.drop_doc(doc).await {
+        tracing::warn!(%doc, ?error, "a deleted document's log was not dropped");
+        return Err(DocRefusal::Unavailable);
+    }
+    slot.finished();
+    Ok(())
 }
 
 fn joined<'a>(
@@ -262,17 +305,7 @@ impl LiveDocs {
         if let Some(mut open) = session.take() {
             open.end(EndReason::Removed);
         }
-        self.forget(doc, &slot).await
-    }
-
-    async fn forget(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
-        if let Err(error) = self.ports.log.drop_doc(doc).await {
-            tracing::warn!(%doc, ?error, "a deleted document's log was not dropped");
-            slot.look_again(self.ports.clock.now_ms(), false);
-            return Err(DocRefusal::Unavailable);
-        }
-        slot.finished();
-        Ok(())
+        forget(&self.ports, doc, &slot).await
     }
 
     pub async fn tick(self: &Arc<Self>) {
@@ -300,10 +333,10 @@ impl LiveDocs {
     }
 
     async fn tend(&self, doc: &DocId, slot: &Slot) {
-        let Ok(_one_at_a_time) = slot.tending.try_lock() else {
-            return;
-        };
         {
+            let Ok(_one_at_a_time) = slot.tending.try_lock() else {
+                return;
+            };
             let mut session = slot.session.lock().await;
             if session.is_none() {
                 self.look(doc, slot, &mut session).await;
@@ -312,43 +345,43 @@ impl LiveDocs {
                 return;
             };
             open.tend().await;
-            if let Some(reason) = open.ended() {
-                *session = None;
-                match reason {
-                    EndReason::Reload => {}
-                    EndReason::Idle => slot.finished(),
-                    EndReason::Removed => {
-                        let _looked_at_again = self.forget(doc, slot).await;
-                    }
+            let gone_unanswered = open.gone_unanswered();
+            if open.ended().is_some() {
+                let _looked_at_again = close(&self.ports, doc, slot, &mut session).await;
+                if gone_unanswered {
+                    slot.look_again(false);
                 }
                 return;
             }
         }
-        if let Err(refusal) = self.settle(doc, slot).await {
+        let Ok(one_at_a_time) = slot.settling.try_lock() else {
+            return;
+        };
+        if let Err(refusal) = self.settle_held(doc, slot, one_at_a_time).await {
             tracing::warn!(%doc, ?refusal, "a version is still owed");
         }
     }
 
     async fn look(&self, doc: &DocId, slot: &Slot, session: &mut Option<Session>) {
-        let now = self.ports.clock.now_ms();
-        let Some(Look { at_ms, unsettled }) = *slot.look() else {
+        let Some(Look { at, unsettled }) = *slot.look() else {
             return;
         };
-        if at_ms > now {
+        if at > clock::now() {
             return;
         }
+        slot.look_again(unsettled);
         let looked = match self.ports.versions.left(doc).await {
             Ok(_) if unsettled => opened(&self.ports, doc, slot, session).await.map(|_| ()),
             Ok(_) => {
                 slot.finished();
                 Ok(())
             }
-            Err(VersionRefusal::Gone) => self.forget(doc, slot).await,
-            Err(refusal) => {
-                slot.look_again(now, unsettled);
-                Err(refusal.into())
-            }
+            Err(VersionRefusal::Gone) => forget(&self.ports, doc, slot).await,
+            Err(refusal) => Err(refusal.into()),
         };
+        if looked == Err(DocRefusal::NotADocument) {
+            slot.finished();
+        }
         if let Err(refusal) = looked {
             tracing::warn!(%doc, ?refusal, "a live document could not be looked at");
         }
@@ -368,13 +401,7 @@ impl LiveDocs {
             after = Some(last.doc.clone());
             let slots = page.into_iter().map(|LoggedDoc { doc, unsettled }| {
                 let slot = self.slot(&doc);
-                let mut look = slot.look();
-                let known = look.is_some_and(|look| look.unsettled);
-                *look = Some(Look {
-                    at_ms: 0,
-                    unsettled: unsettled || known,
-                });
-                drop(look);
+                slot.look_from(clock::now(), unsettled);
                 (doc, slot)
             });
             let tended = finish(self.start_tending(slots.collect()));
@@ -385,7 +412,16 @@ impl LiveDocs {
     }
 
     async fn settle(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
-        let _one_at_a_time = slot.settling.lock().await;
+        let one_at_a_time = slot.settling.lock().await;
+        self.settle_held(doc, slot, one_at_a_time).await
+    }
+
+    async fn settle_held(
+        &self,
+        doc: &DocId,
+        slot: &Slot,
+        _one_at_a_time: tokio::sync::MutexGuard<'_, ()>,
+    ) -> Result<(), DocRefusal> {
         loop {
             let next = slot
                 .session

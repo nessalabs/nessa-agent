@@ -3,7 +3,7 @@ use super::ports::{
     AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
     OwedRecord, Receipt, SavedChange, VersionRefusal,
 };
-use super::service::{AgentEdit, LOOK_AGAIN_MS};
+use super::service::{AgentEdit, LOOK_AGAIN};
 use crate::domain::{
     Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
 };
@@ -16,6 +16,7 @@ use nessa_docs_core::saved_log::{
     EndReason, LogWrite, OwedVersion, SavedLog, StepRefusal, VersionBy,
 };
 use nessa_docs_core::version_timer::VersionTimer;
+use nessa_timer::clock::{self, Instant};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -53,7 +54,8 @@ pub(super) struct Session {
     text_bytes: usize,
     state_bytes: usize,
     without_room: bool,
-    access_asked_ms: u64,
+    access_asked: Instant,
+    gone_unanswered: bool,
     log_changes: u64,
     log_bytes: u64,
 }
@@ -150,7 +152,8 @@ impl Session {
             text_bytes: 0,
             state_bytes: 0,
             without_room: false,
-            access_asked_ms: ports.clock.now_ms(),
+            access_asked: clock::now(),
+            gone_unanswered: false,
             log_changes: 0,
             log_bytes: 0,
         };
@@ -240,6 +243,10 @@ impl Session {
 
     pub(super) fn ended(&self) -> Option<EndReason> {
         self.log.ended()
+    }
+
+    pub(super) fn gone_unanswered(&self) -> bool {
+        self.gone_unanswered
     }
 
     pub(super) fn text(&self) -> String {
@@ -816,15 +823,14 @@ impl Session {
             return;
         }
         self.sweep();
-        let now = self.ports.clock.now_ms();
-        if now.saturating_sub(self.access_asked_ms) >= LOOK_AGAIN_MS {
-            self.access_asked_ms = now;
+        if self.access_asked.elapsed() >= LOOK_AGAIN {
+            self.access_asked = clock::now();
             self.access_changed(None).await;
             if self.ended().is_some() {
                 return;
             }
         }
-        let due = self.timer.is_due(now);
+        let due = self.timer.is_due(self.ports.clock.now_ms());
         let mut capped = self.without_room;
         if due || (!self.has_writers() && !self.without_room) {
             if let Err(refusal) = self.version_typing().await {
@@ -865,7 +871,10 @@ impl Session {
         match (reads, writes) {
             (Ok(false), _) => match self.ports.versions.left(&self.doc).await {
                 Err(VersionRefusal::Gone) => self.end(EndReason::Removed),
-                _ => self.disconnect(id, ConnectionEnd::AccessEnded),
+                answer => {
+                    self.gone_unanswered = answer.is_err();
+                    self.disconnect(id, ConnectionEnd::AccessEnded);
+                }
             },
             (Ok(true), Ok(writes)) if writes == could_write => {}
             _ => self.disconnect(id, ConnectionEnd::Reload),
