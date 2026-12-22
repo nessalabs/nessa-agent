@@ -1,16 +1,18 @@
 use crate::world::{agent, all_agree, merges, person, World, CAP};
 use nessa_artifacts::application::{
-    ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactWrite, VersionAsk,
-    VersionDraft, WriteTarget,
+    ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactWrite, CommentWrite,
+    VersionAsk, VersionDraft, WriteTarget,
 };
-use nessa_artifacts::domain::MAX_VERSIONS;
+use nessa_artifacts::domain::{
+    CommentAuthorKind, CommentChange, CommentId, CommentText, MAX_VERSIONS,
+};
 use nessa_artifacts::infrastructure::{
     ArtifactFiles, Faults, FaultyBytes, FaultyRecords, Gate, MemoryBytes, MemoryRecords,
     RecordsFault, SqlArtifactRecords, SCHEMA,
 };
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_docs::application::{DocVersions, LiveDocs, NewVersion, VersionRefusal};
-use nessa_docs::domain::{Author, DocId, DocRefusal};
+use nessa_docs::domain::{Author, DocId, DocRefusal, NoRoom, ThreadId};
 use nessa_docs::infrastructure::ArtifactVersions;
 use nessa_docs::stand_ins::MemoryVersions;
 use nessa_docs_core::saved_log::VersionBy;
@@ -128,6 +130,7 @@ fn new_version(seq: u64, base: u32, text: &str, by: VersionBy, author: Author) -
         base,
         text: text.into(),
         by,
+        thread: None,
         contributors: vec![person("ben"), author],
         at_ms: seq,
     }
@@ -135,7 +138,7 @@ fn new_version(seq: u64, base: u32, text: &str, by: VersionBy, author: Author) -
 
 async fn versions_contract(versions: &dyn DocVersions, doc: &DocId, cap: u32) {
     let typed = |seq, base, text: &str| {
-        let version = new_version(seq, base, text, VersionBy::People, person("ana"));
+        let version = new_version(seq, base, text, VersionBy::Typing, person("ana"));
         versions.record(doc, version)
     };
     let newest = || async {
@@ -147,11 +150,11 @@ async fn versions_contract(versions: &dyn DocVersions, doc: &DocId, cap: u32) {
     assert_eq!(left().await, cap - 1);
     assert_eq!(typed(3, 1, "two").await, Ok(2));
     assert_eq!(typed(3, 1, "two").await, Ok(2));
-    let edited = new_version(4, 2, "three", VersionBy::Agent, agent("ana"));
+    let edited = new_version(4, 2, "three", VersionBy::Edit, agent("ana"));
     assert_eq!(versions.record(doc, edited).await, Ok(3));
     assert_eq!(typed(3, 3, "two").await, Ok(2));
     assert_eq!(typed(5, 2, "late").await, Err(VersionRefusal::MovedOn));
-    let edited = new_version(5, 2, "late", VersionBy::Agent, agent("ana"));
+    let edited = new_version(5, 2, "late", VersionBy::Edit, agent("ana"));
     let late = versions.record(doc, edited).await;
     assert_eq!(late, Err(VersionRefusal::MovedOn));
     assert_eq!(typed(6, 3, "three").await, Ok(3));
@@ -161,7 +164,10 @@ async fn versions_contract(versions: &dyn DocVersions, doc: &DocId, cap: u32) {
         assert_eq!(typed(u64::from(made) + 6, made - 1, &text).await, Ok(made));
     }
     assert_eq!(left().await, 0);
-    assert_eq!(typed(900, cap, "over").await, Err(VersionRefusal::Capped));
+    assert_eq!(
+        typed(900, cap, "over").await,
+        Err(VersionRefusal::NoRoom(NoRoom::Versions))
+    );
     assert_eq!(typed(901, cap, &cap.to_string()).await, Ok(cap));
 }
 
@@ -169,7 +175,7 @@ async fn is_gone(versions: &dyn DocVersions, doc: &DocId) {
     let gone = Err(VersionRefusal::Gone);
     assert_eq!(versions.newest(doc).await.map(|_| 0), gone);
     assert_eq!(versions.left(doc).await.map(|_| 0), gone);
-    let version = new_version(990, 1, "x", VersionBy::People, person("ana"));
+    let version = new_version(990, 1, "x", VersionBy::Typing, person("ana"));
     assert_eq!(versions.record(doc, version).await, gone);
 }
 
@@ -314,10 +320,52 @@ async fn spec_livedoc_012_a_persons_version_is_theirs() {
     let shelf = Shelf::memory();
     let doc = shelf.publish("text/markdown", b"one").await;
     let versions = ArtifactVersions::new(shelf.store.clone());
-    let mut typed = new_version(2, 1, "two", VersionBy::People, person("ana"));
+    let mut typed = new_version(2, 1, "two", VersionBy::Typing, person("ana"));
     typed.contributors.push(agent("cy"));
     assert_eq!(versions.record(&doc, typed).await, Ok(2));
     let everyone = vec!["ben".into(), "ana".into(), "cy".into()];
     let made = shelf.authors(&doc).await.pop();
     assert_eq!(made, Some((2, "ana".into(), everyone, false)));
+}
+
+#[tokio::test]
+async fn spec_livedoc_018_the_artifact_store_says_what_a_version_was_made_for() {
+    let shelf = Shelf::memory();
+    let doc = shelf.publish("text/markdown", b"one\n\ntwo").await;
+    let versions = ArtifactVersions::new(shelf.store.clone());
+    let id = ArtifactId::parse(doc.as_str()).unwrap();
+    let comment = CommentId::from_bytes([7; 16]);
+    let thread = ThreadId::new(comment.to_string());
+    for unknown in [&thread, &ThreadId::new("no-such-id")] {
+        assert_eq!(versions.has_thread(&doc, unknown).await, Ok(false));
+    }
+    let write = CommentWrite {
+        artifact: id,
+        by: ActionContext::new("ana", "desktop", "ask").unwrap(),
+        written_by: CommentAuthorKind::Person,
+        execution: None,
+        at_ms: 1,
+        change: CommentChange::Thread {
+            id: comment,
+            version: 1,
+            anchor: None,
+            text: CommentText::new("shorter").unwrap(),
+        },
+    };
+    shelf.store.comment(write).await.unwrap();
+    assert_eq!(versions.has_thread(&doc, &thread).await, Ok(true));
+    let mut edit = new_version(2, 1, "one\n\n2", VersionBy::Edit, agent("ana"));
+    edit.thread = Some(thread);
+    assert_eq!(versions.record(&doc, edit).await, Ok(2));
+    let replaced = new_version(3, 2, "1\n\n2", VersionBy::Replacement, agent("ana"));
+    assert_eq!(versions.record(&doc, replaced).await, Ok(3));
+    let mut made = shelf.store.versions(id).await.unwrap();
+    made.sort_by_key(|version| version.number);
+    let overridden = |at: usize| {
+        let replaced = made[at].replaced.as_ref();
+        replaced.map(|replaced| replaced.overridden().to_vec())
+    };
+    assert_eq!(made[1].comment, Some(comment.as_artifact_id()));
+    assert_eq!(overridden(1), None);
+    assert_eq!((made[2].comment, overridden(2)), (None, Some(vec![0])));
 }

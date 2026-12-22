@@ -1,6 +1,6 @@
 use super::{Fault, Faults};
 use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal, VersionsLeft};
-use crate::domain::DocId;
+use crate::domain::{DocId, NoRoom, ThreadId};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -11,6 +11,7 @@ struct Kept {
     texts: Vec<Arc<str>>,
     made: Vec<(u64, u32)>,
     versions: Vec<NewVersion>,
+    threads: Vec<ThreadId>,
     deleted: bool,
 }
 
@@ -51,6 +52,14 @@ impl MemoryVersions {
     pub fn publish(&self, doc: &DocId, text: &str) {
         let mut docs = self.lock();
         docs.entry(doc.clone()).or_default().texts.push(text.into());
+    }
+
+    pub fn open_thread(&self, doc: &DocId, thread: &ThreadId) {
+        let mut docs = self.lock();
+        docs.entry(doc.clone())
+            .or_default()
+            .threads
+            .push(thread.clone());
     }
 
     pub fn delete(&self, doc: &DocId) {
@@ -99,7 +108,7 @@ impl MemoryVersions {
 }
 
 fn number(count: usize) -> Result<u32, VersionRefusal> {
-    u32::try_from(count).map_err(|_| VersionRefusal::Capped)
+    u32::try_from(count).map_err(|_| VersionRefusal::NoRoom(NoRoom::Versions))
 }
 
 #[async_trait]
@@ -131,6 +140,11 @@ impl DocVersions for MemoryVersions {
         })
     }
 
+    async fn has_thread(&self, doc: &DocId, thread: &ThreadId) -> Result<bool, VersionRefusal> {
+        self.reach().await?;
+        self.with(doc, |kept| Ok(kept.threads.contains(thread)))
+    }
+
     async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal> {
         let answers = self.reach().await?;
         let recorded = self.with(doc, |kept| {
@@ -146,8 +160,11 @@ impl DocVersions for MemoryVersions {
                 return Ok(newest);
             }
             let size = version.text.len() as u64;
-            if kept.texts.len() >= self.cap() || size > self.bytes() {
-                return Err(VersionRefusal::Capped);
+            if kept.texts.len() >= self.cap() {
+                return Err(VersionRefusal::NoRoom(NoRoom::Versions));
+            }
+            if size > self.bytes() {
+                return Err(VersionRefusal::NoRoom(NoRoom::Storage));
             }
             self.bytes.fetch_sub(size, Ordering::SeqCst);
             kept.texts.push(version.text.clone());

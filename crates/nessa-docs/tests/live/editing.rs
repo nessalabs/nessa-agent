@@ -186,7 +186,7 @@ async fn spec_livedoc_005_emoji_and_other_scripts() {
         let edits = [("世界", "world 🌍"), ("end", "fin")];
         world
             .live
-            .edit(&world.doc, &edit("r1", &edits))
+            .save(&world.doc, &edit("r1", &edits))
             .await
             .unwrap();
         world.types(&mut ana, "🎉", "é").await;

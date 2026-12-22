@@ -1,6 +1,7 @@
 const sharing = "gateway-live-doc"
 const versions = "gateway-live-doc-versions"
 const cap = "gateway-live-doc-cap"
+const whole = "gateway-live-doc-whole"
 
 const without = (spec, ...steps) =>
   steps.reduce((text, step) => {
@@ -145,6 +146,40 @@ export const probes = [
       spec.replace(
         "/\\ versioned' = typed\n  /\\ UNCHANGED <<typed, text, inAVersion,",
         "/\\ versioned' = typed\n  /\\ inAVersion' = typed\n  /\\ UNCHANGED <<typed, text,",
+      ),
+  },
+  {
+    document: whole,
+    name: "Save a whole document over the newest version, whatever was typed since",
+    expectedRules: ["WholeReplacesWhatWasRead"],
+    mutate: (spec) => spec.replace("  /\\ ~Unversioned\n", ""),
+  },
+  {
+    document: whole,
+    name: "Refuse a whole document without a version of the typing in its way",
+    expectedRules: ["RefusedCanReadAgain"],
+    mutate: (spec) =>
+      spec
+        .replace("  /\\ ~Unversioned\n", "")
+        .replace("  /\\ IF base = Newest\n", "  /\\ IF base = Newest /\\ ~Unversioned\n"),
+  },
+  {
+    document: whole,
+    name: "Save a whole document asked again without looking for its receipt",
+    expectedRules: ["WholeSavedOnce", "SavedIsNotRefused"],
+    mutate: (spec) =>
+      spec
+        .replace("  /\\ Whole \\notin mem /\\ owed = 0\n", "")
+        .replace("  /\\ ~Unversioned\n", ""),
+  },
+  {
+    document: whole,
+    name: "Tell the writer it is done before its version is made",
+    expectedRules: ["AnsweredHasItsVersion"],
+    mutate: (spec) =>
+      spec.replace(
+        "\\E i \\in 1..Newest : Whole \\in Text(versions[i])\n  /\\ state'",
+        "Whole \\in mem\n  /\\ state'",
       ),
   },
 ]

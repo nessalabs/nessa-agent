@@ -5,8 +5,8 @@ use crate::application::{
     ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
-    bind_memory_artifacts, only, AcceptingCreationAudit, AcceptingDeletionAudit,
-    AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
+    bind_artifact_store, bind_memory_artifacts, only, AcceptingCreationAudit,
+    AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use crate::domain::ProviderSessionErasure;
@@ -1303,9 +1303,7 @@ async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
         )),
         Arc::new(MemoryBytes::default()),
     );
-    library
-        .service
-        .bind_artifacts(library.store.clone(), [0xaa; 16]);
+    bind_artifact_store(&library.service, library.store.clone());
     let own = library.chat(OWNER, "own").await;
     library
         .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])

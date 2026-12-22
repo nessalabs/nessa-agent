@@ -1,5 +1,6 @@
 mod agent_tools;
 mod artifacts;
+mod live_documents;
 mod publish_page;
 pub use artifacts::{
     artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
@@ -1351,6 +1352,7 @@ struct Inner {
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
     artifact_store: OnceLock<artifacts::BoundArtifacts>,
+    live_docs: OnceLock<Arc<nessa_docs::application::LiveDocs>>,
     publishing: tokio::sync::Semaphore,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
@@ -2069,6 +2071,7 @@ impl ConversationService {
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
                 artifact_store: OnceLock::new(),
+                live_docs: OnceLock::new(),
                 publishing: tokio::sync::Semaphore::new(publish_file::MAX_PUBLISHES),
                 credential_devices: OnceLock::new(),
                 browser_acts: OnceLock::new(),
