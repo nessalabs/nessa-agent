@@ -27,6 +27,7 @@ mod account_key;
 mod account_name;
 mod backup_output;
 mod backup_verification;
+mod cloud_copies;
 mod restore_command;
 mod restore_planning;
 mod root;
@@ -34,6 +35,8 @@ mod serving_restore;
 mod stress_restore;
 
 pub use backup_verification::run_backup_verifier;
+#[cfg(test)]
+use leader::{lead_locally, ARTIFACTS};
 pub use restore_command::run_backup_restore;
 pub(crate) use restore_command::{preparation_for, startup_authority, GatewayDeferredOpen};
 pub use restore_planning::run_restore_planner;
@@ -134,6 +137,8 @@ mod agent_budgets;
 mod artifacts;
 #[cfg(unix)]
 mod attachments;
+#[cfg(unix)]
+mod live_docs;
 
 mod desktop;
 

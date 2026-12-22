@@ -20,6 +20,7 @@ export function refusalText(refusal: CloudRefusal): string {
     case "malformed":
     case "unavailable":
       return "Nessa Cloud didn’t answer."
+    case "account_key_missing":
     case "username_needed":
     case "page_stopped":
     case "not_allowed":

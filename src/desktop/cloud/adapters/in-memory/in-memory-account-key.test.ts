@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AccountKeyStanding } from "../../model/account-key"
+import type { AccountKeyChange, AccountKeyStanding } from "../../model/account-key"
 import { partContract, refusalFrom } from "../../testing/part-contract"
 import { standInWorld, testNow } from "../../testing/stand-in-world"
 import {
@@ -10,7 +10,7 @@ import {
 } from "./in-memory-account-key"
 
 const locked: AccountKeyStanding = { kind: "locked", devices: ["Mac mini"] }
-const open = (requests: number): AccountKeyStanding => ({
+const open = (requests: number): Extract<AccountKeyStanding, { kind: "open" }> => ({
   kind: "open",
   servers: "only_me",
   requests: Array.from({ length: requests }, (_, index) => ({
@@ -139,7 +139,7 @@ describe("the account key stand-in", () => {
 
   it("[CLOUDUI-011|test|create] a key is made once, and only beside a recovery code", async () => {
     const none: AccountKeyStanding = { kind: "none" }
-    const bare = inMemoryAccountKey(none, standInWorld().ports, false)
+    const bare = inMemoryAccountKey(none, standInWorld().ports, () => false)
     expect(await refusalFrom(bare.change("press-1", { kind: "create" }))).toEqual({
       kind: "recovery_code_missing",
     })
@@ -149,5 +149,35 @@ describe("the account key stand-in", () => {
     expect(await refusalFrom(key.change("press-2", { kind: "create" }))).toEqual({
       kind: "not_allowed",
     })
+  })
+
+  it("[CLOUDUI-011|test|replaced] a replaced key waits for a yes to that key, or for the code", async () => {
+    const replaced: AccountKeyStanding = { kind: "replaced", version: 3 }
+    const key = inMemoryAccountKey(replaced, standInWorld().ports)
+    const refused = async (change: AccountKeyChange) =>
+      (await refusalFrom(key.change("press-1", change))).kind
+    expect(await refused({ kind: "accept_replaced", version: 2 })).toBe("unavailable")
+    expect(await refused({ kind: "stop_servers" })).toBe("changed_since")
+    await key.change("press-2", { kind: "accept_replaced", version: 3 })
+    expect(await key.standing()).toEqual(open(0))
+    const taken = inMemoryAccountKey(replaced, standInWorld().ports)
+    await taken.change("press-1", { kind: "use_recovery_code", code: sampleRecoveryCode })
+    expect(await taken.standing()).toEqual(open(0))
+  })
+
+  it("[CLOUDUI-011|test|new-code] a new code is put in place with the old one, or without it", async () => {
+    const waits: AccountKeyStanding = { ...open(0), codeWaits: true }
+    const key = inMemoryAccountKey(waits, standInWorld().ports)
+    const wrong = key.change("press-1", { kind: "replace_code", old: { typed: "no" } })
+    expect(await refusalFrom(wrong)).toEqual({ kind: "wrong_code" })
+    expect(await key.standing()).toEqual(waits)
+    await key.change("press-2", {
+      kind: "replace_code",
+      old: { typed: sampleRecoveryCode },
+    })
+    expect(await key.standing()).toEqual(open(0))
+    const without = inMemoryAccountKey(waits, standInWorld().ports)
+    await without.change("press-1", { kind: "replace_code", old: "lost" })
+    expect(await without.standing()).toEqual(open(0))
   })
 })

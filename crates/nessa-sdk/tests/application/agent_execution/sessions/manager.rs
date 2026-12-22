@@ -9,7 +9,7 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{
     executions::{Initiation, InvocationKind, InvocationStage, MessageChunk},
-    prompts::{ImageReference, PromptText, UserMessage},
+    prompts::{PromptText, UserMessage},
     sessions::ExecutionSessionId,
 };
 use crate::infrastructure::session_storage::{InMemoryStorage, RecordStorage};
@@ -298,6 +298,7 @@ async fn source_visible_commit_before_lost_ack_retries_same_generation_once() {
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
+        shown_artifacts: std::sync::OnceLock::new(),
         expected: std::sync::Mutex::new(None),
     });
     manager.begin_dispatch(&active_id);
@@ -403,6 +404,7 @@ async fn measure_growing_history_message_commit_latency() {
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
+        shown_artifacts: std::sync::OnceLock::new(),
         expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
@@ -490,14 +492,10 @@ async fn measure_save_cost_as_history_grows() {
             current_configuration: None,
             queue_history: Vec::new(),
             lease: None,
-            artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
-            unreleased: Vec::new(),
-            comments_owed: Vec::new(),
-            receipts: Vec::new(),
             notes: Vec::new(),
             id: id.clone(),
             provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -569,6 +567,7 @@ async fn measure_save_cost_as_history_grows() {
             attachment: Arc::new(AttachmentLease::empty()),
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
+            shown_artifacts: std::sync::OnceLock::new(),
             expected: std::sync::Mutex::new(None),
         };
         manager.begin_dispatch(&active_id);
@@ -661,6 +660,7 @@ async fn dense_control_output_flushes_before_the_record_body_limit_and_reopens()
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
+        shown_artifacts: std::sync::OnceLock::new(),
         expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
@@ -853,14 +853,10 @@ async fn manager_asked(
         current_configuration: None,
         queue_history: Vec::new(),
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
         notes: Vec::new(),
         id: id.clone(),
         provider: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
@@ -921,6 +917,7 @@ async fn manager_asked(
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
+        shown_artifacts: std::sync::OnceLock::new(),
         expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
@@ -1651,14 +1648,10 @@ fn a_restored_tool_call_that_changes_its_mcp_identity_is_corrupt() {
             invocations: vec![record],
             queue_history: Vec::new(),
             lease: None,
-            artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
             earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
-            unreleased: Vec::new(),
-            comments_owed: Vec::new(),
-            receipts: Vec::new(),
             notes: Vec::new(),
         }
     };
@@ -1813,20 +1806,17 @@ mod lease_records {
     }
 }
 
-mod artifact_records {
+mod lease_writes {
     use super::*;
     use crate::application::agent_execution::sessions::{
-        ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError, ArtifactRecorded,
-        ArtifactRemoval, ArtifactSource, NewArtifact, PublishedFile,
+        ArtifactId, LeaseWrite, LeaseWriteRefusal, PublishedFile, ShownArtifacts, StorageFuture,
     };
     use crate::domain::agent_execution::leases::{
         AgentWork, EnvironmentRef, LeaseDeadline, LeaseEndCause, LeaseGrants, LeaseId,
         LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile,
     };
+    use crate::domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown};
     use crate::domain::common::value_objects::{MediaType, Sha256Digest};
-    use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
-
-    static FRESH: AtomicU8 = AtomicU8::new(1);
 
     fn actor() -> ActionContext {
         ActionContext::new("person", "desktop", "send").unwrap()
@@ -1845,37 +1835,20 @@ mod artifact_records {
             actor: actor(),
         }
     }
-    fn artifact(lease: &str, turn: Option<&str>) -> NewArtifact {
-        NewArtifact {
-            source: ArtifactSource::Lease {
-                lease: LeaseId::new(lease).unwrap(),
-                turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
-            },
-            name: ArtifactName::new("report.pdf").unwrap(),
-            file: PublishedFile::new(
-                Sha256Digest::from_bytes([7; 32]),
-                MediaType::parse("application/pdf").unwrap(),
-                12,
-            )
-            .unwrap(),
+    fn ending() -> LeaseRecord {
+        LeaseRecord::Ending {
+            lease: LeaseId::new("lease-1").unwrap(),
+            cause: LeaseEndCause::Closed,
+            actor: None,
+        }
+    }
+    fn write(lease: &str, turn: Option<&str>) -> LeaseWrite {
+        LeaseWrite {
+            lease: LeaseId::new(lease).unwrap(),
+            turn: turn.map(|turn| ExecutionId::new(turn).unwrap()),
             actor: actor(),
-            recorded_at_ms: 1_700_000_000_000,
-            fresh: ArtifactId::from_bytes([FRESH.fetch_add(1, Ordering::SeqCst); 16]),
-            write: crate::application::agent_execution::sessions::ArtifactWrite::Publish,
-            request: None,
         }
     }
-    fn as_version(artifact: &NewArtifact, id: ArtifactId, version: u32) -> ArtifactRecord {
-        ArtifactRecord {
-            id,
-            version,
-            ..crate::application::agent_execution::sessions::test_support::identify(
-                artifact.clone(),
-                &[],
-            )
-        }
-    }
-    /// A loaded conversation whose turn `active` runs under the live `lease-1`.
     async fn leased() -> (SessionManager, Arc<FaultLease>) {
         let (manager, lease, _) = manager(0).await;
         let commit = manager
@@ -1885,953 +1858,134 @@ mod artifact_records {
         assert_eq!(commit.saved, Ok(()));
         (manager, lease)
     }
-    async fn observed_artifacts(manager: &SessionManager) -> Vec<ArtifactRecord> {
-        manager
-            .evidence
-            .lock()
-            .await
-            .observed()
-            .unwrap()
-            .artifacts
-            .clone()
-    }
 
     #[tokio::test]
-    async fn an_artifact_under_the_live_lease_is_saved_as_its_own_unit() {
-        let (manager, lease) = leased().await;
-        assert_eq!(
-            manager.artifact_room().await,
-            Some(ArtifactRecord::MAX_PER_CONVERSATION)
-        );
-        let asked = artifact("lease-1", Some("active"));
-        let recorded = manager
-            .record_artifact(asked.clone(), async { true })
-            .await
-            .unwrap();
-        assert_eq!(
-            recorded,
-            ArtifactRecorded {
-                id: asked.fresh,
-                version: 1
-            }
-        );
-        let record = as_version(&asked, asked.fresh, 1);
-        assert_eq!(
-            lease.changes.lock().unwrap().last().unwrap(),
-            &vec![SessionChange::Artifact(record.clone())]
-        );
-        let load = lease.load().await.unwrap();
-        assert_eq!(load.snapshot().unwrap().artifacts, vec![record]);
-        assert_eq!(
-            manager.artifact_room().await,
-            Some(ArtifactRecord::MAX_PER_CONVERSATION - 1)
-        );
-    }
-
-    #[tokio::test]
-    async fn a_file_recorded_again_under_its_lease_and_name_is_recorded_once() {
-        let (manager, lease) = leased().await;
-        let first = manager
-            .record_artifact(artifact("lease-1", Some("active")), async { true })
-            .await
-            .unwrap();
-        let saves = lease.changes.lock().unwrap().len();
-        assert_eq!(
-            manager
-                .record_artifact(artifact("lease-1", Some("active")), async { true })
-                .await,
-            Ok(first)
-        );
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert_eq!(observed_artifacts(&manager).await.len(), 1);
-        let mut renamed = artifact("lease-1", Some("active"));
-        renamed.name = ArtifactName::new("again.pdf").unwrap();
-        assert_eq!(
-            manager
-                .record_artifact(renamed.clone(), async { true })
-                .await,
-            Ok(ArtifactRecorded {
-                id: renamed.fresh,
-                version: 1
-            })
-        );
-        assert_eq!(observed_artifacts(&manager).await.len(), 2);
-        // Still refused under a lease that is not this one.
-        assert_eq!(
-            manager
-                .record_artifact(artifact("lease-2", None), async { true })
-                .await,
-            Err(ArtifactRecordError::NotThisLease)
-        );
-    }
-
-    #[tokio::test]
-    async fn an_artifact_holding_its_most_versions_refuses_another_but_answers_its_newest_again() {
-        let (manager, lease) = leased().await;
-        let bytes = |index: u32| {
-            let mut asked = artifact("lease-1", Some("active"));
-            let mut digest = [0u8; 32];
-            digest[..4].copy_from_slice(&index.to_be_bytes());
-            asked.file = PublishedFile::new(
-                Sha256Digest::from_bytes(digest),
-                MediaType::parse("application/pdf").unwrap(),
-                12,
-            )
-            .unwrap();
-            asked
-        };
-        let mut newest = None;
-        for index in 1..=ArtifactRecord::MAX_VERSIONS {
-            newest = Some(
-                manager
-                    .record_artifact(bytes(index), async { true })
-                    .await
-                    .unwrap(),
-            );
-        }
-        let newest = newest.unwrap();
-        assert_eq!(newest.version, ArtifactRecord::MAX_VERSIONS);
-        let saves = lease.changes.lock().unwrap().len();
-        assert_eq!(
-            manager
-                .record_artifact(bytes(ArtifactRecord::MAX_VERSIONS + 1), async { true })
-                .await,
-            Err(ArtifactRecordError::VersionCap)
-        );
-        assert_eq!(
-            manager
-                .record_artifact(bytes(ArtifactRecord::MAX_VERSIONS), async { true })
-                .await,
-            Ok(newest)
-        );
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert_eq!(
-            observed_artifacts(&manager).await.len(),
-            usize::try_from(ArtifactRecord::MAX_VERSIONS).unwrap()
-        );
-    }
-
-    #[tokio::test]
-    async fn an_artifact_is_not_recorded_once_its_hold_is_gone() {
-        let (manager, lease) = leased().await;
-        let saves = lease.changes.lock().unwrap().len();
-        assert_eq!(
-            manager
-                .record_artifact(artifact("lease-1", Some("active")), async { false })
-                .await,
-            Err(ArtifactRecordError::NotHeld)
-        );
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert!(observed_artifacts(&manager).await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn removing_an_artifact_takes_every_version_and_lets_go_once_saved() {
-        let (manager, lease) = leased().await;
-        let first = artifact("lease-1", Some("active"));
-        let mut second = artifact("lease-1", None);
-        second.file = PublishedFile::new(
-            Sha256Digest::from_bytes([8; 32]),
-            MediaType::parse("application/pdf").unwrap(),
-            13,
-        )
-        .unwrap();
-        let id = manager
-            .record_artifact(first.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        assert_eq!(
-            manager.record_artifact(second, async { true }).await,
-            Ok(ArtifactRecorded { id, version: 2 })
-        );
-        let released = AtomicUsize::new(0);
-        let outcome = manager
-            .remove_artifact::<(), _>(&id, &actor(), |_| async {
-                assert!(lease.changes.lock().unwrap().iter().any(|unit| unit
-                    == &vec![SessionChange::ArtifactRemoved {
-                        artifact: id,
-                        actor: actor(),
-                    }]));
-                released.fetch_add(1, Ordering::SeqCst);
-                Ok(true)
-            })
+    async fn a_write_under_a_lease_runs_only_while_that_lease_is_live() {
+        let (manager, _, _) = manager(0).await;
+        let none = manager
+            .while_lease_writes(&write("lease-1", None), async { unreachable!() })
             .await;
-        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
-        assert_eq!(released.load(Ordering::SeqCst), 2);
-        assert!(observed_artifacts(&manager).await.is_empty());
-        let load = lease.load().await.unwrap();
-        assert!(load.snapshot().unwrap().artifacts.is_empty());
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(false) })
-                .await,
-            Ok(ArtifactRemoval::NotFound)
-        );
-        let again = artifact("lease-1", Some("active"));
-        assert_eq!(
-            manager.record_artifact(again.clone(), async { true }).await,
-            Ok(ArtifactRecorded {
-                id: again.fresh,
-                version: 1
-            })
-        );
-        assert_ne!(again.fresh, id);
-    }
-
-    #[tokio::test]
-    async fn a_removed_artifact_owes_its_comments_until_they_are_removed() {
-        let (manager, lease) = leased().await;
-        let id = manager
-            .record_artifact(artifact("lease-1", Some("active")), async { true })
-            .await
-            .unwrap()
-            .id;
-        let listed = manager
-            .with_listed_artifact(&id, |listed| async move { listed })
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(listed.newest().version, 1);
-        manager
-            .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(true) })
-            .await
-            .unwrap();
-        assert!(manager
-            .with_listed_artifact(&id, |listed| async move { listed })
-            .await
-            .unwrap()
-            .is_none());
-        let owed = |lease: Arc<FaultLease>| async move {
-            lease
-                .load()
-                .await
-                .unwrap()
-                .snapshot()
-                .unwrap()
-                .comments_owed
-                .clone()
-        };
-        assert_eq!(owed(lease.clone()).await, vec![id]);
-        assert_eq!(
-            manager
-                .remove_owed_comments(|_| async { Err("store") })
-                .await,
-            Err(ArtifactRemoveError::Release("store"))
-        );
-        assert_eq!(owed(lease.clone()).await, vec![id]);
-        let removed = std::sync::Mutex::new(Vec::new());
-        manager
-            .remove_owed_comments::<(), _>(|artifact| {
-                removed.lock().unwrap().push(artifact);
-                async { Ok(()) }
-            })
-            .await
-            .unwrap();
-        assert_eq!(removed.into_inner().unwrap(), vec![id]);
-        assert!(owed(lease.clone()).await.is_empty());
-        manager
-            .remove_owed_comments::<(), _>(|_| async { unreachable!() })
-            .await
-            .unwrap();
-    }
-
-    #[tokio::test]
-    async fn no_version_is_recorded_or_removed_while_a_listed_artifact_is_held() {
-        let (manager, _lease) = leased().await;
-        let manager = Arc::new(manager);
-        let id = manager
-            .record_artifact(artifact("lease-1", Some("active")), async { true })
-            .await
-            .unwrap()
-            .id;
-        let (entered, held) = (Arc::new(Barrier::new(2)), Arc::new(Semaphore::new(0)));
-        let holder = {
-            let (manager, entered, held) = (manager.clone(), entered.clone(), held.clone());
-            tokio::spawn(async move {
-                manager
-                    .with_listed_artifact(&id, |listed| async move {
-                        entered.wait().await;
-                        let _permit = held.acquire().await.unwrap();
-                        listed.map(|listed| listed.newest().version)
-                    })
-                    .await
-                    .unwrap()
-            })
-        };
-        entered.wait().await;
-        let recording = {
-            let manager = manager.clone();
-            tokio::spawn(async move {
-                manager
-                    .record_artifact(artifact("lease-1", Some("active")), async { true })
-                    .await
-            })
-        };
-        let removing = {
-            let manager = manager.clone();
-            tokio::spawn(async move {
-                manager
-                    .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(true) })
-                    .await
-            })
-        };
-        tokio::task::yield_now().await;
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        assert!(!recording.is_finished());
-        assert!(!removing.is_finished());
-        held.add_permits(1);
-        assert_eq!(holder.await.unwrap(), Some(1));
-        recording.await.unwrap().unwrap();
-        removing.await.unwrap().unwrap();
-    }
-
-    #[tokio::test]
-    async fn removing_an_artifact_keeps_bytes_another_artifact_shows() {
-        let (manager, _lease) = leased().await;
-        let older = artifact("lease-1", Some("active"));
-        let mut newer = artifact("lease-1", Some("active"));
-        newer.file = PublishedFile::new(
-            Sha256Digest::from_bytes([8; 32]),
-            MediaType::parse("application/pdf").unwrap(),
-            13,
-        )
-        .unwrap();
-        let mut elsewhere = artifact("lease-1", None);
-        elsewhere.name = ArtifactName::new("copy.pdf").unwrap();
-        let mut ids = Vec::new();
-        for record in [older.clone(), newer.clone(), elsewhere.clone()] {
-            ids.push(
-                manager
-                    .record_artifact(record, async { true })
-                    .await
-                    .unwrap()
-                    .id,
-            );
-        }
-        let released = std::sync::Mutex::new(Vec::new());
-        let outcome = manager
-            .remove_artifact::<(), _>(&ids[0], &actor(), |file| {
-                released.lock().unwrap().push(file);
-                async { Ok(true) }
-            })
+        assert_eq!(none, Err::<(), _>(LeaseWriteRefusal::NotThisLease));
+        let (manager, _) = leased().await;
+        let ran = manager
+            .while_lease_writes(&write("lease-1", Some("active")), async { 7 })
             .await;
-        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
-        assert_eq!(released.into_inner().unwrap(), vec![newer.file.clone()]);
-        assert_eq!(
-            observed_artifacts(&manager).await,
-            vec![as_version(&elsewhere, elsewhere.fresh, 1)]
-        );
-    }
-
-    #[tokio::test]
-    async fn a_failed_release_leaves_the_records_removed_for_a_retry() {
-        let (manager, _lease) = leased().await;
-        let record = artifact("lease-1", Some("active"));
-        let id = manager
-            .record_artifact(record.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        assert!(manager
-            .remove_artifact(&id, &actor(), |_| async { Err("store") })
-            .await
-            .is_err());
-        assert!(observed_artifacts(&manager).await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_retry_after_a_failed_save_saves_the_removal_before_letting_go() {
-        let (manager, lease) = leased().await;
-        let record = artifact("lease-1", Some("active"));
-        let id = manager
-            .record_artifact(record.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        lease.fail_save.store(true, Ordering::SeqCst);
-        let released = AtomicUsize::new(0);
-        let failed = manager
-            .remove_artifact::<(), _>(&id, &actor(), |_| async {
-                released.fetch_add(1, Ordering::SeqCst);
-                Ok(true)
-            })
-            .await;
-        assert!(matches!(failed, Err(ArtifactRemoveError::Storage(_))));
-        assert!(manager
-            .remove_artifact::<(), _>(&id, &actor(), |_| async {
-                released.fetch_add(1, Ordering::SeqCst);
-                Ok(true)
-            })
-            .await
-            .is_err());
-        assert_eq!(released.load(Ordering::SeqCst), 0);
-        lease.fail_save.store(false, Ordering::SeqCst);
-        let outcome = manager
-            .remove_artifact::<(), _>(&id, &actor(), |_| async {
-                assert!(lease
-                    .load()
-                    .await
-                    .unwrap()
-                    .snapshot()
-                    .unwrap()
-                    .artifacts
-                    .is_empty());
-                released.fetch_add(1, Ordering::SeqCst);
-                Ok(true)
-            })
-            .await;
-        assert_eq!(outcome, Ok(ArtifactRemoval::Removed));
-        assert_eq!(released.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn every_removed_version_stays_owed_until_it_is_let_go_of() {
-        let (manager, lease) = leased().await;
-        let older = artifact("lease-1", Some("active"));
-        let mut newer = artifact("lease-1", Some("active"));
-        newer.file = PublishedFile::new(
-            Sha256Digest::from_bytes([8; 32]),
-            MediaType::parse("application/pdf").unwrap(),
-            13,
-        )
-        .unwrap();
-        for record in [older.clone(), newer.clone()] {
-            manager
-                .record_artifact(record, async { true })
-                .await
-                .unwrap();
-        }
-        let failed = manager
-            .remove_artifact(&older.fresh, &actor(), |file| {
-                let fails = file == newer.file;
-                async move {
-                    if fails {
-                        Err("store")
-                    } else {
-                        Ok(true)
-                    }
-                }
-            })
-            .await;
-        assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
-        let saved = lease.load().await.unwrap();
-        assert_eq!(
-            saved.snapshot().unwrap().unreleased,
-            vec![newer.file.clone()]
-        );
-        let released = std::sync::Mutex::new(Vec::new());
-        let outcome = manager
-            .remove_artifact::<(), _>(&older.fresh, &actor(), |file| {
-                released.lock().unwrap().push(file);
-                async { Ok(true) }
-            })
-            .await;
-        assert_eq!(outcome, Ok(ArtifactRemoval::Released));
-        assert_eq!(released.into_inner().unwrap(), vec![newer.file.clone()]);
-        let saved = lease.load().await.unwrap();
-        assert!(saved.snapshot().unwrap().unreleased.is_empty());
-
-        let (manager, lease) = leased().await;
-        for record in [older.clone(), newer.clone()] {
-            manager
-                .record_artifact(record, async { true })
-                .await
-                .unwrap();
-        }
-        let failed = manager
-            .remove_artifact(&older.fresh, &actor(), |_| async { Err("store") })
-            .await;
-        assert_eq!(failed, Err(ArtifactRemoveError::Release("store")));
-        assert_eq!(
-            lease.load().await.unwrap().snapshot().unwrap().unreleased,
-            vec![older.file.clone(), newer.file.clone()]
-        );
-        let released = std::sync::Mutex::new(Vec::new());
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&older.fresh, &actor(), |file| {
-                    released.lock().unwrap().push(file);
-                    async { Ok(true) }
-                })
-                .await,
-            Ok(ArtifactRemoval::Released)
-        );
-        assert_eq!(
-            released.into_inner().unwrap(),
-            vec![older.file.clone(), newer.file.clone()]
-        );
-    }
-
-    #[tokio::test]
-    async fn an_owed_release_finished_on_a_retry_is_a_success() {
-        let (manager, _lease) = leased().await;
-        let record = artifact("lease-1", Some("active"));
-        let id = manager
-            .record_artifact(record.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        assert!(manager
-            .remove_artifact(&id, &actor(), |_| async { Err("audit") })
-            .await
-            .is_err());
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(false) })
-                .await,
-            Ok(ArtifactRemoval::Released)
-        );
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(false) })
-                .await,
-            Ok(ArtifactRemoval::NotFound)
-        );
-    }
-
-    #[tokio::test]
-    async fn asking_for_an_id_no_record_lists_still_finishes_owed_releases() {
-        let (manager, _lease) = leased().await;
-        let record = artifact("lease-1", Some("active"));
-        let id = manager
-            .record_artifact(record.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        assert!(manager
-            .remove_artifact(&id, &actor(), |_| async { Err("store") })
-            .await
-            .is_err());
-        let never = ArtifactId::from_bytes([0xee; 16]);
-        let owed = record.file.clone();
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&never, &actor(), |file| {
-                    let settles = file == owed;
-                    async move { Ok(settles) }
-                })
-                .await,
-            Ok(ArtifactRemoval::Released)
-        );
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&never, &actor(), |_| async { Ok(true) })
-                .await,
-            Ok(ArtifactRemoval::NotFound)
-        );
-        assert!(manager
-            .evidence
-            .lock()
-            .await
-            .observed()
-            .unwrap()
-            .unreleased
-            .is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_release_whose_save_failed_is_a_success_once_saved() {
-        let (manager, lease) = leased().await;
-        let record = artifact("lease-1", Some("active"));
-        let id = manager
-            .record_artifact(record.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        assert!(manager
-            .remove_artifact(&id, &actor(), |_| async { Err("store") })
-            .await
-            .is_err());
-        let failing = &lease.fail_save;
-        let outcome = manager
-            .remove_artifact::<(), _>(&id, &actor(), |_| async {
-                failing.store(true, Ordering::SeqCst);
-                Ok(true)
-            })
-            .await;
-        assert!(matches!(outcome, Err(ArtifactRemoveError::Storage(_))));
-        lease.fail_save.store(false, Ordering::SeqCst);
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(false) })
-                .await,
-            Ok(ArtifactRemoval::Released)
-        );
-        assert!(lease
-            .load()
-            .await
-            .unwrap()
-            .snapshot()
-            .unwrap()
-            .unreleased
-            .is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_removal_whose_save_failed_is_found_once_saved_even_when_a_prompt_keeps_its_bytes() {
-        let digest = Sha256Digest::from_bytes([9; 32]);
-        let image = ImageReference::new(
-            digest,
-            crate::domain::common::value_objects::ImageMediaType::Png,
-            12,
-        )
-        .unwrap();
-        let asked = UserMessage::new(None, vec![image], Vec::new(), Vec::new()).unwrap();
-        let (manager, lease, _) = manager_asked(0, Some(asked)).await;
-        let commit = manager
-            .record_lease(|_| (vec![issued()], ()))
-            .await
-            .unwrap();
-        assert_eq!(commit.saved, Ok(()));
-        let mut record = artifact("lease-1", Some("active"));
-        record.file =
-            PublishedFile::new(digest, MediaType::parse("image/png").unwrap(), 12).unwrap();
-        let id = manager
-            .record_artifact(record.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        lease.fail_save.store(true, Ordering::SeqCst);
-        assert!(matches!(
-            manager
-                .remove_artifact::<(), _>(&id, &actor(), |_| async { Ok(true) })
-                .await,
-            Err(ArtifactRemoveError::Storage(_))
-        ));
-        lease.fail_save.store(false, Ordering::SeqCst);
-        let released = AtomicUsize::new(0);
-        assert_eq!(
-            manager
-                .remove_artifact::<(), _>(&id, &actor(), |_| async {
-                    released.fetch_add(1, Ordering::SeqCst);
-                    Ok(true)
-                })
-                .await,
-            Ok(ArtifactRemoval::Removed)
-        );
-        assert_eq!(released.load(Ordering::SeqCst), 0);
-        let saved = lease.load().await.unwrap();
-        let saved = saved.snapshot().unwrap();
-        assert!(saved.artifacts.is_empty());
-        assert!(saved.unreleased.is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_refused_artifact_retains_nothing() {
-        let (manager, lease) = leased().await;
-        let saves = lease.changes.lock().unwrap().len();
-        let mut other_actor = artifact("lease-1", None);
-        other_actor.actor = ActionContext::new("someone", "desktop", "send").unwrap();
-        let mut written = artifact("lease-1", None);
-        written.source = ArtifactSource::Person;
-        for (record, expected) in [
-            (written, ArtifactRecordError::PersonSource),
-            (artifact("lease-2", None), ArtifactRecordError::NotThisLease),
-            (other_actor, ArtifactRecordError::NotThisLease),
+        assert_eq!(ran, Ok(7));
+        for (asked, refusal) in [
+            (write("lease-2", None), LeaseWriteRefusal::NotThisLease),
             (
-                artifact("lease-1", Some("never")),
-                ArtifactRecordError::UnknownTurn,
+                write("lease-1", Some("never")),
+                LeaseWriteRefusal::UnknownTurn,
             ),
         ] {
-            assert_eq!(
-                manager.record_artifact(record, async { true }).await,
-                Err(expected)
-            );
+            let refused = manager
+                .while_lease_writes(&asked, async { unreachable!() })
+                .await;
+            assert_eq!(refused, Err::<(), _>(refusal));
         }
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert!(observed_artifacts(&manager).await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn work_under_a_lease_runs_only_while_that_lease_is_live() {
-        let (manager, _) = leased().await;
-        let id = manager
-            .record_artifact(artifact("lease-1", Some("active")), async { true })
-            .await
-            .unwrap()
-            .id;
-        let live = LeaseId::new("lease-1").unwrap();
-        let ran = manager
-            .with_listed_artifact_under(&id, &live, |listed| async move { listed.is_some() })
+        let _ = manager
+            .record_lease(|_| (vec![ending()], ()))
             .await
             .unwrap();
-        assert_eq!(ran, Some(true));
-        let other = LeaseId::new("lease-2").unwrap();
-        assert_eq!(
-            manager
-                .with_listed_artifact_under(&id, &other, |_| async { unreachable!() })
-                .await
-                .unwrap(),
-            None::<()>
-        );
-        let ending = LeaseRecord::Ending {
-            lease: live.clone(),
-            cause: LeaseEndCause::Closed,
-            actor: None,
-        };
-        let commit = manager.record_lease(|_| (vec![ending], ())).await.unwrap();
-        assert_eq!(commit.saved, Ok(()));
-        assert_eq!(
-            manager
-                .with_listed_artifact_under(&id, &live, |_| async { unreachable!() })
-                .await
-                .unwrap(),
-            None::<()>
-        );
+        let ended = manager
+            .while_lease_writes(&write("lease-1", None), async { unreachable!() })
+            .await;
+        assert_eq!(ended, Err::<(), _>(LeaseWriteRefusal::NotThisLease));
     }
 
     #[tokio::test]
-    async fn no_artifact_is_recorded_under_an_ending_lease_or_before_any_lease() {
-        let (manager, _, _) = manager(0).await;
-        assert_eq!(
-            manager
-                .record_artifact(artifact("lease-1", None), async { true })
-                .await,
-            Err(ArtifactRecordError::NotThisLease)
-        );
+    async fn a_lease_does_not_end_while_a_write_under_it_runs() {
         let (manager, _) = leased().await;
-        let ending = LeaseRecord::Ending {
-            lease: LeaseId::new("lease-1").unwrap(),
-            cause: LeaseEndCause::Closed,
-            actor: None,
-        };
-        let commit = manager.record_lease(|_| (vec![ending], ())).await.unwrap();
-        assert_eq!(commit.saved, Ok(()));
-        assert_eq!(
-            manager
-                .record_artifact(artifact("lease-1", None), async { true })
-                .await,
-            Err(ArtifactRecordError::NotThisLease)
-        );
-    }
-
-    /// The same file is a record of its own for each turn, and for each
-    /// person who asked for it; asked again by the same one in the same
-    /// turn, it is not.
-    #[tokio::test]
-    async fn the_same_file_asked_in_another_turn_or_by_another_person_is_recorded_again() {
-        let (manager, lease) = leased().await;
-        let issuers = artifact("lease-1", Some("active"));
-        let id = manager
-            .record_artifact(issuers.clone(), async { true })
-            .await
-            .unwrap()
-            .id;
-        let no_turn = artifact("lease-1", None);
-        let turns_person = NewArtifact {
-            actor: ActionContext::new("user", "test", "call-1").unwrap(),
-            ..issuers.clone()
-        };
-        for (version, record) in [(2, no_turn.clone()), (3, turns_person.clone())] {
-            let saves = lease.changes.lock().unwrap().len();
-            assert_eq!(
+        let manager = Arc::new(manager);
+        let (entered, has_entered) = tokio::sync::oneshot::channel();
+        let (go_on, may_go_on) = tokio::sync::oneshot::channel::<()>();
+        let writing = tokio::spawn({
+            let manager = manager.clone();
+            async move {
                 manager
-                    .record_artifact(record.clone(), async { true })
-                    .await,
-                Ok(ArtifactRecorded { id, version })
-            );
-            assert_eq!(
-                lease.changes.lock().unwrap().last().unwrap(),
-                &vec![SessionChange::Artifact(as_version(&record, id, version))]
-            );
-            assert_eq!(lease.changes.lock().unwrap().len(), saves + 1);
+                    .while_lease_writes(&write("lease-1", None), async {
+                        entered.send(()).unwrap();
+                        may_go_on.await.unwrap();
+                    })
+                    .await
+            }
+        });
+        has_entered.await.unwrap();
+        let ends = tokio::spawn({
+            let manager = manager.clone();
+            async move { manager.record_lease(|_| (vec![ending()], ())).await }
+        });
+        for _ in 0..32 {
+            tokio::task::yield_now().await;
         }
-        // The same person in the same turn, asking with another request, is
-        // the same record: the first one's request stands.
-        let saves = lease.changes.lock().unwrap().len();
-        let asked_again = NewArtifact {
-            actor: ActionContext::new("user", "test", "call-2").unwrap(),
-            ..turns_person.clone()
-        };
-        assert!(as_version(&asked_again, id, 3).is_same_record(&as_version(&turns_person, id, 3)));
-        assert_eq!(
-            manager
-                .record_artifact(asked_again.clone(), async { true })
-                .await,
-            Ok(ArtifactRecorded { id, version: 3 })
-        );
-        assert_eq!(
-            manager
-                .record_artifact(turns_person.clone(), async { true })
-                .await,
-            Ok(ArtifactRecorded { id, version: 3 })
-        );
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert_eq!(
-            observed_artifacts(&manager).await,
-            vec![
-                as_version(&issuers, id, 1),
-                as_version(&no_turn, id, 2),
-                as_version(&turns_person, id, 3)
-            ]
-        );
-        // Read back as written.
-        let load = lease.load().await.unwrap();
-        assert_eq!(load.snapshot().unwrap().artifacts.len(), 3);
-        // A record may name only a turn the conversation accepted.
-        assert!(
-            manager
-                .accepts_turn(&ExecutionId::new("active").unwrap())
-                .await
-        );
-        assert!(
-            !manager
-                .accepts_turn(&ExecutionId::new("never").unwrap())
-                .await
-        );
+        assert!(!ends.is_finished());
+        go_on.send(()).unwrap();
+        assert_eq!(writing.await.unwrap(), Ok(()));
+        assert_eq!(ends.await.unwrap().unwrap().saved, Ok(()));
     }
 
     #[tokio::test]
-    async fn a_full_conversation_refuses_another_artifact() {
-        let (manager, lease) = leased().await;
-        let saves = lease.changes.lock().unwrap().len();
-        manager
-            .evidence
-            .lock()
-            .await
-            .observed
-            .snapshot
-            .as_mut()
-            .unwrap()
-            .artifacts = (0..ArtifactRecord::MAX_PER_CONVERSATION)
-            .map(|index| {
-                let mut bytes = [0xaa; 16];
-                bytes[..8].copy_from_slice(&(index as u64).to_be_bytes());
-                let mut record = artifact("lease-1", None);
-                record.name = ArtifactName::new(format!("file-{index}.pdf")).unwrap();
-                as_version(&record, ArtifactId::from_bytes(bytes), 1)
-            })
-            .collect();
-        assert_eq!(manager.artifact_room().await, Some(0));
-        let another = NewArtifact {
-            file: PublishedFile::new(
-                Sha256Digest::from_bytes([8; 32]),
-                MediaType::parse("application/pdf").unwrap(),
-                12,
-            )
-            .unwrap(),
-            ..artifact("lease-1", None)
-        };
-        assert_eq!(
-            manager.record_artifact(another, async { true }).await,
-            Err(ArtifactRecordError::Full)
-        );
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        assert_eq!(
-            observed_artifacts(&manager).await.len(),
-            ArtifactRecord::MAX_PER_CONVERSATION
-        );
-    }
-
-    /// A file already recorded under its lease is answered as recorded
-    /// when the conversation is full, and counts as having room; another
-    /// file does not.
-    #[tokio::test]
-    async fn a_full_conversation_still_answers_a_file_it_records() {
-        let (manager, lease) = leased().await;
-        let recorded = artifact("lease-1", None);
-        let identity = manager
-            .record_artifact(recorded.clone(), async { true })
-            .await
-            .unwrap();
-        let saves = lease.changes.lock().unwrap().len();
-        {
-            let mut evidence = manager.evidence.lock().await;
-            let artifacts = &mut evidence.observed.snapshot.as_mut().unwrap().artifacts;
-            let kept = artifacts[0].clone();
-            *artifacts = (0..ArtifactRecord::MAX_PER_CONVERSATION)
-                .map(|index| {
-                    let mut bytes = [0xbb; 16];
-                    bytes[..8].copy_from_slice(&(index as u64).to_be_bytes());
-                    let mut record = recorded.clone();
-                    record.name = ArtifactName::new(format!("file-{index}.pdf")).unwrap();
-                    as_version(&record, ArtifactId::from_bytes(bytes), 1)
-                })
-                .collect();
-            artifacts[ArtifactRecord::MAX_PER_CONVERSATION - 1] = kept;
-        }
-        assert_eq!(manager.has_artifact_room(&recorded).await, Some(true));
-        assert_eq!(
-            manager
-                .record_artifact(recorded.clone(), async { true })
-                .await,
-            Ok(identity)
-        );
-        assert_eq!(lease.changes.lock().unwrap().len(), saves);
-        let other = PublishedFile::new(
-            Sha256Digest::from_bytes([8; 32]),
-            recorded.file.media_type().clone(),
-            recorded.file.size(),
-        )
-        .unwrap();
-        assert_eq!(
-            manager
-                .has_artifact_room(&NewArtifact {
-                    file: other,
-                    ..recorded.clone()
-                })
-                .await,
-            Some(false)
-        );
-        // The same file in another turn is another record, with no room.
-        assert_eq!(
-            manager
-                .has_artifact_room(&artifact("lease-1", Some("active")))
-                .await,
-            Some(false)
-        );
-    }
-
-    #[tokio::test]
-    async fn a_failed_save_keeps_the_artifact_for_the_next_save() {
-        let (manager, lease) = leased().await;
-        lease.fail_save.store(true, Ordering::SeqCst);
-        let asked = artifact("lease-1", None);
-        let record = as_version(&asked, asked.fresh, 1);
-        assert!(matches!(
-            manager.record_artifact(asked.clone(), async { true }).await,
-            Err(ArtifactRecordError::Storage(StorageError::Io(_)))
-        ));
-        assert_eq!(observed_artifacts(&manager).await, vec![record.clone()]);
-        lease.fail_save.store(false, Ordering::SeqCst);
-        manager.save_retained_lease_records().await.unwrap();
-        let saves = lease.changes.lock().unwrap();
-        assert_eq!(
-            saves.last().unwrap(),
-            &vec![SessionChange::Artifact(record)]
-        );
-    }
-
-    #[tokio::test]
-    async fn nothing_is_recorded_or_counted_before_the_conversation_is_loaded() {
+    async fn no_write_runs_before_the_conversation_is_loaded() {
         let (manager, _, _) = manager(0).await;
         manager.evidence.lock().await.observed = Continuation::default();
-        assert_eq!(manager.artifact_room().await, None);
-        assert_eq!(
-            manager
-                .record_artifact(artifact("lease-1", None), async { true })
-                .await,
-            Err(ArtifactRecordError::NotLoaded)
-        );
+        let refused = manager
+            .while_lease_writes(&write("lease-1", None), async { unreachable!() })
+            .await;
+        assert_eq!(refused, Err::<(), _>(LeaseWriteRefusal::NotLoaded));
+        assert!(manager
+            .release_unnamed(&file(7), |_| async { Ok::<_, ()>(true) })
+            .await
+            .is_none());
     }
 
-    #[test]
-    fn every_artifact_record_error_explains_itself() {
-        let errors = [
-            ArtifactRecordError::NotLoaded,
-            ArtifactRecordError::Full,
-            ArtifactRecordError::NotThisLease,
-            ArtifactRecordError::UnknownTurn,
-            ArtifactRecordError::NotHeld,
-            ArtifactRecordError::PersonSource,
-            ArtifactRecordError::IdTaken,
-            ArtifactRecordError::VersionCap,
-            ArtifactRecordError::Storage(StorageError::Io("y".into())),
-        ];
-        let messages: std::collections::HashSet<String> =
-            errors.iter().map(ToString::to_string).collect();
-        assert_eq!(messages.len(), errors.len());
+    fn file(byte: u8) -> PublishedFile {
+        PublishedFile::new(
+            Sha256Digest::from_bytes([byte; 32]),
+            MediaType::parse("application/pdf").unwrap(),
+            12,
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_file_no_prompt_names_is_let_go_of() {
+        let (manager, _) = leased().await;
+        let released = manager
+            .release_unnamed(
+                &file(7),
+                |asked| async move { Ok::<_, ()>(asked == file(7)) },
+            )
+            .await;
+        assert_eq!(released, Some(Ok(true)));
+        let failed = manager
+            .release_unnamed(&file(7), |_| async { Err("store") })
+            .await;
+        assert_eq!(failed, Some(Err("store")));
+    }
+
+    struct Answers(Result<ArtifactShown, StorageError>);
+    impl ShownArtifacts for Answers {
+        fn shown<'a>(&'a self, _ask: &'a ArtifactAsk) -> StorageFuture<'a, ArtifactShown> {
+            let answer = self.0.clone();
+            Box::pin(async move { answer })
+        }
+    }
+
+    #[tokio::test]
+    async fn what_an_asked_artifact_is_now_comes_from_whoever_was_bound_first() {
+        let ask =
+            ArtifactAsk::new(&ArtifactId::from_bytes([1; 16]).to_string(), 1, None, None).unwrap();
+        let (manager, _) = leased().await;
+        assert_eq!(manager.artifact_shown(&ask).await, Ok(None));
+        manager.bind_shown_artifacts(Arc::new(Answers(Ok(ArtifactShown::Removed))));
+        manager.bind_shown_artifacts(Arc::new(Answers(Err(StorageError::Busy))));
+        assert_eq!(
+            manager.artifact_shown(&ask).await,
+            Ok(Some(ArtifactShown::Removed))
+        );
+        let (manager, _) = leased().await;
+        manager.bind_shown_artifacts(Arc::new(Answers(Err(StorageError::Busy))));
+        assert_eq!(manager.artifact_shown(&ask).await, Err(StorageError::Busy));
     }
 }
 

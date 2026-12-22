@@ -1,9 +1,10 @@
 use async_trait::async_trait;
+use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_cloud_contract::Mode;
 use nessa_docs::application::{
     AccessAsk, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, MergedDoc, Piece,
 };
-use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId};
+use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
@@ -11,6 +12,7 @@ use nessa_shared_docs::application::{
     Carried, LiveService, LocalNames, PageKeys, SettleProblem, SharedDoc, SharedDocPorts,
     SharedDocs,
 };
+use nessa_shared_docs::infrastructure::{MovingLimits, ProcessAppMoving};
 use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
 use nessa_timer::clock;
 use std::sync::Arc;
@@ -21,11 +23,15 @@ pub const OWNER: &str = "account_owner";
 const TICK: Duration = Duration::from_millis(50);
 const TICKS: usize = 200_000;
 
-pub fn ana() -> Author {
-    Author {
-        kind: AuthorKind::Person,
-        person: PersonId::new("ana"),
-        surface: "desktop".into(),
+pub fn ana() -> Caller {
+    Caller {
+        author: Author {
+            kind: AuthorKind::Person,
+            person: PersonId::new("ana"),
+            surface: "desktop".into(),
+        },
+        organization: OrganizationId::new("org").unwrap(),
+        app: AppNamespace::DEFAULT,
     }
 }
 
@@ -36,6 +42,10 @@ impl LocalNames for Names {
     async fn name_of(&self, author: &Author) -> Option<String> {
         Some(author.person.to_string())
     }
+}
+
+pub fn names() -> Arc<dyn LocalNames> {
+    Arc::new(Names)
 }
 
 pub struct World {
@@ -185,7 +195,11 @@ pub fn ports_over(
         keys,
         docs: docs.clone(),
         merge: Arc::new(YrsMerge),
-        names: Arc::new(Names),
+        names: names(),
+        moving: Arc::new(ProcessAppMoving::new(
+            env!("CARGO_BIN_EXE_nessa-move-app-content").into(),
+            MovingLimits::default(),
+        )),
         entropy: entropy.clone(),
     }
 }

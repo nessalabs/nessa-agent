@@ -7,6 +7,7 @@ import { PretendVault, pretendCode } from "../testing/pretend-vault"
 import { VaultPassphraseControl } from "./change-control"
 import { VaultRecoveryCodeControl } from "./code-control"
 import { VaultProvider, useVaultUnlock } from "./provider"
+import { VaultDialog } from "./dialog"
 
 let root: Root
 let host: HTMLElement
@@ -32,7 +33,7 @@ function Use() {
 const open = (vault: PretendVault) =>
   act(async () =>
     root.render(
-      <VaultProvider source={vault}>
+      <VaultProvider dialog={VaultDialog} source={vault}>
         <Use />
         <VaultPassphraseControl />
         <VaultRecoveryCodeControl />

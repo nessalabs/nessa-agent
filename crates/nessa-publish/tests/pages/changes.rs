@@ -654,7 +654,7 @@ async fn spec_pagepub_013_an_app_with_shared_content_keeps_its_access() {
 async fn spec_pagepub_010_nothing_moves_without_a_key_for_a_private_page() {
     let fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;
-    *fixture.keys.0.lock().unwrap() = Some(KeyProblem::Missing);
+    fixture.keys.fail(Some(KeyProblem::Missing));
     let set = SetAccess {
         ask: ask("request_access", &view),
         access: PageAccess::Private,
@@ -664,6 +664,88 @@ async fn spec_pagepub_010_nothing_moves_without_a_key_for_a_private_page() {
         Err(PageProblem::AccountKeyMissing)
     );
     assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+}
+
+#[tokio::test]
+async fn spec_pagepub_010_a_key_lost_after_the_move_is_finished_by_the_same_request() {
+    let fixture = fixture();
+    let view = fixture.published("planner", public("trip")).await;
+    *fixture.keys.not_had.lock().unwrap() = Some(KeyProblem::Unavailable);
+    let set = SetAccess {
+        ask: ask("request_access", &view),
+        access: PageAccess::Private,
+    };
+    for _ in 0..2 {
+        assert_eq!(
+            fixture.pages.set_access(&caller(), &set).await,
+            Err(PageProblem::Unconfirmed)
+        );
+        assert_eq!(fixture.cloud.switches().len(), 1);
+    }
+    fixture.keys.fail(None);
+    let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
+    assert_eq!(after.page.mode, Mode::Private);
+    assert_eq!(fixture.cloud.switches().len(), 2);
+}
+
+async fn asked_but_never_sent(fixture: &Fixture, from: PageAccess, to: PageAccess) -> SetAccess {
+    let view = fixture.published("planner", from).await;
+    let set = SetAccess {
+        ask: ask("request_access", &view),
+        access: to,
+    };
+    for _ in 0..3 {
+        fixture.cloud.next(Operation::Mode, Fault::NeverSent);
+    }
+    assert_eq!(
+        fixture.pages.set_access(&caller(), &set).await,
+        Err(PageProblem::Unavailable)
+    );
+    set
+}
+
+fn moves(fixture: &Fixture) -> usize {
+    let calls = fixture.cloud.calls();
+    calls.iter().filter(|one| **one == Operation::Mode).count()
+}
+
+type Stop<'a> = &'a dyn Fn(&Fixture, &str);
+
+#[tokio::test]
+async fn spec_pagepub_010_a_request_sent_again_moves_nothing_that_could_not_go_live() {
+    let without_key = |fixture: &Fixture, _: &str| fixture.keys.fail(Some(KeyProblem::Missing));
+    let without_version = |fixture: &Fixture, _: &str| fixture.artifacts.0.lock().unwrap().clear();
+    let with_content = |fixture: &Fixture, page: &str| fixture.cloud.write_content(page);
+    let stops: [Stop<'_>; 3] = [&without_key, &without_version, &with_content];
+    for stop in stops {
+        let fixture = fixture();
+        let set = asked_but_never_sent(&fixture, public("trip"), PageAccess::Private).await;
+        let before = moves(&fixture);
+        stop(&fixture, &set.ask.page);
+        assert_eq!(
+            fixture.pages.set_access(&caller(), &set).await,
+            Err(PageProblem::Unconfirmed)
+        );
+        assert_eq!(moves(&fixture), before);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_010_a_request_sent_again_goes_on_once_nothing_stops_it() {
+    let fixture = fixture();
+    let set = asked_but_never_sent(&fixture, public("trip"), PageAccess::Private).await;
+    let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
+    assert_eq!(after.page.mode, Mode::Private);
+    assert_eq!(fixture.cloud.switches().len(), 2);
+}
+
+#[tokio::test]
+async fn spec_pagepub_010_opening_a_page_needs_no_key_when_sent_again() {
+    let fixture = fixture();
+    let set = asked_but_never_sent(&fixture, PageAccess::Private, public("trip")).await;
+    fixture.keys.fail(Some(KeyProblem::Missing));
+    let told = fixture.pages.set_access(&caller(), &set).await;
+    assert_eq!(told.map(|after| after.page.mode), Ok(Mode::Public));
 }
 
 #[tokio::test]

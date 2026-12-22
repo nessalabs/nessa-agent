@@ -51,9 +51,10 @@ export function RowShell({
   children: ReactNode
 }) {
   const { folders, tiles } = shelf
+  const session = sessionOf(row)
   const { menu, dialogs } = useOutputsMenu({
-    sessionId: sessionOf(row),
-    file: fileOf(row),
+    sessionId: session ?? "",
+    file: session === undefined ? undefined : fileOf(row),
     refresh: false,
     onDeleted: actions.deleted,
   })
@@ -137,6 +138,7 @@ function RowItems({
     }
   }
   const groups = rowActions({
+    inChat: row.conversationId !== undefined,
     page: pageOfRow(row, places.known),
     copy: copyOfRow(row, places.known),
     moves: folders.movesOf(row),

@@ -222,7 +222,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         attachments,
         summary,
         schedule,
-        comments,
+        artifacts,
         tombstone,
         interrupted,
         another_attempt,
@@ -243,7 +243,7 @@ fn deletion(out: &mut String, failures: &DeletionFailures) {
         ("attachments", attachments),
         ("summary", summary),
         ("schedule", schedule),
-        ("comments", comments),
+        ("artifacts", artifacts),
         ("tombstone", tombstone),
     ] {
         if let Some(error) = failure {

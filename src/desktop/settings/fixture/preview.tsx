@@ -34,9 +34,10 @@ import type { OutsideKeysGateway } from "../../installed-apps/adapters/outside-k
 import { InstalledAppsProvider } from "../../installed-apps/ui/installed-apps-context"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import { VaultProvider } from "../../../vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { PretendVault } from "../../../vault/testing/pretend-vault"
 import SettingsSurface from "../ui/settings-surface"
-import { EnvironmentsProvider } from "../ui/environment-context"
+import { EnvironmentsProvider } from "../ui/environments-provider"
 import { environmentsFixture } from "./environments-fixture"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
 import {
@@ -67,8 +68,9 @@ const view = params.get("view")
 const directory = params.get("directory")
 
 const vaultLocked = params.get("vault") === "locked"
+const noCode = view === "security-no-code" || params.get("vault") === "no-code"
 const vaultFixture = Object.assign(
-  new PretendVault("7391", view === "security-no-code" ? undefined : 1_798_000_000_000),
+  new PretendVault("7391", noCode ? undefined : 1_798_000_000_000),
   {
     state: vaultLocked ? ("locked" as const) : ("unlocked" as const),
     ...(vaultLocked
@@ -83,7 +85,7 @@ const vaultFixture = Object.assign(
   },
 )
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
-  <VaultProvider source={vaultFixture}>
+  <VaultProvider dialog={VaultDialog} source={vaultFixture}>
     <AccountKeyApprovals sources={cloudPreview}>
       <SettingsSurface {...props} />
     </AccountKeyApprovals>
@@ -650,15 +652,21 @@ const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
 const cloudScene = sampleCloudScene(window.location.search)
-const cloudPreview = cloudScene
-  ? sampleCloud(cloudScene, {
+const vaultElsewhere = params.get("vault") === "elsewhere"
+const cloudPreview = cloudScene && {
+  ...sampleCloud(
+    cloudScene,
+    {
       now: () => 1_700_086_400_000,
       after: (ms, run) => {
         const timer = setTimeout(run, ms)
         return () => clearTimeout(timer)
       },
-    })
-  : undefined
+    },
+    () => !vaultElsewhere && vaultFixture.codeSetAt !== undefined,
+  ),
+  vaultHere: () => !vaultElsewhere,
+}
 let previewIds = 0
 
 const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })

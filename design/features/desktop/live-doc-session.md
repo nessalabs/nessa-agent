@@ -112,8 +112,8 @@ cross it.
   Required scenarios: leaving-while-away, leaving-right-after-typing, closed-before-it-opened, nothing-after-the-end, ends-with-typing, leaves-when-busy, gives-up-leaving, left-while-starting-over
 - **DOCWIRE-007**: Two windows on one document show the same text.
   Required scenarios: two-windows
-- **DOCWIRE-008**: The editor is told of everyone else here, one entry for each window, and none while away. The newest caret goes out, and older ones that waited don't.
-  Required scenarios: who-is-here, newest-caret
+- **DOCWIRE-008**: The editor is told of everyone else here, one entry for each window, and none while away. The newest caret goes out. Older ones that waited don't, and neither does one from before the document was joined again.
+  Required scenarios: who-is-here, newest-caret, a-caret-from-before
 
 ## Decisions
 

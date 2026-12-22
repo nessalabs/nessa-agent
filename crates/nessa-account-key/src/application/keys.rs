@@ -50,6 +50,16 @@ pub enum Status {
     Replaced { version: u32 },
 }
 
+impl Status {
+    #[must_use]
+    pub fn is_in(self) -> bool {
+        match self {
+            Self::Ready | Self::Changing => true,
+            Self::NoneYet | Self::Missing | Self::Waiting | Self::Replaced { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusView {
     pub status: Status,
@@ -280,10 +290,14 @@ impl AccountKeys {
         self.replaced.send_modify(|times| *times += 1);
     }
 
+    pub(super) fn nobody_is_ready(&self) {
+        self.ready.tells_nobody();
+    }
+
     pub(super) async fn open(&self) -> Result<Open, AccountKeyProblem> {
         let opened = self.open_now().await;
         if opened.is_err() {
-            self.ready.tells_nobody();
+            self.nobody_is_ready();
         }
         opened
     }
@@ -429,6 +443,15 @@ impl AccountKeys {
             unwritten.remove(0);
         }
         Ok(())
+    }
+
+    pub(super) async fn can_record(&self) -> Result<(), AccountKeyProblem> {
+        self.writes_every_end().await?;
+        self.world
+            .audit
+            .can_record()
+            .await
+            .map_err(|_| AccountKeyProblem::AuditUnavailable)
     }
 
     pub(super) async fn audited<Value>(
@@ -728,9 +751,9 @@ impl AccountKeys {
         open: &mut Open,
         record: &AccountKey,
     ) -> Result<Option<Trusted>, AccountKeyProblem> {
-        let Some(first) = open.kept.first.clone() else {
+        if open.kept.firsts.is_empty() {
             return Ok(None);
-        };
+        }
         let stored = if record.public_key.version == 1 {
             record.public_key.clone()
         } else {
@@ -739,10 +762,13 @@ impl AccountKeys {
                 .await?
                 .ok_or(KeyServiceProblem::Malformed)?
         };
-        if KnownKey::read(&stored)? == first.known()? {
-            return Trusted::alone(&first).map(Some);
+        let stored = KnownKey::read(&stored)?;
+        for first in &open.kept.firsts {
+            if stored == first.known()? {
+                return Trusted::alone(first).map(Some);
+            }
         }
-        open.kept.first = None;
+        open.kept.firsts.clear();
         self.save(open).await?;
         Ok(None)
     }
@@ -888,16 +914,20 @@ impl AccountKeys {
         open: &mut Open,
         code: CodeHalves,
     ) -> Result<OwnKey, AccountKeyProblem> {
-        if let Some(first) = &open.kept.first {
+        if let Some(first) = open.kept.first_with(&code) {
             return Ok(first.clone());
         }
+        let secret = match open.kept.firsts.last() {
+            Some(before) => before.secret.clone(),
+            None => AccountSecret::random(&*self.world.entropy)?,
+        };
         let first = OwnKey {
             version: 1,
-            secret: AccountSecret::random(&*self.world.entropy)?,
+            secret,
             code,
             earlier: Vec::new(),
         };
-        open.kept.first = Some(first.clone());
+        open.kept.starts_with(first.clone());
         self.save(open).await?;
         Ok(first)
     }
@@ -925,12 +955,11 @@ impl AccountKeys {
             if open.line.account_key().await?.is_some() {
                 return Err(AccountKeyProblem::AlreadyExists);
             }
-            let code = self
+            let recovery = self
                 .vault_code(&line)
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-            let halves = code.halves;
-            let first = self.first_key(&mut open, halves).await?;
+            let first = self.first_key(&mut open, recovery.halves).await?;
             let mine = open.kept.card(&line.session.device)?;
             let draft = first_record(
                 &*self.world.entropy,

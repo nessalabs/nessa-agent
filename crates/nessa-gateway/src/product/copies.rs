@@ -1,19 +1,346 @@
-use super::{not_available::refuse, socket::failure};
-use nessa_protocol::product::generated::{CopiesErrorCode, CopiesFindParams, ProductMethod};
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use base64::Engine as _;
+use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_conversation::application::artifact_kind;
+use nessa_copies::application::{
+    ArtifactCopyState as CopyState, ChangeProblem, CopiesState as State, CopiesStatus as Status,
+    ReadProblem, StatusProblem,
+};
+use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
+use nessa_protocol::product::generated::{
+    ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult, CopiesErrorCode,
+    CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult, CopiesReadParams,
+    CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow, ProductMethod,
+    ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
+};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use serde::Serialize;
+
+use super::{
+    account_key::{a_token, MOST_CURSOR_BYTES},
+    artifact_library::wire_kind,
+    socket::{failure, success},
+    state::ProductRouteState,
+};
+use crate::nessa_cloud::copies::application::CopyKeeper;
 
 const MAX_FOUND_COPIES: usize = 100;
+const MAX_PAGE_ROWS: usize = 50;
 
-pub(super) fn dispatch(frame: RequestFrame) -> OutgoingMessage {
-    let too_many = frame.method == ProductMethod::CopiesFind.as_str()
-        && serde_json::from_value::<CopiesFindParams>(frame.params.clone())
-            .is_ok_and(|params| !(1..=MAX_FOUND_COPIES).contains(&params.artifact_ids.len()));
-    if too_many {
-        return failure(&frame.id, CopiesErrorCode::InvalidRequest.as_str());
+type Answered = Result<OutgoingMessage, CopiesErrorCode>;
+
+pub(super) async fn dispatch(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let id = frame.id.clone();
+    match answer(state, session, frame).await {
+        Ok(response) => response,
+        Err(code) => failure(&id, code.as_str()),
     }
-    refuse(
-        frame,
-        CopiesErrorCode::InvalidRequest.as_str(),
-        CopiesErrorCode::NotAvailableYet.as_str(),
-    )
+}
+
+async fn answer(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> Answered {
+    let RequestFrame {
+        id, method, params, ..
+    } = frame;
+    let params = ProductMethod::parse(&method)
+        .and_then(|method| method.decode_params(params).ok())
+        .ok_or(CopiesErrorCode::InvalidRequest)?;
+    let asked = asked(params)?;
+    let accounts = &state.accounts;
+    let keeper = accounts.copies.as_ref().ok_or(match accounts.nessa_cloud {
+        Some(_) => CopiesErrorCode::CopiesStorageUnavailable,
+        None => CopiesErrorCode::NessaCloudNotConfigured,
+    })?;
+    match asked {
+        Asked::Status => {
+            let now = keeper.copies.status().await.map_err(unknown)?;
+            Ok(success(&id, &status(now)))
+        }
+        Asked::Change(request_id, change) => {
+            let changed = makes(keeper, person(session), request_id.clone(), change).await?;
+            let status = status(changed);
+            Ok(success(&id, &CopiesChangeResult { request_id, status }))
+        }
+        Asked::Computers(after) => computers(keeper, after, &id).await,
+        Asked::List(asked) => list(keeper, asked, &id).await,
+        Asked::Find(artifacts) => find(keeper, session, &artifacts, &id).await,
+        Asked::Read(asked) => read(keeper, asked, &id).await,
+    }
+}
+
+enum Change {
+    Turn { on: bool },
+    Include { artifact: String, copy: bool },
+}
+
+enum Asked {
+    Status,
+    Change(String, Change),
+    Computers(Option<String>),
+    List(CopiesListParams),
+    Find(Vec<String>),
+    Read(CopiesReadParams),
+}
+
+fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
+    let asked = match params {
+        ProductParams::CopiesStatus => Some(Asked::Status),
+        ProductParams::CopiesSet(asked) => {
+            let change = Change::Turn { on: asked.on };
+            fits(&asked.request_id).then_some(Asked::Change(asked.request_id, change))
+        }
+        ProductParams::CopiesSetArtifact(asked) => {
+            let is_right = fits(&asked.request_id) && is_artifact(&asked.artifact_id);
+            let change = Change::Include {
+                artifact: asked.artifact_id,
+                copy: asked.copy,
+            };
+            is_right.then_some(Asked::Change(asked.request_id, change))
+        }
+        ProductParams::CopiesComputers(asked) => {
+            is_cursor(asked.cursor.as_ref()).then_some(Asked::Computers(asked.cursor))
+        }
+        ProductParams::CopiesList(asked) => (is_computer(&asked.computer_id)
+            && is_cursor(asked.cursor.as_ref()))
+        .then_some(Asked::List(asked)),
+        ProductParams::CopiesFind(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
+            .contains(&artifact_ids.len())
+            && artifact_ids.iter().collect::<HashSet<_>>().len() == artifact_ids.len()
+            && artifact_ids.iter().all(|one| is_artifact(one)))
+        .then_some(Asked::Find(artifact_ids)),
+        ProductParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
+            && is_artifact(&asked.artifact_id)
+            && asked.version > 0
+            && asked.offset < MOST_FILE_BYTES)
+            .then_some(Asked::Read(asked)),
+        _ => None,
+    };
+    asked.ok_or(CopiesErrorCode::InvalidRequest)
+}
+
+fn fits(request: &str) -> bool {
+    !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES
+}
+
+fn is_artifact(id: &str) -> bool {
+    ArtifactId::read(id).is_some_and(|read| read.to_string() == id)
+}
+
+fn is_computer(id: &str) -> bool {
+    has_hex(id, DEVICE_PREFIX, 32)
+}
+
+fn is_cursor(cursor: Option<&String>) -> bool {
+    cursor.is_none_or(|cursor| a_token(cursor.clone(), MOST_CURSOR_BYTES).is_some())
+}
+
+fn person(session: &AuthenticatedSession) -> ByPerson {
+    let context = session.context();
+    ByPerson {
+        organization: context.organization_id().as_str().to_owned(),
+        principal: context.principal_id().as_str().to_owned(),
+        credential: context.credential_id().as_str().to_owned(),
+    }
+}
+
+async fn makes(
+    keeper: &Arc<CopyKeeper>,
+    by: ByPerson,
+    request: String,
+    change: Change,
+) -> Result<Status, CopiesErrorCode> {
+    let copies = keeper.copies.clone();
+    let changing = tokio::spawn(async move {
+        match change {
+            Change::Turn { on } => copies.set(by, &request, on).await,
+            Change::Include { artifact, copy } => {
+                copies.set_artifact(by, &request, &artifact, copy).await
+            }
+        }
+    });
+    let changed = changing
+        .await
+        .map_err(|_| CopiesErrorCode::CopiesStorageUnavailable)?;
+    changed.map_err(refused)
+}
+
+async fn computers(keeper: &CopyKeeper, after: Option<String>, id: &str) -> Answered {
+    let reading = keeper.reader.reading().await.map_err(unread)?;
+    let found = keeper.reader.computers(after.as_deref()).await;
+    let (found, next) = found.map_err(unread)?;
+    whole_page(&found)?;
+    let devices: Vec<&str> = found.iter().map(|one| one.computer.as_str()).collect();
+    let named = keeper.devices.named(&devices).await;
+    keeper.reader.still(&reading).await.map_err(unread)?;
+    let computers = found
+        .iter()
+        .zip(named)
+        .map(|(one, named)| CopyComputer {
+            computer_id: one.computer.clone(),
+            name: named.name,
+            copies: one.copies,
+            last_copied_at: None,
+        })
+        .collect();
+    answers(id, next, |next| CopiesComputersResult { computers, next })
+}
+
+async fn list(keeper: &CopyKeeper, asked: CopiesListParams, id: &str) -> Answered {
+    let CopiesListParams {
+        computer_id,
+        cursor,
+    } = asked;
+    let found = keeper.reader.list(&computer_id, cursor.as_deref()).await;
+    let found = found.map_err(unread)?;
+    whole_page(&found.rows)?;
+    let copies = found
+        .rows
+        .into_iter()
+        .map(|one| CopyRow {
+            artifact_id: one.artifact,
+            name: one.name,
+            kind: wire_kind(artifact_kind(&one.mime_type)),
+            mime_type: one.mime_type,
+            size: one.bytes,
+            version: one.version.into(),
+            recorded_at: one.recorded_at_ms,
+            copied_at: one.copied_at_ms,
+        })
+        .collect();
+    let unreadable = found.unreadable.into();
+    answers(id, found.next, |next| CopiesListResult {
+        copies,
+        unreadable,
+        next,
+    })
+}
+
+fn whole_page<Row>(rows: &[Row]) -> Result<(), CopiesErrorCode> {
+    let fits = rows.len() <= MAX_PAGE_ROWS;
+    fits.then_some(())
+        .ok_or(CopiesErrorCode::NessaCloudUpstreamUnavailable)
+}
+
+fn answers<Page: Serialize>(
+    id: &str,
+    next: Option<String>,
+    page: impl FnOnce(Option<String>) -> Page,
+) -> Answered {
+    if is_cursor(next.as_ref()) {
+        Ok(success(id, &page(next)))
+    } else {
+        Err(CopiesErrorCode::NessaCloudUpstreamUnavailable)
+    }
+}
+
+async fn find(
+    keeper: &CopyKeeper,
+    session: &AuthenticatedSession,
+    artifacts: &[String],
+    id: &str,
+) -> Answered {
+    let person = session.context().principal_id().as_str();
+    let found = keeper.copies.find(person, artifacts).await;
+    let copies = found
+        .map_err(unknown)?
+        .into_iter()
+        .map(|(artifact_id, state)| ArtifactCopy {
+            artifact_id,
+            state: artifact_state(state),
+        })
+        .collect();
+    Ok(success(id, &CopiesFindResult { copies }))
+}
+
+async fn read(keeper: &CopyKeeper, asked: CopiesReadParams, id: &str) -> Answered {
+    let version = u32::try_from(asked.version).map_err(|_| CopiesErrorCode::InvalidRequest)?;
+    let read = keeper
+        .reader
+        .read(
+            &asked.computer_id,
+            &asked.artifact_id,
+            version,
+            asked.offset,
+        )
+        .await
+        .map_err(unread)?;
+    let data = base64::engine::general_purpose::STANDARD.encode(read);
+    Ok(success(id, &CopiesReadResult { data }))
+}
+
+fn status(now: Status) -> CopiesStatus {
+    CopiesStatus {
+        state: match now.state {
+            State::Off => CopiesState::Off,
+            State::Starting => CopiesState::Starting,
+            State::Copying => CopiesState::Copying,
+            State::UpToDate => CopiesState::UpToDate,
+            State::Waiting => CopiesState::Waiting,
+            State::Full => CopiesState::Full,
+            State::Stopping => CopiesState::Stopping,
+        },
+        waiting: now.waiting,
+        copied: now.copied,
+        only_here: now.only_here,
+        failed: now.failed,
+        last_copied_at: now.last_copied_at_ms,
+    }
+}
+
+fn artifact_state(state: CopyState) -> ArtifactCopyState {
+    match state {
+        CopyState::Off => ArtifactCopyState::Off,
+        CopyState::OnlyHere => ArtifactCopyState::OnlyHere,
+        CopyState::Waiting => ArtifactCopyState::Waiting,
+        CopyState::Copied => ArtifactCopyState::Copied,
+        CopyState::Failed => ArtifactCopyState::Failed,
+        CopyState::NotCopyable => ArtifactCopyState::NotCopyable,
+    }
+}
+
+fn unknown(problem: StatusProblem) -> CopiesErrorCode {
+    match problem {
+        StatusProblem::VaultLocked => CopiesErrorCode::VaultLocked,
+        StatusProblem::StorageUnavailable => CopiesErrorCode::CopiesStorageUnavailable,
+    }
+}
+
+fn refused(problem: ChangeProblem) -> CopiesErrorCode {
+    use CopiesErrorCode as Code;
+    match problem {
+        ChangeProblem::VaultLocked => Code::VaultLocked,
+        ChangeProblem::NotConnected => Code::NessaCloudNotConnected,
+        ChangeProblem::AccountKeyMissing => Code::AccountKeyMissing,
+        ChangeProblem::CloudUnavailable => Code::NessaCloudUpstreamUnavailable,
+        ChangeProblem::ArtifactNotFound => Code::ArtifactNotFound,
+        ChangeProblem::NotCopyable => Code::NotCopyable,
+        ChangeProblem::RequestReused => Code::RequestConflict,
+        ChangeProblem::StorageUnavailable => Code::CopiesStorageUnavailable,
+    }
+}
+
+fn unread(problem: ReadProblem) -> CopiesErrorCode {
+    use CopiesErrorCode as Code;
+    match problem {
+        ReadProblem::VaultLocked => Code::VaultLocked,
+        ReadProblem::NotConnected => Code::NessaCloudNotConnected,
+        ReadProblem::AccountKeyMissing => Code::AccountKeyMissing,
+        ReadProblem::CloudUnavailable => Code::NessaCloudUpstreamUnavailable,
+        ReadProblem::ComputerNotFound => Code::ComputerNotFound,
+        ReadProblem::CopyNotFound => Code::CopyNotFound,
+        ReadProblem::Unreadable => Code::CopyUnreadable,
+        ReadProblem::InvalidRequest => Code::InvalidRequest,
+        ReadProblem::StorageUnavailable => Code::CopiesStorageUnavailable,
+    }
 }

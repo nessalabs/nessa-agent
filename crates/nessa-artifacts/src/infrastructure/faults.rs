@@ -2,7 +2,7 @@ use crate::application::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
     ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
     LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    Written,
+    WriteRequest, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
@@ -145,6 +145,16 @@ impl ArtifactRecords for FaultyRecords {
         self.through(self.inner.write(write, file)).await
     }
 
+    async fn answered(
+        &self,
+        conversation: ConversationId,
+        author: ActionContext,
+        request: WriteRequest,
+    ) -> Result<Option<Written>, RecordsError> {
+        self.through(self.inner.answered(conversation, author, request))
+            .await
+    }
+
     async fn link(
         &self,
         id: ArtifactId,
@@ -194,13 +204,21 @@ impl ArtifactRecords for FaultyRecords {
     async fn move_owner(
         &self,
         conversation: ConversationId,
-        from: Owner,
         to: Owner,
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, RecordsError> {
-        self.through(self.inner.move_owner(conversation, from, to, by, at_ms))
+        self.through(self.inner.move_owner(conversation, to, by, at_ms))
             .await
+    }
+
+    async fn owned(
+        &self,
+        owner: Owner,
+        after: Option<ArtifactId>,
+        limit: usize,
+    ) -> Result<Vec<Changed>, RecordsError> {
+        self.through(self.inner.owned(owner, after, limit)).await
     }
 
     async fn artifact(&self, id: ArtifactId) -> Result<Option<Artifact>, RecordsError> {

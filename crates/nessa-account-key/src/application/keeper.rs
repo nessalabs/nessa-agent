@@ -138,6 +138,16 @@ impl AccountKeeper {
         known.map(|one| one.status.clone()).ok_or(pause)
     }
 
+    pub async fn can_make_keys(&self, order: &Order) -> Result<(), AccountKeyProblem> {
+        self.keys.may_go_on_by_itself(&order.session().account)?;
+        self.keys.can_record().await?;
+        match self.reads_status(order).await?.status {
+            status if status.is_in() => Ok(()),
+            Status::Replaced { version } => Err(AccountKeyProblem::Replaced { version }),
+            _ => Err(AccountKeyProblem::Missing),
+        }
+    }
+
     async fn reads_status(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
         let status = self.keys.status_for(order).await?;
         *hold(&self.known) = Some(Known {
@@ -221,8 +231,7 @@ impl AccountKeeper {
     }
 
     async fn is_in(&self, order: &Order) -> Result<bool, AccountKeyProblem> {
-        let status = self.keys.status_for(order).await?.status;
-        Ok(matches!(status, Status::Ready | Status::Changing))
+        Ok(self.keys.status_for(order).await?.status.is_in())
     }
 
     async fn makes(&self, order: Order, change: Change) -> Result<(), AccountKeyProblem> {
@@ -290,10 +299,8 @@ impl AccountKeeper {
         match status {
             Ok(view) => match view.status {
                 Status::Waiting => return Ended::WaitsForApproval,
-                Status::NoneYet | Status::Missing | Status::Replaced { .. } => {
-                    return Ended::Rested
-                }
-                Status::Ready | Status::Changing => {}
+                status if !status.is_in() => return Ended::Rested,
+                _ => {}
             },
             Err(_) => return Ended::Failed,
         }
@@ -331,6 +338,9 @@ impl Works {
         let looked = keeper.signed_in.look().await;
         let is_known = looked != Err(StoreProblem::Unavailable);
         let present = keeper.signed_in.generation().zip(looked.ok().flatten());
+        if is_known && (present.is_none() || self.present != present) {
+            keeper.keys.nobody_is_ready();
+        }
         if is_known && self.present != present {
             self.present = present;
             self.pace = Pace::default();

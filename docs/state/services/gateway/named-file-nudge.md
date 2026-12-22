@@ -29,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -107,7 +107,7 @@ The nudge owns no fact of its own. When a chain settled comes from the
 settled-turn observer; who started the chain, how it ended and whether a
 question waits come from the chain's saved records; what the chain published
 comes from its own `publish_file` calls; what the chat already shows comes
-from `published_files`, the newest version of each artifact. The nudge only
+from the artifact store: the newest version of each artifact the chat links to. The nudge only
 reads them. Who sent a turn, and so whether "a person spoke", is the turn
 origins' reading (`turn_origins.rs`), never the sender alone. Its one fact of
 its own is its decision for a chain, written once to the named-file audit
@@ -321,5 +321,5 @@ check those against a running gateway. It makes no progress claim.
 
 - [Publish a file to Outputs](attachments/publish-a-file-to-outputs.md): the
   publish the agent makes when nudged.
-- [Artifact ids and versions](artifact-versions.md): the records the check
-  reads.
+- [Keep an artifact's versions and their bytes together](artifact-store.md):
+  the store the check reads.

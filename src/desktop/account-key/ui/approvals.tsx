@@ -1,21 +1,41 @@
-import { useEffect, useReducer, useState, type Dispatch, type ReactNode } from "react"
-import { Button } from "@nessa-ui/react/button"
-import { Dialog } from "@nessa-ui/react/dialog"
+import {
+  useCallback,
+  Suspense,
+  useEffect,
+  useReducer,
+  useState,
+  type Dispatch,
+  type ReactNode,
+} from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { CloudSourcesOf, type CloudSources, type KeyRequest } from "../../cloud"
-import { DialogAlert } from "../../ui/dialog-alert"
+import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import {
   answerView,
   approvingReducer,
   holdsRequest,
   noneApproving,
-  type AnswerView,
   type ApprovingEvent,
 } from "../model/approving"
-import { useAccountKey } from "./account-key"
-import { RestedButton } from "./rested-button"
-import { SharedNumber } from "./shared-number"
+import {
+  askingReplacedReducer,
+  notAsking,
+  type AskingReplaced,
+  type AskingReplacedEvent,
+} from "../model/replaced"
+import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { ReplacedAsked } from "./replaced-asked"
 import "./account-key.css"
+
+export const approveDialogSurface = lazySurface(
+  "Approve a computer",
+  () => import("./approve-dialog"),
+)
+
+export const replacedDialogSurface = lazySurface(
+  "Check a replaced key",
+  () => import("./replaced-dialog"),
+)
 
 export function AccountKeyApprovals({
   sources,
@@ -25,26 +45,67 @@ export function AccountKeyApprovals({
   children: ReactNode
 }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
+  const [replaced, tellReplaced] = useReducer(askingReplacedReducer, notAsking)
+  const asks = useCallback(() => {
+    tellReplaced({ type: "opened_elsewhere" })
+    return (version: number | undefined) =>
+      tellReplaced({ type: "closed_elsewhere", version })
+  }, [])
   return (
-    <>
+    <ReplacedAsked.Provider value={asks}>
       {children}
       <div ref={setLayer} className="account-key-layer" />
       {layer ? (
         <PortalContainerProvider container={layer}>
           <CloudSourcesOf sources={sources ?? noSources}>
-            <WaitingApprovals />
+            <ReplacedAsked.Provider value={unheard}>
+              <WaitingApprovals replaced={replaced} tellReplaced={tellReplaced} />
+            </ReplacedAsked.Provider>
           </CloudSourcesOf>
         </PortalContainerProvider>
       ) : null}
-    </>
+    </ReplacedAsked.Provider>
   )
 }
 
 const noSources: CloudSources = {}
+const unheard = () => () => {}
 
-function WaitingApprovals() {
-  const [approving, dispatch] = useReducer(approvingReducer, noneApproving)
-  return <Approval account="window" shown={approving.shown} dispatch={dispatch} />
+function WaitingApprovals({
+  replaced,
+  tellReplaced,
+}: {
+  replaced: AskingReplaced
+  tellReplaced: Dispatch<AskingReplacedEvent>
+}) {
+  const { value, refusal } = useAccountKey("window").heard
+  const signedOut = refusal?.kind === "signed_out"
+  useEffect(() => {
+    if (signedOut) tellReplaced({ type: "signed_out" })
+    else if (value?.kind === "replaced")
+      tellReplaced({ type: "replaced", version: value.version })
+    else if (value) tellReplaced({ type: "not_replaced" })
+  }, [value, signedOut, tellReplaced])
+  const closeReplaced = useCallback(() => tellReplaced({ type: "close" }), [tellReplaced])
+  return replaced.showing ? (
+    <SurfaceBoundary place="overlay" onClose={closeReplaced}>
+      <Suspense fallback={null}>
+        <replacedDialogSurface.Surface
+          account="replaced"
+          byItself
+          onClose={closeReplaced}
+        />
+      </Suspense>
+    </SurfaceBoundary>
+  ) : (
+    <WaitingApproval />
+  )
+}
+
+function WaitingApproval() {
+  const [{ shown }, dispatch] = useReducer(approvingReducer, noneApproving)
+  const controls = useAccountKey("approvals")
+  return <Approval controls={controls} shown={shown} dispatch={dispatch} />
 }
 
 export function ReviewedApproval({
@@ -60,13 +121,14 @@ export function ReviewedApproval({
     ...noneApproving,
     shown: request,
   })
+  const controls = useAccountKey(account)
   const done = shown === undefined
   useEffect(() => {
     if (done) onDone()
   }, [done, onDone])
   return (
     <Approval
-      account={account}
+      controls={controls}
       only={request.requestId}
       shown={shown}
       dispatch={dispatch}
@@ -75,21 +137,19 @@ export function ReviewedApproval({
 }
 
 function Approval({
-  account,
+  controls: { heard, change, opening, send, retry, readAgain, dismiss },
   only,
   shown,
   dispatch,
 }: {
-  account: string
+  controls: AccountKeyControls
   only?: string
   shown: KeyRequest | undefined
   dispatch: Dispatch<ApprovingEvent>
 }) {
-  const { heard, change, opening, send, retry, readAgain, dismiss } =
-    useAccountKey(account)
   const { value, refusal } = heard
   const signedOut = refusal?.kind === "signed_out"
-  const answering = holdsRequest(change, refusal)
+  const answering = value?.kind !== "replaced" && holdsRequest(change, refusal)
   useEffect(() => {
     if (value === undefined && !signedOut) return
     const asking = value?.kind === "open" && !signedOut ? value.requests : []
@@ -104,80 +164,24 @@ function Approval({
   }, [abandoned, dismiss])
   if (!shown) return null
   const { requestId, number } = shown
+  const close = () => {
+    dismiss()
+    dispatch({ type: "close" })
+  }
   return (
-    <ApproveDialog
-      key={requestId}
-      request={shown}
-      view={answerView(shown, change, refusal)}
-      opening={opening}
-      onApprove={() => send({ kind: "approve", requestId, number })}
-      onTurnAway={() => send({ kind: "turn_away", requestId })}
-      onRetry={retry}
-      onReadAgain={readAgain}
-      onClose={() => {
-        dismiss()
-        dispatch({ type: "close" })
-      }}
-    />
-  )
-}
-
-function ApproveDialog({
-  request: { requestId, name, number },
-  view: { alert, offers, busy: answering, doing },
-  opening,
-  onApprove,
-  onTurnAway,
-  onRetry,
-  onReadAgain,
-  onClose,
-}: {
-  request: KeyRequest
-  view: AnswerView
-  opening: boolean
-  onApprove: () => void
-  onTurnAway: () => void
-  onRetry: () => void
-  onReadAgain: () => void
-  onClose: () => void
-}) {
-  const busy = opening || answering
-  return (
-    <Dialog
-      open
-      size="sm"
-      title={`Approve ${name}?`}
-      description="It will be able to open your vault and synced artifacts. Check that it shows the same number."
-      data-account-key-approve={requestId}
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose()
-      }}
-      footer={
-        offers === "close" ? (
-          <Button onClick={onClose}>Close</Button>
-        ) : offers !== "answers" ? (
-          <Button
-            disabled={busy}
-            onClick={offers === "read_again" ? onReadAgain : onRetry}
-          >
-            Try again
-          </Button>
-        ) : (
-          <>
-            <RestedButton variant="outline" disabled={busy} onClick={onTurnAway}>
-              {doing === "turn_away" ? "Turning away…" : "Not me"}
-            </RestedButton>
-            <RestedButton disabled={busy} onClick={onApprove}>
-              {doing === "approve" ? "Approving…" : "Approve"}
-            </RestedButton>
-          </>
-        )
-      }
-    >
-      <div className="account-key-dialog">
-        <SharedNumber number={number} />
-        {alert ? <DialogAlert>{alert}</DialogAlert> : null}
-      </div>
-    </Dialog>
+    <SurfaceBoundary key={requestId} place="overlay" onClose={close}>
+      <Suspense fallback={null}>
+        <approveDialogSurface.Surface
+          request={shown}
+          view={answerView(shown, change, refusal)}
+          opening={opening}
+          onApprove={() => send({ kind: "approve", requestId, number })}
+          onTurnAway={() => send({ kind: "turn_away", requestId })}
+          onRetry={retry}
+          onReadAgain={readAgain}
+          onClose={close}
+        />
+      </Suspense>
+    </SurfaceBoundary>
   )
 }

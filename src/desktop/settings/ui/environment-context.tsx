@@ -13,28 +13,13 @@ import {
   LOCAL_GATEWAY_ID,
   useActiveWorkspaceController,
 } from "../../workspace"
-import { CloudSourcesOf, type CloudSources } from "../../cloud"
-import type { Agent37Gateway } from "../adapters/agent37-gateway"
-import type { AgentRuntimesGateway } from "../adapters/agent-runtimes-gateway"
-import type { BoatGateway } from "../adapters/boat-gateway"
-import {
-  type EnvironmentChatSettings,
-  type NessaReplyStyles,
-} from "../adapters/environment-settings-gateway"
-import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
-import type { GithubGateway } from "../adapters/github-gateway"
-import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
-import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
-import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
-import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
-import type { TeamsGateway } from "../adapters/teams-gateway"
-import type { UsageGateway } from "../adapters/usage-gateway"
+import { CloudSourcesOf } from "../../cloud"
+import { type NessaReplyStyles } from "../adapters/environment-settings-gateway"
 import { workspaceSeenAs } from "../application/environment-workspace"
 import {
   type EnvironmentList,
   type EnvironmentValues,
 } from "../application/environment-settings"
-import type { EnterpriseGateway } from "../enterprise"
 import type { Environment } from "../model/environment-reach"
 import {
   environmentNote,
@@ -45,15 +30,10 @@ import {
   type FieldReading,
   type Values,
 } from "../model/environment-values"
-import type { AgentRuntimesHost } from "./agent-runtimes-context"
-import {
-  AgentRuntimesProvider,
-  type AgentDescriptionsOf,
-} from "./agent-runtimes-provider"
+import { AgentRuntimesProvider } from "./agent-runtimes-provider"
 import {
   Agent37Provider,
   BoatProvider,
-  DecisionSettingsProvider,
   GatewayRegistryContext,
   GithubContext,
   GithubProvider,
@@ -62,63 +42,11 @@ import {
   NessaCloudWebhooksProvider,
 } from "./settings-wiring"
 import { TeamsProvider } from "./teams-context"
-
-export interface WorkspaceSettingsGateways {
-  readonly mcpServers: McpServersGateway
-  readonly agentRuntimes: AgentRuntimesGateway
-  readonly boat: BoatGateway
-  readonly nessaCloud: NessaCloudGateway
-  readonly cloud: CloudSources
-  readonly nessaCloudWebhooks: NessaCloudWebhooksGateway
-  readonly agent37: Agent37Gateway
-  readonly github: GithubGateway
-  readonly teams: TeamsGateway
-  readonly usage: UsageGateway
-  readonly enterprise: EnterpriseGateway
-  readonly decisionSettings: DecisionSettingsGateway
-  readonly replyStyle: ReplyStyleGateway
-}
-
-export interface SettingsEnvironments {
-  readonly chat: EnvironmentChatSettings
-  readonly environments: EnvironmentList
-  readonly descriptionsOf: AgentDescriptionsOf | undefined
-  gatewaysOf(id: string): WorkspaceSettingsGateways
-}
-
-interface EnvironmentsWiring {
-  readonly source: SettingsEnvironments | undefined
-  readonly runtimes: {
-    readonly host: AgentRuntimesHost
-    readonly pickFile?: () => Promise<string | null>
-    readonly newId: () => string
-  }
-}
-
-const EnvironmentsContext = createContext<EnvironmentsWiring | undefined>(undefined)
-
-export function EnvironmentsProvider({
-  source,
-  decisions,
-  host,
-  pickFile,
-  newId,
-  children,
-}: EnvironmentsWiring["runtimes"] & {
-  readonly source: SettingsEnvironments | undefined
-  readonly decisions: DecisionSettingsGateway | undefined
-  readonly children: ReactNode
-}) {
-  const wiring = useMemo(
-    () => ({ source, runtimes: { host, pickFile, newId } }),
-    [source, host, pickFile, newId],
-  )
-  return (
-    <EnvironmentsContext.Provider value={wiring}>
-      <DecisionSettingsProvider gateway={decisions}>{children}</DecisionSettingsProvider>
-    </EnvironmentsContext.Provider>
-  )
-}
+import {
+  EnvironmentsContext,
+  type EnvironmentsWiring,
+  type SettingsEnvironments,
+} from "./environments-provider"
 
 const alone: readonly Environment[] = [
   { id: LOCAL_GATEWAY_ID, name: "This Mac", online: true, keepsPeople: true },

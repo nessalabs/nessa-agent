@@ -1,6 +1,5 @@
 //! Full semantic checkpoint mapping reuses storage field codecs and the shared validator.
 use super::{
-    artifacts::{WireArtifact, WireArtifactFile},
     handoffs::WireHandoff,
     leases::SavedLease,
     notes::WireNote,
@@ -24,8 +23,8 @@ use crate::domain::agent_execution::{
 };
 use crate::{
     application::agent_execution::sessions::{
-        ArtifactId, InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord,
-        SessionSnapshot, StorageError,
+        InvocationRecord, InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot,
+        StorageError,
     },
     domain::agent_execution::sessions::SessionId,
 };
@@ -52,11 +51,6 @@ struct SnapshotCodec<I, Q> {
     /// written exactly as before leases existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lease: Option<SavedLease>,
-    /// Absent before any artifact was recorded, so a checkpoint without one
-    /// is written exactly as before artifacts existed, and one written before
-    /// then reads back with none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    artifacts: Vec<WireArtifact>,
     /// Absent while no note was left, as artifacts are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     notes: Vec<WireNote>,
@@ -71,13 +65,6 @@ struct SnapshotCodec<I, Q> {
     /// Absent before a host recorded why a turn ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     turn_outcomes: Vec<super::turn_outcomes::WireTurnOutcome>,
-    /// Absent while no removed file still owes a release.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    unreleased: Vec<WireArtifactFile>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    comments_owed: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    receipts: Vec<super::artifacts::WireReceipt>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,7 +90,6 @@ impl Serialize for SnapshotRef<'_> {
             invocations: InvocationList(&value.invocations),
             queue_history: QueueList(&value.queue_history),
             lease: value.lease.as_ref().map(SavedLease::from),
-            artifacts: value.artifacts.iter().map(WireArtifact::from).collect(),
             notes: value.notes.iter().map(WireNote::from).collect(),
             handoffs: value.handoffs.iter().map(WireHandoff::from).collect(),
             plan: value.plan.as_ref().map(super::plans::WirePlan::from),
@@ -116,21 +102,6 @@ impl Serialize for SnapshotRef<'_> {
                 .turn_outcomes
                 .iter()
                 .map(super::turn_outcomes::WireTurnOutcome::from)
-                .collect(),
-            unreleased: value
-                .unreleased
-                .iter()
-                .map(WireArtifactFile::from)
-                .collect(),
-            comments_owed: value
-                .comments_owed
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
-            receipts: value
-                .receipts
-                .iter()
-                .map(super::artifacts::WireReceipt::from)
                 .collect(),
         }
         .serialize(serializer)
@@ -223,11 +194,6 @@ impl Snapshot {
                 .map(QueueEvent::decode)
                 .collect::<Result<_, _>>()?,
             lease: value.lease.map(SavedLease::decode).transpose()?,
-            artifacts: value
-                .artifacts
-                .into_iter()
-                .map(WireArtifact::decode)
-                .collect::<Result<_, _>>()?,
             notes: value
                 .notes
                 .into_iter()
@@ -248,21 +214,6 @@ impl Snapshot {
                 .turn_outcomes
                 .into_iter()
                 .map(super::turn_outcomes::WireTurnOutcome::decode)
-                .collect::<Result<_, _>>()?,
-            unreleased: value
-                .unreleased
-                .into_iter()
-                .map(WireArtifactFile::decode)
-                .collect::<Result<_, _>>()?,
-            comments_owed: value
-                .comments_owed
-                .iter()
-                .map(|id| ArtifactId::parse(id).map_err(corrupt))
-                .collect::<Result<_, _>>()?,
-            receipts: value
-                .receipts
-                .into_iter()
-                .map(super::artifacts::WireReceipt::decode)
                 .collect::<Result<_, _>>()?,
         };
         super::validate(&snapshot)?;
@@ -311,15 +262,11 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         invocations,
         queue_history: Vec::new(),
         lease: None,
-        artifacts: Vec::new(),
         handoffs: Vec::new(),
         notes: Vec::new(),
         plan: None,
         earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
-        unreleased: Vec::new(),
-        comments_owed: Vec::new(),
-        receipts: Vec::new(),
     }
 }
 

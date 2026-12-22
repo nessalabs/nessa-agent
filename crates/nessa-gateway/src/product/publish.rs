@@ -18,7 +18,7 @@ use nessa_publish::{
     domain::{Elsewhere, PageProblem},
 };
 use nessa_publish_core::bounds::{is_name, is_note};
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactRecord};
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Serialize;
 use time::OffsetDateTime;
 
@@ -29,7 +29,7 @@ use super::{
 };
 
 const MOST_REQUEST_BYTES: usize = 256;
-const MOST_VERSIONS: u64 = ArtifactRecord::MAX_VERSIONS as u64;
+const MOST_VERSIONS: u64 = ArtifactId::MAX_VERSIONS as u64;
 const ID_DIGITS: usize = 32;
 
 enum Refused {

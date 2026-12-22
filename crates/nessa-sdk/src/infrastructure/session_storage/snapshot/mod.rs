@@ -13,7 +13,6 @@
 //! a turn back through the domain's constructors. Agent source maps that origin
 //! for both initiation and copied handoff history.
 mod agent_source;
-mod artifacts;
 mod cancellation;
 pub(super) mod checkpoint;
 mod context;

@@ -74,7 +74,7 @@ import {
   pendingStillShown,
   type PendingComment,
 } from "../../model/artifact-comment-pending"
-import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish"
+import { ArtifactDraft, ArtifactSharing, ShareAction } from "../../../publish/artifact"
 import { useCloudSources } from "../../../cloud"
 import {
   notSavedNote,

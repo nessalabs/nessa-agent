@@ -1,11 +1,10 @@
-use super::{load_conversation, ConversationService};
+use super::artifacts::store_error;
+use super::{supervised, ConversationService};
 use crate::application::{
-    AccessAction, AttachmentRelease, AttachmentReleaseCause, ConversationCaller, ConversationError,
+    AccessAction, AccessAsk, AccessDecision, AccessResource, ConversationCaller, ConversationError,
 };
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{
-    ArtifactId, ArtifactRemoval, ArtifactRemoveError,
-};
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 impl ConversationService {
     pub async fn unpublish(
@@ -14,57 +13,80 @@ impl ConversationService {
         caller: ConversationCaller,
         artifact: ArtifactId,
     ) -> Result<(), ConversationError> {
+        let service = self.clone();
+        supervised(async move { service.unpublish_admitted(id, caller, artifact).await }).await
+    }
+
+    async fn unpublish_admitted(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifact: ArtifactId,
+    ) -> Result<(), ConversationError> {
         let actor = caller.actor()?;
         let _admission = self.admit().await?;
-        let _submissions = self.inner.records.mode_changes().lock(&id).await;
-        let record = load_conversation(self.inner.metadata.as_ref(), &id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        self.access().admit_to(
-            AccessAction::ArtifactUnpublish,
-            &record,
-            &caller.organization_id,
-            &caller.principal_id,
-        )?;
-        let attachments = self
-            .inner
-            .attachments
-            .clone()
-            .ok_or(ConversationError::ArtifactNotFound)?;
-        let live = self.resolve(&id, &caller).await?;
-        let release = AttachmentRelease {
-            organization_id: caller.organization_id.clone(),
-            conversation_id: id.clone(),
-            cause: AttachmentReleaseCause::FileUnpublished,
-            initiator_principal_id: caller.principal_id.clone(),
-            initiator_surface_id: caller.surface_id.clone(),
-            correlation_id: caller.action_id.clone(),
-        };
-        let outcome = live
-            .agent
-            .session_manager()
-            .remove_artifact(&artifact, &actor, |held| {
-                let attachments = attachments.clone();
-                let release = release.clone();
-                async move { attachments.release_file(release, &held).await }
-            })
-            .await;
-        self.remove_owed_artifact_comments(&id, &live).await;
-        self.inner.live_changes.publish(&id);
-        removal_answer(outcome)
-    }
-}
-
-pub(in crate::application) fn removal_answer(
-    outcome: Result<ArtifactRemoval, ArtifactRemoveError<ConversationError>>,
-) -> Result<(), ConversationError> {
-    match outcome {
-        Ok(ArtifactRemoval::Removed) => Ok(()),
-        Ok(ArtifactRemoval::Released | ArtifactRemoval::NotFound) => {
-            Err(ConversationError::ArtifactNotFound)
+        let admitted = self
+            .admit_change(AccessAction::ArtifactUnpublish, &id, &caller)
+            .await?;
+        let record = &admitted.record;
+        let store = self.artifacts()?;
+        let at_ms = self.inner.clock.unix_milliseconds();
+        if store
+            .artifact(artifact)
+            .await
+            .map_err(store_error)?
+            .is_none()
+        {
+            return store
+                .delete(artifact, actor, at_ms)
+                .await
+                .map(drop)
+                .map_err(store_error);
         }
-        Err(ArtifactRemoveError::NotLoaded) => Err(ConversationError::Unavailable),
-        Err(ArtifactRemoveError::Storage(error)) => Err(ConversationError::Storage(error)),
-        Err(ArtifactRemoveError::Release(error)) => Err(error),
+        let listed = match self.linked_artifact(&id, artifact).await {
+            Err(ConversationError::ArtifactNotFound) => {
+                return store
+                    .unlink(artifact, id, actor, at_ms)
+                    .await
+                    .map(drop)
+                    .map_err(store_error);
+            }
+            listed => listed?,
+        };
+        let ask = AccessAsk {
+            resource: AccessResource::Artifact {
+                owner: &listed.owner.owner,
+                app_namespace: &listed.owner.app,
+            },
+            ..AccessAsk::person_in(
+                AccessAction::ArtifactEdit,
+                record,
+                &caller.organization_id,
+                &caller.principal_id,
+                record.app_namespace(),
+            )
+        };
+        match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { .. } => {
+                let removed = store
+                    .delete(artifact, actor, at_ms)
+                    .await
+                    .map_err(store_error)?;
+                for chat in removed.outcome.chats {
+                    self.inner.live_changes.publish(&chat);
+                }
+            }
+            AccessDecision::Deny(crate::application::AccessDenial::Unavailable) => {
+                return Err(ConversationError::Unavailable)
+            }
+            AccessDecision::Deny(_) => {
+                store
+                    .unlink(artifact, id.clone(), actor, at_ms)
+                    .await
+                    .map_err(store_error)?;
+                self.inner.live_changes.publish(&id);
+            }
+        }
+        Ok(())
     }
 }

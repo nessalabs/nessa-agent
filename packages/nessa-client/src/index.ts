@@ -275,6 +275,7 @@ export type {
   ConversationApi,
   ConversationActionOptions,
   ConversationCreateOptions,
+  ConversationDeleteOptions,
   ConversationListOptions,
   ConversationPrepareOptions,
   ConversationSubmitOptions,
@@ -902,6 +903,8 @@ export {
   DocPersonKind,
   type DocPerson,
 } from "./generated/product.js"
+export type { CopiesApi } from "./presentation/copies-api.js"
+export { NessaCopiesError } from "./presentation/copies-api.js"
 export type { PagesApi, PagesFailure } from "./presentation/pages-api.js"
 export { NessaPagesError, pageBounds } from "./presentation/pages-api.js"
 export {
@@ -928,6 +931,14 @@ export {
   type AccountDevice,
   type AccountKeyChangeResult,
   type AccountKeyStatus,
+  ArtifactCopyState,
+  CopiesErrorCode,
+  CopiesState,
+  type ArtifactCopy,
+  type CopiesChangeResult,
+  type CopiesStatus,
+  type CopyComputer,
+  type CopyRow,
   CloudUsageErrorCode,
   NessaCloudDeadLetterReason,
   NessaCloudErrorCode,

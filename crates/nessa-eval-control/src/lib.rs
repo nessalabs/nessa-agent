@@ -21,9 +21,6 @@ use std::ffi::OsString;
 pub enum Flag {
     /// A `nessa_sql` write at a deposed epoch goes through.
     StoreFenceOff,
-    /// The Library listing's drain does not run, so a chat marked owed stays
-    /// owed: a fault between a commit and its drain.
-    ArtifactDrainHeld,
     /// The access registry that product admission reads answers that it
     /// cannot answer now: a session store outage.
     AccessUnavailable,
@@ -36,9 +33,8 @@ pub enum Flag {
 
 impl Flag {
     /// Every flag.
-    pub const ALL: [Flag; 5] = [
+    pub const ALL: [Flag; 4] = [
         Flag::StoreFenceOff,
-        Flag::ArtifactDrainHeld,
         Flag::AccessUnavailable,
         Flag::PolicyUnavailable,
         Flag::EnterpriseStoreUnavailable,
@@ -48,7 +44,6 @@ impl Flag {
     pub fn name(self) -> &'static str {
         match self {
             Flag::StoreFenceOff => "store-fence-off",
-            Flag::ArtifactDrainHeld => "artifact-drain-held",
             Flag::AccessUnavailable => "access-unavailable",
             Flag::PolicyUnavailable => "policy-unavailable",
             Flag::EnterpriseStoreUnavailable => "enterprise-store-unavailable",

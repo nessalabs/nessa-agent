@@ -62,7 +62,9 @@ async fn seconds(some: u64) {
 async fn spec_shareddoc_010_joined_gets_the_key_by_itself() {
     let gateway = gateway(Mode::Private);
     gateway.people.set(Some(&[]), 1);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(1).await;
     gateway.world.in_step().await;
     assert!(gateway.holders().is_empty());
@@ -90,7 +92,9 @@ async fn spec_shareddoc_010_carrying_follows_the_record() {
     gateway.people.set(Some(&["zoe"]), 0);
     seconds(3).await;
     assert!(gateway.world.carrying.status(PAGE).is_none());
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(1).await;
     gateway.world.in_step().await;
     let mut zoe = Outsider::invited(&gateway.world, "zoe", 1).await;
@@ -98,7 +102,9 @@ async fn spec_shareddoc_010_carrying_follows_the_record() {
     all_the_same(&gateway.world, &mut [&mut zoe]).await;
 
     gateway.world.switch(Mode::Private);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(1).await;
     gateway.world.in_step().await;
     seconds(10).await;
@@ -123,7 +129,9 @@ async fn spec_shareddoc_010_who_still_reads_a_key() {
     let readers = &gateway.readers;
     assert!(readers.still_reads(&key, "zoe").await.is_err());
     gateway.people.set(Some(&["zoe"]), 0);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(1).await;
     assert_eq!(readers.still_reads(&key, "zoe").await, Ok(StillReads::Yes));
     assert_eq!(readers.still_reads(&key, "max").await, Ok(StillReads::No));
@@ -133,7 +141,7 @@ async fn spec_shareddoc_010_who_still_reads_a_key() {
     );
     let mut deleted = gateway.world.shared.clone();
     deleted.page = "page_deleted".into();
-    let records = vec![deleted, gateway.world.shared.clone()];
+    let records = vec![deleted.into(), gateway.world.shared.clone().into()];
     gateway.pages.set(Some(records));
     assert_eq!(readers.still_reads(&key, "max").await, Ok(StillReads::No));
     gateway.world.live.fail_next(Fault::Offline);
@@ -148,7 +156,7 @@ async fn spec_shareddoc_010_record_is_private_before_the_page() {
     gateway.people.set(Some(&["zoe"]), 0);
     let mut early = gateway.world.shared.clone();
     early.mode = Mode::Private;
-    gateway.pages.set(Some(vec![early]));
+    gateway.pages.set(Some(vec![early.into()]));
     seconds(120).await;
     gateway.world.switch(Mode::Private);
     gateway.world.settle().await.unwrap();
@@ -160,7 +168,9 @@ async fn spec_shareddoc_010_record_is_private_before_the_page() {
 async fn spec_shareddoc_010_switched_there_and_back_between_two_looks() {
     let mut gateway = gateway(Mode::Private);
     gateway.people.set(Some(&["zoe"]), 0);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(10).await;
     assert_eq!(gateway.holders(), ["zoe"]);
     gateway.world.switch(Mode::Public);
@@ -178,7 +188,9 @@ async fn spec_shareddoc_010_a_failed_step_is_told_and_holds_nobody_back() {
         .keys
         .fail_for("max", KeyProblem::PersonChanged);
     gateway.people.set(Some(&["max"]), 1);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(200).await;
     let problems = gateway.keeper.problems();
     let failed = problems.borrow().get(PAGE).cloned().unwrap_or_default();
@@ -200,7 +212,7 @@ async fn spec_shareddoc_010_a_failed_step_is_told_and_holds_nobody_back() {
 async fn spec_shareddoc_010_an_old_record_never_undoes_a_switch() {
     let mut gateway = gateway(Mode::Public);
     let old = gateway.world.shared.clone();
-    gateway.pages.set(Some(vec![old.clone()]));
+    gateway.pages.set(Some(vec![old.clone().into()]));
     seconds(1).await;
     gateway.world.in_step().await;
     let as_of = gateway.world.carrying.settles();
@@ -218,7 +230,9 @@ async fn spec_shareddoc_010_an_old_record_never_undoes_a_switch() {
 async fn spec_shareddoc_010_a_failed_removal_is_tried_again() {
     let gateway = gateway(Mode::Private);
     gateway.people.set(Some(&["zoe"]), 0);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(10).await;
     assert_eq!(gateway.holders(), ["zoe"]);
     gateway.people.set(Some(&[]), 0);
@@ -249,11 +263,15 @@ async fn spec_shareddoc_010_a_public_page_has_no_key_problems() {
     let mut gateway = gateway(Mode::Private);
     gateway.world.keys.fail_for("max", KeyProblem::Refused);
     gateway.people.set(Some(&["max"]), 0);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(10).await;
     assert!(!gateway.keeper.problems().borrow().is_empty());
     gateway.world.switch(Mode::Public);
-    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    gateway
+        .pages
+        .set(Some(vec![gateway.world.shared.clone().into()]));
     seconds(10).await;
     assert!(gateway.keeper.problems().borrow().is_empty());
     let turn = gateway.keeper.turn(PAGE).await;

@@ -438,6 +438,31 @@ describe("a document over the gateway", () => {
     expect(carets).toEqual(["presence 1", "presence 4"])
   })
 
+  it("[DOCWIRE-008|test|a-caret-from-before] drops a caret that waited when the document was joined again", async () => {
+    const docs = room(1)
+    const client = docs.client("Ana")
+    const { presence } = client
+    let answer = () => {}
+    client.presence = vi
+      .fn(presence)
+      .mockImplementationOnce(() => new Promise<void>((done) => void (answer = done)))
+    const ana = await openWindow(docs, "Ana", clock(), client)
+    ana.doc.presence(Uint8Array.of(1))
+    ana.doc.presence(Uint8Array.of(2))
+    docs.end(DocEndReason.Reload)
+    await settle()
+    await ana.time.pass(1_000)
+    expect(ana.heard.at(-1)).toBe("together")
+    answer()
+    await settle()
+    expect(client.presence).toHaveBeenCalledTimes(1)
+    ana.doc.presence(Uint8Array.of(3))
+    await settle()
+    expect(docs.calls.filter((call) => call.startsWith("presence"))).toEqual([
+      "presence 3",
+    ])
+  })
+
   it("[DOCWIRE-005|test|a-listener-that-fails] goes on when a listener fails", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const docs = room(1)

@@ -1,11 +1,11 @@
-use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal};
+use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal, VersionsLeft};
 use crate::domain::{Author, AuthorKind, DocId};
 use async_trait::async_trait;
 use nessa_artifacts::application::{
     Artifact, ArtifactStore, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk,
     VersionDraft, WriteRequest, WriteTarget,
 };
-use nessa_artifacts::domain::{Refusal, WholeWriter, MAX_VERSIONS};
+use nessa_artifacts::domain::{Refusal, WholeWriter};
 use nessa_docs_core::saved_log::VersionBy;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactSource};
@@ -24,8 +24,7 @@ impl ArtifactVersions {
     }
 
     async fn artifact(&self, doc: &DocId) -> Result<Artifact, VersionRefusal> {
-        let id = ArtifactId::parse(doc.as_str()).map_err(|_| VersionRefusal::Gone)?;
-        let artifact = self.store.artifact(id).await;
+        let artifact = self.store.artifact(artifact_id(doc)?).await;
         let artifact = artifact.map_err(|error| refused(doc, error))?;
         let artifact = artifact.ok_or(VersionRefusal::Gone)?;
         if artifact.newest.file.media_type().as_str() != MARKDOWN {
@@ -33,6 +32,10 @@ impl ArtifactVersions {
         }
         Ok(artifact)
     }
+}
+
+fn artifact_id(doc: &DocId) -> Result<ArtifactId, VersionRefusal> {
+    ArtifactId::parse(doc.as_str()).map_err(|_| VersionRefusal::Gone)
 }
 
 fn refused(doc: &DocId, error: ArtifactStoreError) -> VersionRefusal {
@@ -44,9 +47,9 @@ fn refused(doc: &DocId, error: ArtifactStoreError) -> VersionRefusal {
             Refusal::NotADocument | Refusal::ReplaceRequired => VersionRefusal::NotADocument,
             Refusal::VersionCap | Refusal::Quota | Refusal::OwnerFull => VersionRefusal::Capped,
             Refusal::ChatGone
+            | Refusal::CommentGone
             | Refusal::RequestConflict
-            | Refusal::LinksFull
-            | Refusal::CommentGone => VersionRefusal::Unavailable,
+            | Refusal::LinksFull => VersionRefusal::Unavailable,
         },
         ArtifactStoreError::Size
         | ArtifactStoreError::Records(_)
@@ -93,9 +96,14 @@ impl DocVersions for ArtifactVersions {
         })
     }
 
-    async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal> {
-        let artifact = self.artifact(doc).await?;
-        Ok(MAX_VERSIONS.saturating_sub(artifact.newest.number))
+    async fn left(&self, doc: &DocId) -> Result<VersionsLeft, VersionRefusal> {
+        let left = self.store.room_left(artifact_id(doc)?, None).await;
+        let left = left.map_err(|error| refused(doc, error))?;
+        let left = left.ok_or(VersionRefusal::Gone)?;
+        Ok(VersionsLeft {
+            versions: left.versions,
+            bytes: left.bytes,
+        })
     }
 
     async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal> {
@@ -116,10 +124,7 @@ impl DocVersions for ArtifactVersions {
                 .map_err(unreadable(doc))
         };
         let write = ArtifactWrite {
-            target: WriteTarget::Artifact {
-                id,
-                conversation: None,
-            },
+            target: WriteTarget::Artifact { id, chat: None },
             ask: match version.by {
                 VersionBy::People => VersionAsk::Whole {
                     base: version.base,

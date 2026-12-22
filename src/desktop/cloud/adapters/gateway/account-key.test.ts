@@ -66,6 +66,8 @@ function gateway(first: AccountKeyStatus) {
       approve: takes("approve"),
       deny: takes("deny"),
       recover: takes("recover"),
+      acceptReplaced: takes("acceptReplaced"),
+      replaceCode: takes("replaceCode"),
       setServerAccess: takes("setServerAccess"),
     },
   }
@@ -135,6 +137,14 @@ describe("the account key through the gateway", () => {
       { state: "changing", serverAccess: true },
       { kind: "open", servers: "servers", requests: [] },
     ],
+    [
+      { ...ready, newCodeWaiting: true },
+      { kind: "open", servers: "only_me", requests: [], codeWaits: true },
+    ],
+    [
+      { state: "replaced", serverAccess: false, version: 3 },
+      { kind: "replaced", version: 3 },
+    ],
   ])("[ACCOUNTKEY-008|test|every-state] reads %o", async (status, standing) => {
     expect(await gateway(status).source.standing()).toEqual(standing)
   })
@@ -166,6 +176,15 @@ describe("the account key through the gateway", () => {
       { kind: "use_recovery_code", code: "sample" },
       ["recover", { requestId: "id", recoveryCode: "sample" }],
     ],
+    [
+      { kind: "accept_replaced", version: 3 },
+      ["acceptReplaced", { requestId: "id", version: 3 }],
+    ],
+    [
+      { kind: "replace_code", old: { typed: "sample" } },
+      ["replaceCode", { requestId: "id", code: "sample" }],
+    ],
+    [{ kind: "replace_code", old: "lost" }, ["replaceCode", { requestId: "id" }]],
     [
       { kind: "approve", requestId: "a", number: "1" },
       ["approve", { requestId: "id", approvalId: "a", number: "1" }],
@@ -203,8 +222,11 @@ describe("the account key through the gateway", () => {
       "nessa_cloud_upstream_unavailable",
     ])
     world.refusal = refusal("invalid_request")
-    const mistyped = source.change("id", { kind: "use_recovery_code", code: "7KQM" })
-    expect(await refused(mistyped)).toEqual({ kind: "wrong_code" })
+    for (const change of [
+      { kind: "use_recovery_code", code: "7KQM" },
+      { kind: "replace_code", old: { typed: "7KQM" } },
+    ] as const)
+      expect(await refused(source.change("id", change))).toEqual({ kind: "wrong_code" })
     expect(await refused(source.standing())).toEqual({ kind: "malformed" })
     world.refusal = new Error("gone quiet")
     expect(await refused(source.standing())).toEqual({ kind: "unanswered" })

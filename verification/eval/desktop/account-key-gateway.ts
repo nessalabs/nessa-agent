@@ -1,0 +1,98 @@
+import assert from "node:assert/strict"
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import type { Page } from "playwright"
+import type { CheckContext } from "../src/api.ts"
+import { waitFor } from "../src/index.ts"
+import { openSettingsTab } from "../src/window-settings.ts"
+import { pretendAccountCloud } from "./pretend-account-cloud.ts"
+
+const PASSPHRASE = "eval account key window passphrase"
+const DATABASE = "account-key.db"
+const STEP_MS = 20_000
+export const keyRow = '[data-setting="who-can-unlock"]'
+
+export async function rowSays(page: Page, words: string, abort: AbortSignal) {
+  await waitFor(
+    () => page.locator(keyRow).innerText(),
+    (text) => text.includes(words),
+    AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+    `the row says ${words}`,
+  )
+}
+
+export const press = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).click({ timeout: STEP_MS })
+
+type Context = Pick<CheckContext, "world" | "people" | "abort">
+
+export async function withAccountKey(
+  { world, people, abort }: Context,
+  check: (account: Awaited<ReturnType<typeof signedIn>>) => Promise<void>,
+) {
+  const cloud = await pretendAccountCloud(world.server.directory)
+  try {
+    await check(await signedIn({ world, people, abort }, cloud.config))
+  } finally {
+    await cloud.close()
+  }
+}
+
+async function signedIn({ world, people, abort }: Context, config: string) {
+  const restarted = async () => {
+    await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
+    return people.owner.client()
+  }
+  const databases = () =>
+    readdirSync(world.server.directory, { recursive: true, encoding: "utf8" })
+      .filter((entry) => entry.includes(DATABASE))
+      .map((entry) => join(world.server.directory, entry))
+  const newCode = async () => {
+    const { code } = await owner.vault.makeRecoveryCode()
+    await owner.vault.confirmRecoveryCode(code)
+    return code
+  }
+  let owner = await restarted()
+  await owner.vault.setup(PASSPHRASE)
+  const { signIn } = await owner.nessaCloud.signIn()
+  assert.ok(signIn?.url !== undefined)
+  assert.equal((await fetch(signIn.url)).status, 200)
+  await waitFor(
+    () => owner.nessaCloud.status(),
+    (status) => status.state === "connected",
+    abort,
+    "the pretend Nessa Cloud to be connected",
+  )
+  const code = await newCode()
+  await owner.accountKey.create({ requestId: "make" })
+  return {
+    code,
+    newCode,
+    owner: () => owner,
+    keeps: () => databases().map((path) => [path, readFileSync(path)] as const),
+    forgets: async (all: readonly (readonly [string, Buffer])[] = []) => {
+      await owner.vault.lock()
+      assert.ok(databases().length > 0, "the gateway keeps a database")
+      for (const path of databases()) rmSync(path, { force: true })
+      for (const [path, kept] of all) writeFileSync(path, kept, { mode: 0o600 })
+      owner = await restarted()
+      await owner.vault.unlock(PASSPHRASE)
+    },
+    inSettings: async (
+      check: (page: Page) => Promise<void>,
+      before: (page: Page) => Promise<void> = async () => {},
+    ) => {
+      const { page, errors, close } = await people.owner.window("chromium", {
+        host: "desktop",
+      })
+      try {
+        await before(page)
+        await openSettingsTab(page, abort, "Connections", "Accounts")
+        await check(page)
+        assert.deepEqual(errors(), [])
+      } finally {
+        await close()
+      }
+    },
+  }
+}

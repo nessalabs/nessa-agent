@@ -14,7 +14,7 @@ import {
   type EnvironmentsFixture,
 } from "../fixture/environments-fixture"
 import type { SettingsTabId } from "../model/settings-catalogue"
-import { EnvironmentsProvider } from "./environment-context"
+import { EnvironmentsProvider } from "./environments-provider"
 import { SettingsHost } from "./settings-view"
 import { GatewayRegistryProvider } from "./settings-wiring"
 

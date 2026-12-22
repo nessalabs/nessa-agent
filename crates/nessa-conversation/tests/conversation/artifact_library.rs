@@ -1,26 +1,55 @@
 use super::*;
+use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
-    ArtifactListingIndex, ArtifactListingStore, ConversationDependencies, ConversationLimits,
+    ConversationDependencies, ConversationFuture, ConversationLimits, ProviderSessionEraser,
     ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use crate::conversation_test_support::{
-    only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
-    ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
+    bind_memory_artifacts, only, AcceptingCreationAudit, AcceptingDeletionAudit,
+    AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
+    RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
-use crate::infrastructure::{
-    CedarConversationAccessPolicy, LocalArtifactListing, LocalConversationStore,
+use crate::domain::ProviderSessionErasure;
+use crate::infrastructure::{CedarConversationAccessPolicy, LocalConversationStore};
+use nessa_artifacts::application::ChatArtifacts;
+use nessa_artifacts::{
+    application::{ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget},
+    infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
 };
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_protocol::agents::AgentId;
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactSource},
+};
+use nessa_sdk::domain::{
+    agent_execution::{leases::LeaseId, sessions::ExecutionSessionId},
+    common::value_objects::MediaType,
+};
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 use nessa_types::app_identity::ExtensionAppId;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 use std::time::Duration;
 
 const OWNER: &str = "person";
 const READER: &str = "kai";
+
+struct Erased;
+
+impl ProviderSessionEraser for Erased {
+    fn erase(&self, _: ExecutionSessionId) -> ConversationFuture<'_, ProviderSessionErasure> {
+        Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
+    }
+    fn cleanup_outstanding(&self) -> bool {
+        false
+    }
+}
 
 struct NoTeams;
 
@@ -36,6 +65,7 @@ impl GroupClosureReader for NoTeams {
 #[derive(Default)]
 struct Shared {
     with_reader: Mutex<Vec<(String, Option<u64>)>>,
+    down: AtomicBool,
 }
 
 impl ShareRows for Shared {
@@ -44,6 +74,9 @@ impl ShareRows for Shared {
         _: &OrganizationId,
         resource: SharedResource<'_>,
     ) -> Result<Vec<ShareRow>, AccessError> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(AccessError::Unavailable);
+        }
         Ok(self
             .with_reader
             .lock()
@@ -61,10 +94,13 @@ impl ShareRows for Shared {
 
 struct Library {
     service: ConversationService,
-    store: Arc<LocalArtifactListing>,
-    file: std::path::PathBuf,
+    store: ArtifactStore,
     shared: Arc<Shared>,
     _directory: tempfile::TempDir,
+}
+
+fn artifact_id(short: &str) -> ArtifactId {
+    ArtifactId::parse(&format!("{short:0<32}")).unwrap()
 }
 
 fn person(who: &str, action: &str) -> ConversationCaller {
@@ -94,6 +130,8 @@ fn library(bound: bool) -> Library {
             .unwrap()
             .with_access_policy(policy.clone()),
     );
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CLAUDE, Arc::new(Erased));
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -111,7 +149,7 @@ fn library(bound: bool) -> Library {
             summaries: metadata.clone(),
             listing: metadata.clone(),
             deletion_audit: Arc::new(AcceptingDeletionAudit),
-            provider_sessions: ProviderSessionErasers::default(),
+            provider_sessions: erasers,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
@@ -121,15 +159,17 @@ fn library(bound: bool) -> Library {
         None,
     )
     .unwrap();
-    let file = root.join("listing.sqlite3");
-    let store = Arc::new(LocalArtifactListing::open(&file).unwrap());
-    if bound {
-        service.bind_artifact_listing(ArtifactListingIndex::new(store.clone(), Box::new(|| false)));
-    }
+    let store = if bound {
+        bind_memory_artifacts(&service)
+    } else {
+        ArtifactStore::new(
+            Arc::new(MemoryRecords::default()),
+            Arc::new(MemoryBytes::default()),
+        )
+    };
     Library {
         service,
         store,
-        file,
         shared,
         _directory: directory,
     }
@@ -173,30 +213,80 @@ impl Library {
         app: Option<&str>,
         heads: &[(&str, &str, &str)],
     ) {
-        let token = self.store.owe(&chat.to_string()).await.unwrap();
-        let heads = heads
-            .iter()
-            .map(|(artifact, name, media_type)| ListedArtifact {
-                artifact: (*artifact).to_owned(),
-                name: (*name).to_owned(),
-                name_folded: name.to_lowercase(),
-                media_type: (*media_type).to_owned(),
-                size: 3,
-                version: 1,
-                digest: format!("sha256:{}", artifact.repeat(64).get(..64).unwrap()),
-                recorded_at_ms: 7,
-                actor: match app {
-                    Some(_) => crate::application::ListedActor::Person,
-                    None => crate::application::ListedActor::Agent,
-                },
-                app: app.map(|app| ExtensionAppId::new(app).unwrap()),
+        let record = load_conversation(self.service.inner.metadata.as_ref(), chat)
+            .await
+            .unwrap()
+            .unwrap();
+        for (artifact, name, media_type) in heads {
+            self.write(chat, owned_as(&record), app, artifact, name, media_type)
+                .await;
+        }
+    }
+
+    async fn write(
+        &self,
+        chat: &ConversationId,
+        owner: ArtifactOwner,
+        app: Option<&str>,
+        artifact: &str,
+        name: &str,
+        media_type: &str,
+    ) {
+        let source = match app {
+            Some(app) => ArtifactSource::App {
+                app: ExtensionAppId::new(app).unwrap(),
+            },
+            None => ArtifactSource::Lease {
+                lease: LeaseId::new("lease").unwrap(),
                 turn: None,
-            })
-            .collect();
+            },
+        };
         self.store
-            .replace(&chat.to_string(), heads, token)
+            .write(
+                b"one".to_vec(),
+                ArtifactWrite {
+                    target: WriteTarget::Named {
+                        conversation: chat.clone(),
+                        owner,
+                        name: ArtifactName::new(name).unwrap(),
+                        fresh: artifact_id(artifact),
+                    },
+                    ask: VersionAsk::Publish,
+                    request: None,
+                    version: VersionDraft {
+                        media_type: MediaType::parse(media_type).unwrap(),
+                        source,
+                        author: ActionContext::new("person", "panel", "publish").unwrap(),
+                        contributors: Vec::new(),
+                        recorded_at_ms: 7,
+                    },
+                },
+            )
             .await
             .unwrap();
+    }
+
+    async fn others(&self, count: usize) {
+        let owner = ArtifactOwner {
+            owner: Owner::person(
+                OrganizationId::new("org").unwrap(),
+                PrincipalId::new("someone-else").unwrap(),
+            ),
+            app: AppNamespace::DEFAULT,
+        };
+        for _ in 0..count {
+            let chat = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
+            let artifact = uuid::Uuid::new_v4().simple().to_string();
+            self.write(
+                &chat,
+                owner.clone(),
+                None,
+                &artifact,
+                "theirs.md",
+                "text/markdown",
+            )
+            .await;
+        }
     }
 
     async fn page(&self, who: &str, ask: LibraryAsk) -> Result<LibraryPage, ConversationError> {
@@ -211,7 +301,7 @@ impl Library {
             .unwrap()
             .rows
             .into_iter()
-            .map(|row| row.artifact.name)
+            .map(|row| row.artifact.name.as_str().to_owned())
             .collect()
     }
 
@@ -582,8 +672,8 @@ async fn spec_plugin_010_library_filters_by_app() {
     let study_rows: Vec<_> = first
         .rows
         .iter()
-        .filter(|row| row.artifact.app == Some(app("student-workspace")))
-        .map(|row| row.artifact.name.clone())
+        .filter(|row| row.artifact.source.app() == Some(&app("student-workspace")))
+        .map(|row| row.artifact.name.as_str().to_owned())
         .collect();
     assert_eq!(study_rows, vec!["Chart.png", "Sheet.md"]);
 
@@ -652,7 +742,7 @@ async fn spec_plugin_010_library_filters_by_app() {
             LibraryAsk {
                 cursor: Some(LibraryCursor {
                     incarnation: first.incarnation.clone(),
-                    seq: i64::MAX,
+                    seq: u64::MAX,
                     at: None,
                 }),
                 ..ask(10)
@@ -668,91 +758,29 @@ async fn spec_plugin_010_library_apps_past_their_bound_are_absent() {
     let library = library(true);
     let own = library.chat(OWNER, "own").await;
     library.listed(&[&own]).await;
-    let heads = |count: usize| -> Vec<ListedArtifact> {
-        (0..count)
-            .map(|at| ListedArtifact {
-                artifact: format!("{at:032x}"),
-                name: format!("Sheet {at}.md"),
-                name_folded: format!("sheet {at}.md"),
-                media_type: "text/markdown".to_owned(),
-                size: 3,
-                version: 1,
-                digest: format!("sha256:{at:064x}"),
-                recorded_at_ms: 7,
-                actor: crate::application::ListedActor::Person,
-                app: Some(ExtensionAppId::new(format!("app-{at}")).unwrap()),
-                turn: None,
-            })
-            .collect()
-    };
-    for (count, named) in [(LIBRARY_APPS, true), (LIBRARY_APPS + 1, false)] {
-        let token = library.store.owe(&own.to_string()).await.unwrap();
+    for count in 1..=LIBRARY_APPS + 1 {
         library
-            .store
-            .replace(&own.to_string(), heads(count), token)
-            .await
-            .unwrap();
+            .publish_from(
+                &own,
+                Some(&format!("app-{count}")),
+                &[(
+                    &format!("{count:032x}"),
+                    &format!("Sheet {count}.md"),
+                    "text/markdown",
+                )],
+            )
+            .await;
+        if count < LIBRARY_APPS {
+            continue;
+        }
         let page = library.page(OWNER, ask(1)).await.unwrap();
         assert_eq!(
             page.apps.map(|apps| apps.len()),
-            named.then_some(count),
+            (count <= LIBRARY_APPS).then_some(count),
             "{count} apps"
         );
         assert!(page.kinds.is_some(), "the kinds are named either way");
     }
-}
-
-#[tokio::test]
-async fn spec_library_011_kinds_stay_whole_past_the_read_bound_of_rows() {
-    use crate::application::ArtifactKind;
-    let library = library(true);
-    let own = library.chat(OWNER, "own").await;
-    library.listed(&[&own]).await;
-    let names: Vec<(String, String)> = (0..LIBRARY_SCAN_BUDGET + 10)
-        .map(|index| (format!("{index:032x}"), format!("note-{index}.md")))
-        .collect();
-    let shot = "f".repeat(32);
-    let mut heads: Vec<(&str, &str, &str)> = names
-        .iter()
-        .map(|(artifact, name)| (artifact.as_str(), name.as_str(), "text/markdown"))
-        .collect();
-    heads.push((shot.as_str(), "shot.png", "image/png"));
-    library.publish(&own, &heads).await;
-    let first = library.page(OWNER, ask(1)).await.unwrap();
-    assert_eq!(
-        first.kinds,
-        Some(vec![ArtifactKind::Document, ArtifactKind::Image]),
-        "kinds are counted per chat, not by walking every row"
-    );
-}
-
-#[tokio::test]
-async fn spec_library_011_kinds_at_the_chat_limit_answer_within_the_page_budget() {
-    let library = library(true);
-    let own = library.chat(OWNER, "own").await;
-    library.listed(&[&own]).await;
-    library
-        .publish(&own, &[("a", "Plan.md", "text/markdown")])
-        .await;
-    library.others(LIBRARY_KINDS_CHATS - 1);
-    let started = std::time::Instant::now();
-    let first = library.page(OWNER, ask(50)).await.unwrap();
-    assert!(
-        started.elapsed() < PAGE_BUDGET,
-        "a first page admitting {LIBRARY_KINDS_CHATS} chats for kinds took {:?}",
-        started.elapsed()
-    );
-    assert_eq!(
-        first.kinds,
-        Some(vec![crate::application::ArtifactKind::Document]),
-        "chats the caller may not read name no kind"
-    );
-    library.others(1);
-    assert_eq!(
-        library.page(OWNER, ask(50)).await.unwrap().kinds,
-        None,
-        "past the chat limit no kinds are named"
-    );
 }
 
 #[tokio::test]
@@ -789,24 +817,21 @@ async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
 }
 
 #[tokio::test]
-async fn spec_library_006_whole_is_false_only_while_a_chat_the_caller_reads_is_owed() {
+async fn spec_library_006_whole_is_false_only_while_a_reach_cannot_be_decided() {
     let library = library(true);
     let own = library.chat(OWNER, "own").await;
-    let theirs = library.chat(READER, "theirs").await;
-    library.listed(&[&own, &theirs]).await;
+    library.listed(&[&own]).await;
     library
         .publish(&own, &[("a", "Plan.md", "text/markdown")])
         .await;
-    library.store.owe(&theirs.to_string()).await.unwrap();
-    assert!(
-        library.page(OWNER, ask(10)).await.unwrap().whole,
-        "a chat the caller may not read being owed says nothing to them"
-    );
-    assert!(!library.page(READER, ask(10)).await.unwrap().whole);
-    library.store.owe(&own.to_string()).await.unwrap();
-    let page = library.page(OWNER, ask(10)).await.unwrap();
-    assert!(!page.whole);
-    assert_eq!(page.rows.len(), 1, "rows already listed are still given");
+    assert!(library.page(READER, ask(10)).await.unwrap().whole);
+    library.shared.down.store(true, Ordering::SeqCst);
+    let page = library.page(READER, ask(10)).await.unwrap();
+    assert!(!page.whole, "a share that could not be read is not a no");
+    assert!(page.rows.is_empty());
+    assert_eq!(page.kinds, None, "kinds are named whole or not at all");
+    library.shared.down.store(false, Ordering::SeqCst);
+    assert!(library.page(READER, ask(10)).await.unwrap().whole);
 }
 
 #[tokio::test]
@@ -818,112 +843,9 @@ async fn spec_library_006_a_gateway_with_no_listing_answers_the_method_unavailab
     ));
 }
 
-#[tokio::test]
-async fn spec_library_011_kinds_past_the_artifact_limit_are_absent_even_when_nothing_matches() {
-    let library = library(true);
-    let own = library.chat(OWNER, "own").await;
-    library.listed(&[&own]).await;
-    library
-        .publish(&own, &[("a", "Plan.md", "text/markdown")])
-        .await;
-    library.rows_in_one_chat(LIBRARY_KINDS_ARTIFACTS - 1);
-    let mut nothing = ask(50);
-    nothing.query = Some("no-such-name".into());
-    assert_eq!(
-        library.page(OWNER, ask(50)).await.unwrap().kinds,
-        Some(vec![crate::application::ArtifactKind::Document]),
-        "at the artifact limit kinds are still named"
-    );
-    library.rows_in_one_chat(1);
-    assert_eq!(
-        library.page(OWNER, nothing).await.unwrap().kinds,
-        None,
-        "past the artifact limit no kinds are named, whatever the query matches"
-    );
-}
-
 const OTHER_CHATS: usize = 5_000;
 
 const PAGE_BUDGET: Duration = Duration::from_secs(5);
-
-impl Library {
-    fn rows_in_one_chat(&self, count: usize) {
-        let mut connection = nessa_local_database::rusqlite::Connection::open(&self.file).unwrap();
-        let transaction = connection.transaction().unwrap();
-        let last: i64 = transaction
-            .query_row("SELECT last_seq FROM listing_identity", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        let conversation = uuid::Uuid::new_v4().to_string();
-        for index in 0..count {
-            transaction
-                .execute(
-                    "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, \
-                     media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq, \
-                     recent_ms) \
-                     VALUES (?1, ?2, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?3, 7, \
-                     'agent', NULL, ?4, 7)",
-                    nessa_local_database::rusqlite::params![
-                        conversation,
-                        format!("{index:032x}"),
-                        format!("sha256:{}", "b".repeat(64)),
-                        last + 1 + index as i64
-                    ],
-                )
-                .unwrap();
-        }
-        transaction
-            .execute(
-                "UPDATE listing_identity SET last_seq = ?1",
-                [last + count as i64],
-            )
-            .unwrap();
-        transaction.commit().unwrap();
-    }
-
-    fn others(&self, count: usize) {
-        let mut connection = nessa_local_database::rusqlite::Connection::open(&self.file).unwrap();
-        let transaction = connection.transaction().unwrap();
-        let last: i64 = transaction
-            .query_row("SELECT last_seq FROM listing_identity", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        for index in 0..count {
-            let conversation = uuid::Uuid::new_v4().to_string();
-            let seq = last + 1 + index as i64;
-            transaction
-                .execute(
-                    "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, \
-                     media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq, \
-                     recent_ms) \
-                     VALUES (?1, ?2, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?3, 7, \
-                     'agent', NULL, ?4, 7)",
-                    nessa_local_database::rusqlite::params![
-                        conversation,
-                        format!("{index:032x}"),
-                        format!("sha256:{}", "b".repeat(64)),
-                        seq
-                    ],
-                )
-                .unwrap();
-            transaction
-                .execute(
-                    "INSERT INTO artifact_owed (conversation, token) VALUES (?1, ?2)",
-                    nessa_local_database::rusqlite::params![conversation, seq],
-                )
-                .unwrap();
-        }
-        transaction
-            .execute(
-                "UPDATE listing_identity SET last_seq = ?1, last_token = ?1",
-                [last + count as i64],
-            )
-            .unwrap();
-        transaction.commit().unwrap();
-    }
-}
 
 #[tokio::test]
 async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_may_not_read() {
@@ -939,7 +861,7 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
             .publish(chat, &[(artifact.as_str(), "mine.md", "text/markdown")])
             .await;
     }
-    library.others(OTHER_CHATS);
+    library.others(OTHER_CHATS).await;
 
     let mut walked = Vec::new();
     let mut cursor = None;
@@ -963,12 +885,13 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
         );
         if pages == 0 {
             assert_eq!(
-                page.kinds, None,
-                "a first page the scan budget cut names no kinds rather than a part of them"
+                (page.kinds, page.apps),
+                (None, None),
+                "more chats than it admits to name kinds, so it names none"
             );
         }
         pages += 1;
-        walked.extend(page.rows.into_iter().map(|row| row.conversation));
+        walked.extend(page.rows.into_iter().filter_map(|row| row.conversation));
         match page.next {
             Some(next) => {
                 cursor = Some(LibraryCursor {
@@ -993,27 +916,6 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
         walked,
         std::mem::take(&mut expected),
         "every own row, newest first"
-    );
-}
-
-#[tokio::test]
-async fn spec_library_006_owed_chats_the_caller_may_not_read_say_nothing_until_too_many_to_admit() {
-    let library = library(true);
-    let own = library.chat(OWNER, "own").await;
-    library.listed(&[&own]).await;
-    let nothing = || LibraryAsk {
-        query: Some("matches no row".into()),
-        ..ask(10)
-    };
-    library.others(100);
-    assert!(
-        library.page(OWNER, nothing()).await.unwrap().whole,
-        "chats the owner may not read being owed say nothing"
-    );
-    library.others(LIBRARY_SCAN_BUDGET);
-    assert!(
-        !library.page(OWNER, nothing()).await.unwrap().whole,
-        "a page does not admit more owed chats than its scan budget to say whole"
     );
 }
 
@@ -1076,7 +978,7 @@ async fn spec_library_007_a_query_that_matches_nothing_still_reads_a_bounded_pag
     let library = library(true);
     let own = library.chat(OWNER, "own").await;
     library.listed(&[&own]).await;
-    library.others(OTHER_CHATS);
+    library.others(OTHER_CHATS).await;
     let mut cursor = None;
     let mut pages = 0;
     loop {
@@ -1127,12 +1029,7 @@ impl Library {
         artifact: &str,
     ) -> Result<bool, ConversationError> {
         self.service
-            .artifact_opened(
-                &person(who, "open"),
-                chat,
-                &nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(artifact)
-                    .unwrap(),
-            )
+            .artifact_opened(&person(who, "open"), chat, &artifact_id(artifact))
             .await
     }
 }
@@ -1167,7 +1064,7 @@ async fn spec_library_008_an_open_puts_the_artifact_first_in_the_openers_recents
     assert_eq!(
         page.rows
             .iter()
-            .map(|row| (row.artifact.name.as_str(), row.opened_at_ms))
+            .map(|row| (row.artifact.name.as_str(), row.artifact.opened_at_ms))
             .collect::<Vec<_>>(),
         [("Plan.md", Some(1_700_000_000_123)), ("Deck.html", None)]
     );
@@ -1201,9 +1098,11 @@ async fn spec_library_008_only_a_reader_of_the_chat_marks_it_and_a_revoked_share
         .push((own.to_string(), None));
     assert!(library.open(READER, &own, ARTIFACT_A).await.unwrap());
     let page = library.page(READER, recent(10)).await.unwrap();
-    assert_eq!(page.rows[0].opened_at_ms, Some(1_700_000_000_123));
+    assert_eq!(page.rows[0].artifact.opened_at_ms, Some(1_700_000_000_123));
     assert_eq!(
-        library.page(OWNER, recent(10)).await.unwrap().rows[0].opened_at_ms,
+        library.page(OWNER, recent(10)).await.unwrap().rows[0]
+            .artifact
+            .opened_at_ms,
         None,
         "the reader's mark is theirs alone"
     );
@@ -1235,7 +1134,7 @@ async fn spec_library_010_a_recent_cursor_carries_its_place_and_a_mismatched_one
         .await;
     library.open(OWNER, &own, ARTIFACT_A).await.unwrap();
     let first = library.page(OWNER, recent(1)).await.unwrap();
-    assert_eq!(first.rows[0].artifact.name, "Plan.md");
+    assert_eq!(first.rows[0].artifact.name.as_str(), "Plan.md");
     let next = first.next.expect("a second row remains");
     assert_eq!(next.at, 1_700_000_000_123);
     let cursor = |at| LibraryCursor {
@@ -1253,7 +1152,7 @@ async fn spec_library_010_a_recent_cursor_carries_its_place_and_a_mismatched_one
         )
         .await
         .unwrap();
-    assert_eq!(second.rows[0].artifact.name, "Deck.html");
+    assert_eq!(second.rows[0].artifact.name.as_str(), "Deck.html");
     assert_eq!(second.next, None);
     for refused in [
         LibraryAsk {
@@ -1280,4 +1179,198 @@ async fn spec_library_010_a_gateway_with_no_listing_marks_nothing() {
         library.open(OWNER, &own, ARTIFACT_A).await,
         Err(ConversationError::MethodUnavailable)
     ));
+}
+
+#[tokio::test]
+async fn spec_library_005_an_artifact_whose_chat_was_deleted_stays_in_its_owners_library() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])
+        .await;
+    library
+        .shared
+        .with_reader
+        .lock()
+        .unwrap()
+        .push((own.to_string(), None));
+    assert_eq!(library.names(READER, ask(10)).await, ["Plan.md"]);
+    library
+        .service
+        .delete(own.clone(), person(OWNER, "delete"))
+        .await
+        .unwrap();
+    let page = library.page(OWNER, ask(10)).await.unwrap();
+    let row = &page.rows[0];
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(row.artifact.name.as_str(), "Plan.md");
+    assert_eq!(
+        (row.conversation.as_ref(), row.title.as_ref(), row.reach),
+        (None, None, LibraryReach::Own)
+    );
+    assert!(
+        library.names(READER, ask(10)).await.is_empty(),
+        "a share of the chat ends with the chat"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_005_an_artifact_two_chats_link_is_one_row_reached_through_either() {
+    let library = library(true);
+    let made_in = library.chat(OWNER, "made").await;
+    let other = library.chat(OWNER, "other").await;
+    library.listed(&[&made_in, &other]).await;
+    library
+        .publish(&made_in, &[(ARTIFACT_A, "Plan.md", "text/markdown")])
+        .await;
+    library
+        .store
+        .link(
+            artifact_id(ARTIFACT_A),
+            other.clone(),
+            ActionContext::new(OWNER, "panel", "link").unwrap(),
+            8,
+        )
+        .await
+        .unwrap();
+    library
+        .shared
+        .with_reader
+        .lock()
+        .unwrap()
+        .push((other.to_string(), None));
+    let chats = |page: LibraryPage| -> Vec<_> {
+        page.rows
+            .into_iter()
+            .map(|row| (row.conversation, row.reach))
+            .collect()
+    };
+    assert_eq!(
+        chats(library.page(OWNER, ask(10)).await.unwrap()),
+        [(Some(made_in), LibraryReach::Own)]
+    );
+    assert_eq!(
+        chats(library.page(READER, ask(10)).await.unwrap()),
+        [(Some(other), LibraryReach::Share)],
+        "the row names only a chat this reader may open"
+    );
+}
+
+#[tokio::test]
+async fn spec_artstore_013_a_chats_deletion_keeps_or_takes_its_artifacts_and_never_both() {
+    let library = library(true);
+    let kept = library.chat(OWNER, "kept").await;
+    let taken = library.chat(OWNER, "taken").await;
+    library.listed(&[&kept, &taken]).await;
+    for (chat, artifact, name) in [
+        (&kept, ARTIFACT_A, "Kept.md"),
+        (&taken, ARTIFACT_B, "Taken.md"),
+    ] {
+        library
+            .publish(chat, &[(artifact, name, "text/markdown")])
+            .await;
+    }
+    let delete = |chat: &ConversationId, action: &str, artifacts| {
+        library
+            .service
+            .delete_with(chat.clone(), person(OWNER, action), artifacts)
+    };
+    delete(&kept, "one", ChatArtifacts::Keep).await.unwrap();
+    delete(&taken, "two", ChatArtifacts::Delete).await.unwrap();
+    assert_eq!(library.names(OWNER, ask(10)).await, ["Kept.md"]);
+
+    assert!(matches!(
+        delete(&kept, "one", ChatArtifacts::Delete).await,
+        Err(ConversationError::IdempotencyConflict)
+    ));
+    delete(&taken, "two", ChatArtifacts::Delete).await.unwrap();
+    assert_eq!(
+        library.names(OWNER, ask(10)).await,
+        ["Kept.md"],
+        "a deletion asked again changes nothing more"
+    );
+}
+
+#[tokio::test]
+async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
+    let mut library = library(false);
+    let faults = Faults::default();
+    library.store = ArtifactStore::new(
+        Arc::new(FaultyRecords::new(
+            Arc::new(MemoryRecords::default()),
+            faults.clone(),
+        )),
+        Arc::new(MemoryBytes::default()),
+    );
+    library
+        .service
+        .bind_artifacts(library.store.clone(), [0xaa; 16]);
+    let own = library.chat(OWNER, "own").await;
+    library
+        .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])
+        .await;
+    let read = || async {
+        library
+            .service
+            .read(own.clone(), person(OWNER, "read"))
+            .await
+            .unwrap()
+    };
+    let known = read().await;
+    assert_eq!((known.artifacts_total, known.artifacts_unread), (1, false));
+    faults.next(RecordsFault::Offline);
+    let unread = read().await;
+    assert!(unread.artifacts.is_empty() && unread.artifacts_unread);
+    let links = |revision: &str| revision.split_once(":art:").unwrap().1.to_owned();
+    assert_eq!(links(&unread.revision), "unread");
+    let again = read().await;
+    assert_eq!(links(&again.revision), links(&known.revision));
+    assert_eq!((again.artifacts.len(), again.artifacts_unread), (1, false));
+}
+
+#[tokio::test]
+async fn spec_artstore_011_a_chat_shows_what_it_links_to_and_says_when_that_changes() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    let read = || async {
+        library
+            .service
+            .read(own.clone(), person(OWNER, "read"))
+            .await
+            .unwrap()
+    };
+    let empty = read().await;
+    assert!(empty.artifacts.is_empty());
+    library
+        .publish(
+            &own,
+            &[
+                (ARTIFACT_A, "Plan.md", "text/markdown"),
+                (ARTIFACT_B, "Deck.html", "text/html"),
+            ],
+        )
+        .await;
+    let two = read().await;
+    assert_eq!(two.artifacts_total, 2);
+    assert_ne!(two.revision, empty.revision);
+    assert_eq!(read().await.revision, two.revision);
+    library
+        .service
+        .unpublish(
+            own.clone(),
+            person(OWNER, "remove"),
+            artifact_id(ARTIFACT_A),
+        )
+        .await
+        .unwrap();
+    let one = read().await;
+    assert_ne!(one.revision, two.revision);
+    assert_eq!(
+        one.artifacts
+            .iter()
+            .map(|artifact| artifact.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Deck.html"]
+    );
 }

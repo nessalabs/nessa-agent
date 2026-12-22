@@ -24,17 +24,17 @@ sources:
   - crates/nessa-gateway/src/product/conversation.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
+sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactAsk.tla
   config: tla/services/gateway/ArtifactAsk.cfg
 modelCheck:
-  sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
+  sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
   checker: tlc-1.7.4
-  date: 2026-12-14T08:15:08.944Z
+  date: 2026-12-22T14:00:56.400Z
   config: tla/services/gateway/ArtifactAsk.cfg
-  modelDigest: 747e774c37fc0453d0d1c09d96d3050bf1f2eae1ea1450610338e94dc2aed2a9
+  modelDigest: 7833d8869e6d6e95767d2ed66a6900cf072e2019164bfb6e9a45fca70d2c33f4
   states: 426
   held:
     - AskedVersionShown
@@ -102,13 +102,13 @@ stateDiagram-v2
   the session lock only while that lease is live (`lease_ended`) and the
   store holds the thread (`comment_target_gone`), so a process left from an
   earlier delivery writes nothing. An edit names the thread with
-  `edit_artifact`'s `commentId`; the thread check runs inside the version
-  record's commit, under the session lock, and the new version records the
+  `edit_artifact`'s `commentId`; the thread check runs in the transaction
+  that records the version, under the session lock, and the new version records the
   thread (`commentId` on the version), which is where the thread's "Edited"
   rows are read from. The ask tells the agent to answer in the thread and keep
   its chat reply to one line, since the thread holds the answer. The
   thread's own life (replies, resolve, removal) is
-  [Comments on an artifact](artifact-comments.md): a resolved thread still
+  the artifact store's (ARTSTORE-016 to -019): a resolved thread still
   takes the agent's replies, a removed one takes none. Which turn runs next
   is the chat's turn queue; one turn answers one ask. What the desktop shows
   meanwhile is

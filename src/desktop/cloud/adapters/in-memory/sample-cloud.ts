@@ -41,10 +41,12 @@ interface Scene {
   readonly building?: "here" | "not_here"
   readonly draftIsOld?: boolean
   readonly mergeFailed?: boolean
+  readonly mergesQuietly?: boolean
   readonly full?: boolean
   readonly paid?: boolean
   readonly stopped?: "signed_out" | "paused"
-  readonly key?: "none" | "locked" | "asking" | "asked" | "servers"
+  readonly key?:
+    "none" | "locked" | "asking" | "asked" | "servers" | "replaced" | "new_code"
   readonly keeping?: boolean
   readonly asleep?: boolean
   readonly unused?: boolean
@@ -61,6 +63,7 @@ const noCopies: Scene = { keeping: false, key: "none" }
 const scenes = {
   "publish-chat": unpublished,
   "publish-new": unpublished,
+  "publish-new-computer": { ...unpublished, key: "locked" },
   "publish-live": live,
   "publish-update": ready,
   "publish-versions": live,
@@ -74,6 +77,7 @@ const scenes = {
   "build-builders": { draft: true, trip: "ready" },
   "build-draft": { draft: true, trip: "ready" },
   "build-merge": { trip: "clash" },
+  "build-merge-quiet": { trip: "clash", mergesQuietly: true },
   "limits-usage": live,
   "limits-reached": { trip: "unpublished", full: true },
   "limits-paused": { trip: "unpublished", stopped: "paused" },
@@ -104,6 +108,8 @@ const scenes = {
   "library-copy-waiting": { notesCopy: "waiting" },
   "library-asking": { key: "asking", asleep: true },
   "servers-allowed": { key: "servers" },
+  "key-replaced": { key: "replaced" },
+  "key-new-code": { key: "new_code" },
 } satisfies Record<string, Scene>
 
 export const sampleCloudScenes: readonly string[] = Object.keys(scenes)
@@ -153,6 +159,7 @@ function picked<T>(table: Readonly<Record<string, T>>, name: string, query: stri
 export function sampleCloud(
   { scene, weather, tripVersions }: SampleCloudScene,
   given: StandInPorts,
+  vaultHasCode?: () => boolean,
 ): CloudSources {
   const ports: StandInPorts = { weather: () => weather, ...given }
   const now = ports.now()
@@ -167,10 +174,11 @@ export function sampleCloud(
       pages: publishedPages(scene, now),
       offers: offers(tripVersions),
       longestName,
+      mergesQuietly: scene.mergesQuietly ?? false,
     },
     ports,
   )
-  const key = inMemoryAccountKey(accountKey(scene, now), ports)
+  const key = inMemoryAccountKey(accountKey(scene, now), ports, vaultHasCode)
   const copies = inMemoryCopies(
     {
       keeping: scene.keeping ?? true,
@@ -192,6 +200,7 @@ export function sampleCloud(
     publish,
     copies,
     accountKey: key,
+    vaultHere: () => true,
     usage: inMemoryUsage(
       () => ({
         tier: paid ? "pro" : "free",
@@ -626,6 +635,10 @@ function accountKey(scene: Scene, now: number): AccountKeyStanding {
         confirmed: false,
         until: now + askLasts,
       }
+    case "replaced":
+      return { kind: "replaced", version: 2 }
+    case "new_code":
+      return { kind: "open", servers: "only_me", requests: [], codeWaits: true }
     case "asked":
     case "servers":
     case undefined:

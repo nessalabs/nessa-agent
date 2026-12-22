@@ -129,6 +129,7 @@ pub(crate) fn owning_nothing() -> OwnerWorkStores {
         channels: nothing(),
         issues: nothing(),
         profiles: nothing(),
+        artifacts: nothing(),
     }
 }
 
@@ -453,4 +454,50 @@ async fn every_share_change_holds_the_registry_admission_first() {
 
 fn json_subject(kind: &str, id: &str) -> Value {
     serde_json::json!({"kind": kind, "id": id})
+}
+
+#[tokio::test]
+async fn spec_livedoc_015_a_group_change_asks_again() {
+    use crate::live_docs::{DocHub, DocOwner};
+    use nessa_auth::domain::AppNamespace;
+    use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
+    use nessa_docs::domain::{DocId, PersonId};
+    use nessa_docs::stand_ins::{
+        ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
+    let (doc, person) = (DocId::new("doc"), PersonId::new("principal"));
+    let (versions, access) = (MemoryVersions::new(200), MemoryAccess::default());
+    versions.publish(&doc, "plan");
+    access.allow(&doc, &person, Some(AccessAsk::Write));
+    let docs = Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(PlainMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(versions),
+        access: Arc::new(access.clone()),
+        clock: Arc::new(ManualClock::default()),
+        document_bytes: 1024,
+    }));
+    let state = state.with_live_docs(DocHub::new(docs, None));
+    let (desk, mut signals) = state.live_docs.as_ref().unwrap().connect(DocOwner {
+        organization: session.context().organization_id().clone(),
+        principal: session.context().principal_id().clone(),
+        app: AppNamespace::DEFAULT,
+        surface: "desktop".into(),
+    });
+    let joined = desk.join("doc", None).await.unwrap();
+    access.allow(&doc, &person, None);
+    let listed = call(&state, &session, "group.list", json!({}));
+    let listed = listed.await.unwrap();
+    let made = json!({
+        "revision": listed["revision"],
+        "parentId": listed["groups"][0]["id"],
+        "name": "Design",
+    });
+    call(&state, &session, "group.create", made).await.unwrap();
+    let told = signals.recv().await.unwrap();
+    assert_eq!(told.name, "doc.ended");
+    assert_eq!(told.payload["liveId"], joined.live_id.as_str());
+    assert_eq!(told.payload["reason"], "access_ended");
 }

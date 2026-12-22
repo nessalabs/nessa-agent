@@ -178,7 +178,9 @@ fn change_of(params: ProductParams) -> Option<(String, Change)> {
     fits.then_some((request, change))
 }
 
-fn a_token(text: String, most: usize) -> Option<String> {
+pub(super) const MOST_CURSOR_BYTES: usize = 512;
+
+pub(super) fn a_token(text: String, most: usize) -> Option<String> {
     let fits = !text.is_empty()
         && text.len() <= most
         && text
@@ -281,7 +283,7 @@ async fn devices(
 
 fn a_cursor(cursor: Option<String>) -> Result<Option<String>, AccountKeyErrorCode> {
     cursor
-        .map(|cursor| a_token(cursor, 512).ok_or(AccountKeyErrorCode::InvalidRequest))
+        .map(|cursor| a_token(cursor, MOST_CURSOR_BYTES).ok_or(AccountKeyErrorCode::InvalidRequest))
         .transpose()
 }
 
@@ -343,6 +345,7 @@ fn caller(session: &AuthenticatedSession) -> Caller {
         organization_id: context.organization_id().as_str().to_owned(),
         principal_id: context.principal_id().as_str().to_owned(),
         credential_id: context.credential_id().as_str().to_owned(),
+        agent: None,
     }
 }
 

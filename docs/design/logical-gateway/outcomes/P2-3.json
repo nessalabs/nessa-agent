@@ -192,7 +192,7 @@
       }
     ],
     "text": "Port `BlobStore` (S3 adapter) behind `ArtifactBytes`, P2-3",
-    "note": "Its records are already on the leader's fenced store. A version's file is only on the replica that wrote it, so the store is not opened on a shared deployment until the S3 adapter exists."
+    "note": "Its records are already on the leader's fenced store. A version's file is only on the replica that wrote it, as attachments are: another leader lists the version and says its bytes are missing until this port is shared."
   },
   {
     "id": "S16",

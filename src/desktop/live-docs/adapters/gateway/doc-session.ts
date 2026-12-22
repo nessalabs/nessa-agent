@@ -79,7 +79,7 @@ function connect(
   let docs: DocsApi | undefined
   let unfollow: (() => void) | undefined
   let quiet = false
-  let caret: { at: Uint8Array | null } | undefined
+  let caret: { at: Uint8Array | null; round: number } | undefined
   let showing = false
   const timers = new Map<string, () => void>()
   const events: DeliveryEvent[] = []
@@ -217,8 +217,9 @@ function connect(
     if (showing) return
     showing = true
     while (caret !== undefined && state.phase.at === "together" && docs !== undefined) {
-      const { at } = caret
+      const { at, round } = caret
       caret = undefined
+      if (round !== state.round) break
       await docs.presence(state.phase.liveId, at).catch(ignore)
     }
     showing = false
@@ -254,7 +255,7 @@ function connect(
     },
     presence: (at: Uint8Array | null) => {
       if (quiet || state.phase.at !== "together") return
-      caret = { at }
+      caret = { at, round: state.round }
       void show()
     },
     leave: () => {

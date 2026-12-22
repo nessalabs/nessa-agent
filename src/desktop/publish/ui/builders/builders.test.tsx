@@ -14,6 +14,9 @@ import type { PublishSource } from "../../application/ports"
 import type { PageChange } from "../../model/page-change"
 import type { PublishedPage } from "../../model/page"
 import type { BringFrom, Brought } from "../../model/bring"
+import { tripArtifacts } from "../../../workspace/sample"
+import { gatewayPublish } from "../../adapters/gateway/gateway-publish"
+import { pageGateway } from "../../testing/page-gateway"
 import { refusalWords } from "../refusal-words"
 import { useSharing, type Sharing } from "../use-sharing"
 import { CopyPage, DraftBar, PageBuilders, PageClash } from "."
@@ -70,8 +73,10 @@ function worldOf(name: string, change: Partial<PublishSource> = {}) {
   const publish = scene && sampleCloud(scene, world.ports).publish
   if (!publish) throw new Error(`${name} has no publishing`)
   const source: PublishSource = { ...publish, ...change }
-  const sources = { publish: source }
-  const show = async (screen: ReactNode) => {
+  let shownWith = { publish: source }
+  const show = async (screen: ReactNode, through = source) => {
+    shownWith = through === shownWith.publish ? shownWith : { publish: through }
+    const sources = shownWith
     act(() =>
       root.render(
         <StrictMode>
@@ -100,8 +105,11 @@ function Shared({
   return children(useSharing(publish, { pageId: id }))
 }
 
-const clashBox = (hooks: { onClose?: () => void; onSettled?: () => void } = {}) => (
-  <Shared id={pageId}>
+const clashBox = (
+  hooks: { onClose?: () => void; onSettled?: () => void } = {},
+  id = pageId,
+) => (
+  <Shared id={id}>
     {(sharing) => (
       <PageClash
         sharing={sharing}
@@ -175,6 +183,72 @@ describe("the two-changes box", () => {
     expect(onSettled).not.toHaveBeenCalled()
     await press("Publish version 5")
     expect((await source.page(pageId)).liveVersion).toBe(5)
+    expect(onSettled).toHaveBeenCalled()
+  })
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] says that both changes are in and publishes them, though the gateway only has a newer version", async () => {
+    const { publish, passTime, ...world } = worldOf("build-merge")
+    const trip = { gatewayId: "local", artifactId: tripArtifacts.trip }
+    const gateway = pageGateway(publish, [trip], testNow)
+    const source = gatewayPublish({
+      clientOf: async () => gateway.client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [publish.follow],
+    })
+    const id = gateway.wirePage(pageId)
+    const onSettled = vi.fn()
+    await world.show(clashBox({ onSettled }, id), source)
+    expect(shown()).toContain("Maya published first")
+    await press("Merge with agent")
+    expect(gateway.said).toHaveLength(1)
+    expect(button("Merging…")?.disabled).toBe(true)
+    act(passTime)
+    await settle()
+    expect(await source.clash(id)).toBeNull()
+    expect(shown()).toContain("Both changes are in")
+    expect(onSettled).not.toHaveBeenCalled()
+    await press("Publish version 5")
+    expect((await publish.page(pageId)).liveVersion).toBe(5)
+    expect(onSettled).toHaveBeenCalled()
+  })
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] a version saved after the merge failed is not called the merged one", async () => {
+    let seen: "merging" | "failed" | "gone" = "merging"
+    const { publish } = worldOf("build-merge")
+    const { source, show, passTime } = worldOf("build-merge", {
+      page: async (id) => {
+        const page = await publish.page(id)
+        return seen === "gone" && page.ready
+          ? { ...page, ready: { ...page.ready, version: 9 } }
+          : page
+      },
+      clash: async (id) => {
+        const clash = await publish.clash(id)
+        return clash && seen !== "gone" ? { ...clash, merge: { kind: seen } } : null
+      },
+    })
+    const onSettled = vi.fn()
+    await show(clashBox({ onSettled }))
+    expect(button("Merging…")).toBeDefined()
+    const readAgain = async () => {
+      await act(async () => {
+        await source.change(seen, {
+          kind: "invite",
+          pageId,
+          email: `${seen}@a.co`,
+          role: "view",
+        })
+        passTime()
+      })
+      await settle()
+    }
+    seen = "failed"
+    await readAgain()
+    expect(button("Merge again")).toBeDefined()
+    seen = "gone"
+    await readAgain()
+    expect(shown()).not.toContain("Both changes are in")
     expect(onSettled).toHaveBeenCalled()
   })
 

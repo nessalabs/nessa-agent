@@ -111,6 +111,7 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-sandbox/src/infrastructure/local_process/process.rs",
   "crates/nessa-ssh-forward/src/infrastructure/master.rs",
   "crates/nessa-login-shell/src/infrastructure/account.rs",
+  "crates/nessa-shared-docs/src/infrastructure/app_moving.rs",
   "src-tauri/src/app_link/infrastructure/process.rs",
   "src-tauri/src/gateway/infrastructure/macos.rs",
   "src-tauri/src/gateway/infrastructure/macos/control.rs",

@@ -1,14 +1,14 @@
 use std::{path::Path, sync::Arc};
 
-use nessa_attachments::application::HeldReads;
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
     application::NessaCloudConnections,
     publish::{
-        Approvers, ConversationArtifacts, DurablePagesAudit, KeysNotReady, PagesForAgents,
+        AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
         SignedInAccounts, SystemRandomness, TimerPauses,
     },
 };
+use nessa_gateway::product::AccountKeyRoutes;
 use nessa_publish::{
     application::{AppsStay, NobodyElse, Pages, World},
     infrastructure::SqliteLedger,
@@ -20,9 +20,9 @@ use super::local_auth::SystemClock;
 pub(super) fn compose(
     directory: &Path,
     connections: Arc<NessaCloudConnections>,
+    account_key: Option<&AccountKeyRoutes>,
     pages_url: Url,
     conversations: Arc<ConversationService>,
-    files: HeldReads,
     approvers: Approvers,
 ) -> Option<Arc<Pages>> {
     let folder = directory.join("pages");
@@ -49,8 +49,10 @@ pub(super) fn compose(
     };
     let pages = Arc::new(Pages::new(World {
         accounts: Arc::new(accounts),
-        artifacts: Arc::new(ConversationArtifacts::new(conversations.clone(), files)),
-        keys: Arc::new(KeysNotReady),
+        artifacts: Arc::new(ConversationArtifacts::new(conversations.clone())),
+        keys: Arc::new(AccountPageKeys::new(
+            account_key.map(|routes| routes.keeper.clone()),
+        )),
         builders: Arc::new(NobodyElse),
         shared: Arc::new(AppsStay),
         ledger: Arc::new(ledger),

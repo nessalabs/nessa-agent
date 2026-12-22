@@ -1975,6 +1975,14 @@ describe("the view's artifacts", () => {
       ).toThrow(refusedFor(/artifacts total/))
   })
 
+  it("carries that its artifacts could not be read", () => {
+    const unread = { ...withArtifacts([]), artifactsUnread: true }
+    expect(conversationView(unread, CONVERSATION).artifactsUnread).toBe(true)
+    expect(() =>
+      conversationView({ ...unread, artifactsUnread: "yes" }, CONVERSATION),
+    ).toThrow()
+  })
+
   it("accepts the published shape, the newest 64 at most", () => {
     const listed = [
       artifact,

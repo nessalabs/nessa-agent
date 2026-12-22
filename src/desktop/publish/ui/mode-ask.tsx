@@ -11,9 +11,11 @@ import {
   openChange,
   type GoingPrivate as Going,
 } from "../model/share"
+import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { AddressField } from "./address-field"
 import { SharingNote, isBusy, isMoving } from "./change-note"
 import { useAddress } from "./first-publish"
+import { useKeyFirst } from "./key-first"
 import { PersonAvatar } from "./person-row"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import { refusalWords } from "./refusal-words"
@@ -104,7 +106,6 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
   }, [isDone, onDone])
   const isElsewhere =
     page.access === "private" && openChange(change)?.kind !== "make_private"
-  const busy = going !== null || isBusy(sharing)
   const others = people.filter((each) => each.role !== "owner")
   const aside = () => {
     setGoing(null)
@@ -114,6 +115,8 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
   const start = () => {
     if (next.kind === "send" && send(next.change)) setGoing({ leftOut })
   }
+  const keyFirst = useKeyFirst(parseQualifiedId(page.pageId).gatewayId, start)
+  const busy = keyFirst.isAsking || going !== null || isBusy(sharing)
   return (
     <ShareFrame
       title={`Make ${page.name} private?`}
@@ -125,7 +128,7 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
             variant="inverse"
             size="30"
             disabled={busy || next.kind !== "send"}
-            onClick={start}
+            onClick={page.access === "public" ? keyFirst.start : start}
           >
             {isElsewhere
               ? isMoving(sharing)
@@ -173,6 +176,7 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
           dismiss()
         }}
       />
+      {keyFirst.step}
     </ShareFrame>
   )
 }

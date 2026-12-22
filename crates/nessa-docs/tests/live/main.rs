@@ -5,5 +5,6 @@ mod failures;
 mod limits;
 mod outside;
 mod store;
+mod tending;
 mod versions;
 mod world;
