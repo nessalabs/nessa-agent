@@ -7,7 +7,7 @@ parent: gateway
 summary: Each mode has a room of its own; the owner's gateway reads the old room
   to its end, makes a new key when the page goes private, and fills the new room
   before anyone gets in.
-sourceRevision: "a398faa8ab60857c5b25de406220bec2c4b4adbb"
+sourceRevision: "68ab7e8b477c4175881f9fc508a9de445d64ba34"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/switch.rs
@@ -18,7 +18,7 @@ model:
   spec: tla/services/gateway/SharedDocSwitch.tla
   config: tla/services/gateway/SharedDocSwitch.cfg
 modelCheck:
-  sourceRevision: "a398faa8ab60857c5b25de406220bec2c4b4adbb"
+  sourceRevision: "68ab7e8b477c4175881f9fc508a9de445d64ba34"
   checker: tlc-1.7.4
   date: 2026-12-22T11:18:21.201Z
   config: tla/services/gateway/SharedDocSwitch.cfg
