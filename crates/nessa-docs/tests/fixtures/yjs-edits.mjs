@@ -45,7 +45,9 @@ function run() {
   const [text, other] = texts.map(String)
   if (text !== other) throw new Error("the two windows differ")
   const updates = log.map(({ update }) => hex(update))
-  return [...updates, `=${hex(text)}`, `+${hex(Y.encodeStateAsUpdate(docs[0]))}`].join(" ")
+  return [...updates, `=${hex(text)}`, `+${hex(Y.encodeStateAsUpdate(docs[0]))}`].join(
+    " ",
+  )
 }
 
 for (let left = Number(process.argv[2]); left > 0; left -= 1) console.log(run())
