@@ -88,7 +88,7 @@ describe("who can unlock my things", () => {
             value.servers === "changing" &&
             view.text !== "Letting Nessa’s servers in…"
           )
-            expect(view.text).toMatch(/can still unlock|may be able to unlock/)
+            expect(view.text).toMatch(/can still unlock|may (still )?be able to unlock/)
           if (!("text" in view) || !view.text.includes(onlyMeText)) continue
           promised += 1
           expect(refusal).toBeUndefined()
@@ -105,7 +105,10 @@ describe("who can unlock my things", () => {
   it("ACCOUNTKEY-002 still-locking-out: says that the servers can still unlock things until they are out", () => {
     expect(
       whoCanUnlock({ value: open("changing"), refusal: undefined }, { kind: "none" }),
-    ).toMatchObject({ value: "only_me", text: expect.stringContaining("can still") })
+    ).toMatchObject({
+      value: "only_me",
+      text: expect.stringContaining("may still be able to unlock"),
+    })
   })
 })
 
@@ -137,7 +140,7 @@ describe("opening things on a new computer", () => {
           expect(view.busy && view.again !== undefined).toBe(false)
           if (change.kind === "unsure" || change.kind === "refused")
             expect(view.alert).toBeDefined()
-          if (view.kind === "ask") expect(view.devices).not.toEqual([])
+          if (standing?.kind === "locked" && !typing) expect(view.kind).toBe("ask")
         }
   })
 

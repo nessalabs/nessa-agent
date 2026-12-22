@@ -34,7 +34,10 @@ const serversText =
 const lockingOutText =
   "Locking Nessa’s servers out. They can still unlock your things until this finishes."
 
-const stillInText = "Nessa’s servers can still unlock your things."
+const changingText =
+  "Changing your keys. Until this finishes, Nessa’s servers may still be able to unlock your things."
+
+const stillInText = "Nessa’s servers may still be able to unlock your things."
 
 export function whoCanUnlock(
   { value, refusal }: HeardStanding,
@@ -90,11 +93,13 @@ export function whoCanUnlock(
     text:
       wanted === "servers"
         ? "Letting Nessa’s servers in…"
-        : wanted === "only_me" || value.servers === "changing"
+        : wanted === "only_me"
           ? lockingOutText
-          : settled === "servers"
-            ? serversText
-            : onlyMeText,
+          : value.servers === "changing"
+            ? changingText
+            : settled === "servers"
+              ? serversText
+              : onlyMeText,
     again: undefined,
     resting: outcome.kind === "busy",
   }

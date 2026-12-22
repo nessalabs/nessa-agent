@@ -1,4 +1,9 @@
 import type { CloudSources } from "./cloud"
+import {
+  gatewayAccountKey,
+  pageShown,
+  type CloudAccountKeyClient,
+} from "./cloud/adapters/gateway/account-key"
 import { gatewayUsage, windowReturns } from "./cloud/adapters/gateway/usage"
 import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
@@ -308,6 +313,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nessaCloud: NessaCloudGateway | undefined
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway | undefined
   readonly cloud: CloudSources | undefined
+  readonly ownCloud: CloudSources | undefined
   readonly libraryFolders: FolderSource | undefined
   /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
@@ -719,7 +725,15 @@ export function createDesktopDependencies(
       decisionSettings: decisionSettingsGateway({ connected }),
       boat: boatGateway(connected, open),
       nessaCloud: nessaCloudGateway(connected, open),
-      cloud: { usage: gatewayUsage({ connected, changes: [windowReturns(window)] }) },
+      cloud: {
+        usage: gatewayUsage({ connected, changes: [windowReturns(window)] }),
+        accountKey: gatewayAccountKey({
+          connected,
+          returns: [windowReturns(window), pageShown(document)],
+          visible: () => document.visibilityState === "visible",
+          after,
+        }),
+      },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
       replyStyle: replyStyleGateway(connected),
       teams: teamsGateway({ connected, newId }),
@@ -750,6 +764,7 @@ export function createDesktopDependencies(
     workspace,
     ...(artifacts ? { artifacts } : {}),
     ...(source ? settingsGateways(activeWorkspaceClient) : noSettingsGateways),
+    ownCloud: source ? settingsGatewaysOf(LOCAL_GATEWAY_ID).cloud : samples?.cloud,
     settingsEnvironments,
     agentDescriptionsOf,
     ...(source
@@ -1020,6 +1035,7 @@ type WindowGatewayClient = {
     readonly apps: AppsApi
   } & McpServersClient &
   NessaCloudClient &
+  CloudAccountKeyClient &
   NessaCloudWebhooksClient &
   LinkedDevicesClient &
   NativeHooksClient &

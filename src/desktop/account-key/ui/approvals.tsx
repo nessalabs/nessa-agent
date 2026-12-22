@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState, type Dispatch, type ReactNode } from "
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
-import type { KeyRequest } from "../../cloud"
+import { CloudSourcesOf, type CloudSources, type KeyRequest } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   answerView,
@@ -17,7 +17,13 @@ import { RestedButton } from "./rested-button"
 import { SharedNumber } from "./shared-number"
 import "./account-key.css"
 
-export function AccountKeyApprovals({ children }: { children: ReactNode }) {
+export function AccountKeyApprovals({
+  sources,
+  children,
+}: {
+  sources: CloudSources | undefined
+  children: ReactNode
+}) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
   return (
     <>
@@ -25,12 +31,16 @@ export function AccountKeyApprovals({ children }: { children: ReactNode }) {
       <div ref={setLayer} className="account-key-layer" />
       {layer ? (
         <PortalContainerProvider container={layer}>
-          <WaitingApprovals />
+          <CloudSourcesOf sources={sources ?? noSources}>
+            <WaitingApprovals />
+          </CloudSourcesOf>
         </PortalContainerProvider>
       ) : null}
     </>
   )
 }
+
+const noSources: CloudSources = {}
 
 function WaitingApprovals() {
   const [approving, dispatch] = useReducer(approvingReducer, noneApproving)
