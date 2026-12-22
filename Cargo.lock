@@ -4420,6 +4420,36 @@ name = "nessa-conversation-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-copies"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "getrandom 0.3.4",
+ "nessa-cloud-contract",
+ "nessa-cloud-sealing",
+ "nessa-copies-core",
+ "nessa-local-storage",
+ "nessa-postgres",
+ "nessa-sql",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-copies-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-deployment"
 version = "0.1.0"
 dependencies = [
@@ -4620,6 +4650,7 @@ dependencies = [
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
  "nessa-conversation",
+ "nessa-copies",
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
