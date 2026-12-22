@@ -126,7 +126,13 @@ export function AppRules({
   const { pageId, change: over } = page
   return (
     <>
-      <AccessRow kind="app" access={page.access} disabled={busy} onAccess={onAccess} />
+      <AccessRow
+        kind="app"
+        access={page.access}
+        fixed={page.accessFixed !== undefined}
+        disabled={busy}
+        onAccess={onAccess}
+      />
       <SwitchRow
         name="Use it together, live"
         on={together.on}

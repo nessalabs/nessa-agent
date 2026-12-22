@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { useCloudSources } from "../../cloud"
 import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
-import type { PublishSource } from "../application/ports"
-import { ShareBox } from "./share-box"
+import { ShareBoxSurface } from "./share-box-surface"
 import { useSharing } from "./use-sharing"
+import type { PublishSource } from "../application/ports"
 
 const openEvent = "nessa-share-artifact"
 
@@ -48,6 +48,11 @@ function AskedBox({
 }) {
   const sharing = useSharing(source, { artifact: asked.artifact })
   return (
-    <ShareBox source={source} sharing={sharing} name={asked.name} onClose={onClose} />
+    <ShareBoxSurface
+      source={source}
+      sharing={sharing}
+      name={asked.name}
+      onClose={onClose}
+    />
   )
 }

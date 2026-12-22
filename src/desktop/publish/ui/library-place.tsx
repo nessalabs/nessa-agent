@@ -1,12 +1,18 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
-import { PageSettings } from "./page-settings"
+import { lazySurface } from "../../lazy/lazy-surface"
+import type { PageSettings } from "./page-settings"
+
+const pageSettings = lazySurface<ComponentProps<typeof PageSettings>>(
+  "Page settings",
+  () => import("./page-settings").then((module) => ({ default: module.PageSettings })),
+)
 
 export function LibraryPlace({ children }: { children: ReactNode }) {
   const sidebar = useSidebarView()
   const page = sidebar?.state.page
   return sidebar && page !== undefined ? (
-    <PageSettings
+    <pageSettings.Surface
       pageId={page}
       onBack={() => sidebar.dispatch({ type: "showLibrary" })}
     />

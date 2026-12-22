@@ -5,9 +5,9 @@ import { refusalOf, useCloudSources } from "../../cloud"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { PublishSource } from "../application/ports"
 import { shareLabel, type ShareLabel } from "../model/share"
-import { ShareBox } from "./share-box"
+import { ShareBoxSurface } from "./share-box-surface"
 import { useSharing } from "./use-sharing"
-import "./publish.css"
+import "./share-action.css"
 
 const labels: Readonly<Record<ShareLabel, string>> = {
   publish: "Publish",
@@ -61,7 +61,7 @@ function PublishAction({
         {labels[label]}
       </Button>
       {open ? (
-        <ShareBox
+        <ShareBoxSurface
           source={source}
           sharing={sharing}
           name={name}

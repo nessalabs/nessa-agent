@@ -4,6 +4,7 @@ import { Button } from "@nessa-ui/react/button"
 import { useClipboardWrite } from "../../../conversation"
 import { hasNativeHost } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
+import { LinkAddress } from "./link-address"
 import "./publish.css"
 
 const shownFor = 1_600
@@ -12,22 +13,6 @@ const said: Readonly<Record<Copied, string>> = {
   no: "Copy link",
   yes: "Copied",
   failed: "Not copied",
-}
-
-export function linkText(url: string): string {
-  return url.replace(/^https:\/\//, "")
-}
-
-export function LinkAddress({ url }: { url: string }) {
-  const text = linkText(url)
-  const at = text.indexOf("#")
-  if (at < 0) return <span className="publish-link-address">{text}</span>
-  return (
-    <span className="publish-link-address publish-link-private" title={text}>
-      <span>{text.slice(0, at)}</span>
-      <b>{text.slice(at)}</b>
-    </span>
-  )
 }
 
 export function LinkRow({

@@ -1,0 +1,19 @@
+.publish-live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--foreground);
+}
+
+.publish-live::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nessa-success, oklch(68% 0.15 155));
+  content: "";
+}
+
+.publish-action {
+  margin-inline-start: 6px;
+}

@@ -60,21 +60,21 @@ stateDiagram-v2
 ## Requirements
 
 - **SHARE-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. An answer that has not come yet is not shown as "not published".
-  Required scenarios: every-standing, standing-screens, not-read-yet
+  Required scenarios: every-standing, toolbar-label, standing-screens, not-read-yet
 - **SHARE-002**: A first publish says where the page will be and who can open it before the press. An app starts open to anyone with the link, and a doc starts with only the people added.
-  Required scenarios: first-app, first-doc, address-faults, address-taken
-- **SHARE-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept.
-  Required scenarios: every-order-to-private, private-first-is-caught, going-on-after-a-refusal-is-caught, going-on-after-put-aside-is-caught, make-private
+  Required scenarios: first-access, first-app, first-doc, address-faults, address-taken
+- **SHARE-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept. An app with shared content cannot switch between public and private yet, and the control says so before anyone is removed.
+  Required scenarios: shared-content-stays, every-order-to-private, private-first-is-caught, going-on-after-a-refusal-is-caught, going-on-after-put-aside-is-caught, make-private
 - **SHARE-004**: Going public asks for the address and says that anyone with the link can open it. Nothing changes until the person agrees.
   Required scenarios: make-public, asked-first
 - **SHARE-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again.
-  Required scenarios: shows-what-was-pressed, refused-goes-back, lost-offers-again
+  Required scenarios: pressed-value, pressed-parts, shows-what-was-pressed, refused-goes-back, lost-offers-again
 - **SHARE-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update.
   Required scenarios: ready-version, updated
 - **SHARE-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost.
   Required scenarios: delete-asks, delete-done, delete-other-artifact
 - **SHARE-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. A page that is gone says so.
-  Required scenarios: settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone
+  Required scenarios: settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place
 - **SHARE-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. Publish allows that one request, and Not now and Change… publish nothing.
   Required scenarios: ask-card, ask-update, ask-answers, ask-change
 

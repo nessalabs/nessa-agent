@@ -1,0 +1,26 @@
+.publish-link-address {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.publish-link-private {
+  display: flex;
+}
+
+.publish-link-private > span {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--desktop-muted);
+  text-overflow: ellipsis;
+}
+
+.publish-link-private > b {
+  overflow: hidden;
+  max-width: 80%;
+  flex: none;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}

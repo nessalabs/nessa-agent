@@ -17,6 +17,7 @@ import type { FirstPublish, PageChange } from "../../model/page-change"
 import {
   changedPage,
   checkMayChange,
+  hasSharedContent,
   liveRelease,
   mergedPage,
   readyVersion,
@@ -77,6 +78,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
       ...(version === undefined ? {} : { liveVersion: version }),
       ...(ready ? { ready } : {}),
       badge: !seed.paid,
+      ...(hasSharedContent(held) ? { accessFixed: "shared_content" as const } : {}),
       address: {
         suggested: freeName(trimmedName(held.page.name)),
         ending: seed.ending,
@@ -229,9 +231,18 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
 }
 
 function summaryOf(page: PublishedPage): PageSummary {
-  const { options, together, ready, draft, badge, serversCanRead, address, ...summary } =
-    page
-  void [options, together, ready, draft, badge, serversCanRead, address]
+  const {
+    options,
+    together,
+    ready,
+    draft,
+    badge,
+    serversCanRead,
+    address,
+    accessFixed,
+    ...summary
+  } = page
+  void [options, together, ready, draft, badge, serversCanRead, address, accessFixed]
   return summary
 }
 

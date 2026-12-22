@@ -45,6 +45,7 @@ interface Scene {
   readonly key?: "none" | "locked" | "asking" | "asked" | "servers"
   readonly keeping?: boolean
   readonly asleep?: boolean
+  readonly unused?: boolean
   readonly notesPrivate?: boolean
   readonly notesCopy?: Exclude<CopyState, "off">
 }
@@ -88,6 +89,8 @@ const scenes = {
   "library-password": noCopies,
   "library-new-computer": { key: "locked", asleep: true },
   "library-approve": { key: "asked" },
+  "app-unused": { unused: true },
+  "app-unused-private": { unused: true, tripPrivate: true },
   "page-private": { tripPrivate: true },
   "people-waiting": { tripPrivate: true, waitingPerson: true },
   "build-merged": { trip: "merged" },
@@ -445,11 +448,13 @@ function tripPage(scene: Scene, now: number): HeldPage {
     liveId: clash ? "trip-planner-4" : "trip-planner-3",
     newest,
     clash: clash ? tripClash(scene, now, mine) : null,
-    contents: [
-      { copyId: "copy-3", at: now - hour },
-      { copyId: "copy-2", at: now - day, by: "Maya" },
-      { copyId: "copy-1", at: now - 3 * day },
-    ],
+    contents: scene.unused
+      ? []
+      : [
+          { copyId: "copy-3", at: now - hour },
+          { copyId: "copy-2", at: now - day, by: "Maya" },
+          { copyId: "copy-1", at: now - 3 * day },
+        ],
     visits: visits(
       now,
       [

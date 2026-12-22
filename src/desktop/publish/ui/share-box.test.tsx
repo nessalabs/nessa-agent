@@ -172,6 +172,20 @@ describe("the Share box", () => {
     expect(said()).not.toContain("Tom")
   })
 
+  it("[SHARE-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
+    const why = "Changing this isn’t available yet for apps with shared content."
+    await opened("publish-live")
+    expect(isOff("button", "Who can open it: Anyone with the link")).toBe(true)
+    expect(said()).toContain(why)
+    await window_.close()
+    await opened("app-unused")
+    expect(said()).not.toContain(why)
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Make private")
+    expect(changes()).toEqual([expect.objectContaining({ kind: "make_private" })])
+    expect(said()).toContain("nessa.page/p/")
+  })
+
   it("[SHARE-005|test|shows-what-was-pressed] shows the press and takes no other while it is open", async () => {
     const copies = "Let others make their own copy"
     await opened("publish-live")

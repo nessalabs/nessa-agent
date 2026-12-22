@@ -10,6 +10,7 @@ import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { shownWhole, type Approval, type ApprovalOption } from "../../model/transcript"
 import { failureCopy } from "../failure-copy"
 import { DeadlineRing } from "./approval-card"
+import "./publish-ask-card.css"
 
 export function PublishAskCard({
   sessionId,

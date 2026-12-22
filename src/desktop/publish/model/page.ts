@@ -69,6 +69,7 @@ export interface PublishedPage extends PageSummary {
   readonly badge: boolean
   readonly serversCanRead: boolean
   readonly address: AddressOffer
+  readonly accessFixed?: "shared_content"
 }
 
 export interface AddressOffer {

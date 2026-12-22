@@ -1,0 +1,32 @@
+.publish-ask {
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: var(--desktop-radius-lg);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  line-height: 1.5;
+}
+
+.publish-ask strong {
+  font-weight: 600;
+}
+
+.publish-ask > span {
+  overflow-wrap: anywhere;
+  color: var(--desktop-muted);
+}
+
+.publish-ask-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0 -10px;
+}
+
+.publish-ask-answers > button:first-child {
+  margin-inline-end: auto;
+}

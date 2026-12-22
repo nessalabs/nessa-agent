@@ -1,6 +1,5 @@
 .publish-dialog,
-.publish-page,
-.publish-ask {
+.publish-page {
   --publish-surface: color-mix(in oklab, var(--foreground) 5%, transparent);
   color: var(--foreground);
   font-size: var(--desktop-text-body);
@@ -11,8 +10,7 @@
 }
 
 .publish-dialog :is(ul, p),
-.publish-page :is(ul, p),
-.publish-ask p {
+.publish-page :is(ul, p) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -146,33 +144,6 @@ p.publish-problem {
   height: 15px;
 }
 
-.publish-link-address {
-  overflow: hidden;
-  min-width: 0;
-  flex: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.publish-link-private {
-  display: flex;
-}
-
-.publish-link-private > span {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--desktop-muted);
-  text-overflow: ellipsis;
-}
-
-.publish-link-private > b {
-  overflow: hidden;
-  max-width: 80%;
-  flex: none;
-  font-weight: inherit;
-  text-overflow: ellipsis;
-}
-
 .publish-copy {
   min-width: 96px;
 }
@@ -276,22 +247,6 @@ a.publish-text {
 .publish-quiet {
   flex: none;
   color: var(--desktop-muted);
-}
-
-.publish-live {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  color: var(--foreground);
-}
-
-.publish-live::before {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--nessa-success, oklch(68% 0.15 155));
-  content: "";
 }
 
 .publish-avatar {
@@ -405,41 +360,6 @@ a.publish-text {
 
 .publish-stats > .publish-pick {
   margin-inline: auto -6px;
-}
-
-.publish-action {
-  margin-inline-start: 6px;
-}
-
-.publish-ask {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px;
-  border-radius: var(--desktop-radius-lg);
-  background: color-mix(in oklab, var(--foreground) 4%, transparent);
-  line-height: 1.5;
-}
-
-.publish-ask strong {
-  font-weight: 600;
-}
-
-.publish-ask > span {
-  overflow-wrap: anywhere;
-  color: var(--desktop-muted);
-}
-
-.publish-ask-answers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0 0 -10px;
-}
-
-.publish-ask-answers > button:first-child {
-  margin-inline-end: auto;
 }
 
 @media (hover: hover) and (pointer: fine) {

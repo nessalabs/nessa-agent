@@ -22,6 +22,7 @@ import { ReadShown } from "./read-shown"
 import { everyRow, useSharing } from "./use-sharing"
 import "../../library/ui/library.css"
 import "./publish.css"
+import "./share-action.css"
 
 const tabNames = {
   general: "General",

@@ -51,6 +51,8 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "You have changes here that aren’t published. Publish them or make a copy first."
     case "copies_off":
       return "The owner doesn’t let others copy this."
+    case "shared_content_stays":
+      return "Changing this isn’t available yet for apps with shared content."
     case "wrong_code":
       return "That isn’t the right code."
     case "recovery_code_missing":

@@ -14,7 +14,13 @@ import type { VisitDay } from "../../model/visits"
 export interface HeldPage {
   readonly page: Omit<
     PublishedPage,
-    "address" | "badge" | "ready" | "releaseId" | "liveVersion" | "publishedAt"
+    | "address"
+    | "accessFixed"
+    | "badge"
+    | "ready"
+    | "releaseId"
+    | "liveVersion"
+    | "publishedAt"
   >
   readonly releases: readonly Omit<PageRelease, "live">[]
   readonly liveId: string
@@ -68,7 +74,12 @@ function waitsForMerge({ clash }: HeldPage, version: number | undefined): boolea
   return clash.merge.kind !== "merged" || clash.merge.version !== version
 }
 
+export function hasSharedContent({ page, contents }: HeldPage): boolean {
+  return page.kind === "app" && contents.length > 0
+}
+
 function inOtherMode(held: HeldPage, tools: PageTools): HeldPage {
+  if (hasSharedContent(held)) refuse({ kind: "shared_content_stays" })
   const releaseId = tools.newId("release")
   const kept = withDraft(held, undefined)
   return {

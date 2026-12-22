@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { Switch } from "@nessa-ui/react/switch"
 import type { PageAccess, PageKind } from "../model/page"
 import { Pick } from "./pick"
+import { refusalWords } from "./refusal-words"
 import "./publish.css"
 
 export const accessNames: Readonly<Record<PageAccess, string>> = {
@@ -39,21 +40,26 @@ export function SettingRow({
 export function AccessRow({
   kind,
   access,
+  fixed = false,
   disabled,
   onAccess,
 }: {
   kind: PageKind
   access: PageAccess
+  fixed?: boolean
   disabled: boolean
   onAccess: (access: PageAccess) => void
 }) {
   return (
-    <SettingRow name={accessQuestion[kind]}>
+    <SettingRow
+      name={accessQuestion[kind]}
+      {...(fixed ? { note: refusalWords({ kind: "shared_content_stays" }) } : {})}
+    >
       <Pick
         value={access}
         names={accessNames}
         label={accessQuestion[kind]}
-        disabled={disabled}
+        disabled={disabled || fixed}
         onPick={onAccess}
       />
     </SettingRow>
