@@ -126,16 +126,38 @@ CREATE TABLE team_block_ended (
     PRIMARY KEY (organization_id, principal_id, request_id, app_id)
 ) STRICT;
 
-INSERT INTO team_approvals_dropped (app_id, digest)
-    SELECT app_id, digest FROM team_approved_packages
-    WHERE json_extract(CAST(manifest AS TEXT), '$.source') IS NULL
-    ON CONFLICT(app_id, digest) DO NOTHING;
+ALTER TABLE team_approvals_dropped RENAME TO team_approvals_dropped_at_5;
+
+CREATE TABLE team_approvals_dropped (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    store_version INTEGER NOT NULL CHECK (store_version >= 1),
+    PRIMARY KEY (app_id, digest, store_version)
+) STRICT;
+
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 5 FROM team_approvals_dropped_at_5;
+
+DROP TABLE team_approvals_dropped_at_5;
+
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 6 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN json_extract(CAST(manifest AS TEXT), '$.source') IS NULL ELSE 1 END;
 
 DELETE FROM team_approved_package_assets
-    WHERE (app_id, digest) IN (SELECT app_id, digest FROM team_approvals_dropped);
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 6);
 
 DELETE FROM team_approved_packages
-    WHERE (app_id, digest) IN (SELECT app_id, digest FROM team_approvals_dropped);
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 6);
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE trust = 'team' AND app_id IN
+        (SELECT app_id FROM installed_apps
+         WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN json_extract(CAST(manifest AS TEXT), '$.source') IS NULL ELSE 1 END);
 
 PRAGMA user_version = 6;",
     ),
@@ -246,6 +268,13 @@ pub struct AppEnding {
     pub by: AppsRequester,
     pub blocked_source: Option<AppSource>,
     pub removed: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DroppedApproval {
+    pub app: ExtensionAppId,
+    pub digest: String,
+    pub store_version: u32,
 }
 
 const ENDINGS: &str = "SELECT app_id, operation_id, organization_id, principal_id, credential_id,
@@ -798,24 +827,29 @@ impl InstalledAppStore {
         Ok(Some(package))
     }
 
-    pub fn dropped_approvals(&self) -> Result<Vec<(ExtensionAppId, String)>, StoreError> {
-        let mut query = self
-            .connection
-            .prepare("SELECT app_id, digest FROM team_approvals_dropped ORDER BY app_id, digest")?;
+    pub fn dropped_approvals(&self) -> Result<Vec<DroppedApproval>, StoreError> {
+        let mut query = self.connection.prepare(
+            "SELECT app_id, digest, store_version FROM team_approvals_dropped
+             ORDER BY app_id, digest, store_version",
+        )?;
         let mut rows = query.query([])?;
         let mut dropped = Vec::new();
         while let Some(row) = rows.next()? {
             let app: String = row.get(0)?;
-            let app = ExtensionAppId::new(app).map_err(|_| StoreError::InvalidTeamRule)?;
-            dropped.push((app, row.get::<_, String>(1)?));
+            dropped.push(DroppedApproval {
+                app: ExtensionAppId::new(app).map_err(|_| StoreError::InvalidTeamRule)?,
+                digest: row.get(1)?,
+                store_version: row.get(2)?,
+            });
         }
         Ok(dropped)
     }
 
-    pub fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreError> {
+    pub fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreError> {
         self.connection.execute(
-            "DELETE FROM team_approvals_dropped WHERE app_id = ?1 AND digest = ?2",
-            params![app.as_str(), digest],
+            "DELETE FROM team_approvals_dropped
+             WHERE app_id = ?1 AND digest = ?2 AND store_version = ?3",
+            params![dropped.app.as_str(), dropped.digest, dropped.store_version],
         )?;
         Ok(())
     }

@@ -9,7 +9,7 @@ use nessa_app_package::{
     RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
     VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
-use nessa_app_package::{AppEnding, AppSetup, AppsRequester};
+use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval};
 use nessa_apps_core::catalogue::{offered, Candidate};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::{
@@ -461,8 +461,8 @@ pub trait AppStore: Send {
         app: &ExtensionAppId,
         digest: &str,
     ) -> Result<Option<VerifiedPackage>, StoreRefusal>;
-    fn dropped_approvals(&mut self) -> Result<Vec<(ExtensionAppId, String)>, StoreRefusal>;
-    fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreRefusal>;
+    fn dropped_approvals(&mut self) -> Result<Vec<DroppedApproval>, StoreRefusal>;
+    fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreRefusal>;
     fn set_blocked(
         &mut self,
         source: &AppSource,
@@ -733,19 +733,38 @@ impl InstalledApps {
             .store
             .lock()
             .map_err(|_| AppsError::StorageUnavailable)?;
-        let dropped = store.dropped_approvals().map_err(store_error)?;
-        for (app, digest) in &dropped {
-            self.record_drop(app, digest)?;
-            store.forget_dropped(app, digest).map_err(store_error)?;
+        let mut settled = 0;
+        let mut failed = None;
+        let mut keep = |outcome: Result<(), AppsError>| match outcome {
+            Ok(()) => settled += 1,
+            Err(error) => {
+                failed.get_or_insert(error);
+            }
+        };
+        match store.dropped_approvals() {
+            Ok(dropped) => {
+                for drop in &dropped {
+                    keep(
+                        self.record_drop(drop)
+                            .and_then(|()| store.forget_dropped(drop).map_err(store_error)),
+                    );
+                }
+            }
+            Err(refusal) => keep(Err(store_error(refusal))),
         }
-        let removed = store.removals_unrecorded().map_err(store_error)?;
-        for ending in &removed {
-            self.record_removal(ending)?;
-            store
-                .forget_ending(&ending.app, &ending.operation_id)
-                .map_err(store_error)?;
+        match store.removals_unrecorded() {
+            Ok(removed) => {
+                for ending in &removed {
+                    keep(self.record_removal(ending).and_then(|()| {
+                        store
+                            .forget_ending(&ending.app, &ending.operation_id)
+                            .map_err(store_error)
+                    }));
+                }
+            }
+            Err(refusal) => keep(Err(store_error(refusal))),
         }
-        Ok(dropped.len() + removed.len())
+        failed.map_or(Ok(settled), Err)
     }
 
     fn record_removal(&self, ending: &AppEnding) -> Result<(), AppsError> {
@@ -804,12 +823,17 @@ impl InstalledApps {
         .map_err(setup_refused)
     }
 
-    fn record_drop(&self, app: &ExtensionAppId, digest: &str) -> Result<(), AppsError> {
-        let operation_id = format!("store-upgrade-{}-{digest}", app.as_str());
+    fn record_drop(&self, dropped: &DroppedApproval) -> Result<(), AppsError> {
+        let operation_id = format!(
+            "store-upgrade-{}-{}-{}",
+            dropped.store_version,
+            dropped.app.as_str(),
+            dropped.digest
+        );
         self.record_caused(
             &operation_id,
             &operation_id,
-            app.as_str(),
+            dropped.app.as_str(),
             &AppsCaller {
                 organization_id: String::new(),
                 principal_id: String::new(),
@@ -818,7 +842,7 @@ impl InstalledApps {
             },
             &AppsCause::StoreUpgraded,
             AppsEvent::ApprovalDropped {
-                digest: digest.to_owned(),
+                digest: dropped.digest.clone(),
             },
         )
     }
@@ -828,18 +852,16 @@ impl InstalledApps {
             .with_store(|store| store.dropped_approvals())
             .await?
             .map_err(store_error)?;
-        if !dropped
-            .iter()
-            .any(|(held, held_digest)| held == app && held_digest == digest)
-        {
-            return Ok(());
+        for drop in dropped {
+            if &drop.app != app || drop.digest != digest {
+                continue;
+            }
+            self.record_drop(&drop)?;
+            self.with_store(move |store| store.forget_dropped(&drop))
+                .await?
+                .map_err(store_error)?;
         }
-        self.record_drop(app, digest)?;
-        let app = app.clone();
-        let digest = digest.to_owned();
-        self.with_store(move |store| store.forget_dropped(&app, &digest))
-            .await?
-            .map_err(store_error)
+        Ok(())
     }
 
     /// The transfers of one new connection, in the gateway's shared room.

@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use nessa_app_package::{
-    AppEnding, AppSetup, AppsRequester, InstalledApp, InstalledAppStore, PackageManifest,
-    StoreError, TeamRules, VerifiedPackage,
+    AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
+    PackageManifest, StoreError, TeamRules, VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
@@ -152,12 +152,12 @@ impl AppStore for SqliteAppStore {
         self.store.load_approved(app, digest).map_err(refusal)
     }
 
-    fn dropped_approvals(&mut self) -> Result<Vec<(ExtensionAppId, String)>, StoreRefusal> {
+    fn dropped_approvals(&mut self) -> Result<Vec<DroppedApproval>, StoreRefusal> {
         self.store.dropped_approvals().map_err(refusal)
     }
 
-    fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreRefusal> {
-        self.store.forget_dropped(app, digest).map_err(refusal)
+    fn forget_dropped(&mut self, dropped: &DroppedApproval) -> Result<(), StoreRefusal> {
+        self.store.forget_dropped(dropped).map_err(refusal)
     }
 
     fn set_blocked(

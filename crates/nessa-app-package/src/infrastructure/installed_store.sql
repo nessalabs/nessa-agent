@@ -46,7 +46,8 @@ CREATE TABLE team_approved_package_assets (
 CREATE TABLE team_approvals_dropped (
     app_id TEXT NOT NULL,
     digest TEXT NOT NULL,
-    PRIMARY KEY (app_id, digest)
+    store_version INTEGER NOT NULL CHECK (store_version >= 1),
+    PRIMARY KEY (app_id, digest, store_version)
 ) STRICT;
 
 CREATE TABLE team_blocked_sources (

@@ -3401,3 +3401,167 @@ async fn spec_plugin_006_approval_needs_source() {
         .iter()
         .any(|entry| entry.app_id == "notes" && entry.trust == VersionTrust::ApprovedByTeam));
 }
+
+fn version_5_store(folder: &std::path::Path) -> std::path::PathBuf {
+    let root = folder.join("private");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let path = root.join("apps.sqlite3");
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(include_str!(
+            "../../../nessa-app-package/tests/fixtures/installed_store_v5.sql"
+        ))
+        .unwrap();
+    path
+}
+
+fn stored_manifest(package: &InlinePackage) -> Vec<u8> {
+    nessa_app_package::admit_inline_package(package)
+        .unwrap()
+        .manifest()
+        .json()
+        .to_vec()
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update() {
+    use super::application::UpdateOutcome;
+    use nessa_apps_core::update::VersionTrust;
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let (next, _) = version_of(&starter, "1.1.0", &["list"], &[], Some("apps.example.com")).await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = version_5_store(folder.path());
+    let verified = nessa_app_package::admit_inline_package(&first).unwrap();
+    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO installed_apps (app_id, manifest) VALUES ('notes', ?1)",
+            [verified.manifest().json()],
+        )
+        .unwrap();
+    for (name, bytes) in verified.assets() {
+        connection
+            .execute(
+                "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES ('notes', ?1, ?2)",
+                nessa_local_database::rusqlite::params![name, bytes],
+            )
+            .unwrap();
+    }
+    connection
+        .execute(
+            "INSERT INTO installed_app_setup (app_id, install_id, step, generation, trust)
+             VALUES ('notes', 'install-notes', 3, 0, 'team')",
+            [],
+        )
+        .unwrap();
+    drop(connection);
+    let audit = Arc::new(Kept::default());
+    let apps = reopened(&folder, &audit);
+    assert_eq!(approve(&apps, "a1".into(), &next).await, Ok(true));
+    let answered = apps
+        .update(owner(), Some(&Chats::default()), "u1".into(), &next, None)
+        .await
+        .unwrap();
+    let UpdateOutcome::Asked { review, .. } = answered else {
+        panic!("the update installed without asking: {answered:?}");
+    };
+    assert_eq!(review.trust, VersionTrust::ApprovedByTeam);
+    assert_eq!(apps.installed().await.unwrap()[0].package_version, "1.0.0");
+}
+
+#[tokio::test]
+async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
+    let (_starting, starter, _) = apps();
+    let (package, digest) = version_of(&starter, "1.0.0", &[], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().join("audit");
+    let recorded = || {
+        std::fs::read_dir(&directory).map_or(0, |records| {
+            records
+                .map(|record| {
+                    let text = std::fs::read(record.unwrap().path()).unwrap();
+                    let record: serde_json::Value = serde_json::from_slice(&text).unwrap();
+                    assert_eq!(record["details"]["digest"], digest);
+                })
+                .count()
+        })
+    };
+    let settle = |path: &std::path::Path| {
+        InstalledApps::new(
+            Box::new(SqliteAppStore::open(path).unwrap()),
+            Arc::new(super::infrastructure::DurableAppsAudit::new(
+                directory.clone(),
+                Arc::new(Noon),
+            )),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        )
+        .settle_unrecorded()
+    };
+    let approved_again = |folder: &std::path::Path| {
+        nessa_local_storage::create_directory(folder).unwrap();
+        let path = version_5_store(folder);
+        nessa_local_database::rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO team_approved_packages (app_id, digest, manifest)
+                 VALUES ('notes', ?1, ?2)",
+                nessa_local_database::rusqlite::params![digest, stored_manifest(&package)],
+            )
+            .unwrap();
+        path
+    };
+    let first = folder.path().join("first");
+    nessa_local_storage::create_directory(&first).unwrap();
+    assert_eq!(settle(&older_store(&first, &digest)), Ok(1));
+    assert_eq!(recorded(), 1);
+    assert_eq!(
+        settle(&approved_again(&folder.path().join("second"))),
+        Ok(1)
+    );
+    assert_eq!(recorded(), 2, "the version dropped again is a new record");
+    assert_eq!(settle(&approved_again(&folder.path().join("third"))), Ok(1));
+    assert_eq!(
+        recorded(),
+        2,
+        "the same drop recorded again is the same record"
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_an_outcome_that_cannot_be_recorded_holds_up_no_other() {
+    let (folder, audit, _) = removed_unrecorded(false).await;
+    let database = folder.path().join("private").join("apps.sqlite3");
+    let connection = nessa_local_database::rusqlite::Connection::open(&database).unwrap();
+    for app in ["calendar", "tasks"] {
+        connection
+            .execute(
+                "INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+                 VALUES (?1, ?2, 6)",
+                [app, &"a".repeat(64)],
+            )
+            .unwrap();
+    }
+    drop(connection);
+    let apps = reopened(&folder, &audit);
+    let before = events(&audit).len();
+    *audit.refuse_once_at.lock().unwrap() = Some(before);
+    assert_eq!(apps.settle_unrecorded(), Err(AppsError::AuditUnavailable));
+    let settled: Vec<String> = audit.records.lock().unwrap()[before..]
+        .iter()
+        .map(|record| record.app_id.clone())
+        .collect();
+    assert_eq!(settled, ["tasks", "notes"]);
+    assert_eq!(
+        apps.settle_unrecorded(),
+        Ok(1),
+        "only the refused one is owed"
+    );
+    assert_eq!(
+        audit.records.lock().unwrap().last().unwrap().app_id,
+        "calendar"
+    );
+}
