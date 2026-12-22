@@ -3,7 +3,7 @@ id: desktop-workspace-project-tab-places
 title: Keep each tab, parked tab and split in one place
 kind: statechart
 status: implemented
-sourceRevision: "c6a36456bfeb15eb5d3fff396bd3deb57d925daf"
+sourceRevision: "72600c72121828c6288d33cf3fef951d12c46401"
 parent: desktop-workspace
 summary: A project's tabs sit in its strip, or parked on the pill at the strip's
   right end. One function says which tab is shown, scoped to the shown project,
@@ -125,4 +125,5 @@ saved split when that split holds it, else alone). Within one project the
 panes stay as they are and become the followed tab's, so the view does not
 jump. An app's page has no project: with a project in front it opens
 beside the tab's chat, or the coordinator when the tab shows none, and joins that
-tab's layout.
+tab's layout. Switching gateways saves and restores the window's panes per
+gateway (`panesByWorkspace`), which is outside this model.
