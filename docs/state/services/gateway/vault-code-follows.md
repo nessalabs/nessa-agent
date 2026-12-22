@@ -3,7 +3,7 @@ id: vault-code-follows
 title: The account key follows the recovery code
 kind: statechart
 status: implemented
-sourceRevision: "6609a017c98d1bfc9115a657c593df97695fbc9e"
+sourceRevision: ec165639c1a32dd157ffa80e8f9da0eaa74736f9
 parent: gateway
 summary: One recovery code opens the vault and the cloud account. A new code
   marks the vault until the account key is locked to it too.
@@ -15,7 +15,7 @@ model:
   spec: tla/services/gateway/VaultCodeFollows.tla
   config: tla/services/gateway/VaultCodeFollows.cfg
 modelCheck:
-  sourceRevision: "6609a017c98d1bfc9115a657c593df97695fbc9e"
+  sourceRevision: ec165639c1a32dd157ffa80e8f9da0eaa74736f9
   checker: tlc-1.7.4
   date: 2026-12-22T10:01:12.662Z
   config: tla/services/gateway/VaultCodeFollows.cfg

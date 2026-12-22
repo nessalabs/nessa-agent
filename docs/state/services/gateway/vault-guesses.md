@@ -3,7 +3,7 @@ id: vault-guesses
 title: Counting wrong vault passwords
 kind: statechart
 status: implemented
-sourceRevision: "6609a017c98d1bfc9115a657c593df97695fbc9e"
+sourceRevision: ec165639c1a32dd157ffa80e8f9da0eaa74736f9
 parent: gateway
 summary: Every password try is counted before it is made. After five wrong tries
   the vault makes people wait, longer each time, and a restart starts the
@@ -19,7 +19,7 @@ model:
   spec: tla/services/gateway/VaultGuesses.tla
   config: tla/services/gateway/VaultGuesses.cfg
 modelCheck:
-  sourceRevision: "6609a017c98d1bfc9115a657c593df97695fbc9e"
+  sourceRevision: ec165639c1a32dd157ffa80e8f9da0eaa74736f9
   checker: tlc-1.7.4
   date: 2026-12-22T10:01:13.976Z
   config: tla/services/gateway/VaultGuesses.cfg
