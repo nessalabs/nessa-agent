@@ -35,7 +35,7 @@ const changes = (page: PublishedPage) => (
 )
 const screens: Record<string, (page: PublishedPage) => ReactNode> = {
   builders: (page) => (
-    <main style={{ maxWidth: 640, padding: 24 }}>
+    <main className="publish-page" style={{ maxWidth: 640, padding: 24 }}>
       <PageBuilders
         page={page}
         onMerge={nothing}

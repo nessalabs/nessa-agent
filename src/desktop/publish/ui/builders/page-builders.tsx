@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import type { HeldChange } from "../../../cloud/model/held"
 import type { Brought } from "../../model/bring"
@@ -18,9 +17,11 @@ import {
 import type { PageChange } from "../../model/page-change"
 import type { PublishedPage } from "../../model/page"
 import type { PagePerson } from "../../model/people"
+import { PersonRow } from "../person-row"
 import { draftName } from "./draft-bar"
 import { isBusy, PressNote } from "./press-note"
 import { useBroughtOnce, useBuilding, useEveryone } from "./use-building"
+import "../publish.css"
 import "./builders.css"
 
 interface PageBuildersProps {
@@ -57,18 +58,18 @@ function Builders({ page, onMerge, onOpenLink, onOpenArtifact }: PageBuildersPro
           ) : null}
           <PressNote note={note} />
           <ul
-            className="building-rows"
+            className="publish-rows"
             aria-label="Builders"
             aria-busy={read.kind === "reading"}
           >
             {read.kind === "read"
               ? buildersOf(read.value).map((builder) => (
-                  <Builder
+                  <PersonRow
                     key={builder.personId}
-                    builder={builder}
+                    person={builder}
                     {...(isOwner && builder.role !== "owner"
                       ? {
-                          isBusy: isBusy(change),
+                          disabled: isBusy(change),
                           onRemove: () =>
                             press({
                               kind: "remove_person",
@@ -128,7 +129,7 @@ function Invite({
   const isEmail = /^\S+@\S+$/.test(email.trim())
   return (
     <form
-      className="building-field"
+      className="publish-field"
       onSubmit={(event) => {
         event.preventDefault()
         if (isEmail && !isWaiting) onInvite(email.trim())
@@ -146,49 +147,6 @@ function Invite({
         Invite
       </Button>
     </form>
-  )
-}
-
-const standing: Readonly<Record<PagePerson["state"], string>> = {
-  joined: "Can build",
-  invited: "Invited",
-  waiting_for_key: "Waiting for you to approve them",
-}
-
-function Builder({
-  builder: { personId, name, role, state, here },
-  isBusy = false,
-  onRemove,
-}: {
-  builder: PagePerson
-  isBusy?: boolean
-  onRemove?: () => void
-}) {
-  return (
-    <li className="building-row">
-      <RandomAvatar className="building-avatar" seed={personId} name={name} />
-      <span className="building-row-text">
-        <span className="building-row-name">{name}</span>
-        <small>
-          {role === "owner"
-            ? "Owner"
-            : state === "joined" && here
-              ? "Here now"
-              : standing[state]}
-        </small>
-      </span>
-      {onRemove ? (
-        <button
-          type="button"
-          className="building-text"
-          aria-label={`Remove ${name}`}
-          disabled={isBusy}
-          onClick={onRemove}
-        >
-          Remove
-        </button>
-      ) : null}
-    </li>
   )
 }
 
@@ -254,7 +212,7 @@ function Drafts({
           {step.kind === "none" ? null : (
             <button
               type="button"
-              className="building-text"
+              className="publish-text"
               disabled={isWaiting}
               onClick={() =>
                 press({ kind: "close_draft", pageId, releaseId: step.draft.releaseId })

@@ -34,13 +34,7 @@ export function NoteWords({
       {again && !(isRetriedBelow && about === "press") ? (
         <>
           {" "}
-          <button
-            type="button"
-            className="building-text"
-            data-strong=""
-            data-inline=""
-            onClick={again}
-          >
+          <button type="button" className="building-again" onClick={again}>
             Try again
           </button>
         </>

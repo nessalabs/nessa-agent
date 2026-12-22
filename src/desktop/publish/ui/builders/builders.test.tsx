@@ -109,7 +109,7 @@ const tab = (
 )
 
 const names = () =>
-  [...document.querySelectorAll(".building-row-name")].map((each) => each.textContent)
+  [...document.querySelectorAll(".publish-row-name")].map((each) => each.textContent)
 
 describe("the two-changes box", () => {
   it("[BUILDUI-002|test|behind] says who published first and offers the merge", async () => {
@@ -217,6 +217,24 @@ describe("the Builders tab", () => {
     expect(names()).toEqual(["Maya", "Sam"])
     expect(document.querySelector("input")).toBeNull()
     expect(button(/^Remove/)).toBeUndefined()
+  })
+
+  it("[BUILDUI-003|test|waiting-builder] shows the number to compare for a builder waiting for access", async () => {
+    const { publish } = worldOf("build-builders")
+    const { source, show } = worldOf("build-builders", {
+      people: async (id, after) => {
+        const { people } = await publish.people(id, after)
+        return {
+          people: people.map((each) =>
+            each.role === "build"
+              ? { ...each, state: "waiting_for_key", here: false, checkCode: "7319" }
+              : each,
+          ),
+        }
+      },
+    })
+    await show(tab(await source.page(pageId)))
+    expect(shown()).toContain("Waiting for access · Number 7319")
   })
 
   it("[BUILDUI-003|test|whole-list] reads every part of a long list, and refuses one that repeats", async () => {

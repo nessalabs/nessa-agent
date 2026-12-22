@@ -1,5 +1,4 @@
 import { useEffect, type ReactNode } from "react"
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { Button } from "@nessa-ui/react/button"
 import { useClock } from "../../../../clock"
 import { ReadFailure } from "../../../teams/ui/read-failure"
@@ -7,6 +6,7 @@ import { ago } from "../../../workspace/model/decisions"
 import { clashStep, type ClashStep } from "../../model/building"
 import type { PageClash as Clash } from "../../model/clash"
 import type { PublishedPage } from "../../model/page"
+import { PersonAvatar } from "../person-row"
 import { ShareFrame } from "../share-frame"
 import { isBusy, PressNote } from "./press-note"
 import { useBuilding } from "./use-building"
@@ -45,7 +45,7 @@ export function PageClash({
   if (!step || step.kind === "settled")
     return (
       <ShareFrame title={page.name} onClose={onClose}>
-        <p className="building-lead" aria-busy="true">
+        <p className="publish-lead" aria-busy="true">
           Looking at what changed…
         </p>
       </ShareFrame>
@@ -75,7 +75,7 @@ export function PageClash({
         </>
       }
     >
-      <p className="building-lead">{leads[step.kind]}</p>
+      <p className="publish-lead">{leads[step.kind]}</p>
       <Changes clash={step.clash} isMerged={isMerged} />
       <PressNote note={note} isRetriedBelow />
     </ShareFrame>
@@ -98,7 +98,7 @@ function Changes({
 }) {
   const now = useClock()()
   return (
-    <ul className="building-rows">
+    <ul className="publish-rows">
       <Change
         personId={theirs.personId}
         who={theirs.by}
@@ -131,13 +131,13 @@ function Change({
   state: ReactNode
 }) {
   return (
-    <li className="building-row">
-      <RandomAvatar className="building-avatar" seed={personId} name={who} />
-      <span className="building-row-text">
-        <span className="building-row-name">{what ?? who}</span>
+    <li className="publish-row">
+      <PersonAvatar person={{ personId, name: who }} />
+      <span className="publish-row-text">
+        <span className="publish-row-name">{what ?? who}</span>
         <small>{what === undefined ? when : `${who} · ${when}`}</small>
       </span>
-      <span className="building-state">{state}</span>
+      <span className="publish-quiet">{state}</span>
     </li>
   )
 }

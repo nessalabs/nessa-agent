@@ -26,7 +26,7 @@ const state = (
   ),
 })
 const builders = (page: PublishedPage) => (
-  <div style={{ maxWidth: 640 }}>
+  <div className="publish-page" style={{ maxWidth: 640 }}>
     <PageBuilders
       page={page}
       onMerge={nothing}
