@@ -15,7 +15,14 @@ const opened: Extract<AccountKeyStanding, { kind: "open" }> = {
 }
 
 function refuse(
-  kind: "not_allowed" | "gone" | "wrong_code" | "locked" | "recovery_code_missing",
+  kind:
+    | "not_allowed"
+    | "gone"
+    | "wrong_code"
+    | "locked"
+    | "recovery_code_missing"
+    | "changed_since"
+    | "unavailable",
 ): never {
   throw new CloudRefused({ kind })
 }
@@ -64,21 +71,35 @@ function step(
         ? { kind: "locked", devices: standing.devices }
         : refuse("not_allowed")
     case "use_recovery_code":
-      if (standing.kind !== "locked" && standing.kind !== "waiting")
+      if (standing.kind === "none" || standing.kind === "open")
         return refuse("not_allowed")
-      return change.code.trim().toUpperCase() === sampleRecoveryCode
-        ? opened
-        : refuse("wrong_code")
+      return isSampleCode(change.code) ? opened : refuse("wrong_code")
+    case "accept_replaced":
+      if (standing.kind !== "replaced") return refuse("not_allowed")
+      return standing.version === change.version ? opened : refuse("unavailable")
     default:
+      if (standing.kind === "replaced") return refuse("changed_since")
       return standing.kind === "open" ? whileOpen(standing, change) : refuse("locked")
   }
+}
+
+function isSampleCode(typed: string): boolean {
+  return typed.trim().toUpperCase() === sampleRecoveryCode
 }
 
 function whileOpen(
   standing: Extract<AccountKeyStanding, { kind: "open" }>,
   change: Exclude<
     AccountKeyChange,
-    { kind: "create" | "ask_devices" | "confirm" | "stop_asking" | "use_recovery_code" }
+    {
+      kind:
+        | "create"
+        | "ask_devices"
+        | "confirm"
+        | "stop_asking"
+        | "use_recovery_code"
+        | "accept_replaced"
+    }
   >,
 ): AccountKeyStanding {
   switch (change.kind) {
@@ -99,6 +120,13 @@ function whileOpen(
       return standing.servers === "servers"
         ? { ...standing, servers: "changing" }
         : standing
+    case "replace_code": {
+      const { codeWaits, ...inPlace } = standing
+      if (!codeWaits) return standing
+      return change.old === "lost" || isSampleCode(change.old.typed)
+        ? inPlace
+        : refuse("wrong_code")
+    }
   }
 }
 

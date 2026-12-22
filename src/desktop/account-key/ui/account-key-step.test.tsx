@@ -361,6 +361,31 @@ describe("making the account key before something is kept private", () => {
     expect(ends).toEqual([{ kind: "ready" }])
   })
 
+  it("ACCOUNTKEY-011 replaced: asks who replaced the key before it goes on", async () => {
+    const { sent, ends } = await starts({ kind: "replaced", version: 2 })
+    expect(said()).toContain("Did you replace your key?")
+    expect(ends).toEqual([])
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 550)))
+    await press("Yes, it was me")
+    expect(sent.map(({ change }) => change.kind)).toEqual(["accept_replaced"])
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 replaced-meanwhile: never takes the lost create for an answer about the key", async () => {
+    let now: AccountKeyStanding = none
+    const { ends } = await starts(none, (source) => ({
+      ...source,
+      standing: async () => now,
+      change: async () => {
+        now = { kind: "replaced", version: 2 }
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    }))
+    expect(said()).toContain("Yes, it was me")
+    expect(said()).not.toContain("Try again")
+    expect(ends).toEqual([])
+  })
+
   it("ACCOUNTKEY-011 opening-closed: ends as cancelled", async () => {
     const { ends } = await starts({ kind: "locked", devices: [] })
     await act(async () =>

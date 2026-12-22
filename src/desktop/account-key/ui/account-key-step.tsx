@@ -12,8 +12,9 @@ import {
   type AccountKeyStepEnd,
 } from "../model/making"
 import type { HeardStanding } from "../model/who-can-unlock"
-import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { useAccountKey } from "./account-key"
 import { OpenHere } from "./open-here-dialog"
+import { CheckReplaced } from "./replaced-dialog"
 
 interface StepProps {
   readonly account: string
@@ -85,7 +86,7 @@ function Making({ account, onEnd }: StepProps) {
   if (refusal && told?.kind !== refusal.kind) setTold(refusal)
   if (view.kind === "make_code" && session.code === "unasked")
     setSession({ ...session, code: "asked" })
-  opensHere.current = view.kind === "open_here"
+  opensHere.current = view.kind === "open_here" || view.kind === "check_replaced"
 
   const create = useRef(() => {})
   create.current = () => send({ kind: "create" })
@@ -101,8 +102,9 @@ function Making({ account, onEnd }: StepProps) {
   }, [ready, onEnd])
 
   const cancel = () => onEnd({ kind: "cancelled" })
-  if (view.kind === "open_here")
-    return <OpenHere controls={withoutCreate(controls)} onClose={cancel} />
+  if (view.kind === "open_here") return <OpenHere controls={controls} onClose={cancel} />
+  if (view.kind === "check_replaced")
+    return <CheckReplaced controls={controls} onClose={cancel} />
   if (view.kind === "make_code")
     return (
       <VaultRecoveryCodeDialog
@@ -137,13 +139,6 @@ function Making({ account, onEnd }: StepProps) {
       onAgain={again && !rereading ? tryAgain(actions[again]) : undefined}
     />
   )
-}
-
-function withoutCreate(controls: AccountKeyControls): AccountKeyControls {
-  const { change } = controls
-  return change.kind !== "none" && change.change.kind === "create"
-    ? { ...controls, change: { kind: "none" } }
-    : controls
 }
 
 function Problem({

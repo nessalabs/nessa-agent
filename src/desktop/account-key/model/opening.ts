@@ -62,7 +62,7 @@ export function openingView(
 ): OpeningView {
   if (standing === undefined)
     return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "reading" }
-  if (standing.kind === "open" || standing.kind === "none") return { kind: "done" }
+  if (standing.kind !== "locked" && standing.kind !== "waiting") return { kind: "done" }
   const { devices } = standing
   const outcome = outcomeOf(change, refusal)
   const base: Asked = {
