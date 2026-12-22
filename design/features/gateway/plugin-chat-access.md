@@ -35,7 +35,10 @@ Sources:
 - A question an agent asks while it works on a plugin's message is the
   person's to answer. That agent does not get Nessa's own tools (publish a
   file, start a thread, change a setting) for that turn: they act as the
-  person, and the plugin is not them.
+  person, and the plugin is not them. A turn of the person's that a plugin
+  steers keeps the tools any turn has, and loses those only a turn the person
+  alone asked for has: starting a thread, changing a setting, asking for more
+  access.
 - What a plugin sent before its permission was turned off is not taken back:
   a turn it started in the person's chat runs on, and the person can stop it.
 - A message to a chat runs with that chat's access, full access included
@@ -97,6 +100,7 @@ Sources:
   - Limits of the permission: `an_app_with_all_chats_cannot_delete_a_persons_chat`,
     `an_apps_message_never_settles_a_question_asked_of_the_person`,
     `a_question_asked_in_an_apps_turn_is_the_persons_to_answer`,
+    `a_turn_an_app_steers_no_longer_acts_as_its_owner_alone`,
     `chats_an_app_starts_for_its_person_count_toward_its_limit`.
   - 002: `a_chat_kept_for_a_peer_is_not_there_for_an_app`: a plugin's session
     has a namespace of its own, so a copy of another person's shared chat is

@@ -406,7 +406,7 @@ function UserCaption({ message }: { message: TurnMessage }) {
     entries.push({
       key: "plugin",
       data: { "data-message-plugin": message.plugin },
-      node: <span>Sent by {appName(message.plugin)}</span>,
+      node: <span>Sent by {appName(message.plugin)}, a plugin</span>,
     })
   else if (message.app)
     entries.push({

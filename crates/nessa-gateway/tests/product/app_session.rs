@@ -224,6 +224,7 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
         "conversation_deleted",
         "channel_not_found",
         "capabilities_refused",
+        "app_limit_reached",
     ] {
         let response = failure("1", code);
         for method in [
@@ -239,6 +240,6 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
             assert!(!refused_a_change(method, &response), "{method} {code}");
         }
     }
-    let busy = failure("1", "app_limit_reached");
-    assert!(!refused_a_change("conversation.send", &busy));
+    let away = failure("1", "unavailable");
+    assert!(!refused_a_change("conversation.send", &away));
 }

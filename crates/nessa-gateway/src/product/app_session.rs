@@ -377,7 +377,6 @@ const MAX_TARGET_BYTES: usize = 128;
 
 fn target(frame: &RequestFrame) -> Option<String> {
     let named = match frame.method.as_str() {
-        "conversation.create" => frame.params.get("channelId"),
         "conversation.fork" => frame.params.get("sourceConversationId"),
         _ => frame.params.get("conversationId"),
     };
@@ -401,6 +400,7 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             "conversation_deleted",
             "channel_not_found",
             "capabilities_refused",
+            "app_limit_reached",
         ]
         .iter()
         .any(|code| refused_with(response, code))

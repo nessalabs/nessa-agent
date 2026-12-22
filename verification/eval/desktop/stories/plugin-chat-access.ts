@@ -151,7 +151,7 @@ export default story(
     await sender.waitFor()
     assert.equal(
       await sender.innerText(),
-      "Sent by Week helper",
+      "Sent by Week helper, a plugin",
       "APPCHATS-005 sender-is-the-plugin: the chat names the plugin above its message",
     )
     const seen = await owner.conversation.read(conversationId)

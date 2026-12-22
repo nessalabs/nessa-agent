@@ -1070,6 +1070,21 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-critical-sheet",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="team"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugins-section="team"] [data-plugin-add]').click()
+      await page.locator('[data-setup-critical="allChats"]').waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "settings-linked-devices",
     page: "/settings-preview.html?view=linked-devices",
     ready: '[data-linked="on"] [data-tunnel-more]',

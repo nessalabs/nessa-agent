@@ -5,8 +5,11 @@ use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{CurrentLease, InvocationRecord, SessionSnapshot},
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
+use nessa_sdk::domain::agent_execution::executions::{
+    ExecutionId, Initiation, Initiator, InvocationStage,
+};
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use std::sync::Arc;
 
 impl ConversationService {
@@ -51,4 +54,21 @@ pub(super) fn running_invocation(snapshot: &SessionSnapshot) -> Option<&Invocati
                 .last()
                 .is_some_and(|event| event.stage == InvocationStage::Running)
     })
+}
+
+pub(super) fn owner_alone_asked(
+    snapshot: &SessionSnapshot,
+    turn: &ExecutionId,
+    initiator: &Initiator,
+) -> bool {
+    matches!(initiator, Initiator::Owner)
+        && !snapshot.invocations.iter().any(|record| {
+            matches!(
+                record.request.user_message.sender(),
+                MessageSender::Plugin(_)
+            ) && record
+                .scheduling
+                .iter()
+                .any(|event| event.target.as_ref() == Some(turn))
+        })
 }

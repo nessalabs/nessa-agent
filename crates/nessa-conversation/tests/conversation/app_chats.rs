@@ -47,6 +47,17 @@ fn policy(credentials: &Arc<Credentials>) -> Arc<CedarConversationAccessPolicy> 
     )
 }
 
+struct AcceptingToolAudit;
+
+impl crate::application::AgentToolAudit for AcceptingToolAudit {
+    fn record(
+        &self,
+        _: crate::application::AgentToolAuditRecord,
+    ) -> crate::application::ConversationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
 struct Chats {
     fixture: Fixture,
     credentials: Arc<Credentials>,
@@ -120,6 +131,16 @@ impl Chats {
         id: &ConversationId,
         turn: &str,
     ) -> Result<(), ConversationError> {
+        self.says_as(who, id, turn, SubmissionMode::Queue).await
+    }
+
+    async fn says_as(
+        &self,
+        who: &str,
+        id: &ConversationId,
+        turn: &str,
+        mode: SubmissionMode,
+    ) -> Result<(), ConversationError> {
         self.fixture
             .service
             .submit_command(
@@ -134,7 +155,7 @@ impl Chats {
                     text: "hello".into(),
                     ..SubmittedMessage::default()
                 },
-                SubmissionMode::Queue,
+                mode,
             )
             .await
             .map(|_| ())
@@ -685,4 +706,57 @@ async fn owes_a_retry(chats: &Chats, id: &ConversationId) -> bool {
         .unwrap()
         .iter()
         .any(|mark| &mark.conversation_id == id && mark.failures > 0)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_appchats_003_a_turn_an_app_steers_no_longer_acts_as_its_owner_alone() {
+    let chats = Chats::with(AppCapability::AllChats);
+    let service = &chats.fixture.service;
+    service.bind_agent_tool_audit(Arc::new(AcceptingToolAudit));
+    let factory = &chats.fixture.source.factory;
+    factory
+        .inject_steers
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    factory
+        .native_steering
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (finish, gate) = tokio::sync::oneshot::channel();
+    *factory.execution_gate.lock().unwrap() = Some(gate);
+    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while factory.executions.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the person's turn runs");
+    let starts_a_thread = |attempt: &'static str| {
+        let id = id.clone();
+        async move {
+            let (_stop, stopped) = tokio::sync::watch::channel(false);
+            service
+                .admit_agent_tool(
+                    id,
+                    attempt.into(),
+                    "create_thread".into(),
+                    Some(new_id()),
+                    crate::application::AgentToolRequest {
+                        logical: attempt.into(),
+                        command: attempt.into(),
+                    },
+                    stopped,
+                )
+                .await
+        }
+    };
+    starts_a_thread("before").await.unwrap();
+    chats
+        .says_as(APP, &id, "steer", SubmissionMode::Steer)
+        .await
+        .unwrap();
+    assert!(matches!(
+        starts_a_thread("after").await,
+        Err(ConversationError::NotFound)
+    ));
+    finish.send(()).unwrap();
 }

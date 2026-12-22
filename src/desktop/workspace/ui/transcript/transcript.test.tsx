@@ -840,7 +840,7 @@ describe("a transcript", () => {
     })
     const senders = [...host.querySelectorAll<HTMLElement>("[data-message-plugin]")]
     expect(senders.map((sender) => sender.textContent)).toEqual([
-      "Sent by Semester notes",
+      "Sent by Semester notes, a plugin",
     ])
     expect(
       senders[0]?.closest(".workspace-message")?.querySelector(".workspace-bubble")

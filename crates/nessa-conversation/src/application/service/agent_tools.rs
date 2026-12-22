@@ -536,7 +536,8 @@ impl ConversationService {
             running_turn(&snapshot, &call).ok_or(ConversationError::Unavailable)?;
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
-        let owner_initiated = matches!(initiation.initiator(), Initiator::Owner);
+        let owner_initiated =
+            super::running::owner_alone_asked(&snapshot, &execution, initiation.initiator());
         let shared = match initiation.initiator() {
             Initiator::Shared(person) => Some(
                 PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,
