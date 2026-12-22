@@ -503,6 +503,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `workspace/ui/transcript/publish-ask-card.tsx`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
+  "Who can unlock my things", opening things on a new computer and approving one
+  ([rules](../design/features/desktop/who-can-unlock.md)) are
+  `src/desktop/account-key/`: pure models of what each standing says and offers,
+  the Settings row, and `AccountKeyApprovals`, which draws a waiting approval over
+  the whole window.
   The screens for building an app together
   ([rules](../design/features/desktop/building-together.md)) are in
   `publish/ui/builders/`: the Builders tab, the draft strip, the two-changes box

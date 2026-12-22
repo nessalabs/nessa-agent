@@ -20,6 +20,7 @@ import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
 import { sampleInstalledApps } from "../../installed-apps/adapters/sample-installed-apps"
+import { AccountKeyApprovals } from "../../account-key"
 import { CloudProvider } from "../../cloud"
 import {
   sampleCloud,
@@ -65,20 +66,27 @@ const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
 const directory = params.get("directory")
 
+const vaultLocked = params.get("vault") === "locked"
 const vaultFixture = Object.assign(
   new PretendVault("7391", view === "security-no-code" ? undefined : 1_798_000_000_000),
   {
-    state: "unlocked" as const,
-    biometrics: {
-      status: async () => ({ available: true, saved: true }),
-      unlock: async () => "unlocked" as const,
-      forget: async () => ({ available: true, saved: false }),
-    },
+    state: vaultLocked ? ("locked" as const) : ("unlocked" as const),
+    ...(vaultLocked
+      ? {}
+      : {
+          biometrics: {
+            status: async () => ({ available: true, saved: true }),
+            unlock: async () => "unlocked" as const,
+            forget: async () => ({ available: true, saved: false }),
+          },
+        }),
   },
 )
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
   <VaultProvider source={vaultFixture}>
-    <SettingsSurface {...props} />
+    <AccountKeyApprovals>
+      <SettingsSurface {...props} />
+    </AccountKeyApprovals>
   </VaultProvider>
 )
 

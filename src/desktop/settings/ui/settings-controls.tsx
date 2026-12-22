@@ -543,6 +543,7 @@ export function Choice<T extends string>({
   onChange: (next: T) => void
   label: string
   placeholder?: string
+  busy?: boolean
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const description = useContext(RowDescription)
   const available = useContext(RowAvailable)
