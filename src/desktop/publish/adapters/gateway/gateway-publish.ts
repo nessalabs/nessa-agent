@@ -218,7 +218,7 @@ export function gatewayPublish({
         on(gatewayOf(change), async (client) => {
           const call = await callFor(client, requestId, change)
           try {
-            await call(requestId)
+            await call(client.pages, requestId)
             if (change.kind === "merge") mergesAsked.set(change.pageId, now())
           } catch (cause) {
             throw await sharper(client, change, cause)

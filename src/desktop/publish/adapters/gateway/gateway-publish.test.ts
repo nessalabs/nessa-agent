@@ -1,5 +1,5 @@
 import { PageErrorCode } from "@nessa/client"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   sampleCloud,
   sampleCloudScene,
@@ -129,6 +129,33 @@ describe("what only a gateway can answer", () => {
     expect(asked).toHaveLength(1)
     const other = { kind: "take_down", pageId, over: 1 } as const
     expect((await refusedBy(source.change("press-1", other)))?.kind).toBe("not_allowed")
+  })
+
+  it("[CLOUDUI-012|test|same-press] a retry goes through the connection the window has now", async () => {
+    const { gateway, pageId } = gatewayWorld()
+    const closed = {
+      ...gateway.client,
+      pages: {
+        ...gateway.client.pages,
+        takeDown: vi.fn(async () => {
+          throw new Error("closed")
+        }),
+      },
+    }
+    let client = closed as typeof gateway.client
+    const source = gatewayPublish({
+      clientOf: async () => client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const { change } = await source.page(pageId)
+    const stop = { kind: "take_down", pageId, over: change } as const
+    expect((await refusedBy(source.change("press-1", stop)))?.kind).toBe("unanswered")
+    client = gateway.client
+    await source.change("press-1", stop)
+    expect(closed.pages.takeDown).toHaveBeenCalledTimes(1)
+    expect((await source.page(pageId)).state).toBe("down")
   })
 
   it("[CLOUDUI-013|test|merge-asks-the-chat] a merge lays the live version over yours and asks the app's chat once", async () => {
