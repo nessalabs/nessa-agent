@@ -6,7 +6,8 @@ export const probes = [
     document,
     name: "Save a new code without the mark",
     expectedRules,
-    mutate: (spec) => spec.replace("made + 1 /\\ relock' = TRUE", "made + 1 /\\ relock' = relock"),
+    mutate: (spec) =>
+      spec.replace("made + 1 /\\ relock' = TRUE", "made + 1 /\\ relock' = relock"),
   },
   {
     document,

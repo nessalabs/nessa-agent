@@ -24,7 +24,8 @@ export const probes = [
     document,
     name: "Trust the key store's save without reading it back",
     expectedRules: ["ComputerKeyIsKept"],
-    mutate: (spec) => spec.replace('/\\ step = "saved" /\\ stored = held', '/\\ step = "saved"'),
+    mutate: (spec) =>
+      spec.replace('/\\ step = "saved" /\\ stored = held', '/\\ step = "saved"'),
   },
   {
     document,
