@@ -654,6 +654,7 @@ export type LivePage = {
   readonly keysNeeded?: readonly (KeyRef)[]
   readonly movedFrom?: RoomId
   readonly waitsForContent?: boolean
+  readonly hasContent?: boolean
 }
 
 export type LivePerson = {
@@ -1672,6 +1673,10 @@ export type DownloadFileToCopyPath = {
   readonly digest: Digest
 }
 
+export type ForgetPagesPath = {
+  readonly account: AccountId
+}
+
 export type ReadPagePath = {
   readonly page: PageId
 }
@@ -2175,6 +2180,13 @@ export type Operations = {
     readonly answer: Bytes
     readonly refusal: InvalidRequest | SignInRequired | CopiesOff | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
   }
+  forgetPages: {
+    readonly path: ForgetPagesPath
+    readonly query: null
+    readonly body: null
+    readonly answer: null
+    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+  }
   readPage: {
     readonly path: ReadPagePath
     readonly query: null
@@ -2630,6 +2642,11 @@ export const routes = {
     "method": "GET",
     "path": "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
     "status": 200
+  },
+  "forgetPages": {
+    "method": "POST",
+    "path": "/_api/v1/pages/accounts/{account}/forget",
+    "status": 204
   },
   "readPage": {
     "method": "GET",

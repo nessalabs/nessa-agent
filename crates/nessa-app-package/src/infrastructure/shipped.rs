@@ -10,16 +10,28 @@ struct Bundle {
     assets: &'static [(&'static str, &'static [u8])],
 }
 
-const BUNDLES: &[Bundle] = &[Bundle {
-    app: "student-workspace",
-    manifest: include_bytes!(
-        "../../../../packages/nessa-client/examples/student-workspace/manifest.json"
-    ),
-    assets: &[(
-        "index.html",
-        include_bytes!("../../../../packages/nessa-client/examples/student-workspace/index.html"),
-    )],
-}];
+const BUNDLES: &[Bundle] = &[
+    Bundle {
+        app: "student-workspace",
+        manifest: include_bytes!(
+            "../../../../packages/nessa-client/examples/student-workspace/manifest.json"
+        ),
+        assets: &[(
+            "index.html",
+            include_bytes!(
+                "../../../../packages/nessa-client/examples/student-workspace/index.html"
+            ),
+        )],
+    },
+    Bundle {
+        app: "experiments",
+        manifest: include_bytes!("../../shipped/experiments/manifest.json"),
+        assets: &[(
+            "index.html",
+            include_bytes!("../../shipped/experiments/index.html"),
+        )],
+    },
+];
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum ShippedRefusal {

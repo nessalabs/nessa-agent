@@ -3,10 +3,12 @@
 use std::path::Path;
 
 use nessa_app_package::{
-    AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
-    LoweredTrust, PackageManifest, StoreError, TeamRules, VerifiedPackage,
+    AppEnding, AppRecord, AppSetup, AppsRequester, DroppedApproval, InstalledApp,
+    InstalledAppStore, LoweredTrust, PackageManifest, RecordKey, RecordPage, RecordPrefix,
+    RecordValue, RecordWriter, StoreError, TeamRules, VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
+use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
 use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::source_request::HeldRequest;
@@ -15,6 +17,7 @@ use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
 
 use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
+use crate::installed_apps::records::{AppRecords, RecordsRefusal};
 
 pub struct SqliteAppStore {
     store: InstalledAppStore,
@@ -41,6 +44,59 @@ fn refusal(error: StoreError) -> StoreRefusal {
             tracing::error!(error = ?other, "the installed-app store refused");
             StoreRefusal::Unavailable
         }
+    }
+}
+
+fn records_refusal(error: StoreError) -> RecordsRefusal {
+    match error {
+        StoreError::Record(refused) => RecordsRefusal::Record(refused),
+        StoreError::RecordsExhausted => RecordsRefusal::Record(RecordRefusal::Exhausted),
+        other => RecordsRefusal::Store(refusal(other)),
+    }
+}
+
+impl AppRecords for SqliteAppStore {
+    fn records(
+        &mut self,
+        app: &ExtensionAppId,
+        prefix: &RecordPrefix,
+        after: Option<Cursor>,
+    ) -> Result<RecordPage, RecordsRefusal> {
+        self.store
+            .records(app, prefix, after)
+            .map_err(records_refusal)
+    }
+
+    fn record(
+        &mut self,
+        app: &ExtensionAppId,
+        key: &RecordKey,
+    ) -> Result<Option<AppRecord>, RecordsRefusal> {
+        self.store.record(app, key).map_err(records_refusal)
+    }
+
+    fn write_record(
+        &mut self,
+        app: &ExtensionAppId,
+        key: &RecordKey,
+        value: &RecordValue,
+        expected: Expected,
+        writer: &RecordWriter,
+    ) -> Result<u64, RecordsRefusal> {
+        self.store
+            .write_record(app, key, value, expected, writer)
+            .map_err(records_refusal)
+    }
+
+    fn delete_record(
+        &mut self,
+        app: &ExtensionAppId,
+        key: &RecordKey,
+        expected: Expected,
+    ) -> Result<Option<u64>, RecordsRefusal> {
+        self.store
+            .delete_record(app, key, expected)
+            .map_err(records_refusal)
     }
 }
 

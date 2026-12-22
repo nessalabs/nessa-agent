@@ -33,6 +33,7 @@ import {
   Transcript,
   useConversation,
   useOwnerAsks,
+  waitsOnPerson,
   textContent,
   toEditor,
 } from "../../conversation"
@@ -406,7 +407,7 @@ export function App({
     id: item.id,
     title: item.title,
     closeable: true,
-    ...(item.serverConversationId && asks.has(item.serverConversationId)
+    ...(item.serverConversationId && waitsOnPerson(asks.get(item.serverConversationId))
       ? { badgeCount: 1 }
       : {}),
     icon: (

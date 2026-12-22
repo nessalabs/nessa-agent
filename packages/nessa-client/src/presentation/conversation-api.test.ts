@@ -2009,12 +2009,20 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     settledBy: "auto_pick",
     atMs: 9,
   }
+  const sentBack = {
+    state: "returned",
+    reason: "The rule covers it.",
+    settledBy: "helper",
+    atMs: 4,
+  }
   for (const decisions of [
     [{ ask, autoPickDueAtMs: 300_005 }],
     [{ ask, autoPickPaused: true }],
     [{ ask, outcome: picked }],
     [{ ask, outcome: { ...picked, choice: 1, settledBy: "pill" } }],
     [{ ask, outcome: { state: "withdrawn", atMs: 3 } }],
+    [{ ask, outcome: sentBack, canShowAnyway: true }],
+    [{ ask, outcome: sentBack }],
   ])
     await expect(reading(decisions)).resolves.toEqual({ decisions, complete: true })
   const { autoPick: _, ...unallowed } = ask
@@ -2025,6 +2033,13 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     ["due once decided", [{ ask, outcome: picked, autoPickDueAtMs: 1 }]],
     ["picked not the recommended", [{ ask, outcome: { ...picked, choice: 1 } }]],
     ["picked where not allowed", [{ ask: unallowed, outcome: picked }]],
+    ["shown anyway while open", [{ ask, canShowAnyway: true }]],
+    ["shown anyway once decided", [{ ask, outcome: picked, canShowAnyway: true }]],
+    [
+      "shown anyway from a person's return",
+      [{ ask, outcome: { ...sentBack, settledBy: "pill" }, canShowAnyway: true }],
+    ],
+    ["shown anyway when not", [{ ask, outcome: sentBack, canShowAnyway: false }]],
     ["no settler", [{ ask, outcome: { ...picked, settledBy: undefined } }]],
     ["an unknown settler", [{ ask, outcome: { ...picked, settledBy: "robot" } }]],
     [
@@ -3275,12 +3290,24 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
         by: "you",
         against: true,
         taught: "Said “Keep Fridays quiet”",
+        canShowAnyway: false,
       },
     ],
     proposals: [],
     guesses: [],
-    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
+    helper: {
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      rev: 1,
+    },
+    notes: [],
     truncated: false,
+    notesTruncated: false,
   }
   const request = vi
     .fn()
@@ -3374,16 +3401,60 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
   const changeResult = { projectId: "payments", rule, truncated: false }
   const helperResult = {
     helper: {
-      defaults: { askWhy: true, ruleQuestions: true },
-      own: { askWhy: true, ruleQuestions: false },
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      own: {
+        screen: true,
+        sendBack: true,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: false,
+      },
       rev: 2,
     },
   }
+  const queueResult = {
+    screening: 1,
+    returned: [
+      {
+        conversationId: "11111111-1111-4111-8111-111111111111",
+        askId: "a".repeat(32),
+        question: "Use Redis?",
+        why: "Already decided.",
+        atMs: 1_000,
+      },
+    ],
+    answered: [],
+    truncated: false,
+  }
+  const showAnywayResult = {
+    ask: {
+      askId: "b".repeat(32),
+      question: "Use Redis?",
+      choices: [
+        { label: "Redis", consequence: "Fast." },
+        { label: "Postgres", consequence: "Simple." },
+      ],
+      recommended: 0,
+      reason: "Fast.",
+      askedAtMs: 2_000,
+      shownAtMs: 2_000,
+    },
+  }
+  const forgetResult = { deleted: true }
   const request = vi
     .fn()
     .mockResolvedValueOnce(rulesResult)
     .mockResolvedValueOnce(changeResult)
     .mockResolvedValueOnce(helperResult)
+    .mockResolvedValueOnce(queueResult)
+    .mockResolvedValueOnce(showAnywayResult)
+    .mockResolvedValueOnce(forgetResult)
   const api = createConversationApi({ request }, () => "generated")
 
   await expect(
@@ -3439,4 +3510,24 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
       baseRev: 0,
     }),
   ).rejects.toThrow(TypeError)
+
+  await expect(api.decisionHelperQueue("payments")).resolves.toEqual(queueResult)
+  expect(request).toHaveBeenNthCalledWith(4, "decision.helperQueue", {
+    projectId: "payments",
+  })
+
+  await expect(
+    api.showDecisionAnyway("11111111-1111-4111-8111-111111111111", "a".repeat(32)),
+  ).resolves.toEqual(showAnywayResult)
+  expect(request).toHaveBeenNthCalledWith(5, "decision.showAnyway", {
+    conversationId: "11111111-1111-4111-8111-111111111111",
+    askId: "a".repeat(32),
+  })
+  await expect(api.showDecisionAnyway("bad-id", "a".repeat(32))).rejects.toThrow(
+    TypeError,
+  )
+
+  await expect(api.forgetDecisionNote("note_1")).resolves.toEqual(forgetResult)
+  expect(request).toHaveBeenNthCalledWith(6, "decision.forgetNote", { noteId: "note_1" })
+  await expect(api.forgetDecisionNote("")).rejects.toThrow(TypeError)
 })

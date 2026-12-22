@@ -1,4 +1,5 @@
 import type { Decision, WaitingDecision } from "../../workspace"
+import { stateOf } from "../../workspace/model/decisions"
 import type { SentMessage } from "../../workspace/model/decisions-viewer"
 
 export type QuestionRecord =
@@ -21,6 +22,7 @@ export type QuestionView =
   | { readonly kind: "returned"; readonly reason: string }
   | { readonly kind: "replaced" }
   | { readonly kind: "withdrawn" }
+  | { readonly kind: "screening" }
   | { readonly kind: "elsewhere" }
   | { readonly kind: "forgotten" }
 
@@ -46,6 +48,7 @@ export function questionView({
   const found = decisions?.find((each) => each.ask.askId === askId)
   if (found) {
     const outcome = found.outcome
+    if (stateOf(found) === "screening") return { kind: "screening" }
     if (outcome.state === "waiting") return { kind: "elsewhere" }
     if (outcome.state === "returned") return { kind: "returned", reason: outcome.reason }
     if (outcome.state === "replaced") return { kind: "replaced" }

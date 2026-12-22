@@ -21,10 +21,11 @@ use super::{
 };
 use crate::application::service::settle::SettleAttempt;
 use crate::application::{
-    AgentPlace, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-    ConversationAgents, ConversationCaller, ConversationDependencies, ConversationError,
-    ConversationLimits, ConversationRepository, ConversationService, ConversationSummaries,
-    HelperSettingsChange, HelperSettingsKey, StoredRuleSource,
+    AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
+    ConversationError, ConversationLimits, ConversationRepository, ConversationService,
+    ConversationSummaries, FolderRefusal, HelperSettingsChange, HelperSettingsKey,
+    StoredRuleSource,
 };
 use crate::conversation_test_support::{
     claude_erasers, in_process_environment, runtime_message_commit_clock, AcceptingAudit,
@@ -78,6 +79,42 @@ impl DecisionHelperHook for RecordingHook {
     }
 }
 
+type ProjectFile = Arc<Mutex<Option<Result<Vec<u8>, FolderRefusal>>>>;
+
+struct ScriptedFolders {
+    local: LocalChannelFolders,
+    project_file: ProjectFile,
+}
+
+impl ChannelFolders for ScriptedFolders {
+    fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        self.local.accept_folder(chosen)
+    }
+    fn accept_resource(&self, path: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        self.local.accept_resource(path)
+    }
+    fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
+        self.local.make(id)
+    }
+    fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal> {
+        self.local.let_go(id)
+    }
+    fn read_beneath(
+        &self,
+        folder: &ChannelPath,
+        relative: &str,
+        most_bytes: usize,
+    ) -> Result<Vec<u8>, FolderRefusal> {
+        match self.project_file.lock().unwrap().clone() {
+            Some(scripted) => scripted.map(|mut bytes| {
+                bytes.truncate(most_bytes);
+                bytes
+            }),
+            None => self.local.read_beneath(folder, relative, most_bytes),
+        }
+    }
+}
+
 struct Harness {
     _dir: tempfile::TempDir,
     store: Arc<LocalConversationStore>,
@@ -86,6 +123,7 @@ struct Harness {
     service: ConversationService,
     hook: Arc<RecordingHook>,
     now_ms: u64,
+    project_file: ProjectFile,
 }
 
 struct ChannelAwareAgentSource {
@@ -249,7 +287,11 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
     if let Some(reader) = group_reader {
         service.bind_group_closure(reader);
     }
-    let folders = Arc::new(LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap());
+    let project_file = Arc::new(Mutex::new(None));
+    let folders = Arc::new(ScriptedFolders {
+        local: LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap(),
+        project_file: Arc::clone(&project_file),
+    });
     service.bind_channels(channels.clone(), folders);
     let hook = Arc::new(RecordingHook::default());
     service.bind_decision_helper_hook(hook.clone());
@@ -261,6 +303,7 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
         service,
         hook,
         now_ms,
+        project_file,
     }
 }
 
@@ -299,6 +342,39 @@ async fn create_conversation(
     ConversationRepository::create(store, conversation)
         .await
         .unwrap();
+}
+
+async fn create_helper_conversation(
+    store: &LocalConversationStore,
+    org: &str,
+    principal: &str,
+    now_ms: u64,
+) -> ConversationId {
+    let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
+    let owner = Owner::person(
+        OrganizationId::new(org).unwrap(),
+        PrincipalId::new(principal).unwrap(),
+    );
+    let creation = Creation::new(
+        owner,
+        PrincipalId::new(principal).unwrap(),
+        "decision-helper".into(),
+        format!("helper-create-{id}"),
+        now_ms.saturating_sub(1_000),
+    )
+    .unwrap();
+    let conversation = Conversation::new(
+        id.clone(),
+        creation,
+        AgentId::parse("claude").unwrap(),
+        ConversationModelId::new("claude-sonnet-4").unwrap(),
+        ConversationApprovalMode::Ask,
+    )
+    .with_role(crate::domain::ConversationRole::DecisionHelper);
+    ConversationRepository::create(store, conversation)
+        .await
+        .unwrap();
+    id
 }
 
 fn sample_ask(
@@ -343,6 +419,9 @@ fn sample_ask(
         assumptions,
         asked_of: Some("owner".into()),
         kind: OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     }
 }
 
@@ -534,7 +613,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
         .service
         .change_rule_as_helper(
             caller("org", "kai", "helper-confirm"),
-            &coord_id,
+            &create_helper_conversation(&h.store, "org", "kai", 2_000_000).await,
             RuleChangeRequest {
                 project_id: channel_id.as_str().into(),
                 op: RuleChangeOp::Confirm,
@@ -555,7 +634,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
         .service
         .change_rule_as_helper(
             caller("org", "kai", "helper-propose"),
-            &coord_id,
+            &create_helper_conversation(&h.store, "org", "kai", 2_000_000).await,
             RuleChangeRequest {
                 project_id: channel_id.as_str().into(),
                 op: RuleChangeOp::Propose,
@@ -804,7 +883,7 @@ async fn spec_prul_003_cas_rejects_stale_proposal_and_edit() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "p1"),
-            &chat,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::Propose,
@@ -1147,6 +1226,18 @@ async fn spec_prul_006_auto_pick_refused_after_rule_change() {
         .rule
         .unwrap();
 
+    h.service
+        .set_helper_settings(
+            caller("org", "owner", "screen-off"),
+            None,
+            HelperSettingsChange::Set {
+                key: HelperSettingsKey::Screen,
+                value: false,
+            },
+            1,
+        )
+        .await
+        .unwrap();
     let ask_id = "d".repeat(32);
     let ask = sample_ask(
         &ask_id,
@@ -1288,7 +1379,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-no-guess"),
-            &chat,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1336,7 +1427,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-1"),
-            &chat,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1403,7 +1494,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-2-blocked"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1462,7 +1553,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-after-decline"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1520,7 +1611,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-setting-off"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1808,7 +1899,7 @@ async fn spec_prul_001_default_project_multi_user_isolation() {
         .service
         .change_rule_as_helper(
             caller("org", "alice", "alice-q1"),
-            &alice_chat,
+            &create_helper_conversation(&h.store, "org", "alice", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1834,7 +1925,7 @@ async fn spec_prul_001_default_project_multi_user_isolation() {
         .service
         .change_rule_as_helper(
             caller("org", "bob", "bob-q1"),
-            &bob_chat,
+            &create_helper_conversation(&h.store, "org", "bob", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1961,7 +2052,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-existing"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2044,7 +2135,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-long"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2152,7 +2243,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-shadow"),
-            &chat3,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2183,7 +2274,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-erase"),
-            &chat4,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2214,7 +2305,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-withdraw"),
-            &chat5,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2281,7 +2372,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-limit"),
-            &chat6,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2463,7 +2554,7 @@ async fn spec_prul_008_overview_proposals_cap_and_next_question_no_starvation() 
     h.service
         .change_rule_as_helper(
             caller("org", "bob", "bob-private-q"),
-            &bob_coord,
+            &create_helper_conversation(&h.store, "org", "bob", 2_000_000).await,
             RuleChangeRequest {
                 project_id: bob_ch_id.as_str().into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2516,7 +2607,7 @@ async fn spec_prul_008_overview_proposals_cap_and_next_question_no_starvation() 
         .service
         .change_rule_as_helper(
             caller("org", "alice", "alice-ch-q"),
-            &alice_coord,
+            &create_helper_conversation(&h.store, "org", "alice", 2_000_000).await,
             RuleChangeRequest {
                 project_id: alice_ch1_id.as_str().into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2943,7 +3034,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-deny-confirm"),
-            &chat_confirm,
+            &create_helper_conversation(&h_denied.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3021,7 +3112,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-deny-decline"),
-            &chat_decline,
+            &create_helper_conversation(&h_denied.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3122,7 +3213,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
             .service
             .change_rule_as_helper(
                 caller("org", "owner", &format!("q-cedar-{idx}")),
-                &chat,
+                &create_helper_conversation(&h_cedar.store, "org", "owner", 2_000_000).await,
                 RuleChangeRequest {
                     project_id: "default".into(),
                     op: RuleChangeOp::AskQuestion,
@@ -3252,7 +3343,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-ch-unauth"),
-            &ch_chat,
+            &create_helper_conversation(&h_cedar.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: ch_id.as_str().into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3409,7 +3500,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-wrong-rev"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3434,7 +3525,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-missing-rule"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3459,7 +3550,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-rev1"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3577,7 +3668,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-rev2"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3761,3 +3852,6 @@ async fn spec_prul_004_project_rules_filters_by_rule_id() {
         Some(r1.id.as_str())
     );
 }
+
+#[path = "decision_helper.rs"]
+mod decision_helper;

@@ -3,10 +3,11 @@ use super::owned_threads::CREATE_STEP;
 use super::running::running_turn;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
-    RequestShape, ThreadAccess,
+    is_record_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
+    AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
+    AppHoldings, DecisionsRead, RequestShape, ThreadAccess,
 };
+use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
@@ -83,6 +84,28 @@ pub(super) enum AnswerState {
 }
 
 impl ConversationService {
+    pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
+        let _ = self.inner.app_holdings.set(holdings);
+    }
+
+    async fn app_holds(
+        &self,
+        source: &ConversationId,
+    ) -> Result<Vec<AppCapability>, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), source)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let Some(app) = record.made_for() else {
+            return Ok(Vec::new());
+        };
+        self.inner
+            .app_holdings
+            .get()
+            .ok_or(ConversationError::Unavailable)?
+            .holds(app)
+            .await
+    }
+
     pub(super) async fn recover_answer(
         &self,
         id: &ConversationId,
@@ -221,17 +244,19 @@ impl ConversationService {
         ) {
             previous = self.inner.summaries.load(conversation).await?;
         }
-        let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
-        let replaced = next.settled().cloned();
         let project_id = self.project_id_of(conversation).await?;
         self.validate_ask_rule_bases(record.organization(), &project_id, record.owner(), &ask)
             .await?;
+        let entered_screening = self
+            .prepare_ask_screening(&record, &project_id, asked_of, &mut ask)
+            .await;
+        let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
+        let replaced = next.settled().cloned();
         self.inner
             .summaries
             .record(conversation, next, &project_id, None)
             .await?;
         self.inner.live_changes.publish(conversation);
-        // Measured only: settings that cannot be read leave them off the trace.
         let settings = self
             .inner
             .summaries
@@ -244,6 +269,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), conversation, &replaced);
             self.on_rule_question_settled(conversation, &project_id, &replaced, None)
                 .await;
+            self.after_ask_settled(conversation, &replaced);
         }
         self.inner.decision_traces.asked(
             &self.telemetry(),
@@ -252,7 +278,17 @@ impl ConversationService {
             &ask,
             settings,
         );
-        self.inner.auto_pick_wakeup.notify_one();
+        if entered_screening {
+            self.spawn_screen_turn(
+                conversation.clone(),
+                record.organization().clone(),
+                project_id,
+                asked_of.clone(),
+                ask,
+            );
+        } else {
+            self.inner.auto_pick_wakeup.notify_one();
+        }
         Ok(AccessRequestOutcome::Asked)
     }
 
@@ -561,6 +597,11 @@ impl ConversationService {
             }
             None => true,
         };
+        let app_holds = if is_record_tool(&tool) {
+            Some(self.app_holds(&source).await?)
+        } else {
+            None
+        };
         // The snapshot fixes provenance; current metadata fixes resource
         // authority. In particular, a fence may have landed during live()
         // or snapshot(). Read it last, directly before synchronous Cedar.
@@ -587,6 +628,7 @@ impl ConversationService {
             principal: asked_as,
             owner_initiated,
             conversation: &conversation,
+            is_helper: record.is_decision_helper(),
         };
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
@@ -601,6 +643,13 @@ impl ConversationService {
                 | super::transcript::ATTACHMENT => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 super::PROJECT_RULES_TOOL => AccessAction::ProjectRulesRead,
+                super::DECISION_SCREEN_TOOL => AccessAction::DecisionScreen,
+                super::HELPER_READ_PROJECT_CONTEXT_TOOL
+                | super::HELPER_READ_CHAT_TOOL
+                | super::HELPER_LIST_PROJECT_ARTIFACTS_TOOL
+                | super::HELPER_READ_PROJECT_ARTIFACT_TOOL
+                | super::HELPER_NOTES_EDIT_TOOL
+                | super::HELPER_PROPOSE_RULE_TOOL => AccessAction::HelperContextRead,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,
@@ -608,11 +657,15 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
+                record if is_record_tool(record) => AccessAction::AppRecords,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),
             held: None,
-            request: RequestShape::default(),
+            request: RequestShape {
+                app_holds: app_holds.as_deref(),
+                ..RequestShape::default()
+            },
             target: None,
         });
         let decision = match (decision, &closed) {
@@ -753,6 +806,7 @@ impl ConversationService {
             execution,
             lease,
             asked_of,
+            made_for: record.made_for().cloned(),
         })
     }
 }

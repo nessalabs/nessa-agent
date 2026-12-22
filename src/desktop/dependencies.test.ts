@@ -730,6 +730,17 @@ describe("the window's workspace", () => {
     const { workspace, decisionInsights } = createDesktopDependencies({
       gateway: async () => ({
         ...gateway.client,
+        conversation: {
+          ...gateway.client.conversation,
+          decisionHelperQueue: async () => ({
+            screening: 0,
+            returned: [],
+            answered: [],
+            truncated: false,
+          }),
+          showDecisionAnyway: vi.fn(),
+          forgetDecisionNote: vi.fn(),
+        },
         mcpApps: {} as McpAppsApi,
         ...settingsParts,
       }),

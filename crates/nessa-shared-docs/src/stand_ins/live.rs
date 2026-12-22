@@ -90,6 +90,7 @@ impl World {
             keys_needed: None,
             moved_from: page.moved_from.clone().filter(|_| owns),
             waits_for_content: owns.then_some(page.waits),
+            has_content: owns.then_some(page.waits || room.head > 0),
         }
     }
 

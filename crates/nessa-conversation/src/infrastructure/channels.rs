@@ -19,6 +19,7 @@ use nessa_protocol::{
     agents::AgentId,
     conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
 };
+use std::io::Read;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -1349,6 +1350,28 @@ impl ChannelFolders for LocalChannelFolders {
             return None;
         }
         super::project_icons::read(&path, relative)
+    }
+
+    fn read_beneath(
+        &self,
+        folder: &ChannelPath,
+        relative: &str,
+        most_bytes: usize,
+    ) -> Result<Vec<u8>, FolderRefusal> {
+        let (folder, _) = Self::resolve(folder)?;
+        let (path, metadata) = Self::resolve(&kept(folder.join(relative))?)?;
+        if !path.starts_with(&folder) || !metadata.is_file() {
+            return Err(FolderRefusal::Refused);
+        }
+        let mut bytes = Vec::with_capacity(most_bytes);
+        std::fs::File::open(&path)
+            .and_then(|file| file.take(most_bytes as u64).read_to_end(&mut bytes))
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::NotFound => FolderRefusal::NotFound,
+                std::io::ErrorKind::PermissionDenied => FolderRefusal::Refused,
+                _ => FolderRefusal::Unavailable,
+            })?;
+        Ok(bytes)
     }
 }
 

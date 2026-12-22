@@ -87,6 +87,7 @@ async fn bind_bounded(
 fn source(parent: &ConversationId, execution: &str, request: &str) -> AgentToolSource {
     AgentToolSource {
         asked_of: caller(request).principal_id,
+        made_for: None,
         caller: caller(request),
         source: parent.clone(),
         execution: ExecutionId::new(execution).unwrap(),
@@ -2000,6 +2001,7 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
                 AgentToolSource {
                     asked_of: recovery_caller_in_org(org, &format!("create-child-{org}"))
                         .principal_id,
+                    made_for: None,
                     caller: recovery_caller_in_org(org, &format!("create-child-{org}")),
                     source: parent.clone(),
                     execution: ExecutionId::new(parent_execution.clone()).unwrap(),

@@ -14,6 +14,7 @@ import {
 } from "react"
 import type { DecisionSource } from "../../application/ports"
 import type { Decision } from "../../model/decisions"
+import type { OwnerAsk } from "../../model/workspace-index"
 import {
   readAnswered,
   readAsked,
@@ -74,11 +75,10 @@ class DecisionReads {
     return found
   }
 
-  /** Something shows `sessionId`'s decisions while its ask is `askId`; the returned function says it stopped. */
-  watch(sessionId: string, askId: string | undefined): () => void {
+  watch(sessionId: string, asked: string | undefined): () => void {
     const count = this.watching.get(sessionId) ?? 0
     this.watching.set(sessionId, count + 1)
-    if (count === 0 || this.asked.get(sessionId) !== askId) this.read(sessionId, askId)
+    if (count === 0 || this.asked.get(sessionId) !== asked) this.read(sessionId, asked)
     return () => {
       const left = (this.watching.get(sessionId) ?? 1) - 1
       if (left > 0) this.watching.set(sessionId, left)
@@ -98,9 +98,9 @@ class DecisionReads {
     for (const sessionId of this.watching.keys()) this.retry(sessionId)
   }
 
-  private read(sessionId: string, askId: string | undefined) {
+  private read(sessionId: string, asked: string | undefined) {
     const current = ++this.reads
-    this.asked.set(sessionId, askId)
+    this.asked.set(sessionId, asked)
     this.set(sessionId, readAsked(this.held.get(sessionId), current))
     return this.source.decisions(sessionId).then(
       (decisions) => {
@@ -152,6 +152,10 @@ export function useRefreshDecisions(): () => void {
   return useContext(DecisionsContext)?.refresh ?? nothingToRefresh
 }
 
+function askKey(ask: OwnerAsk | undefined): string | undefined {
+  return ask && `${ask.askId} ${ask.shownAtMs ?? ""}`
+}
+
 const noRead = () => Promise.resolve(undefined)
 
 export function useReadDecisionsNow(): (
@@ -182,13 +186,13 @@ const unsubscribed = () => () => {}
  */
 export function useDecisions(sessionId: string): DecisionsRead {
   const reads = useContext(DecisionsContext)
-  const askId = useWorkspaceSelector(
-    (state) => selectSession(state, sessionId)?.ask?.askId,
+  const asked = useWorkspaceSelector((state) =>
+    askKey(selectSession(state, sessionId)?.ask),
   )
   const held = useSyncExternalStore(reads?.subscribe ?? unsubscribed, () =>
     reads?.get(sessionId),
   )
-  useEffect(() => reads?.watch(sessionId, askId), [reads, sessionId, askId])
+  useEffect(() => reads?.watch(sessionId, asked), [reads, sessionId, asked])
   const retry = useMemo(() => () => reads?.retry(sessionId), [reads, sessionId])
   if (!reads) return { state: "none" }
   if (!held) return { state: "reading", retry }
@@ -208,7 +212,7 @@ export function useDecisionRecords(
     key
       .split("\n")
       .map((sessionId) =>
-        sessionId ? (selectSession(state, sessionId)?.ask?.askId ?? "") : "",
+        sessionId ? (askKey(selectSession(state, sessionId)?.ask) ?? "") : "",
       )
       .join("\n"),
   )
