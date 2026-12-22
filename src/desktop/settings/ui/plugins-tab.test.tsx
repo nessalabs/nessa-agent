@@ -31,6 +31,8 @@ import { wholeAppView } from "../../installed-apps/model/app-views"
 
 const hostWindow = vi.hoisted(() => ({
   acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
+  installedAppHasCredential: vi.fn(async (_appId: string) => false),
+  handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
 }))
 vi.mock("../../../host", async (original) => ({
   ...(await original<typeof import("../../../host")>()),
@@ -1075,6 +1077,7 @@ it("[PLUGIN-019|test|one-change-at-a-time] waits for the gateway's answer and se
   expect(isOn("send")).toBe("true")
   expect(permission("send")?.getAttribute("aria-busy")).toBe("true")
   expect(permission("list")?.getAttribute("aria-busy")).toBeNull()
+  expect(switchOf("list")?.getAttribute("aria-disabled")).toBe("true")
   off = ["send"]
   await act(async () => answer(["send"]))
   expect(isOn("send")).toBe("false")
@@ -1095,7 +1098,44 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] says a change failed and sh
   await press("send")
   expect(isOn("send")).toBe("true")
   expect(permission("send")?.querySelector('[role="alert"]')?.textContent).toBe(
-    "Apps aren’t available on this gateway right now.",
+    "That didn’t finish, and it may be signed out. Try again.",
+  )
+})
+
+it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it cannot read them again", async () => {
+  let gone = false
+  const refuse = async () => {
+    if (gone) throw new Error("gone")
+    return { requested: ["send" as const], turnedOff: [] }
+  }
+  await openStudent(
+    permitting(refuse, async () => {
+      gone = true
+      throw new Error("gone")
+    }),
+  )
+  await press("send")
+  expect(isOn("send")).toBe("true")
+  expect(permission("send")?.querySelector('[role="alert"]')).not.toBeNull()
+})
+
+it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keeps for a plugin's own program", async () => {
+  hostWindow.installedAppHasCredential.mockResolvedValueOnce(true)
+  const gateway = {
+    ...permitting(
+      async () => ({ requested: ["list", "send"], turnedOff: [] }),
+      async () => ["send"],
+    ),
+    read: async () =>
+      ({ package: {}, review: { digest: student.digest } }) as CheckedAppPackage,
+    issueCredential: vi.fn(async () => ({ credential: "newer", expiresAt: 1 })),
+  } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+  await openStudent(gateway)
+  await press("send")
+  expect(hostWindow.handInstalledAppCredential).toHaveBeenCalledExactlyOnceWith(
+    "student-workspace",
+    "newer",
+    1,
   )
 })
 
@@ -1111,8 +1151,11 @@ it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads a
   expect(unread?.textContent).toContain("Couldn’t read these")
   expect(host.querySelector('[role="switch"]')).toBeNull()
   fails = false
-  await act(async () => unread?.querySelector("button")?.click())
+  const again = unread?.querySelector("button")
+  again?.focus()
+  await act(async () => again?.click())
   expect(isOn("send")).toBe("true")
+  expect(document.activeElement).toBe(host.querySelector("[data-app-permissions]"))
 })
 
 it("[PLUGIN-019|test|asked-for-nothing] says so for a plugin that asked for nothing", async () => {

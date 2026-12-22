@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react"
 import { SettingsGroup } from "@nessa-ui/react/settings-group"
 import { ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { asksByWeight, type AskLine, type GatewayAsk } from "../model/setup-sheet"
@@ -15,17 +16,29 @@ export function AppPermissions({
   name: string
 }) {
   const { reader, read, change } = useAppPermissions({ appId, digest })
-  const { reading, changing, failed } = reader
+  const { reading, waiting, changing, failed } = reader
+  const shown = useRef<HTMLDivElement>(null)
+  const asked = useRef(false)
+  useLayoutEffect(() => {
+    if (reading.kind !== "read" || !asked.current) return
+    asked.current = false
+    shown.current?.focus()
+  }, [reading.kind])
+  const tryAgain = () => {
+    if (waiting) return
+    asked.current = true
+    read()
+  }
   if (reading.kind !== "read")
     return (
       <SettingsGroup data-app-permissions={reading.kind}>
         <ItemRow
           label="Permissions"
-          detail={reading.kind === "reading" ? "Loading" : "Couldn’t read these"}
+          detail={waiting ? "Loading" : "Couldn’t read these"}
           unavailable={reading.kind === "reading"}
           control={
             reading.kind === "unread" ? (
-              <RowAction onClick={read}>Try again</RowAction>
+              <RowAction onClick={tryAgain}>Try again</RowAction>
             ) : undefined
           }
         />
@@ -33,9 +46,14 @@ export function AppPermissions({
     )
   if (reading.requested.length === 0)
     return (
-      <p className="app-permissions-note" data-app-permissions="none">
-        {`${name} asks for nothing in Nessa.`}
-      </p>
+      <div
+        ref={shown}
+        tabIndex={-1}
+        className="app-permissions"
+        data-app-permissions="none"
+      >
+        <p className="app-permissions-note">{`${name} asks for nothing in Nessa.`}</p>
+      </div>
     )
   const { critical, normal } = asksByWeight(reading.requested)
   const row = (line: AskLine<GatewayAsk>) => (
@@ -44,6 +62,7 @@ export function AppPermissions({
       line={line}
       on={!reading.off.includes(line.name)}
       pending={changing?.name === line.name}
+      waits={changing !== undefined}
       onTurn={(on) => void change(line.name, on)}
       data-app-permission={line.name}
     >
@@ -55,7 +74,12 @@ export function AppPermissions({
     </AskRow>
   )
   return (
-    <div className="app-permissions" data-app-permissions="read">
+    <div
+      ref={shown}
+      tabIndex={-1}
+      className="app-permissions"
+      data-app-permissions="read"
+    >
       <p className="app-permissions-note">
         {`Changing one signs ${name} out and stops the chats it is running.`}
       </p>

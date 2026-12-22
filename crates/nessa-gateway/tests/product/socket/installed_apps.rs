@@ -1170,6 +1170,17 @@ mod credentials {
                     .await,
             );
             assert_eq!(payload(read("notes").await)["turnedOff"], off);
+            let issued = payload(
+                fixture
+                    .call(
+                        "apps.issueCredential",
+                        json!({ "requestId": format!("c-{request}"), "appId": "notes" }),
+                    )
+                    .await,
+            );
+            let mut wanted = vec!["list", "send"];
+            wanted.extend(on.then_some("allChats"));
+            assert_eq!(issued["capabilities"], json!(wanted));
         }
         assert_eq!(
             payload(read("quiet").await),

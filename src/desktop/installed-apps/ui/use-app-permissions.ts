@@ -1,8 +1,17 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import {
-  refusalWords,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import {
+  permissionRefusalWords,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
+import { replaceKeptCredential } from "../adapters/open-standalone-app"
 import {
   permissionsAfter,
   unaskedPermissions,
@@ -12,6 +21,11 @@ import {
 import type { GatewayAsk } from "../model/setup-sheet"
 import { InstalledAppsContext } from "./installed-apps-context"
 
+interface Installed {
+  readonly gateway: InstalledAppsGateway | undefined
+  readonly digest: string
+}
+
 export function useAppPermissions({
   appId,
   digest,
@@ -20,11 +34,11 @@ export function useAppPermissions({
   readonly digest: string
 }) {
   const { gateway, requestId } = useContext(InstalledAppsContext)
-  const [reader, setReader] =
-    useState<PermissionsReader<InstalledAppsGateway>>(unaskedPermissions)
+  const source = useMemo<Installed>(() => ({ gateway, digest }), [gateway, digest])
+  const [reader, setReader] = useState<PermissionsReader<Installed>>(unaskedPermissions)
   const latest = useRef(reader)
   const asks = useRef(0)
-  const step = useCallback((event: PermissionsEvent<InstalledAppsGateway>) => {
+  const step = useCallback((event: PermissionsEvent<Installed>) => {
     const before = latest.current
     latest.current = permissionsAfter(before, event)
     setReader(latest.current)
@@ -33,7 +47,7 @@ export function useAppPermissions({
   const read = useCallback(() => {
     if (!gateway) return
     const ask = ++asks.current
-    if (!step({ type: "asked", source: gateway, ask })) return
+    if (!step({ type: "asked", source, ask })) return
     gateway.permissions(appId).then(
       ({ requested, turnedOff }) =>
         step({
@@ -43,20 +57,26 @@ export function useAppPermissions({
         }),
       () => step({ type: "answered", ask, reading: { kind: "unread" } }),
     )
-  }, [gateway, appId, step])
-  useEffect(read, [read, digest])
+  }, [gateway, source, appId, step])
+  const readNow = useRef(read)
+  useLayoutEffect(() => {
+    readNow.current = read
+  }, [read])
+  useEffect(read, [read])
   const change = useCallback(
     async (name: GatewayAsk, on: boolean) => {
       if (!gateway) return
       const ask = ++asks.current
-      if (!step({ type: "change", source: gateway, ask, name })) return
-      const settled = await gateway.setPermission(appId, name, on, requestId()).then(
+      if (!step({ type: "change", source, ask, name })) return
+      await gateway.setPermission(appId, name, on, requestId()).then(
         (off) => step({ type: "changed", ask, off }),
-        (cause: unknown) => step({ type: "refused", ask, words: refusalWords(cause) }),
+        (cause: unknown) =>
+          step({ type: "refused", ask, words: permissionRefusalWords(cause) }),
       )
-      if (settled) read()
+      readNow.current()
+      await replaceKeptCredential(gateway, appId, requestId).catch(() => undefined)
     },
-    [gateway, appId, requestId, step, read],
+    [gateway, source, appId, requestId, step],
   )
   return { reader, read, change }
 }

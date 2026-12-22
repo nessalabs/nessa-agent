@@ -32,7 +32,12 @@ it("[PLUGIN-019|test|page-shows-what-is-on] shows only the newest answer from th
   )
   expect(again.reading).toEqual(read([]))
   const moved = play(...opened, change, { type: "asked", source: "elsewhere", ask: 3 })
-  expect(moved).toEqual({ source: "elsewhere", ask: 3, reading: { kind: "reading" } })
+  expect(moved).toEqual({
+    source: "elsewhere",
+    ask: 3,
+    reading: { kind: "reading" },
+    waiting: true,
+  })
   expect(permissionsAfter(moved, { type: "changed", ask: 2, off: [] })).toBe(moved)
 })
 
@@ -63,6 +68,13 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] keeps the last answer and s
   ] as const
   const after = reread.reduce<PermissionsReader<Source>>(permissionsAfter, refused)
   expect(after.failed).toEqual({ name: "allChats", words: "No." })
+  const unread = permissionsAfter(permissionsAfter(refused, reread[0]), {
+    type: "answered",
+    ask: 3,
+    reading: { kind: "unread" },
+  })
+  expect(unread.reading).toEqual(read(["allChats"]))
+  expect(unread.failed).toEqual({ name: "allChats", words: "No." })
   expect(permissionsAfter(after, { ...change, ask: 4 }).failed).toBeUndefined()
 })
 
@@ -74,11 +86,8 @@ it("[PLUGIN-019|test|unread-is-not-off] changes nothing it could not read or was
   })
   expect(unread.reading).toEqual({ kind: "unread" })
   expect(permissionsAfter(unread, change)).toBe(unread)
-  expect(
-    permissionsAfter(unread, { type: "asked", source: "here", ask: 2 }).reading,
-  ).toEqual({
-    kind: "reading",
-  })
+  const again = permissionsAfter(unread, { type: "asked", source: "here", ask: 2 })
+  expect([again.reading.kind, again.waiting]).toEqual(["unread", true])
   const shown = play(...opened)
   expect(permissionsAfter(shown, { ...change, name: "github" })).toBe(shown)
 })

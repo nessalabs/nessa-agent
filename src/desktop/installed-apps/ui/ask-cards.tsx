@@ -8,6 +8,7 @@ export function AskRow({
   line,
   on,
   pending,
+  waits,
   onTurn,
   children,
   ...data
@@ -15,6 +16,7 @@ export function AskRow({
   line: AskLine
   on: boolean
   pending?: boolean
+  waits?: boolean
   onTurn: (on: boolean) => void
   children?: ReactNode
 }) {
@@ -24,7 +26,14 @@ export function AskRow({
       detail={line.facts.detail}
       pending={pending}
       {...data}
-      control={<Switch checked={on} onCheckedChange={onTurn} />}
+      control={
+        <Switch
+          className="ask-switch"
+          checked={on}
+          aria-disabled={waits || undefined}
+          onCheckedChange={onTurn}
+        />
+      }
     >
       {children}
     </SettingsRow>

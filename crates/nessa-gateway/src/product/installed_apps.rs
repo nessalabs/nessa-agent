@@ -507,16 +507,11 @@ pub(super) async fn dispatch(
                 )
                 .await
             {
-                Ok(setup) => success(
+                Ok(held) => success(
                     &id,
                     &AppsSetPermissionResult {
                         request_id: params.request_id,
-                        turned_off: setup
-                            .turned_off
-                            .iter()
-                            .filter_map(|name| GrantedCapability::named(name))
-                            .map(wire_capability)
-                            .collect(),
+                        turned_off: held.turned_off.into_iter().map(wire_capability).collect(),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),

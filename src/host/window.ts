@@ -1684,7 +1684,8 @@ export async function handInstalledAppCredential(
 
 /**
  * Whether `appId`'s launcher holds a credential for its server that still
- * works for a month: Settings issues a new one on Open when not.
+ * works for a month by its own expiry. The gateway may have ended it since, so
+ * Open always issues a new one.
  */
 export async function installedAppHasCredential(appId: string): Promise<boolean> {
   if (!inTauri) return false

@@ -13,6 +13,7 @@ export interface PermissionsReader<Source> {
   readonly source: Source | undefined
   readonly ask: number
   readonly reading: AppPermissions
+  readonly waiting?: boolean
   readonly changing?: { readonly ask: number; readonly name: GatewayAsk }
   readonly failed?: { readonly name: GatewayAsk; readonly words: string }
 }
@@ -50,15 +51,24 @@ export function permissionsAfter<Source>(
   switch (event.type) {
     case "asked":
       if (reader.source !== event.source)
-        return { source: event.source, ask: event.ask, reading: { kind: "reading" } }
+        return {
+          source: event.source,
+          ask: event.ask,
+          reading: { kind: "reading" },
+          waiting: true,
+        }
       if (reader.changing) return reader
+      return { ...reader, ask: event.ask, waiting: true }
+    case "answered":
+      if (event.ask !== reader.ask) return reader
       return {
         ...reader,
-        ask: event.ask,
-        reading: reader.reading.kind === "unread" ? { kind: "reading" } : reader.reading,
+        waiting: false,
+        reading:
+          event.reading.kind === "unread" && reader.reading.kind === "read"
+            ? reader.reading
+            : event.reading,
       }
-    case "answered":
-      return event.ask === reader.ask ? { ...reader, reading: event.reading } : reader
     case "change":
       if (
         reader.source !== event.source ||

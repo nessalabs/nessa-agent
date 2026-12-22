@@ -4,6 +4,10 @@
   gap: calc(var(--spacing) * 4);
 }
 
+.app-permissions:focus {
+  outline: none;
+}
+
 .app-permissions-note,
 .app-permissions-failed {
   margin: 0;

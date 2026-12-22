@@ -150,8 +150,6 @@ export function refusalWords(cause: unknown): string {
       return "You have as many apps as Nessa keeps. Uninstall one first."
     case "app_not_installed":
       return "This app isn’t installed any more."
-    case "app_permission_not_requested":
-      return "This app doesn’t ask for that any more."
     case "apps_not_configured":
     case "apps_storage_unavailable":
     case "apps_audit_unavailable":
@@ -159,6 +157,20 @@ export function refusalWords(cause: unknown): string {
       return "Apps aren’t available on this gateway right now."
     default:
       return "That didn’t work. Try again."
+  }
+}
+
+export function permissionRefusalWords(cause: unknown): string {
+  const code = cause instanceof NessaRpcError ? cause.code : undefined
+  switch (code) {
+    case "app_permission_not_requested":
+      return "It doesn’t ask for this any more."
+    case "app_not_installed":
+      return refusalWords(cause)
+    case "forbidden":
+      return "Only an administrator can change this."
+    default:
+      return "That didn’t finish, and it may be signed out. Try again."
   }
 }
 

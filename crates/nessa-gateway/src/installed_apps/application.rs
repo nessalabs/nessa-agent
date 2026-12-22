@@ -419,6 +419,28 @@ pub struct AppPermissions {
     pub turned_off: Vec<AppCapability>,
 }
 
+impl AppPermissions {
+    pub(super) fn of(requested: Vec<AppCapability>, turned_off: &[String]) -> Self {
+        let turned_off = requested
+            .iter()
+            .copied()
+            .filter(|each| turned_off.iter().any(|name| name == each.as_str()))
+            .collect();
+        Self {
+            requested,
+            turned_off,
+        }
+    }
+
+    pub fn on(&self) -> Vec<AppCapability> {
+        self.requested
+            .iter()
+            .copied()
+            .filter(|each| !self.turned_off.contains(each))
+            .collect()
+    }
+}
+
 /// The store could not do what was asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoreRefusal {
@@ -1105,10 +1127,7 @@ impl InstalledApps {
         }
         let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
-        let accepted: Vec<AppCapability> = requested(&package)
-            .into_iter()
-            .filter(|capability| !turned_off.iter().any(|name| name == capability.as_str()))
-            .collect();
+        let accepted = AppPermissions::of(requested(&package), &turned_off).on();
         let [first, rest @ ..] = accepted.as_slice() else {
             return Err(AppsError::RequestsNothing);
         };
@@ -1168,16 +1187,10 @@ impl InstalledApps {
         self.with_store(move |store| {
             let setup = store.setup(&app)?.ok_or(StoreRefusal::NotInstalled)?;
             let manifest = store.manifest(&app)?.ok_or(StoreRefusal::NotInstalled)?;
-            let requested = requested_of(&manifest);
-            let turned_off = requested
-                .iter()
-                .copied()
-                .filter(|each| setup.turned_off.iter().any(|name| name == each.as_str()))
-                .collect();
-            Ok(AppPermissions {
-                requested,
-                turned_off,
-            })
+            Ok(AppPermissions::of(
+                requested_of(&manifest),
+                &setup.turned_off,
+            ))
         })
         .await?
         .map_err(store_error)
@@ -1191,7 +1204,7 @@ impl InstalledApps {
         app: ExtensionAppId,
         permission: AppCapability,
         on: bool,
-    ) -> Result<AppSetup, AppsError> {
+    ) -> Result<AppPermissions, AppsError> {
         let _change = self.changes.lock().await;
         let held = self.permissions(app.clone()).await?;
         if !held.requested.contains(&permission) {
@@ -1222,8 +1235,8 @@ impl InstalledApps {
             .await;
         let changed = match ended {
             Ok(_) => {
-                let held = app.clone();
-                self.with_store(move |store| store.set_permission(&held, permission, on))
+                let app = app.clone();
+                self.with_store(move |store| store.set_permission(&app, permission, on))
                     .await
                     .and_then(|outcome| outcome.map_err(store_error))
             }
@@ -1259,7 +1272,7 @@ impl InstalledApps {
                 generation: setup.generation.get(),
             },
         )?;
-        Ok(setup)
+        Ok(AppPermissions::of(held.requested, &setup.turned_off))
     }
 
     pub async fn revoke_credentials(
@@ -1910,17 +1923,8 @@ impl InstalledApps {
             return Err(AppsError::LimitReached);
         }
         let widened = widens(&asks_of(&existing), &asks_of(&verified));
-        let still_off: Vec<AppCapability> = review
-            .requested_capabilities
-            .iter()
-            .copied()
-            .filter(|capability| {
-                setup
-                    .turned_off
-                    .iter()
-                    .any(|name| name == capability.as_str())
-            })
-            .collect();
+        let still_off =
+            AppPermissions::of(review.requested_capabilities.clone(), &setup.turned_off).turned_off;
         let (approved_by, turned_off) = match approval {
             Some(approval) => (
                 UpdateApprover::Person,

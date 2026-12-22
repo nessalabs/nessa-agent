@@ -19,7 +19,28 @@ export async function appMayRun(appId: string): Promise<boolean> {
   return (await installedAppGrants(appId)).granted.includes("localCode")
 }
 
-export async function handAppCredential(
+const handing = new Map<string, Promise<unknown>>()
+
+export function handAppCredential(
+  gateway: Pick<InstalledAppsGateway, "issueCredential">,
+  appId: string,
+  pkg: HostAppPackage,
+  digest: string,
+  requestId: () => string,
+): Promise<void> {
+  const mine = (handing.get(appId) ?? Promise.resolve()).then(() =>
+    issueAndHand(gateway, appId, pkg, digest, requestId),
+  )
+  const settled = mine
+    .catch(() => undefined)
+    .then(() => {
+      if (handing.get(appId) === settled) handing.delete(appId)
+    })
+  handing.set(appId, settled)
+  return mine
+}
+
+async function issueAndHand(
   gateway: Pick<InstalledAppsGateway, "issueCredential">,
   appId: string,
   pkg: HostAppPackage,
@@ -41,6 +62,16 @@ export async function handAppCredential(
   }
 }
 
+export async function replaceKeptCredential(
+  gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
+  appId: string,
+  requestId: () => string,
+): Promise<void> {
+  if (!(await installedAppHasCredential(appId))) return
+  const { package: pkg, review } = await gateway.read(appId)
+  await handAppCredential(gateway, appId, pkg, review.digest, requestId)
+}
+
 export async function openStandaloneApp(
   gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
   appId: string,
@@ -51,7 +82,6 @@ export async function openStandaloneApp(
   if (
     appSignsIn(review) &&
     (await appMayRun(appId)) &&
-    !(await installedAppHasCredential(appId)) &&
     !(await runningInstalledApps()).includes(appId)
   ) {
     await handAppCredential(gateway, appId, pkg, review.digest, requestId)
