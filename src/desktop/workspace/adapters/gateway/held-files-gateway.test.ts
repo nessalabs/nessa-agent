@@ -1,4 +1,4 @@
-import { NessaHeldFileError, type AttachmentApi } from "@nessa/client"
+import { NessaHeldFileError, NessaRpcError, type AttachmentApi } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { artifactHolder, artifactIn } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
@@ -8,13 +8,17 @@ const remoteChat = qualifyEntityId("gw-2", "c1")
 const file = { digest: "sha256:d", mimeType: "text/markdown", size: 4 }
 const signal = () => new AbortController().signal
 
-function reading(refusal: NessaHeldFileError["code"], alone = true) {
+function reading(
+  refusal: NessaHeldFileError["code"],
+  alone?: NessaHeldFileError,
+) {
   const asked: unknown[] = []
   const read = heldFilesGateway(async (gatewayId) => {
     return {
       fetch: async (holder: unknown) => {
         asked.push([gatewayId, holder])
-        if (typeof holder === "string" || !alone) throw new NessaHeldFileError(refusal)
+        if (typeof holder === "string") throw new NessaHeldFileError(refusal)
+        if (alone) throw alone
         return new Blob(["plan"])
       },
     } as unknown as AttachmentApi
@@ -51,9 +55,24 @@ describe("[ARTSTORE-011|unit|the-window-reads-without-a-chat-that-is-gone] an ar
   })
 
   it("says what the chat answered when the artifact is refused too", async () => {
-    const { read } = reading("conversation_deleted", false)
+    const guests = new NessaRpcError("invalid_request", "name the chat")
+    for (const refused of [
+      new NessaHeldFileError("not_held"),
+      new NessaHeldFileError("unavailable", guests),
+    ]) {
+      const { read } = reading("conversation_deleted", refused)
+      const holder = artifactHolder(artifactIn("c1", "a1"))
+      await expect(read(holder, file, signal())).rejects.toMatchObject({
+        reason: "deleted",
+      })
+    }
+  })
+
+  it("does not say an artifact is gone when its gateway could not answer", async () => {
+    const busy = new NessaHeldFileError("temporarily_unavailable")
+    const { read } = reading("conversation_deleted", busy)
     const holder = artifactHolder(artifactIn("c1", "a1"))
-    await expect(read(holder, file, signal())).rejects.toMatchObject({
+    await expect(read(holder, file, signal())).rejects.not.toMatchObject({
       reason: "deleted",
     })
   })

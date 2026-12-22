@@ -768,6 +768,30 @@ async fn spec_artstore_012_a_delete_after_a_half_done_transfer_deletes_the_artif
 }
 
 #[tokio::test]
+async fn spec_artstore_012_a_comment_after_a_half_done_transfer_finishes_it() {
+    use crate::application::{ArtifactReach, CommentAsk};
+    let half = half_moved().await;
+    let service = &half.team.stored.service;
+    let ask = CommentAsk::Thread {
+        version: 1,
+        anchor: None,
+        text: nessa_artifacts::domain::CommentText::new("clearer").unwrap(),
+    };
+    service
+        .write_artifact_comment(
+            ArtifactReach::Artifact,
+            owner(),
+            owner(),
+            half.artifact,
+            ask,
+        )
+        .await
+        .unwrap();
+    assert_eq!(half.owner().await, Some(half.to.clone()));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_conn_008_profile_stand_ins() {
     use crate::mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{

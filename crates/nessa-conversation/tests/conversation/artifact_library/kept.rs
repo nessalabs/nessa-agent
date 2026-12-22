@@ -1,6 +1,9 @@
 use super::*;
 use crate::application::{ArtifactReach, CommentAsk, ConversationError, SubmittedArtifact};
-use nessa_artifacts::domain::CommentText;
+use nessa_artifacts::{
+    domain::CommentText,
+    infrastructure::{Faults, Gate, RecordsFault},
+};
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 
 const PLAN: &[(&str, &str, &str)] = &[(ARTIFACT_A, "Plan.md", "text/markdown")];
@@ -273,6 +276,11 @@ async fn spec_artstore_026_asking_about_a_kept_artifact_links_it_to_that_chat() 
     library.unlink(OWNER, "unlink", &fresh).await.unwrap();
     library.ask_about(OWNER, &fresh, "asked").await;
     assert_eq!(linked().await, 0, "a message sent again links nothing");
+    library.link(OWNER, "link", &fresh).await.unwrap();
+    library.ask_about(OWNER, &fresh, "asked again").await;
+    library.unlink(OWNER, "unlink-2", &fresh).await.unwrap();
+    library.ask_about(OWNER, &fresh, "asked again").await;
+    assert_eq!(linked().await, 0, "also when it had nothing to link");
 }
 
 #[tokio::test]
@@ -312,4 +320,58 @@ async fn spec_artstore_011_a_policy_that_cannot_answer_is_unavailable_and_not_mi
         .artifact_versions(&ArtifactReach::Artifact, &person(READER, "read"), &plan())
         .await;
     assert!(matches!(answer, Err(ConversationError::Unavailable)));
+}
+
+impl Library {
+    async fn holds_owners<T>(
+        &self,
+        faults: &Faults<RecordsFault>,
+        change: impl std::future::Future<Output = Result<T, ConversationError>>,
+    ) -> T {
+        let mut change = Box::pin(change);
+        let mut asked = 0;
+        loop {
+            let gate = Gate::default();
+            faults.next(RecordsFault::Slow(gate.clone()));
+            tokio::select! {
+                done = &mut change => {
+                    assert!(asked > 1, "the store was asked {asked} times");
+                    let _ = tokio::join!(self.store.artifact(plan()), async { gate.open() });
+                    return done.unwrap_or_else(|error| panic!("{error:?}"));
+                }
+                () = gate.reached() => {}
+            }
+            asked += 1;
+            let moving = self.service.inner.owner_moves.moving();
+            let moved = tokio::time::timeout(std::time::Duration::from_millis(20), moving).await;
+            assert!(moved.is_err(), "an owner moved before step {asked}");
+            gate.open();
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_artstore_012_no_owner_moves_during_a_change_by_the_artifacts_id() {
+    let (library, faults) = faulty_library();
+    let made = library.chat(OWNER, "made").await;
+    let theirs = library.chat(READER, "theirs").await;
+    library.publish(&made, PLAN).await;
+    let by = ActionContext::new(OWNER, "panel", "link").unwrap();
+    library
+        .store
+        .link(plan(), theirs.clone(), by, 8)
+        .await
+        .unwrap();
+    library
+        .holds_owners(&faults, library.comment(OWNER, "comment"))
+        .await;
+    library
+        .holds_owners(&faults, library.unlink(READER, "unlink", &theirs))
+        .await;
+    library
+        .holds_owners(&faults, library.link(OWNER, "link-2", &made))
+        .await;
+    library
+        .holds_owners(&faults, library.remove(OWNER, "delete"))
+        .await;
 }

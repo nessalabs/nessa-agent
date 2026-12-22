@@ -3,6 +3,7 @@
 \* that repeats those deletions in a store as it was at some moment before.
 \* Whether an artifact goes with a chat depends on which chats still have it, so
 \* the order decides. The backup keeps each deletion with its choice and time.
+\* Each deletion reaches the store as soon as it is asked: none is held up.
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 Chats == {"c1", "c2", "c3"}

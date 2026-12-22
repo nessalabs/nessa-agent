@@ -441,6 +441,24 @@ async fn spec_artstore_025_a_request_sent_again_never_links_or_unlinks_twice() {
         assert!(link("link-2", 5).await.unwrap().applied);
         unlink("unlink-1", 6).await.unwrap();
         assert!(shown().await, "a late repeat must not end the new link");
+
+        assert!(!link("link-3", 7).await.unwrap().applied);
+        assert!(unlink("unlink-2", 8).await.unwrap().applied);
+        assert!(!link("link-3", 9).await.unwrap().applied, "{}", world.kind);
+        assert!(
+            !shown().await,
+            "one that changed nothing changes nothing later"
+        );
+        assert!(!unlink("unlink-3", 10).await.unwrap().applied);
+        assert!(link("link-4", 11).await.unwrap().applied);
+        assert!(!unlink("unlink-3", 12).await.unwrap().applied);
+        assert!(shown().await, "{}", world.kind);
+        assert_eq!(
+            unlink("link-4", 13).await,
+            Err(refused(Refusal::RequestConflict)),
+            "{}",
+            world.kind
+        );
     }
 }
 
@@ -1626,14 +1644,13 @@ async fn spec_artstore_010_an_unlink_asked_again_is_given_its_first_answer() {
         let first = unlink(2, "unlink").await.unwrap();
         let kept = world.store.audit(made.id).await.unwrap().len();
         assert_eq!(unlink(2, "unlink").await, Ok(first), "{}", world.kind);
-        for (chat_of, request) in [(2, "another"), (3, "unlink")] {
-            assert_eq!(
-                unlink(chat_of, request).await,
-                Err(refused(Refusal::NotFound)),
-                "{}",
-                world.kind
-            );
-        }
+        assert!(!unlink(2, "another").await.unwrap().applied);
+        assert_eq!(
+            unlink(3, "unlink").await,
+            Err(refused(Refusal::RequestConflict)),
+            "{}",
+            world.kind
+        );
         assert_eq!(world.store.audit(made.id).await.unwrap().len(), kept);
     }
 }

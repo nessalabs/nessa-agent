@@ -73,7 +73,7 @@ pub trait ArtifactRecords: Send + Sync {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError>;
+    ) -> Result<Linked, RecordsError>;
 
     async fn delete(
         &self,

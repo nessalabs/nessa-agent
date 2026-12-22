@@ -111,10 +111,6 @@ impl ConversationService {
         caller: &ConversationCaller,
         artifact: ArtifactId,
     ) -> Result<(), ConversationError> {
-        let Err(ConversationError::ArtifactNotFound) = self.linked_artifact(chat, artifact).await
-        else {
-            return Ok(());
-        };
         match self.link_admitted(caller, artifact, chat).await {
             Ok(_)
             | Err(
@@ -154,17 +150,21 @@ impl ConversationService {
         supervised(async move {
             let _admission = service.admit().await?;
             let actor = caller.actor()?;
-            let admitted = match service
-                .admit_artifact_change(AccessAction::ArtifactUnlink, &caller, artifact)
+            let steady = service.inner.owner_moves.steady().await;
+            let owned = match service
+                .admit_owned(AccessAction::ArtifactUnlink, &caller, artifact, &steady)
                 .await
             {
                 Err(ConversationError::ArtifactNotFound) => {
                     service
                         .admit_chat_of_link(AccessAction::ArtifactUnlink, &caller, &chat)
                         .await?;
-                    None
+                    false
                 }
-                admitted => Some(admitted?),
+                admitted => {
+                    admitted?;
+                    true
+                }
             };
             let unlinked = service
                 .artifacts()?
@@ -174,16 +174,15 @@ impl ConversationService {
                     actor,
                     service.inner.clock.unix_milliseconds(),
                 )
-                .await;
-            match unlinked.map_err(store_error) {
-                Err(ConversationError::ArtifactNotFound) if admitted.is_some() => Ok(false),
-                unlinked => {
-                    unlinked?;
-                    service.inner.live_changes.publish(&chat);
-                    service.artifacts_changed(artifact).await;
-                    Ok(true)
-                }
+                .await
+                .map_err(store_error)?;
+            if unlinked.applied {
+                service.inner.live_changes.publish(&chat);
+                service.artifacts_changed(artifact).await;
+            } else if !owned {
+                return Err(ConversationError::ArtifactNotFound);
             }
+            Ok(unlinked.applied)
         })
         .await
     }
@@ -254,10 +253,14 @@ impl ConversationService {
                 return Ok(());
             };
             for each in page {
-                let artifact = match self.artifact_there(each.id).await {
+                let steady = self.inner.owner_moves.steady().await;
+                let artifact = match self.settled_artifact(caller, each.id, &steady).await {
                     Err(ConversationError::ArtifactNotFound) => continue,
                     artifact => artifact?,
                 };
+                if &artifact.owner.owner != owner {
+                    continue;
+                }
                 let app = &artifact.owner.app;
                 if !self.may_through(AccessAction::ArtifactDelete, caller, app, &artifact.owner)? {
                     return Err(ConversationError::ArtifactNotFound);

@@ -1304,8 +1304,7 @@ async fn spec_artstore_013_a_chats_deletion_keeps_or_takes_its_artifacts_and_nev
     );
 }
 
-#[tokio::test]
-async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
+fn faulty_library() -> (Library, Faults<RecordsFault>) {
     let mut library = library(false);
     let faults = Faults::default();
     library.store = ArtifactStore::new(
@@ -1318,6 +1317,12 @@ async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
     library
         .service
         .bind_artifacts(library.store.clone(), [0xaa; 16]);
+    (library, faults)
+}
+
+#[tokio::test]
+async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
+    let (library, faults) = faulty_library();
     let own = library.chat(OWNER, "own").await;
     library
         .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])
@@ -1352,7 +1357,7 @@ async fn spec_artstore_011_a_chat_shows_what_it_links_to_and_says_when_that_chan
             .await
             .unwrap()
     };
-    let links = |revision: &str| revision.split_once(":art:").unwrap().1.to_owned();
+    let links = |revision: &str| Some(revision.split_once(":art:")?.1.to_owned());
     let empty = read().await;
     assert!(empty.artifacts.is_empty());
     library

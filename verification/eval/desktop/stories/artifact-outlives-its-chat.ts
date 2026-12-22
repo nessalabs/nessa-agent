@@ -56,7 +56,7 @@ export default story(
     await openCard(page, "plan.md")
     const tab = page.locator(".artifact-tab")
     await tab.getByRole("heading", { name: "The plan" }).waitFor()
-    assert.equal(await page.getByRole("button", { name: "Edit" }).count(), 0)
+    assert.equal(await page.getByRole("button", { name: "Edit", exact: true }).count(), 0)
 
     await page.getByRole("button", { name: "Comments" }).click()
     const rail = page.getByRole("complementary", { name: "Comments" })
@@ -88,7 +88,7 @@ export default story(
     const { chats } = await owner.artifacts.chats({ artifactId })
     assert.equal(chats.length, 1, "asking links the new chat")
     assert.equal(chats[0]?.made, false)
-    await page.getByRole("button", { name: "Edit" }).waitFor()
+    await page.getByRole("button", { name: "Edit", exact: true }).waitFor()
 
     const removal = { requestId: randomUUID(), artifactId }
     await owner.artifacts.delete(removal)

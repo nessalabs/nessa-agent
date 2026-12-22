@@ -159,7 +159,7 @@ export function useOutputsMenu({
         }}
         size="sm"
         title={`Delete ${asked.file.name}?`}
-        description="It goes from the Library and every chat, with its versions, for good."
+        description="It goes from the Library and every chat, with its versions, for good. Someone else’s only leaves this chat."
         showCloseButton={false}
         data-delete-output=""
         footer={

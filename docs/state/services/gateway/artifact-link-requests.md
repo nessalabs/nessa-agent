@@ -38,8 +38,9 @@ stateDiagram-v2
     In --> In: any request sent again / its first answer
 ```
 
-- The store writes the request and its answer in the audit, in the transaction
-  that carries it out, and looks there first.
+- The store keeps a request with its answer in the transaction that carries it
+  out, also when it changed nothing, and looks there first. It keeps the newest
+  4,096 for each artifact.
 - A request is one person's, for one artifact and one chat.
 
 ## Rules the model checks

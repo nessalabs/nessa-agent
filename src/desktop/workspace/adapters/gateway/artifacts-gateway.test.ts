@@ -179,6 +179,12 @@ describe("library through the gateway adapter", () => {
     expect(await gone.comment(artifactIn("c1", "a1"), "r3", comment)).toEqual({
       refused: "not-found",
     })
+    const unsure = refusing("conversation_deleted", () =>
+      Promise.reject(new NessaRpcError("rate_limited", "later")),
+    )
+    expect(await unsure.comment(artifactIn("c1", "a1"), "r5", comment)).toEqual({
+      refused: "rate-limited",
+    })
     asked.splice(0)
     await kept.comment({ gatewayId: "local", artifactId: "a1" }, "r4", comment)
     expect(asked).toEqual([undefined])

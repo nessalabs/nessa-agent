@@ -5025,7 +5025,10 @@ impl ConversationService {
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
             if let Some(ask) = message.artifact() {
-                if writer.is_owner() && caller.person.is_none() {
+                if writer.is_owner()
+                    && caller.person.is_none()
+                    && !service.has_submission(&id, &execution).await?
+                {
                     service
                         .link_asked_artifact(&id, &caller, ask.artifact())
                         .await?;

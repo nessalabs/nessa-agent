@@ -1804,7 +1804,7 @@ async fn a_failed_outcome_audit_retires_the_owned_quarantine_bytes() {
 
 #[tokio::test]
 async fn an_older_inventory_is_refused() {
-    let fence = DeletionFence::conversation("conv-1", false).unwrap();
+    let fence = DeletionFence::conversation("conv-1", 7, false).unwrap();
     let cut = {
         let mut log = DeletionLog::default();
         log = log.append(fence).0;
@@ -1847,7 +1847,7 @@ async fn a_revoked_grant_is_absent_from_quarantine() {
         )
         .0;
     log = log
-        .append(DeletionFence::conversation("conv-1", false).unwrap())
+        .append(DeletionFence::conversation("conv-1", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![
@@ -2300,7 +2300,7 @@ async fn a_later_deletion_is_installed_as_a_fence() {
     )
     .await;
     let later_log = DeletionLog::default()
-        .append(DeletionFence::conversation(id, false).unwrap())
+        .append(DeletionFence::conversation(id, 7, false).unwrap())
         .0;
     let later = seal_inventory(bundle.key, &later_log);
     let place = roots();
@@ -2501,7 +2501,7 @@ async fn an_older_cuts_lease_ledger_is_checked_and_not_placed() {
 async fn a_fenced_deferred_conversation_is_not_listed() {
     let digest = Fingerprint::of(b"session-v1");
     let log = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-bulk", false).unwrap())
+        .append(DeletionFence::conversation("conv-bulk", 7, false).unwrap())
         .0;
     let bundle = publish(
         note_bundle_rows(),
@@ -3522,7 +3522,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
     let fenced = b"FENCED-STREAM-BYTES";
     let bytes = session_database(&[("conv-kept", kept), ("conv-fenced", fenced)]);
     let later = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-fenced", false).unwrap())
+        .append(DeletionFence::conversation("conv-fenced", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![Row {
@@ -3562,7 +3562,7 @@ async fn a_fenced_conversation_inside_the_session_is_not_restored() {
     assert!(!place.live.exists());
 
     let absent = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-other", false).unwrap())
+        .append(DeletionFence::conversation("conv-other", 7, false).unwrap())
         .0;
     let bytes = session_database(&[("conv-kept", kept)]);
     let bundle = publish(
@@ -4789,7 +4789,7 @@ async fn a_retained_quarantine_is_recorded_unready() {
 #[tokio::test]
 async fn an_unreadable_session_body_is_not_sealed_when_a_conversation_is_fenced() {
     let later = DeletionLog::default()
-        .append(DeletionFence::conversation("conv-fenced", false).unwrap())
+        .append(DeletionFence::conversation("conv-fenced", 7, false).unwrap())
         .0;
     let bundle = publish(
         vec![Row {

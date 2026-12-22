@@ -14,9 +14,9 @@ model:
   config: tla/services/gateway/ArtifactRestore.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T20:17:54.551Z
+  date: 2026-12-22T20:31:04.782Z
   config: tla/services/gateway/ArtifactRestore.cfg
-  modelDigest: b85babdbc2c10dfaffbc05569cbeb26ad080b0298ef9396feb8fd03e958918dc
+  modelDigest: 9c21e1260dfbd3904ed6aa19734c60ff873817cfb87045b3228992a6379fedba
   states: 1286
   held:
     - SameAsBefore
@@ -43,6 +43,9 @@ stateDiagram-v2
   the other way round, the artifact would stay.
 - A backup keeps when each deletion was asked and whether the artifacts were to
   go. Deletions of one moment are repeated by the chat's id.
+- The model tells the store of each deletion as soon as it is asked. When one
+  was held up and the store was told in the other order, a restore from an
+  earlier backup ends in the order they were asked.
 - All of it is one transaction. Repeating a deletion the store already has
   changes nothing.
 

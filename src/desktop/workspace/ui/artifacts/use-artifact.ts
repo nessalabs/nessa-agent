@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
 import { artifactPorts, type ArtifactPorts } from "../../adapters/store/artifact-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession } from "../../adapters/store/selectors"
+import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import {
   applyArtifactNews,
   artifactReadsWanted,
@@ -155,6 +155,20 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
       }
     })
   }, [changes, key, latest])
+  const inChat = useWorkspaceSelector((root) =>
+    sessionId === undefined
+      ? undefined
+      : selectTranscript(root, sessionId)?.published?.find(
+          (file) => file.artifactId === key.artifactId,
+        )?.version,
+  )
+  const behindChat =
+    shown.version !== undefined &&
+    inChat !== undefined &&
+    inChat > shown.version.version
+  useEffect(() => {
+    if (behindChat) ask()
+  }, [behindChat, inChat])
   const version =
     shown.version ??
     (unavailable.has("version") && fallback ? versionOfFile(fallback) : undefined)

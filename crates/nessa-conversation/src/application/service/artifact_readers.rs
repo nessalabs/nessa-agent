@@ -144,14 +144,41 @@ impl ConversationService {
         id: ArtifactId,
     ) -> Result<ArtifactAdmission, ConversationError> {
         let steady = self.inner.owner_moves.steady().await;
-        let artifact = self.settled_artifact(caller, id, &steady).await?;
-        if !self.may_on_owned(action, caller, &artifact.owner)? {
-            return Err(ConversationError::ArtifactNotFound);
-        }
+        self.admit_owned(action, caller, id, &steady).await?;
         Ok(ArtifactAdmission { _steady: steady })
     }
 
-    async fn settled_artifact(
+    pub(super) async fn admit_owned(
+        &self,
+        action: AccessAction,
+        caller: &ConversationCaller,
+        id: ArtifactId,
+        steady: &OwnersSteady,
+    ) -> Result<(), ConversationError> {
+        let artifact = self.settled_artifact(caller, id, steady).await?;
+        if self.may_on_owned(action, caller, &artifact.owner)? {
+            Ok(())
+        } else {
+            Err(ConversationError::ArtifactNotFound)
+        }
+    }
+
+    pub(super) async fn admit_comment(
+        &self,
+        reach: &ArtifactReach,
+        caller: &ConversationCaller,
+        id: ArtifactId,
+        steady: &OwnersSteady,
+    ) -> Result<Artifact, ConversationError> {
+        if *reach == ArtifactReach::Artifact {
+            caller.actor()?;
+            self.settled_artifact(caller, id, steady).await?;
+        }
+        self.reached_artifact(AccessAction::ArtifactComment, reach, caller, id)
+            .await
+    }
+
+    pub(super) async fn settled_artifact(
         &self,
         caller: &ConversationCaller,
         id: ArtifactId,

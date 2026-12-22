@@ -172,7 +172,7 @@ impl ArtifactRecords for FaultyRecords {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         self.through(self.inner.unlink(id, conversation, by, at_ms))
             .await
     }

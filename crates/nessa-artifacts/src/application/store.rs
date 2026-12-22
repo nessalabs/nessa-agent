@@ -278,7 +278,7 @@ impl ArtifactStore {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, ArtifactStoreError> {
+    ) -> Result<Linked, ArtifactStoreError> {
         Ok(self.records.unlink(id, conversation, by, at_ms).await?)
     }
 

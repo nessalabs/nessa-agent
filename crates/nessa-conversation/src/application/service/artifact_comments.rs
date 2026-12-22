@@ -213,8 +213,9 @@ impl ConversationService {
     ) -> Result<Option<CommentAnswer>, ConversationError> {
         let store = self.artifacts()?;
         let _admission = self.admit().await?;
+        let steady = self.inner.owner_moves.steady().await;
         let listed = self
-            .reached_artifact(AccessAction::ArtifactComment, &reach, &access, artifact)
+            .admit_comment(&reach, &access, artifact, &steady)
             .await?;
         let change = match ask {
             CommentAsk::Thread {
