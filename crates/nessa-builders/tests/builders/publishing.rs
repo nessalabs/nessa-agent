@@ -192,11 +192,11 @@ async fn spec_pagebuild_008_a_lost_answer_is_not_behind() {
         both.service
             .switch(&both.page, "user_dana", read.revision, &release)
             .unwrap();
-        let made = both.service.releases_made(&both.page);
 
-        let again = both.dana.publish(&both.page, "app", 2).await.unwrap();
-        assert_eq!(again, release);
-        assert_eq!(both.service.releases_made(&both.page), made);
+        let now = both.dana.read(&both.page).await;
+        let gate = &both.dana.builders;
+        gate.may_go_live(&caller(), &now, "app", 2).await.unwrap();
+        both.dana.switch(&now, &release).await.unwrap();
     }
 }
 

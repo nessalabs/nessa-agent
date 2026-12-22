@@ -80,9 +80,16 @@ impl PageBuilders {
     }
 
     pub(super) async fn finish(&self, asked: &Asked, answer: &impl Serialize) {
-        if let Ok(answer) = text(answer) {
-            let _ = self.parts.requests.finish(&asked.key, &answer).await;
-        }
+        let _ = self.keep_answer(asked, answer).await;
+    }
+
+    pub(super) async fn keep_answer(
+        &self,
+        asked: &Asked,
+        answer: &impl Serialize,
+    ) -> Result<(), BuildersProblem> {
+        let answer = text(answer)?;
+        self.parts.requests.finish(&asked.key, &answer).await
     }
 
     pub(super) async fn is_new(

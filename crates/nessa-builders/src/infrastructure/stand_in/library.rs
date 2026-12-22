@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -454,6 +455,7 @@ pub struct StandInMaker {
     pages: Arc<StandInPages>,
     shelf: Arc<StandInShelf>,
     records: Arc<dyn ReleaseRecords>,
+    sent: AtomicU64,
 }
 
 impl StandInMaker {
@@ -467,6 +469,7 @@ impl StandInMaker {
             pages,
             shelf,
             records,
+            sent: AtomicU64::new(0),
         })
     }
 }
@@ -487,10 +490,11 @@ impl ReleaseMaker for StandInMaker {
             .and_then(|at| versions.get(at as usize))
             .cloned()
             .ok_or(BuildersProblem::ArtifactNotFound)?;
+        let sealed = self.sent.fetch_add(1, Ordering::Relaxed);
         let release = self.pages.service().start_release(
             page,
             self.pages.as_whom(),
-            &request_id_for("start_release", page, request),
+            &request_id_for("start_release", page, &format!("{request} {sealed}")),
             StandInService::plain_content(PageKind::App, &bytes),
             vec![bytes.clone()],
         )?;

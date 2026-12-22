@@ -85,21 +85,28 @@ impl PageBuilders {
         kept: &Asked,
         ask: &DraftAsk,
     ) -> Result<(Page, String), BuildersProblem> {
-        let plan = match self.recall::<DraftPlan, ()>(kept).await? {
-            Some(kept) => kept.plan,
+        let (plan, release) = match self.recall::<DraftPlan, String>(kept).await? {
+            Some(kept) => (kept.plan, kept.answer),
             None => {
                 let plan = self.plan_draft(caller, ask).await?;
-                self.begin(kept, &plan).await?
+                (self.begin(kept, &plan).await?, None)
             }
         };
-        let made = self
-            .parts
-            .maker
-            .make_release(caller, &kept.key, &ask.page, &ask.artifact, ask.version)
-            .await?;
+        let release = match release {
+            Some(release) => release,
+            None => {
+                let made = self
+                    .parts
+                    .maker
+                    .make_release(caller, &kept.key, &ask.page, &ask.artifact, ask.version)
+                    .await?;
+                self.keep_answer(kept, &made.release).await?;
+                made.release
+            }
+        };
         let asked = SetDraftRequest {
             request_id: request_id_for("set_draft", &ask.page, request),
-            release: made.release.clone(),
+            release: release.clone(),
             replaces: ask.replaces.clone(),
             over: plan.over,
         };
@@ -108,7 +115,7 @@ impl PageBuilders {
             Err(PagesProblem::DraftChanged { current })
                 if current
                     .as_ref()
-                    .is_some_and(|draft| draft.release == made.release) =>
+                    .is_some_and(|draft| draft.release == release) =>
             {
                 self.parts.pages.page(&ask.page).await.map_err(of_page)?
             }
@@ -118,7 +125,7 @@ impl PageBuilders {
             }
             Err(problem) => return Err(of_page(problem)),
         };
-        Ok((page, made.release))
+        Ok((page, release))
     }
 
     pub async fn close_draft(
