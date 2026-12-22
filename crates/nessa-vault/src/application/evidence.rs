@@ -42,7 +42,7 @@ pub(crate) fn is_known(row: &Row<'_>) -> bool {
             }
         }
         "passphrase_change" if row.target.is_none() => match (row.cause, row.result) {
-            ("explicit_request", "requested") => {
+            ("explicit_request", "requested") | ("device_key_refused", "unchanged") => {
                 row.before == "unlocked" && row.after == "unlocked"
             }
             ("encrypted_receipt", "committed")

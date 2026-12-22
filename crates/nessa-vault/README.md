@@ -97,6 +97,7 @@ password, and it opens nothing if the vault was opened or locked meanwhile. The
 connection that has the vault open can always lock it. A computer key is made under
 a lock file of its own, is read back before it is used, and is never replaced.
 Only `WrongPassphrase` from `Repository::unlock` means a password was judged.
+A password that cannot be changed because the key store refused is recorded too.
 The order of the locks is asking, derivation, state, then files.
 
 `Vault::recovery` answers the recovery lock only once the held key proves nobody

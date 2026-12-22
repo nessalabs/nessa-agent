@@ -75,7 +75,7 @@ Sources:
 ## Plan
 
 - [x] `nessa-vault-core`: password, tries and recovery-code rules with proofs.
-- [x] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault and the account key.
+- [x] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault. The account key's locks follow the Nessa Cloud contract, which names another cipher, and belong to `nessa-cloud-sealing`.
 - [x] `nessa-vault`: the second file layout, computer key and saved count.
 - [x] Wire, native host, client and readers; the unlock dialog takes four characters. The full screens are chunk D7.
 

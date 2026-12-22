@@ -330,6 +330,48 @@ async fn spec_vaultshort_012_wire_lifecycle() {
     assert!(!kept.contains(&code) && !kept.contains(&code.replace('-', "")));
 }
 
+struct UnreadableOldStore;
+impl crate::vault::application::Migration for UnreadableOldStore {
+    fn capture(
+        &self,
+    ) -> Result<Box<dyn crate::vault::application::MigrationSnapshot>, nessa_vault::domain::Failure>
+    {
+        Err(nessa_vault::domain::Failure::MigrationUnavailable)
+    }
+}
+
+#[tokio::test]
+async fn spec_vaultshort_009_an_unfinished_import_does_not_hold_up_the_recovery_code() {
+    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
+    let root = tempfile::tempdir().unwrap();
+    let keys = Arc::new(nessa_vault::test_support::StandInDeviceKeys::default());
+    let mut routes = with_key_store(root.path(), &keys);
+    let four = json!({"passphrase":"7391"});
+    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
+    let made = ask(&mut window, "1", "vault.makeRecoveryCode", json!({})).await;
+    let code = json!({"code":made["payload"]["code"]});
+    ask(&mut window, "2", "vault.confirmRecoveryCode", code.clone()).await;
+    assert_eq!(
+        ask(&mut window, "3", "vault.setup", four.clone()).await["payload"]["state"],
+        "unlocked"
+    );
+    drop(window);
+    task.await.unwrap();
+
+    Arc::get_mut(&mut routes).unwrap().migration = Arc::new(UnreadableOldStore);
+    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
+    assert_eq!(
+        ask(&mut window, "1", "vault.unlock", four).await["error"]["code"],
+        "vault_migration_unavailable"
+    );
+    assert_eq!(
+        ask(&mut window, "2", "vault.unlockWithRecoveryCode", code).await["payload"]["state"],
+        "unlocked"
+    );
+    drop(window);
+    task.await.unwrap();
+}
+
 #[tokio::test]
 async fn a_stalled_key_store_offers_no_short_password_and_holds_up_nothing() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;

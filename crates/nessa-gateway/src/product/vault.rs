@@ -305,9 +305,7 @@ fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Repl
             vault.create(lease, passphrase, snapshot.entries())
         }),
         Operation::Unlock(passphrase) => open(routes, lease, |_| vault.unlock(lease, passphrase)),
-        Operation::UnlockWithCode(code) => {
-            open(routes, lease, |_| vault.unlock_with_code(lease, code))
-        }
+        Operation::UnlockWithCode(code) => vault.unlock_with_code(lease, code),
     };
     moved?;
     vault.standing().map(Reply::Standing).map_err(|_| {

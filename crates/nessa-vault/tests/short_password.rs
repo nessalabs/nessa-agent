@@ -312,6 +312,29 @@ fn spec_vaultshort_004_key_save_not_kept() {
 }
 
 #[test]
+fn a_password_change_the_key_store_refuses_is_recorded_and_changes_nothing() {
+    let (computer, session, _) = Computer::set_up(LONG);
+    for mood in [KeyStoreMood::Refuses, KeyStoreMood::ForgetsSaves] {
+        computer.keys.feels(mood);
+        let before = computer.records().matches("device_key_refused").count();
+        assert_eq!(
+            computer
+                .vault
+                .change_passphrase(&session.lease(), phrase(SHORT))
+                .map(|receipt| receipt.publication()),
+            Err(Failure::DeviceKeyUnavailable)
+        );
+        assert_eq!(
+            computer.records().matches("device_key_refused").count(),
+            before + 1
+        );
+        assert_eq!(computer.vault.status(), Ok(Status::Unlocked));
+    }
+    computer.vault.lock(&session.lease()).unwrap();
+    assert_eq!(computer.open(&session, LONG), Ok(Status::Unlocked));
+}
+
+#[test]
 fn spec_vaultshort_004_the_stand_in_keeps_the_key_store_contract() {
     let store = StandInDeviceKeys::default();
     keeps_one_device_key(&store, &store);

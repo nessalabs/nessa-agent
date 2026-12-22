@@ -572,7 +572,6 @@ impl Vault {
             &new_passphrase,
             self.repository.recovery_set_at()?.is_some(),
         )?;
-        let device = device?;
         drop(asking);
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
         // A substituted effect may unwind. Keep its typed failure inside this
@@ -589,6 +588,18 @@ impl Vault {
             "explicit_request",
             "requested",
         )?;
+        let device = match device {
+            Ok(device) => device,
+            Err(problem) => {
+                evidence(
+                    "passphrase_change",
+                    (Status::Unlocked, Status::Unlocked),
+                    "device_key_refused",
+                    "unchanged",
+                )?;
+                return Err(problem);
+            }
+        };
         let mut state = self.state()?;
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
