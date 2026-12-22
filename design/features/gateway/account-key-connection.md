@@ -19,15 +19,15 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
 - **KEYRUN-002** [model]: Work a change left is done without a window and without being asked. A failure is tried again later, and one person's failures never hold up the next.
   Model rules: gateway-account-key-upkeep#KnownWorkIsPickedUp, gateway-account-key-upkeep#NeverRushed, gateway-account-key-upkeep#PauseIsForThePresent
   Required scenarios: work-left-by-a-change-is-done-without-being-asked, a-failed-run-waits-and-a-change-cuts-it-short, a-pause-the-service-asked-for-is-kept, the-next-person-does-not-wait-for-the-one-before, a-device-that-asked-gets-in-without-being-asked-again
-- **KEYRUN-003** [provable]: Waits grow from 5 seconds to 5 minutes. A pause the service names in any answer is kept for that account, up to an hour. Until then nothing is done by itself, also after a sign-in, a change or an opened vault. What the person asks for is still tried.
+- **KEYRUN-003** [provable]: Waits grow from 5 seconds to 5 minutes. A pause the service names in any answer is kept for that account, up to an hour. Until then nothing is done by itself, also after a sign-in, a change or an opened vault. A change the person asks for is still tried. A window that reads the state meanwhile gets the last known one, or is refused, without a call.
   Proof: `proof_keyrun_003`
-  Required scenarios: each-failure-waits-twice-as-long-up-to-five-minutes, a-named-pause-outlives-whatever-happens-here, a-run-ends-where-the-service-asked-for-a-pause
+  Required scenarios: each-failure-waits-twice-as-long-up-to-five-minutes, a-named-pause-outlives-whatever-happens-here, a-run-ends-where-the-service-asked-for-a-pause, a-window-that-reads-during-a-pause-asks-the-service-nothing, a-window-in-a-pause-is-told-what-the-run-found, what-was-known-before-the-vault-locked-is-not-told
 - **KEYRUN-004**: What this device knows is kept in one encrypted database whose key is in the vault. It is read and written only while the vault is open. A new vault starts with none of it, and a damaged file is refused and left as it is.
   Required scenarios: what-a-device-keeps-is-the-same-after-a-restart, nothing-is-kept-in-the-clear, nothing-is-read-or-written-for-an-opening-that-is-over, a-damaged-store-is-refused-and-left-as-it-is, a-new-vault-starts-with-nothing-of-the-one-before
 - **KEYRUN-005**: The app can make the key, ask to be let in, let a device in or turn it away, recover, remove a device and list devices. Each refusal has its own code. A second computer takes the person's one recovery code through the window that opened its vault, and through no other window.
   Required scenarios: the-vaults-own-code-and-store-carry-a-device-through, the-code-is-taken-only-for-the-window-that-opened-the-vault, nobody-signed-in-or-a-locked-vault-is-said-as-it-is, a-second-computer-is-let-in-with-the-number-both-show, the-vault-of-a-new-computer-takes-the-persons-code, a-lost-computer-leaves-only-the-recovery-code, each-refusal-has-its-own-code, params-outside-the-contract-are-refused
-- **KEYRUN-006**: A request that succeeded changes nothing when it is sent again. The same id for something else is refused, also after a failure. A request whose end was not heard can be sent again: it reaches the same end, and says so when it was already there.
-  Required scenarios: the-same-request-makes-one-change, a-request-sent-twice-changes-the-key-once, a-request-whose-end-was-not-heard-can-be-sent-again, an-approval-that-was-carried-out-is-not-called-missing, a-refused-request-does-not-succeed-through-another-device
+- **KEYRUN-006**: A request that succeeded changes nothing when it is sent again. The same id for something else is refused, also after a failure. A request whose end was not heard can be sent again: it reaches the same end, and says so when it was already there. A change that was sent is never answered as not made, also when the vault locks or the person signs out before its answer.
+  Required scenarios: the-same-request-makes-one-change, a-request-sent-twice-changes-the-key-once, a-request-whose-end-was-not-heard-can-be-sent-again, an-approval-that-was-carried-out-is-not-called-missing, a-refused-request-does-not-succeed-through-another-device, a-change-that-was-sent-is-never-called-not-made
 - **KEYRUN-007**: Nessa's servers are let in only when the person confirmed it in that request.
   Required scenarios: servers-are-let-in-only-when-the-person-said-yes, servers-open-things-only-after-the-person-confirmed
 - **KEYRUN-008**: Each change is on record on disk before it is sent and after it ended, with who started it, on which device, for what, and how it ended. When the end can't be written, the change is not reported as done and nothing new starts until it is. No record holds a key, a code or a token.
@@ -36,8 +36,10 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
   Required scenarios: names-never-hold-up-the-list-and-are-asked-for-sparingly, only-names-the-device-signed-are-shown
 - **KEYRUN-010**: A list is answered in pages of 50, and reading them all gives each row once. Devices come in the order they were let in. When the device a page ended with is removed meanwhile, the list starts over.
   Required scenarios: a-list-longer-than-a-page-is-read-once-each
-- **KEYRUN-011**: Through the real gateway, a person makes the key, keeps it over a restart, and gets it back with the recovery code after this computer lost it.
+- **KEYRUN-011**: Through the real gateway, a person makes the key, keeps it over a restart, and gets it back with the recovery code after this computer lost it. With the old code they put a new one in its place, and from then on only the new one gets them in.
   Required scenarios: made-kept-and-recovered
+- **KEYRUN-012**: The app can remove a computer with the recovery code, put a new code in the place of the old one, with the old one or without it, and say that a replaced key was the person's own. A replaced key and a new code that waits are part of the state it reads.
+  Required scenarios: a-computer-is-removed-with-the-code-of-the-vault, a-lost-code-is-replaced-and-the-other-computer-says-yes, a-new-code-with-the-old-one-asks-nobody
 
 ## Decisions
 
@@ -51,8 +53,8 @@ The methods are declared in the [app contract](nessa-cloud-app-contract.md).
 - A Linux device is shown as a server, macOS and Windows as a computer.
 - The last 256 requests are remembered, until the gateway stops. After that a
   request is made again. Making a key or removing a device then answers that it
-  exists or is gone. Turning servers off makes one more version of the key, which
-  is wanted: only a newer version stops an earlier choice that is still on its way
+  exists or is gone. Turning servers off writes one more revision, which is
+  wanted: only a newer one stops an earlier choice that is still on its way
   (ACCTKEY-023).
 
 ## Known limits

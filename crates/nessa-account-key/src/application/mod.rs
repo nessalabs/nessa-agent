@@ -1,5 +1,6 @@
 mod approvals;
 mod artifact_keys;
+mod following;
 mod keeper;
 mod keys;
 mod line;
@@ -18,9 +19,9 @@ pub use line::Progress;
 pub use nessa_account_key_core::CopyLock;
 pub use ports::{
     AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Caller, Clock, Initiator, KeptStore,
-    KeyDirectory, KeyReaders, KeySecret, KeySeen, KeyServices, KeysSeen, LockedCopies, Outcome,
-    PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads, StoreProblem,
-    Trust, VaultCode,
+    KeyDirectory, KeyReaders, KeySecret, KeySeen, KeyServices, KeysSeen, KnownPerson, LockedCopies,
+    Outcome, PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StillReads,
+    StoreProblem, Trust, TypedCode, Uploaded, VaultCode,
 };
 pub use signed_in::{SignIn, SignIns, SignedIn};
 pub use upkeep::Upkept;

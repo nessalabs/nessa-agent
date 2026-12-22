@@ -10,7 +10,7 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{ArtifactSecret, Halves, SealingSecret};
 
-use crate::domain::{Kept, KeyServiceProblem};
+use crate::domain::{CodeHalves, Kept, KeyServiceProblem, KnownKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreProblem {
@@ -50,6 +50,12 @@ pub struct Person {
     pub halves: Halves,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownPerson {
+    pub newest: KnownKey,
+    pub approved: Option<KnownKey>,
+}
+
 #[async_trait]
 pub trait PeopleStore: Send + Sync {
     async fn person(
@@ -57,15 +63,15 @@ pub trait PeopleStore: Send + Sync {
         generation: u64,
         account: &str,
         person: &str,
-    ) -> Result<Option<Person>, StoreProblem>;
+    ) -> Result<Option<KnownPerson>, StoreProblem>;
 
     async fn trust(
         &self,
         generation: u64,
         account: &str,
         person: &str,
-        had: Option<&Person>,
-        key: &Person,
+        had: Option<&KnownPerson>,
+        now: &KnownPerson,
     ) -> Result<Trust, StoreProblem>;
 }
 
@@ -117,19 +123,27 @@ pub trait KeysSeen: Send + Sync {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VaultCode {
-    pub half: [u8; 32],
+    pub halves: CodeHalves,
     pub needs_locking: bool,
+}
+
+pub trait TypedCode: Send + Sync {
+    fn halves(&self) -> CodeHalves;
+
+    fn sealing(&self) -> &SealingSecret;
+
+    fn approve(&self, statement: &[u8]) -> Option<[u8; 64]>;
 }
 
 #[async_trait]
 pub trait RecoveryCodes: Send + Sync {
     async fn current(&self, generation: u64) -> Result<Option<VaultCode>, StoreProblem>;
 
-    async fn locked(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem>;
+    async fn locked(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem>;
 
-    async fn take(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem>;
+    async fn take(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem>;
 
-    fn read(&self, typed: &str) -> Option<SealingSecret>;
+    fn read(&self, typed: &str) -> Option<Box<dyn TypedCode>>;
 }
 
 pub trait KeyServices: Send + Sync {
@@ -139,6 +153,8 @@ pub trait KeyServices: Send + Sync {
 #[async_trait]
 pub trait KeyDirectory: Send + Sync {
     async fn account_key(&self) -> Result<Option<AccountKey>, KeyServiceProblem>;
+
+    async fn approved_account_key(&self) -> Result<Option<AccountKey>, KeyServiceProblem>;
 
     async fn save_account_key(
         &self,
@@ -227,6 +243,18 @@ pub trait LockedCopies: Send + Sync {
     ) -> Result<(), KeyServiceProblem>;
 
     async fn sign_again(&self, artifact: &str, key: &KeySecret) -> Result<(), KeyServiceProblem>;
+
+    async fn upload_again(
+        &self,
+        artifact: &str,
+        key: &KeySecret,
+    ) -> Result<Uploaded, KeyServiceProblem>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Uploaded {
+    Yes,
+    NotKeptHere,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,7 +307,15 @@ pub enum Action {
     SetServerAccess {
         on: bool,
     },
-    LockForRecoveryCode,
+    ReplaceRecoveryCode {
+        approved: bool,
+    },
+    NoticeReplaced {
+        version: u32,
+    },
+    AcceptReplaced {
+        version: u32,
+    },
     TakeRecoveryCode,
     ClearRecoveryMark,
     AskForApproval,

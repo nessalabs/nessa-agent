@@ -128,6 +128,7 @@ import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
 import { probes as accountDeviceApproval } from "./probes/account-device-approval.mjs"
 import { probes as accountDeviceTrust } from "./probes/account-device-trust.mjs"
+import { probes as accountKeyTakeover } from "./probes/account-key-takeover.mjs"
 import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
 import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
 import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
@@ -317,6 +318,7 @@ const probes = [
   ...agentAccountKeys,
   ...accountDeviceApproval,
   ...accountDeviceTrust,
+  ...accountKeyTakeover,
   ...accountIntroducedPhone,
   ...accountKeyChoices,
   ...accountKeyKeeping,

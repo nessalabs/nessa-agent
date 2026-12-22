@@ -7,11 +7,16 @@ function replaceOnce(spec, before, after) {
   return spec.slice(0, first) + after + spec.slice(first + before.length)
 }
 
-const without = (rule, name, expectedRules) => ({
+const parts = 'Parts == {"devices", "codes", "removals"}'
+
+const without = (rule, name, expectedRules, part) => ({
   document: keeping,
   name,
   expectedRules,
-  mutate: (spec) => replaceOnce(spec, `${rule} == TRUE`, `${rule} == FALSE`),
+  mutate: (spec) => {
+    const broken = replaceOnce(spec, `${rule} == TRUE`, `${rule} == FALSE`)
+    return part ? replaceOnce(broken, parts, `Parts == {"${part}"}`) : broken
+  },
 })
 
 const reaches = (witness, name) => ({
@@ -23,18 +28,22 @@ const reaches = (witness, name) => ({
 })
 
 export const probes = [
-  without("SaveTheFirstSecret", "Send the first key before saving its secret", [
-    "SomebodyCanGoOn",
-  ]),
+  without(
+    "SaveTheFirstSecret",
+    "Send the first key before saving its secret",
+    ["SomebodyCanGoOn"],
+    "devices",
+  ),
   without("NewSecretForEachRemoval", "Use one new secret for two different removals", [
     "ShutOutStaysOut",
   ]),
-  without("NameTheRevision", "Store a change decided on an older record", [
-    "OneFirstKey",
-    "ShutOutStaysOut",
-    "SomebodyCanGoOn",
-  ]),
-  without("NeverGoBack", "Accept an older record", ["NeverDecidesOnOlder"]),
+  without(
+    "NameTheRevision",
+    "Store a change decided on an older record",
+    ["OneFirstKey"],
+    "removals",
+  ),
+  without("NeverGoBack", "Accept an older record", ["NeverDecidesOnOlder"], "removals"),
   without("RememberWhenShutOut", "Forget how far it had come when shut out", [
     "NeverForgetsHowFar",
   ]),
@@ -42,11 +51,13 @@ export const probes = [
   without("ClearOnlyWhenStored", "Clear the vault's mark when the change is sent", [
     "UnmarkedMeansStored",
   ]),
-  without("KeepNewCodeOverStored", "Take the stored code over one just made here", [
-    "NewCodeIsKept",
-  ]),
+  without(
+    "KeepNewCodeOverStored",
+    "Take the stored code over one just made here",
+    ["NewCodeIsKept"],
+    "codes",
+  ),
   without("RemovalMakesANewKey", "Shut a device out without a new key", [
-    "OneFirstKey",
     "ShutOutStaysOut",
   ]),
   reaches("NeverRemoved", "A device can be shut out"),

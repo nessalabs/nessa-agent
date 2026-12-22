@@ -8,7 +8,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use zeroize::Zeroizing;
 
 use crate::domain::{
-    Accepted, Answered, ComparedDevice, Held, Kept, KeptJoining, KeptLettingIn, SentYes, Settled,
+    Accepted, Answered, CodeHalves, ComparedDevice, EarlierKey, EarlierSecretHere, Held, Kept,
+    KeptJoining, KeptLettingIn, OwnKey, SentYes, Settled,
 };
 
 struct SecretText(Zeroizing<String>);
@@ -45,8 +46,34 @@ struct AcceptedRow {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct HeldRow {
+struct OwnKeyRow {
+    version: u32,
     secret: SecretText,
+    code_sealing: String,
+    code_approver: String,
+    earlier: Vec<EarlierKeyRow>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct EarlierKeyRow {
+    version: u32,
+    secret: EarlierSecretRow,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EarlierSecretRow {
+    Open(SecretText),
+    Unread,
+    Lost,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct HeldRow {
+    key: OwnKeyRow,
+    approved: Option<OwnKeyRow>,
     accepted: AcceptedRow,
     server_access: bool,
     devices: Vec<String>,
@@ -118,7 +145,8 @@ struct KeptRow {
     signing: SecretText,
     compared: Vec<ComparedRow>,
     held: Option<HeldRow>,
-    first: Option<SecretText>,
+    first: Option<OwnKeyRow>,
+    making: Vec<OwnKeyRow>,
     newest: Option<AcceptedRow>,
     sent_yes: Vec<SentYesRow>,
     joining: Option<JoiningRow>,
@@ -157,6 +185,56 @@ fn accepted(row: AcceptedRow) -> Accepted {
         },
         signature: row.signature,
     }
+}
+
+fn own_key_row(one: &OwnKey) -> OwnKeyRow {
+    OwnKeyRow {
+        version: one.version,
+        secret: SecretText::of(one.secret.expose()),
+        code_sealing: to_text(&one.code.sealing),
+        code_approver: to_text(&one.code.approver),
+        earlier: one
+            .earlier
+            .iter()
+            .map(|one| EarlierKeyRow {
+                version: one.version,
+                secret: match &one.secret {
+                    EarlierSecretHere::Open(one) => {
+                        EarlierSecretRow::Open(SecretText::of(one.expose()))
+                    }
+                    EarlierSecretHere::Unread => EarlierSecretRow::Unread,
+                    EarlierSecretHere::Lost => EarlierSecretRow::Lost,
+                },
+            })
+            .collect(),
+    }
+}
+
+fn own_key(row: OwnKeyRow) -> Result<OwnKey, Damaged> {
+    Ok(OwnKey {
+        version: row.version,
+        secret: AccountSecret::read(&row.secret.bytes()?)?,
+        code: CodeHalves {
+            sealing: from_text_32(&row.code_sealing)?,
+            approver: from_text_32(&row.code_approver)?,
+        },
+        earlier: row
+            .earlier
+            .into_iter()
+            .map(|one| {
+                Ok(EarlierKey {
+                    version: one.version,
+                    secret: match one.secret {
+                        EarlierSecretRow::Open(one) => {
+                            EarlierSecretHere::Open(AccountSecret::read(&one.bytes()?)?)
+                        }
+                        EarlierSecretRow::Unread => EarlierSecretHere::Unread,
+                        EarlierSecretRow::Lost => EarlierSecretHere::Lost,
+                    },
+                })
+            })
+            .collect::<Result<_, Damaged>>()?,
+    })
 }
 
 fn answer_row(one: &Answered) -> AnswerRow {
@@ -260,15 +338,14 @@ pub(super) fn to_row(kept: &Kept) -> Result<Zeroizing<Vec<u8>>, Damaged> {
             })
             .collect(),
         held: kept.held.as_ref().map(|held| HeldRow {
-            secret: SecretText::of(held.secret.expose()),
+            key: own_key_row(&held.key),
+            approved: held.approved.as_ref().map(own_key_row),
             accepted: accepted_row(&held.accepted),
             server_access: held.server_access,
             devices: held.devices.clone(),
         }),
-        first: kept
-            .first
-            .as_ref()
-            .map(|first| SecretText::of(first.expose())),
+        first: kept.first.as_ref().map(own_key_row),
+        making: kept.making.iter().map(own_key_row).collect(),
         newest: kept.newest.as_ref().map(accepted_row),
         sent_yes: kept
             .sent_yes
@@ -308,17 +385,20 @@ pub(super) fn from_row(bytes: &[u8]) -> Result<Kept, Damaged> {
             .collect::<Result<_, Damaged>>()?,
         held: match row.held {
             Some(held) => Some(Held {
-                secret: AccountSecret::read(&held.secret.bytes()?)?,
+                key: own_key(held.key)?,
+                approved: held.approved.map(own_key).transpose()?,
                 accepted: accepted(held.accepted),
                 server_access: held.server_access,
                 devices: held.devices,
             }),
             None => None,
         },
-        first: match row.first {
-            Some(first) => Some(AccountSecret::read(&first.bytes()?)?),
-            None => None,
-        },
+        first: row.first.map(own_key).transpose()?,
+        making: row
+            .making
+            .into_iter()
+            .map(own_key)
+            .collect::<Result<_, _>>()?,
         newest: row.newest.map(accepted),
         sent_yes: row
             .sent_yes
