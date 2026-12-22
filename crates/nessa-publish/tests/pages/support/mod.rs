@@ -29,10 +29,13 @@ pub struct Artifacts(
 impl ArtifactVersions for Artifacts {
     async fn version(
         &self,
-        _caller: &Caller,
+        caller: &Caller,
         artifact: &str,
         version: u32,
     ) -> Result<ArtifactVersion, ArtifactProblem> {
+        if *caller == another_admin() {
+            return Err(ArtifactProblem::NotFound);
+        }
         self.0
             .lock()
             .unwrap()
@@ -43,11 +46,14 @@ impl ArtifactVersions for Artifacts {
 
     async fn title(
         &self,
-        _caller: &Caller,
+        caller: &Caller,
         artifact: &str,
     ) -> Result<Option<String>, ArtifactProblem> {
         if let Some(problem) = *self.1.lock().unwrap() {
             return Err(problem);
+        }
+        if *caller == another_admin() {
+            return Ok(None);
         }
         Ok(self
             .0
@@ -198,6 +204,13 @@ pub fn caller() -> Caller {
         principal: "owner".to_owned(),
         credential: "credential_1".to_owned(),
         agent: None,
+    }
+}
+
+pub fn another_admin() -> Caller {
+    Caller {
+        principal: "another_admin".to_owned(),
+        ..caller()
     }
 }
 

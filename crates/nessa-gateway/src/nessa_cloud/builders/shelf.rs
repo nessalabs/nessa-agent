@@ -291,21 +291,8 @@ impl Shelf for ArtifactShelf {
             return Ok(());
         };
         let reader = self.writer(caller, "page.open_up")?;
-        let Some(artifact) = self.kept(&record.artifact).await? else {
-            let owner = ArtifactOwner {
-                owner: Owner::person(
-                    reader.caller.organization_id.clone(),
-                    PrincipalId::new(record.owner).map_err(storage)?,
-                ),
-                app: AppNamespace::DEFAULT,
-            };
-            return self
-                .conversations
-                .may_read_artifacts_of(&reader.caller, &owner)
-                .map_err(not_read);
-        };
         self.conversations
-            .readable_artifact(&reader.caller, artifact.id)
+            .readable_artifact(&reader.caller, id_of(&record.artifact)?)
             .await
             .map(|_| ())
             .map_err(not_read)
@@ -391,9 +378,9 @@ impl Shelf for ArtifactShelf {
         access: Mode,
         file: NewFile,
     ) -> Result<Made, BuildersProblem> {
-        let before = self.linked(page).await?;
-        let there = match &before {
-            Some(artifact) => self.kept(artifact).await?,
+        let record = self.pages.kept(page).await.map_err(not_done)?;
+        let there = match &record {
+            Some(record) => self.kept(&record.artifact).await?,
             None => None,
         };
         if let Some(there) = there {
@@ -408,6 +395,19 @@ impl Shelf for ArtifactShelf {
             ));
         }
         let writer = self.writer(caller, request)?;
+        if let Some(record) = &record {
+            let owner = ArtifactOwner {
+                owner: Owner::person(
+                    writer.caller.organization_id.clone(),
+                    PrincipalId::new(&record.owner).map_err(storage)?,
+                ),
+                app: AppNamespace::DEFAULT,
+            };
+            self.conversations
+                .may_edit_artifacts_of(&writer.caller, &owner)
+                .map_err(not_read)?;
+        }
+        let before = record.map(|record| record.artifact);
         let written = self
             .first_version(&writer, page, before.as_deref(), file)
             .await?;

@@ -68,6 +68,8 @@ stateDiagram-v2
   whether the person sees it public or private, and the page is read. Only when
   both say public does the record. Taking it in again says it again. Its owner's
   record is never changed this way.
+- **Only someone who can read the artifact may ask to open its page.** Anyone
+  else is refused before the request is saved, so `Moving` never starts.
 - **Disagreement sends nothing.** Publishing answers `access_changed`.
 
 ## Rules the model checks

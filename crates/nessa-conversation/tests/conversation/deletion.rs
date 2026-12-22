@@ -6225,22 +6225,3 @@ async fn spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for
         ProviderSessionErasure::NoHandler
     ));
 }
-
-#[tokio::test]
-async fn a_deleted_artifacts_owner_is_asked_of_the_policy() {
-    let fixture = deleting();
-    let owner = nessa_artifacts::application::ArtifactOwner {
-        owner: Owner::person(caller("open").organization_id, caller("open").principal_id),
-        app: nessa_auth::domain::AppNamespace::DEFAULT,
-    };
-    let may = |who: ConversationCaller| fixture.service.may_read_artifacts_of(&who, &owner);
-    assert!(may(caller("open")).is_ok());
-    assert!(matches!(
-        may(stranger("open")),
-        Err(ConversationError::ArtifactNotFound)
-    ));
-    fixture.policy.undecide();
-    for who in [caller("open"), stranger("open")] {
-        assert!(matches!(may(who), Err(ConversationError::Unavailable)));
-    }
-}

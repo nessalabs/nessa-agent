@@ -9,6 +9,7 @@ import { pretendAccountCloud } from "./pretend-account-cloud.ts"
 
 const PASSPHRASE = "eval account key window passphrase"
 const DATABASE = "account-key.db"
+const IDENTITY = join("nessa-cloud", "gateway-key")
 const STEP_MS = 20_000
 export const keyRow = '[data-setting="who-can-unlock"]'
 
@@ -43,26 +44,30 @@ async function signedIn({ world, people, abort }: Context, config: string) {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
     return people.owner.client()
   }
-  const databases = () =>
+  const files = (isOne: (path: string) => boolean) =>
     readdirSync(world.server.directory, { recursive: true, encoding: "utf8" })
-      .filter((entry) => entry.includes(DATABASE))
+      .filter(isOne)
       .map((entry) => join(world.server.directory, entry))
+  const databases = () => files((path) => path.includes(DATABASE))
   const newCode = async () => {
     const { code } = await owner.vault.makeRecoveryCode()
     await owner.vault.confirmRecoveryCode(code)
     return code
   }
+  const signsIn = async () => {
+    const { signIn } = await owner.nessaCloud.signIn()
+    assert.ok(signIn?.url !== undefined)
+    assert.equal((await fetch(signIn.url)).status, 200)
+    await waitFor(
+      () => owner.nessaCloud.status(),
+      (status) => status.state === "connected",
+      abort,
+      "the pretend Nessa Cloud to be connected",
+    )
+  }
   let owner = await restarted()
   await owner.vault.setup(PASSPHRASE)
-  const { signIn } = await owner.nessaCloud.signIn()
-  assert.ok(signIn?.url !== undefined)
-  assert.equal((await fetch(signIn.url)).status, 200)
-  await waitFor(
-    () => owner.nessaCloud.status(),
-    (status) => status.state === "connected",
-    abort,
-    "the pretend Nessa Cloud to be connected",
-  )
+  await signsIn()
   const code = await newCode()
   await owner.accountKey.create({ requestId: "make" })
   return {
@@ -77,6 +82,16 @@ async function signedIn({ world, people, abort }: Context, config: string) {
       for (const [path, kept] of all) writeFileSync(path, kept, { mode: 0o600 })
       owner = await restarted()
       await owner.vault.unlock(PASSPHRASE)
+    },
+    becomesAnotherComputer: async () => {
+      await owner.nessaCloud.disconnect()
+      await owner.vault.lock()
+      const identities = files((path) => path.endsWith(IDENTITY))
+      assert.equal(identities.length, 1, "the gateway keeps one identity")
+      for (const path of [...identities, ...databases()]) rmSync(path, { force: true })
+      owner = await restarted()
+      await owner.vault.unlock(PASSPHRASE)
+      await signsIn()
     },
     inSettings: async (
       check: (page: Page) => Promise<void>,

@@ -397,5 +397,12 @@ async fn spec_pagebuild_023_a_colleagues_page_is_not_opened_to_others() {
     .unwrap();
     let id = ArtifactId::read(&made.artifact).unwrap();
     here.store.delete(id, by, 8).await.unwrap();
-    assert_eq!((may("ana").await, may("kai").await), (Ok(()), refused));
+    assert_eq!((may("ana").await, may("kai").await), (refused.clone(), refused));
+    assert_eq!(
+        here.take("kai", "take-2", "<p>two</p>").await.err(),
+        Some(BuildersProblem::ArtifactNotFound)
+    );
+    assert_eq!(here.everything("kai").await, 0);
+    here.made("take-2", "<p>two</p>").await;
+    assert_eq!(may("ana").await, Ok(()));
 }
