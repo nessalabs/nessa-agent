@@ -357,7 +357,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "appId": "notes",
             "packageVersion": "1.0.0",
             "digest": digest,
-            "setup": { "step": "row", "trust": "local" },
+            "setup": { "step": "live", "trust": "local" },
         } })
     );
     assert_eq!(
@@ -368,7 +368,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "digest": digest,
             "conversations": 0,
             "running": 0,
-            "setup": { "step": "row", "trust": "local" },
+            "setup": { "step": "live", "trust": "local" },
         }] })
     );
     let read = payload(
@@ -1177,7 +1177,7 @@ mod credentials {
                     "digest": local["digest"],
                     "conversations": 0,
                     "running": 0,
-                    "setup": { "step": "row", "trust": "local" },
+                    "setup": { "step": "live", "trust": "local" },
                 },
                 {
                     "appId": "notes",
@@ -1186,7 +1186,7 @@ mod credentials {
                     "source": "apps.example.com",
                     "conversations": 0,
                     "running": 0,
-                    "setup": { "step": "row", "trust": "local" },
+                    "setup": { "step": "live", "trust": "local" },
                 },
             ] })
         );
@@ -1293,7 +1293,7 @@ mod credentials {
             "digest": review["digest"],
             "conversations": 0,
             "running": 0,
-            "setup": { "step": "row", "trust": "local" },
+            "setup": { "step": "live", "trust": "local" },
         }] }),
             "an app that could still sign in is not removed"
         );
