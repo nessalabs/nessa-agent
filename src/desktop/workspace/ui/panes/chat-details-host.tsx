@@ -15,8 +15,12 @@ export function ChatDetailsHost(props: Props) {
   const [opened, setOpened] = useState(false)
   if (props.card && !opened) setOpened(true)
   if (!opened) return null
+  const leaveFailure = () => {
+    dispatch(closeChatDetails())
+    setOpened(false)
+  }
   return (
-    <SurfaceBoundary place="overlay" onClose={() => dispatch(closeChatDetails())}>
+    <SurfaceBoundary place="overlay" onClose={leaveFailure}>
       <Suspense fallback={null}>
         <chatDetailsSurface.Surface {...props} />
       </Suspense>

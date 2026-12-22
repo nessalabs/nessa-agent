@@ -4,7 +4,7 @@ The desktop window should paint and list its chats from the least code that
 can do it. Everything a person reaches only by opening something — Settings,
 the Issues layout, Places › Devices, Decisions, a chat's Outputs, Changes and
 Decisions views, Share, New project, the link pop-up, the Agents overview,
-search (⌘K), the chat details card, the vault dialog, approving a computer —
+the chat details card, the vault dialog, approving a computer —
 is a **lazy surface**: its code is a chunk of its own, fetched when it is
 first drawn or when the window preloads it.
 
@@ -20,18 +20,22 @@ it. So a view that only lazy code draws is not exported from the index. The
 code that draws it imports it from its own file, or from a second entry such
 as `src/vault/settings.ts` or `src/desktop/publish/artifact.ts`.
 
-Code with no view waits for its first use the same way. A voice call's
-transports load when a call connects
-(`src/desktop/voice/adapters/lazy-transports.ts`), and an MCP app's server
-and conversation ports load at the app's first request
-(`src/desktop/widgets/app/adapters/gateway/lazy-server-ports.ts`). Both are
-awaited inside a call that already answers a failure, so a chunk that does
-not load is a call that could not connect, or an app that could not load.
+Code with no view waits for its first use as **lazy code**
+(`src/desktop/lazy/lazy-code.ts`), which loads by the same rules as a surface
+and is preloaded with them: a voice call's transports
+(`src/desktop/voice/adapters/lazy-transports.ts`) and an MCP app's server and
+conversation ports (`src/desktop/widgets/app/adapters/gateway/server-ports-code.ts`).
+The app's view asks for its ports with its own code, so a failure of either is
+the view's failure, with the same Try again. A voice call whose transport did
+not load is refused with a sentence that says to reopen Nessa.
 
-The panel page (`index.html`) also draws first-run setup, but only in the
-setup window. `src/main.tsx` imports `src/composition/setup-window.tsx` for
-that window before it renders, so the panel never loads it. A failure to load
-it is shown by the page's own error screen.
+Search (⌘K) stays in the startup code. It takes the keys that follow the
+shortcut, and while its code loaded those keys would go to the composer.
+
+The panel page (`index.html`) can also be the setup window.
+`src/main.tsx` imports `src/composition/setup-window.tsx`, with the vault
+provider and dialog, only for that window, before it renders. A failure to
+load it is shown by the page's own error screen.
 
 ## What loads when
 
@@ -56,8 +60,8 @@ sequenceDiagram
 ## One load per surface
 
 `src/desktop/lazy/surface-load.ts` owns whether a surface's code is loaded.
-`lazy-surface.tsx` is its only caller; nothing else asks the bundler for a
-surface's chunk.
+`lazy-code.ts` is its only caller, and `lazy-surface.tsx` draws what that
+loads; nothing else asks the bundler for a surface's chunk.
 
 | State   | request                    | resolved | rejected |
 | ------- | -------------------------- | -------- | -------- |
@@ -118,7 +122,8 @@ stylesheet has loaded, so a surface never paints unstyled.
 `SurfaceBoundary` takes a required `place`. A surface that draws over the
 window (Settings, Decisions, Share, New project, a chat's Outputs, Changes and
 Decisions views, which are portalled focus views) is `place="overlay"` and
-must pass its own `onClose`: its failure is drawn fixed over the whole window,
+must pass its own `onClose` (and the `container` its dialog is drawn in, when
+it can open above another dialog, so its buttons can be pressed): its failure is drawn fixed over the whole window,
 where the surface would have been, and Close or Escape closes it. A surface
 that fills a box the layout gave it (Places › Devices, the Issues layout) is
 `place="inline"` and takes no close: its failure fills that box, the rest of

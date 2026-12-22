@@ -8,7 +8,11 @@ export const vaultDialogSurface = lazySurface<VaultDialogProps>("Vault", () =>
 
 export function WindowVaultDialog(props: VaultDialogProps) {
   return (
-    <SurfaceBoundary place="overlay" onClose={props.actions.cancel}>
+    <SurfaceBoundary
+      place="overlay"
+      onClose={props.actions.cancel}
+      container={props.container}
+    >
       <Suspense fallback={null}>
         <vaultDialogSurface.Surface {...props} />
       </Suspense>

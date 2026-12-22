@@ -92,6 +92,7 @@ export { platformFor, sandboxFor } from "./app/adapters/dom/sandbox-origin"
 export { gatewayApps, type GatewayApps } from "./app/adapters/gateway/gateway-apps"
 export { appPluginId, isAppPluginId } from "./app/model/app-ref"
 export { appPlugin } from "./app/ui/app-plugin"
+export { LazyAppView } from "./app/ui/lazy-app-view"
 export { useHostContext } from "./adapters/dom/host-context"
 export type {
   CallRead,
