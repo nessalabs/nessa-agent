@@ -132,8 +132,10 @@ impl Kept {
             }
         }
         self.sent_yes.retain(|one| one.version == version);
-        self.compared
-            .retain(|one| held.devices.contains(&one.device));
+        self.compared.retain(|one| {
+            let mut coming = self.sent_yes.iter();
+            held.devices.contains(&one.device) || coming.any(|yes| yes.device == one.device)
+        });
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);
         self.first = None;

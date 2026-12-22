@@ -4,7 +4,9 @@ use nessa_account_key::application::{Action, KeyDirectory, Outcome, Status};
 use nessa_account_key::domain::{device_lock, with_device, AccountKeyProblem, DeviceCard, Draft};
 use nessa_cloud_contract::{AccountKey, AccountKeyHolder, AccountKeyLock, DeviceIntroduction};
 use nessa_cloud_sealing::{from_text_32, signing_half, to_text, AccountKeys as KeyPairs};
-use support::{account, device, half, lets_in, order, Cloud, Device, OsEntropy};
+use support::{
+    account, device, half, lets_in, meddler::Meddler, numbers, order, Cloud, Device, OsEntropy,
+};
 
 fn now(cloud: &Cloud) -> AccountKey {
     cloud.service.history(&account(1)).pop().unwrap()
@@ -195,6 +197,31 @@ async fn spec_acctkey_025_a_comparison_ends_when_the_device_is_removed_anywhere(
     writes(&thief, draft).await;
     assert!(names(&now(&cloud)).contains(&lost.name));
     removes(&laptop, &thief.name).await;
+    assert_eq!(names(&now(&cloud)), [laptop.name, desktop.name]);
+}
+
+#[tokio::test]
+async fn spec_acctkey_024_a_comparison_stays_when_another_device_writes_first() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let phone = cloud.next_device(&laptop, 2).await;
+    let desktop = cloud.device(1, 3, None);
+    let (approval, here, there) = numbers(&laptop, &desktop).await;
+    desktop
+        .keys()
+        .confirm_number(order(desktop.keys()), &approval, &there)
+        .await
+        .unwrap();
+    let (service, keys) = Meddler::over(&laptop);
+    let pause = service.stop("save", 1);
+    let (yes, ()) = tokio::join!(keys.let_in(order(&keys), &approval, &here), async {
+        pause.reached.notified().await;
+        recovers(&cloud, 4).await;
+        pause.go_on.notify_one();
+    });
+    yes.unwrap();
+    assert!(introducers(&mut now(&cloud), &desktop.name).contains(&signs_as(&laptop)));
+    removes(&laptop, &phone.name).await;
     assert_eq!(names(&now(&cloud)), [laptop.name, desktop.name]);
 }
 
