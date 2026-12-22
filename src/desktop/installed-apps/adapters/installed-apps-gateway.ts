@@ -169,13 +169,21 @@ export function catalogueUnreadWords(cause: unknown): string {
   }
 }
 
-export function addRefusalWords(cause: unknown, name: string): string {
+export function goneFrom(cause: unknown): boolean {
+  return cause instanceof NessaRpcError && cause.code === "app_not_installed"
+}
+
+export function addRefusalWords(
+  cause: unknown,
+  name: string,
+  wanted: "added" | "updated",
+): string {
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_not_installed":
       return `${name} isn’t offered any more.`
     case "app_blocked":
-      return `Your team blocked ${name}, so it can’t be added.`
+      return `Your team blocked ${name}, so it can’t be ${wanted}.`
     case "app_already_installed":
       return `${name} is already installed.`
     default:

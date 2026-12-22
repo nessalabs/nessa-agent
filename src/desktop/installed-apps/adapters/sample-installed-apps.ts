@@ -63,6 +63,7 @@ async function pageManifest(
 }
 
 const STUDENT = "student-workspace"
+const OLD_DIGEST = "0".repeat(64)
 const LAB = "lab-notes"
 
 async function buildPackage(manifest: string, html: string): Promise<CheckedAppPackage> {
@@ -104,12 +105,15 @@ export async function samplePage(
 export function sampleInstalledApps({
   installed: before = [STUDENT],
   pinned = before,
+  outdated = [],
 }: {
   readonly installed?: readonly string[]
   readonly pinned?: readonly string[]
+  readonly outdated?: readonly string[]
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
+  const old = new Set(outdated)
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([
@@ -133,15 +137,18 @@ export function sampleInstalledApps({
     const { review } = await packageOf(appId)
     return {
       appId,
-      packageVersion: review.packageVersion,
-      digest: review.digest,
+      packageVersion: old.has(appId) ? "0.0.9" : review.packageVersion,
+      digest: old.has(appId) ? OLD_DIGEST : review.digest,
       views: review.views,
+      ...(outdated.includes(appId)
+        ? { setup: { step: "live" as const, trust: "nessa" as const } }
+        : {}),
       ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
     }
   }
   const offered = async (): Promise<readonly AppCatalogueEntry[]> =>
     [...(await packages()).values()]
-      .filter(({ review }) => !installed.has(review.appId))
+      .filter(({ review }) => !installed.has(review.appId) || old.has(review.appId))
       .map(({ review }) => ({
         appId: review.appId,
         name: review.appId === STUDENT ? "Student workspace" : review.appId,
@@ -154,6 +161,7 @@ export function sampleInstalledApps({
             }
           : {}),
         trust: review.appId === STUDENT ? "nessa" : "team",
+        ...(old.has(review.appId) ? { replaces: OLD_DIGEST } : {}),
         requestedCapabilities: review.requestedCapabilities,
         desktop: review.desktop,
       }))
@@ -175,6 +183,7 @@ export function sampleInstalledApps({
         (each) => each.package.manifest === pkg.manifest,
       )
       if (!app) throw new NessaRpcError("app_not_installed", "App is not installed")
+      old.delete(app.review.appId)
       return { kind: "updated", app: await listed(app.review.appId), review: app.review }
     },
     installed: async () =>

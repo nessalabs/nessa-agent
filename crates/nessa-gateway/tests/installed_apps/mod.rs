@@ -2752,6 +2752,122 @@ async fn spec_plugin_018_add_installs_under_the_trust_the_sheet_showed() {
 }
 
 #[tokio::test]
+async fn spec_plugin_020_an_app_nessa_made_is_offered_the_shipped_version_and_updates_in_place() {
+    use super::application::{UpdateApproval, UpdateOutcome};
+    use nessa_apps_core::shipped::SHIPPED;
+    use nessa_apps_core::update::VersionTrust;
+    use nessa_auth::application::app_credential::AppCapability;
+    let (_folder, apps, _audit) = apps_with_credentials();
+    let shipped = SHIPPED[1];
+    let offered = || async {
+        apps.catalogue()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.app_id == shipped.app)
+            .map(|entry| (entry.digest, entry.trust, entry.replaces))
+            .collect::<Vec<_>>()
+    };
+    let bundled = apps
+        .catalogue_read(id(shipped.app), shipped.digest.to_owned())
+        .await
+        .unwrap();
+    add(
+        &apps,
+        "i1",
+        shipped.app,
+        shipped.digest,
+        SetupChoice {
+            turned_off: vec![AppCapability::Send],
+            sidebar: true,
+        },
+    )
+    .await
+    .unwrap();
+    apps.set_up(&owner(), &Rooms::default(), &id(shipped.app))
+        .await
+        .unwrap();
+    assert_eq!(offered().await, vec![], "the shipped version is installed");
+
+    let other = sourced(&bundled.package, "apps.example.com");
+    let other_digest = apps.review(&other).await.unwrap().digest;
+    let chats = Chats::default();
+    let moved = apps
+        .update(
+            owner(),
+            Some(&chats),
+            "u1".into(),
+            &other,
+            Some(UpdateApproval {
+                reviewed_digest: other_digest.clone(),
+                turned_off: vec![AppCapability::Send],
+            }),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(moved, UpdateOutcome::Updated { .. }), "{moved:?}");
+    let before = apps.read_setup(&id(shipped.app)).await.unwrap();
+    assert_eq!(before.trust, VersionTrust::MadeByNessa);
+    assert_eq!(
+        offered().await,
+        vec![(
+            shipped.digest.to_owned(),
+            VersionTrust::MadeByNessa,
+            Some(other_digest.clone())
+        )]
+    );
+
+    let read = apps
+        .catalogue_read(id(shipped.app), shipped.digest.to_owned())
+        .await
+        .unwrap();
+    let updated = apps
+        .update(owner(), Some(&chats), "u2".into(), &read.package, None)
+        .await
+        .unwrap();
+    let UpdateOutcome::Updated { app, setup, .. } = updated else {
+        panic!("{updated:?}");
+    };
+    assert_eq!(app.digest, shipped.digest);
+    assert!(app.mounted_sidebar);
+    assert_eq!(
+        (
+            setup.install_id,
+            setup.project_id,
+            setup.trust,
+            setup.turned_off
+        ),
+        (
+            before.install_id,
+            before.project_id,
+            before.trust,
+            vec!["send".to_owned()]
+        )
+    );
+    assert_eq!(offered().await, vec![]);
+
+    apps.update(
+        owner(),
+        Some(&chats),
+        "u3".into(),
+        &other,
+        Some(UpdateApproval {
+            reviewed_digest: other_digest,
+            turned_off: vec![AppCapability::Send],
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(offered().await.len(), 1);
+    *chats.fails.lock().unwrap() = true;
+    apps.uninstall(owner(), Some(&chats), "x1".into(), id(shipped.app))
+        .await
+        .unwrap_err();
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+    assert_eq!(offered().await, vec![], "an app being removed");
+}
+
+#[tokio::test]
 async fn spec_plugin_018_an_approval_withdrawn_before_add_installs_as_local() {
     let (_folder, apps, audit) = apps();
     let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
