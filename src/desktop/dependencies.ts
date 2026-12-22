@@ -266,7 +266,6 @@ import {
   type ActiveWorkspaceStore,
   type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
-  parseQualifiedId,
   multiGatewaySource,
   multiTerminalGateway,
   multiChannelGateway,
