@@ -1,4 +1,4 @@
-use crate::world::{fails_after, merges, Window, World};
+use crate::world::{fails_after, merges, whole, Window, World};
 use nessa_docs::application::{keep_tended, AccessAsk, LiveDocs, TEND_EVERY};
 use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal, PersonId};
 use nessa_docs::stand_ins::Fault;
@@ -196,14 +196,25 @@ async fn spec_livedoc_015_a_stuck_version_does_not_stop_access_checks() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_016_a_document_that_cannot_be_opened_is_left_alone() {
-    let [yrs, _] = merges();
-    let world = World::sized(yrs, "too long", 4);
-    let refused = world.try_join("ana").await.err();
-    assert_eq!(refused, Some(DocRefusal::TooLarge));
-    ticks(&world, TEND_EVERY).await;
-    world.versions.faults.push(Fault::Offline);
-    ticks(&world, A_MINUTE + A_MINUTE).await;
-    assert!(!world.versions.faults.is_empty());
+    for was_open in [false, true] {
+        let [yrs, _] = merges();
+        let world = World::sized(yrs, "one", 1024);
+        if was_open {
+            let mut ana = world.join("ana").await;
+            let change = ana.writes("one", "!");
+            world.log.faults.push(Fault::Offline);
+            assert!(world.send(&ana, &change).await.is_err());
+        }
+        world.versions.publish(&world.doc, &"too long".repeat(200));
+        if !was_open {
+            let refused = world.try_join("ana").await.err();
+            assert_eq!(refused, Some(DocRefusal::TooLarge));
+        }
+        ticks(&world, A_MINUTE + TEND_EVERY).await;
+        world.versions.faults.push(Fault::Offline);
+        ticks(&world, A_MINUTE + A_MINUTE).await;
+        assert!(!world.versions.faults.is_empty(), "{was_open}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -228,16 +239,77 @@ async fn spec_livedoc_011_a_deletion_met_by_someone_joining() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_livedoc_011_a_deletion_the_store_could_not_confirm() {
+    for (typed, access_fails) in [(false, false), (false, true), (true, false), (true, true)] {
+        let [yrs, _] = merges();
+        let world = World::new(yrs, "text");
+        let mut ana = world.join("ana").await;
+        if typed {
+            world.types(&mut ana, "text", " on").await;
+        }
+        world.versions.delete(&world.doc);
+        world.access.allow(&world.doc, &PersonId::new("ana"), None);
+        let faults = match access_fails {
+            true => &world.access.faults,
+            false => &world.versions.faults,
+        };
+        faults.push(Fault::Offline);
+        world.live.access_changed(None, None).await;
+        assert!(ana.catch_up().await.is_some());
+        ticks(&world, A_MINUTE + TEND_EVERY).await;
+        let kept = world.ports.log.docs(None, 1).await.unwrap();
+        assert!(kept.is_empty(), "{typed} {access_fails}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_livedoc_011_a_deletion_as_everyone_leaves() {
+    for typed in [false, true] {
+        let [yrs, _] = merges();
+        let world = World::new(yrs, "text");
+        let mut ana = world.join("ana").await;
+        if typed {
+            world.types(&mut ana, "text", " on").await;
+        }
+        world.versions.delete(&world.doc);
+        world.live.leave(ana.live()).await;
+        ticks(&world, A_MINUTE + TEND_EVERY).await;
+        let kept = world.ports.log.docs(None, 1).await.unwrap();
+        assert!(kept.is_empty(), "{typed}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_livedoc_008_an_edit_whose_session_is_lost_before_its_version() {
     let [yrs, _] = merges();
-    let world = World::new(yrs, "text");
+    let world = World::new(yrs, "one");
     let mut ana = world.join("ana").await;
-    world.versions.delete(&world.doc);
-    world.access.allow(&world.doc, &PersonId::new("ana"), None);
-    world.versions.faults.push(Fault::Offline);
-    world.live.access_changed(None, None).await;
-    assert_eq!(ana.catch_up().await, Some(ConnectionEnd::AccessEnded));
-    ticks(&world, A_MINUTE + TEND_EVERY).await;
-    assert!(world.ports.log.docs(None, 1).await.unwrap().is_empty());
+    let saving = Arc::new(Semaphore::new(0));
+    let edited = {
+        let world = world.clone();
+        world
+            .log
+            .faults
+            .push(Fault::Slow(Arc::new(Semaphore::new(1))));
+        world.log.faults.push(Fault::Slow(saving.clone()));
+        world.log.faults.push(Fault::Offline);
+        tokio::spawn(async move { world.agent("r1", &[("one", "two")]).await })
+    };
+    tokio::time::sleep(MOMENT).await;
+    let change = ana.writes("one", "!");
+    let typed = {
+        let (world, live) = (world.clone(), ana.live().clone());
+        tokio::spawn(async move { world.live.change(&live, whole(&change)).await })
+    };
+    tokio::time::sleep(MOMENT).await;
+    let tick = {
+        let world = world.clone();
+        tokio::spawn(async move { world.live.tick().await })
+    };
+    tokio::time::sleep(MOMENT).await;
+    saving.add_permits(1);
+    assert!(typed.await.unwrap().is_err());
+    tick.await.unwrap();
+    assert_eq!(edited.await.unwrap(), Ok(2));
 }
 
 #[tokio::test]

@@ -1,7 +1,7 @@
 use super::connection::{Connection, LiveEvent, LiveEvents, Piece};
 use super::ports::{
     AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
-    OwedRecord, Receipt, SavedChange, VersionRefusal,
+    OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
 use super::service::{AgentEdit, LOOK_AGAIN};
 use crate::domain::{
@@ -55,7 +55,6 @@ pub(super) struct Session {
     state_bytes: usize,
     without_room: bool,
     access_asked: Instant,
-    gone_unanswered: bool,
     log_changes: u64,
     log_bytes: u64,
 }
@@ -153,7 +152,6 @@ impl Session {
             state_bytes: 0,
             without_room: false,
             access_asked: clock::now(),
-            gone_unanswered: false,
             log_changes: 0,
             log_bytes: 0,
         };
@@ -204,8 +202,29 @@ impl Session {
         if !self.log.is_settled() {
             return Ok(());
         }
-        let newest = self.ports.versions.newest(&self.doc).await?;
+        let newest = self.newest().await?;
         self.take_version(newest).await
+    }
+
+    async fn newest(&mut self) -> Result<NewestVersion, DocRefusal> {
+        let newest = self.ports.versions.newest(&self.doc).await;
+        self.unless_gone(newest)
+    }
+
+    async fn left(&mut self) -> Result<VersionsLeft, DocRefusal> {
+        let left = self.ports.versions.left(&self.doc).await;
+        self.unless_gone(left)
+    }
+
+    fn unless_gone<T>(&mut self, answer: Result<T, VersionRefusal>) -> Result<T, DocRefusal> {
+        if matches!(answer, Err(VersionRefusal::Gone)) {
+            self.end(EndReason::Removed);
+        }
+        Ok(answer?)
+    }
+
+    pub(super) fn owes(&self, seq: u64) -> bool {
+        self.log.is_owed(seq)
     }
 
     async fn take_version(&mut self, newest: NewestVersion) -> Result<(), DocRefusal> {
@@ -243,10 +262,6 @@ impl Session {
 
     pub(super) fn ended(&self) -> Option<EndReason> {
         self.log.ended()
-    }
-
-    pub(super) fn gone_unanswered(&self) -> bool {
-        self.gone_unanswered
     }
 
     pub(super) fn text(&self) -> String {
@@ -579,14 +594,16 @@ impl Session {
         self.timer = VersionTimer::since(first);
     }
 
-    async fn room_for_versions(&self, texts: &[&str]) -> Result<(), DocRefusal> {
-        let left = self.ports.versions.left(&self.doc).await?;
-        let owed = self.owed.iter().map(|owed| owed.version.text.as_ref());
+    async fn room_for_versions(&mut self, texts: &[&str]) -> Result<(), DocRefusal> {
+        let left = self.left().await?;
+        let owed = self.owed.iter().map(|owed| owed.version.text.clone());
+        let owed: Vec<Arc<str>> = owed.collect();
+        let owed = owed.iter().map(AsRef::as_ref);
         let texts = owed.chain(texts.iter().copied()).map(kept_text);
         if left.holds(texts.clone()) {
             return Ok(());
         }
-        let newest = self.ports.versions.newest(&self.doc).await?.text;
+        let newest = self.newest().await?.text;
         let mut before = newest.as_str();
         let new = texts.filter(|text| std::mem::replace(&mut before, text) != *text);
         if !left.holds(new) {
@@ -837,6 +854,9 @@ impl Session {
                 tracing::warn!(doc = %self.doc, ?refusal, "a version was not made");
                 capped = refusal == DocRefusal::VersionCap;
             }
+            if self.ended().is_some() {
+                return;
+            }
         }
         if let Err(refusal) = self.copy_when_due().await {
             tracing::warn!(doc = %self.doc, ?refusal, "a live document's log was not copied");
@@ -869,13 +889,10 @@ impl Session {
         let reads = self.may(&caller, AccessAsk::Read).await;
         let writes = self.may(&caller, AccessAsk::Write).await;
         match (reads, writes) {
-            (Ok(false), _) => match self.ports.versions.left(&self.doc).await {
-                Err(VersionRefusal::Gone) => self.end(EndReason::Removed),
-                answer => {
-                    self.gone_unanswered = answer.is_err();
-                    self.disconnect(id, ConnectionEnd::AccessEnded);
-                }
-            },
+            (Ok(false), _) => {
+                let _gone_ends_the_session = self.left().await;
+                self.disconnect(id, ConnectionEnd::AccessEnded);
+            }
             (Ok(true), Ok(writes)) if writes == could_write => {}
             _ => self.disconnect(id, ConnectionEnd::Reload),
         }

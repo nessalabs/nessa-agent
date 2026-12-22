@@ -111,6 +111,7 @@ async fn close(
         None => Ok(()),
         Some(EndReason::Idle) => {
             slot.finished();
+            slot.look_again(false);
             Ok(())
         }
         Some(EndReason::Reload) => {
@@ -267,15 +268,19 @@ impl LiveDocs {
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
             session.edit(edit).await?;
         }
-        match self.settle(doc, &slot).await {
-            Ok(()) | Err(DocRefusal::VersionCap) => {}
-            Err(refusal) => return Err(refusal),
-        }
-        let mut session = slot.session.lock().await;
-        let session = opened(&self.ports, doc, &slot, &mut session).await?;
-        match session.receipt(&edit.caller.author, &edit.request).await? {
-            Some(receipt) => receipt.version.ok_or(DocRefusal::SavedWithoutVersion),
-            None => Ok(session.version()),
+        loop {
+            match self.settle(doc, &slot).await {
+                Ok(()) | Err(DocRefusal::VersionCap) => {}
+                Err(refusal) => return Err(refusal),
+            }
+            let mut session = slot.session.lock().await;
+            let session = opened(&self.ports, doc, &slot, &mut session).await?;
+            let receipt = session.receipt(&edit.caller.author, &edit.request);
+            match receipt.await? {
+                Some(receipt) if receipt.version.is_none() && session.owes(receipt.seq) => {}
+                Some(receipt) => return receipt.version.ok_or(DocRefusal::SavedWithoutVersion),
+                None => return Ok(session.version()),
+            }
         }
     }
 
@@ -345,12 +350,8 @@ impl LiveDocs {
                 return;
             };
             open.tend().await;
-            let gone_unanswered = open.gone_unanswered();
             if open.ended().is_some() {
                 let _looked_at_again = close(&self.ports, doc, slot, &mut session).await;
-                if gone_unanswered {
-                    slot.look_again(false);
-                }
                 return;
             }
         }
@@ -379,7 +380,7 @@ impl LiveDocs {
             Err(VersionRefusal::Gone) => forget(&self.ports, doc, slot).await,
             Err(refusal) => Err(refusal.into()),
         };
-        if looked == Err(DocRefusal::NotADocument) {
+        if let Err(DocRefusal::NotADocument | DocRefusal::TooLarge) = looked {
             slot.finished();
         }
         if let Err(refusal) = looked {
