@@ -1,10 +1,12 @@
 import type { Feature, State } from "@nessalabs/lightbox"
+import { Provider } from "react-redux"
 import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
 import { ClipboardProvider } from "../../../conversation"
 import { pageSandbox } from "../../widgets/app/adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import { sampleInstalledApps, samplePage } from "../adapters/sample-installed-apps"
+import { fakeSource, testStore } from "../../workspace/testing"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
 import { wholeAppView } from "../model/app-views"
@@ -20,6 +22,8 @@ const fallbackSandbox: SandboxOrigin = {
   url: "https://sandbox.invalid/proxy.html",
   origin: "https://sandbox.invalid",
 }
+
+const store = testStore(fakeSource())
 
 function liveSandbox(): SandboxOrigin {
   return pageSandbox(document) ?? fallbackSandbox
@@ -132,7 +136,9 @@ function frame(
               showSheetIn: () => {},
             }}
           >
-            <MountedAppPage appId={appId} {...options.shown} onPressed={() => {}} />
+            <Provider store={store}>
+              <MountedAppPage appId={appId} {...options.shown} onPressed={() => {}} />
+            </Provider>
           </InstalledAppsContext.Provider>
         </ClipboardProvider>
       </div>

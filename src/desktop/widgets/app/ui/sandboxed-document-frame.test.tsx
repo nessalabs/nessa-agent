@@ -6,6 +6,7 @@ import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
+  pageOpen,
   pageListening,
   pagePressed,
   pageFocused,
@@ -233,5 +234,48 @@ describe("a press in the page (APPPANE-003)", () => {
     say({ jsonrpc: "2.0", method: pagePressed, params })
     say({ jsonrpc: "2.0", method: pageKey, params })
     expect(keys).toBe(1)
+  })
+
+  it("[APPREF-001|test|only-the-page-in-use] [APPREF-002|test|hidden-page-may-not-ask] opens a reference only for a page that is shown and has the keyboard", () => {
+    const opened: unknown[] = []
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onPressed={() => {}}
+          onOpen={(reference) => {
+            opened.push(reference)
+            return opened.length === 1 ? undefined : "not_found"
+          }}
+        />,
+      ),
+    )
+    const params = { proof: proofGiven() }
+    const frame = container.querySelector("iframe")
+    const post = vi.mocked((frame?.contentWindow as Window).postMessage)
+    const reference = { kind: "chat", conversationId: "c1" }
+    const ask = (id: unknown) => {
+      post.mockClear()
+      say({ jsonrpc: "2.0", id, method: pageOpen, params: reference })
+      return post.mock.calls.map(([message]) => message)
+    }
+    const refused = (id: number, code: string) => [
+      { jsonrpc: "2.0", id, error: { code: -32000, message: code, data: { code } } },
+    ]
+    expect(ask(1)).toEqual(refused(1, "not_focused"))
+    frame?.focus()
+    say({ jsonrpc: "2.0", method: pageFocused })
+    expect(ask(2)).toEqual(refused(2, "not_focused"))
+    expect(opened).toEqual([])
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    expect(ask(3)).toEqual([{ jsonrpc: "2.0", id: 3, result: {} }])
+    expect(ask(4)).toEqual(refused(4, "not_found"))
+    expect(opened).toEqual([reference, reference])
+    container.setAttribute("inert", "")
+    expect(ask(5)).toEqual(refused(5, "not_focused"))
+    container.removeAttribute("inert")
+    expect(opened).toHaveLength(2)
   })
 })

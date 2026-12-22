@@ -1,6 +1,6 @@
 import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client"
 import type { FrameBridgeLink } from "../../widgets/app/ui/sandboxed-document-frame"
-import { errorCodes } from "../../widgets/app/model/json-rpc"
+import { refuseFor } from "../../widgets/app/model/json-rpc"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import {
   bridgeStep,
@@ -30,15 +30,7 @@ function refusalCode(cause: unknown): string {
 export function frameAnswer(id: string | number, answer: BridgeAnswer): unknown {
   return answer.kind === "result"
     ? { jsonrpc: "2.0", id, result: answer.result }
-    : {
-        jsonrpc: "2.0",
-        id,
-        error: {
-          code: errorCodes.refused,
-          message: answer.code,
-          data: { code: answer.code },
-        },
-      }
+    : refuseFor(id, answer.code)
 }
 
 export function frameBridge(
