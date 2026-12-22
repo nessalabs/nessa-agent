@@ -5,8 +5,13 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
+import type { LibraryOpening } from "../../../library"
+import type { ArtifactChoices } from "../../../workspace/model/chat-details"
+import type { ChatFate } from "../../../workspace/model/session-lifecycle"
+import type { FilePart } from "../../../workspace/model/transcript"
 import {
   hasHome,
+  librarySpace,
   mayBecome,
   mayOpen,
   noAppOpenings,
@@ -32,6 +37,7 @@ export interface PlacesState {
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
   readonly apps: AppOpenings
+  readonly libraryOpening: LibraryOpening | null
 }
 
 const initialState: PlacesState = {
@@ -42,6 +48,7 @@ const initialState: PlacesState = {
   sorts: {},
   parking: noParking,
   apps: noAppOpenings,
+  libraryOpening: null,
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -124,6 +131,16 @@ function change(
 
 type Project = { readonly project: string }
 
+function inPlace(
+  state: PlacesState,
+  project: string,
+  next: (tabs: ProjectTabs) => ProjectTabs,
+): PlacesState {
+  return Object.hasOwn(state.projects, project)
+    ? change(state, project, next, state.shown)
+    : state
+}
+
 export function tabsMovedBetween(
   state: PlacesState,
   from: string,
@@ -166,6 +183,12 @@ export function tabsMovedBetween(
 }
 
 export function spaceClosed(state: PlacesState, space: string): PlacesState {
+  if (space === librarySpace && Object.hasOwn(state.projects, space))
+    return {
+      ...state,
+      projects: { ...state.projects, [space]: noTabs },
+      parking: parkedWithout(state.parking, (_, home) => home === space),
+    }
   if (!isGeneral(space)) return state
   const held = Object.hasOwn(state.projects, space)
   const parking = parkedWithout(state.parking, (_, home) => home === space)
@@ -228,6 +251,15 @@ const placesSlice = createSlice({
       change(state, payload.project, (tabs) => tabs),
     leadShown: (state, { payload }: PayloadAction<Opening>) =>
       change(state, payload.project, tabsModel.toLead),
+    libraryOpenedAt: (
+      state,
+      { payload }: PayloadAction<{ at: LibraryOpening; draftId: string }>,
+    ) => ({
+      ...change(state, librarySpace, tabsModel.toLead),
+      libraryOpening: payload.at,
+    }),
+    libraryOpeningTaken: (state) =>
+      state.libraryOpening === null ? state : { ...state, libraryOpening: null },
     tabSelected: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
       change(state, payload.project, (tabs) => tabsModel.select(tabs, payload.tab)),
     tabMoved: (
@@ -445,6 +477,53 @@ const placesSlice = createSlice({
       state,
       { payload }: PayloadAction<{ appId: string; opens: readonly AppOpening[] }>,
     ) => ({ ...state, apps: { ...state.apps, [payload.appId]: payload.opens } }),
+    artifactOpened: (
+      state,
+      { payload }: PayloadAction<Opening & { artifact: tabsModel.OpenedArtifact }>,
+    ) =>
+      change(state, payload.project, (tabs) =>
+        tabsModel.openArtifact(tabs, payload.artifact),
+      ),
+    artifactRead: (
+      state,
+      {
+        payload,
+      }: PayloadAction<Project & { tab: string; choices: Partial<ArtifactChoices> }>,
+    ) =>
+      inPlace(state, payload.project, (tabs) =>
+        tabsModel.readArtifact(tabs, payload.tab, payload.choices),
+      ),
+    artifactSeen: (
+      state,
+      { payload }: PayloadAction<Project & { tab: string; file: FilePart }>,
+    ) =>
+      inPlace(state, payload.project, (tabs) =>
+        tabsModel.artifactSeen(tabs, payload.tab, payload.file),
+      ),
+    artifactGone: (state, { payload }: PayloadAction<Project & { tab: string }>) =>
+      inPlace(state, payload.project, (tabs) =>
+        tabsModel.artifactGone(tabs, payload.tab),
+      ),
+    artifactChatShown: (
+      state,
+      { payload }: PayloadAction<Opening & { tab: string; held: boolean }>,
+    ) =>
+      change(state, payload.project, (tabs) =>
+        tabsModel.showArtifactChat(tabs, payload.tab, payload.held, payload.draftId),
+      ),
+    artifactChatFate: (
+      state,
+      {
+        payload,
+      }: PayloadAction<Project & { tab: string; sessionId: string; fate: ChatFate }>,
+    ) =>
+      inPlace(state, payload.project, (tabs) =>
+        tabsModel.chatFateLearned(tabs, payload.tab, payload.sessionId, payload.fate),
+      ),
+    artifactChatHidden: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
+      change(state, payload.project, (tabs) =>
+        tabsModel.hideArtifactChat(tabs, payload.tab),
+      ),
     pageDropped: (state, { payload }: PayloadAction<{ pageId: string }>) =>
       pageClosed(state, payload.pageId),
     browserPrivacy: (
@@ -475,6 +554,10 @@ const keepsParkedFront = new Set<string>([
   placesActions.pageAdded.type,
   placesActions.pageDropped.type,
   placesActions.appOpeningsAnswered.type,
+  placesActions.artifactRead.type,
+  placesActions.artifactSeen.type,
+  placesActions.artifactGone.type,
+  placesActions.artifactChatFate.type,
 ])
 
 export const placesReducer: typeof placesSlice.reducer = (state, action) =>
@@ -714,6 +797,9 @@ export function projectsGone(
 
 export const selectIssuesShown = (state: { issues: { places: PlacesState } }) =>
   state.issues.places.shown
+
+export const selectLibraryOpening = (state: { issues: { places: PlacesState } }) =>
+  state.issues.places.libraryOpening
 
 export const selectCreating = (state: { issues: { places: PlacesState } }) =>
   state.issues.places.creating

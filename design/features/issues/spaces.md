@@ -21,9 +21,9 @@ Opening, closing, moving, parking and remembering tabs is one set of
 functions for all four (`src/desktop/issues/model/project-tabs.ts`), and
 which place may do what is one table (`src/desktop/issues/model/space.ts`).
 
-This change moves projects and loose tabs onto the model. The Library and
-apps keep the pages they have today, and nothing on screen changes. Showing
-the Library's tabs, and asking Cedar what an app may open, are later pieces.
+Projects, loose tabs and the Library ([its tabs](../desktop/library-tabs.md))
+show this way. Apps keep the page they have today; asking Cedar what an app may
+open is a later piece.
 
 ## State and events
 

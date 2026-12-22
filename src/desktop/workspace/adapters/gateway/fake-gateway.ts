@@ -142,6 +142,7 @@ type Method =
   | "fork"
   | "read"
   | "readEarlier"
+  | "whoami"
   | "archive"
   | "rename"
   | "delete"
@@ -192,6 +193,7 @@ export const fakeCallMethods = {
   fork: "conversation.fork",
   read: "conversation.read",
   readEarlier: "conversation.readEarlier",
+  whoami: "conversation.whoami",
   archive: "conversation.archive",
   rename: "conversation.rename",
   delete: "conversation.delete",
@@ -1050,6 +1052,7 @@ export function fakeGateway(
             views.set(id, { ...current, usageLimitAutoContinue: enabled })
           return { requestId: "usage-limit", enabled }
         }) as never,
+      whoami: (...args) => answer("whoami", args, () => ({})) as never,
       archive: (...args) =>
         answer("archive", args, () => {
           rows.delete(args[0])

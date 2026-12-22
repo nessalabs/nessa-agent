@@ -134,7 +134,7 @@ the window, so a rare place can read the whole listing, a page at a time.
 
 The gateway's folder methods (G6) and page settings (D3) come later. G6 adds an
 adapter that keeps `cloud/testing/part-contract.ts`, and maps a row's folder to
-`folderId`. D3 passes `pageSettings` in the row actions. D1 passes New artifact.
+`folderId`. D3 passes `pageSettings` in the row actions. G6 also passes New artifact, which needs a gateway method that makes one.
 
 ## Verification
 
