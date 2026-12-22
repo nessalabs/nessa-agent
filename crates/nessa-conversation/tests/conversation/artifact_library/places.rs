@@ -1,8 +1,8 @@
 use super::*;
-use crate::application::{
-    AppArtifactSave, ChannelRequest, ConversationError, LibraryChange, LibraryRefusal,
+use crate::application::{AppArtifactSave, ConversationError, LibraryChange, LibraryRefusal};
+use crate::domain::{
+    Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
-use crate::domain::{Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelResources};
 use nessa_artifacts::{
     application::{Arranged, Artifact},
     domain::{FolderId, Place, ProjectId},

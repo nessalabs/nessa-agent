@@ -15,7 +15,11 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "Unlock your Nessa vault first."
     case "signed_out":
       return "Sign in to Nessa first."
+    case "changed_since":
+      return "It changed since you looked. Look again, then try once more."
     case "limit_reached":
+      if (refusal.limit === "library")
+        return "There’s no room for more folders. Delete some first."
       return "You’ve reached your plan’s limit."
     case "gone":
       return "It isn’t there any more."

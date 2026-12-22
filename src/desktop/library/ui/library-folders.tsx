@@ -16,6 +16,7 @@ import {
 } from "../../ui/menu"
 import { folderKey, newFolderName, type LibraryFolder } from "../model/library-folders"
 import { sameFolder } from "../model/library-place"
+import type { LibraryRow } from "../model/library-row"
 import { useFocusKept } from "./use-focus-kept"
 import { pendingOn } from "./use-library-folders"
 import type { LibraryShelf } from "./use-library-shelf"
@@ -28,7 +29,7 @@ export interface LibraryMaking {
 }
 
 export function folderMaking(shelf: LibraryShelf, clear: () => void): LibraryMaking {
-  if (!shelf.folders.offered || shelf.place.folder !== null) return {}
+  if (!shelf.folders.keepsFolders || shelf.place.folder !== null) return {}
   return {
     busy: shelf.folders.busy,
     folder: () => {
@@ -36,6 +37,14 @@ export function folderMaking(shelf: LibraryShelf, clear: () => void): LibraryMak
       shelf.go({ type: "newFolder" })
     },
   }
+}
+
+export function artifactMaking(
+  { folders }: LibraryShelf,
+  open: ((row: LibraryRow) => void) | undefined,
+): LibraryMaking {
+  if (!folders.offered || open === undefined) return {}
+  return { busy: folders.busy, artifact: () => folders.make(open) }
 }
 
 const makesNothing = (making: LibraryMaking) =>
@@ -51,7 +60,11 @@ function MakingItems({
   return (
     <>
       {making.artifact ? (
-        <MenuItem onSelect={choose(making.artifact)}>
+        <MenuItem
+          data-library-new="artifact"
+          disabled={making.busy ?? false}
+          onSelect={choose(making.artifact)}
+        >
           <DesktopIcon name="file" size={16} aria-hidden="true" />
           New artifact
         </MenuItem>

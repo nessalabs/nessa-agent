@@ -28,9 +28,24 @@ export type FolderChange =
       readonly kind: "move"
       readonly artifact: ArtifactRef
       readonly to: FolderRef | null
+      readonly channelId?: string
+    }
+  | {
+      readonly kind: "renameArtifact"
+      readonly artifact: ArtifactRef
+      readonly expected: number
+      readonly name: string
     }
 
+export interface NewArtifact {
+  readonly gatewayId: string
+  readonly channelId?: string
+  readonly folderId?: string
+  readonly name: string
+}
+
 export const newFolderName = "New folder"
+export const newArtifactName = "Untitled.md"
 
 export function folderKey(folder: FolderRef): string {
   return `${folder.gatewayId}|${folder.folderId}`
