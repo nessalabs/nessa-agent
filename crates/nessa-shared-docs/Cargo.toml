@@ -22,6 +22,7 @@ nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-timer = { path = "../nessa-timer" }
+nessa-auth = { path = "../nessa-auth" }
 async-trait = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }
@@ -40,7 +41,6 @@ zeroize = "=1.9.0"
 hex = "0.4"
 tempfile = "3"
 yrs = "0.28.2"
-nessa-auth = { path = "../nessa-auth" }
 nessa-account-key-core = { path = "../nessa-account-key-core" }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-shared-docs = { path = ".", features = ["stand-in"] }

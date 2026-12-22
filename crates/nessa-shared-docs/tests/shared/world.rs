@@ -39,7 +39,7 @@ struct Names;
 
 #[async_trait]
 impl LocalNames for Names {
-    async fn name_of(&self, author: &Author) -> Option<String> {
+    async fn name_of(&self, _: &OrganizationId, author: &Author) -> Option<String> {
         Some(author.person.to_string())
     }
 }

@@ -88,6 +88,10 @@ Sources:
   Required scenarios: same-bytes-as-the-app-script, too-much-time-or-memory, memory-runs-out-at-any-moment, given-up-halfway, one-long-step-is-stopped-too, one-long-step-keeps-to-the-memory, deep-content-is-only-a-change-it-cannot-read, a-program-that-is-not-there, ends-when-nobody-waits, one-app-at-a-time, nothing-runs-on-after-giving-up, an-answer-nobody-could-read-back, the-gateway-program-moves-an-app
 - **SHAREDDOC-010**: Someone who accepts an invite gets the key, someone removed loses it, and when the people list can't be read to its end nothing changes. A step that fails is told, and slows nobody else down. Steps the gateway takes by itself are recorded as its own, a removal under the person who asked. Locking keys again never drops the readers of a key this gateway doesn't know.
   Required scenarios: keys-follow-the-people, joined-gets-the-key-by-itself, a-removal-waits-for-the-step-before-it, list-unknown, one-failed-step-holds-nobody-else-back, public-page-needs-no-key, who-still-reads-a-key, carrying-follows-the-record, people-are-read-to-the-end, record-is-private-before-the-page, switched-there-and-back-between-two-looks, a-failed-step-is-told-and-holds-nobody-back, an-old-record-never-undoes-a-switch, a-failed-removal-is-tried-again, a-page-with-no-record-is-left, a-public-page-has-no-key-problems
+- **SHAREDDOC-016**: The people who build an app or document together see who has a private page's key, and it is not known rather than nobody when the key service doesn't answer. A removal takes the key back while nothing else changes who has it. A page's file or index opens only as the part it was locked as, with the key of the page's owner.
+  Required scenarios: who-has-the-key, a-removal-takes-the-key-back-in-its-turn, opens-what-publishing-locked
+- **SHAREDDOC-017**: The gateway follows the pages it has recorded for the signed-in account, and settles the one that was switched before publishing goes on. Pages, owners or an account it can't read are not known, never none. It starts as soon as a sign-in or an opened vault can be read. A switch that could not be finished is refused before the page moves. A page whose document is gone here is not carried, but its key is still handed out and taken back.
+  Required scenarios: the-kept-pages-say-what-is-carried, not-known-is-never-nothing, a-switch-moves-the-document-of-the-kept-page, a-page-whose-document-is-gone, shared-content-hears-of-a-move, a-sign-in-is-told-once-it-can-be-read, content-that-cannot-be-settled-refuses-before-the-page-moves, lost-live-settings-are-still-heard-of, readers-are-asked-while-somebody-keeps-them, a-document-turned-on-is-carried-to-its-room, a-switch-takes-the-words-along
 - **SHAREDDOC-011**: The stand-in for Nessa Cloud's live service and the real adapter give the same answers to the same calls, and a slow, absent, refusing or malformed service changes nothing in the document.
   Required scenarios: port-contract-page, port-contract-key, port-contract-content, port-contract-connection, port-contract-refused-join, port-contract-failures, locked-content-is-bound-as-the-contract-says, service-slow, service-absent-refusing-or-malformed, nobody-is-there
 - **SHAREDDOC-012**: Removing someone closes their page before the owner is answered, on the local cloud.
@@ -123,7 +127,7 @@ the shared pages of a gateway.
 - [x] `docs` Carrying a change under another person in `nessa-docs`.
 - [x] `adapters` The live service over HTTPS and WebSocket.
 - [x] `apps` Moving an app's content on a switch, with the app script's own code.
-- [ ] `wiring` Starting it in the gateway, over the kept pages, the account key
+- [x] `wiring` Starting it in the gateway, over the kept pages, the account key
   and the people list.
 - [x] `run` The local cloud from both sides. Start `pnpm local --fresh` in
   `nessa-pages`, then `cargo test -p nessa-shared-docs --test shared -- --ignored`.

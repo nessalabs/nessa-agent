@@ -139,6 +139,8 @@ mod artifacts;
 mod attachments;
 #[cfg(unix)]
 mod live_docs;
+#[cfg(unix)]
+mod shared_docs;
 
 mod desktop;
 

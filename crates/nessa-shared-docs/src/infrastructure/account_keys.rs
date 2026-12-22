@@ -4,7 +4,7 @@ use nessa_account_key::application::{
     AccountKeys, Initiator, KeyReaders, KeySecret, Order, StillReads,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_cloud_contract::{KeyRef, KeyUse, Mode};
+use nessa_cloud_contract::{KeyRef, KeyUse};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -26,6 +26,7 @@ fn problem(problem: AccountKeyProblem) -> KeyProblem {
     tracing::warn!(cause = problem.cause(), "a page's key could not be used");
     match problem {
         AccountKeyProblem::PersonChanged { .. } => KeyProblem::PersonChanged,
+        AccountKeyProblem::KeyNotFound => KeyProblem::NotFound,
         AccountKeyProblem::NotTrusted
         | AccountKeyProblem::NotAllowed
         | AccountKeyProblem::TooManyPeople
@@ -46,7 +47,14 @@ impl PageKeys for AccountPageKeys {
 
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
         let order = self.order(Initiator::Upkeep)?;
-        let owner = &order.session().account;
+        self.open_of(&order.session().account, key).await
+    }
+
+    async fn check_code(&self, account: &str) -> Result<String, KeyProblem> {
+        self.keys.check_code(account).await.map_err(problem)
+    }
+
+    async fn open_of(&self, owner: &str, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
         self.keys
             .open_artifact_key(owner, &key.key, KeyUse::Page, Some(key.version))
             .await
@@ -93,9 +101,8 @@ impl KeyReaders for PageKeyReaders {
         let shared = self.pages.shared().await;
         let private: Vec<String> = shared
             .map_err(|_| KeyServiceProblem::Unavailable)?
+            .private()
             .into_iter()
-            .filter(|one| one.mode() == Mode::Private)
-            .map(|one| one.page().to_owned())
             .collect();
         self.keeper
             .still_reads(&private, key, person)

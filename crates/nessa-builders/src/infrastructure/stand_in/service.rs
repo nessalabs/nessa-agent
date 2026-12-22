@@ -382,6 +382,16 @@ impl StandInService {
         }
     }
 
+    pub fn damage_one(&self, page: &str, digest: &str) {
+        let mut world = hold(&self.world);
+        let stored = world.stored(page).ok();
+        if let Some(bytes) = stored.and_then(|stored| stored.files.get_mut(digest)) {
+            if let Some(last) = bytes.last_mut() {
+                *last ^= 1;
+            }
+        }
+    }
+
     pub fn live_bytes(&self, page: &str) -> Option<Vec<u8>> {
         let mut world = hold(&self.world);
         let stored = world.stored(page).ok()?;
