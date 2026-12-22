@@ -10,7 +10,7 @@ import type {
 import { gateway, mock, modelRun, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openChat, readText, revise, runTurn } from "../artifacts.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
-import { PAGES_PASSPHRASE, signInToPages } from "../pages/share-box.ts"
+import { VAULT_PASSWORD, signInToPages } from "../pages/share-box.ts"
 import {
   type BuiltPage,
   builtIn,
@@ -44,7 +44,7 @@ async function unlocked({ people, abort }: CheckContext): Promise<PersonClient> 
     abort,
     "the gateway to answer",
   ).then((status) => status ?? assert.fail("the vault answered nothing"))
-  if (state === "locked") await client.vault.unlock(PAGES_PASSPHRASE)
+  if (state === "locked") await client.vault.unlock(VAULT_PASSWORD)
   await waitFor(
     () => client.nessaCloud.status(),
     (status) => status.state === "connected",

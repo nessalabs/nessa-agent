@@ -290,14 +290,20 @@ impl Shelf for ArtifactShelf {
         let Some(record) = self.pages.kept(page).await.map_err(not_done)? else {
             return Ok(());
         };
-        let Some(artifact) = self.kept(&record.artifact).await? else {
-            return if record.owner == caller.principal_id {
-                Ok(())
-            } else {
-                Err(BuildersProblem::ArtifactNotFound)
-            };
-        };
         let reader = self.writer(caller, "page.open_up")?;
+        let Some(artifact) = self.kept(&record.artifact).await? else {
+            let owner = ArtifactOwner {
+                owner: Owner::person(
+                    reader.caller.organization_id.clone(),
+                    PrincipalId::new(record.owner).map_err(storage)?,
+                ),
+                app: AppNamespace::DEFAULT,
+            };
+            return self
+                .conversations
+                .may_read_artifacts_of(&reader.caller, &owner)
+                .map_err(not_read);
+        };
         self.conversations
             .readable_artifact(&reader.caller, artifact.id)
             .await

@@ -65,6 +65,19 @@ impl ConversationService {
         Ok(artifact)
     }
 
+    pub fn may_read_artifacts_of(
+        &self,
+        caller: &ConversationCaller,
+        owner: &ArtifactOwner,
+    ) -> Result<(), ConversationError> {
+        caller.actor()?;
+        match self.owned_reach(caller, owner, &mut Admissions::default()) {
+            Reached::By(_) => Ok(()),
+            Reached::Unsure => Err(ConversationError::Unavailable),
+            Reached::Not => Err(ConversationError::ArtifactNotFound),
+        }
+    }
+
     pub fn may_edit_artifacts_of(
         &self,
         caller: &ConversationCaller,

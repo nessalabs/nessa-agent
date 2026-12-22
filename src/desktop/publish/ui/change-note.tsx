@@ -1,6 +1,7 @@
 import { maySend } from "../../cloud"
 import { ReadFailed } from "./read-shown"
 import { lostWords, refusalWords } from "./refusal-words"
+import { TryAgain } from "./try-again"
 import type { Sharing } from "./use-sharing"
 
 export function isBusy({ change }: Pick<Sharing, "change">): boolean {
@@ -20,6 +21,13 @@ export function ChangeNote({
   onRetry: () => void
   onAside: () => void
 }) {
+  if (change.kind === "refused" && change.refusal.kind === "locked")
+    return (
+      <div className="publish-problem" role="alert">
+        <span>{refusalWords(change.refusal)}</span>
+        <TryAgain refusal={change.refusal} onAgain={onAside} />
+      </div>
+    )
   if (change.kind === "refused")
     return (
       <p className="publish-problem" role="alert">
@@ -33,10 +41,9 @@ export function ChangeNote({
         {change.change.kind === "delete"
           ? lostWords(change.change)
           : refusalWords({ kind: "unanswered" })}
+        {change.refusal.kind === "locked" ? ` ${refusalWords(change.refusal)}` : ""}
       </span>
-      <button type="button" className="publish-text" onClick={onRetry}>
-        Try again
-      </button>
+      <TryAgain refusal={change.refusal} onAgain={onRetry} />
       <button type="button" className="publish-text" onClick={onAside}>
         See what’s there now
       </button>
