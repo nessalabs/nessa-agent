@@ -1,3 +1,4 @@
+use super::halt::storage_failed;
 use super::opening::{OpenProblem, Opened};
 use super::paging::{Pages, MOST_SHELF_PAGES};
 use super::sealing::{open_part, FilesOf};
@@ -58,7 +59,10 @@ impl From<OpenProblem> for ReadProblem {
 }
 
 impl From<StoreProblem> for ReadProblem {
-    fn from(_: StoreProblem) -> Self {
+    fn from(problem: StoreProblem) -> Self {
+        if let StoreProblem::Unavailable(detail) | StoreProblem::Corrupt(detail) = &problem {
+            storage_failed(detail);
+        }
         Self::StorageUnavailable
     }
 }

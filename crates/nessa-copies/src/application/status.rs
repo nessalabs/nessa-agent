@@ -1,5 +1,6 @@
 use super::both_sides::Sides;
 use super::follower::Copies;
+use super::halt::{artifacts_failed, storage_failed};
 use crate::domain::{AccountStanding, SourceProblem, StoreProblem};
 use nessa_copies_core::artifact::{CopyFact, There, Trouble};
 use nessa_copies_core::standing::Phase;
@@ -53,13 +54,19 @@ pub enum StatusProblem {
 }
 
 impl From<StoreProblem> for StatusProblem {
-    fn from(_: StoreProblem) -> Self {
+    fn from(problem: StoreProblem) -> Self {
+        if let StoreProblem::Unavailable(detail) | StoreProblem::Corrupt(detail) = &problem {
+            storage_failed(detail);
+        }
         Self::StorageUnavailable
     }
 }
 
 impl From<SourceProblem> for StatusProblem {
-    fn from(_: SourceProblem) -> Self {
+    fn from(problem: SourceProblem) -> Self {
+        if let SourceProblem::Unavailable(detail) = &problem {
+            artifacts_failed(detail);
+        }
         Self::StorageUnavailable
     }
 }

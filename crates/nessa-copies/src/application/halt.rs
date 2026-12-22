@@ -102,13 +102,21 @@ impl From<KeyProblem> for Halt {
     }
 }
 
+pub(super) fn storage_failed(detail: &str) {
+    tracing::warn!(%detail, "cloud copies: storage failed");
+}
+
+pub(super) fn artifacts_failed(detail: &str) {
+    tracing::warn!(%detail, "cloud copies: an artifact could not be read");
+}
+
 impl From<StoreProblem> for Halt {
     fn from(problem: StoreProblem) -> Self {
         match problem {
             StoreProblem::Moved => Self::Moved,
             StoreProblem::RequestReused => Self::Again,
             StoreProblem::Unavailable(detail) | StoreProblem::Corrupt(detail) => {
-                tracing::warn!(%detail, "cloud copies: storage failed");
+                storage_failed(&detail);
                 Self::wait(Waiting::Storage)
             }
         }
@@ -129,7 +137,7 @@ impl From<SourceProblem> for Halt {
         match problem {
             SourceProblem::Gone => Self::Again,
             SourceProblem::Unavailable(detail) => {
-                tracing::warn!(%detail, "cloud copies: an artifact could not be read");
+                artifacts_failed(&detail);
                 Self::wait(Waiting::Storage)
             }
         }

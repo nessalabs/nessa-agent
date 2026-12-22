@@ -1,6 +1,6 @@
 use super::door::Pass;
 use super::follower::Copies;
-use super::halt::{Halt, Waiting};
+use super::halt::{artifacts_failed, storage_failed, Halt, Waiting};
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
     By, ByPerson, Cause, CopyNote, CopyRequest, FactsChange, KeyProblem, Refused, SignedIn,
@@ -31,7 +31,9 @@ impl From<StoreProblem> for ChangeProblem {
     fn from(problem: StoreProblem) -> Self {
         match problem {
             StoreProblem::RequestReused => Self::RequestReused,
-            StoreProblem::Moved | StoreProblem::Unavailable(_) | StoreProblem::Corrupt(_) => {
+            StoreProblem::Moved => Self::StorageUnavailable,
+            StoreProblem::Unavailable(detail) | StoreProblem::Corrupt(detail) => {
+                storage_failed(&detail);
                 Self::StorageUnavailable
             }
         }
@@ -42,7 +44,10 @@ impl From<SourceProblem> for ChangeProblem {
     fn from(problem: SourceProblem) -> Self {
         match problem {
             SourceProblem::Gone => Self::ArtifactNotFound,
-            SourceProblem::Unavailable(_) => Self::StorageUnavailable,
+            SourceProblem::Unavailable(detail) => {
+                artifacts_failed(&detail);
+                Self::StorageUnavailable
+            }
         }
     }
 }

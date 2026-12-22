@@ -10,6 +10,7 @@ import {
   type NessaCloudHooksApi,
 } from "./nessa-cloud-hooks-api.js"
 import { createCloudApi, type CloudApi } from "./cloud-api.js"
+import { createCopiesApi, type CopiesApi } from "./copies-api.js"
 import { createDevicesApi, type DevicesApi } from "./devices-api.js"
 import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
 import { createChangesApi, type ChangesApi } from "./changes-api.js"
@@ -121,6 +122,8 @@ export class NessaClient {
   readonly nessaCloud: NessaCloudApi
   /** The key to what the person keeps private in Nessa Cloud. */
   readonly accountKey: AccountKeyApi
+  /** Encrypted copies of the person's artifacts in Nessa Cloud. */
+  readonly copies: CopiesApi
   /** HPKE encrypted incoming webhooks routed through Nessa Cloud into conversations. */
   readonly nessaCloudHooks: NessaCloudHooksApi
   /** Encrypted Agent37 connection setup for cloud workspaces. */
@@ -228,6 +231,7 @@ export class NessaClient {
     this.boat = createBoatApi(wire)
     this.nessaCloud = createNessaCloudApi(wire)
     this.accountKey = createAccountKeyApi(wire)
+    this.copies = createCopiesApi(wire)
     this.nessaCloudHooks = createNessaCloudHooksApi(wire)
     this.agent37 = createAgent37Api(wire)
     this.cloud = createCloudApi(wire)

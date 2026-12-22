@@ -1,49 +1,12 @@
 import assert from "node:assert/strict"
-import { generateKeyPairSync, sign } from "node:crypto"
 import { readdirSync, readFileSync, rmSync } from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { writeCloudConfig } from "../../desktop/nessa-cloud-config.ts"
-import { PretendKeyService } from "../../desktop/pretend-key-service.ts"
+import { PretendNessaCloud } from "../../desktop/pretend-nessa-cloud.ts"
 
 const PASSPHRASE = "eval account key vault passphrase"
 const ACCOUNT = "user_eval_account_key"
-const EXPIRES = 2_100_000_000
 const DATABASE = "account-key.db"
-
-type Key = Parameters<typeof sign>[2]
-
-function signed(context: string, claims: object, key: Key): string {
-  const words = Buffer.from(JSON.stringify(claims), "utf8")
-  const signature = sign(null, Buffer.concat([Buffer.from(context, "utf8"), words]), key)
-  return `${words.toString("base64url")}.${signature.toString("base64url")}`
-}
-
-function admission(gatewayKey: string, key: Key): string {
-  const claims = {
-    user_id: ACCOUNT,
-    gateway_key: gatewayKey,
-    tier: "pro",
-    max_gateways: 500,
-    limits: {
-      max_body_bytes: 262_144,
-      max_header_bytes: 8_192,
-      burst_per_min_per_hook: 60,
-      daily_ingest_events: 1_000,
-      daily_egress_bytes: 52_428_800,
-      max_hooks_per_gateway: 10,
-      max_gateways_per_user: 500,
-      max_queued_events: 250,
-      max_queued_bytes: 10_485_760,
-      delivery_ttl_secs: 172_800,
-    },
-    iat: 1_750_000_000,
-    exp: EXPIRES,
-  }
-  return signed("nessa-hooks-admission-v1\0", claims, key)
-}
 
 async function refusal(call: Promise<unknown>): Promise<string | undefined> {
   const { NessaAccountKeyError } = await import("@nessa/client")
@@ -64,57 +27,8 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ world, people, abort }) => {
-    const { publicKey, privateKey } = generateKeyPairSync("ed25519")
-    const issuer = publicKey.export({ format: "der", type: "spki" }).subarray(-32)
-    const keys = new PretendKeyService()
-    let accountToken = ""
-    let origin = ""
-    const cloud = createServer((req, res) => {
-      if (keys.answers(req, res)) return
-      const asked = new URL(req.url ?? "/", "http://127.0.0.1")
-      if (asked.pathname !== "/desktop/enroll") {
-        res.writeHead(404).end()
-        return
-      }
-      const issuedAtMs = Date.now()
-      const claims = {
-        kind: "account",
-        account: ACCOUNT,
-        device: asked.searchParams.get("device"),
-        issuedAtMs,
-        expiresAtMs: issuedAtMs + 86_400_000,
-      }
-      accountToken = signed("nessa-cloud-token-v1\0", claims, privateKey)
-      keys.accepts(accountToken)
-      const bundle = {
-        userId: ACCOUNT,
-        username: "eval-keys",
-        email: "eval-keys@example.com",
-        tier: "pro",
-        expiresAt: EXPIRES,
-        hooksUrl: origin,
-        relayUrl: "127.0.0.1:443",
-        hooksAdmissionToken: admission(
-          asked.searchParams.get("gateway_key") ?? "",
-          privateKey,
-        ),
-        accountToken,
-      }
-      const back = new URL(asked.searchParams.get("redirect_uri") ?? "")
-      back.searchParams.set("state", asked.searchParams.get("state") ?? "")
-      back.searchParams.set(
-        "bundle",
-        Buffer.from(JSON.stringify(bundle), "utf8").toString("base64url"),
-      )
-      res.writeHead(302, { location: back.toString() }).end()
-    })
-    await new Promise<void>((resolve) => cloud.listen(0, "127.0.0.1", resolve))
-    origin = `http://127.0.0.1:${(cloud.address() as AddressInfo).port}`
-    const config = writeCloudConfig(
-      world.server.directory,
-      origin,
-      issuer.toString("hex"),
-    )
+    const cloud = await PretendNessaCloud.open(ACCOUNT)
+    const config = cloud.config(world.server.directory)
     const restarted = async () => {
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
       return people.owner.client()
@@ -203,12 +117,11 @@ export default story(
       )
       assert.ok(history.some((text) => text.includes('"make-account-key"')))
       assert.ok(history.some((text) => text.includes('"recover"')))
-      for (const text of [...history, ...keys.bodies]) {
-        assert.ok(!text.includes(accountToken) && !text.includes(code))
+      for (const text of [...history, ...cloud.keys.bodies]) {
+        assert.ok(!text.includes(cloud.accountToken) && !text.includes(code))
       }
     } finally {
-      cloud.closeAllConnections()
-      await new Promise<void>((resolve) => cloud.close(() => resolve()))
+      await cloud.close()
     }
   },
 )

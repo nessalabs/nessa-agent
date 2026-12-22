@@ -893,6 +893,8 @@ export {
 export { NessaBoatError } from "./presentation/boat-api.js"
 export type { AccountKeyApi } from "./presentation/account-key-api.js"
 export { NessaAccountKeyError } from "./presentation/account-key-api.js"
+export type { CopiesApi } from "./presentation/copies-api.js"
+export { NessaCopiesError } from "./presentation/copies-api.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
 export { NessaCloudAccountError } from "./presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "./presentation/nessa-cloud-hooks-api.js"
@@ -905,6 +907,14 @@ export {
   type AccountDevice,
   type AccountKeyChangeResult,
   type AccountKeyStatus,
+  ArtifactCopyState,
+  CopiesErrorCode,
+  CopiesState,
+  type ArtifactCopy,
+  type CopiesChangeResult,
+  type CopiesStatus,
+  type CopyComputer,
+  type CopyRow,
   NessaCloudDeadLetterReason,
   NessaCloudErrorCode,
   NessaCloudHookProvider,
