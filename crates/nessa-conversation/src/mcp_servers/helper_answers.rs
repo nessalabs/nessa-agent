@@ -1,4 +1,5 @@
 use nessa_projection::transcript::fit_within;
+use nessa_projection_core::slice::clipped_encoded;
 use nessa_protocol::product::generated::TranscriptTurn;
 use serde_json::{json, Value};
 
@@ -127,16 +128,7 @@ fn part_of(item: &Value, how: Shorten, most: usize) -> Option<Value> {
 }
 
 fn text_within(text: &str, most: usize) -> &str {
-    let until = |end: usize| {
-        let mut end = end;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        &text[..end]
-    };
-    until(most_that_fits(0, text.len(), |end| {
-        encoded(&json!(until(end))) <= most
-    }))
+    clipped_encoded(text, most.saturating_sub("\"\"".len()))
 }
 
 #[cfg(test)]
