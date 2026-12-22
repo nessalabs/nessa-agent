@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
+import { CloudRefused } from "./refusal"
 import { heldReducer, nothingHeld, type Held, type HeldEvent } from "./held"
 
 interface Answer {
@@ -15,13 +16,26 @@ interface World {
   readonly applied: readonly string[]
   readonly performed: number
   readonly requests: readonly { readonly id: string; readonly heard: boolean }[]
-  readonly replies: readonly { readonly id: string; readonly done: boolean }[]
+  readonly replies: readonly {
+    readonly id: string
+    readonly done: boolean
+    readonly said: "unanswered" | "unavailable"
+  }[]
   readonly reads: readonly { readonly seq: number; readonly value: Answer | null }[]
   readonly confirmed: readonly string[]
 }
 
 type Step = "press" | "retry" | "dismiss" | "ask" | "close" | `${string}:${number}`
-const most = { presses: 2, sends: 3, asks: 2, reads: 3, inFlight: 2 }
+interface Most {
+  readonly presses: number
+  readonly sends: number
+  readonly reads: number
+}
+
+const twoPresses: Most = { presses: 2, sends: 2, reads: 2 }
+const onePressRetried: Most = { presses: 1, sends: 3, reads: 3 }
+const asks = 2
+const inFlight = 2
 
 type Reduce = (
   state: Held<Answer, string>,
@@ -41,10 +55,31 @@ const start: World = {
   confirmed: [],
 }
 
+const sorted = (list: readonly unknown[]) =>
+  list.map((each) => JSON.stringify(each)).sort()
+
+const sameWorld = (state: World) =>
+  JSON.stringify([
+    state.held,
+    state.presses,
+    state.minted,
+    state.sent.length,
+    sorted(state.applied),
+    state.performed,
+    sorted(state.requests),
+    sorted(state.replies),
+    sorted(state.reads),
+    sorted(state.confirmed),
+  ])
+
 const without = <V>(list: readonly V[], at: number) =>
   list.filter((_, index) => index !== at)
 
-function world(reduce: Reduce, { serverRemembers = true, sameId = true } = {}) {
+function world(
+  most: Most,
+  reduce: Reduce,
+  { serverRemembers = true, sameId = true } = {},
+) {
   const ask = (state: World): World => {
     const held = reduce(state.held, { type: "ask" })
     return {
@@ -54,23 +89,26 @@ function world(reduce: Reduce, { serverRemembers = true, sameId = true } = {}) {
     }
   }
   const actions = (state: World): readonly Step[] => [
-    ...(state.presses < most.presses && state.requests.length < most.inFlight
+    ...(state.presses < most.presses && state.requests.length < inFlight
       ? (["press"] as const)
       : []),
-    ...(state.sent.length < most.sends && state.requests.length < most.inFlight
+    ...(state.sent.length < most.sends && state.requests.length < inFlight
       ? (["retry"] as const)
       : []),
     "dismiss",
-    ...(state.held.read.asked < most.asks ? (["ask", "close"] as const) : []),
+    ...(state.held.read.asked < asks ? (["ask", "close"] as const) : []),
     ...state.requests.flatMap((_, at): Step[] => [
       `perform:${at}`,
       `perform-unheard:${at}`,
       `lose:${at}`,
+      `give-up:${at}`,
       `refuse:${at}`,
     ]),
     ...state.replies.map((_, at): Step => `reply:${at}`),
     ...state.reads.flatMap((read, at): Step[] =>
-      read.value === null ? [`sample:${at}`, `read-fails:${at}`] : [`read:${at}`],
+      read.value === null
+        ? [`sample:${at}`, `read-fails:${at}`, `read-gone:${at}`]
+        : [`read:${at}`],
     ),
   ]
   const step = (state: World, action: Step): World | undefined => {
@@ -120,7 +158,12 @@ function world(reduce: Reduce, { serverRemembers = true, sameId = true } = {}) {
           requests: without(state.requests, at),
           applied: repeat ? state.applied : [...state.applied, request.id],
           performed: state.performed + (repeat ? 0 : 1),
-          replies: [...state.replies, { id: request.id, done: name === "perform" }],
+          replies: request.heard
+            ? [
+                ...state.replies,
+                { id: request.id, done: name === "perform", said: "unavailable" },
+              ]
+            : state.replies,
         }
       }
       case "lose": {
@@ -129,12 +172,29 @@ function world(reduce: Reduce, { serverRemembers = true, sameId = true } = {}) {
         return {
           ...state,
           requests: without(state.requests, at),
-          replies: [...state.replies, { id: request.id, done: false }],
+          replies: [
+            ...state.replies,
+            { id: request.id, done: false, said: "unanswered" },
+          ],
+        }
+      }
+      case "give-up": {
+        const request = state.requests[at]
+        if (!request?.heard) return undefined
+        return {
+          ...state,
+          requests: state.requests.map((each, index) =>
+            index === at ? { ...each, heard: false } : each,
+          ),
+          replies: [
+            ...state.replies,
+            { id: request.id, done: false, said: "unanswered" },
+          ],
         }
       }
       case "refuse": {
         const request = state.requests[at]
-        if (!request || state.applied.includes(request.id)) return undefined
+        if (!request?.heard) return undefined
         const held = reduce(state.held, {
           type: "refuse",
           id: request.id,
@@ -149,7 +209,7 @@ function world(reduce: Reduce, { serverRemembers = true, sameId = true } = {}) {
           state.held,
           reply.done
             ? { type: "done", id: reply.id }
-            : { type: "refuse", id: reply.id, refusal: { kind: "unanswered" } },
+            : { type: "refuse", id: reply.id, refusal: { kind: reply.said } },
         )
         const next = { ...state, held, replies: without(state.replies, at) }
         if (held === state.held) return next
@@ -179,12 +239,17 @@ function world(reduce: Reduce, { serverRemembers = true, sameId = true } = {}) {
           reads: without(state.reads, at),
         }
       }
-      case "read-fails": {
+      case "read-fails":
+      case "read-gone": {
         const read = state.reads[at]
         if (!read) return undefined
         return {
           ...state,
-          held: reduce(state.held, { type: "fail", seq: read.seq, error: "offline" }),
+          held: reduce(state.held, {
+            type: "fail",
+            seq: read.seq,
+            error: name === "read-gone" ? new CloudRefused({ kind: "gone" }) : "offline",
+          }),
           reads: without(state.reads, at),
         }
       }
@@ -206,6 +271,17 @@ const doneMeansDone: Invariant<World, Step> = {
     held.change.kind !== "confirming" || applied.includes(held.change.id),
 }
 
+const refusedMeansNotDone: Invariant<World, Step> = {
+  name: "a change said to be refused was not done",
+  check: ({ held, applied, requests }) => {
+    const { change } = held
+    return (
+      change.kind !== "refused" ||
+      (!applied.includes(change.id) && !requests.some(({ id }) => id === change.id))
+    )
+  },
+}
+
 const neverBefore: Invariant<World, Step> = {
   name: "once a done change settles, what is shown holds it",
   check: ({ held, confirmed }) =>
@@ -215,23 +291,34 @@ const neverBefore: Invariant<World, Step> = {
     confirmed.every((id) => held.read.value?.applied.includes(id)),
 }
 
-const invariants = [oncePerPress, doneMeansDone, neverBefore]
+const invariants = [oncePerPress, doneMeansDone, refusedMeansNotDone, neverBefore]
 
-const check = (reduce: Reduce, options?: Parameters<typeof world>[1]) =>
+const check = (
+  reduce: Reduce,
+  options?: Parameters<typeof world>[2],
+  most = twoPresses,
+) =>
   checkReachable<World, Step>({
     initial: start,
-    ...world(reduce, options),
+    ...world(most, reduce, options),
     invariants,
+    key: sameWorld,
     maxStates: 1_500_000,
   })
 
 describe("what a screen holds from Nessa Cloud", () => {
-  it("[CLOUDUI-001|test|every-order-of-answers] holds its rules in every order of presses, answers and losses", () => {
-    const result = check(heldReducer)
-    expect(result.violation).toBeUndefined()
-    expect(result.truncated).toBe(false)
-    expect(result.visited).toBeGreaterThan(200_000)
-  }, 30_000)
+  it.each([
+    ["two presses", twoPresses],
+    ["one press sent three times", onePressRetried],
+  ])(
+    "[CLOUDUI-001|test|every-order-of-answers] holds its rules in every order of answers and losses for %s",
+    (_, most) => {
+      const result = check(heldReducer, {}, most)
+      expect(result.violation).toBeUndefined()
+      expect(result.truncated).toBe(false)
+    },
+    30_000,
+  )
 
   it("[CLOUDUI-001|test|retry-with-a-new-id-is-caught] fails when a retry mints a new id", () => {
     expect(check(heldReducer, { sameId: false }).violation?.invariant).toBe(
@@ -243,6 +330,66 @@ describe("what a screen holds from Nessa Cloud", () => {
     expect(check(heldReducer, { serverRemembers: false }).violation?.invariant).toBe(
       oncePerPress.name,
     )
+  })
+
+  it("[CLOUDUI-004|test|a-refused-retry-is-caught] fails when a refused retry is taken as never done", () => {
+    const forgetsTheFirst: Reduce = (state, event) =>
+      event.type === "refuse" && state.change.kind === "sending"
+        ? heldReducer({ ...state, change: { ...state.change, again: false } }, event)
+        : heldReducer(state, event)
+    expect(check(forgetsTheFirst).violation?.invariant).toBe(refusedMeansNotDone.name)
+  })
+
+  it("[CLOUDUI-004|test|an-outage-is-caught] fails when an outage is taken as never done", () => {
+    const trustsAnOutage: Reduce = (state, event) =>
+      event.type === "refuse" && event.refusal.kind === "unavailable"
+        ? heldReducer(state, { ...event, refusal: { kind: "paused" } })
+        : heldReducer(state, event)
+    expect(check(trustsAnOutage).violation?.invariant).toBe(refusedMeansNotDone.name)
+  })
+
+  it("[CLOUDUI-001|test|every-way-out] a person can leave every state a press can stop in", () => {
+    const from = (kind: "paused" | "unanswered") =>
+      [
+        { type: "send", id: "c1", change: "one" },
+        { type: "refuse", id: "c1", refusal: { kind } },
+      ].reduce<Held<Answer, string>>(
+        (state, event) => heldReducer(state, event as HeldEvent<Answer, string>),
+        nothingHeld(),
+      )
+    const next = { type: "send", id: "c2", change: "two" } as const
+    expect(heldReducer(from("paused"), next).change).toMatchObject({
+      kind: "sending",
+      id: "c2",
+    })
+    expect(heldReducer(from("unanswered"), next)).toEqual(from("unanswered"))
+    for (const kind of ["paused", "unanswered"] as const) {
+      const left = heldReducer(from(kind), { type: "dismiss" })
+      expect(left.change.kind).toBe("none")
+      expect(heldReducer(left, next).change).toMatchObject({ kind: "sending", id: "c2" })
+    }
+  })
+
+  it("[CLOUDUI-002|test|deleted] a change is settled by reading that its page is gone", () => {
+    const at = (...events: HeldEvent<Answer, string>[]) =>
+      events.reduce<Held<Answer, string>>(heldReducer, nothingHeld())
+    const deleted = at(
+      { type: "ask" },
+      { type: "answer", seq: 1, value: { at: 0, applied: [] } },
+      { type: "send", id: "c1", change: "delete" },
+      { type: "done", id: "c1" },
+      { type: "ask" },
+    )
+    const offline = heldReducer(deleted, {
+      type: "fail",
+      seq: 2,
+      error: new CloudRefused({ kind: "offline" }),
+    })
+    expect(offline.change.kind).toBe("confirming")
+    const gone = new CloudRefused({ kind: "gone" })
+    const settled = heldReducer(deleted, { type: "fail", seq: 2, error: gone })
+    expect(settled.change.kind).toBe("none")
+    expect(settled.read).toMatchObject({ value: undefined, failed: gone })
   })
 
   it("[CLOUDUI-002|test|an-early-read-is-caught] fails when a read asked before the change may settle it", () => {

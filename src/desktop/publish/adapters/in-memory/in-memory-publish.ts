@@ -7,6 +7,8 @@ import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-
 import type { PublishSource } from "../../application/ports"
 import {
   nameFault,
+  tidyAddressName,
+  type PageSummary,
   type PublishedPage,
   type PublishOffer,
   type PublishStop,
@@ -39,17 +41,26 @@ export interface InMemoryPublish extends PublishSource {
 
 export const mergeTakes = 4_000
 const atOnce = 50
+const publishes: readonly PageChange["kind"][] = [
+  "update",
+  "make_live",
+  "publish_draft",
+  "make_public",
+  "make_private",
+]
+const dayLasts = 24 * 60 * 60_000
+
+export const dayAt = (at: number) => new Date(at).toISOString().slice(0, 10)
 
 export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemoryPublish {
   const pages = new Map(seed.pages.map((each) => [each.page.pageId, each]))
-  const usedUrls = new Set(seed.pages.map((each) => each.page.url))
+  const usedUrls = new Map(seed.pages.map(({ page }) => [page.url, page.pageId]))
   let made = 0
   const newId = (kind: string) => {
     made += 1
     return `${kind}-made-${made}`
   }
-  const count = () =>
-    [...pages.values()].filter(({ page }) => page.state === "live").length
+  const count = () => pages.size
   const stopped = (): PublishStop | undefined => {
     if (seed.stopped) return seed.stopped
     return seed.mostPages !== null && count() >= seed.mostPages
@@ -75,20 +86,29 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
       ({ page }) => page.artifact && artifactRefKey(page.artifact) === key,
     )
   }
-  const publicUrl = (name: string) => {
+  const urlOf = (name: string) => `https://${name}${seed.ending}`
+  const publicUrl = (name: string, pageId: string) => {
     if (nameFault(name, seed.longestName)) refuse({ kind: "address_not_allowed" })
-    const url = `https://${name}${seed.ending}`
-    if (usedUrls.has(url)) refuse({ kind: "address_taken" })
-    usedUrls.add(url)
+    const url = urlOf(name)
+    const usedBy = usedUrls.get(url)
+    if (usedBy !== undefined && usedBy !== pageId) refuse({ kind: "address_taken" })
+    usedUrls.set(url, pageId)
     return url
   }
-  const privateUrl = () => `https://nessa.page/p/${newId("private")}`
-  const offerFor = (artifact: ArtifactRef) => {
+  const privateUrl = (name: string) =>
+    `https://nessa.page/p/${newId("private")}#${tidyAddressName(name).replace(/^-|-$/g, "")}`
+  const freeName = (suggested: string) => {
+    let name = suggested
+    for (let next = 2; usedUrls.has(urlOf(name)); next += 1) name = `${suggested}-${next}`
+    return name
+  }
+  const offerFor = (artifact: ArtifactRef): PublishOffer => {
     const key = artifactRefKey(artifact)
-    return (
+    const offer =
       seed.offers.find((each) => artifactRefKey(each.artifact) === key) ??
       refuse({ kind: "gone" })
-    )
+    const suggested = freeName(offer.address.suggested)
+    return { ...offer, address: { ...offer.address, suggested } }
   }
   const publish = (change: FirstPublish) => {
     const offer = offerFor(change.artifact)
@@ -96,15 +116,18 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     const stop = stopped()
     if (stop) refuse(stop)
     if (pageFor(change.artifact)) refuse({ kind: "not_allowed" })
-    const url = change.to.access === "public" ? publicUrl(change.to.name) : privateUrl()
-    const first = firstPage(newId("page"), url, offer, change, seed.you, ports.now())
+    const pageId = newId("page")
+    const url =
+      change.to.access === "public"
+        ? publicUrl(change.to.name, pageId)
+        : privateUrl(offer.name)
+    const first = firstPage(pageId, url, offer, change, seed.you, ports.now())
     pages.set(first.page.pageId, first)
   }
   const checkMayPublish = ({ page }: HeldPage, change: PageChange) => {
-    if (change.kind !== "update" && change.kind !== "make_live") return
+    if (!publishes.includes(change.kind)) return
     if (page.state === "stopped") refuse({ kind: "page_stopped" })
-    const stop = page.state === "down" ? stopped() : seed.stopped
-    if (stop) refuse(stop)
+    if (seed.stopped) refuse(seed.stopped)
   }
   const finishMerge = (pageId: string) =>
     ports.after(mergeTakes, () => {
@@ -122,7 +145,13 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
       return
     }
     checkMayPublish(now, change)
-    const tools = { you: seed.you, now: ports.now(), newId, publicUrl, privateUrl }
+    const tools = {
+      you: seed.you,
+      now: ports.now(),
+      newId,
+      publicUrl: (name: string) => publicUrl(name, change.pageId),
+      privateUrl,
+    }
     pages.set(change.pageId, changedPage(now, change, tools))
     if (change.kind === "merge") finishMerge(change.pageId)
   })
@@ -139,10 +168,25 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
           ...(stop ? { stopped: stop } : {}),
         }
       }),
+    publishedAmong: (artifacts) =>
+      part.answer(
+        () =>
+          new Map(
+            artifacts.flatMap((artifact) => {
+              const page = pageFor(artifact)?.page
+              return page?.state === "live"
+                ? [[artifactRefKey(artifact), { pageId: page.pageId, url: page.url }]]
+                : []
+            }),
+          ),
+      ),
     pages: (after) =>
       part.answer(() => {
         const { items, next } = pageOf([...pages.values()], atOnce, after)
-        return { pages: items.map(shown), ...(next ? { next } : {}) }
+        return {
+          pages: items.map((each) => summaryOf(shown(each))),
+          ...(next ? { next } : {}),
+        }
       }),
     page: (pageId) => part.answer(() => shown(held(pageId))),
     releases: (pageId, after) =>
@@ -160,7 +204,14 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
         return { people: items, ...(next ? { next } : {}) }
       }),
     clash: (pageId) => part.answer(() => held(pageId).clash),
-    visits: (pageId) => part.answer(() => ({ newestFirst: held(pageId).visits })),
+    visits: (pageId, span) =>
+      part.answer(() => {
+        const opens = new Map(held(pageId).visits.map((each) => [each.day, each.opens]))
+        return Array.from({ length: span }, (_, ago) => {
+          const day = dayAt(ports.now() - ago * dayLasts)
+          return { day, opens: opens.get(day) ?? 0 }
+        })
+      }),
     contentCopies: (pageId, after) =>
       part.answer(() => {
         const { items, next } = pageOf(held(pageId).contents, atOnce, after)
@@ -169,6 +220,12 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     change: part.change,
     follow: part.follow,
   }
+}
+
+function summaryOf(page: PublishedPage): PageSummary {
+  const { options, together, ready, draft, badge, serversCanRead, ...summary } = page
+  void [options, together, ready, draft, badge, serversCanRead]
+  return summary
 }
 
 function firstPage(

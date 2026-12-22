@@ -4,21 +4,23 @@ import type { PageClash } from "../model/clash"
 import type {
   ContentCopies,
   PageReleases,
+  PublishedArtifacts,
   PublishedPage,
   PublishedPages,
   PublishStanding,
 } from "../model/page"
 import type { PageChange } from "../model/page-change"
 import type { PagePeople } from "../model/people"
-import type { PageVisits } from "../model/visits"
+import type { VisitDay, VisitSpan } from "../model/visits"
 
 export interface PublishSource extends CloudPart<PageChange> {
   standing(artifact: ArtifactRef): Promise<PublishStanding>
+  publishedAmong(artifacts: readonly ArtifactRef[]): Promise<PublishedArtifacts>
   pages(after?: string): Promise<PublishedPages>
   page(pageId: string): Promise<PublishedPage>
   releases(pageId: string, after?: string): Promise<PageReleases>
   people(pageId: string, after?: string): Promise<PagePeople>
   clash(pageId: string): Promise<PageClash | null>
-  visits(pageId: string): Promise<PageVisits>
+  visits(pageId: string, span: VisitSpan): Promise<readonly VisitDay[]>
   contentCopies(pageId: string, after?: string): Promise<ContentCopies>
 }

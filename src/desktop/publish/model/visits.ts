@@ -3,10 +3,8 @@ export interface VisitDay {
   readonly opens: number
 }
 
-export interface PageVisits {
-  readonly newestFirst: readonly VisitDay[]
-}
+export type VisitSpan = 7 | 30
 
-export function visitTotal(visits: PageVisits, days: number): number {
-  return visits.newestFirst.slice(0, days).reduce((total, day) => total + day.opens, 0)
+export function visitTotal(days: readonly VisitDay[]): number {
+  return days.reduce((total, day) => total + day.opens, 0)
 }

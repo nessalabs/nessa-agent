@@ -1,4 +1,7 @@
-import { inMemoryPublish } from "../../../publish/adapters/in-memory/in-memory-publish"
+import {
+  dayAt,
+  inMemoryPublish,
+} from "../../../publish/adapters/in-memory/in-memory-publish"
 import type { HeldPage } from "../../../publish/adapters/in-memory/page-world"
 import type {
   PageKind,
@@ -102,7 +105,8 @@ const weathers: Readonly<Record<string, Weather>> = {
   absent: { kind: "absent" },
   malformed: { kind: "malformed" },
   lost: { kind: "lost" },
-  refused: { kind: "refused", refusal: { kind: "unavailable" } },
+  outage: { kind: "outage" },
+  refused: { kind: "refused", refusal: { kind: "paused" } },
 }
 
 export const sampleCloudWeathers: readonly string[] = Object.keys(weathers)
@@ -156,10 +160,10 @@ export function sampleCloud(
     },
     ports,
   )
+  const key = inMemoryAccountKey(accountKey(scene, now), ports)
   const copies = inMemoryCopies(
     {
       keeping: scene.keeping ?? true,
-      locked: scene.key === "locked" || scene.key === "asking",
       computers: [
         { computerId: LOCAL_GATEWAY_ID, name: "This Mac", here: true, awake: true },
         {
@@ -169,14 +173,15 @@ export function sampleCloud(
           awake: !scene.asleep,
         },
       ],
-      artifacts: sampleCopies(scene, now),
+      artifacts: sampleCopies(scene, tripVersions, now),
     },
+    key,
     ports,
   )
   return {
     publish,
     copies,
-    accountKey: inMemoryAccountKey(accountKey(scene, now), ports),
+    accountKey: key,
     usage: inMemoryUsage(
       () => ({
         tier: paid ? "pro" : "free",
@@ -348,7 +353,7 @@ function plainPage(
     people,
     clash: null,
     contents: [],
-    visits: visits(at, [4, 2, 0, 3]),
+    visits: visits(at, [4]),
   }
 }
 
@@ -358,7 +363,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
     "Trip planner",
     "app",
     "trip-planner",
-    now - 4 * day,
+    now - 29 * day,
     tripPeople(scene),
   )
   const mine: ReadyVersion = { version: 4, what: "Total cost per person", at: now }
@@ -416,7 +421,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
         version: 1,
         what: "First version",
         by: you,
-        at: now - 4 * day,
+        at: now - 29 * day,
       },
     ],
     liveId: clash ? "trip-planner-4" : "trip-planner-3",
@@ -476,19 +481,25 @@ function tripClash(scene: Scene, now: number, mine: ReadyVersion): PageClash {
 
 function visits(from: number, counts: readonly number[]): readonly VisitDay[] {
   return counts.map((opens, ago) => ({
-    day: new Date(from - ago * day).toISOString().slice(0, 10),
+    day: dayAt(from - ago * day),
     opens,
   }))
 }
 
-function sampleCopies(scene: Scene, now: number): readonly CopySeed[] {
+function sampleCopies(
+  scene: Scene,
+  tripVersion: number,
+  now: number,
+): readonly CopySeed[] {
   const own = (
     artifactId: string,
     name: string,
     kind: "page" | "document",
     ago: number,
     state?: CopySeed["state"],
-  ): CopySeed => copy(here(artifactId), LOCAL_GATEWAY_ID, name, kind, now - ago, state)
+    version = 1,
+  ): CopySeed =>
+    copy(here(artifactId), LOCAL_GATEWAY_ID, name, kind, now - ago, state, version)
   const away = (id: string, name: string, kind: "page" | "document", ago: number) =>
     copy(
       { gatewayId: asleepComputer, artifactId: id },
@@ -498,7 +509,14 @@ function sampleCopies(scene: Scene, now: number): readonly CopySeed[] {
       now - ago,
     )
   return [
-    own(tripArtifacts.trip, "trip-planner.html", "page", 2 * minute),
+    own(
+      tripArtifacts.trip,
+      "trip-planner.html",
+      "page",
+      2 * minute,
+      undefined,
+      tripVersion,
+    ),
     own(tripArtifacts.notes, "lisbon-notes.md", "document", 3 * minute, scene.notesCopy),
     own(tripArtifacts.sprint, "sprint-board.html", "page", day),
     own(tripArtifacts.standup, "standup-notes.md", "document", 6 * day),
@@ -518,16 +536,17 @@ function copy(
   kind: "page" | "document",
   copiedAt: number,
   state?: CopySeed["state"],
+  version = 1,
 ): CopySeed {
   const title = name.replace(/\.\w+$/, "").replaceAll("-", " ")
   return {
+    artifact,
     row: {
-      artifact,
       computerId,
       name,
       kind,
       mimeType: kind === "page" ? "text/html" : "text/markdown",
-      version: 1,
+      version,
       copiedAt,
     },
     text:
@@ -546,7 +565,14 @@ function accountKey(scene: Scene, now: number): AccountKeyStanding {
     case "locked":
       return { kind: "locked", devices }
     case "asking":
-      return { kind: "waiting", devices, number: sampleNumber, until: now + askLasts }
+      return {
+        kind: "waiting",
+        requestId: "request-1",
+        devices,
+        number: sampleNumber,
+        confirmed: false,
+        until: now + askLasts,
+      }
     case "asked":
     case "servers":
     case undefined:

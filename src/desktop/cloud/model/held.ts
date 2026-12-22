@@ -5,11 +5,16 @@ import {
   type Shown,
   type TeamRead,
 } from "../../teams/model/team-reads"
-import { mayHaveHappened, type CloudRefusal } from "./refusal"
+import { mayHaveHappened, refusalOf, type CloudRefusal } from "./refusal"
 
 export type HeldChange<C> =
   | { readonly kind: "none" }
-  | { readonly kind: "sending"; readonly id: string; readonly change: C }
+  | {
+      readonly kind: "sending"
+      readonly id: string
+      readonly change: C
+      readonly again: boolean
+    }
   | {
       readonly kind: "unsure"
       readonly id: string
@@ -17,7 +22,12 @@ export type HeldChange<C> =
       readonly refusal: CloudRefusal
     }
   | { readonly kind: "confirming"; readonly id: string; readonly change: C }
-  | { readonly kind: "refused"; readonly change: C; readonly refusal: CloudRefusal }
+  | {
+      readonly kind: "refused"
+      readonly id: string
+      readonly change: C
+      readonly refusal: CloudRefusal
+    }
 
 export interface Held<T, C> {
   readonly read: TeamRead<T>
@@ -67,15 +77,32 @@ export function heldReducer<T, C>(state: Held<T, C>, event: HeldEvent<T, C>): He
     }
     case "fail": {
       const next = teamReadReducer(read, event)
-      return next === read ? state : { ...state, read: next }
+      if (next === read) return state
+      return refusalOf(event.error).kind === "gone"
+        ? {
+            read: { ...next, value: undefined },
+            change: change.kind === "confirming" ? none : change,
+          }
+        : { ...state, read: next }
     }
     case "send":
       return maySend(change)
-        ? { ...state, change: { kind: "sending", id: event.id, change: event.change } }
+        ? {
+            ...state,
+            change: { kind: "sending", id: event.id, change: event.change, again: false },
+          }
         : state
     case "retry":
       return change.kind === "unsure"
-        ? { ...state, change: { kind: "sending", id: change.id, change: change.change } }
+        ? {
+            ...state,
+            change: {
+              kind: "sending",
+              id: change.id,
+              change: change.change,
+              again: true,
+            },
+          }
         : state
     case "done":
       return change.kind === "sending" && change.id === event.id
@@ -88,14 +115,20 @@ export function heldReducer<T, C>(state: Held<T, C>, event: HeldEvent<T, C>): He
       if (change.kind !== "sending" || change.id !== event.id) return state
       return {
         read: onlyLaterReads(read),
-        change: mayHaveHappened(event.refusal)
-          ? {
-              kind: "unsure",
-              id: change.id,
-              change: change.change,
-              refusal: event.refusal,
-            }
-          : { kind: "refused", change: change.change, refusal: event.refusal },
+        change:
+          change.again || mayHaveHappened(event.refusal)
+            ? {
+                kind: "unsure",
+                id: change.id,
+                change: change.change,
+                refusal: event.refusal,
+              }
+            : {
+                kind: "refused",
+                id: change.id,
+                change: change.change,
+                refusal: event.refusal,
+              },
       }
     case "dismiss":
       return change.kind === "unsure" || change.kind === "refused"

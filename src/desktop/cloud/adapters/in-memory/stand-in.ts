@@ -7,6 +7,7 @@ export type Weather =
   | { readonly kind: "absent" }
   | { readonly kind: "malformed" }
   | { readonly kind: "lost" }
+  | { readonly kind: "outage" }
   | { readonly kind: "refused"; readonly refusal: CloudRefusal }
 
 export interface StandInPorts {
@@ -33,6 +34,7 @@ function before(weather: Weather): void {
 function afterwards(weather: Weather): void {
   if (weather.kind === "malformed") throw new CloudRefused({ kind: "malformed" })
   if (weather.kind === "lost") throw new CloudRefused({ kind: "unanswered" })
+  if (weather.kind === "outage") throw new CloudRefused({ kind: "unavailable" })
 }
 
 export function standIn<Change>(

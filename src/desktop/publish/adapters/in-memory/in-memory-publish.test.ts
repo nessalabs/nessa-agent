@@ -4,7 +4,7 @@ import {
   sampleCloudScene,
 } from "../../../cloud/adapters/in-memory/sample-cloud"
 import { refusalFrom } from "../../../cloud/testing/part-contract"
-import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
+import { standInWorld } from "../../../cloud/testing/stand-in-world"
 import { tripArtifacts } from "../../../workspace/sample"
 import { publishContract } from "../../testing/publish-contract"
 
@@ -50,16 +50,14 @@ describe("the publishing stand-in", () => {
       pageId: first.pageId,
       over: first.change,
     })
-    await source.change("press-3", publish)
-    const back = await refusalFrom(
-      source.change("press-4", {
-        kind: "update",
-        pageId: first.pageId,
-        version: 1,
-        over: first.change + 1,
-      }),
-    )
-    expect(back).toEqual(stopped)
+    expect(await refusalFrom(source.change("press-3", publish))).toEqual(stopped)
+    const { pageId } = first
+    const over = first.change + 1
+    await source.change("press-4", { kind: "update", pageId, version: 1, over })
+    expect((await source.page(pageId)).state).toBe("live")
+    await source.change("press-5", { kind: "delete", pageId, over: over + 1 })
+    await source.change("press-6", publish)
+    expect((await source.standing(trip)).kind).toBe("page")
   })
 
   it("[CLOUDUI-010|test|two-versions] an update waits until both changes are together", async () => {
@@ -70,9 +68,6 @@ describe("the publishing stand-in", () => {
     const update = { kind: "update", pageId, version: 4, over: page.change } as const
     expect(await refusalFrom(source.change("press-1", update))).toEqual({
       kind: "changed_since",
-      by: "Maya",
-      what: "A map of the flat",
-      at: testNow - 3_600_000,
     })
     let heard = 0
     source.follow(() => (heard += 1))
@@ -101,7 +96,7 @@ describe("the publishing stand-in", () => {
     const draftOf = async () => (await source.page(pageId)).draft
     const first = await draftOf()
     if (!first) throw new Error("No draft")
-    const late = { kind: "publish_draft", pageId, version: 4 } as const
+    const late = { kind: "publish_draft", pageId, artifact: trip, version: 4 } as const
     expect((await refusalFrom(source.change("press-1", late))).kind).toBe("changed_since")
     await source.change("press-2", { ...late, replaces: first.releaseId })
     const second = await draftOf()
@@ -115,6 +110,53 @@ describe("the publishing stand-in", () => {
       liveVersion: 4,
     })
     expect(await draftOf()).toBeUndefined()
+  })
+
+  it("[CLOUDUI-010|test|draft-checks] a draft holds the newest version and waits for a merge", async () => {
+    const { source, passTime } = worldOf("build-merge")
+    const draft = { kind: "publish_draft", pageId, artifact: trip, version: 4 } as const
+    const unknown = source.change("press-1", { ...draft, version: 99 })
+    expect(await refusalFrom(unknown)).toEqual({ kind: "gone" })
+    await source.change("press-2", draft)
+    const page = await source.page(pageId)
+    if (!page.draft) throw new Error("No draft")
+    const live = source.change("press-3", {
+      kind: "make_live",
+      pageId,
+      releaseId: page.draft.releaseId,
+      over: page.change,
+    })
+    expect((await refusalFrom(live)).kind).toBe("changed_since")
+    expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
+    await source.change("press-4", { kind: "merge", pageId })
+    passTime()
+    expect((await source.clash(pageId))?.merge.kind).toBe("merged")
+    const old = source.change("press-5", {
+      kind: "make_live",
+      pageId,
+      releaseId: page.draft.releaseId,
+      over: page.change,
+    })
+    expect((await refusalFrom(old)).kind).toBe("changed_since")
+  })
+
+  it("[CLOUDUI-010|test|clash-stays] putting the same version back up does not settle a clash", async () => {
+    const { source } = worldOf("build-merge")
+    const { releaseId = "", change: over } = await source.page(pageId)
+    await source.change("press-1", { kind: "take_down", pageId, over })
+    const up = { kind: "make_live", pageId, releaseId, over: over + 1 } as const
+    await source.change("press-2", up)
+    expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
+  })
+
+  it("[CLOUDUI-007|test|paused-mode] a page cannot change its mode while publishing is paused", async () => {
+    const { source } = worldOf("limits-paused")
+    const [page] = (await source.pages()).pages
+    if (!page) throw new Error("No pages")
+    const { pageId, change: over } = page
+    const moved = source.change("press-1", { kind: "make_private", pageId, over })
+    expect(await refusalFrom(moved)).toEqual({ kind: "paused" })
+    expect((await source.page(pageId)).access).toBe("public")
   })
 
   it("[CLOUDUI-007|test|servers-read] servers read a private page only when the owner lets them", async () => {

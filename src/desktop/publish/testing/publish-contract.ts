@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ArtifactRef } from "../../cloud/model/artifact-ref"
+import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
 import {
   partContract,
   refusalFrom,
@@ -59,6 +59,13 @@ export function publishContract(
       },
       setWeather: world.setWeather,
       passTime: world.passTime,
+      changeElsewhere: () =>
+        world.source.change("elsewhere-1", {
+          kind: "invite",
+          pageId: world.pageId,
+          email: "zoe@example.com",
+          role: "view",
+        }),
     }
   })
 
@@ -157,10 +164,65 @@ export function publishContract(
       await change(world, { kind: "make_private" })
       const page = await pageOf(world)
       expect(page).toMatchObject({ access: "private", serversCanRead: false })
+      expect(page.url).toMatch(/^https:\/\/nessa\.page\/p\/[^#]+#[a-z0-9-]+$/)
       expect(page.together.anyone).toBeUndefined()
       expect(page.options.searchable).toBe(false)
       expect(page.url).not.toBe(live.url)
       expect(await peopleOf(world)).toEqual(before)
+      const again = change(world, { kind: "make_private" })
+      expect(await refusalFrom(again)).toEqual({ kind: "not_allowed" })
+    })
+
+    it("[CLOUDUI-007|test|other-mode] the page stays up in its new mode with only the version people see", async () => {
+      const world = make("published")
+      const { source, pageId } = world
+      const live = await pageOf(world)
+      const old = (await source.releases(pageId)).releases
+      expect(old.length).toBeGreaterThan(1)
+      await change(world, { kind: "make_private" })
+      const page = await pageOf(world)
+      expect(page).toMatchObject({ state: "live", liveVersion: live.liveVersion })
+      expect(page.draft).toBeUndefined()
+      const { releases } = await source.releases(pageId)
+      expect(releases.map((each) => each.releaseId)).toEqual([page.releaseId])
+      expect(old.map((each) => each.releaseId)).not.toContain(page.releaseId)
+      const open = { kind: "make_public", name: world.freeName } as const
+      await change(world, open)
+      const { url } = await pageOf(world)
+      await change(world, { kind: "make_private" })
+      await change(world, open)
+      expect((await pageOf(world)).url).toBe(url)
+    })
+
+    it("[CLOUDUI-007|test|going-public] going public opens the page to anyone who has the link", async () => {
+      const world = make("published")
+      await change(world, { kind: "make_private" })
+      await change(world, { kind: "make_public", name: world.freeName })
+      const page = await pageOf(world)
+      expect(page).toMatchObject({ access: "public", serversCanRead: true })
+      expect(page.together.anyone).toBe("view")
+      expect(page.url).toContain(world.freeName)
+    })
+
+    it("[CLOUDUI-009|test|published-among] says which of the artifacts asked for are published", async () => {
+      const world = make("published")
+      const { artifact, source } = world
+      const unknown = { ...artifact, artifactId: "0".repeat(32) }
+      const { pageId, url } = await pageOf(world)
+      expect([...(await source.publishedAmong([artifact, unknown]))]).toEqual([
+        [artifactRefKey(artifact), { pageId, url }],
+      ])
+      await change(world, { kind: "take_down" })
+      expect((await source.publishedAmong([artifact])).size).toBe(0)
+    })
+
+    it("[CLOUDUI-010|test|visit-span] visits have one row for each day asked for", async () => {
+      const { source, pageId } = make("published")
+      for (const span of [7, 30] as const) {
+        const days = (await source.visits(pageId, span)).map((each) => each.day)
+        expect(new Set(days).size).toBe(span)
+        expect(days).toEqual([...days].sort().reverse())
+      }
     })
 
     it("[CLOUDUI-007|test|private-stays-private] a private page takes no one by link and no search", async () => {
@@ -175,13 +237,12 @@ export function publishContract(
         anyone: "edit",
         overTogether: together.change,
       })
-      await refusalFrom(anyone)
-      await refusalFrom(
-        change(world, {
-          kind: "set_options",
-          options: { ...page.options, searchable: true },
-        }),
-      )
+      expect(await refusalFrom(anyone)).toEqual({ kind: "not_allowed" })
+      const searchable = change(world, {
+        kind: "set_options",
+        options: { ...page.options, searchable: true },
+      })
+      expect(await refusalFrom(searchable)).toEqual({ kind: "not_allowed" })
       expect(await pageOf(world)).toEqual(page)
     })
 
@@ -200,7 +261,17 @@ export function publishContract(
       const { pageId } = await pageOf(world)
       await change(world, { kind: "delete" })
       expect(await refusalFrom(world.source.page(pageId))).toEqual({ kind: "gone" })
-      expect((await world.source.standing(world.artifact)).kind).toBe("no_page")
+      const standing = await world.source.standing(world.artifact)
+      if (standing.kind !== "no_page") throw new Error("The page is still there")
+      const { offer } = standing
+      await world.source.change(nextId(), {
+        kind: "publish",
+        artifact: world.artifact,
+        version: offer.version,
+        to: { access: "public", name: offer.address.suggested },
+        rules: offer.rules,
+      })
+      expect((await pageOf(world)).url).toContain(offer.address.suggested)
     })
 
     it("[CLOUDUI-010|test|go-back] going back to a release keeps every release", async () => {

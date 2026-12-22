@@ -17,7 +17,3 @@ export interface PagePeople {
   readonly people: readonly PagePerson[]
   readonly next?: string
 }
-
-export function builders(people: readonly PagePerson[]): readonly PagePerson[] {
-  return people.filter((person) => person.role === "owner" || person.role === "build")
-}

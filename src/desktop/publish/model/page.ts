@@ -1,4 +1,4 @@
-import { artifactRefKey, type ArtifactRef } from "../../cloud/model/artifact-ref"
+import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { CloudRefusal } from "../../cloud/model/refusal"
 
 export type PageKind = "app" | "doc"
@@ -46,7 +46,7 @@ export interface ReadyVersion {
   readonly at: number
 }
 
-export interface PublishedPage {
+export interface PageSummary {
   readonly pageId: string
   readonly artifact?: ArtifactRef
   readonly name: string
@@ -54,18 +54,28 @@ export interface PublishedPage {
   readonly url: string
   readonly state: PageState
   readonly access: PageAccess
-  readonly options: PageOptions
-  readonly together: PageTogether
   readonly releaseId?: string
   readonly liveVersion?: number
   readonly publishedAt?: number
-  readonly ready?: ReadyVersion
-  readonly draft?: PageDraft
   readonly change: number
   readonly yourRole: PersonRole | "owner"
+}
+
+export interface PublishedPage extends PageSummary {
+  readonly options: PageOptions
+  readonly together: PageTogether
+  readonly ready?: ReadyVersion
+  readonly draft?: PageDraft
   readonly badge: boolean
   readonly serversCanRead: boolean
 }
+
+export interface PageLink {
+  readonly pageId: string
+  readonly url: string
+}
+
+export type PublishedArtifacts = ReadonlyMap<string, PageLink>
 
 export interface PublishOffer {
   readonly artifact: ArtifactRef
@@ -100,7 +110,7 @@ export type PublishStanding =
   | { readonly kind: "page"; readonly page: PublishedPage }
 
 export interface PublishedPages {
-  readonly pages: readonly PublishedPage[]
+  readonly pages: readonly PageSummary[]
   readonly next?: string
 }
 
@@ -122,7 +132,7 @@ export interface ContentCopies {
 
 export type NameFault = "empty" | "too_long" | "characters"
 
-const nameShape = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+const nameShape = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export function nameFault(name: string, longest: number): NameFault | undefined {
   if (name === "") return "empty"
@@ -131,13 +141,5 @@ export function nameFault(name: string, longest: number): NameFault | undefined 
 }
 
 export function tidyAddressName(typed: string): string {
-  return typed.toLowerCase().replace(/[^a-z0-9-]/g, "-")
-}
-
-export function publishedKeys(pages: readonly PublishedPage[]): ReadonlySet<string> {
-  return new Set(
-    pages.flatMap(({ state, artifact }) =>
-      state === "live" && artifact ? [artifactRefKey(artifact)] : [],
-    ),
-  )
+  return typed.toLowerCase().replace(/[^a-z0-9]+/g, "-")
 }
