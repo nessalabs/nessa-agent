@@ -32,7 +32,6 @@ export const PLANNED_SKIPS = {
   "local-auth": "matrix",
 }
 
-/** The job that says `controls=false` when no model changed. */
 const CONTROLS = { job: "model-controls", decidedBy: "state-models" }
 
 function skippedControls(job, needs) {
