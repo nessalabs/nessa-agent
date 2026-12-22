@@ -52,6 +52,9 @@ import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as vaultGuesses } from "./probes/vault-guesses.mjs"
+import { probes as vaultCodeFollows } from "./probes/vault-code-follows.mjs"
+import { probes as vaultLocks } from "./probes/vault-locks.mjs"
 import { probes as appSetupGrants } from "./probes/app-setup-grants.mjs"
 import { probes as appProjectChats } from "./probes/app-project-chats.mjs"
 import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
@@ -234,6 +237,9 @@ const probes = [
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
+  ...vaultGuesses,
+  ...vaultCodeFollows,
+  ...vaultLocks,
   ...appSetupGrants,
   ...appProjectChats,
   ...permissionGrantGuide,

@@ -1,11 +1,9 @@
 import type { HostKind } from "../../../host/features"
 import { sidebarLimits } from "../../workspace/model/window-fit"
 import { WorkspaceShell, type SidebarRegion } from "../../workspace"
-import {
-  issuesActions,
-  selectIssuesShown,
-  type IssuesState,
-} from "../adapters/store/issues-store"
+import type { WorkspaceState } from "../../workspace/application/workspace-state"
+import { issuesActions, type IssuesState } from "../adapters/store/issues-store"
+import { shownChannel } from "../adapters/store/project-tabs-root"
 import { projectLanding } from "../adapters/store/link-landing"
 import { IssuesContent } from "./issues-view"
 import { IssuesSidebar } from "./issues-sidebar"
@@ -27,11 +25,8 @@ const region: SidebarRegion = {
   titlebarExtra: TitlebarNewTab,
   newItem: () => issuesActions.newTaskAsked(),
   links: projectLanding,
-  activeChannel: (state) => {
-    const shown = selectIssuesShown(state as { issues: IssuesState })
-    if (shown.kind === "project" || shown.kind === "page") return shown.project
-    return undefined
-  },
+  activeChannel: (state) =>
+    shownChannel(state as { issues: IssuesState; workspace: WorkspaceState }),
 }
 
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {

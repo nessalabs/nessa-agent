@@ -7889,6 +7889,10 @@ impl VaultState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VaultStatus {
     pub state: VaultState,
+    pub short_password: bool,
+    pub retry_after_seconds: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_code_set_at: Option<u64>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultPassphraseChangeState {
@@ -7911,6 +7915,16 @@ pub struct VaultPassphraseChangeStatus {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VaultPassphraseParams {
     pub passphrase: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VaultRecoveryCode {
+    pub code: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VaultRecoveryCodeParams {
+    pub code: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VaultErrorCode {
@@ -7950,6 +7964,20 @@ pub enum VaultErrorCode {
     VaultChangeNotConfirmedAuditUnavailable,
     #[serde(rename = "vault_changed_audit_unavailable")]
     VaultChangedAuditUnavailable,
+    #[serde(rename = "vault_device_key_missing")]
+    VaultDeviceKeyMissing,
+    #[serde(rename = "vault_device_key_unavailable")]
+    VaultDeviceKeyUnavailable,
+    #[serde(rename = "vault_recovery_code_needed")]
+    VaultRecoveryCodeNeeded,
+    #[serde(rename = "vault_recovery_code_invalid")]
+    VaultRecoveryCodeInvalid,
+    #[serde(rename = "vault_wrong_recovery_code")]
+    VaultWrongRecoveryCode,
+    #[serde(rename = "vault_recovery_code_not_confirmed")]
+    VaultRecoveryCodeNotConfirmed,
+    #[serde(rename = "vault_password_change_needed")]
+    VaultPasswordChangeNeeded,
 }
 impl VaultErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -7976,6 +8004,13 @@ impl VaultErrorCode {
                 "vault_change_not_confirmed_audit_unavailable"
             }
             Self::VaultChangedAuditUnavailable => "vault_changed_audit_unavailable",
+            Self::VaultDeviceKeyMissing => "vault_device_key_missing",
+            Self::VaultDeviceKeyUnavailable => "vault_device_key_unavailable",
+            Self::VaultRecoveryCodeNeeded => "vault_recovery_code_needed",
+            Self::VaultRecoveryCodeInvalid => "vault_recovery_code_invalid",
+            Self::VaultWrongRecoveryCode => "vault_wrong_recovery_code",
+            Self::VaultRecoveryCodeNotConfirmed => "vault_recovery_code_not_confirmed",
+            Self::VaultPasswordChangeNeeded => "vault_password_change_needed",
         }
     }
 }
@@ -13543,6 +13578,9 @@ pub mod product_method {
     pub const VAULT_SETUP: &str = "vault.setup";
     pub const VAULT_UNLOCK: &str = "vault.unlock";
     pub const VAULT_CHANGE_PASSPHRASE: &str = "vault.changePassphrase";
+    pub const VAULT_MAKE_RECOVERY_CODE: &str = "vault.makeRecoveryCode";
+    pub const VAULT_CONFIRM_RECOVERY_CODE: &str = "vault.confirmRecoveryCode";
+    pub const VAULT_UNLOCK_WITH_RECOVERY_CODE: &str = "vault.unlockWithRecoveryCode";
     pub const VAULT_LOCK: &str = "vault.lock";
     pub const BOAT_STATUS: &str = "boat.status";
     pub const BOAT_SAVE: &str = "boat.save";
@@ -13971,7 +14009,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 428
+                items.len() <= 431
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14212,6 +14250,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "vault.setup",
     "vault.unlock",
     "vault.changePassphrase",
+    "vault.makeRecoveryCode",
+    "vault.confirmRecoveryCode",
+    "vault.unlockWithRecoveryCode",
     "vault.lock",
     "boat.status",
     "boat.save",
@@ -14708,6 +14749,9 @@ pub enum ProductMethod {
     VaultSetup,
     VaultUnlock,
     VaultChangePassphrase,
+    VaultMakeRecoveryCode,
+    VaultConfirmRecoveryCode,
+    VaultUnlockWithRecoveryCode,
     VaultLock,
     BoatStatus,
     BoatSave,
@@ -15142,6 +15186,9 @@ impl ProductMethod {
         ProductMethod::VaultSetup,
         ProductMethod::VaultUnlock,
         ProductMethod::VaultChangePassphrase,
+        ProductMethod::VaultMakeRecoveryCode,
+        ProductMethod::VaultConfirmRecoveryCode,
+        ProductMethod::VaultUnlockWithRecoveryCode,
         ProductMethod::VaultLock,
         ProductMethod::BoatStatus,
         ProductMethod::BoatSave,
@@ -15583,6 +15630,9 @@ impl ProductMethod {
             "vault.setup" => Some(ProductMethod::VaultSetup),
             "vault.unlock" => Some(ProductMethod::VaultUnlock),
             "vault.changePassphrase" => Some(ProductMethod::VaultChangePassphrase),
+            "vault.makeRecoveryCode" => Some(ProductMethod::VaultMakeRecoveryCode),
+            "vault.confirmRecoveryCode" => Some(ProductMethod::VaultConfirmRecoveryCode),
+            "vault.unlockWithRecoveryCode" => Some(ProductMethod::VaultUnlockWithRecoveryCode),
             "vault.lock" => Some(ProductMethod::VaultLock),
             "boat.status" => Some(ProductMethod::BoatStatus),
             "boat.save" => Some(ProductMethod::BoatSave),
@@ -16023,6 +16073,9 @@ impl ProductMethod {
             ProductMethod::VaultSetup => "vault.setup",
             ProductMethod::VaultUnlock => "vault.unlock",
             ProductMethod::VaultChangePassphrase => "vault.changePassphrase",
+            ProductMethod::VaultMakeRecoveryCode => "vault.makeRecoveryCode",
+            ProductMethod::VaultConfirmRecoveryCode => "vault.confirmRecoveryCode",
+            ProductMethod::VaultUnlockWithRecoveryCode => "vault.unlockWithRecoveryCode",
             ProductMethod::VaultLock => "vault.lock",
             ProductMethod::BoatStatus => "boat.status",
             ProductMethod::BoatSave => "boat.save",
@@ -16459,6 +16512,9 @@ impl ProductMethod {
             ProductMethod::VaultSetup => Some("credential.manage"),
             ProductMethod::VaultUnlock => Some("credential.manage"),
             ProductMethod::VaultChangePassphrase => Some("credential.manage"),
+            ProductMethod::VaultMakeRecoveryCode => Some("credential.manage"),
+            ProductMethod::VaultConfirmRecoveryCode => Some("credential.manage"),
+            ProductMethod::VaultUnlockWithRecoveryCode => Some("credential.manage"),
             ProductMethod::VaultLock => Some("credential.manage"),
             ProductMethod::BoatStatus => Some("credential.manage"),
             ProductMethod::BoatSave => Some("credential.manage"),
@@ -16896,6 +16952,9 @@ impl ProductMethod {
             ProductMethod::VaultSetup => false,
             ProductMethod::VaultUnlock => false,
             ProductMethod::VaultChangePassphrase => false,
+            ProductMethod::VaultMakeRecoveryCode => false,
+            ProductMethod::VaultConfirmRecoveryCode => false,
+            ProductMethod::VaultUnlockWithRecoveryCode => false,
             ProductMethod::VaultLock => false,
             ProductMethod::BoatStatus => false,
             ProductMethod::BoatSave => false,
@@ -17331,6 +17390,9 @@ impl ProductMethod {
             ProductMethod::VaultSetup => ProductLane::Requests,
             ProductMethod::VaultUnlock => ProductLane::Requests,
             ProductMethod::VaultChangePassphrase => ProductLane::Requests,
+            ProductMethod::VaultMakeRecoveryCode => ProductLane::Requests,
+            ProductMethod::VaultConfirmRecoveryCode => ProductLane::Requests,
+            ProductMethod::VaultUnlockWithRecoveryCode => ProductLane::Requests,
             ProductMethod::VaultLock => ProductLane::Requests,
             ProductMethod::BoatStatus => ProductLane::Requests,
             ProductMethod::BoatSave => ProductLane::Requests,
@@ -17785,6 +17847,9 @@ impl ProductMethod {
             ProductMethod::VaultSetup => Some(&["VaultStatus"]),
             ProductMethod::VaultUnlock => Some(&["VaultStatus"]),
             ProductMethod::VaultChangePassphrase => Some(&["VaultPassphraseChangeStatus"]),
+            ProductMethod::VaultMakeRecoveryCode => Some(&["VaultRecoveryCode"]),
+            ProductMethod::VaultConfirmRecoveryCode => Some(&["VaultStatus"]),
+            ProductMethod::VaultUnlockWithRecoveryCode => Some(&["VaultStatus"]),
             ProductMethod::VaultLock => Some(&["VaultStatus"]),
             ProductMethod::BoatStatus => Some(&["BoatStatus"]),
             ProductMethod::BoatSave => Some(&["BoatStatus"]),
@@ -18705,6 +18770,18 @@ impl ProductMethod {
             ProductMethod::VaultChangePassphrase => ProductParams::VaultChangePassphrase(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::VaultMakeRecoveryCode => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::VaultMakeRecoveryCode,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::VaultConfirmRecoveryCode => ProductParams::VaultConfirmRecoveryCode(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::VaultUnlockWithRecoveryCode => {
+                ProductParams::VaultUnlockWithRecoveryCode(
+                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                )
+            }
             ProductMethod::VaultLock => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::VaultLock,
                 _ => return Err(ParamsRefused),
@@ -19609,6 +19686,9 @@ pub enum ProductParams {
     VaultSetup(VaultPassphraseParams),
     VaultUnlock(VaultPassphraseParams),
     VaultChangePassphrase(VaultPassphraseParams),
+    VaultMakeRecoveryCode,
+    VaultConfirmRecoveryCode(VaultRecoveryCodeParams),
+    VaultUnlockWithRecoveryCode(VaultRecoveryCodeParams),
     VaultLock,
     BoatStatus,
     BoatSave(BoatSaveParams),
@@ -20074,6 +20154,11 @@ impl ProductParams {
             ProductParams::VaultSetup(_) => ProductMethod::VaultSetup,
             ProductParams::VaultUnlock(_) => ProductMethod::VaultUnlock,
             ProductParams::VaultChangePassphrase(_) => ProductMethod::VaultChangePassphrase,
+            ProductParams::VaultMakeRecoveryCode => ProductMethod::VaultMakeRecoveryCode,
+            ProductParams::VaultConfirmRecoveryCode(_) => ProductMethod::VaultConfirmRecoveryCode,
+            ProductParams::VaultUnlockWithRecoveryCode(_) => {
+                ProductMethod::VaultUnlockWithRecoveryCode
+            }
             ProductParams::VaultLock => ProductMethod::VaultLock,
             ProductParams::BoatStatus => ProductMethod::BoatStatus,
             ProductParams::BoatSave(_) => ProductMethod::BoatSave,
