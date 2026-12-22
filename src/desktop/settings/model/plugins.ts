@@ -131,6 +131,7 @@ export interface PluginCard {
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
   readonly offer?: PluginOffer
+  readonly app?: { readonly appId: string; readonly digest: string }
   readonly update?: PluginUpdate
 }
 
@@ -177,6 +178,7 @@ function appCard(app: InstalledAppFacts, catalogue: CatalogueReading): PluginCar
     attention: !app.live,
     author: appAuthor(app.trust, app.source),
     parts: [appParts(app)],
+    app: { appId: app.appId, digest: app.digest },
     ...(update === undefined
       ? {}
       : {

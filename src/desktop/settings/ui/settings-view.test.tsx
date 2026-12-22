@@ -515,6 +515,7 @@ describe("Plugins", () => {
   const installed: InstalledAppsContextValue = {
     gateway: {
       catalogue: async () => [],
+      permissions: async () => ({ requested: [], turnedOff: [] }),
     } as Partial<InstalledAppsGateway> as InstalledAppsGateway,
     outsideKeys: undefined,
     sandbox: undefined,
