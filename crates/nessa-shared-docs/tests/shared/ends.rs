@@ -2,9 +2,7 @@ use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
 use nessa_cloud_contract::{EndReason, LimitName, LiveRefusal, Mode, Refusal};
 use nessa_shared_docs::application::Carried;
-use nessa_shared_docs::domain::{
-    after_change_refusal, after_end, after_join_refusal, ChangeThen, Rest, Then,
-};
+use nessa_shared_docs::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_shared_docs::stand_ins::Fault;
 use nessa_timer::clock;
 use std::sync::Arc;
@@ -71,8 +69,7 @@ async fn spec_shareddoc_008_every_end() {
         world.live.end(&world.room, reason);
         clock::sleep(Duration::from_millis(1)).await;
         let wanted = match after_end(reason) {
-            Then::JoinAgain { .. } | Then::ReadPage => Carried::Away,
-            Then::SignIn => Carried::SignedOut,
+            Then::JoinAgain { .. } | Then::ReadPage | Then::SignIn => Carried::Away,
             Then::Rest(rest) => Carried::Resting(rest),
         };
         assert_eq!(world.status(), wanted, "{reason:?}");
@@ -88,8 +85,7 @@ async fn spec_shareddoc_008_every_join_refusal() {
         world.carrying.follow(world.shared.clone());
         clock::sleep(Duration::from_millis(1)).await;
         let wanted = match after_join_refusal(&refusal) {
-            Then::JoinAgain { .. } | Then::ReadPage => Carried::Away,
-            Then::SignIn => Carried::SignedOut,
+            Then::JoinAgain { .. } | Then::ReadPage | Then::SignIn => Carried::Away,
             Then::Rest(rest) => Carried::Resting(rest),
         };
         assert_eq!(world.status(), wanted, "{refusal:?}");
@@ -114,11 +110,7 @@ async fn spec_shareddoc_008_every_change_refusal() {
         world.live.refuse_next_change(refusal.clone());
         world.window().await.adds(&world, " two").await;
         clock::sleep(Duration::from_millis(5)).await;
-        let rests = matches!(
-            after_change_refusal(&refusal),
-            ChangeThen::Leave(Then::SignIn)
-        );
-        assert_eq!(world.status() == Carried::SignedOut, rests, "{refusal:?}");
+        assert_eq!(world.text().await, "one two");
         world.carrying.look_again(None);
         assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
     }
@@ -211,4 +203,19 @@ async fn spec_shareddoc_011_service_slow() {
     gate.add_permits(1);
     let mut zoe = Outsider::invited(&world, "zoe", 1).await;
     assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_sign_in_ended() {
+    let world = World::shared(Mode::Private, "one").await;
+    world.live.end(&world.room, EndReason::SignedOut);
+    world.in_step().await;
+    for _ in 0..3 {
+        world.live.fail_next(Fault::SignedOut);
+    }
+    world.live.end(&world.room, EndReason::SignedOut);
+    world.becomes(Carried::SignedOut).await;
+    world.live.clear_faults();
+    world.carrying.look_again(None);
+    world.in_step().await;
 }

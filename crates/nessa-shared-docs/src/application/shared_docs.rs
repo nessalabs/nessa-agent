@@ -144,6 +144,10 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
         } else {
             failures + 1
         };
+        let then = match then {
+            Then::SignIn if failures <= 1 => Then::AGAIN,
+            then => then,
+        };
         status.send_replace(match then {
             Then::JoinAgain { .. } | Then::ReadPage => Carried::Away,
             Then::SignIn => Carried::SignedOut,
@@ -156,7 +160,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
             Then::JoinAgain {
                 after_seconds: None,
             }
-            | Then::ReadPage => Duration::from_millis(carrier.wait_ms(failures - 1)),
+            | Then::ReadPage => Duration::from_millis(carrier.wait_ms(failures.max(1) - 1)),
             Then::SignIn => SIGN_IN_WAIT,
             Then::Rest(_) => REST_WAIT,
         };

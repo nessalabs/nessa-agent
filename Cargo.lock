@@ -5196,6 +5196,7 @@ name = "nessa-shared-docs"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
  "nessa-account-key",
  "nessa-cloud-contract",
