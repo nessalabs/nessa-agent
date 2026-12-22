@@ -25,6 +25,9 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
 use nessa_protocol::conversation::view::DecisionActor;
+use nessa_sdk::domain::agent_execution::executions::{
+    AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
@@ -2709,6 +2712,8 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
             AccessResource::Conversation {
                 id: None,
@@ -2719,6 +2724,8 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
         ];
         let mine = owner.organization() == &home
@@ -2828,6 +2835,8 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2894,6 +2903,8 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2923,6 +2934,8 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 asked_of,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -3104,6 +3117,8 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             asked_of: None,
             agent: None,
             made_for: None,
+            full_access: false,
+            decision_helper: false,
         },
         held: None,
         request: RequestShape::default(),
@@ -4196,6 +4211,42 @@ fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
 }
 
 #[test]
+fn spec_dhlp_012_only_the_person_asked_sends_a_change() {
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    let record = conversation("org-1", "person-1", false);
+    let caller = |who: &str| crate::application::ConversationCaller {
+        organization_id: organization("org-1"),
+        principal_id: principal(who),
+        surface_id: "desktop".into(),
+        action_id: "change".into(),
+        person: None,
+    };
+    let owner = Initiator::Owner;
+    let shared = Initiator::Shared(SharedInitiator::new("person-2").unwrap());
+    let grant = Initiator::Grant(GrantInitiator::new("phone", 1).unwrap());
+    let agent = Initiator::Agent(
+        AgentSource::new(record.id().to_string(), ExecutionId::new("source").unwrap()).unwrap(),
+    );
+    for (who, asked_of, initiator, allowed) in [
+        ("person-1", None, &owner, true),
+        ("person-2", Some("person-2"), &shared, true),
+        ("person-1", Some("person-2"), &owner, false),
+        ("person-2", None, &shared, false),
+        ("person-1", None, &grant, false),
+        ("person-1", None, &agent, false),
+    ] {
+        assert_eq!(
+            access
+                .may_follow_up(&record, asked_of, &caller(who), initiator)
+                .unwrap(),
+            allowed,
+            "[DHLP-012|cedar] {who} {asked_of:?} {initiator:?}"
+        );
+    }
+}
+
+#[test]
 fn spec_dhlp_001_helper_access_and_tool_isolation() {
     use crate::application::{
         helper_tool_call, HelperSettleFact, RuleChangeActor, RuleChangeFact, RuleChangeOp,
@@ -4433,6 +4484,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         helper: Some(HelperSettleFact {
             send_back_on: true,
             answer_on: false,
+            choice_easy: false,
             access: false,
         }),
     };
@@ -4445,6 +4497,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         helper: Some(HelperSettleFact {
             send_back_on: false,
             answer_on: false,
+            choice_easy: false,
             access: false,
         }),
         ..helper_return_allowed
@@ -4458,6 +4511,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         helper: Some(HelperSettleFact {
             send_back_on: true,
             answer_on: false,
+            choice_easy: false,
             access: true,
         }),
         ..helper_return_allowed
@@ -4476,14 +4530,81 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         .unwrap()
         .is_none());
 
-    let helper_answer_disabled = SettleFact {
+    let answer = SettleFact {
         kind: SettleKind::Decided,
+        helper: Some(HelperSettleFact {
+            send_back_on: false,
+            answer_on: true,
+            choice_easy: true,
+            access: false,
+        }),
         ..helper_return_allowed
     };
-    assert!(access
-        .may_settle(&record, None, &caller, helper_answer_disabled)
-        .unwrap()
-        .is_none());
+    let settles = |fact: SettleFact| {
+        access
+            .may_settle(&record, None, &caller, fact)
+            .unwrap()
+            .is_some()
+    };
+    let with = |helper: HelperSettleFact| SettleFact {
+        helper: Some(helper),
+        ..answer
+    };
+    let easy = answer.helper.unwrap();
+    assert!(settles(answer));
+    for (refused, why) in [
+        (
+            with(HelperSettleFact {
+                answer_on: false,
+                ..easy
+            }),
+            "answering is off",
+        ),
+        (
+            with(HelperSettleFact {
+                choice_easy: false,
+                ..easy
+            }),
+            "the choice is costly",
+        ),
+        (
+            with(HelperSettleFact {
+                access: true,
+                ..easy
+            }),
+            "an access question",
+        ),
+        (
+            SettleFact {
+                helper: None,
+                ..answer
+            },
+            "no helper facts",
+        ),
+        (
+            SettleFact {
+                still_screening: false,
+                ..answer
+            },
+            "already shown",
+        ),
+        (
+            SettleFact {
+                ask_kind: OwnerAskKind::Rule,
+                ..answer
+            },
+            "a rule question",
+        ),
+        (
+            SettleFact {
+                stale_rule_basis: true,
+                ..answer
+            },
+            "a stale rule",
+        ),
+    ] {
+        assert!(!settles(refused), "[DHLP-011|cedar] {why}");
+    }
 
     let tool_policy = CedarToolPolicyEvaluator::new().expect("tool policy");
     let claude = ToolSource::Agent(AgentId::parse("claude").unwrap());

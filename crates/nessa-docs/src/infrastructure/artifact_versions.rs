@@ -1,17 +1,18 @@
 use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal, VersionsLeft};
-use crate::domain::{Author, AuthorKind, DocId};
+use crate::domain::{Author, AuthorKind, DocId, NoRoom, ThreadId};
 use async_trait::async_trait;
 use nessa_artifacts::application::{
     Artifact, ArtifactStore, ArtifactStoreError, ArtifactWrite, RecordsError, VersionAsk,
     VersionDraft, WriteRequest, WriteTarget,
 };
-use nessa_artifacts::domain::{Refusal, WholeWriter};
+use nessa_artifacts::domain::{CommentId, Refusal, WholeWriter};
+use nessa_docs_core::admission::is_live_document;
 use nessa_docs_core::saved_log::VersionBy;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactSource};
+use nessa_sdk::application::agent_execution::sessions::{
+    ArtifactId, ArtifactReplacement, ArtifactSource,
+};
 use nessa_sdk::domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
-
-const MARKDOWN: &str = "text/markdown";
 
 #[derive(Clone)]
 pub struct ArtifactVersions {
@@ -27,11 +28,50 @@ impl ArtifactVersions {
         let artifact = self.store.artifact(artifact_id(doc)?).await;
         let artifact = artifact.map_err(|error| refused(doc, error))?;
         let artifact = artifact.ok_or(VersionRefusal::Gone)?;
-        if artifact.newest.file.media_type().as_str() != MARKDOWN {
+        if !is_live_document(artifact.newest.file.media_type().as_str()) {
             return Err(VersionRefusal::NotADocument);
         }
         Ok(artifact)
     }
+
+    async fn ask(
+        &self,
+        doc: &DocId,
+        version: &NewVersion,
+        author: &Author,
+    ) -> Result<VersionAsk, VersionRefusal> {
+        Ok(match version.by {
+            VersionBy::Typing => VersionAsk::Whole {
+                base: version.base,
+                by: WholeWriter::Person,
+                replaced: None,
+            },
+            VersionBy::Edit => VersionAsk::Patch {
+                from: version.base,
+                comment: version
+                    .thread
+                    .as_ref()
+                    .and_then(comment)
+                    .map(CommentId::as_artifact_id),
+            },
+            VersionBy::Replacement => {
+                let before = self.newest(doc).await?.text;
+                let new = version.text.as_bytes();
+                VersionAsk::Whole {
+                    base: version.base,
+                    by: match author.kind {
+                        AuthorKind::Agent { .. } => WholeWriter::Agent,
+                        AuthorKind::Person | AuthorKind::Outside => WholeWriter::Person,
+                    },
+                    replaced: Some(ArtifactReplacement::between(before.as_bytes(), new)),
+                }
+            }
+        })
+    }
+}
+
+fn comment(thread: &ThreadId) -> Option<CommentId> {
+    CommentId::parse(thread.as_str()).ok()
 }
 
 fn artifact_id(doc: &DocId) -> Result<ArtifactId, VersionRefusal> {
@@ -45,7 +85,8 @@ fn refused(doc: &DocId, error: ArtifactStoreError) -> VersionRefusal {
             Refusal::NotFound => VersionRefusal::Gone,
             Refusal::Stale | Refusal::Moved => VersionRefusal::MovedOn,
             Refusal::NotADocument | Refusal::ReplaceRequired => VersionRefusal::NotADocument,
-            Refusal::VersionCap | Refusal::Quota | Refusal::OwnerFull => VersionRefusal::Capped,
+            Refusal::VersionCap => VersionRefusal::NoRoom(NoRoom::Versions),
+            Refusal::Quota | Refusal::OwnerFull => VersionRefusal::NoRoom(NoRoom::Storage),
             Refusal::ChatGone
             | Refusal::CommentGone
             | Refusal::RequestConflict
@@ -111,14 +152,22 @@ impl DocVersions for ArtifactVersions {
         })
     }
 
+    async fn has_thread(&self, doc: &DocId, thread: &ThreadId) -> Result<bool, VersionRefusal> {
+        let Some(thread) = comment(thread) else {
+            return Ok(false);
+        };
+        let held = self.store.holds_thread(artifact_id(doc)?, thread).await;
+        held.map_err(|error| refused(doc, error))
+    }
+
     async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal> {
         let Artifact { id, newest, .. } = self.artifact(doc).await?;
         let request = format!("live-doc/{}", version.seq);
         let content = version.text.as_ref();
         let latest = |found: fn(&Author) -> bool| version.contributors.iter().rfind(|a| found(a));
         let author = match version.by {
-            VersionBy::People => latest(|author| author.kind == AuthorKind::Person),
-            VersionBy::Agent => None,
+            VersionBy::Typing => latest(|author| author.kind == AuthorKind::Person),
+            VersionBy::Edit | VersionBy::Replacement => None,
         };
         let Some(author) = author.or(version.contributors.last()) else {
             tracing::error!(%doc, seq = version.seq, "a version of a live document has no author");
@@ -130,17 +179,7 @@ impl DocVersions for ArtifactVersions {
         };
         let write = ArtifactWrite {
             target: WriteTarget::Artifact { id, chat: None },
-            ask: match version.by {
-                VersionBy::People => VersionAsk::Whole {
-                    base: version.base,
-                    by: WholeWriter::Person,
-                    replaced: None,
-                },
-                VersionBy::Agent => VersionAsk::Patch {
-                    from: version.base,
-                    comment: None,
-                },
-            },
+            ask: self.ask(doc, &version, author).await?,
             request: WriteRequest::new(request.as_str(), content.as_bytes()),
             version: VersionDraft {
                 media_type: newest.file.media_type().clone(),

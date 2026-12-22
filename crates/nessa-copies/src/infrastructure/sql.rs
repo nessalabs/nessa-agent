@@ -26,6 +26,7 @@ CREATE TABLE standings(
     run INTEGER,
     start_request TEXT NOT NULL,
     last_copied INTEGER,
+    item_writes INTEGER NOT NULL DEFAULT 0,
     CHECK(asked_at IS NULL OR run IS NULL));
 CREATE TABLE items(
     account TEXT NOT NULL,
@@ -37,6 +38,7 @@ CREATE TABLE items(
     tried INTEGER,
     again INTEGER NOT NULL CHECK(again IN (0, 1)),
     left_out INTEGER NOT NULL CHECK(left_out IN (0, 1)),
+    version INTEGER NOT NULL,
     PRIMARY KEY(account, artifact));
 CREATE TABLE receipts(
     principal TEXT NOT NULL,
@@ -73,6 +75,7 @@ CREATE INDEX events_by_account ON events(account, seq);",
     run bigint,
     start_request text NOT NULL,
     last_copied bigint,
+    item_writes bigint NOT NULL DEFAULT 0,
     CHECK(asked_at IS NULL OR run IS NULL));
 CREATE TABLE items(
     account text NOT NULL,
@@ -84,6 +87,7 @@ CREATE TABLE items(
     tried bigint,
     again bigint NOT NULL CHECK(again IN (0, 1)),
     left_out bigint NOT NULL CHECK(left_out IN (0, 1)),
+    version bigint NOT NULL,
     PRIMARY KEY(account, artifact));
 CREATE TABLE receipts(
     principal text NOT NULL,
@@ -179,7 +183,8 @@ fn read_standing(row: &Row) -> Result<AccountStanding, Failure> {
     })
 }
 
-const ITEM_COLUMNS: &str = "artifact, key_id, there, says, trouble, tried, again, left_out";
+const ITEM_COLUMNS: &str =
+    "artifact, key_id, there, says, trouble, tried, again, left_out, version";
 
 fn read_item(row: &Row) -> Result<Item, Failure> {
     let there = match row.get::<String>(2)?.as_str() {
@@ -208,6 +213,7 @@ fn read_item(row: &Row) -> Result<Item, Failure> {
             again: row.get(6)?,
         },
         left_out: row.get(7)?,
+        version: row.get(8)?,
     })
 }
 
@@ -377,7 +383,7 @@ fn find_item(tx: &mut dyn Tx, account: &str, artifact: &str) -> Result<Item, Fai
 }
 
 fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> {
-    if *item == Item::new(&item.artifact) {
+    if item.says_nothing() {
         tx.execute(
             "DELETE FROM items WHERE account = ? AND artifact = ?",
             params![account, item.artifact],
@@ -397,11 +403,12 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
     };
     tx.execute(
         "INSERT INTO items(account, artifact, key_id, there, says, trouble, tried,
-             again, left_out)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             again, left_out, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(account, artifact) DO UPDATE SET key_id = excluded.key_id,
              there = excluded.there, says = excluded.says, trouble = excluded.trouble,
-             tried = excluded.tried, again = excluded.again, left_out = excluded.left_out",
+             tried = excluded.tried, again = excluded.again, left_out = excluded.left_out,
+             version = excluded.version",
         params![
             account,
             item.artifact,
@@ -411,7 +418,8 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
             trouble,
             tried,
             item.fact.again,
-            item.left_out
+            item.left_out,
+            item.version
         ],
     )?;
     Ok(())
@@ -508,25 +516,33 @@ impl CopiesStore for SqlCopies {
         item: &Item,
         copied_at_ms: Option<u64>,
         note: Option<CopyNote>,
-    ) -> Result<(), StoreProblem> {
+    ) -> Result<Item, StoreProblem> {
         let (account, item) = (account.to_owned(), item.clone());
         self.run(move |store| {
             store.write(|tx| {
-                let held = tx.execute(
-                    "UPDATE standings SET last_copied = COALESCE(?, last_copied)
-                     WHERE account = ? AND phase = 'on' AND run = ?",
+                let held = tx.query_opt(
+                    "UPDATE standings SET last_copied = COALESCE(?, last_copied),
+                         item_writes = item_writes + 1
+                     WHERE account = ? AND phase = 'on' AND run = ? RETURNING item_writes",
                     params![copied_at_ms, account, run],
                 )?;
-                if held == 0 {
+                let Some(held) = held else {
+                    return Err(MOVED);
+                };
+                let before = find_item(tx, &account, &item.artifact)?;
+                if before.version != item.version {
                     return Err(MOVED);
                 }
-                let before = find_item(tx, &account, &item.artifact)?;
-                let item = Item {
+                let mut item = Item {
                     left_out: before.left_out,
+                    version: held.get(0)?,
                     ..item
                 };
                 put_item(tx, &account, &item)?;
-                let Some(note) = note else { return Ok(()) };
+                if item.says_nothing() {
+                    item.version = 0;
+                }
+                let Some(note) = note else { return Ok(item) };
                 let what = Became {
                     account: Some(&account),
                     artifact: Some(&item.artifact),
@@ -534,7 +550,8 @@ impl CopiesStore for SqlCopies {
                     was: fact_text(&before.fact),
                     became: fact_text(&item.fact),
                 };
-                record(tx, what, &note)
+                record(tx, what, &note)?;
+                Ok(item)
             })
         })
         .await

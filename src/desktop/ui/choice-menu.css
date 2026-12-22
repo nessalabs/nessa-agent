@@ -37,3 +37,21 @@
     color: var(--foreground);
   }
 }
+
+.desktop-catalogue-model.choice-menu-model {
+  height: 32px;
+  min-width: 112px;
+  justify-content: space-between;
+  border-radius: var(--radius-md);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.desktop-catalogue-model.choice-menu-model:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 40%, transparent);
+}
+
+.desktop-catalogue-model.choice-menu-model > svg {
+  width: 16px;
+  height: 16px;
+}

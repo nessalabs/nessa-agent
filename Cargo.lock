@@ -996,8 +996,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
+ "cipher 0.5.3",
  "cpufeatures 0.3.1",
  "rand_core 0.10.1",
+ "zeroize",
 ]
 
 [[package]]
@@ -1009,7 +1011,20 @@ dependencies = [
  "aead 0.5.2",
  "chacha20 0.9.1",
  "cipher 0.4.4",
- "poly1305",
+ "poly1305 0.8.0",
+ "zeroize",
+]
+
+[[package]]
+name = "chacha20poly1305"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+dependencies = [
+ "aead 0.6.1",
+ "chacha20 0.10.2",
+ "cipher 0.5.3",
+ "poly1305 0.9.1",
  "zeroize",
 ]
 
@@ -2797,6 +2812,7 @@ checksum = "3b4701beb608543585b5bfe6bb8e8b3cad9ed9164146917f438d40bd02878b38"
 dependencies = [
  "aead 0.6.1",
  "aes-gcm",
+ "chacha20poly1305 0.11.0",
  "curve25519-dalek 5.1.0",
  "hkdf 0.13.0",
  "hybrid-array",
@@ -4414,12 +4430,15 @@ dependencies = [
  "nessa-conversation-core",
  "nessa-deployment-core",
  "nessa-device-pairing",
+ "nessa-docs",
+ "nessa-docs-core",
  "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",
  "nessa-policy-table",
  "nessa-projection",
+ "nessa-projection-core",
  "nessa-protocol",
  "nessa-publish-core",
  "nessa-sdk",
@@ -4570,7 +4589,6 @@ dependencies = [
  "async-trait",
  "nessa-artifacts",
  "nessa-auth",
- "nessa-conversation",
  "nessa-docs-core",
  "nessa-local-storage",
  "nessa-sdk",
@@ -4810,8 +4828,7 @@ dependencies = [
 name = "nessa-hpke"
 version = "0.1.0"
 dependencies = [
- "ring",
- "x25519-dalek 2.0.1",
+ "hpke",
  "zeroize",
 ]
 
@@ -5455,7 +5472,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "getrandom 0.3.4",
  "nessa-hpke",
  "nessa-local-storage",
@@ -6442,6 +6459,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "poly1305"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
+dependencies = [
+ "cpufeatures 0.3.1",
+ "universal-hash 0.6.1",
+]
+
+[[package]]
 name = "polyval"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6660,7 +6687,7 @@ name = "pty-runtime-infrastructure"
 version = "0.1.0"
 source = "git+https://github.com/nessalabs/pty-runtime?rev=c68837e2b7bf1c9009e1a4587a1a58107ec0425c#c68837e2b7bf1c9009e1a4587a1a58107ec0425c"
 dependencies = [
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "futures-channel",
  "getrandom 0.2.16",
  "libc",

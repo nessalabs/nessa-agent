@@ -35,6 +35,7 @@ export type CloudRefusal =
   | { readonly kind: "shared_content_stays" }
   | { readonly kind: "wrong_code" }
   | { readonly kind: "recovery_code_missing" }
+  | { readonly kind: "recovery_code_needed" }
 
 export type CloudRefusalKind = CloudRefusal["kind"]
 
@@ -79,6 +80,7 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   shared_content_stays: false,
   wrong_code: false,
   recovery_code_missing: false,
+  recovery_code_needed: false,
 }
 
 export function mayHaveHappened(refusal: CloudRefusal): boolean {

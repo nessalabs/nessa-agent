@@ -1,6 +1,7 @@
 #![deny(missing_docs)]
 
 use crate::domain::agent_execution::{executions::AgentSource, ExecutionError};
+use nessa_types::app_identity::ExtensionAppId;
 
 /// One earlier turn of a conversation, as a native session that never saw it
 /// is given it: what was said, and what the agent said last in reply.
@@ -12,6 +13,7 @@ pub struct CarriedTurn {
     said: Option<Box<str>>,
     reply: Option<Box<str>>,
     agent_source: Option<AgentSource>,
+    plugin: Option<ExtensionAppId>,
 }
 impl CarriedTurn {
     /// Most UTF-8 bytes of either part: what was said, or the reply.
@@ -51,7 +53,32 @@ impl CarriedTurn {
             said,
             reply,
             agent_source,
+            plugin: None,
         })
+    }
+
+    /// This turn, its input written by the installed plugin `plugin` when one
+    /// did. Provenance only, as [`Self::agent_source`] is, and it replaces
+    /// that source: one turn's input has one writer.
+    ///
+    /// ```
+    /// use nessa_sdk::domain::agent_execution::prompts::CarriedTurn;
+    /// use nessa_types::app_identity::ExtensionAppId;
+    ///
+    /// let plugin = ExtensionAppId::new("notes").unwrap();
+    /// let turn = CarriedTurn::new(Some("Sum up"), None, None)?.by_plugin(Some(plugin));
+    /// assert_eq!(turn.plugin().map(ExtensionAppId::as_str), Some("notes"));
+    /// # Ok::<(), nessa_sdk::domain::agent_execution::ExecutionError>(())
+    /// ```
+    pub fn by_plugin(self, plugin: Option<ExtensionAppId>) -> Self {
+        match plugin {
+            Some(plugin) => Self {
+                agent_source: None,
+                plugin: Some(plugin),
+                ..self
+            },
+            None => self,
+        }
     }
 
     /// Retain `agent_source` as the input origin while clipping only text.
@@ -83,6 +110,7 @@ impl CarriedTurn {
             said,
             reply,
             agent_source,
+            plugin: None,
         })
     }
 
@@ -99,13 +127,23 @@ impl CarriedTurn {
     pub fn agent_source(&self) -> Option<&AgentSource> {
         self.agent_source.as_ref()
     }
-    /// Variable bytes retained for text and agent identity.
+    /// The installed plugin that wrote the input, when one did.
+    pub fn plugin(&self) -> Option<&ExtensionAppId> {
+        self.plugin.as_ref()
+    }
+    /// Variable bytes retained for text and the writer's identity.
     pub fn payload_bytes(&self) -> usize {
-        self.text_bytes().saturating_add(
-            self.agent_source
-                .as_ref()
-                .map_or(0, AgentSource::payload_bytes),
-        )
+        self.text_bytes()
+            .saturating_add(
+                self.agent_source
+                    .as_ref()
+                    .map_or(0, AgentSource::payload_bytes),
+            )
+            .saturating_add(
+                self.plugin
+                    .as_ref()
+                    .map_or(0, |plugin| plugin.as_str().len()),
+            )
     }
     /// Bytes of text the turn holds, both parts together.
     pub fn text_bytes(&self) -> usize {

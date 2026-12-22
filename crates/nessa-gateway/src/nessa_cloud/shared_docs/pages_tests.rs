@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nessa_account_key::application::{Session, Sessions};
+use nessa_account_key::application::{Session, SignIn, SignIns, SignedIn, StoreProblem};
 use nessa_artifacts::application::{
     ArtifactOwner, ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
 };
@@ -21,10 +21,10 @@ use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
 use nessa_sdk::domain::common::value_objects::MediaType;
 use nessa_shared_docs::application::{
-    AppChange, AppMoving, Bytes, Carried, LiveService, LocalNames, MovingProblem, NotKnown, Shared,
-    SharedDocPorts, SharedDocs, SharedNow, SharedPages,
+    AppChange, AppMoving, Bytes, Carried, Follower, KeyKeeper, LiveService, LocalNames,
+    MovingProblem, NotKnown, Shared, SharedDocPorts, SharedDocs, SharedNow, SharedPages,
 };
-use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
+use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive, StandInPeople};
 
 use super::pages_content::{ready, settle};
 use super::LedgerPages;
@@ -32,14 +32,24 @@ use super::LedgerPages;
 const PAGE: &str = "page_1";
 const DOC: [u8; 16] = *b"a-shared-documen";
 
-struct SignedInAs(Mutex<Option<&'static str>>);
+struct Vault(Mutex<Result<Option<&'static str>, StoreProblem>>);
 
-impl Sessions for SignedInAs {
-    fn current(&self) -> Option<Session> {
-        self.0.lock().unwrap().map(|account| Session {
-            account: account.into(),
-            device: "device".into(),
-        })
+#[async_trait::async_trait]
+impl SignIns for Vault {
+    fn generation(&self) -> Option<u64> {
+        self.0.lock().unwrap().is_ok().then_some(1)
+    }
+
+    async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
+        let account = (*self.0.lock().unwrap())?;
+        Ok(account.map(|account| {
+            let session = Session {
+                account: account.into(),
+                device: "device".into(),
+            };
+            let token = String::from("token").into();
+            (1, SignIn { session, token })
+        }))
     }
 }
 
@@ -71,7 +81,7 @@ impl AppMoving for NoApps {
 }
 
 struct Gateway {
-    account: Arc<SignedInAs>,
+    vault: Arc<Vault>,
     ledger: Arc<SqliteLedger>,
     artifacts: ArtifactStore,
     faults: Faults<RecordsFault>,
@@ -87,14 +97,14 @@ fn gateway() -> Gateway {
     let faults = Faults::default();
     let records = FaultyRecords::new(Arc::<MemoryRecords>::default(), faults.clone());
     let artifacts = ArtifactStore::new(Arc::new(records), Arc::<MemoryBytes>::default());
-    let account = Arc::new(SignedInAs(Mutex::new(Some("user_ana"))));
+    let vault = Arc::new(Vault(Mutex::new(Ok(Some("user_ana")))));
     Gateway {
         pages: LedgerPages {
-            sessions: account.clone(),
+            signed_in: Arc::new(SignedIn::new(vault.clone())),
             ledger: ledger.clone(),
             artifacts: artifacts.clone(),
         },
-        account,
+        vault,
         ledger,
         artifacts,
         faults,
@@ -127,6 +137,33 @@ impl Gateway {
         };
         self.artifacts.write(b"plan".to_vec(), write).await.unwrap();
         id.to_string()
+    }
+
+    fn sign_in_is(&self, now: Result<Option<&'static str>, StoreProblem>) {
+        *self.vault.0.lock().unwrap() = now;
+        self.pages.signed_in.changes();
+    }
+
+    fn documents(&self, artifact: &str, live: &StandInLive, keys: &StandInKeys) -> SharedDocs {
+        let access = MemoryAccess::default();
+        let doc = DocId::new(artifact);
+        access.allow(&doc, &PersonId::new("ana"), Some(AccessAsk::Write));
+        SharedDocs::new(SharedDocPorts {
+            live: Arc::new(live.clone()),
+            keys: Arc::new(keys.clone()),
+            docs: Arc::new(LiveDocs::new(DocPorts {
+                merge: Arc::new(YrsMerge),
+                log: Arc::new(MemoryDocLog::default()),
+                versions: Arc::new(ArtifactVersions::new(self.artifacts.clone())),
+                access: Arc::new(access),
+                clock: Arc::new(ManualClock::default()),
+                document_bytes: 1 << 20,
+            })),
+            merge: Arc::new(YrsMerge),
+            names: Arc::new(Nobody),
+            moving: Arc::new(NoApps),
+            entropy: Arc::new(StandInEntropy::default()),
+        })
     }
 
     async fn recorded(&self, page: &PageRecord) {
@@ -205,37 +242,66 @@ async fn spec_shareddoc_017_not_known_is_never_nothing() {
     gateway.faults.next(RecordsFault::Offline);
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
     assert_eq!(gateway.pages.shared().await.unwrap().carried.len(), 1);
-    *gateway.account.0.lock().unwrap() = None;
+    gateway.sign_in_is(Err(StoreProblem::Locked));
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
-    *gateway.account.0.lock().unwrap() = Some("user_kai");
+    gateway.sign_in_is(Ok(Some("user_kai")));
     assert_eq!(gateway.pages.shared().await, Ok(SharedNow::default()));
+}
+
+async fn becomes(docs: &SharedDocs, wanted: impl Fn(Option<Carried>) -> bool) {
+    for _ in 0..1_000 {
+        if wanted(docs.status(PAGE).map(|status| *status.borrow())) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("still {:?}", docs.status(PAGE));
+}
+
+async fn in_step(docs: &SharedDocs) {
+    becomes(docs, |status| status == Some(Carried::InStep)).await;
+}
+
+#[tokio::test]
+async fn spec_shareddoc_017_signing_out_ends_the_sharing() {
+    let gateway = gateway();
+    let plan = gateway.written(DOC, ana()).await;
+    let page = record(PAGE, &plan, PageKind::Doc, Mode::Public);
+    gateway.recorded(&page).await;
+    let live = StandInLive::new("user_ana");
+    live.publish(PAGE, Mode::Public);
+    let keys = StandInKeys::default();
+    let docs = Arc::new(gateway.documents(&plan, &live, &keys));
+    let people = Arc::new(StandInPeople::default());
+    let keeper = KeyKeeper::new(Arc::new(live), Arc::new(keys), people);
+    let pages = Arc::new(gateway.pages.clone());
+    let follower = Arc::new(Follower::new(pages, docs.clone(), Arc::new(keeper)));
+    let running = follower.clone();
+    let running = tokio::spawn(async move { running.run().await });
+    in_step(&docs).await;
+
+    gateway.sign_in_is(Err(StoreProblem::Locked));
+    follower.people_changed();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    in_step(&docs).await;
+
+    gateway.sign_in_is(Ok(None));
+    follower.people_changed();
+    becomes(&docs, |status| status.is_none()).await;
+
+    gateway.sign_in_is(Ok(Some("user_ana")));
+    follower.people_changed();
+    in_step(&docs).await;
+    running.abort();
 }
 
 #[tokio::test]
 async fn spec_shareddoc_017_a_switch_moves_the_document_of_the_kept_page() {
     let gateway = gateway();
     let plan = gateway.written(DOC, ana()).await;
-    let access = MemoryAccess::default();
-    let doc = DocId::new(plan.clone());
-    access.allow(&doc, &PersonId::new("ana"), Some(AccessAsk::Write));
     let live = StandInLive::new("user_ana");
     live.publish(PAGE, Mode::Public);
-    let docs = SharedDocs::new(SharedDocPorts {
-        live: Arc::new(live.clone()),
-        keys: Arc::new(StandInKeys::default()),
-        docs: Arc::new(LiveDocs::new(DocPorts {
-            merge: Arc::new(YrsMerge),
-            log: Arc::new(MemoryDocLog::default()),
-            versions: Arc::new(ArtifactVersions::new(gateway.artifacts.clone())),
-            access: Arc::new(access),
-            clock: Arc::new(ManualClock::default()),
-            document_bytes: 1 << 20,
-        })),
-        merge: Arc::new(YrsMerge),
-        names: Arc::new(Nobody),
-        moving: Arc::new(NoApps),
-        entropy: Arc::new(StandInEntropy::default()),
-    });
+    let docs = gateway.documents(&plan, &live, &StandInKeys::default());
     let public = record(PAGE, &plan, PageKind::Doc, Mode::Public);
     settle(&docs, &gateway.pages, &public).await.unwrap();
     let room = live.change_mode(PAGE, Mode::Private);
@@ -247,10 +313,7 @@ async fn spec_shareddoc_017_a_switch_moves_the_document_of_the_kept_page() {
     let page = live.page(PAGE).await.unwrap();
     assert_eq!((page.room, page.mode), (room, Mode::Private));
     assert!(page.key.is_some());
-    let mut status = docs.status(PAGE).unwrap();
-    let in_step = status.wait_for(|status| *status == Carried::InStep);
-    let in_step = tokio::time::timeout(Duration::from_secs(10), in_step).await;
-    in_step.unwrap().unwrap();
+    in_step(&docs).await;
 
     let gone = ArtifactId::from_bytes(*b"a-deleted-docume").to_string();
     let gone = record(PAGE, &gone, PageKind::Doc, Mode::Private);

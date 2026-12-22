@@ -1,10 +1,9 @@
-import { useContext, useId, useState, type ReactNode } from "react"
-import { Button } from "@nessa-ui/react/button"
+import { useContext, useId, useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useVaultUnlock } from "../../../vault"
 import { VoiceKeyContext } from "./settings-wiring"
 
-export function VoiceKeyDialog({
+export default function VoiceKeyDialog({
   onClose,
   forCall = false,
 }: {
@@ -85,39 +84,5 @@ export function VoiceKeyDialog({
         )}
       </form>
     </Dialog>
-  )
-}
-
-export function VoiceKeyButton({
-  children,
-  onSaved,
-  className,
-}: {
-  children: ReactNode
-  onSaved?: () => void
-  className?: string
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button
-        variant="tinted"
-        shape="pill"
-        size="26"
-        className={className}
-        data-voice-key="add"
-        onClick={() => setOpen(true)}
-      >
-        {children}
-      </Button>
-      {open ? (
-        <VoiceKeyDialog
-          onClose={(saved) => {
-            setOpen(false)
-            if (saved) onSaved?.()
-          }}
-        />
-      ) : null}
-    </>
   )
 }

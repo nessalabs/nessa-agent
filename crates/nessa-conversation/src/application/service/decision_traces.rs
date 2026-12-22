@@ -341,7 +341,7 @@ mod tests {
             &conversation,
             Some(AgentId::CLAUDE),
             &first,
-            Some(DecisionSettings::default()),
+            Some(crate::application::HelperSettingsFlags::default().auto_pick()),
         );
         assert_eq!(traces.open_count(), 1);
         traces.event(&telemetry, &first.ask_id, "auto_pick_paused", 2_000);

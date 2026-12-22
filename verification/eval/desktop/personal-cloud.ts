@@ -4,7 +4,7 @@ import { cloudUser, startStandInCloud } from "./stand-in-cloud.ts"
 
 export async function startPersonalCloud() {
   const keys = new PretendKeyService(cloudUser)
-  const copies = new PretendCopiesService()
+  const copies = new PretendCopiesService(cloudUser)
   const cloud = await startStandInCloud({
     routes: (_, req, res) => {
       const token = cloud.accountToken()

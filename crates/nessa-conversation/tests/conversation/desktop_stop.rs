@@ -206,6 +206,7 @@ impl Fixture {
                     action.clone(),
                     SubmittedMessage {
                         returns_ask: false,
+                        follow_up_of: None,
                         expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,
@@ -779,6 +780,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         "reopens".into(),
         SubmittedMessage {
             returns_ask: false,
+            follow_up_of: None,
             expected_ask_id: None,
             expected_selection: None,
             sent_from: None,

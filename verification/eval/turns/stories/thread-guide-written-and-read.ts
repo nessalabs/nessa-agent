@@ -88,7 +88,15 @@ export default story(
       const git = (...args: readonly string[]) => {
         const ran = processes.run(
           "git",
-          ["-C", repository, "-c", "init.defaultBranch=main", ...args],
+          [
+            "-C",
+            repository,
+            "-c",
+            "init.defaultBranch=main",
+            "-c",
+            "maintenance.auto=false",
+            ...args,
+          ],
           gitEnv,
           `eval-git-${world.id}`,
         )

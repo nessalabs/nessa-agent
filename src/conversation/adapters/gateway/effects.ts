@@ -201,7 +201,6 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   stale_rule_basis: "invalid-request",
   rule_limit_reached: "invalid-request",
   rule_question_not_allowed: "invalid-request",
-  helper_answer_disabled: "invalid-request",
   ask_not_returned: "invalid-request",
   approval_request_conflict: "approval-request-conflict",
   turn_running: "turn-running",
@@ -400,7 +399,6 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   stale_rule_basis: "unavailable",
   rule_limit_reached: "unavailable",
   rule_question_not_allowed: "unavailable",
-  helper_answer_disabled: "unavailable",
   ask_not_returned: "unavailable",
   // An MCP App's calls answer these, never a read; written out so the table
   // stays total.

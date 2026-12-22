@@ -122,6 +122,12 @@ pub struct VisitorRecordFacts {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppRecordFacts {
+    pub acts_for: PrincipalId,
+    pub target: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionRecord {
     pub event: SessionEvent,
     pub kind: SessionKind,
@@ -134,6 +140,7 @@ pub struct SessionRecord {
     pub guest: Option<GuestRecordFacts>,
     pub visitor: Option<VisitorRecordFacts>,
     pub bridge: Option<DeviceKey>,
+    pub app: Option<AppRecordFacts>,
 }
 
 impl SessionRecord {
@@ -156,6 +163,7 @@ impl SessionRecord {
             guest: None,
             visitor: None,
             bridge: None,
+            app: None,
         }
     }
 

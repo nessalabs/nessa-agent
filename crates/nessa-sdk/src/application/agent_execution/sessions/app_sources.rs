@@ -91,7 +91,7 @@ pub(crate) fn validate_app_sources<'a>(
     let writer = match message.sender() {
         MessageSender::Person | MessageSender::Internal => None,
         MessageSender::App(app) => Some(app),
-        MessageSender::Agent(_) => None,
+        MessageSender::Agent(_) | MessageSender::Plugin(_) => None,
     };
     writer
         .into_iter()

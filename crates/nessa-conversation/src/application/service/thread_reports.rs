@@ -535,7 +535,7 @@ impl Drop for AwaitedTurn {
             -1,
         );
         if tokio::runtime::Handle::try_current().is_ok() {
-            self.service.wake_thread_reports(&self.child);
+            self.service.turns_ended(&self.child);
         }
     }
 }
@@ -820,7 +820,10 @@ impl ConversationService {
 
     /// Look at a thread whose watched turn ended outside any invocation:
     /// withdrawn from its queue, or cancelled by a close.
-    pub fn wake_thread_reports(&self, child: &ConversationId) {
+    pub fn turns_ended(&self, child: &ConversationId) {
+        let service = self.clone();
+        let conversation = child.clone();
+        tokio::spawn(async move { service.drop_unread_changes(&conversation).await });
         if !self.inner.thread_reports.watched(child) {
             return;
         }

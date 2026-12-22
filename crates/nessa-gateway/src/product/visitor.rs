@@ -774,6 +774,7 @@ fn build_vouch_record(input: VouchRecordInput<'_>) -> SessionRecord {
             until_ms: input.until_ms,
         }),
         bridge: None,
+        app: None,
     }
 }
 

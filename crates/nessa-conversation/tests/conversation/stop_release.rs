@@ -256,6 +256,7 @@ impl Fixture {
                     action,
                     SubmittedMessage {
                         returns_ask: false,
+                        follow_up_of: None,
                         expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,

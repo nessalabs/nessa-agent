@@ -178,7 +178,6 @@ pub enum ConversationError {
     StaleRuleBasis(RuleBasisRefusal),
     RuleLimitReached,
     RuleQuestionNotAllowed,
-    HelperAnswerDisabled,
     AskNotReturned,
     SelectionChanged,
     SelectionNotApplied {

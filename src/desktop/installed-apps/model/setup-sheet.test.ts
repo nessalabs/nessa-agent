@@ -9,6 +9,7 @@ import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
   FOLD_AFTER,
+  namedAsk,
   offBeforeUpdate,
   trustWords,
   setupIsLive,
@@ -275,10 +276,10 @@ describe("an update that asks again", () => {
       pin: false,
     })
     expect(
-      offBeforeUpdate(["send"], {
-        requested: ["notifications", "tray", "localCode"],
-        granted: ["tray"],
-      }),
+      offBeforeUpdate(
+        { turnedOff: ["send"], added: ["issues"] },
+        { requested: ["notifications", "tray", "localCode"], granted: ["tray"] },
+      ),
     ).toEqual(["send", "notifications", "localCode"])
   })
 
@@ -286,6 +287,47 @@ describe("an update that asks again", () => {
     const state = sheetReducer(closedSheet, updates[1]!)
     expect(setupAnswer(state)).toBeUndefined()
     expect(sheetReducer(state, { type: "setUp" })).toBe(state)
+  })
+})
+
+describe("full chat access", () => {
+  it("[APPCHATS-001|unit|critical-cards] is a critical card of its own that says what it gives", () => {
+    const { critical } = sheetLayout(["list", "readOthers", "allChats"])
+    expect(critical.map((line) => line.name)).toEqual(["readOthers", "allChats"])
+    expect(critical[1]?.facts.detail).toMatch(/message .* full access to this computer/)
+    expect(namedAsk("allChats").caution).toBe(critical[1]?.facts.detail)
+  })
+
+  it("[APPCHATS-001|unit|off-until-allowed] opens off, set up or added by an update, and stays on once allowed", () => {
+    const opened = sheetReducer(closedSheet, {
+      type: "open",
+      seq: 1,
+      appId: "notes",
+      digest: "d",
+      capabilities: ["list", "readOthers", "allChats", "github"],
+      desktop: [],
+      place: undefined,
+      trust: "local",
+    })
+    expect(setupAnswer(opened)?.turnedOff).toEqual(["readOthers", "allChats"])
+    const allowed = sheetReducer(opened, { type: "turn", name: "allChats", on: true })
+    expect(setupAnswer(allowed)?.turnedOff).toEqual(["readOthers"])
+
+    const update = (added: readonly GatewayAsk[]) =>
+      setupAnswer(
+        sheetReducer(closedSheet, {
+          type: "openUpdate",
+          seq: 1,
+          appId: "notes",
+          digest: "e",
+          capabilities: ["list", "allChats", "send"],
+          desktop: [],
+          off: offBeforeUpdate({ turnedOff: [], added }, { requested: [], granted: [] }),
+          trust: "local",
+        }),
+      )?.turnedOff
+    expect(update(["allChats", "send"])).toEqual(["allChats"])
+    expect(update([])).toEqual([])
   })
 })
 

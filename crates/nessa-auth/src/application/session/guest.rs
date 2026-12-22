@@ -214,6 +214,7 @@ fn refused(
         }),
         visitor: None,
         bridge: None,
+        app: None,
     })
 }
 

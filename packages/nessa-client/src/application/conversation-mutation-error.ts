@@ -320,7 +320,6 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.StaleRuleBasis:
     case ConversationErrorCode.RuleLimitReached:
     case ConversationErrorCode.RuleQuestionNotAllowed:
-    case ConversationErrorCode.HelperAnswerDisabled:
     case ConversationErrorCode.AskNotReturned:
       return true
     // Possibly after the server was asked: its session ended, it did not

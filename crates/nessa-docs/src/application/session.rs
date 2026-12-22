@@ -3,16 +3,16 @@ use super::ports::{
     AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
     OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
-use super::service::{AgentEdit, Outside, OutsidePresence, LOOK_AGAIN};
+use super::service::{NewText, Outside, OutsidePresence, Save, LOOK_AGAIN};
 use crate::domain::{
-    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
-    SessionNumber, WriterId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, NoRoom, PersonId, Request,
+    SessionNumber, ThreadId, WriterId,
 };
 use nessa_docs_core::admission::{
     adds_only_as, copy_is_due, fits, is_outside, splice_growth, state_fits, state_growth,
     MAX_CONNECTIONS, MAX_NEW_OUTSIDE_WRITERS, MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES,
 };
-use nessa_docs_core::edits::{locate, replacement, Splice};
+use nessa_docs_core::edits::{locate, replacement, LocatedEdits, Splice};
 use nessa_docs_core::saved_log::{
     EndReason, LogWrite, OwedVersion, SavedLog, StepRefusal, VersionBy,
 };
@@ -36,6 +36,13 @@ struct Sizes {
     state: usize,
 }
 
+#[derive(Clone, Copy)]
+enum By<'a> {
+    Nobody,
+    Typist(&'a Author),
+    Asked(&'a Save),
+}
+
 struct Owed {
     version: NewVersion,
     written: Vec<Written>,
@@ -56,7 +63,7 @@ pub(super) struct Session {
     connections: BTreeMap<WriterId, Connection>,
     text_bytes: usize,
     state_bytes: usize,
-    without_room: bool,
+    without_room: Option<NoRoom>,
     access_asked: Instant,
     log_changes: u64,
     log_bytes: u64,
@@ -95,7 +102,7 @@ impl From<VersionRefusal> for DocRefusal {
         match refusal {
             VersionRefusal::Gone => Self::NotFound,
             VersionRefusal::NotADocument => Self::NotADocument,
-            VersionRefusal::Capped => Self::VersionCap,
+            VersionRefusal::NoRoom(room) => Self::NoRoom(room),
             VersionRefusal::MovedOn | VersionRefusal::Unavailable => Self::Unavailable,
         }
     }
@@ -113,6 +120,23 @@ pub(super) async fn may(
 ) -> Result<bool, DocRefusal> {
     let answer = ports.access.may(doc, caller, ask).await;
     answer.ok_or(DocRefusal::Unavailable)
+}
+
+pub(super) async fn receipt(
+    ports: &DocPorts,
+    doc: &DocId,
+    person: &PersonId,
+    request: &Request,
+) -> Result<Option<Receipt>, DocRefusal> {
+    let receipt = ports.log.receipt(doc, person, &request.id).await;
+    let receipt = receipt.map_err(|error| {
+        tracing::warn!(%doc, ?error, "a save's receipt could not be read");
+        DocRefusal::Unavailable
+    })?;
+    match receipt {
+        Some(receipt) if receipt.ask != request.ask => Err(DocRefusal::RequestConflict),
+        receipt => Ok(receipt),
+    }
 }
 
 impl Session {
@@ -157,7 +181,7 @@ impl Session {
             connections: BTreeMap::new(),
             text_bytes: 0,
             state_bytes: 0,
-            without_room: false,
+            without_room: None,
             access_asked: clock::now(),
             log_changes: 0,
             log_bytes: 0,
@@ -191,7 +215,7 @@ impl Session {
                 self.unversioned
                     .retain(|written| written.seq > record.after);
                 let text = self.merged.text().into();
-                self.owe(record.owed, text, record.at_ms);
+                self.owe(record.owed, text, record.thread.clone(), record.at_ms);
             }
         }
         if owed.next().is_some() {
@@ -249,7 +273,7 @@ impl Session {
         };
         let change = self.merged.splice(splice.as_slice());
         let change = change.map_err(|refusal| self.refuse(refusal))?;
-        self.save(write, change, None, None, Some(version)).await?;
+        self.save(write, change, By::Nobody, Some(version)).await?;
         self.text_bytes = text.len();
         self.version = version;
         if write.adds {
@@ -437,7 +461,7 @@ impl Session {
             return Ok(None);
         };
         let write = self.log.change()?;
-        let saved = self.save(write, Some(delta.clone()), Some(author.clone()), None, None);
+        let saved = self.save(write, Some(delta.clone()), By::Typist(&author), None);
         let at_ms = saved.await?;
         self.typed(write.head, &author, at_ms);
         self.show(write.head, delta, &author, Some(id));
@@ -581,17 +605,25 @@ impl Session {
         &mut self,
         write: LogWrite,
         change: Option<Vec<u8>>,
-        author: Option<Author>,
-        request: Option<RequestId>,
+        by: By<'_>,
         version: Option<u32>,
     ) -> Result<u64, DocRefusal> {
         let at_ms = self.ports.clock.now_ms();
         let bytes = change.as_ref().map(Vec::len);
+        let (author, asked) = match by {
+            By::Nobody => (None, None),
+            By::Typist(author) => (Some(author), None),
+            By::Asked(save) => (Some(&save.author), Some(save)),
+        };
+        let settled = !write.adds && self.log.in_a_version() == write.head;
+        let answer = (asked.is_some() && settled).then_some(self.version);
         let entry = LogEntry {
             head: write.head,
             change,
-            author,
-            request,
+            author: author.cloned(),
+            request: asked.map(|save| save.request.clone()),
+            answer,
+            thread: asked.and_then(|save| save.thread.clone()),
             at_ms,
             owes: write.owes.iter().flatten().copied().collect(),
             version,
@@ -635,7 +667,7 @@ impl Session {
         }
     }
 
-    fn owe(&mut self, owed: OwedVersion, text: Arc<str>, at_ms: u64) {
+    fn owe(&mut self, owed: OwedVersion, text: Arc<str>, thread: Option<ThreadId>, at_ms: u64) {
         let all = std::mem::take(&mut self.unversioned);
         let (written, later) = all.into_iter().partition(|one| one.seq <= owed.seq);
         self.unversioned = later;
@@ -651,13 +683,14 @@ impl Session {
             base: self.version,
             text: kept_text(&text).into(),
             by: owed.by,
+            thread,
             contributors,
             at_ms,
         };
         self.owed.push(Owed { version, written });
     }
 
-    pub(super) async fn capped(&mut self) -> Result<(), DocRefusal> {
+    pub(super) async fn capped(&mut self, room: NoRoom) -> Result<(), DocRefusal> {
         self.ready()?;
         let log = self.ports.log.clone();
         let written = log.capped(&self.doc, self.number).await;
@@ -667,13 +700,13 @@ impl Session {
         let owed = owed.into_iter().flat_map(|owed| owed.written);
         let later = std::mem::take(&mut self.unversioned);
         self.unversioned = owed.chain(later).collect();
-        self.is_without_room();
+        self.is_without(room);
         Ok(())
     }
 
-    fn is_without_room(&mut self) {
+    fn is_without(&mut self, room: NoRoom) {
         self.timer = VersionTimer::since(Some(self.ports.clock.now_ms()));
-        self.without_room = true;
+        self.without_room = Some(room);
     }
 
     fn start_timer(&mut self) {
@@ -687,16 +720,13 @@ impl Session {
         let owed: Vec<Arc<str>> = owed.collect();
         let owed = owed.iter().map(AsRef::as_ref);
         let texts = owed.chain(texts.iter().copied()).map(kept_text);
-        if left.holds(texts.clone()) {
+        if left.holds(texts.clone()).is_ok() {
             return Ok(());
         }
         let newest = self.newest().await?.text;
         let mut before = newest.as_str();
         let new = texts.filter(|text| std::mem::replace(&mut before, text) != *text);
-        if !left.holds(new) {
-            return Err(DocRefusal::VersionCap);
-        }
-        Ok(())
+        left.holds(new).map_err(DocRefusal::NoRoom)
     }
 
     async fn version_typing(&mut self) -> Result<(), DocRefusal> {
@@ -704,18 +734,22 @@ impl Session {
         if !self.log.has_unversioned() {
             return Ok(());
         }
+        self.save_unchanged(By::Nobody).await
+    }
+
+    async fn save_unchanged(&mut self, by: By<'_>) -> Result<(), DocRefusal> {
         let text: Arc<str> = self.merged.text().into();
-        let room = self.room_for_versions(&[&text]).await;
-        if room == Err(DocRefusal::VersionCap) {
-            self.is_without_room();
+        if self.log.has_unversioned() {
+            let room = self.room_for_versions(&[&text]).await;
+            if let Err(DocRefusal::NoRoom(room)) = room {
+                self.is_without(room);
+            }
+            room?;
         }
-        room?;
-        let Some(write) = self.log.version()? else {
-            return Ok(());
-        };
-        let at_ms = self.save(write, None, None, None, None).await?;
+        let write = self.log.unchanged()?;
+        let at_ms = self.save(write, None, by, None).await?;
         for owed in write.owes.into_iter().flatten() {
-            self.owe(owed, text.clone(), at_ms);
+            self.owe(owed, text.clone(), None, at_ms);
         }
         Ok(())
     }
@@ -732,30 +766,57 @@ impl Session {
 
     pub(super) fn version_of(&self, head: u64) -> Result<u32, DocRefusal> {
         if self.log.in_a_version() < head {
-            return Err(DocRefusal::VersionCap);
+            let room = self.without_room.unwrap_or(NoRoom::Versions);
+            return Err(DocRefusal::NoRoom(room));
         }
         Ok(self.version)
     }
 
-    pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<u64, DocRefusal> {
-        self.ready()?;
-        let AgentEdit {
-            caller,
-            request,
-            edits,
-        } = edit;
-        if !self.may(caller, AccessAsk::Write).await? {
-            return Err(DocRefusal::ReadOnly);
+    async fn located(&mut self, save: &Save) -> Result<LocatedEdits, DocRefusal> {
+        let before = self.merged.text();
+        let located = match &save.new {
+            NewText::Edits(edits) => locate(&before, edits).map_err(DocRefusal::Edit),
+            NewText::Whole { base, text } | NewText::Replacement { base, text } => {
+                let read = *base == self.version && self.log.is_settled();
+                read.then(|| LocatedEdits {
+                    splices: replacement(&before, text).into_iter().collect(),
+                    text: text.clone(),
+                })
+                .ok_or(DocRefusal::Stale)
+            }
+        };
+        if located.is_err() {
+            self.version_typing().await?;
         }
-        let author = &caller.author;
-        if let Some(receipt) = self.receipt(author, request).await? {
+        let located = located?;
+        match (&save.new, &save.author.kind) {
+            (NewText::Whole { .. }, AuthorKind::Agent { .. }) => Err(DocRefusal::ReplaceRequired),
+            _ => Ok(located),
+        }
+    }
+
+    pub(super) async fn take_save(&mut self, save: &Save) -> Result<u64, DocRefusal> {
+        self.ready()?;
+        let Save {
+            author,
+            request: _,
+            new,
+            thread,
+        } = save;
+        if let Some(receipt) = self.receipt(save).await? {
             return Ok(receipt.seq);
+        }
+        if let Some(thread) = thread {
+            let has = self.ports.versions.has_thread(&self.doc, thread).await;
+            if !self.unless_gone(has)? {
+                return Err(DocRefusal::ThreadGone);
+            }
         }
         self.follow_newest().await?;
         let before = self.merged.text();
-        let located = locate(&before, edits).map_err(DocRefusal::Edit)?;
+        let located = self.located(save).await?;
         if located.text == before {
-            self.version_typing().await?;
+            self.save_unchanged(By::Asked(save)).await?;
             return Ok(self.log.head());
         }
         if !fits(0, located.text.len(), self.ports.document_bytes) {
@@ -765,28 +826,25 @@ impl Session {
         let typed = usize::from(!self.log.has_unversioned());
         self.room_for_versions(&texts[typed..]).await?;
         self.make_room_to_splice(&located.splices)?;
-        let write = self.log.agent_edit()?;
+        let write = self.log.edit(match new {
+            NewText::Edits(_) | NewText::Whole { .. } => VersionBy::Edit,
+            NewText::Replacement { .. } => VersionBy::Replacement,
+        })?;
         let delta = self.merged.splice(&located.splices);
         let delta = delta.map_err(|refusal| self.refuse(refusal))?;
         let Some(delta) = delta else {
             return Err(self.refuse(MergeRefusal::Broken));
         };
         self.text_bytes = located.text.len();
-        let saved = self.save(
-            write,
-            Some(delta.clone()),
-            Some(author.clone()),
-            Some(request.clone()),
-            None,
-        );
+        let saved = self.save(write, Some(delta.clone()), By::Asked(save), None);
         let at_ms = saved.await?;
         let (before, after): (Arc<str>, Arc<str>) = (before.into(), located.text.into());
         for owed in write.owes.into_iter().flatten() {
             match owed.by {
-                VersionBy::People => self.owe(owed, before.clone(), at_ms),
-                VersionBy::Agent => {
+                VersionBy::Typing => self.owe(owed, before.clone(), None, at_ms),
+                VersionBy::Edit | VersionBy::Replacement => {
                     self.typed(write.head, author, at_ms);
-                    self.owe(owed, after.clone(), at_ms);
+                    self.owe(owed, after.clone(), thread.clone(), at_ms);
                 }
             }
         }
@@ -794,16 +852,8 @@ impl Session {
         Ok(write.head)
     }
 
-    pub(super) async fn receipt(
-        &self,
-        author: &Author,
-        request: &RequestId,
-    ) -> Result<Option<Receipt>, DocRefusal> {
-        let receipt = self.ports.log.receipt(&self.doc, &author.person, request);
-        receipt.await.map_err(|error| {
-            tracing::warn!(doc = %self.doc, ?error, "an edit's receipt could not be read");
-            DocRefusal::Unavailable
-        })
+    pub(super) async fn receipt(&self, save: &Save) -> Result<Option<Receipt>, DocRefusal> {
+        receipt(&self.ports, &self.doc, &save.author.person, &save.request).await
     }
 
     pub(super) fn next_owed(&self) -> Option<NewVersion> {
@@ -962,7 +1012,7 @@ impl Session {
         };
         let was_seen = gone.is_seen;
         if gone.can_write && !self.has_writers() {
-            self.without_room = false;
+            self.without_room = None;
         }
         gone.end(reason);
         if was_seen {
@@ -991,11 +1041,11 @@ impl Session {
             }
         }
         let due = self.timer.is_due(self.ports.clock.now_ms());
-        let mut capped = self.without_room;
-        if due || (!self.has_writers() && !self.without_room) {
+        let mut capped = self.without_room.is_some();
+        if due || (!self.has_writers() && self.without_room.is_none()) {
             if let Err(refusal) = self.version_typing().await {
                 tracing::warn!(doc = %self.doc, ?refusal, "a version was not made");
-                capped = refusal == DocRefusal::VersionCap;
+                capped = matches!(refusal, DocRefusal::NoRoom(_));
             }
             if self.ended().is_some() {
                 return;

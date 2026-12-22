@@ -5,6 +5,7 @@ use crate::application::{
 use crate::domain::{DocId, PersonId, RequestId, SessionNumber, WriterId};
 use async_trait::async_trait;
 use nessa_docs_core::admission::is_outside;
+use nessa_docs_core::saved_log::VersionBy;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -20,7 +21,7 @@ struct Log {
     outside: BTreeMap<WriterId, PersonId>,
     changes: Vec<SavedChange>,
     owed: Vec<OwedRecord>,
-    receipts: HashMap<(PersonId, RequestId), (u64, Option<u32>)>,
+    receipts: HashMap<(PersonId, RequestId), Receipt>,
 }
 
 #[derive(Clone, Default)]
@@ -109,8 +110,13 @@ impl DocLog for MemoryDocLog {
             }
             log.head = entry.head;
             if let (Some(author), Some(request)) = (&entry.author, entry.request) {
-                let key = (author.person.clone(), request);
-                log.receipts.insert(key, (entry.head, None));
+                let key = (author.person.clone(), request.id);
+                let receipt = Receipt {
+                    ask: request.ask,
+                    seq: entry.head,
+                    version: entry.answer,
+                };
+                log.receipts.insert(key, receipt);
             }
             if let Some(change) = entry.change {
                 log.changes.push(SavedChange {
@@ -121,8 +127,10 @@ impl DocLog for MemoryDocLog {
                 });
             }
             for owed in entry.owes {
+                let edits = owed.by != VersionBy::Typing;
                 log.owed.push(OwedRecord {
                     owed,
+                    thread: entry.thread.clone().filter(|_| edits),
                     after: log.versioned,
                     at_ms: entry.at_ms,
                 });
@@ -182,11 +190,8 @@ impl DocLog for MemoryDocLog {
     ) -> Result<Option<Receipt>, DocLogError> {
         self.call(|docs| {
             let key = (person.clone(), request.clone());
-            let receipt = docs.get(doc).and_then(|log| log.receipts.get(&key));
-            Ok(receipt.map(|(seq, version)| Receipt {
-                seq: *seq,
-                version: *version,
-            }))
+            let log = docs.get(doc);
+            Ok(log.and_then(|log| log.receipts.get(&key)).cloned())
         })
         .await
     }
@@ -204,9 +209,12 @@ impl DocLog for MemoryDocLog {
             log.owed.retain(|record| record.owed.seq != seq);
             if log.owed.len() < before {
                 log.version = version;
-                let covered = log.receipts.values_mut().filter(|receipt| receipt.0 <= seq);
+                let covered = log
+                    .receipts
+                    .values_mut()
+                    .filter(|receipt| receipt.seq <= seq);
                 for receipt in covered {
-                    receipt.1.get_or_insert(version);
+                    receipt.version.get_or_insert(version);
                 }
             }
             Ok(())

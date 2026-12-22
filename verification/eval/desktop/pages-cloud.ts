@@ -65,7 +65,7 @@ type Access = { readonly mode: string; readonly name?: string }
 export type PagesCloud = {
   writeConfig(directory: string): string
   readonly switches: readonly string[]
-  readonly rooms: Pick<LiveRooms, "joins" | "text" | "changes">
+  readonly rooms: Pick<LiveRooms, "joined" | "joins" | "text" | "changes">
   roomOf(page: string): string
   readonly keys: PretendKeyService
   pages(): readonly { readonly page: string; readonly url: string }[]

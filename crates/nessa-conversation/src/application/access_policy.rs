@@ -44,10 +44,12 @@ use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
 use nessa_protocol::agents::AgentId;
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
 };
+use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -203,6 +205,7 @@ pub enum AccessAction {
     Settle,
     Explain,
     DecisionRead,
+    DecisionFollowUp,
     /// Share a conversation or channel with a person or a team.
     ShareGrant,
     /// Change, revoke or list the shares of a conversation or channel.
@@ -229,7 +232,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 65] = [
+    pub const ALL: [Self; 66] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -277,6 +280,7 @@ impl AccessAction {
         Self::Settle,
         Self::Explain,
         Self::DecisionRead,
+        Self::DecisionFollowUp,
         Self::ShareGrant,
         Self::ShareManage,
         Self::ProfileRead,
@@ -347,6 +351,7 @@ impl AccessAction {
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
             Self::DecisionRead => "decision.read",
+            Self::DecisionFollowUp => "decision.follow_up",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
             Self::ProfileRead => "profile.read",
@@ -389,6 +394,8 @@ pub enum AccessResource<'a> {
         /// The agent it runs, whose credential a share's use is asked with.
         agent: Option<AgentId>,
         made_for: Option<&'a PrincipalId>,
+        full_access: bool,
+        decision_helper: bool,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -445,6 +452,8 @@ impl<'a> AccessResource<'a> {
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
             made_for: conversation.made_for(),
+            full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
+            decision_helper: conversation.is_decision_helper(),
             created_by: None,
             asked_of: None,
         }
@@ -459,6 +468,8 @@ impl<'a> AccessResource<'a> {
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
             made_for: conversation.made_for(),
+            full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
+            decision_helper: conversation.is_decision_helper(),
             created_by,
             asked_of: None,
         }
@@ -474,6 +485,8 @@ impl<'a> AccessResource<'a> {
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
             made_for: conversation.made_for(),
+            full_access: conversation.approval_mode() == ConversationApprovalMode::Full,
+            decision_helper: conversation.is_decision_helper(),
             created_by: None,
             asked_of,
         }
@@ -489,6 +502,8 @@ impl<'a> AccessResource<'a> {
                 asked_of,
                 agent,
                 made_for,
+                full_access,
+                decision_helper,
                 ..
             } => Self::Conversation {
                 id: None,
@@ -499,6 +514,8 @@ impl<'a> AccessResource<'a> {
                 asked_of,
                 agent,
                 made_for,
+                full_access,
+                decision_helper,
             },
             Self::Channel {
                 owner, made_for, ..
@@ -533,6 +550,7 @@ pub struct RequestShape<'a> {
     pub thread_access: Option<ThreadAccess>,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
+    pub follow_up: Option<&'a Initiator>,
     pub rule_change: Option<RuleChangeFact>,
     pub app_holds: Option<&'a [AppCapability]>,
 }
@@ -618,6 +636,7 @@ pub enum ExplainAdmission {
 pub struct HelperSettleFact {
     pub send_back_on: bool,
     pub answer_on: bool,
+    pub choice_easy: bool,
     pub access: bool,
 }
 
@@ -641,16 +660,18 @@ pub struct VoiceSettleFact {
     pub access: bool,
 }
 
+pub fn easy_choice(ask: &OwnerAsk, text: &str) -> bool {
+    ask.named_choice(text)
+        .and_then(|index| ask.choices.get(index))
+        .is_some_and(|picked| picked.undo == Some(AskUndo::Easy))
+}
+
 impl VoiceSettleFact {
     pub fn of(ask: &OwnerAsk, text: &str, grant_live: bool) -> Self {
-        let choice = ask.named_choice(text);
-        let choice_easy = choice
-            .and_then(|index| ask.choices.get(index))
-            .is_some_and(|picked| picked.undo == Some(AskUndo::Easy));
         Self {
             grant_live,
-            choice_easy,
-            own_words: choice.is_none(),
+            choice_easy: easy_choice(ask, text),
+            own_words: ask.named_choice(text).is_none(),
             access: ask.access.is_some(),
         }
     }
@@ -984,18 +1005,18 @@ impl<'a> OwnerAccess<'a> {
         match answer(self.policy, &ask) {
             Answer::Allowed => Ok(()),
             Answer::Unavailable => Err(ConversationRefusal::Unavailable),
-            Answer::Refused => Err(if self.locates(conversation, organization, principal)? {
-                ConversationRefusal::Deleted
-            } else {
-                ConversationRefusal::NotFound
-            }),
+            Answer::Refused => Err(
+                if conversation.deletion().is_some()
+                    && self.locates(conversation, organization, principal)?
+                {
+                    ConversationRefusal::Deleted
+                } else {
+                    ConversationRefusal::NotFound
+                },
+            ),
         }
     }
 
-    /// Whether `caller` may act on `conversation` (`conversation.act`),
-    /// without asking which refusal it would be told: for a list, which
-    /// leaves out what it may not act on.
-    ///
     /// # Errors
     /// `Unavailable` when the policy could not decide.
     pub fn admits(
@@ -1006,7 +1027,7 @@ impl<'a> OwnerAccess<'a> {
         match answer(
             self.policy,
             &AccessAsk::person(
-                AccessAction::Act,
+                AccessAction::Read,
                 conversation,
                 &caller.organization_id,
                 &caller.principal_id,
@@ -1050,6 +1071,28 @@ impl<'a> OwnerAccess<'a> {
             caller.answerer(),
         );
         ask.resource = AccessResource::asked(conversation, asked_of);
+        match answer(self.policy, &ask) {
+            Answer::Allowed => Ok(true),
+            Answer::Refused => Ok(false),
+            Answer::Unavailable => Err(ConversationRefusal::Unavailable),
+        }
+    }
+
+    pub fn may_follow_up(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+        initiator: &Initiator,
+    ) -> Result<bool, ConversationRefusal> {
+        let mut ask = AccessAsk::person(
+            AccessAction::DecisionFollowUp,
+            conversation,
+            &caller.organization_id,
+            caller.answerer(),
+        );
+        ask.resource = AccessResource::asked(conversation, asked_of);
+        ask.request.follow_up = Some(initiator);
         match answer(self.policy, &ask) {
             Answer::Allowed => Ok(true),
             Answer::Refused => Ok(false),

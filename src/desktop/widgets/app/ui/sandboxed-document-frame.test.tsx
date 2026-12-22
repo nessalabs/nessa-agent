@@ -6,6 +6,7 @@ import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
+  pageOpen,
   pageListening,
   pageActivated,
   pagePressed,
@@ -41,6 +42,7 @@ function recorder() {
     listening: () => said.push("listening"),
     pressed: () => said.push("pressed"),
     heard: (...call) => heard.push(call),
+    open: () => said.push("open"),
     left: () => said.push("left"),
   }
   return { link, heard, said }
@@ -251,5 +253,120 @@ describe("a press in the page (APPPANE-003)", () => {
     say({ jsonrpc: "2.0", method: pagePressed, params })
     say({ jsonrpc: "2.0", method: pageKey, params })
     expect(keys).toBe(1)
+  })
+
+  it("[APPREF-001|test|only-the-page-in-use] [APPREF-002|test|hidden-page-may-not-ask] opens a reference only for a page that is shown and has the keyboard", () => {
+    const opened: unknown[] = []
+    const asked: { id: unknown; show: () => string | undefined }[] = []
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onPressed={() => {}}
+          onOpen={(reference) => {
+            opened.push(reference)
+            return opened.length === 1 ? undefined : "not_found"
+          }}
+          bridge={{
+            ...recorder().link,
+            open: (id, _reference, show) => asked.push({ id, show }),
+          }}
+        />,
+      ),
+    )
+    const params = { proof: proofGiven() }
+    const frame = container.querySelector("iframe")
+    const post = vi.mocked((frame?.contentWindow as Window).postMessage)
+    const reference = { kind: "chat", conversationId: "c1" }
+    const ask = (id: unknown) => {
+      post.mockClear()
+      say({ jsonrpc: "2.0", id, method: pageOpen, params: reference })
+      return post.mock.calls.map(([message]) => message)
+    }
+    const refused = (id: number, code: string) => [
+      { jsonrpc: "2.0", id, error: { code: -32000, message: code, data: { code } } },
+    ]
+    expect(ask(1)).toEqual(refused(1, "not_focused"))
+    frame?.focus()
+    say({ jsonrpc: "2.0", method: pageFocused })
+    expect(ask(2)).toEqual(refused(2, "not_focused"))
+    expect(opened).toEqual([])
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    expect(ask(3)).toEqual([])
+    expect(asked.map(({ id }) => id)).toEqual([3])
+    expect(opened).toEqual([])
+    const show = asked[0]?.show
+    expect(show?.()).toBeUndefined()
+    expect(show?.()).toBe("not_found")
+    expect(opened).toEqual([reference, reference])
+    container.setAttribute("inert", "")
+    expect(show?.()).toBe("not_focused")
+    expect(ask(5)).toEqual(refused(5, "not_focused"))
+    container.removeAttribute("inert")
+    expect(opened).toHaveLength(2)
+    const endless: Record<string, unknown> = { kind: "chat", conversationId: "c1" }
+    endless.self = endless
+    post.mockClear()
+    say({ jsonrpc: "2.0", id: 6, method: pageOpen, params: endless })
+    expect(post.mock.calls.map(([message]) => message)).toEqual(
+      refused(6, "invalid_request"),
+    )
+    expect(asked).toHaveLength(1)
+  })
+
+  it("[APPREF-004|test|pick-lets-its-page-open, newer-pick-stops-an-older-ask] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {
+    const asked: (() => string | undefined)[] = []
+    const opened: unknown[][] = []
+    const first = {}
+    let pass: object | undefined = first
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>hi</p>"
+          title="Page"
+          sandbox={sandbox}
+          onOpen={(...asks) => {
+            opened.push(asks)
+            return undefined
+          }}
+          openPass={() => pass}
+          bridge={{
+            ...recorder().link,
+            open: (_id, _reference, show) => asked.push(show),
+          }}
+        />,
+      ),
+    )
+    proofGiven()
+    const reference = { kind: "chat", conversationId: "c1" }
+    const ask = (id: number) =>
+      say({
+        jsonrpc: "2.0",
+        id,
+        method: pageOpen,
+        params: { ...reference, opens: "here" },
+      })
+    ask(1)
+    expect(asked).toHaveLength(1)
+    pass = undefined
+    expect(asked[0]?.()).toBe("not_focused")
+    ask(2)
+    expect(asked).toHaveLength(1)
+    pass = first
+    container.setAttribute("inert", "")
+    expect(asked[0]?.()).toBe("not_focused")
+    container.removeAttribute("inert")
+    const elsewhere = document.createElement("iframe")
+    container.append(elsewhere)
+    elsewhere.focus()
+    expect(asked[0]?.()).toBe("not_focused")
+    elsewhere.remove()
+    pass = {}
+    expect(asked[0]?.()).toBe("not_focused")
+    pass = first
+    expect(asked[0]?.()).toBeUndefined()
+    expect(opened).toEqual([[reference, "here"]])
   })
 })

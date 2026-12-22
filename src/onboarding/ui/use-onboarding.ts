@@ -14,7 +14,7 @@ import { listenForDismiss } from "./dismiss-shortcut"
 import { createReadinessCheck } from "../application/readiness-check"
 import type { ShortcutPlatform } from "../model/shortcut-display"
 import type { AgentReadinessSource } from "../application/ports"
-import { summonAccelerator } from "../model/shortcut-display"
+import { summonAccelerator } from "../model/summon-accelerator"
 import {
   beginOnboarding,
   canGoBack,

@@ -235,6 +235,7 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
             "turn-1".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,

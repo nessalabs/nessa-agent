@@ -144,10 +144,6 @@ export function DecisionsProvider({
 
 const nothingToRefresh = () => {}
 
-/**
- * Reads every shown chat's decisions again: for Settings to call once the
- * person's decision settings are saved, since they move every countdown.
- */
 export function useRefreshDecisions(): () => void {
   return useContext(DecisionsContext)?.refresh ?? nothingToRefresh
 }

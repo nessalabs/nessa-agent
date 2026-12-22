@@ -39,6 +39,7 @@ import { IssueSourceSetting } from "../../../issues/ui/issue-source"
 import { useFeature } from "../../../app-mode"
 import { ProjectAccessPage } from "./project-access-page"
 import "../../../settings/ui/settings.css"
+import "../../../ui/choice-menu.css"
 import "./channel-settings.css"
 
 const defaultsFailureText: Record<DefaultsFailure, string> = {
@@ -91,7 +92,7 @@ export function ChannelModelControl({ channelId }: { channelId: string }) {
             models={models}
             value={shownModel(state, channel.defaults.model)}
             onChange={pick}
-            className="channel-settings-model"
+            className="choice-menu-model"
           />
         }
       />

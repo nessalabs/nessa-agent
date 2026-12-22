@@ -1,4 +1,4 @@
-import type { DecisionSettings, ReplyStyleChoice, ReplyStyles } from "@nessa/client"
+import type { ReplyStyleChoice, ReplyStyles } from "@nessa/client"
 import type { GatewayRegistryPort } from "../../workspace"
 import { isWorkspaceGateway } from "../../workspace/model/active-workspace"
 import { readsFrom } from "../../workspace/model/gateway-id"
@@ -9,7 +9,10 @@ import {
   type EnvironmentSettings,
   type EnvironmentValues,
 } from "../application/environment-settings"
-import type { DecisionSettingsGateway } from "./decision-settings-gateway"
+import type {
+  DecisionSettingsGateway,
+  EasyChoiceSettings,
+} from "./decision-settings-gateway"
 import { nessaChoice, type ReplyStyleGateway } from "./reply-style-gateway"
 
 export interface NessaReplyStyles {
@@ -38,7 +41,7 @@ export function registryEnvironments(registry: GatewayRegistryPort): Environment
 
 export function decisionEnvironments(
   gatewayOf: (id: string) => DecisionSettingsGateway,
-): EnvironmentSettings<DecisionSettings> {
+): EnvironmentSettings<EasyChoiceSettings> {
   return {
     read: async (id) => gatewayOf(id).read(),
     async change(id, patch) {
@@ -68,7 +71,7 @@ export function replyEnvironments(
 }
 
 export interface EnvironmentChatSettings {
-  decisions(): EnvironmentValues<DecisionSettings>
+  decisions(): EnvironmentValues<EasyChoiceSettings>
   replies(): EnvironmentValues<NessaReplyStyles>
 }
 

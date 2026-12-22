@@ -89,7 +89,9 @@ async fn spec_artstore_016_comments_read_back_in_order_and_move_the_change_numbe
     for world in worlds() {
         let made = world.publish(1, "plan.md", "one").await;
         let ann = Writer::new(made.id, "ann");
+        let told = world.store.changes();
         let first = world.store.comment(ann.ask("r1", thread(1))).await.unwrap();
+        assert!(told.has_changed().unwrap());
         assert_eq!((first.change, first.newest), (made.change + 1, 1));
         let replied = world
             .store
