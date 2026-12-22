@@ -123,14 +123,18 @@ function change(
       .filter((tab) => !before.tabs.some((each) => each.id === tab.id))
       .map((tab) => tab.id),
   )
-  const chats = new Set(
-    after.tabs.flatMap((tab) => (tab.kind === "chat" && added.has(tab.id) ? tab.id : [])),
+  const conversations = new Set(
+    after.tabs.flatMap((tab) =>
+      (tab.kind === "chat" || tab.kind === "terminal") && added.has(tab.id) ? tab.id : [],
+    ),
   )
   return {
     ...state,
     shown: sameShown ? state.shown : shown,
     projects: {
-      ...(chats.size === 0 ? state.projects : withoutChats(state.projects, chats)),
+      ...(conversations.size === 0
+        ? state.projects
+        : withoutConversations(state.projects, conversations)),
       [project]: after,
     },
     parking:
@@ -138,20 +142,21 @@ function change(
         ? state.parking
         : parkedWithout(
             state.parking,
-            (tab, home) => chats.has(tab.id) || (home === project && added.has(tab.id)),
+            (tab, home) =>
+              conversations.has(tab.id) || (home === project && added.has(tab.id)),
           ),
   }
 }
 
-function withoutChats(
+function withoutConversations(
   projects: PlacesState["projects"],
-  chats: ReadonlySet<string>,
+  conversations: ReadonlySet<string>,
 ): PlacesState["projects"] {
   return Object.fromEntries(
     Object.entries(projects).map(([home, tabs]) => [
       home,
       tabs.tabs.reduce(
-        (left, tab) => (chats.has(tab.id) ? tabsModel.close(left, tab.id) : left),
+        (left, tab) => (conversations.has(tab.id) ? tabsModel.close(left, tab.id) : left),
         tabs,
       ),
     ]),
@@ -798,15 +803,10 @@ export function sessionsRenamed(
 ): PlacesState {
   let projects = state.projects
   for (const [project, tabs] of Object.entries(state.projects)) {
-    const kept = tabsModel
-      .chatSessions(tabs)
-      .reduce(
-        (current, id) =>
-          renamed.has(id)
-            ? tabsModel.renameSession(current, id, renamed.get(id) ?? id)
-            : current,
-        tabs,
-      )
+    const kept = [...renamed].reduce(
+      (current, [from, to]) => tabsModel.renameSession(current, from, to),
+      tabs,
+    )
     if (kept !== tabs) projects = { ...projects, [project]: kept }
   }
   let parking = state.parking

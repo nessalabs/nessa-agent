@@ -23,7 +23,7 @@ import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
-import { projectChosen } from "../../application/usecases/navigation"
+import { chatInFrontWent, projectChosen } from "../../application/usecases/navigation"
 import {
   initialSidebarView,
   nextSidebarView,
@@ -92,14 +92,17 @@ export function useSidebarViewState(
   )
   useEffect(() => {
     if (!places) return
-    const held = store.getState()
+    let held = store.getState()
     return store.subscribe(() => {
       const now = store.getState()
+      const before = held
+      held = now
       if (
-        selectInFront(now) !== selectInFront(held) ||
-        projectChosen(now.workspace, held.workspace) ||
-        !sameContent(now.workspace.content, held.workspace.content) ||
-        selectChannelCreation(now) !== selectChannelCreation(held)
+        (selectInFront(now) !== selectInFront(before) &&
+          !chatInFrontWent(now.workspace, before.workspace)) ||
+        projectChosen(now.workspace, before.workspace) ||
+        !sameContent(now.workspace.content, before.workspace.content) ||
+        selectChannelCreation(now) !== selectChannelCreation(before)
       )
         dispatch({ type: "workspaceMoved" })
     })

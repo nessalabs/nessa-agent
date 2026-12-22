@@ -172,17 +172,12 @@ export function rustBoundaryViolations(path, source) {
       failures.add(
         "domain must not reference runtime, transport, or serialization libraries",
       )
-    // The sync engine's own `replication::domain` values (`Id`, `Scope`) are
-    // pure; its catalogue, transport and source modules are not.
     if (
       domain &&
       names.has("nessa_sync") &&
-      item !== "nessa_sync::replication::domain" &&
-      !item.startsWith("nessa_sync::replication::domain::")
+      !/^nessa_sync::(replication|publishing)::domain(::|$)/.test(item)
     )
-      failures.add(
-        "domain must not reference the sync engine beyond its replication::domain values",
-      )
+      failures.add("domain must not reference the sync engine beyond its domain values")
     if (
       domain &&
       names.has("std") &&

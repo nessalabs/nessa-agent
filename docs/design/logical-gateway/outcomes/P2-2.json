@@ -1141,10 +1141,10 @@
   },
   {
     "id": "A45",
-    "item": "Cloud copies: `Copies`, the one follower that sends and removes them",
+    "item": "Cloud copies: `Copies`, the one publisher of the sync engine that sends and removes them",
     "sites": [
-      "crates/nessa-copies/src/application/follower.rs",
-      "crates/nessa-copies/src/application/standing.rs",
+      "crates/nessa-copies/src/application/copies.rs",
+      "crates/nessa-copies/src/application/engine/mod.rs",
       "crates/nessa-server/src/composition/cloud_copies.rs"
     ],
     "parts": [
