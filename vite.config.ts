@@ -221,7 +221,7 @@ export default defineConfig({
     // The linked checkout carries its own React in devDependencies. Without
     // deduping, the app and the library each load a copy and every hook in the
     // library throws.
-    dedupe: [...sharedPackages],
+    dedupe: [...sharedPackages, "yjs"],
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   // The syntax-highlighting worker loads each language's grammar when it

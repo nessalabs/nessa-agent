@@ -32,7 +32,7 @@ const designSystemEditorDependencies = designSystemLinked
 
 export default defineConfig({
   resolve: {
-    dedupe: [...sharedPackages],
+    dedupe: [...sharedPackages, "yjs"],
     // The design system's import paths, from the one table
     // (`scripts/nessa-ui-paths.mjs`) that `vite.config.ts` uses too, against
     // the source as the `node_modules` link reaches it.

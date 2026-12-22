@@ -498,7 +498,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
   when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
   live editor reads. `adapters/gateway/` carries it over `client.docs`, and
-  `testing/docs-room.ts` is a gateway in memory. No screen uses it yet.
+  `testing/docs-room.ts` is a gateway in memory. `model/shown.ts` owns what a
+  view shows of a live document
+  ([contract](../design/features/desktop/live-doc-view.md)), `ui/use-live-doc.ts`
+  follows it, and `ArtifactDocument` in the workspace draws it.
+  `adapters/in-memory/sample-docs.ts` fills the sample window.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns
@@ -3220,16 +3224,15 @@ answer `not_available_yet`.
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by
 [`nessa-copies`](../crates/nessa-copies/src/lib.rs). Its rules are
-[encrypted copies](../design/features/gateway/cloud-copies.md); its charts are
-[Keep a copy in Nessa Cloud](state/services/gateway/copy-follower.md) and
-[Turning copies on and off](state/services/gateway/copy-standing.md).
+[encrypted copies](../design/features/gateway/cloud-copies.md). The
+sending is the sync engine's publisher, `nessa_sync::publishing`.
 
 | Where | What it owns |
 | --- | --- |
-| `crates/nessa-copies-core` | With no I/O: a computer's standing, one artifact's next step, the files that fit in a copy, and the waits |
-| `crates/nessa-copies/src/application/follower.rs` | The one loop that makes copies right, one artifact at a time |
-| `crates/nessa-copies/src/application/control.rs` | Turning copies on and off, leaving an artifact out, and stopping at sign-out |
-| `crates/nessa-copies/src/application/door.rs` | Whose turn it is, and that signing out lets only the stop through |
+| `crates/nessa-copies-core` | With no I/O: the files that fit in a copy |
+| `crates/nessa-copies/src/application/engine` | The sync engine's ports: which artifacts are wanted, packing and sealing one, the cloud as a shelf, the store and the sign-in |
+| `crates/nessa-copies/src/application/copies.rs` | `Copies`: the engine's publisher, and what wakes it |
+| `crates/nessa-copies/src/application/control.rs` | What a person asks for: turning copies on and off and leaving an artifact out; and stopping at sign-out |
 | `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
 | `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
 | `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |

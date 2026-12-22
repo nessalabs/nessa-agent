@@ -1,5 +1,5 @@
-use super::follower::Copies;
-use crate::domain::{AccountStanding, Item, SourceProblem, StoreProblem};
+use super::copies::Copies;
+use crate::domain::{AccountStanding, Id, KeptItem, SourceProblem, StoreProblem};
 use std::collections::BTreeMap;
 
 pub(super) const PAGE: usize = 200;
@@ -7,7 +7,7 @@ pub(super) const PAGE: usize = 200;
 #[derive(Default)]
 pub(super) struct Sides {
     pub change: Option<u64>,
-    pub item: Option<Item>,
+    pub kept: Option<KeptItem>,
 }
 
 pub(super) struct SidesPage {
@@ -15,11 +15,11 @@ pub(super) struct SidesPage {
     pub next: Option<String>,
 }
 
-fn last_of_full<T>(page: &[T], name: impl Fn(&T) -> &String) -> Option<String> {
+fn last_of_full<T>(page: &[T], name: impl Fn(&T) -> &str) -> Option<String> {
     page.last()
         .filter(|_| page.len() >= PAGE)
         .map(name)
-        .cloned()
+        .map(str::to_owned)
 }
 
 impl Copies {
@@ -27,17 +27,18 @@ impl Copies {
         &self,
         standing: &AccountStanding,
         after: Option<&str>,
-        last: Option<&str>,
     ) -> Result<SidesPage, E>
     where
         E: From<SourceProblem> + From<StoreProblem>,
     {
         let (source, store) = (&self.ports.source, &self.ports.store);
-        let owned = source.owned(&standing.person, after, PAGE).await?;
-        let items = store.items(&standing.account, after, PAGE).await?;
+        let person = standing.standing.owner.as_deref().unwrap_or_default();
+        let owned = source.owned(person, after, PAGE).await?;
+        let from = after.and_then(|after| Id::new(after).ok());
+        let items = store.items(standing.account(), from.as_ref(), PAGE).await?;
         let through = [
-            last_of_full(&owned, |one| &one.artifact),
-            last_of_full(&items, |one| &one.artifact),
+            last_of_full(&owned, |one| one.artifact.as_str()),
+            last_of_full(&items, |one| one.item.id.as_str()),
         ]
         .into_iter()
         .flatten()
@@ -46,16 +47,18 @@ impl Copies {
         for one in owned {
             sides.entry(one.artifact).or_default().change = Some(one.change);
         }
-        for item in items {
-            let side = sides.entry(item.artifact.clone()).or_default();
-            side.item = Some(item);
+        for kept in items {
+            let artifact = kept.item.id.as_str().to_owned();
+            sides.entry(artifact).or_default().kept = Some(kept);
         }
-        let is_wanted = |artifact: &str| {
-            through.as_deref().is_none_or(|through| artifact <= through)
-                && last.is_none_or(|last| artifact <= last)
-        };
-        sides.retain(|artifact, _| is_wanted(artifact));
-        let next = through.filter(|through| last.is_none_or(|last| through.as_str() < last));
-        Ok(SidesPage { sides, next })
+        sides.retain(|artifact, _| {
+            through
+                .as_deref()
+                .is_none_or(|end| artifact.as_str() <= end)
+        });
+        Ok(SidesPage {
+            sides,
+            next: through,
+        })
     }
 }
