@@ -133,7 +133,7 @@ export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
     return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
   if (cause instanceof AppSignedOutError)
-    return `${appName(cause.appId)} couldn’t sign in to Nessa after this change. Turn one of its switches off and on again to sign it in.`
+    return `${appName(cause.appId)} couldn’t sign in to Nessa after this change. Turn the same switch off and on again to sign it in.`
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_package_invalid":

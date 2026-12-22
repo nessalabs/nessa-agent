@@ -612,7 +612,7 @@ function asking(gateway: ReturnType<typeof keeping>) {
 }
 
 const signedOut =
-  "Notes couldn’t sign in to Nessa after this change. Turn one of its switches off and on again to sign it in."
+  "Notes couldn’t sign in to Nessa after this change. Turn the same switch off and on again to sign it in."
 
 const ask = (name: string) =>
   container.querySelector<HTMLElement>(
@@ -658,7 +658,6 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after its permiss
   const gateway = keeping()
   asking(gateway)
   gateway.servers_.set("notes", "node")
-  host.installedAppHasCredential.mockResolvedValue(true)
   draw(gateway)
   await settle()
   await act(async () => ask("list")?.click())
@@ -711,7 +710,6 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after a refused c
   const gateway = keeping()
   asking(gateway)
   gateway.servers_.set("notes", "node")
-  host.installedAppHasCredential.mockResolvedValue(true)
   gateway.setPermission.mockRejectedValue(new Error("the store is closed"))
   draw(gateway)
   await settle()
@@ -726,11 +724,9 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after a refused c
   expect(said()).toBe(signedOut)
 })
 
-it("[PLUGIN-020|test|signed-in-again] says nothing of signing in for an app that holds no credential here", async () => {
+it("[PLUGIN-020|test|signed-in-again] hands no credential to an app that runs no program", async () => {
   const gateway = keeping()
   asking(gateway)
-  host.installedAppHasCredential.mockResolvedValue(false)
-  gateway.read.mockRejectedValue(new Error("gone"))
   draw(gateway)
   await settle()
   await act(async () => ask("list")?.click())
@@ -738,6 +734,21 @@ it("[PLUGIN-020|test|signed-in-again] says nothing of signing in for an app that
   expect(turned("list")).toEqual(["false"])
   expect(container.querySelector('[data-refused="notes"]')).toBeNull()
   expect(gateway.issueCredential).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-020|test|signed-in-again] changes nothing when it cannot tell whether the app signs in", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  gateway.read.mockRejectedValue(new Error("gone"))
+  draw(gateway)
+  await settle()
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(gateway.setPermission).not.toHaveBeenCalled()
+  expect(turned("list")).toEqual(["true"])
+  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBe(
+    "That didn’t work. Try again.",
+  )
 })
 
 it("[PLUGIN-020|test|settled-by-the-gateway] rests its other switches while one is turned", async () => {
