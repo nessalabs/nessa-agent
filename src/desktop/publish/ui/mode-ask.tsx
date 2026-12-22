@@ -32,7 +32,7 @@ function Fixed({ why }: { why: CloudRefusal | undefined }) {
 interface ModeAskProps {
   readonly sharing: Sharing
   readonly page: PublishedPage
-  readonly people: readonly PagePerson[]
+  readonly people: readonly PagePerson[] | null
   readonly onDone: () => void
 }
 
@@ -83,7 +83,10 @@ export function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">
   )
 }
 
-export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
+const nobodyKnown: readonly PagePerson[] = []
+
+export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps) {
+  const people = known ?? nobodyKnown
   const [leftOut, setLeftOut] = useState<readonly string[]>([])
   const [going, setGoing] = useState<Going | null>(null)
   const { change, send, dismiss } = sharing
@@ -140,6 +143,7 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
           ? "This page was just made private somewhere else."
           : "The public link stops working, and the page keeps only the version people see now. Copies people already made stay with them."}
         {page.state === "down" ? ` ${backOnline}` : ""}
+        {known === null ? " People already on the page keep access." : ""}
         {others.length > 0 ? " Who keeps access?" : ""}
       </p>
       <div className="publish-rows publish-keep">

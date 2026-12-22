@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
+import { signInToPages } from "../pages/share-box.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { end, publish, publishPage, say, writeFile } from "../steps/artifacts.ts"
-import { askToPublish, signInToPublish } from "../steps/pages.ts"
+import { askToPublish } from "../steps/pages.ts"
 
 const FIRST = "<!doctype html><title>Trip</title><p>Day one</p>\n"
 const SECOND = "<!doctype html><title>Trip</title><p>Day two</p>\n"
@@ -23,7 +24,7 @@ export default story(
           NESSA_CLOUD_APP: cloud.writeConfig(world.server.directory),
         },
       })
-      await signInToPublish(await people.owner.client(), abort)
+      await signInToPages(await people.owner.client(), abort)
       const client = await people.owner.app()
       const agent = world.agent("codex")
       const { page } = await people.owner.window("chromium")

@@ -20,6 +20,7 @@ export interface PartWorld<Change> {
   readonly setWeather: (weather: TestWeather) => void
   readonly passTime: () => void
   readonly changeElsewhere: () => Promise<void>
+  readonly refused?: CloudRefusal
 }
 
 export async function refusalFrom(run: Promise<unknown>): Promise<CloudRefusal> {
@@ -35,13 +36,15 @@ async function turns(): Promise<void> {
   for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
 }
 
-const met: readonly (readonly [TestWeather, CloudRefusal])[] = [
-  [{ kind: "offline" }, { kind: "offline" }],
-  [{ kind: "absent" }, { kind: "not_available" }],
-  [
-    { kind: "refused", refusal: { kind: "limit_reached", limit: "live_time", most: 3 } },
-    { kind: "limit_reached", limit: "live_time", most: 3 },
-  ],
+const timeUsedUp: CloudRefusal = { kind: "limit_reached", limit: "live_time", most: 3 }
+
+const met: readonly (readonly [
+  "offline" | "absent" | "refused",
+  (refused: CloudRefusal) => CloudRefusal,
+])[] = [
+  ["offline", () => ({ kind: "offline" })],
+  ["absent", () => ({ kind: "not_available" })],
+  ["refused", (refused) => refused],
 ]
 
 export function partContract<Change>(name: string, make: () => PartWorld<Change>) {
@@ -85,14 +88,15 @@ export function partContract<Change>(name: string, make: () => PartWorld<Change>
     )
 
     it.each(met)(
-      "[CLOUDUI-004|test|typed-refusal] $kind says why, and nothing changes",
-      async (weather, refusal) => {
-        const { part, read, change, setWeather } = make()
+      "[CLOUDUI-004|test|typed-refusal] %s says why, and nothing changes",
+      async (kind, saidOf) => {
+        const { part, read, change, setWeather, refused = timeUsedUp } = make()
+        const said = saidOf(refused)
         const before = await read()
-        setWeather(weather)
-        expect(await refusalFrom(read())).toEqual(refusal)
-        expect(await refusalFrom(part.change("press-1", change))).toEqual(refusal)
-        expect(mayHaveHappened(refusal)).toBe(false)
+        setWeather(kind === "refused" ? { kind, refusal: refused } : { kind })
+        expect(await refusalFrom(read())).toEqual(said)
+        expect(await refusalFrom(part.change("press-1", change))).toEqual(said)
+        expect(mayHaveHappened(said)).toBe(false)
         setWeather({ kind: "fine" })
         expect(await read()).toEqual(before)
       },

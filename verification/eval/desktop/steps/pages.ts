@@ -5,22 +5,6 @@ import type { PersonClient } from "../../src/index.ts"
 import { answerReviewCard } from "../../turns/pages/chat.ts"
 import type { PagesCloud } from "../pages-cloud.ts"
 
-export async function signInToPublish(
-  client: PersonClient,
-  abort: AbortSignal,
-): Promise<void> {
-  await client.vault.setup("eval-pages-vault-passphrase")
-  const { signIn: started } = await client.nessaCloud.signIn()
-  assert.ok(started?.url, "the gateway names where to sign in")
-  await fetch(started.url, { signal: abort })
-  await waitFor(
-    () => client.nessaCloud.status(),
-    (status) => status.state === "connected",
-    abort,
-    "the gateway to be signed in to Nessa Cloud",
-  )
-}
-
 export async function askToPublish({
   cloud,
   client,

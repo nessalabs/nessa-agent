@@ -24,8 +24,14 @@ import { tileHeight } from "../../../ui/app-face/app-face"
 
 const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
-import { offersChoice, optionOf, shownWhole } from "../../model/transcript"
 import {
+  offersChoice,
+  optionOf,
+  shownWhole,
+  type ApprovalOption,
+} from "../../model/transcript"
+import {
+  answerNamesOf,
   approvalReason,
   publishAskLine,
   approvalRequest,
@@ -114,6 +120,8 @@ export const RequestRow = memo(function RequestRow({
       ? undefined
       : answer?.failure
   const unreadable = request.kind === "unreadable" ? request.reason : null
+  const labelOf = (option: ApprovalOption) =>
+    approval?.publish ? answerNamesOf(approval)[option.choice] : option.label
   const denies = approval?.options.filter((option) => option.choice === "deny") ?? []
   const onceOptions = approval?.options.filter((option) => option.choice === "once") ?? []
   // Always folds into the first once button, where the review offers both.
@@ -265,7 +273,7 @@ export const RequestRow = memo(function RequestRow({
                     if (answerable) onAnswer(summary, approval, option, event.timeStamp)
                   }}
                 >
-                  {option.label}
+                  {labelOf(option)}
                 </button>
               ))}
               {onceOptions.map((option) => (
@@ -302,7 +310,7 @@ export const RequestRow = memo(function RequestRow({
                     onAnswer(summary, approval, chosen, event.timeStamp)
                   }}
                 >
-                  <span className="agents-request-once">{option.label}</span>
+                  <span className="agents-request-once">{labelOf(option)}</span>
                   {foldedAlways && option === onceOptions[0] ? (
                     <span className="agents-request-always" aria-hidden="true">
                       {foldedAlways.label}

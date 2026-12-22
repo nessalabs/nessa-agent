@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
+import { signInToPages } from "../pages/share-box.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { end, publish, publishPage, say, writeFile } from "../steps/artifacts.ts"
-import { askToPublish, signInToPublish } from "../steps/pages.ts"
+import { askToPublish } from "../steps/pages.ts"
 
 const FIRST = "<!doctype html><title>Surprise party</title><p>Hide at six</p>\n"
 const SECOND = "<!doctype html><title>Surprise party</title><p>Hide at seven</p>\n"
@@ -25,7 +26,7 @@ export default story(
         },
       })
       const owner = await people.owner.client()
-      await signInToPublish(owner, abort)
+      await signInToPages(owner, abort)
       const client = await people.owner.app()
       const agent = world.agent("codex")
       const { page } = await people.owner.window("chromium")
