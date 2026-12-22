@@ -1,0 +1,39 @@
+import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
+import { useContext } from "react"
+import { setting } from "../model/settings-catalogue"
+import { FoundSetting, Group, ItemRow, Row, Toggle } from "./settings-controls"
+
+export function SecurityTab() {
+  return (
+    <Group title="Vault">
+      <Row id="vault-passphrase">
+        <VaultPassphraseControl />
+      </Row>
+      <TouchIdRow />
+    </Group>
+  )
+}
+
+function TouchIdRow() {
+  const touchId = useVaultTouchId()
+  const found = useContext(FoundSetting) === "vault-touch-id"
+  const entry = setting("vault-touch-id")
+  if (!touchId?.available) return null
+  return (
+    <ItemRow
+      setting="vault-touch-id"
+      found={found}
+      label={entry.label}
+      detail={touchId.saved ? undefined : entry.detail}
+      control={
+        <Toggle
+          checked={touchId.saved}
+          disabled={!touchId.saved || touchId.busy}
+          onChange={(on) => {
+            if (!on) void touchId.forget()
+          }}
+        />
+      }
+    />
+  )
+}

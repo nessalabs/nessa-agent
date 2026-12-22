@@ -13,6 +13,7 @@ sources:
   - "src/desktop/settings/ui/settings-layout.tsx"
   - "src/desktop/settings/ui/settings-masthead.tsx"
   - "src/desktop/settings/model/settings-catalogue.ts"
+  - "src/desktop/settings/model/settings-shape.ts"
   - "src/desktop/settings/ui/settings-tabs.tsx"
   - "src/desktop/settings/ui/settings-controls.tsx"
   - "src/desktop/dependencies.ts"
@@ -55,12 +56,15 @@ stateDiagram-v2
 
 ## Settings catalogue
 
-The catalogue owns names, descriptions, search terms, and the order of
-categories, tabs, and settings. Tab IDs are unique across categories, so a
+Each category's file under `model/pages/` owns its names, descriptions, search
+terms, and the order of its tabs and settings. A setting is listed inside the tab
+that a search for it opens. Show session list and ⌘-click opens beside are
+listed under Layout, though the page draws them with Sessions. The catalogue owns the order of categories and search. Tab IDs are unique across categories, so a
 tab ID selects one category. A feature-hidden category appears neither in
 the sidebar nor in search. Search prefers a full label prefix, then word
 prefixes in the label, then other label matches, and finally matches in
-keywords or details. Entries of equal rank retain catalogue order.
+keywords or details. Entries of equal rank retain catalogue
+order: every category and tab first, then settings, page by page.
 
 Connections opens on Integrations rather than Accounts. Accounts reads the
 vault, so opening Connections alone must not prompt for a vault passphrase.
@@ -88,9 +92,14 @@ apps and MCP servers are the workspace gateway's, while each agent's own
 hooks and the cookie helpers are this computer's. Those cards say "On this
 computer" as their author, as the Browser tab's helpers do.
 
+Choosing a theme changes every colour at once, so the window crossfades as one
+surface instead of each part running its own transition. Setup can be replayed
+only where there is a native setup window to open; elsewhere the row says so
+instead of offering a button that does nothing.
+
 ## This device and Workspace settings
 
-Every category in `settings-catalogue.ts` is classified as either `device`
+Every category's file under `model/pages/` classifies it as either `device`
 (**This device**) or `workspace` (**Workspace**). The Settings navigation
 groups **This device** categories separately from **Workspace** categories, and
 the top bar and page masthead display the active workspace name (for example,
