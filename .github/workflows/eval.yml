@@ -107,6 +107,9 @@ jobs:
           cargo build -p nessa-postgres --example tenancy_chaos
           cargo build -p nessa-client-core --example read_only_sync
           cargo build -p nessa-device-client --example hosted_phone
+      - name: Build turns eval fixtures
+        if: matrix.area == 'turns'
+        run: cargo test -p nessa-server --lib --no-run
       - name: Run the area's checks
         run: pnpm eval --tier "${{ matrix.tier }}" --only "${{ matrix.area }}" --shard "${{ matrix.shard }}" --profile "${{ matrix.profile }}" ${{ matrix.engine && format('--engine {0}', matrix.engine) || '' }} --out target/eval
         timeout-minutes: ${{ matrix.timeoutMinutes }}

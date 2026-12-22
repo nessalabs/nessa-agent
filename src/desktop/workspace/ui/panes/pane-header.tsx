@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -76,6 +76,16 @@ export const PaneHeader = memo(function PaneHeader({
   // session's home is its own greeting alone, but beside other panes every
   // pane says what it is, so it reads "New session".
   const shown = session !== undefined ? titleShown : multi
+  const browserChosen = useRef(false)
+  const chooseBrowser = () => {
+    browserChosen.current = true
+  }
+  const onMenuClosed = (event: Event) => {
+    if (!browserChosen.current) return
+    browserChosen.current = false
+    event.preventDefault()
+    openBrowser?.()
+  }
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -125,12 +135,16 @@ export const PaneHeader = memo(function PaneHeader({
                       draggable={false}
                     />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" sideOffset={6}>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    onCloseAutoFocus={onMenuClosed}
+                  >
                     <PaneMenuItems
                       pane={pane}
                       sessionId={sessionId}
                       moves={false}
-                      openBrowser={openBrowser}
+                      openBrowser={openBrowser && chooseBrowser}
                       onChooseHeaderPicture={choosePicture}
                     />
                   </DropdownMenuContent>
@@ -142,12 +156,12 @@ export const PaneHeader = memo(function PaneHeader({
         />
       </ContextMenuTrigger>
       {own ? (
-        <ContextMenuContent>
+        <ContextMenuContent onCloseAutoFocus={onMenuClosed}>
           <PaneMenuItems
             pane={pane}
             sessionId={sessionId}
             moves
-            openBrowser={openBrowser}
+            openBrowser={openBrowser && chooseBrowser}
             onChooseHeaderPicture={choosePicture}
           />
         </ContextMenuContent>
