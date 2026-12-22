@@ -158,11 +158,7 @@ async fn spec_artstore_002_a_sweep_spares_a_file_being_written() {
     for world in worlds() {
         let placed = world.store.place(b"one".to_vec()).await.unwrap();
         assert_eq!(world.store.sweep().await.unwrap(), 0);
-        let written = world
-            .store
-            .record(placed, publish(1, "plan.txt"))
-            .await
-            .unwrap();
+        let written = placed.record(publish(1, "plan.txt")).await.unwrap();
         assert_eq!(world.text(written.id, 1).await, "one", "{}", world.kind);
     }
 }
@@ -205,7 +201,7 @@ async fn a_caller_that_leaves_does_not_stop_its_write() {
         world.records_faults.next(RecordsFault::Slow(gate.clone()));
         let store = world.store.clone();
         let placed = store.place(b"one".to_vec()).await.unwrap();
-        let mut caller = Box::pin(store.record(placed, asked(publish(1, "plan.txt"), "r1")));
+        let mut caller = Box::pin(placed.record(asked(publish(1, "plan.txt"), "r1")));
         assert!(futures_poll(&mut caller).await.is_none());
         drop(caller);
         gate.open();
@@ -1088,10 +1084,7 @@ async fn spec_artstore_002_a_sweep_spares_what_is_recorded_while_it_reads_the_na
             .next(RecordsFault::SlowAnswer(names.clone()));
         listed.open();
         reached(&names).await;
-        let made = {
-            let store = world.store.clone();
-            store.record(placed, publish(1, "plan.txt")).await.unwrap()
-        };
+        let made = placed.record(publish(1, "plan.txt")).await.unwrap();
         names.open();
         assert_eq!(sweeping.await.unwrap().unwrap(), 0);
         assert_eq!(world.text(made.id, 1).await, "one", "{}", world.kind);
@@ -1300,4 +1293,14 @@ async fn opening_the_files_again_leaves_a_write_alone() {
         written.await.unwrap().unwrap();
     }
     assert_eq!(files.list().await.unwrap().len(), 20);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_001_a_file_is_recorded_only_by_the_store_that_wrote_it() {
+    let (first, second) = (memory(), sqlite());
+    let placed = first.store.place(b"one".to_vec()).await.unwrap();
+    let made = placed.record(publish(1, "plan.txt")).await.unwrap();
+    assert_eq!(first.text(made.id, 1).await, "one");
+    assert_eq!(second.store.artifact(made.id).await.unwrap(), None);
+    assert_eq!(second.files().await, 0);
 }

@@ -75,7 +75,7 @@ chat links to them.
 
 - **ARTSTORE-001**: A version's bytes are flushed under a name of their own before a transaction records the version. A stop at any step leaves every recorded version readable, and leaves at most files no version names.
   Model rules: gateway-artifact-store#VersionHasBytes, gateway-artifact-store#NoStrayBytes
-  Required scenarios: stop-between-bytes-and-record, bytes-that-cannot-be-written-record-nothing, a-refused-write-leaves-no-file, an-unknown-outcome-keeps-the-file, a-records-panic-after-its-commit-keeps-the-file
+  Required scenarios: a-file-is-recorded-only-by-the-store-that-wrote-it, stop-between-bytes-and-record, bytes-that-cannot-be-written-record-nothing, a-refused-write-leaves-no-file, an-unknown-outcome-keeps-the-file, a-records-panic-after-its-commit-keeps-the-file
 - **ARTSTORE-002**: When a store opens it removes the files no version names, beside writes that have begun. A gateway that lost the store removes nothing.
   Model rules: gateway-artifact-sweep#VersionHasBytes, gateway-artifact-sweep#SweepRemovesLeftovers
   Required scenarios: a-sweep-removes-what-a-stop-left, a-sweep-spares-a-file-being-written, a-sweep-spares-what-is-recorded-while-it-lists, a-sweep-spares-what-is-recorded-while-it-reads-the-names, a-gateway-that-lost-the-store-sweeps-nothing

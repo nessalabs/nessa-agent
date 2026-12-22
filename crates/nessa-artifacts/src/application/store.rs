@@ -129,6 +129,7 @@ async fn remove(bytes: &dyn ArtifactBytes, blob: BlobName) -> bool {
 pub struct Placed {
     file: StoredFile,
     unrecorded: Unrecorded,
+    records: Arc<dyn ArtifactRecords>,
 }
 
 impl Placed {
@@ -138,6 +139,37 @@ impl Placed {
 
     pub fn size(&self) -> u64 {
         self.file.size
+    }
+
+    pub async fn record(self, write: ArtifactWrite) -> Result<Written, ArtifactStoreError> {
+        finish(async move {
+            let Self {
+                file,
+                unrecorded,
+                records,
+            } = self;
+            let unrecorded = unrecorded.asked();
+            match records.write(write, file).await {
+                Ok(written) if written.added => {
+                    unrecorded.named();
+                    Ok(written)
+                }
+                Ok(written) => {
+                    unrecorded.discard().await;
+                    Ok(written)
+                }
+                Err(
+                    error @ (RecordsError::Refused(_)
+                    | RecordsError::Deposed
+                    | RecordsError::Corrupt(_)),
+                ) => {
+                    unrecorded.discard().await;
+                    Err(error.into())
+                }
+                Err(error) => Err(error.into()),
+            }
+        })
+        .await
     }
 }
 
@@ -176,50 +208,19 @@ impl ArtifactStore {
             pins: self.pins.clone(),
             settled: false,
         };
-        let bytes = self.bytes.clone();
+        let (records, bytes) = (self.records.clone(), self.bytes.clone());
         finish(async move {
             let digest = Sha256Digest::from_bytes(Sha256::digest(&content).into());
             match bytes.put(blob, content).await {
                 Ok(()) => Ok(Placed {
                     file: StoredFile { blob, digest, size },
                     unrecorded,
+                    records,
                 }),
                 Err(error) => {
                     unrecorded.discard().await;
                     Err(error.into())
                 }
-            }
-        })
-        .await
-    }
-
-    pub async fn record(
-        &self,
-        placed: Placed,
-        write: ArtifactWrite,
-    ) -> Result<Written, ArtifactStoreError> {
-        let records = self.records.clone();
-        finish(async move {
-            let Placed { file, unrecorded } = placed;
-            let unrecorded = unrecorded.asked();
-            match records.write(write, file).await {
-                Ok(written) if written.added => {
-                    unrecorded.named();
-                    Ok(written)
-                }
-                Ok(written) => {
-                    unrecorded.discard().await;
-                    Ok(written)
-                }
-                Err(
-                    error @ (RecordsError::Refused(_)
-                    | RecordsError::Deposed
-                    | RecordsError::Corrupt(_)),
-                ) => {
-                    unrecorded.discard().await;
-                    Err(error.into())
-                }
-                Err(error) => Err(error.into()),
             }
         })
         .await
@@ -231,7 +232,7 @@ impl ArtifactStore {
         write: ArtifactWrite,
     ) -> Result<Written, ArtifactStoreError> {
         let placed = self.place(content).await?;
-        self.record(placed, write).await
+        placed.record(write).await
     }
 
     pub async fn link(
