@@ -21,12 +21,14 @@ import {
 import {
   fakeSource,
   keptFilter,
+  listCatalog,
   roomyGrid,
   settle,
   testIndex,
 } from "../../workspace/testing"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
+import type { ShortcutCommand } from "../../workspace/ui/workspace-frame"
 import { TerminalSourceProvider } from "../../workspace/ui/terminals/terminal-source"
 import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
 import {
@@ -39,6 +41,7 @@ import {
   selectTab,
   showProject,
 } from "../adapters/store/project-tabs-commands"
+import { generalSpaceOf } from "../model/general-tabs"
 import { terminalTabId } from "../model/project-tabs"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
@@ -169,6 +172,73 @@ async function mountProjectPage(terminalSource?: TerminalSource) {
     await settle()
   })
   return { store, root, toasts }
+}
+
+async function mountWindow(
+  terminalSource: TerminalSource,
+  source = fakeSource(testIndex()),
+) {
+  let next = 0
+  const store = makeDesktopStore({
+    workspace: source,
+    terminals: terminalSource,
+    now: () => 1000,
+    newId: () => `id-${++next}`,
+    measure: () => roomyGrid,
+    overviewFilter: keptFilter(),
+    questionFlights: createQuestionFlights(),
+  })
+  listCatalog(store)
+  await store.dispatch(loadWorkspace())
+  await settle()
+  const toasts = createToasts(timers)
+  const issues = inMemoryIssues()
+  const root = createRoot(host)
+  await act(async () => {
+    root.render(
+      <ClockProvider now={timers.now} elapsed={timers.elapsed}>
+        <ClipboardProvider write={async () => {}}>
+          <ToastsProvider toasts={toasts}>
+            <Provider store={store}>
+              <DecisionAnswersProvider>
+                <TerminalSourceProvider source={terminalSource}>
+                  <IssuesProvider
+                    source={{
+                      gateway: (id) => (id === "local" ? issues : undefined),
+                    }}
+                    timers={timers}
+                    newId={() => `issue-${++next}`}
+                  >
+                    <div data-surface="window">
+                      <IssuesLayout hostKind="browser" browserSurface />
+                      <Toaster />
+                    </div>
+                  </IssuesProvider>
+                </TerminalSourceProvider>
+              </DecisionAnswersProvider>
+            </Provider>
+          </ToastsProvider>
+        </ClipboardProvider>
+      </ClockProvider>,
+    )
+    await settle()
+  })
+  return { store, root }
+}
+
+async function press(command: ShortcutCommand) {
+  const binding = workspaceShortcuts.find((each) => each.command === command)
+  if (!binding) throw new Error(`missing ${command} shortcut`)
+  await act(async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        ...chordEvent(binding.chord, isMac),
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await settle()
+  })
 }
 
 describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
@@ -320,52 +390,8 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
   it("opens ⌘J in the active project when viewing a non-chat tab whose panes still hold another project", async () => {
     const entry = shellEntry(9, "gateway", "gw-shell")
     const open = vi.fn<TerminalSource["open"]>(async () => entry)
-    const terminalSource = stubTerminalSource(open)
-    let next = 0
-    const store = makeDesktopStore({
-      workspace: fakeSource(testIndex()),
-      terminals: terminalSource,
-      now: () => 1000,
-      newId: () => `id-${++next}`,
-      measure: () => roomyGrid,
-      overviewFilter: keptFilter(),
-      questionFlights: createQuestionFlights(),
-    })
-    await store.dispatch(loadWorkspace())
-    await settle()
-    const toasts = createToasts(timers)
-    const issues = inMemoryIssues()
-    const root = createRoot(host)
+    const { store, root } = await mountWindow(stubTerminalSource(open))
     try {
-      await act(async () => {
-        root.render(
-          <ClockProvider now={timers.now} elapsed={timers.elapsed}>
-            <ClipboardProvider write={async () => {}}>
-              <ToastsProvider toasts={toasts}>
-                <Provider store={store}>
-                  <DecisionAnswersProvider>
-                    <TerminalSourceProvider source={terminalSource}>
-                      <IssuesProvider
-                        source={{
-                          gateway: (id) => (id === "local" ? issues : undefined),
-                        }}
-                        timers={timers}
-                        newId={() => `issue-${++next}`}
-                      >
-                        <div data-surface="window">
-                          <IssuesLayout hostKind="browser" browserSurface />
-                          <Toaster />
-                        </div>
-                      </IssuesProvider>
-                    </TerminalSourceProvider>
-                  </DecisionAnswersProvider>
-                </Provider>
-              </ToastsProvider>
-            </ClipboardProvider>
-          </ClockProvider>,
-        )
-        await settle()
-      })
       await act(async () => {
         store.dispatch(showProject("desktop"))
         store.dispatch(issuesActions.newTabAdded({ project: "gateway" }))
@@ -378,18 +404,7 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
         project: "gateway",
       })
       expect(selectProjectTabs(store.getState(), "gateway").front).toBe("tasks")
-      const binding = workspaceShortcuts.find((each) => each.command === "newTerminal")
-      if (!binding) throw new Error("missing newTerminal shortcut")
-      await act(async () => {
-        window.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            ...chordEvent(binding.chord, isMac),
-            bubbles: true,
-            cancelable: true,
-          }),
-        )
-        await settle()
-      })
+      await press("newTerminal")
       expect(open).toHaveBeenCalledWith(
         expect.objectContaining({ channelId: "gateway", kind: "shell" }),
         expect.any(String),
@@ -402,6 +417,46 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
       expect(selectProjectTabs(store.getState(), "gateway").front).toBe(
         terminalTabId(entry.id),
       )
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("[SPACE-005|test] files what a key opens beside loose tabs with no project", async () => {
+    const loose = generalSpaceOf("one")
+    const index = testIndex()
+    const conversations = {
+      id: "gateway-conversations",
+      name: "Conversations",
+      sectionId: "labs",
+      private: false,
+      topic: "",
+    }
+    const open = vi.fn<TerminalSource["open"]>(async () =>
+      shellEntry(9, conversations.id, "shell"),
+    )
+    const { store, root } = await mountWindow(
+      stubTerminalSource(open),
+      fakeSource({ ...index, channels: [...index.channels, conversations] }),
+    )
+    try {
+      await act(async () => {
+        store.dispatch(showProject("gateway"))
+        store.dispatch(showProject(loose))
+        store.dispatch(issuesActions.newTabAdded({ project: loose }))
+        const { front } = selectProjectTabs(store.getState(), loose)
+        store.dispatch(chooseInNewTab(loose, front, { kind: "chat", sessionId: "a" }))
+        await settle()
+      })
+      const before = Object.keys(store.getState().workspace.drafts)
+      await press("splitRight")
+      const { drafts } = store.getState().workspace
+      const added = Object.keys(drafts).filter((id) => !before.includes(id))
+      expect(added.map((id) => drafts[id].channelId)).toEqual([conversations.id])
+      await press("newTerminal")
+      expect(open.mock.calls.map(([asked]) => asked)).toEqual([
+        { kind: "shell", channelId: conversations.id },
+      ])
     } finally {
       await act(async () => root.unmount())
     }

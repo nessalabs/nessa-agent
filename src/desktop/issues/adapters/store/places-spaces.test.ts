@@ -14,7 +14,7 @@ import {
   tabsOf,
   type PlacesState,
 } from "./places-slice"
-import { drawnConversation } from "./project-tabs-root"
+import { channelOfDraft, drawnConversation } from "./project-tabs-root"
 import {
   askInNewChat,
   newChatInNewTab,
@@ -506,4 +506,22 @@ describe("[SPACE-005|property] where a new chat is filed", () => {
       expect(sent[0][1]).toMatchObject({ start: { channelId: "gateway-conversations" } })
     },
   )
+
+  it("makes a chat again on the computer it was started on", () => {
+    const sessionId = "gw:box:s-1"
+    const opened = [
+      placesActions.newTabAdded({ project: librarySpace }),
+      placesActions.newTabChosen({
+        project: librarySpace,
+        tab: "new:1",
+        choice: { kind: "chat", sessionId },
+        draftId,
+      }),
+    ].reduce<PlacesState>(placesReducer, start())
+    const drawn = drawnConversation(opened)
+    expect(drawn).toEqual({ kind: "chat", project: librarySpace, sessionId })
+    expect(channelOfDraft(librarySpace, sessionId)).toBe("gw:box:gateway-conversations")
+    expect(channelOfDraft(librarySpace, "s-1")).toBe("gateway-conversations")
+    expect(channelOfDraft(project, sessionId)).toBe(project)
+  })
 })

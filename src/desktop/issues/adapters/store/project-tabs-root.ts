@@ -39,7 +39,11 @@ import {
   singlePane,
   type PaneLayout,
 } from "../../../split-panes/model/pane-layout"
-import { parseQualifiedId } from "../../../workspace/model/gateway-id"
+import {
+  DEFAULT_CHANNEL_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+} from "../../../workspace/model/gateway-id"
 import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
@@ -137,6 +141,18 @@ function channelOfItem(workspace: WorkspaceState, item: string): string | undefi
 
 export function channelOfPlace(workspace: WorkspaceState, place: string): string {
   return spaceOf(place).kind === "project" ? place : defaultChannelOf(workspace)
+}
+
+export function shownChannel({ workspace, issues }: Root): string | undefined {
+  const { shown } = issues.places
+  if (shown.kind === "page") return shown.project
+  return shown.kind === "project" ? channelOfPlace(workspace, shown.project) : undefined
+}
+
+export function channelOfDraft(place: string, sessionId: string): string {
+  return spaceOf(place).kind === "project"
+    ? place
+    : qualifyEntityId(parseQualifiedId(sessionId).gatewayId, DEFAULT_CHANNEL_ID)
 }
 
 export function leadOf(workspace: WorkspaceState, project: string): string | undefined {
@@ -268,7 +284,7 @@ function openDrawn(
       ? workspaceActions.openSession({ sessionId: drawn.sessionId })
       : workspaceActions.draftCreated({
           draftId: drawn.sessionId,
-          channelId: channelOfPlace(root.workspace, drawn.project),
+          channelId: channelOfDraft(drawn.project, drawn.sessionId),
           restore: false,
         }),
   )
