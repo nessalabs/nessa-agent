@@ -108,7 +108,7 @@ models link back to the source that owns those decisions.
 - [Move a page between public and private](page-access.md)
 - [Let a new device into the account key](account-device-approval.md) (proposed)
 - [Carry edits between a document and people outside](shared-doc.md) (proposed)
-- [Switch a shared document between public and private](shared-doc-switch.md) (proposed)
+- [Switch a shared document or app between public and private](shared-doc-switch.md) (proposed)
 - [Give a private document's key to the people on its list](shared-doc-keys.md) (proposed)
 - [Which of your devices the others trust](account-device-trust.md) (proposed)
 - [When somebody replaced the account key](account-key-takeover.md) (proposed)

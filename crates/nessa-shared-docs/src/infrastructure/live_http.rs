@@ -23,7 +23,7 @@ use url::Url;
 const ANSWER_WAIT: Duration = Duration::from_secs(15);
 const CONTENT_WAIT: Duration = Duration::from_secs(60);
 const MOST_ANSWER_BYTES: usize = 256 * 1024;
-const MOST_CONTENT_BYTES: u64 = 64 * 1024 * 1024;
+pub(super) const MOST_CONTENT_BYTES: usize = 64 * 1024 * 1024;
 const WAITING_TO_SEND: usize = 64;
 const WAITING_TO_BE_HEARD: usize = 256;
 const MOST_PEOPLE_PAGES: usize = 1_000;
@@ -206,10 +206,10 @@ impl LiveService for HttpLive {
     }
 
     async fn read(&self, room: &str, content: &UploadedContent) -> Answer<Vec<u8>> {
-        if content.bytes > MOST_CONTENT_BYTES {
+        let most = usize::try_from(content.bytes).map_err(malformed)?;
+        if most > MOST_CONTENT_BYTES {
             return Err(ServiceProblem::Malformed);
         }
-        let most = usize::try_from(content.bytes).map_err(malformed)?;
         let request = self
             .request(Method::GET, &["rooms", room, "content", &content.digest])?
             .timeout(CONTENT_WAIT);

@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use nessa_account_key::application::{AccountKeys, Sessions};
@@ -8,7 +9,10 @@ use nessa_shared_docs::application::{
     Follower, KeyKeeper, LocalNames, PageKeys, ServiceProblem, SharedDocPorts, SharedDocs,
     SharedPages,
 };
-use nessa_shared_docs::infrastructure::{AccountPageKeys, HttpLive, PageKeyReaders};
+pub use nessa_shared_docs::infrastructure::{move_app_content, MOVING_COMMAND};
+use nessa_shared_docs::infrastructure::{
+    AccountPageKeys, HttpLive, MovingLimits, PageKeyReaders, ProcessAppMoving,
+};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -21,6 +25,7 @@ pub struct SharedDocParts {
     pub pages: Arc<dyn SharedPages>,
     pub names: Arc<dyn LocalNames>,
     pub entropy: Arc<dyn Entropy>,
+    pub program: PathBuf,
 }
 
 pub struct SharedDocuments {
@@ -53,6 +58,10 @@ impl SharedDocuments {
             docs: parts.docs,
             merge: parts.merge,
             names: parts.names,
+            moving: Arc::new(ProcessAppMoving::new(
+                parts.program,
+                MovingLimits::default(),
+            )),
             entropy: parts.entropy,
         }));
         let keeper = Arc::new(KeyKeeper::new(live.clone(), keys, live));

@@ -1,9 +1,14 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { useClock } from "../../../../clock"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { ago } from "../../../workspace/model/decisions"
-import { clashStep, isSamePress, type ClashStep } from "../../model/building"
+import {
+  isSamePress,
+  stepAfter,
+  type Building,
+  type ClashStep,
+} from "../../model/building"
 import type { PageClash as Clash } from "../../model/clash"
 import { PersonAvatar } from "../person-row"
 import { ShareFrame } from "../share-frame"
@@ -39,7 +44,13 @@ export function PageClash({
     dismiss()
     onLeave()
   }
-  const step = read.kind === "read" ? clashStep(read.value) : undefined
+  const [watched, setWatched] = useState<Building | null>(null)
+  const page = read.kind === "read" ? read.value.page : null
+  const clash = read.kind === "read" ? read.value.clash : null
+  useEffect(() => {
+    if (page && clash) setWatched({ page, clash })
+  }, [page, clash])
+  const step = page ? stepAfter(watched, { page, clash }) : undefined
   const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
     if (!isSettled) return
