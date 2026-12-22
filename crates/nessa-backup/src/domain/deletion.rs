@@ -85,6 +85,7 @@ impl CredentialKind {
 pub enum FenceKind {
     Conversation {
         id: String,
+        deleted_at_ms: u64,
         with_artifacts: bool,
     },
     ShareGrant {
@@ -111,12 +112,17 @@ pub struct DeletionFence {
 impl DeletionFence {
     pub fn conversation(
         id: impl Into<String>,
+        deleted_at_ms: u64,
         with_artifacts: bool,
     ) -> Result<Self, DeletionError> {
         let id = name(id.into())?;
         Ok(Self {
             key: format!("conversation:{id}"),
-            kind: FenceKind::Conversation { id, with_artifacts },
+            kind: FenceKind::Conversation {
+                id,
+                deleted_at_ms,
+                with_artifacts,
+            },
         })
     }
 
@@ -196,13 +202,21 @@ impl DeletionEntry {
 
     pub fn canonical(&self) -> String {
         match self.fence.kind() {
-            FenceKind::Conversation { id, with_artifacts } => {
+            FenceKind::Conversation {
+                id,
+                deleted_at_ms,
+                with_artifacts,
+            } => {
                 let choice = if *with_artifacts {
                     " with-artifacts"
                 } else {
                     ""
                 };
-                format!("{} conversation {}{choice}\n", self.sequence, encode(id))
+                format!(
+                    "{} conversation {} {deleted_at_ms}{choice}\n",
+                    self.sequence,
+                    encode(id)
+                )
             }
             FenceKind::ShareGrant {
                 conversation_id,

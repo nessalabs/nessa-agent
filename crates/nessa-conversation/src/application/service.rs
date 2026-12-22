@@ -66,6 +66,7 @@ pub use project_rules::{
 };
 mod artifact_comments;
 mod artifact_readers;
+pub use artifact_readers::ArtifactReach;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
 mod artifact_library;
@@ -1028,6 +1029,9 @@ impl Writer {
     }
     fn is_person(&self) -> bool {
         matches!(self, Self::Person(_, _))
+    }
+    fn is_owner(&self) -> bool {
+        matches!(self, Self::Person(initiation, _) if *initiation == Initiation::owner())
     }
     fn is_internal(&self) -> bool {
         matches!(self, Self::Internal | Self::Nudge(_))
@@ -5028,6 +5032,14 @@ impl ConversationService {
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
             if let Some(ask) = message.artifact() {
+                if writer.is_owner()
+                    && caller.person.is_none()
+                    && !service.has_submission(&id, &execution).await?
+                {
+                    service
+                        .link_asked_artifact(&id, &caller, ask.artifact())
+                        .await?;
+                }
                 if let Some(thread) = ask.comment() {
                     if !service.thread_held(&id, &ask.artifact(), &thread).await?
                         && !service.has_submission(&id, &execution).await?
@@ -9768,10 +9780,11 @@ mod parking;
 mod raised_access;
 pub(crate) mod transcript;
 use parking::ParkWhen;
+mod artifact_changes;
 mod resumption;
 mod sandboxes;
-mod unpublish;
 pub use activity::{Drain, GatewayActivity};
+pub use artifact_changes::{ArtifactChatRow, ArtifactChatsPage};
 pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,

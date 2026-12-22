@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
 import { artifactPorts, type ArtifactPorts } from "../../adapters/store/artifact-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession } from "../../adapters/store/selectors"
+import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import {
   applyArtifactNews,
   artifactReadsWanted,
@@ -11,6 +11,7 @@ import {
 import { useReadHeldFile } from "../../../../conversation"
 import {
   ArtifactRefused,
+  artifactHolder,
   artifactTextOf,
   type ArtifactKey,
   type ArtifactVersion,
@@ -23,11 +24,26 @@ export function useArtifactPorts(): ArtifactPorts {
   return useMemo(() => dispatch(artifactPorts()), [dispatch])
 }
 
-export function useMarkOpened(sessionId: string, artifactId: string): void {
+export function useArtifactKey({
+  gatewayId,
+  artifactId,
+  sessionId,
+}: {
+  gatewayId: string
+  artifactId: string
+  sessionId: string | undefined
+}): ArtifactKey {
+  return useMemo(
+    () => ({ gatewayId, artifactId, ...(sessionId ? { sessionId } : {}) }),
+    [gatewayId, artifactId, sessionId],
+  )
+}
+
+export function useMarkOpened(key: ArtifactKey): void {
   const { source } = useArtifactPorts()
   useEffect(() => {
-    void source?.opened({ sessionId, artifactId })
-  }, [source, sessionId, artifactId])
+    void source?.opened(key)
+  }, [source, key])
 }
 
 export function versionOfFile(file: FilePart): ArtifactVersion {
@@ -47,7 +63,7 @@ export function useArtifactText(
   key: ArtifactKey | undefined,
   version: ArtifactVersion | undefined,
 ) {
-  const read = useReadHeldFile(key?.sessionId)
+  const read = useReadHeldFile(key && artifactHolder(key))
   const [held, setHeld] = useState<{ version: ArtifactVersion; text: string }>()
   const [failedDigest, setFailedDigest] = useState<string>()
   const digest = version?.digest
@@ -81,17 +97,19 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const [commentsAsked, askComments] = useReducer((count: number) => count + 1, 0)
   const [commentsRead, setCommentsRead] = useState(-1)
-  const { sessionId, artifactId } = key
+  const [editable, setEditable] = useState(key.sessionId !== undefined)
+  const { sessionId } = key
   const chatListed = useWorkspaceSelector(
-    (root) => selectSession(root, sessionId) !== undefined,
+    (root) => sessionId !== undefined && selectSession(root, sessionId) !== undefined,
   )
   useEffect(() => {
     if (!source) return
     let live = true
     source
-      .newest({ sessionId, artifactId })
-      .then(({ version, edits, change }) => {
+      .newest(key)
+      .then(({ version, edits, change, editable }) => {
         if (!live) return
+        setEditable(editable)
         apply({ kind: "version", change, version, edits })
         setUnavailable((before) => withoutRead(before, "version"))
       })
@@ -104,12 +122,12 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     return () => {
       live = false
     }
-  }, [source, sessionId, artifactId, asked, chatListed])
+  }, [source, key, asked, chatListed])
   useEffect(() => {
     if (!source) return
     let live = true
     source
-      .comments({ sessionId, artifactId })
+      .comments(key)
       .then(({ comments, change }) => {
         if (!live) return
         apply({ kind: "comments", change, comments })
@@ -124,20 +142,31 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     return () => {
       live = false
     }
-  }, [source, sessionId, artifactId, commentsAsked])
+  }, [source, key, commentsAsked])
   const latest = useLatest(shown)
   useEffect(() => {
     if (!changes) return
-    return changes.follow(sessionId, (change) => {
-      if (change.key.artifactId !== artifactId) return
-      if (change.kind === "removed") apply({ kind: "gone" })
+    return changes.follow(key, (change) => {
+      if (change.kind === "removed") ask()
       else {
         const wanted = artifactReadsWanted(latest.current, change)
         if (wanted.version) ask()
         if (wanted.comments) askComments()
       }
     })
-  }, [changes, sessionId, artifactId, latest])
+  }, [changes, key, latest])
+  const inChat = useWorkspaceSelector((root) =>
+    sessionId === undefined
+      ? undefined
+      : selectTranscript(root, sessionId)?.published?.find(
+          (file) => file.artifactId === key.artifactId,
+        )?.version,
+  )
+  const behindChat =
+    shown.version !== undefined && inChat !== undefined && inChat > shown.version.version
+  useEffect(() => {
+    if (behindChat) ask()
+  }, [behindChat, inChat])
   const version =
     shown.version ??
     (unavailable.has("version") && fallback ? versionOfFile(fallback) : undefined)
@@ -150,6 +179,7 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     commentsOffered: !unavailable.has("comments"),
     commentsSettled: commentsRead === commentsAsked && !unavailable.has("comments"),
     gone: shown.gone,
+    editable,
     reread: ask,
   }
 }

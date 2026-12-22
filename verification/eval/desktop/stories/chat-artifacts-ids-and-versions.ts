@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { ARTIFACT_ID, artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import {
+  ARTIFACT_ID,
+  artifactsNamed,
+  deleteArtifact,
+  openChat,
+  runTurn,
+} from "../artifacts.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
 const PATH = "outputs/notes.txt"
@@ -49,7 +55,7 @@ export default story(
       "an agent's publish is recorded as the agent's",
     )
 
-    await owner.conversation.unpublish(chat, firstId ?? "")
+    await deleteArtifact(owner, firstId ?? "")
     assert.deepEqual(await artifactsNamed(owner, chat, NAME), [])
 
     await runTurn(

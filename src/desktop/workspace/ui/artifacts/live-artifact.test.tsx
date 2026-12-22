@@ -16,7 +16,6 @@ import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactDrafts } from "../../application/ports"
 import type { DraftState } from "../../model/artifact-draft"
-import type { ArtifactChange } from "../../model/artifacts"
 import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
 import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
@@ -33,12 +32,14 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
     markdown,
     readOnly,
     onMarkdownChange,
+    toolbarEnd,
     ref,
   }: {
     session: { open: (listener: DocSessionListener) => { leave: () => void } }
     markdown: string
     readOnly: boolean
     onMarkdownChange: (text: string) => void
+    toolbarEnd: React.ReactNode
     ref: React.Ref<object>
   }) {
     const [text, setText] = useState(markdown)
@@ -64,7 +65,12 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
       return () => connection.leave()
     }, [session])
     return (
-      <div data-editor="live" data-read-only={readOnly} data-text={text}>
+      <div
+        data-editor="live"
+        data-read-only={readOnly}
+        data-text={text}
+        data-asks={toolbarEnd !== undefined}
+      >
         Written here
       </div>
     )
@@ -76,7 +82,7 @@ vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
   ),
 }))
 
-const key = { sessionId: "local:chat", artifactId: "notes" }
+const key = { gatewayId: "local", sessionId: "local:chat", artifactId: "notes" }
 const file: FilePart = {
   kind: "file",
   artifactId: "notes",
@@ -107,7 +113,8 @@ afterEach(async () => {
 async function shown({
   draft,
   mode = "viewing",
-}: { draft?: DraftState; mode?: ArtifactChoices["mode"] } = {}) {
+  chat = key.sessionId,
+}: { draft?: DraftState; mode?: ArtifactChoices["mode"]; chat?: string | null } = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
     host: undefined as LiveDocHost | undefined,
@@ -141,11 +148,7 @@ async function shown({
     digestOf: (id, version) => `${id}-${version}`,
   })
   const index = testIndex()
-  const listening: ((change: ArtifactChange) => void)[] = []
-  const remove = () =>
-    act(async () =>
-      listening.forEach((tell) => tell({ kind: "removed", key, change: 99 })),
-    )
+  const remove = () => act(async () => artifacts.unpublish(key))
   const workspace = fakeSource({
     ...index,
     sessions: [summary(key.sessionId, "desktop", 1)],
@@ -158,12 +161,7 @@ async function shown({
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
     artifacts,
-    artifactChanges: {
-      follow: (sessionId, listener) => {
-        listening.push(listener)
-        return artifacts.follow(sessionId, listener)
-      },
-    },
+    artifactChanges: artifacts,
     artifactDrafts: drafts,
     liveDocs,
   })
@@ -178,7 +176,8 @@ async function shown({
     })
     return (
       <ArtifactDocument
-        {...key}
+        artifact={key}
+        chat={chat ?? undefined}
         file={file}
         choices={choices}
         onChoices={(next) => setChoices((before) => ({ ...before, ...next }))}
@@ -264,6 +263,13 @@ it("[LIVEUI-002|test|read-only] offers no Edit to someone who may only read, and
   expect(host.querySelector('[data-artifact-action="edit"]')).toBeNull()
   await tell((to) => to.access(true))
   expect(editor()?.readOnly).toBe("false")
+})
+
+it("[LIVEUI-002|test|no-chat] is typed in without its chat, and offers no question to an agent there", async () => {
+  const { editor, joins, press } = await shown({ chat: null })
+  await joins()
+  await press("edit")
+  expect(editor()).toMatchObject({ editor: "live", readOnly: "false", asks: "false" })
 })
 
 it("[LIVEUI-002|test|typing-while-away] stays open for typing while the connection is lost", async () => {

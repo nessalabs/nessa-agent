@@ -439,10 +439,6 @@
     "readOnly": true,
     "destructive": false
   },
-  "artifact.unpublish": {
-    "readOnly": false,
-    "destructive": true
-  },
   "artifact.get": {
     "readOnly": true,
     "destructive": false

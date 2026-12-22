@@ -70,6 +70,7 @@ it("[LIBTAB-012|unit|other-arrangement] lets the other arrangements split a chat
   await settle()
   store.dispatch(
     openArtifactTab(librarySpace, {
+      gatewayId: "local",
       sessionId: "a",
       file: {
         kind: "file",

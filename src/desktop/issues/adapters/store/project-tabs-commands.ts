@@ -64,7 +64,8 @@ export function openArtifactTab(
     void dispatch(placesActions.artifactOpened({ project, artifact, draftId: newId() }))
 }
 
-export function holdsChat(state: WorkspaceState, sessionId: string): boolean {
+export function holdsChat(state: WorkspaceState, sessionId: string | null): boolean {
+  if (sessionId === null) return false
   return (
     sessionOf(state, sessionId) !== undefined || Object.hasOwn(state.drafts, sessionId)
   )
@@ -98,13 +99,12 @@ export function showArtifactChat(project: string, tab: string): WorkspaceCommand
       .issues
     const at = places.projects[project]?.tabs.find((each) => each.id === tab)
     if (at?.kind !== "artifact") return
-    const { gatewayId } = parseQualifiedId(at.sessionId)
     dispatch(
       placesActions.artifactChatShown({
         project,
         tab,
         held: holdsChat(getState().workspace, at.chat.sessionId),
-        draftId: qualifyEntityId(gatewayId, newId()),
+        draftId: qualifyEntityId(at.gatewayId, newId()),
       }),
     )
   }

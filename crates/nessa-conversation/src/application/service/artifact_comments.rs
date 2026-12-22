@@ -1,8 +1,9 @@
+use super::artifact_readers::ArtifactReach;
 use super::artifacts::store_error;
-use super::{load_conversation, supervised, ConversationService};
+use super::{supervised, ConversationService};
 use crate::application::{AccessAction, AgentToolSource, ConversationCaller, ConversationError};
 use nessa_artifacts::{
-    application::{Artifact, ArtifactVersion, CommentWrite},
+    application::{ArtifactVersion, CommentWrite},
     domain::{
         anchor_admitted, anchorable, fill_reply_page, fill_thread_page, outdated, CommentAnchor,
         CommentAuthorKind, CommentChange, CommentId, CommentText, CommentThread, ReplyPage,
@@ -64,6 +65,7 @@ pub struct CommentAnswer {
 }
 
 struct CommentingAgent {
+    chat: ConversationId,
     lease: LeaseWrite,
     execution: String,
 }
@@ -93,36 +95,17 @@ impl ConversationService {
         }
     }
 
-    async fn commented(
-        &self,
-        id: &ConversationId,
-        access: &ConversationCaller,
-        reader: CommentReader,
-        action: AccessAction,
-        artifact: ArtifactId,
-    ) -> Result<Artifact, ConversationError> {
-        let record = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        if reader == CommentReader::Checked {
-            self.access()
-                .admit_to(action, &record, &access.organization_id, access.answerer())?;
-        }
-        self.linked_artifact(id, artifact).await
-    }
-
     pub async fn artifact_comments(
         &self,
-        id: ConversationId,
+        reach: ArtifactReach,
         access: ConversationCaller,
-        reader: CommentReader,
         artifact: ArtifactId,
         after: Option<u64>,
     ) -> Result<ArtifactCommentsView, ConversationError> {
         access.actor()?;
         let store = self.artifacts()?;
         let _admission = self.admit().await?;
-        self.commented(&id, &access, reader, AccessAction::ArtifactRead, artifact)
+        self.reached_artifact(AccessAction::ArtifactRead, &reach, &access, artifact)
             .await?;
         let read = store
             .comments(artifact, after.unwrap_or(0))
@@ -138,9 +121,8 @@ impl ConversationService {
 
     pub async fn artifact_replies(
         &self,
-        id: ConversationId,
+        reach: ArtifactReach,
         access: ConversationCaller,
-        reader: CommentReader,
         artifact: ArtifactId,
         thread: CommentId,
         before: u64,
@@ -148,7 +130,7 @@ impl ConversationService {
         access.actor()?;
         let store = self.artifacts()?;
         let _admission = self.admit().await?;
-        self.commented(&id, &access, reader, AccessAction::ArtifactRead, artifact)
+        self.reached_artifact(AccessAction::ArtifactRead, &reach, &access, artifact)
             .await?;
         let read = store
             .replies(artifact, thread, before)
@@ -162,14 +144,14 @@ impl ConversationService {
 
     pub async fn write_artifact_comment(
         &self,
-        id: ConversationId,
+        reach: ArtifactReach,
         access: ConversationCaller,
         actor: ConversationCaller,
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<CommentAnswer, ConversationError> {
         let by = actor.actor()?;
-        self.write_comment(id, access, (by, None), artifact, ask)
+        self.write_comment(reach, access, (by, None), artifact, ask)
             .await?
             .ok_or(ConversationError::Unavailable)
     }
@@ -190,11 +172,12 @@ impl ConversationService {
         .map_err(|_| ConversationError::InvalidInput)?;
         let actor = Self::agent_actor(source).map_err(|_| ConversationError::InvalidInput)?;
         let agent = CommentingAgent {
+            chat: source.conversation().clone(),
             lease: Self::lease_write(source, actor),
             execution: source.execution().to_owned(),
         };
         self.write_comment(
-            source.conversation().clone(),
+            ArtifactReach::Chat(source.conversation().clone(), CommentReader::Checked),
             caller,
             (by, Some(agent)),
             artifact,
@@ -205,7 +188,7 @@ impl ConversationService {
 
     async fn write_comment(
         &self,
-        id: ConversationId,
+        reach: ArtifactReach,
         access: ConversationCaller,
         writer: (ActionContext, Option<CommentingAgent>),
         artifact: ArtifactId,
@@ -214,7 +197,7 @@ impl ConversationService {
         let service = self.clone();
         supervised(async move {
             service
-                .write_admitted_comment(id, access, writer, artifact, ask)
+                .write_admitted_comment(reach, access, writer, artifact, ask)
                 .await
         })
         .await
@@ -222,7 +205,7 @@ impl ConversationService {
 
     async fn write_admitted_comment(
         &self,
-        id: ConversationId,
+        reach: ArtifactReach,
         access: ConversationCaller,
         (by, agent): (ActionContext, Option<CommentingAgent>),
         artifact: ArtifactId,
@@ -230,14 +213,9 @@ impl ConversationService {
     ) -> Result<Option<CommentAnswer>, ConversationError> {
         let store = self.artifacts()?;
         let _admission = self.admit().await?;
+        let steady = self.inner.owner_moves.steady().await;
         let listed = self
-            .commented(
-                &id,
-                &access,
-                CommentReader::Checked,
-                AccessAction::ArtifactComment,
-                artifact,
-            )
+            .admit_comment(&reach, &access, artifact, &steady)
             .await?;
         let change = match ask {
             CommentAsk::Thread {
@@ -282,8 +260,11 @@ impl ConversationService {
         };
         let written = match agent {
             None => store.comment(write).await,
-            Some(CommentingAgent { lease, .. }) => {
-                let live = self.live(&id).await.ok_or(ConversationError::Unavailable)?;
+            Some(CommentingAgent { chat, lease, .. }) => {
+                let live = self
+                    .live(&chat)
+                    .await
+                    .ok_or(ConversationError::Unavailable)?;
                 let manager = live.agent.session_manager();
                 let written = manager.while_lease_writes(&lease, store.comment(write));
                 match written.await {

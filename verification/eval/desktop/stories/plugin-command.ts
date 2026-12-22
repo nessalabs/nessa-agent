@@ -3,7 +3,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { appWorld } from "../apps.ts"
 import { CHAT_HELPER, chatsAndHelper, sideNotes } from "../chat-helper.ts"
-import { openAppsSettings, settledApps } from "../pages/apps.ts"
+import { openAppPage, uninstallApp } from "../pages/apps.ts"
 
 export default story(
   {
@@ -77,9 +77,8 @@ export default story(
       "PLUGCMD-003 open-view-is-told: the page was not loaded again",
     )
 
-    await openAppsSettings(page, abort)
-    await page.locator(`[data-installed-app-uninstall="${CHAT_HELPER}"]`).click()
-    await settledApps(page, abort, `Uninstall ${CHAT_HELPER}`)
+    await openAppPage(page, abort, CHAT_HELPER)
+    await uninstallApp(page, abort, CHAT_HELPER)
     await closeSettings(page, abort)
     await row(first).click({ button: "right" })
     await page.getByRole("menuitem", { name: "Fork" }).waitFor()

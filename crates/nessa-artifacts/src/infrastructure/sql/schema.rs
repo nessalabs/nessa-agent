@@ -101,6 +101,17 @@ CREATE TABLE comment_receipts(
     reply TEXT,
     ask TEXT NOT NULL,
     PRIMARY KEY(artifact, principal, request));
+CREATE TABLE link_receipts(
+    artifact TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    request TEXT NOT NULL,
+    action TEXT NOT NULL,
+    conversation TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    change INTEGER NOT NULL,
+    applied INTEGER NOT NULL CHECK(applied IN (0, 1)),
+    PRIMARY KEY(artifact, principal, request),
+    UNIQUE(artifact, position));
 CREATE TABLE comment_authors(principal TEXT PRIMARY KEY);
 CREATE TABLE comment_writes(
     principal TEXT NOT NULL,
@@ -231,6 +242,17 @@ CREATE TABLE comment_receipts(
     reply text,
     ask text NOT NULL,
     PRIMARY KEY(artifact, principal, request));
+CREATE TABLE link_receipts(
+    artifact text NOT NULL,
+    principal text NOT NULL,
+    request text NOT NULL,
+    action text NOT NULL,
+    conversation text NOT NULL,
+    position bigint NOT NULL,
+    change bigint NOT NULL,
+    applied bigint NOT NULL CHECK(applied IN (0, 1)),
+    PRIMARY KEY(artifact, principal, request),
+    UNIQUE(artifact, position));
 CREATE TABLE comment_authors(principal text PRIMARY KEY);
 CREATE TABLE comment_writes(
     principal text NOT NULL,

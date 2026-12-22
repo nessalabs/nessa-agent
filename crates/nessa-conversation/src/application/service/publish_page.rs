@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use super::ConversationService;
+use super::{ArtifactReach, ConversationService};
 use crate::application::{
     app_reviews::{new_review_id, ReviewAnswerer, ReviewEnd, APP_REVIEW_DEADLINE},
     drive_tools::DIRECTORY_TOOL_SERVER,
@@ -30,9 +30,8 @@ impl ConversationService {
             .ok_or("nessa_cloud_not_configured")?;
         let versions = self
             .artifact_versions(
-                &source.source,
+                &ArtifactReach::Chat(source.source.clone(), CommentReader::AdmittedByGrant),
                 &source.caller,
-                CommentReader::AdmittedByGrant,
                 &publish.artifact,
             )
             .await
