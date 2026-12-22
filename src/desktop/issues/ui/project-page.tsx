@@ -48,7 +48,7 @@ import { type TabCommand, type TabSurface, closeKeys, keysFor } from "./tab-keys
 import { type TabPages, stepTabPages } from "../model/tab-pages"
 import { loadProjectArtifacts } from "../../library"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
-import { hasHome, spaceOf } from "../model/space"
+import { hasHome, homeOf, spaceOf } from "../model/space"
 import { BrowserTab } from "./browser-tab"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, useHeldPages } from "./strip-shown"
@@ -220,7 +220,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       >
         {front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
-        ) : holdsPanes(front) ? (
+        ) : front === null && homeOf(project) === "app" ? null : holdsPanes(front) ? (
           <div className="project-chat">{panes}</div>
         ) : front.kind === "new" ? (
           <NewTab

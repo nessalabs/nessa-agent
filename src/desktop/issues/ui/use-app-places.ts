@@ -1,0 +1,28 @@
+import { useContext, useEffect, useMemo } from "react"
+import type { AppTabs } from "../../installed-apps/ui/app-tabs-context"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
+import { openAppTab } from "../adapters/store/app-tabs-commands"
+import { placesActions, selectHeldApps } from "../adapters/store/places-slice"
+import { placesEnded } from "../model/app-places"
+import { useIssuesSelector } from "./issues-selector"
+
+export function useAppPlaces(drawn: boolean): AppTabs {
+  const dispatch = useWorkspaceDispatch()
+  const { listing } = useContext(InstalledAppsContext)
+  const held = useIssuesSelector(selectHeldApps)
+  useEffect(() => {
+    if (listing.kind !== "ready") return
+    for (const appId of placesEnded(listing.apps, held))
+      dispatch(placesActions.appClosed({ appId }))
+  }, [dispatch, listing, held])
+  return useMemo(
+    () => ({
+      drawn,
+      open: (asked) => dispatch(openAppTab(asked)),
+      forget: (appId) =>
+        void dispatch(placesActions.appOpeningsAnswered({ appId, opens: [] })),
+    }),
+    [dispatch, drawn],
+  )
+}

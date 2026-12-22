@@ -21,9 +21,9 @@ Opening, closing, moving, parking and remembering tabs is one set of
 functions for all four (`src/desktop/issues/model/project-tabs.ts`), and
 which place may do what is one table (`src/desktop/issues/model/space.ts`).
 
-This change moves projects and loose tabs onto the model. The Library and
-apps keep the pages they have today, and nothing on screen changes. Showing
-the Library's tabs, and asking Cedar what an app may open, are later pieces.
+Projects, loose tabs and apps are on the model. The Library keeps the page it
+has today, and showing its tabs is a later piece. How an app is allowed a tab
+is in [an app's tabs](../desktop/app-tabs.md).
 
 ## State and events
 
@@ -38,6 +38,8 @@ answer to "what may this app open".
 | Move tabs to another Space, or take one off the pill | they move | each one not allowed stays where it is |
 | A new answer for an app | the next opening uses it | open tabs stay |
 | No answer yet for an app | | nothing opens |
+| An app's place closes | its tabs, parked tabs and answer go with it | the same |
+| A tab for a place that has closed | | nothing changes |
 
 A refused step may still put the keyboard focus back on what the Space shows,
 as a click on its tab does.

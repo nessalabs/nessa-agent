@@ -1,4 +1,5 @@
 import type { AppViewPlace } from "../../workspace/model/app-view"
+import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 
 export type SessionPhase = "none" | "opening" | "open"
 
@@ -8,6 +9,7 @@ export interface FrameCall {
   readonly method: string
   readonly params: unknown
   readonly bytes: number
+  readonly tab?: TabAsk
 }
 
 export interface BridgeLimits {
@@ -37,10 +39,19 @@ export interface BridgeState {
   readonly ended: boolean
   readonly projectId: string | undefined
   readonly listening: boolean
+  readonly pressed: boolean
+  readonly tabsDrawn: boolean
+  readonly allowed: boolean
 }
 
 export type BridgeRefusal =
-  "app_unavailable" | "app_session_closed" | "invalid_request" | "too_many_requests"
+  | "app_unavailable"
+  | "app_session_closed"
+  | "invalid_request"
+  | "too_many_requests"
+  | "app_tab_needs_press"
+  | "app_tabs_not_drawn"
+  | "unavailable"
 
 export type BridgeEvent =
   | {
@@ -61,6 +72,8 @@ export type BridgeEvent =
   | { readonly type: "documentLeft" }
   | { readonly type: "documentListening"; readonly document: number }
   | { readonly type: "project"; readonly projectId: string | undefined }
+  | { readonly type: "pressed"; readonly document: number }
+  | { readonly type: "tabsDrawn"; readonly drawn: boolean }
 
 export type BridgeAnswer =
   | { readonly kind: "result"; readonly result: unknown }
@@ -80,6 +93,13 @@ export type BridgeEffect =
       readonly document: number
       readonly context: BridgeContext
     }
+  | {
+      readonly kind: "openTab"
+      readonly tab: TabAsk
+      readonly opens: readonly TabKind[]
+    }
+  | { readonly kind: "tabRefused"; readonly code: string }
+  | { readonly kind: "tabsEnded" }
 
 export function openBridge(
   appId: string,
@@ -97,6 +117,9 @@ export function openBridge(
     ended: false,
     projectId: undefined,
     listening: false,
+    pressed: false,
+    tabsDrawn: false,
+    allowed: false,
   }
 }
 
@@ -128,13 +151,41 @@ function withinLimits(state: BridgeState, call: FrameCall): boolean {
   return bytes <= state.limits.bytes
 }
 
-function refuse(call: FrameCall, code: BridgeRefusal): BridgeEffect {
-  return {
+function refuse(call: FrameCall, code: BridgeRefusal): readonly BridgeEffect[] {
+  return answerTo(call, { kind: "error", code })
+}
+
+function answerTo(call: FrameCall, given: BridgeAnswer): readonly BridgeEffect[] {
+  const named = call.tab && given.kind === "result" ? tabKindsOf(given.result) : undefined
+  const opens = call.tab && named?.includes(call.tab.kind) ? named : undefined
+  const answer: BridgeAnswer =
+    call.tab && given.kind === "result" && opens === undefined
+      ? { kind: "error", code: "unavailable" satisfies BridgeRefusal }
+      : given
+  const post: BridgeEffect = {
     kind: "post",
     document: call.document,
     id: call.id,
-    answer: { kind: "error", code },
+    answer,
   }
+  if (!call.tab) return [post]
+  if (answer.kind === "error") return [post, { kind: "tabRefused", code: answer.code }]
+  return [post, { kind: "openTab", tab: call.tab, opens: opens ?? [] }]
+}
+
+function taken(
+  state: BridgeState,
+  call: FrameCall,
+): readonly [BridgeState, readonly BridgeEffect[]] {
+  if (state.ended) return [state, refuse(call, "app_unavailable")]
+  if (!withinLimits(state, call)) return [state, refuse(call, "too_many_requests")]
+  if (state.session === "open") {
+    return [{ ...state, sent: [...state.sent, call] }, [{ kind: "send", call }]]
+  }
+  const waiting = [...state.waiting, call]
+  return state.session === "opening"
+    ? [{ ...state, waiting }, []]
+    : [{ ...state, session: "opening", waiting }, [{ kind: "openSession" }]]
 }
 
 function contextFor(state: BridgeState): readonly BridgeEffect[] {
@@ -163,18 +214,16 @@ export function bridgeStep(
         return typeof id === "string" || typeof id === "number"
           ? [
               state,
-              [
-                refuse(
-                  {
-                    document: event.document,
-                    id,
-                    method: "",
-                    params: undefined,
-                    bytes: 0,
-                  },
-                  "invalid_request",
-                ),
-              ],
+              refuse(
+                {
+                  document: event.document,
+                  id,
+                  method: "",
+                  params: undefined,
+                  bytes: 0,
+                },
+                "invalid_request",
+              ),
             ]
           : [state, []]
       }
@@ -182,17 +231,16 @@ export function bridgeStep(
         state.waiting.some((held) => sameCall(held, call)) ||
         state.sent.some((held) => sameCall(held, call))
       ) {
-        return [state, [refuse(call, "invalid_request")]]
+        return [state, refuse(call, "invalid_request")]
       }
-      if (state.ended) return [state, [refuse(call, "app_unavailable")]]
-      if (!withinLimits(state, call)) return [state, [refuse(call, "too_many_requests")]]
-      if (state.session === "open") {
-        return [{ ...state, sent: [...state.sent, call] }, [{ kind: "send", call }]]
-      }
-      const waiting = [...state.waiting, call]
-      return state.session === "opening"
-        ? [{ ...state, waiting }, []]
-        : [{ ...state, session: "opening", waiting }, [{ kind: "openSession" }]]
+      if (call.method !== tabMethod) return taken(state, call)
+      const tab = tabAskOf(call.params)
+      if (!tab) return [state, refuse(call, "invalid_request")]
+      if (!state.pressed) return [state, refuse(call, "app_tab_needs_press")]
+      const used = { ...state, pressed: false }
+      return state.tabsDrawn
+        ? taken(used, { ...call, tab })
+        : [used, refuse({ ...call, tab }, "app_tabs_not_drawn")]
     }
     case "sessionOpened": {
       if (state.session !== "opening") return [state, []]
@@ -223,26 +271,29 @@ export function bridgeStep(
           waiting: [],
           sent: [],
           ended: state.ended || event.ended,
+          allowed: false,
         },
-        owed
-          .filter((call) => call.document === state.document)
-          .map((call) => refuse(call, code)),
+        [
+          ...owed
+            .filter((call) => call.document === state.document)
+            .flatMap((call) => refuse(call, code)),
+          ...(state.allowed ? [{ kind: "tabsEnded" } as const] : []),
+        ],
       ]
     }
     case "answered": {
-      if (!state.sent.some((held) => sameCall(held, event.call))) return [state, []]
-      const sent = state.sent.filter((held) => !sameCall(held, event.call))
-      if (event.call.document !== state.document) return [{ ...state, sent }, []]
+      const held = state.sent.find((each) => sameCall(each, event.call))
+      if (!held) return [state, []]
+      const sent = state.sent.filter((each) => each !== held)
+      if (held.document !== state.document) return [{ ...state, sent }, []]
+      const effects = answerTo(held, event.answer)
+      const opened = effects.some((effect) => effect.kind === "openTab")
+      const off = effects.some(
+        (effect) => effect.kind === "tabRefused" && effect.code === "app_tabs_off",
+      )
       return [
-        { ...state, sent },
-        [
-          {
-            kind: "post",
-            document: event.call.document,
-            id: event.call.id,
-            answer: event.answer,
-          },
-        ],
+        { ...state, sent, allowed: opened || (state.allowed && !off) },
+        off && state.allowed ? [...effects, { kind: "tabsEnded" }] : effects,
       ]
     }
     case "documentLeft":
@@ -252,9 +303,18 @@ export function bridgeStep(
           document: state.document + 1,
           waiting: [],
           listening: false,
+          pressed: false,
         },
         [],
       ]
+    case "pressed":
+      return event.document === state.document && !state.pressed
+        ? [{ ...state, pressed: true }, []]
+        : [state, []]
+    case "tabsDrawn":
+      return event.drawn === state.tabsDrawn
+        ? [state, []]
+        : [{ ...state, tabsDrawn: event.drawn }, []]
     case "documentListening": {
       if (event.document !== state.document) return [state, []]
       const next = { ...state, listening: true }

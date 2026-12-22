@@ -61,9 +61,11 @@ function world(issue?: () => Promise<{ credential: string }>) {
   return { sessions, issueCredential, connect, clients }
 }
 
+const noTabs = { open: () => {}, refused: () => {}, ended: () => {} }
+
 function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
   const posted: unknown[] = []
-  const bridge = frameBridge("student-workspace", shown, sessions, holder)
+  const bridge = frameBridge("student-workspace", shown, sessions, holder, noTabs)
   bridge.opened((message) => posted.push(message))
   return { bridge, posted }
 }
@@ -162,7 +164,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       }),
       requestId: () => "r",
     })
-    const refused = frameBridge("student-workspace", shown, refusing, "b")
+    const refused = frameBridge("student-workspace", shown, refusing, "b", noTabs)
     const answers: unknown[] = []
     refused.opened((message) => answers.push(message))
     refused.heard("x", "issue.create", { startLead: {} })
@@ -286,9 +288,75 @@ describe("the app's own context", () => {
     params: { ...shown, projectId: "ch_abcdefgh27" },
   }
 
+  function pressedPage(call: (method: string) => Promise<unknown>) {
+    const { sessions } = world()
+    const told: unknown[] = []
+    const posted: unknown[] = []
+    const bridge = frameBridge(
+      "student-workspace",
+      shown,
+      { ...sessions, call: (_app, method) => call(method) },
+      "a",
+      {
+        open: (tab, opens) => told.push({ tab, opens }),
+        refused: (code) => told.push(code),
+        ended: () => told.push("ended"),
+      },
+    )
+    bridge.opened((message) => posted.push(message))
+    bridge.tabsDrawn(true)
+    return { bridge, told, posted }
+  }
+  const askedPage = { kind: "page", url: "https://example.com/" }
+
+  it("[APPTAB-002|unit|opens-only-on-yes] opens the tab the gateway allowed, once, and forgets it when the page goes", async () => {
+    const { bridge, told } = pressedPage(async () => ({ opens: ["page", "chat"] }))
+    bridge.pressed()
+    bridge.heard(1, "tab.open", askedPage)
+    expect(told).toEqual([])
+    await settle()
+    expect(told).toEqual([{ tab: askedPage, opens: ["page", "chat"] }])
+    bridge.end()
+    expect(told.at(-1)).toBe("ended")
+  })
+
+  it("[APPTAB-002|unit|refusal-names-why] tells the page and the person the gateway's reason", async () => {
+    const { bridge, told, posted } = pressedPage(async () => {
+      throw new NessaRpcError("app_tab_not_its_own", "no")
+    })
+    bridge.pressed()
+    bridge.heard(1, "tab.open", askedPage)
+    await settle()
+    expect(told).toEqual(["app_tab_not_its_own"])
+    expect(posted).toMatchObject([
+      { id: 1, error: { data: { code: "app_tab_not_its_own" } } },
+    ])
+  })
+
+  it("[APPTAB-003|unit|unasked-is-quiet] refuses a tab nobody pressed for without telling the person", async () => {
+    const calls: string[] = []
+    const { bridge, told, posted } = pressedPage(async (method) => calls.push(method))
+    bridge.heard(1, "tab.open", askedPage)
+    await settle()
+    expect(calls).toEqual([])
+    expect(told).toEqual([])
+    expect(posted).toMatchObject([
+      { id: 1, error: { data: { code: "app_tab_needs_press" } } },
+    ])
+  })
+
+  it("[APPTAB-002|unit|replaced-page-opens-nothing] opens nothing for a page that was replaced", async () => {
+    const { bridge, told } = pressedPage(async () => ({ opens: ["page"] }))
+    bridge.pressed()
+    bridge.heard(1, "tab.open", askedPage)
+    bridge.left()
+    await settle()
+    expect(told).toEqual([])
+  })
+
   it("tells each document the app's project once it listens, and nothing secret", () => {
     const { sessions } = world()
-    const bridge = frameBridge("student-workspace", shown, sessions, "a")
+    const bridge = frameBridge("student-workspace", shown, sessions, "a", noTabs)
     const posted: unknown[] = []
     bridge.project("ch_abcdefgh27")
     bridge.opened((message) => posted.push(message))
@@ -304,7 +372,7 @@ describe("the app's own context", () => {
 
   it("tells a listening document the project once it is known", () => {
     const { sessions } = world()
-    const bridge = frameBridge("student-workspace", shown, sessions, "a")
+    const bridge = frameBridge("student-workspace", shown, sessions, "a", noTabs)
     const posted: unknown[] = []
     bridge.opened((message) => posted.push(message))
     bridge.listening()
@@ -322,6 +390,7 @@ describe("the app's own context", () => {
       { view: "aside", place: "pane" },
       sessions,
       "a",
+      noTabs,
     )
     const posted: unknown[] = []
     bridge.opened((message) => posted.push(message))

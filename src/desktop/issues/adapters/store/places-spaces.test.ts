@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { Action } from "@reduxjs/toolkit"
 import { checkReachable } from "../../../model/check-reachable"
 import { generalSpaceOf } from "../../model/general-tabs"
-import { leadTab, type NewTabChoice } from "../../model/project-tabs"
-import { appSpaceOf, librarySpace, mayOpen } from "../../model/space"
+import { leadTab, type ArrivingTab, type NewTabChoice } from "../../model/project-tabs"
+import { appSpaceOf, librarySpace, mayOpen, type AppOpening } from "../../model/space"
 import {
   followed,
   frontsUnheld,
@@ -58,6 +58,19 @@ const answers = [
   placesActions.appOpeningsAnswered({ appId: "notes", opens: ["chat"] }),
 ]
 
+const asked = (opens: readonly AppOpening[], tab: ArrivingTab, front: boolean) =>
+  placesActions.appTabOpened({ appId: "notes", opens, tab, front, draftId })
+
+const page = { kind: "page", url: "https://a.test" } as const
+const chat = { kind: "chat", sessionId: "s" } as const
+
+const appOpeners = [
+  asked(["browser", "chat"], page, true),
+  asked(["browser"], page, false),
+  asked(["browser", "chat"], chat, true),
+  asked(["browser"], chat, true),
+]
+
 interface World {
   readonly places: PlacesState
   readonly strayed: boolean
@@ -80,10 +93,11 @@ function actionsIn(space: string, most: number) {
       ...(tabCount(places) < most
         ? [
             ...openers(space),
+            ...(space === app ? appOpeners : []),
             placesActions.browserOpened({ project, url: "https://p.test" }),
           ]
         : []),
-      ...(space === app ? answers : []),
+      ...(space === app ? [...answers, placesActions.appClosed({ appId: "notes" })] : []),
       ...all.flatMap(({ space: home, tab }) => [
         placesActions.tabSelected({ project: home, tab: tab.id, draftId }),
         placesActions.tabClosed({ project: home, tab: tab.id, draftId }),
@@ -112,7 +126,7 @@ function stepWith(reduce: Reduce) {
     const strayed = spaces.some((space) => {
       const held = new Set(tabsOf(before, space).tabs.map((tab) => tab.id))
       return tabsOf(after, space).tabs.some(
-        (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before.apps),
+        (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, after.apps),
       )
     })
     return {
@@ -124,6 +138,15 @@ function stepWith(reduce: Reduce) {
 }
 
 function refused(places: PlacesState, action: Action): boolean {
+  if (placesActions.appTabOpened.match(action)) {
+    const { opens, tab } = action.payload
+    const arrives = !tabsOf(places, app).tabs.some((each) =>
+      tab.kind === "page"
+        ? each.kind === "browser" && each.url === tab.url
+        : each.kind === "chat" && each.sessionId === tab.sessionId,
+    )
+    return arrives && !opens.includes(tab.kind === "page" ? "browser" : "chat")
+  }
   if (placesActions.spaceMerged.match(action)) {
     const { from, into } = action.payload
     const { tabs } = tabsOf(places, from)

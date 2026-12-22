@@ -237,6 +237,25 @@ export function openBrowser(
   return select(addPage(state, url, seq, priv, origin), browserTabId(seq))
 }
 
+export type ArrivingTab =
+  | { readonly kind: "page"; readonly url: string }
+  | { readonly kind: "chat"; readonly sessionId: string }
+
+export function arrive(
+  state: ProjectTabs,
+  tab: ArrivingTab,
+  seq: number,
+  front: boolean,
+): ProjectTabs {
+  if (tab.kind === "page") {
+    const opened = openBrowser(state, tab.url, seq)
+    return front ? opened : { ...opened, front: state.front }
+  }
+  const id = chatTabId(tab.sessionId)
+  const opened = ensure(state, { kind: "chat", id, sessionId: tab.sessionId })
+  return front ? select(opened, id) : opened
+}
+
 export function openHistory(state: ProjectTabs): ProjectTabs {
   return select(ensure(state, { kind: "history", id: "history" }), "history")
 }

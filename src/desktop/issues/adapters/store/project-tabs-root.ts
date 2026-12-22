@@ -77,6 +77,8 @@ const movesTabs = isAnyOf(
   placesActions.parkedHidden,
   placesActions.parkedUnparked,
   placesActions.splitToTab,
+  placesActions.appTabOpened,
+  placesActions.appClosed,
 )
 
 const opens = isAnyOf(
@@ -99,6 +101,7 @@ const opens = isAnyOf(
 const namesItsTab = isAnyOf(
   placesActions.tabSelected,
   placesActions.browserOpened,
+  placesActions.appTabOpened,
   placesActions.newTabChosen,
   placesActions.parkedUnparked,
   placesActions.parkedShown,

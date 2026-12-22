@@ -1,0 +1,209 @@
+import assert from "node:assert/strict"
+import { createHash, randomUUID } from "node:crypto"
+import { story, waitFor } from "../../src/index.ts"
+import { closeSettings } from "../../src/window-settings.ts"
+import { AGENT, appWorld } from "../apps.ts"
+import { openAppPage, uninstallApp } from "../pages/apps.ts"
+
+const APP = "semester-notes"
+const TITLE = "Semester notes"
+const SITE = "https://nessa.test/"
+
+const html = `<!doctype html><html><body>
+<output id="run"></output><output id="said"></output><output id="project"></output>
+<button id="page">Open the site</button><button id="chat">Open my chat</button>
+<button id="other">Open another chat</button><button id="twice">Open two</button>
+<button id="late">Open by itself</button><input id="which" />
+<script>
+var next = 0, asked = {}, said = document.getElementById("said")
+document.getElementById("run").textContent = Math.random().toString(36).slice(2)
+function open(tab) {
+  next += 1
+  asked[next] = tab.kind
+  parent.postMessage({ jsonrpc: "2.0", id: next, method: "nessa/call",
+    params: { method: "tab.open", params: tab } }, "*")
+}
+var site = { kind: "page", url: "${SITE}" }
+function chat() { return { kind: "chat", conversationId: document.getElementById("which").value } }
+document.getElementById("page").onclick = function () { open(site) }
+document.getElementById("chat").onclick = function () { open(chat()) }
+document.getElementById("other").onclick = function () { open(chat()) }
+document.getElementById("twice").onclick = function () { open(site); open(site) }
+document.getElementById("late").onclick = function () {
+  setTimeout(function () { open(site); setTimeout(function () { open(site) }, 50) }, 0)
+}
+addEventListener("message", function (event) {
+  var told = event.data
+  if (!told) return
+  if (told.method === "nessa/app-context")
+    document.getElementById("project").textContent = told.params.projectId || ""
+  if (asked[told.id] === undefined) return
+  said.textContent += told.error ? told.error.message + " " : told.result.opens.join("+") + " "
+  delete asked[told.id]
+})
+parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
+</script></body></html>`
+
+function semesterNotes() {
+  const manifest = {
+    schemaVersion: 1,
+    appId: APP,
+    packageVersion: "1.0.0",
+    entrypoint: "index.html",
+    icon: null,
+    requestedCapabilities: ["tabs"],
+    views: [{ id: "home", title: "Semester", places: ["sidebar"] }],
+    assets: [
+      {
+        path: "index.html",
+        sizeBytes: Buffer.byteLength(html),
+        sha256: createHash("sha256").update(html).digest("hex"),
+      },
+    ],
+  }
+  return {
+    manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
+    assets: [{ path: "index.html", bytes: Buffer.from(html).toString("base64") }],
+  }
+}
+
+export default story(
+  {
+    rule: "APPTAB-004",
+    scenario: "opens-in-the-apps-place",
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    world: appWorld(),
+  },
+  async ({ people, abort }) => {
+    const owner = await people.owner.client()
+    const pkg = semesterNotes()
+    const review = await owner.apps.review(pkg)
+    await owner.apps.install(pkg, review.digest, randomUUID())
+    await owner.apps.setMounted(APP, true, randomUUID())
+    const project = (await owner.apps.installed()).find((app) => app.appId === APP)?.setup
+      ?.projectId
+    assert.ok(project, "setup made the app's own project")
+    const own = randomUUID()
+    await owner.conversation.create({
+      conversationId: own,
+      agent: AGENT,
+      channelId: project,
+    })
+    const elsewhere = randomUUID()
+    await owner.conversation.create({ conversationId: elsewhere, agent: AGENT })
+
+    const opened = await people.owner.window("chromium", { host: "desktop" })
+    const { page } = opened
+    await page.setViewportSize({ width: 1280, height: 860 })
+    await page.evaluate(() =>
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+    )
+    await page.reload()
+    const row = page.locator(".issues-side").getByText(TITLE, { exact: true }).first()
+    await row.click()
+    const home = page.locator(`[data-app-home="${APP}"]`)
+    const inside = home
+      .frameLocator(`iframe[data-mounted-app-frame="${APP}"]`)
+      .frameLocator("iframe")
+    const tabs = page.locator(".project-tabs [role=tab]")
+    const said = (what: string) =>
+      waitFor(
+        () => inside.locator("#said").textContent(),
+        (text) => text?.trim() === what,
+        abort,
+        `the page to be told ${what}`,
+      )
+    const press = (id: string) => inside.locator(`#${id}`).click()
+    const back = async () => {
+      await tabs.first().click()
+      await home.waitFor()
+    }
+
+    await waitFor(
+      () => inside.locator("#project").textContent(),
+      (told) => told === project,
+      abort,
+      "the page to be told its project",
+    )
+    const run = await inside.locator("#run").textContent()
+    assert.ok(run)
+
+    await press("page")
+    await home.waitFor({ state: "hidden" })
+    await said("page+chat")
+    await waitFor(
+      () => tabs.count(),
+      (count) => count === 2,
+      abort,
+      "the site's tab",
+    )
+    await back()
+    await press("page")
+    await home.waitFor({ state: "hidden" })
+    assert.equal(
+      await tabs.count(),
+      2,
+      "APPTAB-004: a page already open is brought forward, not opened twice",
+    )
+
+    await back()
+    await inside.locator("#which").fill(own)
+    await press("chat")
+    await home.waitFor({ state: "hidden" })
+    await page.locator("article[data-pane-key] textarea").first().waitFor()
+    assert.equal(await tabs.count(), 3)
+    await back()
+    assert.equal(
+      await inside.locator("#run").textContent(),
+      run,
+      "APPTAB-004 page-keeps-running: the app's page was never loaded again",
+    )
+
+    await inside.locator("#which").fill(elsewhere)
+    await press("other")
+    const told = page.getByText(`${TITLE} couldn’t open a tab`)
+    await told.waitFor()
+    await said("page+chat page+chat page+chat app_tab_not_its_own")
+    assert.equal(
+      await tabs.count(),
+      3,
+      "APPTAB-001 tab-not-its-own: a chat outside its project opens nothing",
+    )
+
+    await press("twice")
+    await home.waitFor({ state: "hidden" })
+    await back()
+    await waitFor(
+      () => inside.locator("#said").textContent(),
+      (text) => text?.includes("app_tab_needs_press") === true,
+      abort,
+      "the second ask on one press to be refused",
+    )
+
+    await owner.apps.setPermission(APP, "tabs", false, randomUUID())
+    await waitFor(
+      async () => {
+        await press("page")
+        return inside.locator("#said").textContent()
+      },
+      (text) => text?.includes("app_tabs_off") === true,
+      abort,
+      "an opening to be refused once the permission is off",
+    )
+    await page.getByText(/isn’t allowed to open tabs/).waitFor()
+    assert.equal(await tabs.count(), 3, "tabs already open stay")
+    assert.equal(await inside.locator("#run").textContent(), run)
+
+    await openAppPage(page, abort, APP)
+    await uninstallApp(page, abort, APP)
+    await closeSettings(page, abort)
+    await row.waitFor({ state: "detached" })
+    await home.waitFor({ state: "detached" })
+    assert.equal(
+      await tabs.count(),
+      0,
+      "APPTAB-005 uninstall-closes-the-place: its tabs went with it",
+    )
+    assert.deepEqual(opened.errors(), [])
+  },
+)
