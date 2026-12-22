@@ -5,10 +5,10 @@ kind: statechart
 status: proposed
 parent: gateway
 summary: The cloud keeps one signed account key record; a device decides on the
-  newest record it accepted, saves its change before it sends it and names the
-  revision it was decided on; shutting a device out makes a new key, and a
-  vault's new recovery code stays marked until the cloud holds its lock and no
-  longer the old one.
+  newest record it accepted and names the revision it was decided on; shutting a
+  device out makes a new key, a vault's new recovery code stays marked until the
+  cloud holds its lock and no longer the old one, and a device remembers for
+  which record it finished locking the artifact keys again.
 sources:
   - crates/nessa-account-key-core/src/reading.rs
   - crates/nessa-account-key-core/src/upkeep.rs
@@ -19,18 +19,20 @@ model:
   config: tla/services/gateway/AccountKeyKeeping.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T09:22:06.170Z
+  date: 2026-12-22T10:06:53.139Z
   config: tla/services/gateway/AccountKeyKeeping.cfg
-  modelDigest: b9a4bb820d5e901d2e90416f3bf3fb86ee9609ce95689b37cae282ddc1d89e5f
-  states: 555
+  modelDigest: 3ea4ead3f9703eeb99bfb8ea89b572c561f36c4fd1b7fa0ae65b548bb8412eaa
+  states: 1447
   held:
     - TypeOK
     - OneFirstKey
     - SomebodyCanGoOn
     - ShutOutStaysOut
     - NeverDecidesOnOlder
+    - NeverForgetsHowFar
     - UnmarkedMeansStored
     - NewCodeIsKept
+    - SettledMeansLocked
   broke: []
   unchecked: []
 ---
@@ -45,18 +47,27 @@ be lost, and the service can show an old record.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Settled
-    Settled --> Saved: decide on the newest accepted record, save the change here
-    Saved --> Saved: no answer, send the same change again
-    Saved --> Settled: the record holds this change
-    Saved --> Settled: another change came first, drop it and decide again
+    [*] --> Reading
+    Reading --> Sent: decide on the newest accepted record, name its revision
+    Sent --> Done: the record holds this change
+    Sent --> Reading: no answer, or another change came first
+    Done --> [*]
 ```
 
-The change is saved with everything needed to go on, a new account secret
-included, before it is sent. So a crash never leaves a record in the cloud
-that nobody can open. A record is accepted only when its signature is right
-and it is no older than what this device has seen. A new account key is
-accepted only through the signatures that link it to the one before.
+A change is not saved here. A device that crashed or got no answer reads the
+record again, finds its change there or decides anew. It can always open the
+new key, because each record carries the older secrets locked for the newest
+one, and names the device. Only the very first secret is saved before it is
+sent: no earlier key leads to it.
+
+Each attempt to shut a device out makes its own new secret. The service may
+have kept an attempt it never stored, and that one still names devices that
+are removed later.
+
+A record is accepted only when its signature is right and it is no older than
+what this device has seen, also when the device was shut out in between. A new
+account key is accepted only through the signatures that link it to the one
+before.
 
 ## The recovery code
 
@@ -79,33 +90,49 @@ again. A marked vault never takes the older code from the cloud.
 ## Upkeep
 
 After every read, one step is chosen from what is stored, so it can stop
-anywhere and go on: send a saved change, lock for this vault's code, clear the
-mark, take the stored code, lock the artifact keys again, or rest. Artifact
-keys follow the contract's own order (KEYS-014): a new version, copies sealed
-with it, copies signed again, then the old version removed.
+anywhere and go on: lock for this vault's code, clear the mark, take the stored
+code, lock the artifact keys again, or rest. Artifact keys follow the
+contract's own order (KEYS-014): a new version, copies sealed with it, copies
+signed again, then the old version removed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unsettled: just let in
+    Unsettled --> Settled: every artifact key is locked for the record the run started with
+    Settled --> Unsettled: a new account key, or server access changed
+```
+
+Every device works this out from the record itself, so a device can finish
+what a lost one started.
 
 ## Rules the model checks
 
-Two devices, one record, lost answers, crashes and old reads.
+Up to three devices, one record, lost answers, crashes, old reads and changes
+the service kept. Each run looks at one part, so all of it stays small enough
+to check.
 
 | Rule | Meaning |
 |---|---|
 | `OneFirstKey` | Two devices that make the first key at once end with one. |
 | `SomebodyCanGoOn` | While a key is stored, a device named in it can open it and go on from it. |
-| `ShutOutStaysOut` | A device that was shut out is in no later record and knows no later secret, unless it is let in again. |
+| `ShutOutStaysOut` | A device that was shut out never had the secret of the current record in its hands, not even from a change that was never stored. |
 | `NeverDecidesOnOlder` | A device decides on nothing older than what it accepted. |
+| `NeverForgetsHowFar` | A device that was shut out still knows the newest record it saw. |
 | `UnmarkedMeansStored` | A vault without the mark has a code the cloud has held. |
 | `NewCodeIsKept` | A marked vault keeps the code the person was just shown. |
+| `SettledMeansLocked` | A device says it finished only when the artifact keys are locked for that record. |
 
 Each control in
 [account-key-keeping.mjs](../../../../scripts/state-docs/probes/account-key-keeping.mjs)
-takes one of these away and breaks a rule. Two more show that a device can be
-shut out and that both vaults can end with a second code.
+takes one of these away and breaks a rule. Three more show that a device can be
+shut out, that both vaults can end with a second code, and that a device that
+was shut out can get back in.
 
 ## Left out
 
 - Starting over after every device and the code are lost. The person removes
-  their copies first, and the service checks that (KEYS-013).
+  their copies first, and the service checks that (KEYS-013). No Nessa app
+  offers it, and the devices of the old account refuse the new one.
 - Several devices let in at once. Each is its own change to the record.
 - Two vaults with new codes that both wait: the later one stored wins, and the
   other vault takes it once its own mark is cleared.

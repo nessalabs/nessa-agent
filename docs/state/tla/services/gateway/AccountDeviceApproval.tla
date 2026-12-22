@@ -9,13 +9,14 @@
 \* searched for a value of its own that gives the number the other device
 \* already has. It can aim only when it knows everything the other number is
 \* made of, so only after the other nonce was sent. A guess without aiming is
-\* one in a million and is left out here.
+\* one in a million for each answer O gives. So O counts its answers, and the
+\* service cannot make it forget one by ending an approval early.
 \* N keeps the first answer it reads and only then shows its nonce. O keeps
 \* the first promise it reads and only then answers. What a device kept is
 \* saved before it speaks, so a restart cannot make it take a second value.
 EXTENDS Naturals
 
-CONSTANTS MaxRestarts
+CONSTANTS MaxRestarts, MaxAnswers
 
 SaveBeforeSpeaking == TRUE
 KeepFirst == TRUE
@@ -23,6 +24,7 @@ CheckPromise == TRUE
 ShowAfterAnswer == TRUE
 NewDeviceConfirms == TRUE
 CheckOpened == TRUE
+CountEveryAnswer == TRUE
 
 VARIABLES
   promise,   \* what O holds as N's promise
@@ -34,14 +36,17 @@ VARIABLES
   lock,      \* whom O locked the account secret for
   joined,    \* which account N believes it is in
   closed,    \* the approval is over: expired or closed by either side
-  restarts
+  restarts,
+  kept,      \* the answers O still counts
+  answers    \* the answers O really gave, only to state a rule
 vars == <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, lock, joined,
-          closed, restarts>>
+          closed, restarts, kept, answers>>
 
 \* "none": nothing held. "real": the honest value. "forged": the service's
 \* own value, chosen without knowing the other number. "aimed": the service's
-\* own value, searched for until both numbers are the same.
-Value == {"none", "real", "forged", "aimed"}
+\* own value, searched for until both numbers are the same. "old": O's real
+\* answer in an approval that is over for O.
+Value == {"none", "real", "forged", "aimed", "old"}
 
 TypeOK ==
   /\ promise \in {"none", "real", "forged"}
@@ -54,6 +59,8 @@ TypeOK ==
   /\ joined \in {"none", "account", "service"}
   /\ closed \in BOOLEAN
   /\ restarts \in 0..MaxRestarts
+  /\ kept \in 0..MaxAnswers
+  /\ answers \in 0..(MaxAnswers + 1)
 
 Init ==
   /\ promise = "none"
@@ -66,6 +73,8 @@ Init ==
   /\ joined = "none"
   /\ closed = FALSE
   /\ restarts = 0
+  /\ kept = 0
+  /\ answers = 0
 
 SameNumber ==
   /\ answer # "none"
@@ -81,14 +90,31 @@ OReadsPromise(value) ==
   /\ ~closed
   /\ promise = "none"
   /\ promise' = value
-  /\ UNCHANGED <<answer, shown, nSpoke, oSpoke, nConfirmed, lock, joined, closed, restarts>>
+  /\ UNCHANGED <<answer, shown, nSpoke, oSpoke, nConfirmed, lock, joined, closed, restarts, kept, answers>>
 
 OAnswers ==
   /\ ~closed
   /\ promise # "none"
   /\ ~oSpoke
+  /\ kept < MaxAnswers
+  /\ answers <= MaxAnswers
   /\ oSpoke' = TRUE
+  /\ kept' = kept + 1
+  /\ answers' = answers + 1
   /\ UNCHANGED <<promise, answer, shown, nSpoke, nConfirmed, lock, joined, closed, restarts>>
+
+\* The service says this approval is over and shows O another one in the new
+\* device's name.
+ServiceStartsAnother ==
+  /\ ~closed
+  /\ oSpoke
+  /\ lock = "none"
+  /\ promise' = "none"
+  /\ shown' = "none"
+  /\ oSpoke' = FALSE
+  /\ answer' = IF answer = "real" THEN "old" ELSE Missed(answer)
+  /\ kept' = IF CountEveryAnswer THEN kept ELSE kept - 1
+  /\ UNCHANGED <<nSpoke, nConfirmed, lock, joined, closed, restarts, answers>>
 
 \* The service knows O's number as soon as O has spoken and it has settled
 \* what O will be shown, and needs N's nonce to aim at it.
@@ -102,14 +128,14 @@ NReadsAnswer(value) ==
   /\ value = "aimed" => CanAimAnswer
   /\ answer' = value
   /\ shown' = Missed(shown)
-  /\ UNCHANGED <<promise, nSpoke, oSpoke, nConfirmed, lock, joined, closed, restarts>>
+  /\ UNCHANGED <<promise, nSpoke, oSpoke, nConfirmed, lock, joined, closed, restarts, kept, answers>>
 
 NShows ==
   /\ ~closed
   /\ ~nSpoke
   /\ ShowAfterAnswer => answer # "none"
   /\ nSpoke' = TRUE
-  /\ UNCHANGED <<promise, answer, shown, oSpoke, nConfirmed, lock, joined, closed, restarts>>
+  /\ UNCHANGED <<promise, answer, shown, oSpoke, nConfirmed, lock, joined, closed, restarts, kept, answers>>
 
 \* A forged key and nonce fit a promise made for them. One searched for after
 \* the promise does not.
@@ -123,7 +149,7 @@ OReadsShown(value) ==
                      \/ value = "forged" /\ promise = "forged"
   /\ shown' = value
   /\ answer' = Missed(answer)
-  /\ UNCHANGED <<promise, nSpoke, oSpoke, nConfirmed, lock, joined, closed, restarts>>
+  /\ UNCHANGED <<promise, nSpoke, oSpoke, nConfirmed, lock, joined, closed, restarts, kept, answers>>
 
 \* The person looks at both screens and confirms only equal numbers.
 PersonConfirmsOnN ==
@@ -132,14 +158,14 @@ PersonConfirmsOnN ==
   /\ nSpoke
   /\ SameNumber
   /\ nConfirmed' = TRUE
-  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, lock, joined, closed, restarts>>
+  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, lock, joined, closed, restarts, kept, answers>>
 
 PersonConfirmsOnO ==
   /\ ~closed
   /\ lock = "none"
   /\ SameNumber
   /\ lock' = IF shown = "real" THEN "new_device" ELSE "service"
-  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, joined, closed, restarts>>
+  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, joined, closed, restarts, kept, answers>>
 
 \* Anyone can lock a secret of their own for N's public key, so the service
 \* can hand N a lock whenever it likes. N may finish after the approval is
@@ -150,14 +176,14 @@ NOpens(whose) ==
   /\ nSpoke
   /\ NewDeviceConfirms => nConfirmed
   /\ whose = "account" => lock = "new_device"
-  /\ CheckOpened => (whose = "account") = (answer = "real")
+  /\ CheckOpened => (whose = "account") = (answer \in {"real", "old"})
   /\ joined' = whose
-  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, lock, closed, restarts>>
+  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, lock, closed, restarts, kept, answers>>
 
 Close ==
   /\ ~closed
   /\ closed' = TRUE
-  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, lock, joined, restarts>>
+  /\ UNCHANGED <<promise, answer, shown, nSpoke, oSpoke, nConfirmed, lock, joined, restarts, kept, answers>>
 
 \* Saved values survive. Otherwise the device forgets what it read, though it
 \* already spoke, and reads again.
@@ -168,7 +194,7 @@ NRestarts ==
   /\ answer' = IF SaveBeforeSpeaking THEN answer ELSE "none"
   /\ nConfirmed' = (SaveBeforeSpeaking /\ nConfirmed)
   /\ shown' = IF SaveBeforeSpeaking THEN shown ELSE Missed(shown)
-  /\ UNCHANGED <<promise, nSpoke, oSpoke, lock, joined, closed>>
+  /\ UNCHANGED <<promise, nSpoke, oSpoke, lock, joined, closed, kept, answers>>
 
 ORestarts ==
   /\ restarts < MaxRestarts
@@ -177,11 +203,12 @@ ORestarts ==
   /\ promise' = IF SaveBeforeSpeaking THEN promise ELSE "none"
   /\ shown' = IF SaveBeforeSpeaking THEN shown ELSE "none"
   /\ answer' = IF SaveBeforeSpeaking THEN answer ELSE Missed(answer)
-  /\ UNCHANGED <<nSpoke, oSpoke, nConfirmed, lock, joined, closed>>
+  /\ UNCHANGED <<nSpoke, oSpoke, nConfirmed, lock, joined, closed, kept, answers>>
 
 Next ==
   \/ \E value \in {"real", "forged"}: OReadsPromise(value)
   \/ OAnswers
+  \/ ServiceStartsAnother
   \/ \E value \in {"real", "forged", "aimed"}: NReadsAnswer(value)
   \/ NShows
   \/ \E value \in {"real", "forged", "aimed"}: OReadsShown(value)
@@ -199,6 +226,9 @@ NobodyEverJoins == joined # "account"
 
 \* The account secret is never locked for the service.
 OnlyTheNewDeviceIsLetIn == lock # "service"
+
+\* The service gets no more blind guesses than this at the number.
+FewGuesses == answers <= MaxAnswers
 
 \* N never ends up in an account the service made for it.
 NeverInAStrangersAccount == joined # "service"

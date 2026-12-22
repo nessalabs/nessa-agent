@@ -8,11 +8,11 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, KeptStore,
-    KeyDirectory, KeyReaders, KeySecret, LockedCopies, Outcome, PeopleStore, Person, RecoveryCodes,
-    Session, Sessions, StoreProblem, VaultCode, World,
+    AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Initiator,
+    KeptStore, KeyDirectory, KeyReaders, KeySecret, LockedCopies, Outcome, PeopleStore, Person,
+    RecoveryCodes, Session, Sessions, StoreProblem, VaultCode, World,
 };
-use nessa_account_key::domain::{Kept, KeyServiceProblem};
+use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{StandInDirectory, StandInKeyService};
 use nessa_account_key_core::CopyLock;
 use nessa_cloud_sealing::{public_half, Entropy, SealingProblem, SealingSecret};
@@ -117,6 +117,11 @@ impl Vault {
             half: half(number),
             needs_locking: true,
         });
+    }
+
+    pub fn knows(&self, account: &str, person: &str) -> bool {
+        let key = (account.to_owned(), person.to_owned());
+        self.people.lock().unwrap().contains_key(&key)
     }
 
     pub fn code(&self) -> Option<VaultCode> {
@@ -235,6 +240,7 @@ impl RecoveryCodes for Vault {
 pub struct Copies {
     pub stored: Mutex<BTreeMap<String, (String, CopyLock<String>)>>,
     pub fail: AtomicBool,
+    pub bad: Mutex<Vec<String>>,
     pub pause: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
 }
 
@@ -287,7 +293,14 @@ impl LockedCopies for CopiesOf {
         from: &KeySecret,
         to: &KeySecret,
     ) -> Result<(), KeyServiceProblem> {
-        if self.copies.fail.load(Ordering::SeqCst) {
+        let bad = self
+            .copies
+            .bad
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|one| one == artifact);
+        if bad || self.copies.fail.load(Ordering::SeqCst) {
             return Err(KeyServiceProblem::Unavailable);
         }
         let pause = self.copies.pause.lock().unwrap().take();
@@ -435,6 +448,35 @@ impl Device {
             clock: self.clock.clone(),
             entropy: Arc::new(OsEntropy),
         })
+    }
+
+    pub async fn key(&self, id: &str) -> Result<KeySecret, AccountKeyProblem> {
+        let found = self.keys().artifact_key_for(Initiator::Upkeep, id, None);
+        found.await.map(|(key, _)| key)
+    }
+
+    pub async fn new_key(&self) -> KeySecret {
+        self.key(&key_id()).await.unwrap()
+    }
+
+    pub fn sign_in(&self) {
+        *self.session.0.lock().unwrap() = Some(Session {
+            account: self.account.clone(),
+            device: self.name.clone(),
+        });
+    }
+
+    pub fn becomes_at_next_read(&self, other: &Self) {
+        let next = other.session.0.lock().unwrap().clone();
+        let session = self.session.clone();
+        self.directory
+            .at_next_read(move || *session.0.lock().unwrap() = next);
+    }
+
+    pub fn sign_out_at_next_read(&self) {
+        let session = self.session.clone();
+        self.directory
+            .at_next_read(move || *session.0.lock().unwrap() = None);
     }
 
     pub fn sign_out(&self) {

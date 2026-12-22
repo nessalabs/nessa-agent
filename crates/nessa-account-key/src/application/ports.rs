@@ -218,7 +218,20 @@ pub enum Action {
     },
     LockForRecoveryCode,
     TakeRecoveryCode,
-    LockKeysAgain,
+    ClearRecoveryMark,
+    GetIn,
+    DropAccountKey,
+    LockKeyAgain {
+        key: String,
+    },
+    LeaveOutPerson {
+        key: String,
+        person: String,
+    },
+    TrustPerson {
+        person: String,
+        version: u32,
+    },
     MakeArtifactKey {
         key: String,
     },

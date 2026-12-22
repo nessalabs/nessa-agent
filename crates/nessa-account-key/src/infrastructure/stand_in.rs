@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
@@ -18,11 +19,10 @@ use serde_json::Value;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::application::{Clock, KeyDirectory};
-use crate::domain::{follows, halves_of, KeyServiceProblem};
+use crate::domain::{follows, halves_of, KeyServiceProblem, APPROVAL_LASTS_MS};
 
 type Answer<Value> = Result<Value, KeyServiceProblem>;
 
-const APPROVAL_LASTS_MS: u64 = 10 * 60 * 1000;
 const PAGE: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +46,8 @@ pub enum Lie {
     Answer(ApprovalAnswer),
     Promise(String),
     Shown(ApprovalShown),
+    Approvals(Vec<Approval>),
+    NoServersListed,
 }
 
 #[derive(Clone)]
@@ -69,6 +71,8 @@ struct Stored {
     requests: BTreeMap<String, (Value, Value)>,
     made: u64,
     in_use: Vec<KeyRef>,
+    holds_back: bool,
+    held_back: Vec<AccountKey>,
 }
 
 pub struct StandInKeyService {
@@ -83,6 +87,18 @@ pub struct StandInDirectory {
     lie: Mutex<Lie>,
     gate: Arc<Semaphore>,
     waiting: Notify,
+    answers_given: AtomicUsize,
+    saves_sent: AtomicUsize,
+    pause: Mutex<Option<Arc<Pause>>>,
+    at_read: Mutex<Option<Hook>>,
+}
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+#[derive(Default)]
+pub struct Pause {
+    pub reached: Notify,
+    pub go_on: Notify,
 }
 
 pub struct Held {
@@ -109,6 +125,10 @@ impl StandInKeyService {
             lie: Mutex::default(),
             gate: Arc::new(Semaphore::new(1)),
             waiting: Notify::new(),
+            answers_given: AtomicUsize::new(0),
+            saves_sent: AtomicUsize::new(0),
+            pause: Mutex::default(),
+            at_read: Mutex::default(),
         })
     }
 
@@ -134,6 +154,14 @@ impl StandInKeyService {
             .unwrap_or_default()
     }
 
+    pub fn hold_back_saves(&self, holds_back: bool) {
+        hold(&self.stored).holds_back = holds_back;
+    }
+
+    pub fn held_back(&self) -> Vec<AccountKey> {
+        hold(&self.stored).held_back.clone()
+    }
+
     pub fn use_versions(&self, in_use: Vec<KeyRef>) {
         hold(&self.stored).in_use = in_use;
     }
@@ -146,6 +174,31 @@ impl StandInDirectory {
 
     pub fn tell(&self, lie: Lie) {
         *hold(&self.lie) = lie;
+    }
+
+    pub fn answers_given(&self) -> usize {
+        self.answers_given.load(Ordering::SeqCst)
+    }
+
+    pub fn pause_at_make(&self) -> Arc<Pause> {
+        let pause = Arc::new(Pause::default());
+        *hold(&self.pause) = Some(pause.clone());
+        pause
+    }
+
+    pub fn at_next_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *hold(&self.at_read) = Some(Box::new(hook));
+    }
+
+    fn reads(&self) {
+        let hook = hold(&self.at_read).take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    pub fn saves_sent(&self) -> usize {
+        self.saves_sent.load(Ordering::SeqCst)
     }
 
     pub async fn hold_answers(&self) -> Held {
@@ -340,6 +393,10 @@ fn save_account_key(
         locks: request.locks.clone(),
         signature: request.signature.clone(),
     };
+    if stored.holds_back {
+        stored.held_back.push(record);
+        return Err(KeyServiceProblem::SlowDown { seconds: 1 });
+    }
     history.push(record.clone());
     Ok(record)
 }
@@ -475,6 +532,7 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn save_account_key(&self, request: &SaveAccountKeyRequest) -> Answer<AccountKey> {
+        self.saves_sent.fetch_add(1, Ordering::SeqCst);
         self.once("account", &request.request_id, request, |stored, _| {
             save_account_key(stored, &self.account, request)
         })
@@ -486,6 +544,7 @@ impl KeyDirectory for StandInDirectory {
         account: &str,
         version: Option<u32>,
     ) -> Answer<Option<AccountPublicKey>> {
+        self.reads();
         self.answers(|stored, _| {
             Ok(stored.accounts.get(account).and_then(|history| {
                 history
@@ -500,6 +559,9 @@ impl KeyDirectory for StandInDirectory {
 
     async fn approvals(&self) -> Answer<Vec<Approval>> {
         let lie = hold(&self.lie).clone();
+        if let Lie::Approvals(listed) = lie {
+            return Ok(listed);
+        }
         self.answers(|stored, now| {
             Ok(stored
                 .approvals
@@ -570,6 +632,7 @@ impl KeyDirectory for StandInDirectory {
         approval: &str,
         request: &AnswerApprovalRequest,
     ) -> Answer<Approval> {
+        self.answers_given.fetch_add(1, Ordering::SeqCst);
         self.once(approval, &request.request_id, request, |stored, now| {
             stored.moves(&self.account, approval, request.revision, now, |one| {
                 if one.device == request.answer.by {
@@ -629,6 +692,7 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn artifact_keys(&self, after: Option<&str>) -> Answer<OwnedKeyPage> {
+        let hides = matches!(*hold(&self.lie), Lie::NoServersListed);
         self.answers(|stored, _| {
             let all: Vec<_> = stored
                 .keys
@@ -643,7 +707,18 @@ impl KeyDirectory for StandInDirectory {
             let page: Vec<_> = rest.by_ref().take(PAGE).collect();
             let next = rest.next().and(page.last()).map(|one| name(one));
             Ok(OwnedKeyPage {
-                items: page.into_iter().map(owned).collect(),
+                items: page
+                    .into_iter()
+                    .map(owned)
+                    .map(|one| OwnedKey {
+                        server_access: if hides {
+                            ServerAccess::Off
+                        } else {
+                            one.server_access
+                        },
+                        ..one
+                    })
+                    .collect(),
                 next,
             })
         })
@@ -651,6 +726,7 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn artifact_key(&self, key: &str, version: Option<u32>) -> Answer<Option<ArtifactKey>> {
+        self.reads();
         let lie = hold(&self.lie).clone();
         let hides = matches!(lie, Lie::NoArtifactKeyOnce);
         if hides {
@@ -679,6 +755,11 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn make_artifact_key(&self, request: &MakeArtifactKeyRequest) -> Answer<ArtifactKey> {
+        let pause = hold(&self.pause).take();
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.go_on.notified().await;
+        }
         self.once("artifacts", &request.request_id, request, |stored, _| {
             let newest = stored
                 .keys

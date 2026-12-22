@@ -12,12 +12,17 @@ decisions in `nessa-account-key-core`.
 | Show who has a key, and the code to compare with a person | `people_with_key`, `check_code` |
 | Sign or check a cloud copy | `sign_copy`, `copy_is_signed` |
 | Drop a key once nothing uses it | `remove_artifact_key` |
+| Trust a person whose key changed | `trust_person_again`, with the code the two people compared |
 | Wait for the key | `ready`: the account key version, or nothing while locked, signed out or not let in |
 | Let a device in | `ask_to_be_let_in` and `confirm_number` there, `approvals` and `let_in` here |
 | Finish what a change left | `keep_up`, until it rests |
 
-`artifact_key_for` can be asked again with the same id and gives the same key. It answers
+`artifact_key_for` can be asked again with the same id and gives the same key. Pass the
+`KeySeen` it gave last time, or `None` the first time, and save the new one. It answers
 `KeyChanging` while keys are being replaced: wait for `keep_up` and ask again.
+`copy_is_signed` answers the same for a copy that still waits to be signed again.
+
+A person whose key changed gives `PersonChanged` with the new code to compare.
 
 `check_code` follows Signal's numeric fingerprint: SHA-512, 5,200 rounds, 30 digits.
 

@@ -7,7 +7,7 @@ mod reading;
 mod upkeep;
 
 pub use joining::Joining;
-pub use letting_in::LettingIn;
+pub use letting_in::{may_answer, LettingIn};
 pub use lock_again::{
     next_lock_again_step, CopyLock, KeyVersionLock, LockAgain, LockAgainStep, Wanted,
 };

@@ -32,7 +32,7 @@ impl Draft {
 
     #[must_use]
     pub fn revision(&self) -> u64 {
-        self.base.unwrap_or(0) + 1
+        self.base.unwrap_or(0).saturating_add(1)
     }
 
     pub fn sign(
@@ -209,7 +209,11 @@ pub fn next_version(
     without: &str,
 ) -> Result<Draft, SealingProblem> {
     let account = &record.public_key.account;
-    let version = record.public_key.version + 1;
+    let version = record
+        .public_key
+        .version
+        .checked_add(1)
+        .ok_or(SealingProblem::Malformed)?;
     let before = AccountKeys::of(secret)?;
     let after = AccountKeys::of(next)?.halves();
     let mut key = public_key(account, version, &after, None);

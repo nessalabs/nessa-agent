@@ -1,9 +1,9 @@
 mod support;
 
-use nessa_account_key::application::{Outcome, Status};
+use nessa_account_key::application::{Outcome, Status, Upkept};
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
-use nessa_cloud_contract::{AccountKeyHalves, ApprovalAnswer, ApprovalShown};
+use nessa_cloud_contract::{AccountKeyHalves, Approval, ApprovalAnswer, ApprovalShown};
 use nessa_cloud_sealing::{to_text, AccountKeys as KeyPairs, AccountSecret};
 use support::{account, caller, lets_in, numbers, Cloud, OsEntropy};
 
@@ -37,6 +37,11 @@ async fn spec_acctkey_011_both_devices_show_the_same_number_and_the_new_one_gets
         .confirm_number(caller(), &approval, &there)
         .await
         .unwrap();
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Changing
+    );
+    assert_eq!(desktop.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
     assert_eq!(laptop.secret(), desktop.secret());
     assert_eq!(desktop.keys().devices().await.unwrap().len(), 2);
@@ -171,6 +176,11 @@ async fn spec_acctkey_011_restarts_and_lost_answers_do_not_break_an_approval() {
         laptop.restart();
     }
     desktop.restart();
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Changing
+    );
+    assert_eq!(desktop.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
 }
 
@@ -259,6 +269,11 @@ async fn spec_acctkey_012_a_strangers_account_is_refused_after_the_numbers_match
     );
     assert_eq!(desktop.secret(), None);
     desktop.directory.tell(Lie::None);
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Changing
+    );
+    assert_eq!(desktop.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
     assert_eq!(desktop.secret(), laptop.secret());
 }
@@ -327,7 +342,7 @@ async fn spec_acctkey_018_nothing_happens_while_locked_signed_out_or_unaudited()
 async fn spec_acctkey_018_signing_out_while_waiting_keeps_nothing_for_the_next_person() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;
-    let before = laptop.vault.kept(&laptop.account).keys_left;
+    let before = laptop.vault.kept(&laptop.account).keys_left();
     let held = laptop.directory.hold_answers().await;
     let ((), changed) = tokio::join!(
         async {
@@ -338,7 +353,7 @@ async fn spec_acctkey_018_signing_out_while_waiting_keeps_nothing_for_the_next_p
         laptop.keys().set_server_access(caller(), true)
     );
     assert_eq!(changed, Err(AccountKeyProblem::NotConnected));
-    assert_eq!(laptop.vault.kept(&laptop.account).keys_left, before);
+    assert_eq!(laptop.vault.kept(&laptop.account).keys_left(), before);
     assert_eq!(cloud.service.history(&laptop.account).len(), 1);
 }
 
@@ -369,4 +384,108 @@ async fn spec_acctkey_012_a_promise_or_name_of_another_shape_is_not_kept() {
             cause: "approval_not_found"
         })
     ));
+}
+
+#[tokio::test]
+async fn spec_acctkey_022_ending_approvals_early_gives_the_service_no_more_guesses() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let mut answers = 0;
+    for round in 0..5_u64 {
+        for gone in [true, false] {
+            let asked: Vec<_> = (0..20)
+                .map(|number| Approval::Asked {
+                    approval: format!(
+                        "approval_{:032x}",
+                        round * 100 + number + u64::from(gone) * 50
+                    ),
+                    device: support::device(2),
+                    revision: 1,
+                    expires_at_ms: support::START_MS + 1,
+                    promise: format!("sha256:{}", "ab".repeat(32)),
+                })
+                .collect();
+            laptop.directory.tell(Lie::Approvals(asked.clone()));
+            let _ = laptop.keys().approvals().await;
+            let over = asked
+                .into_iter()
+                .map(|one| match one {
+                    Approval::Asked {
+                        approval, device, ..
+                    } => Approval::Closed {
+                        approval,
+                        device,
+                        revision: 2,
+                        expires_at_ms: support::START_MS + 1,
+                    },
+                    other => other,
+                })
+                .collect();
+            laptop.directory.tell(Lie::Approvals(over));
+            let _ = laptop.keys().approvals().await;
+            answers = laptop.directory.answers_given();
+        }
+        cloud.clock.pass_ms(1000);
+    }
+    assert_eq!(answers, 8);
+    cloud.clock.pass_ms(TEN_MINUTES_MS);
+    laptop.directory.tell(Lie::None);
+    let desktop = cloud.device(1, 2, None);
+    lets_in(&laptop, &desktop).await;
+}
+
+#[tokio::test]
+async fn spec_acctkey_012_a_finished_approval_is_not_trusted_a_second_time() {
+    for writes in 0..6 {
+        let cloud = Cloud::new();
+        let laptop = cloud.first_device(1, 1, 1).await;
+        let desktop = cloud.device(1, 2, None);
+        let (approval, here, there) = numbers(&laptop, &desktop).await;
+        laptop
+            .keys()
+            .let_in(caller(), &approval, &here)
+            .await
+            .unwrap();
+        desktop.vault.fail_after(Some(writes));
+        let _ = desktop
+            .keys()
+            .confirm_number(caller(), &approval, &there)
+            .await;
+        desktop.vault.fail_after(None);
+        let _ = desktop
+            .keys()
+            .confirm_number(caller(), &approval, &there)
+            .await;
+        desktop.keys().status().await.unwrap();
+        let spare = cloud.device(1, 3, None);
+        lets_in(&laptop, &spare).await;
+        desktop.keys().status().await.unwrap();
+        let newest = desktop.vault.kept(&desktop.account).newest;
+        desktop.directory.tell(Lie::OldAccountKey(2));
+        assert!(desktop.keys().status().await.is_err());
+        assert_eq!(desktop.vault.kept(&desktop.account).newest, newest);
+        assert!(desktop.vault.kept(&desktop.account).joining.is_none());
+    }
+}
+
+#[tokio::test]
+async fn spec_acctkey_012_an_approval_that_met_a_stranger_ends_by_itself() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let elsewhere = Cloud::new();
+    let stranger = elsewhere.first_device(1, 3, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let (approval, _, there) = numbers(&laptop, &desktop).await;
+    let theirs = elsewhere.service.history(&stranger.account).pop().unwrap();
+    desktop.directory.tell(Lie::AccountKey(Box::new(theirs)));
+    assert!(desktop
+        .keys()
+        .confirm_number(caller(), &approval, &there)
+        .await
+        .is_err());
+    cloud.clock.pass_ms(2 * TEN_MINUTES_MS);
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Missing
+    );
 }

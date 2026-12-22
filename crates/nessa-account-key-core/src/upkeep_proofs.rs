@@ -2,7 +2,6 @@ use crate::{next_upkeep_step, StoredRecovery, Upkeep, UpkeepStep};
 
 fn any() -> Upkeep {
     Upkeep {
-        change_waits: kani::any(),
         is_in: kani::any(),
         vault_has_code: kani::any(),
         needs_locking: kani::any(),
@@ -19,7 +18,6 @@ fn any() -> Upkeep {
 fn proof_acctkey_008_the_mark_goes_only_when_this_vaults_code_is_stored() {
     let now = any();
     let step = next_upkeep_step(now);
-    kani::cover!(step == UpkeepStep::SendTheChange);
     kani::cover!(step == UpkeepStep::LockForThisVaultsCode);
     kani::cover!(step == UpkeepStep::ClearTheMark);
     kani::cover!(step == UpkeepStep::TakeTheStoredCode);
@@ -32,8 +30,8 @@ fn proof_acctkey_008_the_mark_goes_only_when_this_vaults_code_is_stored() {
         assert!(now.stored == StoredRecovery::Another);
         assert!(!now.vault_has_code || !now.needs_locking);
     }
-    if step != UpkeepStep::SendTheChange && step != UpkeepStep::Rest {
-        assert!(now.is_in && !now.change_waits);
+    if step != UpkeepStep::Rest {
+        assert!(now.is_in);
     }
 }
 
@@ -42,9 +40,8 @@ fn proof_acctkey_008_upkeep_ends() {
     let mut now = any();
     kani::assume(!(now.stored == StoredRecovery::ThisVaults && !now.vault_has_code));
     let mut steps = 0;
-    while steps < 5 {
+    while steps < 4 {
         match next_upkeep_step(now) {
-            UpkeepStep::SendTheChange => now.change_waits = false,
             UpkeepStep::LockForThisVaultsCode => now.stored = StoredRecovery::ThisVaults,
             UpkeepStep::ClearTheMark => now.needs_locking = false,
             UpkeepStep::TakeTheStoredCode => {

@@ -7,7 +7,6 @@ pub enum StoredRecovery {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Upkeep {
-    pub change_waits: bool,
     pub is_in: bool,
     pub vault_has_code: bool,
     pub needs_locking: bool,
@@ -17,7 +16,6 @@ pub struct Upkeep {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpkeepStep {
-    SendTheChange,
     LockForThisVaultsCode,
     ClearTheMark,
     TakeTheStoredCode,
@@ -27,9 +25,6 @@ pub enum UpkeepStep {
 
 #[must_use]
 pub fn next_upkeep_step(now: Upkeep) -> UpkeepStep {
-    if now.change_waits {
-        return UpkeepStep::SendTheChange;
-    }
     if !now.is_in {
         return UpkeepStep::Rest;
     }

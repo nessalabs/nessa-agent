@@ -38,6 +38,9 @@ export const probes = [
   without("CheckOpened", "Trust whatever secret the lock holds", [
     "NeverInAStrangersAccount",
   ]),
+  without("CountEveryAnswer", "Forget an answer when the service ends the approval", [
+    "FewGuesses",
+  ]),
   {
     document: approval,
     name: "An honest approval lets the new device in",

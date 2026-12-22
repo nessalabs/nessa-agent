@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::routing::any;
 use axum::Router;
 use nessa_account_key::application::{Initiator, KeyDirectory, Status, Upkept};
-use nessa_account_key::domain::{KeyServiceProblem, NextSecret};
+use nessa_account_key::domain::{Kept, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
@@ -161,9 +161,10 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
             made.push(
                 laptop
                     .keys()
-                    .artifact_key_for(Initiator::Upkeep, &support::key_id())
+                    .artifact_key_for(Initiator::Upkeep, &support::key_id(), None)
                     .await
                     .unwrap()
+                    .0
                     .key,
             );
         }
@@ -303,9 +304,10 @@ async fn a_whole_life_runs_over_the_network() {
     let there = desktop.keys_over(served(desktop.directory.clone()).await);
     here.create(caller()).await.unwrap();
     let key = here
-        .artifact_key_for(Initiator::Upkeep, &support::key_id())
+        .artifact_key_for(Initiator::Upkeep, &support::key_id(), None)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     let asked = there.ask_to_be_let_in(caller()).await.unwrap();
     here.approvals().await.unwrap();
     let number = there
@@ -324,6 +326,7 @@ async fn a_whole_life_runs_over_the_network() {
         .confirm_number(caller(), &asked.approval, &number)
         .await
         .unwrap();
+    assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
     assert_eq!(there.status().await.unwrap().status, Status::Ready);
     there.remove_device(caller(), &laptop.name).await.unwrap();
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
@@ -337,9 +340,9 @@ async fn a_whole_life_runs_over_the_network() {
 
 #[test]
 fn no_secret_is_printed() {
-    let next = NextSecret {
-        version: 1,
-        secret: nessa_cloud_sealing::AccountSecret::from_bytes(zeroize::Zeroizing::new([171; 32])),
-    };
+    let mut next = Kept::new(&OsEntropy).unwrap();
+    next.first = Some(nessa_cloud_sealing::AccountSecret::from_bytes(
+        zeroize::Zeroizing::new([171; 32]),
+    ));
     assert!(!format!("{next:?}").contains("171"));
 }

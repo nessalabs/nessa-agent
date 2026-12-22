@@ -1,7 +1,7 @@
-use nessa_account_key_core::{Joining, LettingIn, Seen};
+use nessa_account_key_core::{may_answer, Joining, LettingIn, Seen};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
-    AskForApprovalRequest, CloseApprovalRequest, ServerAccess, ShowApprovalRequest,
+    AskForApprovalRequest, CloseApprovalRequest, ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{
     approval_number, approval_promise, from_text_32, public_half, to_text, AccountKeys as KeyPairs,
@@ -14,10 +14,8 @@ use super::{
 };
 use crate::domain::{
     earlier_secret, has_hex, new_id, with_device, AccountKeyProblem, Answered, Kept, KeptJoining,
-    KeptLettingIn, KeyServiceProblem, DEVICE_PREFIX,
+    KeptLettingIn, KeyServiceProblem, APPROVAL_LASTS_MS, DEVICE_PREFIX,
 };
-
-const APPROVAL_LASTS_MS: u64 = 10 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JoiningView {
@@ -216,6 +214,18 @@ fn joining_view(open: &Open) -> Result<Option<JoiningView>, AccountKeyProblem> {
     }))
 }
 
+fn ends(kept: &mut Kept, approval: &str) {
+    for one in &mut kept.letting_in {
+        one.over |= one.approval == approval;
+    }
+}
+
+fn finished_for(kept: &Kept, now: &In) -> bool {
+    kept.settled.is_some_and(|settled| {
+        settled.seen.version == now.version() && settled.server_access == now.has_servers()
+    })
+}
+
 impl AccountKeys {
     pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
@@ -226,12 +236,12 @@ impl AccountKeys {
         let found = self.refresh(&mut open).await?;
         if let Some(now) = found {
             return Ok(StatusView {
-                status: if open.kept.keys_left {
-                    Status::Changing
-                } else {
+                status: if finished_for(&open.kept, &now) {
                     Status::Ready
+                } else {
+                    Status::Changing
                 },
-                server_access: Some(now.record.server_access == ServerAccess::On),
+                server_access: Some(now.has_servers()),
                 joining: None,
             });
         }
@@ -466,33 +476,33 @@ impl AccountKeys {
         let Joining::Answered { answer, .. } = &joining.progress else {
             return Ok(());
         };
-        let now = self.world.clock.now_ms();
+        if self.world.clock.now_ms() >= joining.expires_at_ms + APPROVAL_LASTS_MS {
+            return self.stop_joining(open).await;
+        }
         let trusted = Seen {
             version: answer.version,
             revision: 0,
         };
-        let found = match self.world.directory.account_key().await? {
-            Some(record) => self.accept(open, (trusted, answer.halves), record).await?,
-            None => None,
-        };
-        let Some(In { record, secret }) = found else {
-            if now >= joining.expires_at_ms + APPROVAL_LASTS_MS {
-                return self.stop_joining(open).await;
-            }
+        let Some(record) = self.world.directory.account_key().await? else {
             return Ok(());
         };
-        let answered = earlier_secret(&record, &secret, answer.version)?;
+        let Ok(found) = self.check(open, (trusted, answer.halves), record).await? else {
+            return Ok(());
+        };
+        let answered = earlier_secret(&found.record, &found.secret, answer.version)?;
         let opened = Answered {
             halves: KeyPairs::of(&answered)?.halves(),
             ..answer.clone()
         };
         if !joining.progress.is_in_with(&opened) {
-            self.tells(None);
-            open.kept.shut_out();
-            self.stop_joining(open).await?;
             return Err(AccountKeyProblem::NotTrusted);
         }
-        self.stop_joining(open).await
+        let session = open.session.clone();
+        self.audited(&session, Initiator::Upkeep, Action::GetIn, async {
+            self.goes_on_with(open, found).await
+        })
+        .await
+        .map(|_| ())
     }
 
     pub async fn approvals(&self) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
@@ -502,7 +512,9 @@ impl AccountKeys {
         let listed = self.world.directory.approvals().await?;
         let time = self.world.clock.now_ms();
         let before = open.kept.letting_in.len();
-        open.kept.letting_in.retain(|one| time < one.expires_at_ms);
+        open.kept
+            .letting_in
+            .retain(|one| time < one.counts_until_ms);
         if open.kept.letting_in.len() != before {
             self.save(&open).await?;
         }
@@ -515,6 +527,7 @@ impl AccountKeys {
         open.kept
             .letting_in
             .iter()
+            .filter(|one| !one.over && time < one.expires_at_ms)
             .map(|one| {
                 Ok(ApprovalView {
                     approval: one.approval.clone(),
@@ -538,9 +551,13 @@ impl AccountKeys {
             .letting_in
             .iter()
             .position(|one| one.approval == record.approval);
+        if at.is_some_and(|at| open.kept.letting_in[at].over) {
+            return Ok(());
+        }
         match (record.step, at) {
             (Step::Asked(promise), None) => {
-                if open.kept.letting_in.len() >= Kept::MOST_LETTING_IN {
+                let counted = open.kept.letting_in.iter().map(|one| one.counts_until_ms);
+                if !may_answer(counted, time, Kept::MOST_LETTING_IN) {
                     return Ok(());
                 }
                 let halves = KeyPairs::of(&now.secret)?.halves();
@@ -548,6 +565,8 @@ impl AccountKeys {
                     approval: record.approval,
                     device: record.device,
                     expires_at_ms: record.expires_at_ms.min(time + APPROVAL_LASTS_MS),
+                    counts_until_ms: time + APPROVAL_LASTS_MS,
+                    over: false,
                     answer_request: new_id(&*self.world.entropy, "request_")?,
                     answer: Answered {
                         by: open.session.device.clone(),
@@ -578,11 +597,11 @@ impl AccountKeys {
                 self.save(open).await
             }
             (Step::Closed, Some(at)) => {
-                open.kept.letting_in.remove(at);
+                open.kept.letting_in[at].over = true;
                 self.save(open).await
             }
             (Step::Answered(answer), Some(at)) if answer.by != open.session.device => {
-                open.kept.letting_in.remove(at);
+                open.kept.letting_in[at].over = true;
                 self.save(open).await
             }
             (Step::Answered(_), Some(_))
@@ -617,9 +636,7 @@ impl AccountKeys {
         {
             Ok(_) => Ok(()),
             Err(KeyServiceProblem::Changed { .. } | KeyServiceProblem::NotFound) => {
-                open.kept
-                    .letting_in
-                    .retain(|kept| kept.approval != one.approval);
+                ends(&mut open.kept, &one.approval);
                 self.save(open).await
             }
             Err(problem) => Err(problem.into()),
@@ -639,7 +656,7 @@ impl AccountKeys {
             .kept
             .letting_in
             .iter()
-            .find(|one| one.approval == approval)
+            .find(|one| one.approval == approval && !one.over)
             .cloned();
         self.audited(
             &session,
@@ -678,9 +695,7 @@ impl AccountKeys {
                     )?))
                 })
                 .await?;
-                open.kept
-                    .letting_in
-                    .retain(|kept| kept.approval != approval);
+                ends(&mut open.kept, approval);
                 self.save(&open).await
             },
         )
@@ -702,12 +717,12 @@ impl AccountKeys {
                     .kept
                     .letting_in
                     .iter()
-                    .any(|one| one.approval == approval)
+                    .any(|one| one.approval == approval && !one.over)
                 {
                     return Err(AccountKeyProblem::ApprovalNotFound);
                 }
                 self.close(approval).await?;
-                open.kept.letting_in.retain(|one| one.approval != approval);
+                ends(&mut open.kept, approval);
                 self.save(&open).await
             },
         )

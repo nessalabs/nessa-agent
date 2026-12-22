@@ -16,11 +16,10 @@ use super::{
 use crate::domain::{
     devices_of, first_record, follows, halves_of, new_id, next_version, own_secret, same_key,
     with_device, with_server_access, AccountKeyProblem, Draft, Held, Kept, KeyServiceProblem,
-    NextSecret,
+    Settled, LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND,
 };
 
 const MOST_TRIES: usize = 4;
-const MOST_VERSIONS_BEHIND: u32 = 256;
 
 pub struct World {
     pub sessions: Arc<dyn Sessions>,
@@ -72,6 +71,36 @@ pub(super) struct Open {
 pub(super) struct In {
     pub(super) record: AccountKey,
     pub(super) secret: AccountSecret,
+}
+
+impl In {
+    pub(super) fn version(&self) -> u32 {
+        self.record.public_key.version
+    }
+
+    pub(super) fn has_servers(&self) -> bool {
+        self.record.server_access == ServerAccess::On
+    }
+
+    pub(super) fn settled(&self) -> Settled {
+        Settled {
+            seen: seen_in(&self.record),
+            server_access: self.has_servers(),
+        }
+    }
+}
+
+pub(super) struct Here {
+    pub(super) session: Session,
+    pub(super) generation: u64,
+    pub(super) now: In,
+}
+
+pub(super) fn seen_in(record: &AccountKey) -> Seen {
+    Seen {
+        version: record.public_key.version,
+        revision: record.revision,
+    }
 }
 
 impl From<StoreProblem> for AccountKeyProblem {
@@ -143,10 +172,50 @@ impl AccountKeys {
         })
     }
 
-    pub(super) async fn save(&self, open: &Open) -> Result<(), AccountKeyProblem> {
-        if self.world.sessions.current().as_ref() != Some(&open.session) {
-            return Err(AccountKeyProblem::NotConnected);
+    pub(super) fn still(
+        &self,
+        session: &Session,
+        generation: u64,
+    ) -> Result<(), AccountKeyProblem> {
+        let problem = if self.world.kept.generation() != Some(generation) {
+            AccountKeyProblem::VaultLocked
+        } else if self.world.sessions.current().as_ref() != Some(session) {
+            AccountKeyProblem::NotConnected
+        } else {
+            return Ok(());
+        };
+        self.tells(None);
+        Err(problem)
+    }
+
+    pub(super) async fn here(&self) -> Result<Here, AccountKeyProblem> {
+        let _turn = self.turn.lock().await;
+        let mut open = self.open().await?;
+        let now = self.is_in(&mut open).await?;
+        Ok(Here {
+            session: open.session,
+            generation: open.generation,
+            now,
+        })
+    }
+
+    pub(super) async fn settles(
+        &self,
+        here: &Here,
+        settled: Option<Settled>,
+    ) -> Result<(), AccountKeyProblem> {
+        let _turn = self.turn.lock().await;
+        self.still(&here.session, here.generation)?;
+        let mut open = self.open().await?;
+        if open.kept.held.is_none() || open.kept.settled == settled {
+            return Ok(());
         }
+        open.kept.settled = settled;
+        self.save(&open).await
+    }
+
+    pub(super) async fn save(&self, open: &Open) -> Result<(), AccountKeyProblem> {
+        self.still(&open.session, open.generation)?;
         Ok(self
             .world
             .kept
@@ -198,7 +267,11 @@ impl AccountKeys {
         if newest - version > MOST_VERSIONS_BEHIND {
             return Ok(false);
         }
+        let started = self.world.clock.now_ms();
         while version < newest {
+            if self.world.clock.now_ms().saturating_sub(started) > LONGEST_CHAIN_MS {
+                return Err(KeyServiceProblem::Unavailable.into());
+            }
             let next = if version + 1 == newest {
                 record.public_key.clone()
             } else {
@@ -217,15 +290,19 @@ impl AccountKeys {
         Ok(true)
     }
 
-    pub(super) async fn accept(
+    pub(super) async fn check(
         &self,
-        open: &mut Open,
+        open: &Open,
         trusted: (Seen, Halves),
         record: AccountKey,
-    ) -> Result<Option<In>, AccountKeyProblem> {
+    ) -> Result<Result<In, Seen>, AccountKeyProblem> {
         let account = open.session.account.clone();
         if record.public_key.account != account {
             return Err(AccountKeyProblem::NotTrusted);
+        }
+        let now = seen_in(&record);
+        if open.kept.went_past(now) {
+            return Err(KeyServiceProblem::Unavailable.into());
         }
         let (seen, halves) = trusted;
         let offered = halves_of(&record.public_key)?;
@@ -253,58 +330,79 @@ impl AccountKeys {
         if !same_key(&record, &offered)? {
             return Err(AccountKeyProblem::NotTrusted);
         }
-        let Some(secret) = own_secret(&record, &open.session.device, &open.kept.sealing)? else {
-            self.tells(None);
-            open.kept.shut_out();
-            self.save(open).await?;
-            return Ok(None);
-        };
-        let now = Seen {
-            version: record.public_key.version,
-            revision: record.revision,
-        };
+        Ok(
+            match own_secret(&record, &open.session.device, &open.kept.sealing)? {
+                Some(secret) => Ok(In { record, secret }),
+                None => Err(now),
+            },
+        )
+    }
+
+    pub(super) async fn accept(
+        &self,
+        open: &mut Open,
+        trusted: (Seen, Halves),
+        record: AccountKey,
+    ) -> Result<Option<In>, AccountKeyProblem> {
+        match self.check(open, trusted, record).await? {
+            Ok(found) => self.goes_on_with(open, found).await.map(Some),
+            Err(seen) => {
+                self.tells(None);
+                let session = open.session.clone();
+                self.audited(&session, Initiator::Upkeep, Action::DropAccountKey, async {
+                    open.kept.shut_out(seen);
+                    self.save(open).await
+                })
+                .await?;
+                Ok(None)
+            }
+        }
+    }
+
+    pub(super) async fn goes_on_with(
+        &self,
+        open: &mut Open,
+        found: In,
+    ) -> Result<In, AccountKeyProblem> {
+        self.still(&open.session, open.generation)?;
+        let now = seen_in(&found.record);
         if open.kept.held.as_ref().map(|held| held.seen) != Some(now) {
             open.kept.holds(Held {
-                secret: secret.clone(),
+                secret: found.secret.clone(),
                 seen: now,
             });
             self.save(open).await?;
         }
         self.tells(Some(now.version));
-        Ok(Some(In { record, secret }))
+        Ok(found)
     }
 
-    async fn finds_own_new_key(
+    async fn finds_own_first_key(
         &self,
         open: &mut Open,
         record: &AccountKey,
     ) -> Result<Option<(Seen, Halves)>, AccountKeyProblem> {
-        let Some(next) = open.kept.next.clone() else {
+        let Some(first) = open.kept.first.clone() else {
             return Ok(None);
         };
-        if open.kept.held.is_some() || record.public_key.version < next.version {
-            return Ok(None);
-        }
-        let mine = KeyPairs::of(&next.secret)?.halves();
-        let stored = if record.public_key.version == next.version {
-            Some(record.public_key.clone())
+        let mine = KeyPairs::of(&first)?.halves();
+        let stored = if record.public_key.version == 1 {
+            record.public_key.clone()
         } else {
             self.world
                 .directory
-                .account_public_key(&open.session.account, Some(next.version))
+                .account_public_key(&open.session.account, Some(1))
                 .await?
+                .ok_or(KeyServiceProblem::Malformed)?
         };
-        let stored = stored.ok_or(KeyServiceProblem::Malformed)?;
         if halves_of(&stored)? == mine {
-            return Ok(Some((
-                Seen {
-                    version: next.version,
-                    revision: 0,
-                },
-                mine,
-            )));
+            let seen = Seen {
+                version: 1,
+                revision: 0,
+            };
+            return Ok(Some((seen, mine)));
         }
-        open.kept.next = None;
+        open.kept.first = None;
         self.save(open).await?;
         Ok(None)
     }
@@ -314,14 +412,17 @@ impl AccountKeys {
         let trusted = match &open.kept.held {
             Some(held) => Some((held.seen, KeyPairs::of(&held.secret)?.halves())),
             None => match &record {
-                Some(record) => self.finds_own_new_key(open, record).await?,
+                Some(record) => self.finds_own_first_key(open, record).await?,
                 None => None,
             },
         };
         match (record, trusted) {
             (Some(record), Some(trusted)) => self.accept(open, trusted, record).await,
             (None, Some(_)) => Err(KeyServiceProblem::Unavailable.into()),
-            (_, None) => Ok(None),
+            (_, None) => {
+                self.still(&open.session, open.generation)?;
+                Ok(None)
+            }
         }
     }
 
@@ -377,21 +478,12 @@ impl AccountKeys {
         Err(KeyServiceProblem::Unavailable.into())
     }
 
-    async fn next_secret(
-        &self,
-        open: &mut Open,
-        version: u32,
-    ) -> Result<AccountSecret, AccountKeyProblem> {
-        if let Some(next) = &open.kept.next {
-            if next.version == version {
-                return Ok(next.secret.clone());
-            }
+    async fn first_secret(&self, open: &mut Open) -> Result<AccountSecret, AccountKeyProblem> {
+        if let Some(first) = &open.kept.first {
+            return Ok(first.clone());
         }
         let secret = AccountSecret::random(&*self.world.entropy)?;
-        open.kept.next = Some(NextSecret {
-            version,
-            secret: secret.clone(),
-        });
+        open.kept.first = Some(secret.clone());
         self.save(open).await?;
         Ok(secret)
     }
@@ -417,7 +509,7 @@ impl AccountKeys {
                     .current(open.generation)
                     .await?
                     .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-                let secret = self.next_secret(&mut open, 1).await?;
+                let secret = self.first_secret(&mut open).await?;
                 let mine = public_half(&open.kept.sealing)?;
                 let draft = first_record(
                     &*self.world.entropy,
@@ -427,7 +519,10 @@ impl AccountKeys {
                     &code.half,
                 )?;
                 match self.send(&mut open, draft, &secret).await? {
-                    Some(_) => Ok(()),
+                    Some(made) => {
+                        open.kept.settled = Some(made.settled());
+                        self.save(&open).await
+                    }
                     None => match self.refresh(&mut open).await? {
                         Some(_) => Ok(()),
                         None => Err(AccountKeyProblem::AlreadyExists),
@@ -463,11 +558,10 @@ impl AccountKeys {
                         .account_key()
                         .await?
                         .ok_or(AccountKeyProblem::Missing)?;
-                    let secret = opened_with_code(&record, &session.account, &code)?;
-                    if open.kept.next.is_some() {
-                        open.kept.next = None;
-                        self.save(&open).await?;
+                    if open.kept.went_past(seen_in(&record)) {
+                        return Err(KeyServiceProblem::Unavailable.into());
                     }
+                    let secret = opened_with_code(&record, &session.account, &code)?;
                     let draft = with_device(
                         &*self.world.entropy,
                         &record,
@@ -476,8 +570,7 @@ impl AccountKeys {
                         &mine,
                     )?;
                     if self.send(&mut open, draft, &secret).await?.is_some() {
-                        open.kept.joining = None;
-                        return self.save(&open).await;
+                        return Ok(());
                     }
                 }
                 Err(KeyServiceProblem::Unavailable.into())
@@ -525,9 +618,7 @@ impl AccountKeys {
                     if devices_of(&now.record).count() == 1 {
                         return Err(AccountKeyProblem::LastDevice);
                     }
-                    let next = self
-                        .next_secret(&mut open, now.record.public_key.version + 1)
-                        .await?;
+                    let next = AccountSecret::random(&*self.world.entropy)?;
                     let draft = next_version(
                         &*self.world.entropy,
                         &now.record,
@@ -564,9 +655,6 @@ impl AccountKeys {
             Initiator::Person(caller),
             Action::SetServerAccess { on },
             async {
-                self.is_in(&mut open).await?;
-                open.kept.keys_left = true;
-                self.save(&open).await?;
                 self.change(&mut open, |now| {
                     Ok((now.record.server_access != wanted)
                         .then(|| with_server_access(&now.record, wanted)))

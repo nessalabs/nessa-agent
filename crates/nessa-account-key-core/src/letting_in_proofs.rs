@@ -1,4 +1,4 @@
-use crate::LettingIn;
+use crate::{may_answer, LettingIn};
 
 #[kani::proof]
 fn proof_acctkey_002_the_first_promise_and_what_fits_it_stay() {
@@ -25,4 +25,17 @@ fn proof_acctkey_001_nobody_is_let_in_without_an_equal_number_in_time() {
     kani::cover!(let_in.is_some());
     kani::cover!(let_in.is_none());
     assert_eq!(let_in.is_some(), same && now < expires && promise == shown);
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn proof_acctkey_022_no_more_answers_than_allowed_count_at_once() {
+    let until: [u64; 3] = kani::any();
+    let now = kani::any();
+    let most: usize = kani::any();
+    let may = may_answer(until, now, most);
+    kani::cover!(may);
+    kani::cover!(!may && most > 0);
+    let counted = until.iter().filter(|until| now < **until).count();
+    assert_eq!(may, counted + 1 <= most);
 }
