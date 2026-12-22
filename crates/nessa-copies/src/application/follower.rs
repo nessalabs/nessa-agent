@@ -397,6 +397,9 @@ impl Copies {
     }
 
     async fn compare(&self, signed_in: &SignedIn, run: u64) -> Result<(), Halt> {
+        if self.open_run(signed_in).await? != Some(run) {
+            return Err(Halt::CopiesStopped);
+        }
         let whole = |problem| Halt::from(problem).whole_computer();
         let mut in_cloud: HashMap<String, u64> = HashMap::new();
         let mut pages = Pages::at_most(MOST_COPY_PAGES);

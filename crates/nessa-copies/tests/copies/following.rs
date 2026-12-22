@@ -263,6 +263,30 @@ async fn copies_stopped_from_another_device_turn_off_here() {
 }
 
 #[tokio::test]
+async fn a_stop_from_another_device_is_noticed_when_nothing_changes_here() {
+    for artifacts in [0, 1] {
+        let world = World::new();
+        for number in 0..artifacts {
+            world
+                .source
+                .write(PERSON, &format!("a{number}"), vec![number]);
+        }
+        let copies = turn_on(&world).await;
+        let desk = signed_in(ME, DESK);
+        let service = &world.ports.service;
+        service.stop_copies(&desk, 1, "stop-it").await.unwrap();
+        world.clock.advance(7 * 60 * 60 * 1000);
+        settle(&copies).await;
+        assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+        assert!(!world.cloud.is_open(DESK));
+        assert_eq!(
+            world.causes().await.last().unwrap(),
+            "copies: on -> off (stopped_elsewhere)"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_run_started_again_elsewhere_is_taken_over() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);

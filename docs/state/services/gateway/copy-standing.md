@@ -74,8 +74,8 @@ The cloud remembers a request for seven days. A start older than that isn't
 repeated: the gateway takes the run from the list of open shelves. If the shelf
 is closed, another device may have stopped it, so copies turn off.
 
-When the cloud refuses with `copies_stopped`, the gateway asks which shelves are
-open. A closed one was stopped from another device, so copies turn off here too.
+When the cloud refuses with `copies_stopped`, or a comparison finds that the
+recorded run isn't the open one, the gateway asks which shelves are open. A closed one was stopped from another device, so copies turn off here too.
 An open one with another run was started again elsewhere, so this gateway starts
 too and compares every copy.
 

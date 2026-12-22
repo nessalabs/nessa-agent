@@ -86,9 +86,9 @@ the copies of a computer that is off.
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
   Model rules: gateway-copy-follower#CatchesUp
   Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
-- **COPY-004**: Copies stopped from another device turn off here too, and stay off until the person turns them on.
+- **COPY-004**: Copies stopped from another device turn off here too, at the next save or the next comparison, within 6 hours, also when there is nothing to send. They stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
-  Required scenarios: stopped-elsewhere
+  Required scenarios: stopped-elsewhere, stopped-elsewhere-with-nothing-to-send
 - **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with a failed write to the store counting as a failed try, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request asked before or during the sign-out changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
   Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#LeavingOnlyStops, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
   Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account, turned-on-while-signing-out, lock-again-while-signing-out, requests-that-hang
@@ -133,7 +133,7 @@ the copies of a computer that is off.
 
 With `a` artifacts and `p` parts of one (at most 256): following is O(a) time in
 pages of 200, with one page in memory. Comparing with the cloud's list, at the
-start and every 6 hours, is O(a) time and memory in pages of 50 from the cloud, and
+start and every 6 hours, first finds this computer among the `c` open shelves, O(c), and then is O(a) time and memory in pages of 50 from the cloud, and
 gives up after 2,000 pages or a cursor that repeats. Sending one artifact is O(p) time and one part of
 8 MiB in memory. A part may take 10 minutes to send, and is sent twice before the artifact waits. Choosing its files is O(v) for its `v` versions, at most 200.
 Reading a piece costs at most two parts, and the last one is kept.
