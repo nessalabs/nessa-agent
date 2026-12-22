@@ -1,5 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
-import { Fragment } from "react"
+import { Fragment, useState } from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +47,7 @@ export function ChoiceMenu<T extends string>({
   onChange,
   label,
   disabled,
+  busy = false,
   describedBy,
   placeholder = "Choose",
   className,
@@ -59,6 +60,7 @@ export function ChoiceMenu<T extends string>({
   onChange: (next: T) => void
   label: string
   disabled?: boolean
+  busy?: boolean
   describedBy?: string
   placeholder?: string
   className?: string
@@ -66,8 +68,10 @@ export function ChoiceMenu<T extends string>({
   align?: "start" | "end"
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const current = options.find((option) => option.id === value)
+  const [open, setOpen] = useState(false)
+  if (busy && open) setOpen(false)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open && !busy} onOpenChange={(next) => setOpen(next && !busy)}>
       <DropdownMenuTrigger asChild>
         <Button
           {...data}
@@ -76,6 +80,7 @@ export function ChoiceMenu<T extends string>({
           className={className ? `choice-menu ${className}` : "choice-menu"}
           data-tone={tone}
           disabled={disabled}
+          aria-disabled={busy || undefined}
           aria-label={`${label}: ${current?.label ?? placeholder}`}
           aria-describedby={describedBy}
           data-choice-trigger=""

@@ -1,0 +1,113 @@
+import type {
+  AccountKeyChange,
+  AccountKeyStanding,
+  CloudRefusal,
+  HeldChange,
+  KeyRequest,
+} from "../../cloud"
+import { outcomeOf, refusalText } from "./refusals"
+
+export type Unlocker = "only_me" | "servers"
+
+export interface HeardStanding {
+  readonly value: AccountKeyStanding | undefined
+  readonly refusal: CloudRefusal | undefined
+}
+
+export type WhoCanUnlock =
+  | { readonly kind: "nothing" }
+  | { readonly kind: "unread"; readonly text: string }
+  | { readonly kind: "closed"; readonly asked: boolean; readonly text: string }
+  | {
+      readonly kind: "choice"
+      readonly value: Unlocker
+      readonly text: string
+      readonly again: "read" | "change" | undefined
+      readonly resting: boolean
+      readonly requests: readonly KeyRequest[]
+    }
+
+export const onlyMeText =
+  "Nessa can’t read them. Lose every device and your recovery code, and they’re gone."
+const serversText =
+  "Stored encrypted. Our servers can unlock them for you and your agents."
+const lockingOutText =
+  "Locking Nessa’s servers out. They can still unlock your things until this finishes."
+
+const stillInText = "Nessa’s servers can still unlock your things."
+
+export function whoCanUnlock(
+  { value, refusal }: HeardStanding,
+  change: HeldChange<AccountKeyChange>,
+): WhoCanUnlock {
+  if (refusal?.kind === "locked" || refusal?.kind === "signed_out")
+    return { kind: "nothing" }
+  if (value === undefined)
+    return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "nothing" }
+  if (value.kind === "none") return { kind: "nothing" }
+  if (value.kind !== "open")
+    return {
+      kind: "closed",
+      asked: value.kind === "waiting",
+      text:
+        value.kind === "waiting"
+          ? "Waiting for one of your devices to let this computer in."
+          : "Your synced artifacts are locked on this computer.",
+    }
+  const { requests } = value
+  const settled: Unlocker = value.servers === "servers" ? "servers" : "only_me"
+  const wanted = wantedBy(change)
+  const outcome = outcomeOf(change, refusal)
+  const choice = { kind: "choice" as const, requests }
+  const still = value.servers === "changing" ? [stillInText] : []
+  if (outcome.kind === "unsure")
+    return {
+      ...choice,
+      value: wanted ?? settled,
+      text: `${refusalText(outcome.refusal)} Nessa’s servers may be able to unlock your things.`,
+      again: "change",
+      resting: true,
+    }
+  if (refusal)
+    return {
+      ...choice,
+      value: settled,
+      text: [refusalText(refusal), ...still].join(" "),
+      again: "read",
+      resting: true,
+    }
+  if (outcome.kind === "refused")
+    return {
+      ...choice,
+      value: settled,
+      text: [refusalText(outcome.refusal), "Nothing changed.", ...still].join(" "),
+      again: undefined,
+      resting: false,
+    }
+  return {
+    ...choice,
+    value: wanted ?? settled,
+    text:
+      wanted === "servers"
+        ? "Letting Nessa’s servers in…"
+        : wanted === "only_me" || value.servers === "changing"
+          ? lockingOutText
+          : settled === "servers"
+            ? serversText
+            : onlyMeText,
+    again: undefined,
+    resting: outcome.kind === "busy",
+  }
+}
+
+function wantedBy(change: HeldChange<AccountKeyChange>): Unlocker | undefined {
+  if (change.kind === "none" || change.kind === "refused") return undefined
+  switch (change.change.kind) {
+    case "let_servers_unlock":
+      return "servers"
+    case "stop_servers":
+      return "only_me"
+    default:
+      return undefined
+  }
+}
