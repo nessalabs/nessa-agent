@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { AccountKeyStep } from "../../account-key"
+import { AccountKeyStep } from "../../account-key/ui/account-key-step"
 import { useCloudSources } from "../../cloud"
 
 export interface KeyFirst {
