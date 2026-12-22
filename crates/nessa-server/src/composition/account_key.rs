@@ -1,4 +1,3 @@
-//! The person's account key, composed once per run on top of the Nessa Cloud sign-in.
 use std::{path::Path, sync::Arc};
 
 use nessa_account_key::{
