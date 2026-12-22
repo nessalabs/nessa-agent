@@ -4079,7 +4079,7 @@ export interface AppsInstallParams {
 }
 /** Where an installed app's setup stands. */
 export interface AppSetupView {
-  /** The last step recorded: row (installed), project (its project made), live (set up). */
+  /** How far setup got: row (installed), project (its project made), live (set up and ready to use). A gateway that runs no conversations has nothing more to set up, so it answers live once the app is installed. */
   step: "row" | "project" | "live"
   /** The app's own project, once made. */
   projectId?: string

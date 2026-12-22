@@ -12,6 +12,7 @@ sourceRevision: "d9a2982c620193d7ae527a735758b1772c49d1c5"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-gateway/src/product/installed_apps.rs
   - crates/nessa-apps-core/src/update.rs
   - crates/nessa-apps-core/src/setup.rs
   - crates/nessa-apps-core/src/source_request.rs

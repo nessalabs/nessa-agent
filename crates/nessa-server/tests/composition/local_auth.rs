@@ -16,7 +16,8 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
-use nessa_gateway::env::MockEnv;
+use nessa_enterprise::application::EnterpriseIdSource;
+use nessa_gateway::{enterprise::infrastructure::RandomIds, env::MockEnv};
 use std::{
     future::Future,
     sync::Mutex,
@@ -450,9 +451,7 @@ async fn startup_records_offline_credential_rotations_once() {
         Arc::new(CedarPolicyEvaluator::new().unwrap()),
     )
     .unwrap();
-    let owner_person = nessa_enterprise::application::EnterpriseIdSource::person_id(
-        &nessa_gateway::enterprise::infrastructure::RandomIds,
-    );
+    let owner_person = EnterpriseIdSource::person_id(&RandomIds);
     let now = SystemClock.unix_seconds();
     store
         .bootstrap(BootstrapRequest {
@@ -513,7 +512,7 @@ async fn startup_records_offline_credential_rotations_once() {
     super::super::enterprise_link::bind_local_owner_in_of_one(
         &leader,
         Arc::new(SystemClock),
-        &nessa_auth::domain::OrganizationId::new("org").unwrap(),
+        &OrganizationId::new("org").unwrap(),
         "gateway",
         owner_person,
         "Ada",

@@ -716,12 +716,15 @@ fn a_message_carries_no_notes_until_given_at_most_eight() {
 
 #[test]
 fn a_project_rule_is_trimmed_confirmed_and_bounded() {
+    let most_text = "x".repeat(ProjectRuleContext::MAX_TEXT_BYTES);
+    let over_text = format!("{most_text}x");
+    let over_id = "r".repeat(ProjectRuleContext::MAX_ID_BYTES + 1);
     let rule = ProjectRuleContext::new("  rule-1 ", 3, " Use tabs. ").unwrap();
     assert_eq!(rule.id(), "rule-1");
     assert_eq!(rule.rev(), 3);
     assert_eq!(rule.text(), "Use tabs.");
     assert_eq!(
-        ProjectRuleContext::new("r", 1, "x".repeat(ProjectRuleContext::MAX_TEXT_BYTES))
+        ProjectRuleContext::new("r", 1, most_text.as_str())
             .unwrap()
             .text()
             .len(),
@@ -734,7 +737,7 @@ fn a_project_rule_is_trimmed_confirmed_and_bounded() {
             ExecutionError::EmptyValue("project rule id"),
         ),
         (
-            ProjectRuleContext::new("r".repeat(ProjectRuleContext::MAX_ID_BYTES + 1), 1, "text"),
+            ProjectRuleContext::new(over_id.as_str(), 1, "text"),
             ExecutionError::ValueTooLong {
                 field: "project rule id",
                 max_bytes: ProjectRuleContext::MAX_ID_BYTES,
@@ -753,7 +756,7 @@ fn a_project_rule_is_trimmed_confirmed_and_bounded() {
             ExecutionError::EmptyValue("project rule text"),
         ),
         (
-            ProjectRuleContext::new("r", 1, "x".repeat(ProjectRuleContext::MAX_TEXT_BYTES + 1)),
+            ProjectRuleContext::new("r", 1, over_text.as_str()),
             ExecutionError::ValueTooLong {
                 field: "project rule text",
                 max_bytes: ProjectRuleContext::MAX_TEXT_BYTES,
