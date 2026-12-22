@@ -372,6 +372,39 @@ describe("the Library as a place with tabs", () => {
     },
   )
 
+  it.each([true, false])(
+    "[LIBTAB-012|test] lets the workspace change back to a split, chat shown %s",
+    async (shown) => {
+      const { store, tabs } = await openPlan()
+      const to = (gatewayId: string) =>
+        workspaceActions.activeWorkspaceChanged({
+          gatewayId,
+          organizationGatewayIds: ["org-acme"],
+        })
+      const here = store.getState().workspace.activeGatewayId
+      const artifact = tabs().front
+      await act(async () => {
+        store.dispatch(issuesActions.allShown())
+        store.dispatch(workspaceActions.openSession({ sessionId: "a" }))
+        store.dispatch(workspaceActions.openedBeside({ sessionId: "b", room: roomyGrid }))
+      })
+      expect(shownIn(store.getState().workspace.panes)).toHaveLength(2)
+      await act(async () => {
+        store.dispatch(to("org-acme"))
+        store.dispatch(selectTab(librarySpace, artifact))
+      })
+      if (shown) await press("Show chat")
+      await act(async () => {
+        store.dispatch(to(here))
+      })
+      const { workspace, issues } = store.getState()
+      expect(workspace.activeGatewayId).toBe(here)
+      expect(issues.places.shown).toEqual({ kind: "project", project: librarySpace })
+      expect(tabs().front).toBe(artifact)
+      expect(shownIn(workspace.panes)).toEqual(shown ? ["a"] : [])
+    },
+  )
+
   it("[LIBTAB-012|test] forgets where a chat stood once it left the list", async () => {
     const { store, source, tabs } = await openPlan()
     await press("Show chat")

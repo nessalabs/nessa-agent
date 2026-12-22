@@ -629,36 +629,42 @@ function keepingPages(reducer: RootReducer): RootReducer {
   }
 }
 
-function withoutHiddenChats(root: Root): Root {
+function onlyChat(layout: PaneLayout | null, sessionId: string): PaneLayout | null {
+  if (layout === null || paneCount(layout) === 1) return layout
+  return singlePane(paneItemKey({ kind: "session", sessionId }))
+}
+
+function withArtifactPanes(root: Root): Root {
   const { places } = root.issues
-  const hidden = new Set(
-    Object.entries(places.projects).flatMap(([project, { tabs }]) =>
-      tabs
-        .filter((tab) => tab.kind === "artifact" && !tab.chat.shown)
-        .map((tab) => `${project}/${tab.id}`),
-    ),
-  )
   const { panes, tabLayouts } = root.workspace
   const front = tabKeyOf(places)
-  const drawn = front !== null && hidden.has(front) ? null : panes
-  const saved = Object.entries(tabLayouts).filter(
-    ([key, layout]) => layout === null || !hidden.has(key),
-  )
-  const same = saved.length === Object.keys(tabLayouts).length
-  if (drawn === panes && same) return root
-  const layouts = same ? tabLayouts : Object.fromEntries(saved)
+  let drawn = panes
+  let layouts = tabLayouts
+  for (const [project, { tabs }] of Object.entries(places.projects))
+    for (const tab of tabs) {
+      if (tab.kind !== "artifact") continue
+      const { shown, sessionId } = tab.chat
+      const key = `${project}/${tab.id}`
+      const kept = (layout: PaneLayout | null) =>
+        shown ? onlyChat(layout, sessionId) : null
+      if (key === front) drawn = kept(drawn)
+      const saved = layouts[key] ?? null
+      if (kept(saved) !== saved) layouts = { ...layouts, [key]: kept(saved) }
+    }
+  if (drawn === panes && layouts === tabLayouts) return root
   return {
     ...root,
     workspace: withPanes({ ...root.workspace, tabLayouts: layouts }, drawn),
   }
 }
 
-function splitsBesideArtifact(before: Root, after: Root): boolean {
-  const key = tabKeyOf(before.issues.places)
+const drops = isAnyOf(workspaceActions.sessionDropped, workspaceActions.pageDropped)
+
+function splitsArtifactChat(before: Root, action: Action, after: Root): boolean {
   return (
+    drops(action) &&
     shownTab(before.issues.places)?.tab?.kind === "artifact" &&
-    tabKeyOf(after.issues.places) === key &&
-    paneCountOf(after) > Math.max(1, paneCountOf(before))
+    paneCountOf(after) > paneCountOf(before)
   )
 }
 
@@ -687,7 +693,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
         : placedByTab(state, coordinatorAlone(state, given))
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
-    if (splitsBesideArtifact(state, reduced)) return state
+    if (splitsArtifactChat(state, action, reduced)) return state
     const forgot = forgetGone(state, reduced)
     const gone =
       namesItsTab(action) || forgot.issues.places === state.issues.places
@@ -725,9 +731,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
   }
   return (held, action) => {
     const after = reduce(held, action)
-    return after === held || after.issues === undefined
-      ? after
-      : withoutHiddenChats(after)
+    return after === held || after.issues === undefined ? after : withArtifactPanes(after)
   }
 }
 
