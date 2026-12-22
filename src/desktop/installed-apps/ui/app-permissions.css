@@ -22,3 +22,8 @@
 .app-permissions-failed {
   color: var(--foreground);
 }
+
+.app-permissions .settings-button[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}

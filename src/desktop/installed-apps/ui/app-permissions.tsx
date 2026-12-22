@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react"
-import { SettingsGroup } from "@nessa-ui/react/settings-group"
-import { ItemRow, RowAction } from "../../settings/ui/settings-controls"
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react"
+import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
+import { RowAction } from "../../settings/ui/settings-controls"
 import { asksByWeight, type AskLine, type GatewayAsk } from "../model/setup-sheet"
 import { AskRow, CriticalAsks } from "./ask-cards"
 import { useAppPermissions } from "./use-app-permissions"
@@ -19,6 +19,7 @@ export function AppPermissions({
 }) {
   const { reader, read, change, signInAgain } = useAppPermissions({ appId, digest })
   const { reading, waiting, changing, failed, signIn } = reader
+  const why = useId()
   const shown = useRef<HTMLDivElement>(null)
   const asked = useRef(false)
   useLayoutEffect(() => {
@@ -60,15 +61,24 @@ export function AppPermissions({
       undefined,
       reading.kind,
       <SettingsGroup>
-        <ItemRow
+        <SettingsRow
           label="Permissions"
           detail={
-            waiting || reading.kind === "reading" ? "Loading" : "Couldn’t read these"
+            <span id={why}>
+              {waiting || reading.kind === "reading" ? "Loading" : "Couldn’t read these"}
+            </span>
           }
-          unavailable={reading.kind === "reading"}
+          disabled={reading.kind === "reading"}
+          pending={reading.kind === "unread" && waiting}
           control={
             reading.kind === "unread" ? (
-              <RowAction onClick={tryAgain}>Try again</RowAction>
+              <RowAction
+                aria-describedby={why}
+                onClick={tryAgain}
+                aria-disabled={waiting}
+              >
+                Try again
+              </RowAction>
             ) : undefined
           }
         />
@@ -108,14 +118,25 @@ export function AppPermissions({
       {signIn === undefined || signIn.kind === "replacing" ? null : (
         <div role="alert">
           <SettingsGroup>
-            <ItemRow
+            <SettingsRow
               label={`${name} couldn’t sign in again`}
               detail={
-                signIn.kind === "retrying"
-                  ? "Signing in…"
-                  : "Its program on this computer may be signed out or stopped"
+                <span id={why}>
+                  {signIn.kind === "retrying"
+                    ? "Signing in…"
+                    : "Its program on this computer may be signed out or stopped"}
+                </span>
               }
-              control={<RowAction onClick={trySignIn}>Try again</RowAction>}
+              control={
+                <RowAction
+                  aria-describedby={why}
+                  onClick={trySignIn}
+                  aria-disabled={signIn.kind === "retrying"}
+                >
+                  Try again
+                </RowAction>
+              }
+              pending={signIn.kind === "retrying"}
               data-app-sign-in={signIn.kind}
             />
           </SettingsGroup>

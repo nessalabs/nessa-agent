@@ -549,6 +549,8 @@ export function RowAction({
   /** Resting for now, such as while the action it started is in flight. */
   disabled?: boolean
   icon?: DesktopIconRole
+  "aria-describedby"?: string
+  "aria-disabled"?: boolean
   "aria-expanded"?: boolean
   "aria-controls"?: string
 } & { [data: `data-${string}`]: string | undefined }) {
