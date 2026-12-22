@@ -94,6 +94,22 @@ impl KeyKeeper {
         }
     }
 
+    pub async fn still_reads(
+        &self,
+        pages: &[String],
+        key: &str,
+        account: &str,
+    ) -> Result<bool, KeyProblem> {
+        for page in pages {
+            if self.key(page).await?.as_deref() == Some(key) {
+                let joined = self.people.joined(page).await;
+                let joined = joined.map_err(|_| KeyProblem::Later)?;
+                return Ok(joined.accounts.contains(account));
+            }
+        }
+        Ok(false)
+    }
+
     pub async fn has_key(&self, page: &str) -> Result<Option<Vec<String>>, KeyProblem> {
         match self.key(page).await? {
             Some(key) => Ok(Some(self.keys.readers(&key).await?.into_iter().collect())),

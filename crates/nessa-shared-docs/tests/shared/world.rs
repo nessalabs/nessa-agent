@@ -43,7 +43,7 @@ pub struct World {
     pub docs: Arc<LiveDocs>,
     pub access: MemoryAccess,
     pub shared: SharedDoc,
-    pub carrying: SharedDocs,
+    pub carrying: Arc<SharedDocs>,
     pub room: String,
     pub entropy: Arc<StandInEntropy>,
     doc_ports: DocPorts,
@@ -77,7 +77,7 @@ impl World {
             was_public: mode == Mode::Public,
         };
         let entropy = Arc::default();
-        let carrying = SharedDocs::new(ports(&live, &keys, &docs, &entropy));
+        let carrying = Arc::new(SharedDocs::new(ports(&live, &keys, &docs, &entropy)));
         Self {
             live,
             keys,
@@ -104,7 +104,12 @@ impl World {
 
     pub async fn stop(&mut self) {
         self.docs = Arc::new(LiveDocs::new(self.doc_ports.clone()));
-        self.carrying = SharedDocs::new(ports(&self.live, &self.keys, &self.docs, &self.entropy));
+        self.carrying = Arc::new(SharedDocs::new(ports(
+            &self.live,
+            &self.keys,
+            &self.docs,
+            &self.entropy,
+        )));
         self.docs.recover().await.unwrap();
     }
 

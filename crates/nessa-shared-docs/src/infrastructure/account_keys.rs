@@ -1,10 +1,10 @@
-use crate::application::{KeyProblem, PageKeys};
+use crate::application::{KeyKeeper, KeyProblem, PageKeys, SharedPages};
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeys, Caller, Initiator, KeySecret, KeySeen, Sessions,
+    AccountKeys, Caller, Initiator, KeyReaders, KeySecret, KeySeen, Sessions,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_cloud_contract::KeyRef;
+use nessa_cloud_contract::{KeyRef, Mode};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -81,5 +81,33 @@ impl PageKeys for AccountPageKeys {
             .keys
             .stop_sharing_artifact_key(self.caller.clone(), key, account);
         stopped.await.map_err(problem)
+    }
+}
+
+pub struct PageKeyReaders {
+    pages: Arc<dyn SharedPages>,
+    keeper: Arc<KeyKeeper>,
+}
+
+impl PageKeyReaders {
+    pub fn new(pages: Arc<dyn SharedPages>, keeper: Arc<KeyKeeper>) -> Self {
+        Self { pages, keeper }
+    }
+}
+
+#[async_trait]
+impl KeyReaders for PageKeyReaders {
+    async fn still_reads(&self, key: &str, person: &str) -> Result<bool, KeyServiceProblem> {
+        let shared = self.pages.shared().await;
+        let private: Vec<String> = shared
+            .map_err(|_| KeyServiceProblem::Unavailable)?
+            .into_iter()
+            .filter(|one| one.mode == Mode::Private)
+            .map(|one| one.page)
+            .collect();
+        self.keeper
+            .still_reads(&private, key, person)
+            .await
+            .map_err(|_| KeyServiceProblem::Unavailable)
     }
 }

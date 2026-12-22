@@ -7,4 +7,4 @@ mod people;
 pub use entropy::StandInEntropy;
 pub use keys::StandInKeys;
 pub use live::{Fault, StandInLive};
-pub use people::StandInPeople;
+pub use people::{StandInPages, StandInPeople};
