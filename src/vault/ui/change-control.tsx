@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useSyncExternalStore } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { usePortalContainer } from "@nessa-ui/react/lib/portal-container"
 import { VaultChangeController } from "../application/change-controller"
 import type { VaultSource } from "../application/ports"
-import { useVaultChangeOwnership, useVaultSource, useVaultUnlock } from "./provider"
+import { useVaultForeground, useVaultSource } from "./provider"
 import { VaultChangeDialog } from "./change-dialog"
 /** Explicit settings action, separate from the protected-use unlock controller. */
 export function VaultPassphraseControl() {
@@ -11,37 +11,14 @@ export function VaultPassphraseControl() {
   return source ? <MountedChangeControl source={source} /> : null
 }
 function MountedChangeControl({ source }: { source: VaultSource }) {
-  const ensure = useVaultUnlock()
-  const ownership = useVaultChangeOwnership()
   const container = usePortalContainer()
   const controller = useMemo(() => new VaultChangeController(source), [source])
   const view = useSyncExternalStore(controller.subscribe, controller.snapshot)
-  const lifetime = useRef<symbol | null>(null)
-  const opening = useRef<symbol | null>(null)
-  useEffect(() => {
-    lifetime.current = Symbol("mounted-vault-change")
-    return () => {
-      lifetime.current = null
-      opening.current = null
-      ownership.end()
-      controller.dispose()
-    }
-  }, [controller, ownership])
-  const open = async () => {
-    if (opening.current || lifetime.current === null) return
-    const mounted = lifetime.current
-    const request = Symbol("opening-vault-change")
-    opening.current = request
-    try {
-      if ((await ensure()) && lifetime.current === mounted && ownership.begin())
-        controller.open()
-    } finally {
-      if (opening.current === request) opening.current = null
-    }
-  }
+  const { open, end, ensure } = useVaultForeground(controller.open)
+  useEffect(() => () => controller.dispose(), [controller])
   const close = () => {
     controller.close()
-    if (controller.snapshot().kind === "closed") ownership.end()
+    if (controller.snapshot().kind === "closed") end()
   }
   return (
     <>
@@ -52,11 +29,12 @@ function MountedChangeControl({ source }: { source: VaultSource }) {
           void open()
         }}
       >
-        Change passphrase
+        Change password
       </Button>
       {view.kind !== "closed" ? (
         <VaultChangeDialog
           view={view}
+          source={source}
           container={container}
           onSubmit={controller.submit}
           onClose={close}

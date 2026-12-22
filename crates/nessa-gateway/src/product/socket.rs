@@ -3866,7 +3866,7 @@ fn dispatch_authorized<'a>(
             Box::pin(async move { super::account_key::dispatch(frame) })
         }
         ProductMethod::NessaCloudUsage => {
-            Box::pin(async move { super::cloud_usage::dispatch(frame) })
+            Box::pin(async move { super::cloud_usage::dispatch(state, frame).await })
         }
         ProductMethod::PairingSetLinking => {
             Box::pin(async move { super::pairing::set_linking(state, session, frame).await })
@@ -4963,6 +4963,9 @@ mod tests {
     }
     mod page_builders_tests {
         include!("../../tests/product/socket/page_builders.rs");
+    }
+    mod cloud_usage_tests {
+        include!("../../tests/product/socket/cloud_usage.rs");
     }
     mod installed_apps_tests {
         include!("../../tests/product/socket/installed_apps.rs");
