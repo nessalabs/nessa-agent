@@ -85,6 +85,10 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
 fn nessa_cloud() -> Vec<(&'static str, Value)> {
     vec![
         (
+            "page.standing",
+            json!({"pageId": "page_00000000000000000000000000000001"}),
+        ),
+        (
             "page.saves",
             json!({"pageId": "page_00000000000000000000000000000001"}),
         ),

@@ -151,6 +151,7 @@ import {
   type GatewaySnapshot,
   type PathPicker,
 } from "./workspace"
+import { AccountKeyApprovals } from "./account-key"
 import { CloudProvider } from "./cloud"
 import { LibraryProvider } from "./library"
 
@@ -763,26 +764,28 @@ function startWindow(
                                                                                                       dependencies.newId
                                                                                                     }
                                                                                                   >
-                                                                                                    <LibraryProvider
-                                                                                                      folders={
-                                                                                                        dependencies.libraryFolders
-                                                                                                      }
-                                                                                                    >
-                                                                                                      <DesktopWindow
-                                                                                                        hostKind={
-                                                                                                          host.kind
+                                                                                                    <AccountKeyApprovals>
+                                                                                                      <LibraryProvider
+                                                                                                        folders={
+                                                                                                          dependencies.libraryFolders
                                                                                                         }
-                                                                                                        browserSurface={
-                                                                                                          host.kind ===
-                                                                                                          "browser"
-                                                                                                        }
-                                                                                                        inspectable={
-                                                                                                          import.meta
-                                                                                                            .env
-                                                                                                            .DEV
-                                                                                                        }
-                                                                                                      />
-                                                                                                    </LibraryProvider>
+                                                                                                      >
+                                                                                                        <DesktopWindow
+                                                                                                          hostKind={
+                                                                                                            host.kind
+                                                                                                          }
+                                                                                                          browserSurface={
+                                                                                                            host.kind ===
+                                                                                                            "browser"
+                                                                                                          }
+                                                                                                          inspectable={
+                                                                                                            import.meta
+                                                                                                              .env
+                                                                                                              .DEV
+                                                                                                          }
+                                                                                                        />
+                                                                                                      </LibraryProvider>
+                                                                                                    </AccountKeyApprovals>
                                                                                                   </CloudProvider>
                                                                                                 </WindowZoomProvider>
                                                                                               </CodeBlockProvider>

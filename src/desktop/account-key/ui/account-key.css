@@ -1,0 +1,39 @@
+.account-key-dialog {
+  display: grid;
+  gap: 14px;
+  color: var(--foreground);
+}
+.account-key-dialog p {
+  margin: 0;
+}
+.account-key-dialog label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.account-key-field {
+  display: grid;
+  gap: 8px;
+}
+.account-key-field input {
+  width: 100%;
+  font-family: var(--font-mono);
+}
+.account-key-hint {
+  font-size: var(--desktop-text-footnote, 12px);
+  line-height: 1.45;
+  color: var(--desktop-muted, var(--muted-foreground));
+}
+.account-key-number {
+  padding-block: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  text-align: center;
+}
+.account-key-number [data-slot="key-fingerprint"] {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.account-key-layer {
+  position: fixed;
+  z-index: 1001;
+}

@@ -503,6 +503,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `workspace/ui/transcript/publish-ask-card.tsx`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
+  "Who can unlock my things", opening things on a new computer and approving one
+  ([rules](../design/features/desktop/who-can-unlock.md)) are
+  `src/desktop/account-key/`: pure models of what each standing says and offers,
+  the Settings row, and `AccountKeyApprovals`, which draws a waiting approval over
+  the whole window.
   The screens for building an app together
   ([rules](../design/features/desktop/building-together.md)) are in
   `publish/ui/builders/`: the Builders tab, the draft strip, the two-changes box
@@ -3126,6 +3131,43 @@ Versions stay with the artifact store and access with its policy; this crate
 only asks for them. Nothing constructs `LiveDocs` in a gateway yet: that waits
 for the gateway to open the artifact store, and until then `doc.*` answers
 `not_available_yet`.
+
+## Building one app together
+
+Several people publish one app from their own computers through
+[`nessa-builders`](../crates/nessa-builders/src/lib.rs). Its rules are
+[building one app together](../design/features/gateway/page-builders.md); its
+charts are [Build one app together](state/services/gateway/page-builders.md) and
+[Test one draft together](state/services/gateway/page-draft.md).
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-builders-core` | With no I/O: whether a version has a release in it, what taking the live version in does, when a merge waits, and when a draft may go live |
+| `crates/nessa-builders/src/domain` | Page links without their name, the one file of a page, digests and request ids, and the problems |
+| `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
+| `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
+| `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
+
+```text
+page_people, page_builds      publishing
+       │ call                     │ may_go_live, made, who_published
+       ▼                          ▼
+application::PageBuilders ──decides with──▶ nessa-builders-core
+       │ asks
+       ▼
+application::ports
+  Pages           ◀── infrastructure::WirePages ──▶ PagesWire, StandInPages
+  Shelf           ◀── StandInShelf
+  ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
+  KeptRequests    ◀── infrastructure::SqlReleaseRecords
+  PageKeys, KeyTurn ◀── StandInKeys
+  ReleaseMaker    ◀── StandInMaker
+  BuildersAudit   ◀── infrastructure::DurableBuildersAudit
+```
+
+No server builds `PageBuilders` yet: that waits for the artifact store, the
+HTTP client of publishing and the private docs part. Until then the methods
+answer `not_available_yet`.
 
 ## Cloud copies
 
