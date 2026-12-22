@@ -6,6 +6,7 @@ import { Choice, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { whoCanUnlock, type Unlocker, type WhoCanUnlock } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
 import { ReviewedApproval } from "./waiting-approvals"
+import { ComputersDialog } from "./computers-dialog"
 import { NewCodeDialog, NewCodeRow, useSwitching } from "./new-code-row"
 import { OpenHereDialog } from "./open-here-dialog"
 import ReplacedDialog from "./replaced-dialog"
@@ -27,6 +28,8 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
   const endJoining = useCallback(() => setJoining(false), [])
   const [checking, setChecking] = useState(false)
   const endChecking = useCallback(() => setChecking(false), [])
+  const [listing, setListing] = useState(false)
+  const endListing = useCallback(() => setListing(false), [])
   const code = useSwitching()
   const view = whoCanUnlock(heard, change)
   return (
@@ -67,6 +70,15 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
           onAgain={view.again === "change" ? retry : readAgain}
         />
       ) : null}
+      {view.kind === "choice" ? (
+        <ItemRow
+          data-setting="account-key-computers"
+          label="Your computers"
+          detail="The ones that can open your things."
+          control={<RowAction onClick={() => setListing(true)}>See all…</RowAction>}
+        />
+      ) : null}
+      {listing ? <ComputersDialog account={account} onClose={endListing} /> : null}
       {view.kind === "choice" && view.codeWaits ? (
         <NewCodeRow>
           <RowAction onClick={code.open}>Switch…</RowAction>

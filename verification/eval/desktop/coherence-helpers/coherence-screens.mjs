@@ -1533,6 +1533,25 @@ export const screens = [
       },
     },
     {
+      name: "account-key-computers",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.locator('[data-account-key-computers="list"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-remove-computer",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove Mac mini" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Remove", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
       name: "account-key-approve",
       cloud: "library-approve",
       ready: "[data-account-key-approve]",
