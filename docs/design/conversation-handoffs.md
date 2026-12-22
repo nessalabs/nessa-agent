@@ -159,7 +159,9 @@ nothing, and the caller's retry of the same request seeds it again. The summary 
 (`ConversationSummary::after_forking`), so the list shows it at once, under
 `title` when the request gave one. The title follows `conversation.rename`'s
 rule, and one that breaks it is refused before anything is copied. A retry does
-not rename the fork. `side` makes it a side chat of the source: the fork record
+not rename the fork. A fork given a title is listed by it even when its source
+has no summary, and a retry lists one that a stop left unlisted. A side chat's
+summary has no preview, since the last words are the source's. `side` makes it a side chat of the source: the fork record
 keeps that (`HandoffKind::Fork::side`), its agent is given the copied turns as
 any fork's is, and its views and earlier pages leave them out
 ([side chat](../../design/features/desktop/side-chat.md), SIDECHAT-003).
@@ -375,7 +377,7 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Row | State or ordering | What happens | Test |
 | --- | --- | --- | --- |
 | F1 | A source of the caller's own, with turns | A new conversation on the source's agent and model, its history first a fork of the copied turns, listed under the source's title, or the one the request gave | `a_fork_starts_a_new_conversation_from_the_sources_turns`, `a_fork_is_listed_under_the_title_it_was_given`, `a_side_chat_names_its_source_and_shows_only_what_is_said_in_it`, `a_fork_starts_a_conversation_from_the_turns_it_copied` |
-| F2 | The same request again, or one after a stop before the fork was saved | The creation command answers as it did; an opening of an empty history still records the fork; a retry while the first runs is answered as a running request, and the fork is saved once | `a_fork_is_saved_by_a_later_opening_while_nothing_came_before_it`, `a_fork_retried_while_the_first_runs_is_saved_once` |
+| F2 | The same request again, or one after a stop before the fork was saved | The creation command answers as it did; an opening of an empty history still records the fork; a retry while the first runs is answered as a running request, and the fork is saved once | `a_fork_left_unlisted_is_listed_by_a_retry_under_its_title`, `a_fork_is_saved_by_a_later_opening_while_nothing_came_before_it`, `a_fork_retried_while_the_first_runs_is_saved_once` |
 | F3 | Source is the target, or not the caller's own; target a conversation another request created | `invalid_request`, the source's refusal, or `request_conflict`; nothing is created or copied | `a_fork_starts_a_new_conversation_from_the_sources_turns`, `a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_refused` |
 
 ### History (H)

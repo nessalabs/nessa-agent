@@ -242,11 +242,14 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const quotes = useComposerQuotes(sessionId)
-  const nothingSaid = useWorkspaceSelector(
-    (state) =>
-      selectTranscript(state, sessionId)?.messages.length === 0 &&
-      selectOutbox(state, sessionId).length === 0,
-  )
+  const nothingSaid = useWorkspaceSelector((state) => {
+    const transcript = selectTranscript(state, sessionId)
+    return (
+      transcript?.messages.length === 0 &&
+      transcript.history === undefined &&
+      selectOutbox(state, sessionId).length === 0
+    )
+  })
   const modelChoiceLive = useWorkspaceSelector((state) =>
     entry(state.workspace.modelChoices, sessionId),
   )

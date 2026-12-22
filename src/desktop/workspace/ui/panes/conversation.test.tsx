@@ -678,4 +678,16 @@ describe("a chat shared with the person opens in the same view, offering only wh
     await sentWith(store, source, "a")
     expect(offered().field).toBe("Reply…")
   })
+
+  it("[SIDECHAT-003|test|asks-first] does not say nothing was said when the history could not be read", async () => {
+    const source = fakeSource()
+    const empty = source.transcripts.get("a")
+    if (!empty) throw new Error("no transcript")
+    source.transcripts.set("a", {
+      ...empty,
+      history: { omitted: true, unconfirmed: true },
+    })
+    await conversation(source)
+    expect(offered().field).toBe("Reply…")
+  })
 })
