@@ -44,7 +44,7 @@ export interface SeededArtifact {
     readonly by: "person" | "agent"
     readonly replies: readonly string[]
   }[]
-  readonly edits?: readonly { readonly text: string; readonly forComment: number }[]
+  readonly edits?: readonly { readonly text: string; readonly forComment?: number }[]
 }
 
 interface Held {
@@ -142,7 +142,9 @@ export function inMemoryArtifacts({
         ...(seed.edits ?? []).map((edit, at) => ({
           version: {
             ...versionOf(seed.file, at + 2, edit.text, agent),
-            commentId: `${seed.file.artifactId}-c${edit.forComment}`,
+            ...(edit.forComment === undefined
+              ? {}
+              : { commentId: `${seed.file.artifactId}-c${edit.forComment}` }),
           },
           text: edit.text,
         })),

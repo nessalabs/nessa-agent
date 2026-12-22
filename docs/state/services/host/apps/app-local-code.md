@@ -14,7 +14,7 @@ sources:
   - src-tauri/src/installed_apps.rs
   - src-tauri/src/app_launchers.rs
   - src-tauri/src/bin/nessa-app-host/main.rs
-  - src/desktop/installed-apps/ui/installed-apps-tab.tsx
+  - src/desktop/installed-apps/ui/app-settings.tsx
 diagramLinks: {}
 model:
   spec: tla/services/host/apps/AppLocalCode.tla

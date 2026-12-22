@@ -4,7 +4,7 @@ title: Make and revoke a key for a program outside Nessa
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: Settings › Apps › Outside apps makes a gateway key for a program that
+summary: Settings › Advanced › Outside apps makes a gateway key for a program that
   runs outside Nessa, shows its secret once, and revokes it. The program links
   with that key through @nessa/client and stops for good once it is revoked.
 sources:
@@ -35,7 +35,7 @@ modelCheck:
 # Make and revoke a key for a program outside Nessa
 
 A program the person runs outside Nessa (a dashboard, a script, a menu bar
-tool) can sign in to their gateway with a key they make in Settings › Apps ›
+tool) can sign in to their gateway with a key they make in Settings › Advanced ›
 Outside apps. The key is a gateway credential for its own `integration`
 principal, so the program sees only what its key allows and only its own
 chats, never the person's.

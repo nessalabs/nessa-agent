@@ -1,0 +1,37 @@
+export interface KeyRequest {
+  readonly requestId: string
+  readonly name: string
+  readonly number: string
+  readonly at: number
+  readonly until: number
+}
+
+export type ServerAccess = "only_me" | "servers" | "changing"
+
+export type AccountKeyStanding =
+  | { readonly kind: "none" }
+  | { readonly kind: "locked"; readonly devices: readonly string[] }
+  | {
+      readonly kind: "waiting"
+      readonly requestId: string
+      readonly devices: readonly string[]
+      readonly number?: string
+      readonly confirmed: boolean
+      readonly until: number
+    }
+  | {
+      readonly kind: "open"
+      readonly servers: ServerAccess
+      readonly requests: readonly KeyRequest[]
+    }
+
+export type AccountKeyChange =
+  | { readonly kind: "create" }
+  | { readonly kind: "ask_devices" }
+  | { readonly kind: "confirm"; readonly requestId: string; readonly number: string }
+  | { readonly kind: "stop_asking" }
+  | { readonly kind: "use_recovery_code"; readonly code: string }
+  | { readonly kind: "approve"; readonly requestId: string; readonly number: string }
+  | { readonly kind: "turn_away"; readonly requestId: string }
+  | { readonly kind: "let_servers_unlock"; readonly understood: true }
+  | { readonly kind: "stop_servers" }

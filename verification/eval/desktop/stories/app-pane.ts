@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
-import { openAppsSettings, settledApps } from "../pages/apps.ts"
+import { openAppPage, uninstallApp } from "../pages/apps.ts"
 
 const APP = "semester-notes"
 const FOCUSED = "data-pane-focused"
@@ -258,9 +258,8 @@ export default story(
       /kept while panes move/,
     )
 
-    await openAppsSettings(page, abort)
-    await page.locator(`[data-installed-app-uninstall="${APP}"]`).click()
-    await settledApps(page, abort, `Uninstall ${APP}`)
+    await openAppPage(page, abort, APP)
+    await uninstallApp(page, abort, APP)
     await closeSettings(page, abort)
     await pane("aside").locator('[data-mounted-app-state="not_installed"]').waitFor()
     assert.equal(

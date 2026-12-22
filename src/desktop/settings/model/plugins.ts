@@ -1,10 +1,15 @@
 import type {
-  AddAttempt,
   AppOffer,
   CatalogueReading,
   OfferTrust,
 } from "../../installed-apps/model/app-catalogue"
-import { namedAsk, trustWords, type Trust } from "../../installed-apps/model/setup-sheet"
+import type { AppChanges } from "../../installed-apps/model/app-changes"
+import {
+  namedAsk,
+  trustWords,
+  unfinishedSetup,
+  type Trust,
+} from "../../installed-apps/model/setup-sheet"
 import {
   authorizationLabel,
   commandLine,
@@ -49,8 +54,7 @@ export const pluginPartWords: Readonly<Record<PluginPartKind, string>> = {
   askOnComputer: "Asks for on this computer",
 }
 
-export const pluginOwners: Readonly<Record<PluginKind, SettingsTabId>> = {
-  app: "installed-apps",
+export const pluginOwners: Readonly<Record<Exclude<PluginKind, "app">, SettingsTabId>> = {
   mcpServer: "integrations",
   hooks: "native-hooks",
   cookieHelper: "browser",
@@ -112,6 +116,10 @@ export interface PluginOffer {
   readonly description?: string
 }
 
+export type PluginSettledBy =
+  | { readonly kind: "tab"; readonly tab: SettingsTabId }
+  | { readonly kind: "app"; readonly appId: string }
+
 export interface PluginCard {
   readonly id: string
   readonly kind: PluginKind
@@ -119,7 +127,7 @@ export interface PluginCard {
   readonly state: string
   readonly attention: boolean
   readonly author: string
-  readonly owner: SettingsTabId
+  readonly settledBy?: PluginSettledBy
   readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
   readonly offer?: PluginOffer
@@ -143,11 +151,16 @@ const onThisComputer = "On this computer"
 const cardId = (kind: PluginKind, key: string) => `${kind}:${key}`
 
 function card(
-  kind: PluginKind,
+  kind: Exclude<PluginKind, "app">,
   key: string,
-  fields: Omit<PluginCard, "id" | "kind" | "owner">,
+  fields: Omit<PluginCard, "id" | "kind" | "settledBy">,
 ): PluginCard {
-  return { id: cardId(kind, key), kind, owner: pluginOwners[kind], ...fields }
+  return {
+    id: cardId(kind, key),
+    kind,
+    settledBy: { kind: "tab", tab: pluginOwners[kind] },
+    ...fields,
+  }
 }
 
 function appAuthor(trust: Trust | undefined, source: string | undefined): string {
@@ -161,13 +174,16 @@ function appParts(app: { readonly name: string; readonly version: string }): Plu
 }
 
 function appCard(app: InstalledAppFacts): PluginCard {
-  return card("app", app.appId, {
+  return {
+    id: cardId("app", app.appId),
+    kind: "app",
+    settledBy: { kind: "app", appId: app.appId },
     name: app.name,
-    state: app.live ? "Ready" : "Setup didn’t finish",
+    state: app.live ? "Ready" : unfinishedSetup,
     attention: !app.live,
-    author: appAuthor(app.trust, app.source),
-    parts: [appParts(app)],
-  })
+    author: `${appAuthor(app.trust, app.source)} · Version ${app.version}`,
+    parts: [],
+  }
 }
 
 function askParts(
@@ -195,7 +211,6 @@ function offerCard(offer: AppOffer): PluginCard {
   return {
     id: offerId(offer),
     kind: "app",
-    owner: pluginOwners.app,
     name: offer.name,
     state: `Version ${offer.version}`,
     attention: false,
@@ -414,22 +429,26 @@ export function addedPlugin(
   return listing.cards.find((each) => each.id === cardId("app", appId))
 }
 
-export interface AttemptShown {
+export interface ChangeShown {
   readonly card: string
   readonly adding: boolean
   readonly words?: string
 }
 
-export function attemptShown(
+export function changeShown(
   listing: PluginsListing,
-  attempt: AddAttempt | undefined,
-): AttemptShown | undefined {
-  if (attempt === undefined) return undefined
-  const card = offerId(attempt)
-  if (attempt.kind === "adding") return { card, adding: true }
-  const added = addedPlugin(listing, card)
-  if (added !== undefined && attempt.kind === "refused") return undefined
-  return { card: added?.id ?? card, adding: false, words: attempt.words }
+  { running, refused }: AppChanges,
+): ChangeShown | undefined {
+  if (running !== undefined)
+    return running.digest === undefined
+      ? undefined
+      : { card: offerId({ ...running, digest: running.digest }), adding: true }
+  if (refused === undefined) return undefined
+  const { appId, digest, words } = refused
+  const app = { card: cardId("app", appId), adding: false, words }
+  if (digest === undefined || refused.installed) return app
+  const card = offerId({ appId, digest })
+  return addedPlugin(listing, card) ? undefined : { ...app, card }
 }
 
 export function shownPlugin(
@@ -459,6 +478,7 @@ export type PluginsViewEvent =
   | { readonly kind: "add"; readonly id: string }
   | { readonly kind: "added"; readonly id: string }
   | { readonly kind: "back" }
+  | { readonly kind: "gone" }
   | { readonly kind: "left" }
 
 export function pluginsViewAfter(
@@ -483,6 +503,10 @@ export function pluginsViewAfter(
             ...(view.adding === undefined ? {} : { adding: view.adding }),
             focus: { kind: "card", id: view.opened },
           }
+    case "gone":
+      return view.opened === undefined
+        ? view
+        : { focus: { kind: "card", id: view.opened, onlyIfLost: true } }
     case "left":
       return view.opened === undefined ? view : {}
   }

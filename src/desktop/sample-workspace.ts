@@ -27,10 +27,14 @@ import {
   sampleDecisions,
   sampleDecisionInsights,
   sampleDecisionsCall,
+  sampleTrips,
   sampleWidgetSession,
+  sampleWorkspaceIndex,
   type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
+import type { CloudSources } from "./cloud"
+import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
 import type {
@@ -67,14 +71,26 @@ export interface SampleParts {
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
+  readonly cloud?: CloudSources
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
 
-export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
+export const sampleWorkspace = sampleWorkspaceFor("")
+
+export function sampleWorkspaceFor(search: string): SampleWorkspace {
+  const scene = sampleCloudScene(search)
+  return (timers) => sampleParts(timers, scene)
+}
+
+function sampleParts(
+  { now, elapsed, after }: SampleTimers,
+  scene: ReturnType<typeof sampleCloudScene>,
+): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
-  const source = inMemorySource({ now, after })
+  const trips = scene ? sampleTrips(scene.tripVersions) : undefined
+  const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
   return {
     source,
     subagents: joinSubagentSources(
@@ -102,7 +118,7 @@ export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
     decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
     artifacts: inMemoryArtifacts({
-      seeds: sampleArtifactSeeds,
+      seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
       now,
       digestOf: sampleArtifactDigest,
     }),
@@ -111,6 +127,7 @@ export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
       installed: ["student-workspace", "lab-notes"],
       pinned: ["student-workspace"],
     }),
+    ...(scene ? { cloud: sampleCloud(scene, { now, after }) } : {}),
   }
 }
 export { seedParkingMock } from "./issues/fixture/parking-mock"

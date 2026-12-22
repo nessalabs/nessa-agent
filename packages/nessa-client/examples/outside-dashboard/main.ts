@@ -1,8 +1,3 @@
-/**
- * Run from the repository root: `NESSA_KEY=<key from Settings › Apps › Outside apps> pnpm exec tsx packages/nessa-client/examples/outside-dashboard/main.ts`.
- * Without a key it shows its own count only; with one it also asks Nessa,
- * and once the key is revoked it says so and stops asking.
- */
 import {
   ClientPlatform,
   ClientRole,
