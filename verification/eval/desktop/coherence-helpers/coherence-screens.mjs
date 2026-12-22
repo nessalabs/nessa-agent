@@ -798,6 +798,26 @@ export const screens = [
       "src/desktop/settings/ui/settings.css",
     ],
   },
+  {
+    name: "settings-decisions",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settings).waitFor()
+      await page.getByRole("tab", { name: "Chat", exact: true }).click()
+      const wait = page.locator("[data-auto-pick-amount]:enabled")
+      await wait.fill("0")
+      await wait.press("Enter")
+      await page.locator(".settings-decisions-problem").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/decision-settings-rows.tsx",
+      "src/desktop/settings/model/decision-wait.ts",
+      "src/desktop/ui/choice-menu.",
+    ],
+  },
   ...[
     { name: "claude", label: "Claude" },
     { name: "codex", label: "Codex" },

@@ -6662,6 +6662,7 @@ impl ConversationService {
             let live = service.resolve(&id, &caller).await?;
             let result = live.agent.remove_queued(execution.clone(), actor).await?;
             if result == QueueRemoval::Removed {
+                service.withdraw_follow_up(&id, execution.as_str()).await;
                 service.wake_thread_reports(&id);
             }
             Ok(result == QueueRemoval::Removed)

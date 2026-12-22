@@ -93,7 +93,7 @@ export {
   type DecisionSettingsGateway,
   type EasyChoiceSettings,
 } from "./adapters/decision-settings-gateway"
-export { waitWords } from "./model/decision-wait"
+export { waitOptions, waitWords } from "./model/decision-wait"
 export {
   terminalResumeGateway,
   type TerminalResumeClient,

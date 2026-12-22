@@ -136,6 +136,7 @@
 
 .decisions-view-row {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   width: 100%;

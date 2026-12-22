@@ -211,7 +211,7 @@ async fn answer(
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         ));
     };
-    if ["expectedAskId", "returnsAsk"]
+    if ["expectedAskId", "returnsAsk", "followUpOf"]
         .iter()
         .any(|key| frame.params.get(*key).is_some_and(Value::is_null))
     {

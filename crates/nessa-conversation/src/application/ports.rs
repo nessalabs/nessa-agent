@@ -22,7 +22,7 @@ use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
-use std::{future::Future, num::NonZeroU64, pin::Pin};
+use std::{collections::HashMap, future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, ConversationError>> + Send + 'a>>;
@@ -985,14 +985,6 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn record_helper_reason(
-        &self,
-        _conversation_id: &ConversationId,
-        _ask_id: &str,
-        _reason: &str,
-    ) -> ConversationFuture<'_, bool> {
-        Box::pin(async { Ok(false) })
-    }
     fn record_decision_change(
         &self,
         _conversation_id: &ConversationId,
@@ -1000,6 +992,19 @@ pub trait ConversationSummaries: Send + Sync {
         _change: DecisionChangeRecord,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn changed_decisions(
+        &self,
+        _conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, String>> {
+        Box::pin(async { Ok(HashMap::new()) })
+    }
+    fn withdraw_decision_change(
+        &self,
+        _conversation_id: &ConversationId,
+        _execution: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
     }
     fn owed_helper_turns(
         &self,
@@ -1445,20 +1450,25 @@ pub struct StoredDecisionLogRow {
     pub prediction_choice: Option<u8>,
     pub surface_cause: Option<String>,
     pub reopened_ask_id: Option<String>,
-    pub helper_reason: Option<String>,
 }
+
+pub(crate) const HELPER_ANSWER_WORDS: &str = ". Answered for me by my decision helper: ";
 
 impl StoredDecisionLogRow {
     pub fn helper_answer(&self) -> Option<(&str, &str)> {
         match self.outcome.as_ref()? {
             nessa_protocol::conversation::view::OwnerDecisionOutcome::Decided {
+                text,
                 choice: Some(choice),
                 settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
                 ..
-            } => Some((
-                self.ask.choices.get(usize::from(*choice))?.label.trim(),
-                self.helper_reason.as_deref()?,
-            )),
+            } => {
+                let label = self.ask.choices.get(usize::from(*choice))?.label.trim();
+                let reason = text
+                    .strip_prefix(label)?
+                    .strip_prefix(HELPER_ANSWER_WORDS)?;
+                Some((label, reason))
+            }
             _ => None,
         }
     }

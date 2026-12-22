@@ -234,7 +234,6 @@ CREATE TABLE owner_decisions (
     screening_stakes TEXT CHECK (screening_stakes IS NULL OR screening_stakes IN ('low', 'medium', 'high')),
     screening_why_you TEXT CHECK (screening_why_you IS NULL OR length(CAST(screening_why_you AS BLOB)) <= 160),
     screening_note TEXT CHECK (screening_note IS NULL OR length(CAST(screening_note AS BLOB)) <= 240),
-    helper_reason TEXT CHECK (helper_reason IS NULL OR length(CAST(helper_reason AS BLOB)) BETWEEN 1 AND 240),
     surface_cause TEXT CHECK (surface_cause IS NULL OR surface_cause IN ('verdict', 'timeout', 'helper_off', 'turn_ended', 'dispatch_failed')),
     reopened_ask_id TEXT,
     reopened_by TEXT,

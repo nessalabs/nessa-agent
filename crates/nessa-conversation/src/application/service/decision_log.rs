@@ -674,8 +674,7 @@ impl ConversationService {
             Ok(false) => {}
             Ok(true) => {
                 self.inner.live_changes.publish(&conversation);
-                self.announce_decision_change(&conversation, &ask_id, by)
-                    .await;
+                self.announce_decision_change(&conversation, &ask_id).await;
             }
             Err(error) => {
                 tracing::warn!(%conversation, ask = %ask_id, ?error, "a change was sent to the agent but not kept on its decision");
@@ -683,12 +682,25 @@ impl ConversationService {
         }
     }
 
-    async fn announce_decision_change(
-        &self,
-        conversation: &ConversationId,
-        ask_id: &str,
-        person: PrincipalId,
-    ) {
+    pub(super) async fn withdraw_follow_up(&self, conversation: &ConversationId, execution: &str) {
+        match self
+            .inner
+            .summaries
+            .withdraw_decision_change(conversation, execution)
+            .await
+        {
+            Ok(None) => {}
+            Ok(Some(ask_id)) => {
+                self.inner.live_changes.publish(conversation);
+                self.announce_decision_change(conversation, &ask_id).await;
+            }
+            Err(error) => {
+                tracing::warn!(%conversation, execution, ?error, "a change was removed before the agent read it but is still kept on its decision");
+            }
+        }
+    }
+
+    async fn announce_decision_change(&self, conversation: &ConversationId, ask_id: &str) {
         match self
             .inner
             .summaries
@@ -700,7 +712,9 @@ impl ConversationService {
                     self.broadcast_rule_change(
                         &organization,
                         &row.project_id,
-                        Some(person),
+                        row.asked_of
+                            .as_deref()
+                            .and_then(|id| PrincipalId::new(id).ok()),
                         None,
                         0,
                     )
@@ -1070,7 +1084,6 @@ mod tests {
                     (next_u64(&mut seed).is_multiple_of(3)).then(|| format!("reason-{idx}"));
                 rows.push(StoredDecisionLogRow {
                     rowid: (count - idx) as i64,
-                    helper_reason: None,
                     conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001")
                         .unwrap(),
                     organization_id: "org".into(),
@@ -1470,7 +1483,6 @@ mod tests {
         reason: Option<&str>,
     ) -> StoredDecisionLogRow {
         StoredDecisionLogRow {
-            helper_reason: None,
             rowid,
             conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
             organization_id: "org".into(),

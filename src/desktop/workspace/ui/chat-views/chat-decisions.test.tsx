@@ -22,7 +22,8 @@ import {
   loadWorkspace,
   openSession,
 } from "../../adapters/store/commands"
-import { selectSession } from "../../adapters/store/selectors"
+import { selectOutbox, selectSession } from "../../adapters/store/selectors"
+import { workspaceActions } from "../../adapters/store/slice"
 import type { Decision, DecisionOutcome } from "../../model/decisions"
 import type { OwnerAsk } from "../../model/workspace-index"
 import {
@@ -579,6 +580,64 @@ describe("Decisions in the focus view", () => {
     expect(detail()?.querySelector("[data-change-answer-sent]")?.textContent).toBe(
       "Sent: Wait",
     )
+  })
+
+  it("[DHLP-012|test|change-says-why-not] a changed answer waits for the turn, and is not called sent once it is discarded", async () => {
+    const { source } = decisionsOf(() => [
+      decision("auto", 90, {
+        state: "decided",
+        text: "Ship",
+        choice: 0,
+        settledBy: "auto_pick" as const,
+        atMs: 95 * minute,
+      }),
+    ])
+    const fake = fakeSource()
+    const store = await render(source, fake)
+    fake.hold("send")
+    const queueModel = selectSession(store.getState(), "a")?.model
+    if (!queueModel) throw new Error("the chat has no model")
+    act(() => {
+      store.dispatch(
+        workspaceActions.messageSent({
+          sessionId: "a",
+          initiator: "person",
+          message: {
+            id: "ahead",
+            role: "user",
+            at: now,
+            parts: [{ kind: "text", text: "First" }],
+            delivery: { state: "sending" },
+          },
+        }),
+      )
+      store.dispatch(
+        workspaceActions.messageWaiting({
+          sessionId: "a",
+          messageId: "ahead",
+          delivery: {
+            state: "waiting",
+            model: queueModel,
+            initiator: "person",
+          },
+        }),
+      )
+    })
+    await openOn("auto")
+    const detail = () => dialog()?.querySelector('[data-decision-detail="auto"]')
+    await click(detail()?.querySelector("[data-change-answer]"))
+    await click(detail()?.querySelector('[data-change-answer-choice="Wait"]'))
+    await settle()
+    const line = () => detail()?.querySelector("[data-change-answer-sent]")?.textContent
+    expect(line()).toBe("Sends after this turn: Wait")
+    const queued = selectOutbox(store.getState(), "a").find((row) => row.followUpOf)
+    act(() => {
+      store.dispatch(
+        workspaceActions.unsentDiscarded({ sessionId: "a", messageId: queued?.id ?? "" }),
+      )
+    })
+    expect(line()).toBeUndefined()
+    expect(detail()?.querySelector('[data-change-answer-choice="Wait"]')).not.toBeNull()
   })
 
   it("offers Change my answer while a newer ask waits, since a follow-up never answers it", async () => {

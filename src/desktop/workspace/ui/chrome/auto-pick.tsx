@@ -127,10 +127,10 @@ export function ChangeAnswer({
   const [sent, setSent] = useState<string | null>(null)
   const outcome = decision.outcome
   if (outcome.state !== "decided" || outcome.settledBy !== "auto_pick") return null
-  if (sent !== null && !followUp.failed)
+  if (sent !== null && (followUp.busy || followUp.delivered))
     return (
       <p className="auto-pick-changed" role="status" data-change-answer-sent={sent}>
-        {followUp.queued ? "Sends after this turn" : "Sent"}: {sent}
+        {followUp.busy ? "Sends after this turn" : "Sent"}: {sent}
       </p>
     )
   if (!open)

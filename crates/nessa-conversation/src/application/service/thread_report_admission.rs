@@ -203,6 +203,7 @@ impl ConversationService {
         history: &[InvocationRecord],
     ) -> Result<Vec<(usize, String)>, ConversationError> {
         let receipts = self.ordered_mutations(caller).await?;
+        let mut changed = self.inner.summaries.changed_decisions(id).await?;
         let mut people = Vec::new();
         for record in history {
             if record.request.user_message.sender() != &MessageSender::Person {
@@ -211,7 +212,7 @@ impl ConversationService {
             let message = SubmittedMessage {
                 expected_ask_id: None,
                 returns_ask: false,
-                follow_up_of: None,
+                follow_up_of: changed.remove(record.request.execution_id.as_str()),
                 expected_selection: None,
                 sent_from: None,
                 voice_grant_id: None,

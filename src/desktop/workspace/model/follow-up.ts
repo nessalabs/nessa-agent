@@ -1,10 +1,30 @@
-import { messageText, type TurnMessage } from "./transcript"
+import type { WorkspaceFailureReason } from "./failure"
+import { messageText, type Delivery, type TurnMessage } from "./transcript"
 
-export function followUpWaiting(
+export type FollowUpProblem = "gone" | "unconfirmed" | "refused"
+
+export function followUpDelivery(
   outbox: readonly TurnMessage[],
   askId: string,
-): "waiting" | "sending" | "failed" | undefined {
-  return outbox.filter((row) => row.followUpOf === askId).at(-1)?.delivery?.state
+  lastId: string | undefined,
+): Delivery | undefined {
+  const row = outbox
+    .filter((each) =>
+      lastId === undefined ? each.followUpOf === askId : each.id === lastId,
+    )
+    .at(-1)
+  return row?.delivery
+}
+
+export function followUpProblem(reason: WorkspaceFailureReason): FollowUpProblem {
+  switch (reason) {
+    case "not-waiting":
+      return "gone"
+    case "unavailable":
+      return "unconfirmed"
+    default:
+      return "refused"
+  }
 }
 
 export function retriedFollowUp({

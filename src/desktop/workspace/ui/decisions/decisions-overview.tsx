@@ -17,7 +17,7 @@ import {
 import { DesktopIcon } from "../../../ui/icons"
 import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
 import { ChoiceMenu } from "../../../ui/choice-menu"
-import { waitWords } from "../../../settings"
+import { waitOptions, waitWords } from "../../../settings"
 import { agentForProvider, shortModelName } from "../../../model/composer-options"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
@@ -54,7 +54,6 @@ import {
   proposalStale,
   type DecisionDay,
   type DecisionInsights,
-  type DecisionTotals,
   type ForgetAnswer,
   type HelperSettingKey,
   type HelperSettings,
@@ -106,19 +105,19 @@ const settingWords: Readonly<
 }
 
 const easyWords = { label: "Easy-to-undo choices", short: "Easy choices" }
+const afterWords = { label: "Pick after", detail: "Counted from when the ask is shown." }
 
-function easyDetail(settings: HelperSettings, totals: DecisionTotals): string {
-  if (suggestsHelperAnswers(settings, totals))
-    return `The helper guessed ${agreementCount(totals.guessed, totals.predicted)}. It could answer these for you.`
+function easyDetail(settings: HelperSettings): string {
+  const wait = waitWords(settings.easyAfterSeconds)
   switch (settings.easyChoices) {
     case "you":
-      return "Every ask waits for you."
+      return "Nothing is picked for you."
     case "wait":
-      return `When the agent allows it, picks its recommendation after ${waitWords(settings.easyAfterSeconds)}.`
+      return `When the agent allows it, picks its recommendation after ${wait}.`
     case "helper":
       return settings.screen
-        ? "The helper may answer at once. You can change its answers."
-        : "Turn on screening first, so the helper sees asks to answer."
+        ? `The helper may answer at once. If it does not, the pick comes after ${wait}.`
+        : `Turn on screening for the helper to answer. Until then, picks after ${wait}.`
   }
 }
 
@@ -686,10 +685,16 @@ function HelperSection({
                 <dd>
                   {
                     easyChoiceOptions.find((each) => each.id === settings.easyChoices)
-                      ?.label
+                      ?.short
                   }
                 </dd>
               </div>
+              {settings.easyChoices !== "you" ? (
+                <div>
+                  <dt>{afterWords.label}</dt>
+                  <dd>{waitWords(settings.easyAfterSeconds)}</dd>
+                </div>
+              ) : null}
               {modelName ? (
                 <div>
                   <dt>Model</dt>
@@ -717,7 +722,20 @@ function HelperSection({
             ))}
             <SettingsRow
               label={easyWords.label}
-              detail={easyDetail(settings, insights.totals)}
+              detail={
+                suggestsHelperAnswers(settings, insights.totals) ? (
+                  <>
+                    {easyDetail(settings)}{" "}
+                    <span data-decisions-helper-suggests="">
+                      The helper guessed{" "}
+                      {agreementCount(insights.totals.guessed, insights.totals.predicted)}
+                      . It could answer these for you.
+                    </span>
+                  </>
+                ) : (
+                  easyDetail(settings)
+                )
+              }
               control={
                 <ChoiceMenu
                   label={easyWords.label}
@@ -735,6 +753,28 @@ function HelperSection({
                 />
               }
             />
+            {settings.easyChoices !== "you" ? (
+              <SettingsRow
+                label={afterWords.label}
+                detail={afterWords.detail}
+                control={
+                  <ChoiceMenu
+                    label={afterWords.label}
+                    value={String(settings.easyAfterSeconds)}
+                    options={waitOptions(settings.easyAfterSeconds)}
+                    disabled={saving.busy}
+                    data-decisions-helper-after={String(settings.easyAfterSeconds)}
+                    onChange={(seconds) =>
+                      set({
+                        kind: "setEasyChoices",
+                        easyChoices: settings.easyChoices,
+                        easyAfterSeconds: Number(seconds),
+                      })
+                    }
+                  />
+                }
+              />
+            ) : null}
             {models.length > 0 || settings.model ? (
               <SettingsRow
                 label="Helper model"

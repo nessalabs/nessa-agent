@@ -940,6 +940,19 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
   )
   await act(async () => settle(10))
   expect(find("[data-decisions-helper-easy]").dataset.decisionsHelperEasy).toBe("helper")
+  await act(async () => {
+    find("[data-decisions-helper-after]").focus()
+    find("[data-decisions-helper-after]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  await click('[role="menuitemradio"][data-value="3600"]')
+  expect(setHelper).toHaveBeenLastCalledWith(
+    "payments",
+    { kind: "setEasyChoices", easyChoices: "helper", easyAfterSeconds: 3600 },
+    expect.any(Number),
+  )
+  await act(async () => settle(10))
   await click('[data-decisions-helper-setting="sendBack"]')
   expect(setHelper).toHaveBeenLastCalledWith(
     "payments",
@@ -1025,9 +1038,24 @@ it("[DHLP-012|test|change-says-why-not] a change that cannot reach its chat says
   await change("h1", "Keep it")
   expect(sends(fake)).toEqual([])
   expect(find("[data-decisions-helper-answered]").textContent).toContain(
-    "The agent has moved on. That chat or question is gone.",
+    "That chat is archived or deleted, or the question is gone.",
   )
   expect(find<HTMLInputElement>("[data-decisions-change-input]").value).toBe("Keep it")
+})
+
+it("[DHLP-012|test|change-says-why-not] a refused change says so, and one sent after it is not held to it", async () => {
+  const { source } = controlled({}, { answered: [answeredAsk("h1")] })
+  const fake = await open({ insights: source })
+  fake.refuse("send", "signed-out")
+  await change("h1", "Keep it")
+  const row = () => find("[data-decisions-helper-answered]").textContent
+  expect(row()).toContain("That did not send. Try again.")
+  expect(document.querySelector("[data-decisions-helper-changed]")).toBeNull()
+  fake.refuse("send", undefined)
+  await type("[data-decisions-change-input]", "Undo it")
+  await click(".decisions-view-change-send")
+  expect(row()).not.toContain("That did not send")
+  expect(sends(fake)).toHaveLength(2)
 })
 
 it("[DHLP-012|test|change-retries-under-its-own-id] a change that may have arrived is sent again as the same message, also after Decisions was closed", async () => {

@@ -36,6 +36,16 @@ export function waitWords(seconds: number): string {
   return `${wait.amount} ${wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit}`
 }
 
+const waitPresets = [60, 300, 900, 1800, 3600, 14_400, 86_400]
+
+export function waitOptions(
+  current: number,
+): readonly { readonly id: string; readonly label: string }[] {
+  return [...new Set([...waitPresets, current])]
+    .sort((a, b) => a - b)
+    .map((seconds) => ({ id: String(seconds), label: waitWords(seconds) }))
+}
+
 export function autoPickWords(settings: {
   readonly easyChoices: EasyChoices
   readonly easyAfterSeconds: number

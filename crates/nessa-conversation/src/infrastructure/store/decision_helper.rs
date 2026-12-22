@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::decision_helper::{
@@ -321,25 +323,6 @@ pub(super) fn record_screening_prediction(
     Ok(changed > 0)
 }
 
-pub(super) fn record_helper_reason(
-    connection: &Connection,
-    conversation_id: &ConversationId,
-    ask_id: &str,
-    reason: &str,
-) -> Result<bool, ConversationError> {
-    let changed = connection
-        .prepare_cached(
-            "UPDATE owner_decisions
-             SET helper_reason = ?3
-             WHERE conversation_id = ?1 AND ask_id = ?2
-               AND outcome IS NULL AND shown_at_ms IS NULL AND answer_attempt IS NULL",
-        )
-        .map_err(failed)?
-        .execute(params![conversation_id.to_string(), ask_id, reason])
-        .map_err(failed)?;
-    Ok(changed > 0)
-}
-
 pub(super) fn record_decision_change(
     connection: &mut Connection,
     conversation_id: &ConversationId,
@@ -385,6 +368,49 @@ pub(super) fn record_decision_change(
     .map_err(failed)?;
     tx.commit().map_err(failed)?;
     Ok(true)
+}
+
+pub(super) fn changed_decisions(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> Result<HashMap<String, String>, ConversationError> {
+    connection
+        .prepare_cached(
+            "SELECT json_extract(change.value, '$.execution'), ask_id
+             FROM owner_decisions, json_each(changes_json) AS change
+             WHERE conversation_id = ?1",
+        )
+        .map_err(failed)?
+        .query_map([conversation_id.to_string()], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+pub(super) fn withdraw_decision_change(
+    connection: &mut Connection,
+    conversation_id: &ConversationId,
+    execution: &str,
+) -> Result<Option<String>, ConversationError> {
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    let Some(ask_id) = changed_decisions(&tx, conversation_id)?.remove(execution) else {
+        return Ok(None);
+    };
+    tx.prepare_cached(
+        "UPDATE owner_decisions SET changes_json = (
+             SELECT json_group_array(json(change.value)) FROM json_each(changes_json) AS change
+             WHERE json_extract(change.value, '$.execution') <> ?3)
+         WHERE conversation_id = ?1 AND ask_id = ?2",
+    )
+    .map_err(failed)?
+    .execute(params![conversation_id.to_string(), ask_id, execution])
+    .map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    Ok(Some(ask_id))
 }
 
 fn owed_where(kind: HelperTurnKind) -> (&'static str, &'static str) {
@@ -538,7 +564,6 @@ pub(super) fn helper_queue(
                AND (?3 IS NULL OR project_id = ?3)
                AND settled_at_ms >= ?4
                AND changes_json = '[]'
-               AND helper_reason IS NOT NULL
                AND json_extract(outcome, '$.state') = 'decided'
                AND json_extract(outcome, '$.settledBy') = 'helper'
                AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)

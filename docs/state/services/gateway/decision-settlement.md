@@ -128,11 +128,12 @@ stateDiagram-v2
 - **Answered by the helper.** The helper may settle an ask as `decided` only
   while it is screening, only with a choice marked easy to undo, and only when
   the person's easy-choice level is `helper`. Cedar holds all three
-  (`decision.helper_answer_only_easy`), and the reason it gave is kept on the
-  decision.
+  (`decision.helper_answer_only_easy`), and the reason it gave is part of the
+  decision's text.
 - **Change afterwards.** Change on a decided ask sends a chat message that names
   that ask (`followUpOf`). It is added to the changes on that decision and never
-  settles anything, so a newer ask in the same chat keeps waiting.
+  settles anything, so a newer ask in the same chat keeps waiting. Removing the
+  message from the queue before the agent reads it drops that change.
 - **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
   owe `learn-<askId>` (never bind or take-back). A background loop submits the
   turn under that stable id and sets `learn_closed_at_ms` only after the helper

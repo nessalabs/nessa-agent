@@ -826,6 +826,13 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
+        for invalid in [json!(null), json!("A".repeat(32))] {
+            let mut malformed = reply("malformed", "a");
+            malformed.as_object_mut().unwrap().remove("expectedAskId");
+            malformed["followUpOf"] = invalid;
+            let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
+            assert_eq!(refused.error.unwrap().code, "invalid_request");
+        }
         let queued = reply("queued", "a");
         service.ask_owner(&conversation, &person, ask("b")).await.unwrap();
         let before = decisions().await.payload.unwrap();
@@ -991,11 +998,11 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
 
     #[tokio::test]
     async fn easy_choices_are_each_persons_own_and_hold_to_their_bounds() {
-        let (service, _, _, _) = chat_fixture();
-        let state = chat_state().with_conversations(Arc::new(service));
+        let (_dir, service) = super::rule_changes_tests::stored_conversations();
+        let state = chat_state().with_conversations(service);
         let owner = chat_session(&state, "owner-phone").await;
         let other = chat_session(&state, "other").await;
-        let easy = |session| async {
+        let easy = async |session: &_| {
             let read = chat_request(&state, session, "decision.helperSettings", json!({})).await;
             let kept = read.payload.unwrap()["defaults"].clone();
             (kept["easyChoices"].clone(), kept["easyAfterSeconds"].clone())

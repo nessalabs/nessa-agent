@@ -283,6 +283,12 @@ impl ConversationService {
             .await
             .map_err(MutationFailure::Target)?;
         if let Some(ask) = &message.follow_up_of {
+            if !matches!(
+                initiation.initiator(),
+                Initiator::Owner | Initiator::Shared(_)
+            ) {
+                return Err(MutationFailure::Target(ConversationError::AskNotSettled));
+            }
             self.admit_follow_up(&id, &access, ask)
                 .await
                 .map_err(MutationFailure::Target)?;

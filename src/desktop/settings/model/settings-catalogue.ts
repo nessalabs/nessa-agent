@@ -53,7 +53,7 @@ export const settingsCategories = [
       {
         id: "decisions",
         label: "Decisions",
-        keywords: "auto-pick autopick ask questions choices recommended wait",
+        keywords: "ask questions choices recommended wait",
       },
       {
         id: "replies",

@@ -121,6 +121,7 @@ export function DecisionSettingsRows() {
             value={settings?.easyChoices}
             options={easyChoiceOptions}
             placeholder="–"
+            disabled={busy}
             data-auto-pick-choice=""
             onChange={(easyChoices) => settings && save({ ...settings, easyChoices })}
           />
@@ -165,6 +166,7 @@ export function DecisionSettingsRows() {
               label={`${after.label}, unit`}
               value={unit}
               options={unitOptions}
+              disabled={busy}
               data-auto-pick-unit=""
               onChange={(next) => {
                 setUnit(next)
@@ -173,12 +175,17 @@ export function DecisionSettingsRows() {
             />
           </span>
         }
-      />
-      {problem && (
-        <p id={problemId} role="alert" className="settings-boat-note">
-          {problem}
-        </p>
-      )}
+      >
+        {problem ? (
+          <p
+            id={problemId}
+            role="alert"
+            className="settings-boat-note settings-decisions-problem"
+          >
+            {problem}
+          </p>
+        ) : null}
+      </ItemRow>
       {(phase.kind === "unread" || failed) && gateway && (
         <p role="alert" className="settings-boat-note">
           {failed ? "Couldn’t confirm the change." : "Couldn’t read this."}{" "}

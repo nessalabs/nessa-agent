@@ -155,3 +155,22 @@ it("rests with no gateway", async () => {
   expect(container.textContent).toContain("Connect a gateway")
   expect(levelButton()?.disabled).toBe(true)
 })
+
+it("rests both menus while a change is being saved", async () => {
+  const gateway = keeping()
+  let finish = () => {}
+  gateway.set.mockImplementationOnce(
+    (next) =>
+      new Promise((resolve) => {
+        finish = () => resolve({ ...next, rev: next.rev + 1 })
+      }),
+  )
+  await draw(gateway)
+  await choose("helper")
+  const unit = () =>
+    container.querySelector<HTMLButtonElement>("[data-auto-pick-unit]")?.disabled
+  expect([levelButton()?.disabled, unit()]).toEqual([true, true])
+  finish()
+  await settle()
+  expect([levelButton()?.disabled, unit()]).toEqual([false, false])
+})

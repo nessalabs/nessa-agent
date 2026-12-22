@@ -34,6 +34,7 @@ use crate::application::access_policy::{
     RequestShape, RuleChangeOp,
 };
 use crate::application::drive_tools::checked_source;
+use crate::application::ports::HELPER_ANSWER_WORDS;
 use crate::application::{
     DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperSettingsFlags,
     HelperTurnKind, OwedHelperTurn, Reader, ReopenReturnedAsk, StoredDecisionLogRow,
@@ -63,7 +64,6 @@ const HELPER_CHAT_TURNS: usize = 12;
 const MAX_ARTIFACT_READ_BYTES: usize = 16 * 1024;
 pub(super) const HELPER_CLEANUP_SURFACE: &str = "decision-helper-cleanup";
 const HELPER_RETURN_PREFIX: &str = "[Decision helper] ";
-const HELPER_ANSWER_WORDS: &str = "Answered for me by my decision helper: ";
 
 pub(super) const HELPER_SYSTEM_INSTRUCTIONS: &str = "\
 You are the person's private decision helper for this project.
@@ -107,6 +107,12 @@ fn ask_screening_kind(ask: &OwnerAsk) -> AskScreeningKind {
     } else {
         AskScreeningKind::Decision
     }
+}
+
+fn one_line(raw: Option<&str>) -> Option<String> {
+    let line = raw?.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line: String = line.chars().filter(|each| !each.is_control()).collect();
+    cut_utf8_prefix(&line, MAX_SCREENING_REASON_BYTES).map(ToOwned::to_owned)
 }
 
 fn format_prediction_json(option: Option<u8>, confidence: Option<f64>) -> Option<String> {
@@ -1128,22 +1134,11 @@ impl ConversationService {
                     .get(usize::from(choice))
                     .map(|choice| choice.label.trim())
                     .ok_or(ConversationError::InvalidInput)?;
-                let reason = input
-                    .answer_reason
-                    .as_deref()
-                    .and_then(|raw| cut_utf8_prefix(raw, MAX_SCREENING_REASON_BYTES))
+                let reason = one_line(input.answer_reason.as_deref())
                     .ok_or(ConversationError::InvalidInput)?;
-                let text = format!("{label}. {HELPER_ANSWER_WORDS}{reason}");
+                let text = format!("{label}{HELPER_ANSWER_WORDS}{reason}");
                 if row.ask.named_choice(&text) != Some(usize::from(choice)) {
                     return Err(ConversationError::InvalidInput);
-                }
-                if !self
-                    .inner
-                    .summaries
-                    .record_helper_reason(&row.conversation_id, &row.ask.ask_id, reason)
-                    .await?
-                {
-                    return Ok(DecisionScreenOutcome::DroppedLate);
                 }
                 if let Some(refused) = self
                     .settle_as_helper(
@@ -1206,9 +1201,7 @@ impl ConversationService {
                     .as_deref()
                     .or(input.note.as_deref())
                     .ok_or(ConversationError::InvalidInput)?;
-                let reason = cut_utf8_prefix(raw_reason, MAX_SCREENING_REASON_BYTES)
-                    .ok_or(ConversationError::InvalidInput)?
-                    .to_owned();
+                let reason = one_line(Some(raw_reason)).ok_or(ConversationError::InvalidInput)?;
                 if let Some(refused) = self
                     .settle_as_helper(
                         &binding,

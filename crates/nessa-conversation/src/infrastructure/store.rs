@@ -75,6 +75,7 @@ use nessa_sync::replication::catalogue::{
 use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -3208,19 +3209,6 @@ impl ConversationSummaries for LocalConversationStore {
             Ok(true)
         })
     }
-    fn record_helper_reason(
-        &self,
-        conversation_id: &ConversationId,
-        ask_id: &str,
-        reason: &str,
-    ) -> ConversationFuture<'_, bool> {
-        let conversation_id = conversation_id.clone();
-        let ask_id = ask_id.to_owned();
-        let reason = reason.to_owned();
-        self.run(move |connection| {
-            decision_helper::record_helper_reason(connection, &conversation_id, &ask_id, &reason)
-        })
-    }
     fn record_decision_change(
         &self,
         conversation_id: &ConversationId,
@@ -3231,6 +3219,24 @@ impl ConversationSummaries for LocalConversationStore {
         let ask_id = ask_id.to_owned();
         self.run(move |connection| {
             decision_helper::record_decision_change(connection, &conversation_id, &ask_id, change)
+        })
+    }
+    fn changed_decisions(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, String>> {
+        let conversation_id = conversation_id.clone();
+        self.run(move |connection| decision_helper::changed_decisions(connection, &conversation_id))
+    }
+    fn withdraw_decision_change(
+        &self,
+        conversation_id: &ConversationId,
+        execution: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        let conversation_id = conversation_id.clone();
+        let execution = execution.to_owned();
+        self.run(move |connection| {
+            decision_helper::withdraw_decision_change(connection, &conversation_id, &execution)
         })
     }
     fn helper_queue(
@@ -3308,7 +3314,7 @@ impl ConversationSummaries for LocalConversationStore {
     }
 }
 
-const DECISION_LOG_COLUMNS: &str = "rowid, conversation_id, organization_id, project_id, asked_of, ask, outcome, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, asked_at_ms, shown_at_ms, call_pause_ended_at_ms, prediction_json, surface_cause, reopened_ask_id, helper_reason";
+const DECISION_LOG_COLUMNS: &str = "rowid, conversation_id, organization_id, project_id, asked_of, ask, outcome, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, asked_at_ms, shown_at_ms, call_pause_ended_at_ms, prediction_json, surface_cause, reopened_ask_id";
 
 fn decode_decision_log_row(
     row: &Row<'_>,
@@ -3331,7 +3337,6 @@ fn decode_decision_log_row(
     let prediction_json: Option<String> = row.get(15).map_err(failed)?;
     let surface_cause: Option<String> = row.get(16).map_err(failed)?;
     let reopened_ask_id: Option<String> = row.get(17).map_err(failed)?;
-    let helper_reason: Option<String> = row.get(18).map_err(failed)?;
 
     let Ok(conversation_id) = ConversationId::new(&conversation_str) else {
         unreadable("owner_decisions", &conversation_str);
@@ -3383,7 +3388,6 @@ fn decode_decision_log_row(
         prediction_choice,
         surface_cause,
         reopened_ask_id,
-        helper_reason,
     }))
 }
 

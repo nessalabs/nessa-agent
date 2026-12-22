@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { DesktopIcon } from "../../../ui/icons"
@@ -125,7 +125,7 @@ export function HelperRows() {
 }
 
 const failureWords: Readonly<Record<NonNullable<FollowUp["failed"]>, string>> = {
-  gone: "The agent has moved on. That chat or question is gone.",
+  gone: "That chat is archived or deleted, or the question is gone.",
   unconfirmed: "It is not clear that arrived. Check the chat, or try again.",
   refused: "That did not send. Try again.",
 }
@@ -143,14 +143,21 @@ function AnsweredRow({
   const followUp = useFollowUp(answer.sessionId, answer.askId)
   const [changing, setChanging] = useState(false)
   const [words, setWords] = useState("")
+  const delivered = () => {
+    onSent()
+    source?.readQueueAgain()
+  }
+  const onDelivered = useEffectEvent(delivered)
+  useEffect(() => {
+    if (followUp.delivered) onDelivered()
+  }, [followUp.delivered])
   const send = () => {
     const text = words.trim()
     if (!text || followUp.busy) return
     void followUp.send(`Change of plan: ${text}`).then((sent) => {
       if (!sent) return
       setChanging(false)
-      onSent()
-      source?.readQueueAgain()
+      if (sent === "delivered") delivered()
     })
   }
   return (
