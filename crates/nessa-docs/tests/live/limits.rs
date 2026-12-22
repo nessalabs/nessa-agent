@@ -1,4 +1,4 @@
-use crate::world::{merges, person, Window, World};
+use crate::world::{calls, merges, person, Window, World};
 use nessa_docs::application::{DocMerge, LiveEvent, MergeRefusal, Piece};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal, WriterId};
 use nessa_docs::infrastructure::YrsMerge;
@@ -186,7 +186,7 @@ async fn spec_livedoc_010_full() {
             open.push(
                 world
                     .live
-                    .join(&world.doc, person("ana"), None)
+                    .join(&world.doc, calls(person("ana")), None)
                     .await
                     .unwrap(),
             );

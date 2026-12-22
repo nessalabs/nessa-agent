@@ -1,4 +1,4 @@
-use crate::domain::{Author, DocId, PersonId, RequestId, SessionNumber, WriterId};
+use crate::domain::{Author, Caller, DocId, PersonId, RequestId, SessionNumber, WriterId};
 use async_trait::async_trait;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
@@ -157,6 +157,20 @@ pub enum VersionRefusal {
     Unavailable,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VersionsLeft {
+    pub versions: u32,
+    pub bytes: u64,
+}
+
+impl VersionsLeft {
+    pub(super) fn holds<'a>(self, texts: impl Iterator<Item = &'a str>) -> bool {
+        let sizes = texts.map(|text| text.len() as u64);
+        let (versions, bytes) = sizes.fold((0, 0), |(n, sum), size| (n + 1, sum + size));
+        versions <= self.versions && bytes <= self.bytes
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NewestVersion {
     pub version: u32,
@@ -177,7 +191,7 @@ pub struct NewVersion {
 pub trait DocVersions: Send + Sync {
     async fn newest(&self, doc: &DocId) -> Result<NewestVersion, VersionRefusal>;
 
-    async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal>;
+    async fn left(&self, doc: &DocId) -> Result<VersionsLeft, VersionRefusal>;
 
     async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal>;
 }
@@ -190,7 +204,7 @@ pub enum AccessAsk {
 
 #[async_trait]
 pub trait DocAccess: Send + Sync {
-    async fn may(&self, doc: &DocId, person: &PersonId, ask: AccessAsk) -> Option<bool>;
+    async fn may(&self, doc: &DocId, caller: &Caller, ask: AccessAsk) -> Option<bool>;
 }
 
 pub trait DocClock: Send + Sync {

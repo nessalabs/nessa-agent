@@ -1,9 +1,10 @@
+use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_docs::application::{
     AccessAsk, AgentEdit, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId,
     MergedDoc, Piece,
 };
 use nessa_docs::domain::{
-    Author, AuthorKind, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
 };
 use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge};
@@ -23,6 +24,14 @@ pub fn person(name: &str) -> Author {
         kind: AuthorKind::Person,
         person: PersonId::new(name),
         surface: "desktop".into(),
+    }
+}
+
+pub fn calls(author: Author) -> Caller {
+    Caller {
+        author,
+        organization: OrganizationId::new("org").unwrap(),
+        app: AppNamespace::DEFAULT,
     }
 }
 
@@ -126,7 +135,7 @@ impl World {
     }
 
     pub async fn try_join(&self, name: &str) -> Result<Window, DocRefusal> {
-        let joined = self.live.join(&self.doc, person(name), None).await?;
+        let joined = self.live.join(&self.doc, calls(person(name)), None).await?;
         let mut copy = self.ports.merge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         Ok(Window {
@@ -138,8 +147,8 @@ impl World {
 
     pub async fn rejoin(&self, window: &mut Window) {
         let state = window.copy.state();
-        let author = person(&window.name);
-        let joined = self.live.join(&self.doc, author, Some(&state)).await;
+        let caller = calls(person(&window.name));
+        let joined = self.live.join(&self.doc, caller, Some(&state)).await;
         window.joined = joined.unwrap();
         window.copy.merge(&window.joined.change).unwrap();
         let mine = window.copy.lacking(None).unwrap();
@@ -179,7 +188,7 @@ pub fn edit(request: &str, edits: &[(&str, &str)]) -> AgentEdit {
         new: new.to_string(),
     });
     AgentEdit {
-        author: agent("ana"),
+        caller: calls(agent("ana")),
         request: RequestId::new(request),
         edits: edits.collect(),
     }

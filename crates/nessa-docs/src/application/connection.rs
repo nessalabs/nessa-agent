@@ -1,4 +1,4 @@
-use crate::domain::{Author, ConnectionEnd, DocRefusal, PersonId, WriterId};
+use crate::domain::{Author, Caller, ConnectionEnd, DocRefusal, PersonId, WriterId};
 use nessa_docs_core::admission::{change_fits, MAX_WAITING_EVENTS};
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
@@ -58,7 +58,7 @@ impl Pieces {
 }
 
 pub(super) struct Connection {
-    pub(super) author: Author,
+    pub(super) caller: Caller,
     pub(super) writer: WriterId,
     pub(super) can_write: bool,
     pub(super) presence: Option<Vec<u8>>,
@@ -68,12 +68,12 @@ pub(super) struct Connection {
 }
 
 impl Connection {
-    pub(super) fn open(author: Author, writer: WriterId, can_write: bool) -> (Self, LiveEvents) {
+    pub(super) fn open(caller: Caller, writer: WriterId, can_write: bool) -> (Self, LiveEvents) {
         let (sender, receiver) = mpsc::channel(MAX_WAITING_EVENTS);
         let (ended, end) = watch::channel(None);
         (
             Self {
-                author,
+                caller,
                 writer,
                 can_write,
                 presence: None,
@@ -90,13 +90,13 @@ impl Connection {
     }
 
     pub(super) fn person(&self) -> &PersonId {
-        &self.author.person
+        &self.caller.author.person
     }
 
     pub(super) fn here(&self) -> LiveEvent {
         LiveEvent::Presence {
             writer: self.writer,
-            by: self.author.clone(),
+            by: self.caller.author.clone(),
             here: true,
             data: self.presence.clone(),
         }

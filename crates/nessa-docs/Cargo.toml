@@ -8,6 +8,7 @@ description = "Live documents: one session per open Markdown document merges, sa
 
 [dependencies]
 nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-auth = { path = "../nessa-auth" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sql = { path = "../nessa-sql" }
@@ -19,7 +20,6 @@ yrs = "0.28.2"
 
 [dev-dependencies]
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
-nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 tempfile = "3"

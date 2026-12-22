@@ -5252,6 +5252,8 @@ dependencies = [
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
+ "nessa-docs",
+ "nessa-docs-core",
  "nessa-enterprise",
  "nessa-eval-control",
  "nessa-gateway",

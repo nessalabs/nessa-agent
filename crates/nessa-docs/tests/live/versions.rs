@@ -1,7 +1,7 @@
 use crate::world::{agent, edit, merges, person, whole, World, CAP};
 use async_trait::async_trait;
 use nessa_docs::application::{
-    DocMerge, DocVersions, LiveDocs, NewVersion, NewestVersion, VersionRefusal,
+    DocMerge, DocVersions, LiveDocs, NewVersion, NewestVersion, VersionRefusal, VersionsLeft,
 };
 use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal};
 use nessa_docs::stand_ins::{Fault, MemoryVersions};
@@ -320,7 +320,7 @@ impl DocVersions for StorageFull {
         self.versions.newest(doc).await
     }
 
-    async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal> {
+    async fn left(&self, doc: &DocId) -> Result<VersionsLeft, VersionRefusal> {
         self.versions.left(doc).await
     }
 
@@ -357,5 +357,25 @@ async fn spec_livedoc_008_no_storage_left_is_asked_once() {
         assert_eq!(world.text().await, "one two!!!!");
         let edited = world.agent("r1", &[("one", "1")]).await;
         assert_eq!(edited, Err(DocRefusal::SavedWithoutVersion));
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_008_an_edit_without_storage_changes_nothing() {
+    for merge in merges() {
+        let world = World::new(merge, "one");
+        let mut ana = world.join("ana").await;
+        world.types(&mut ana, "one", " two").await;
+        let (typed, edited) = ("one two".len() as u64, "1 two".len() as u64);
+        for left in [0, typed, typed + edited - 1] {
+            world.versions.leave_bytes(left);
+            let refused = world.agent("r1", &[("one", "1")]).await;
+            assert_eq!(refused, Err(DocRefusal::VersionCap), "{left} bytes left");
+            assert_eq!(world.text().await, "one two");
+            assert_eq!(world.versions.texts(&world.doc), ["one"]);
+        }
+        world.versions.leave_bytes(typed + edited);
+        assert_eq!(world.agent("r1", &[("one", "1")]).await, Ok(3));
+        assert_eq!(world.versions.texts(&world.doc).pop().unwrap(), "1 two");
     }
 }

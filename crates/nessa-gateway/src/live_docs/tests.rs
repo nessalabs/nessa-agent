@@ -2,11 +2,13 @@ use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, MAX_UNREAD_BYTES,
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
+use nessa_auth::domain::{AppNamespace, OrganizationId, PersonName, PrincipalId};
 use nessa_docs::application::{
     AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, Piece,
 };
-use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId, RequestId, WriterId};
+use nessa_docs::domain::{
+    Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, RequestId, WriterId,
+};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::{Splice, TextEdit};
@@ -62,6 +64,7 @@ impl World {
         DocHub::new(self.docs.clone(), people).connect(DocOwner {
             organization: OrganizationId::new("org").unwrap(),
             principal: PrincipalId::new(name).unwrap(),
+            app: AppNamespace::DEFAULT,
             surface: "desktop".into(),
         })
     }
@@ -157,13 +160,17 @@ async fn spec_livedoc_014_two_windows_and_an_agent() {
         (seq, &"person".into())
     );
     let edit = AgentEdit {
-        author: Author {
-            kind: AuthorKind::Agent {
-                lease: "lease".into(),
-                turn: None,
+        caller: Caller {
+            author: Author {
+                kind: AuthorKind::Agent {
+                    lease: "lease".into(),
+                    turn: None,
+                },
+                person: PersonId::new("ana"),
+                surface: "agent".into(),
             },
-            person: PersonId::new("ana"),
-            surface: "agent".into(),
+            organization: OrganizationId::new("org").unwrap(),
+            app: AppNamespace::DEFAULT,
         },
         request: RequestId::new("r1"),
         edits: vec![TextEdit {

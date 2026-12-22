@@ -13,7 +13,9 @@ sources:
   - crates/nessa-docs-core/src/saved_log.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
+  - crates/nessa-docs/src/application/tending.rs
   - crates/nessa-gateway/src/live_docs/desk.rs
+  - crates/nessa-gateway/src/live_docs/access.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LiveDoc.tla
@@ -74,7 +76,7 @@ stateDiagram-v2
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
 | Someone joins or leaves | The others are told who, and the person joining is told of each person there. Where someone's cursor is is passed on and never saved. |
-| Access ends | The person's connection closes in the same step. A later change from it is refused. |
+| Access ends | The person's connection closes in the same step. A later change from it is refused. The gateway asks again for everyone when a team's members change, and each minute for whatever else changed. |
 | Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
 
 A caller that goes away while a write is out leaves the session in `Saving`;

@@ -5,7 +5,7 @@ use super::ports::{
 };
 use super::service::AgentEdit;
 use crate::domain::{
-    Author, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
+    Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
 };
 use nessa_docs_core::admission::{
     adds_only_as, copy_is_due, fits, splice_growth, state_fits, state_growth, MAX_CONNECTIONS,
@@ -99,10 +99,10 @@ impl From<VersionRefusal> for DocRefusal {
 pub(super) async fn may(
     ports: &DocPorts,
     doc: &DocId,
-    person: &PersonId,
+    caller: &Caller,
     ask: AccessAsk,
 ) -> Result<bool, DocRefusal> {
-    let answer = ports.access.may(doc, person, ask).await;
+    let answer = ports.access.may(doc, caller, ask).await;
     answer.ok_or(DocRefusal::Unavailable)
 }
 
@@ -274,8 +274,8 @@ impl Session {
         Ok(ready?)
     }
 
-    async fn may(&self, person: &PersonId, ask: AccessAsk) -> Result<bool, DocRefusal> {
-        may(&self.ports, &self.doc, person, ask).await
+    async fn may(&self, caller: &Caller, ask: AccessAsk) -> Result<bool, DocRefusal> {
+        may(&self.ports, &self.doc, caller, ask).await
     }
 
     fn fail(&mut self, error: &DocLogError) -> DocRefusal {
@@ -294,14 +294,14 @@ impl Session {
 
     pub(super) async fn join(
         &mut self,
-        author: Author,
+        caller: Caller,
         have: Option<&[u8]>,
     ) -> Result<Joined, DocRefusal> {
         self.sweep();
-        if !self.may(&author.person, AccessAsk::Read).await? {
+        if !self.may(&caller, AccessAsk::Read).await? {
             return Err(DocRefusal::NotFound);
         }
-        let can_write = self.may(&author.person, AccessAsk::Write).await?;
+        let can_write = self.may(&caller, AccessAsk::Write).await?;
         if self.connections.len() >= MAX_CONNECTIONS {
             return Err(DocRefusal::Full);
         }
@@ -309,10 +309,11 @@ impl Session {
         let change = self.merged.lacking(have);
         let change = change.map_err(|refusal| self.refuse(refusal))?;
         let log = self.ports.log.clone();
-        let writer = log.new_writer(&self.doc, self.number, &author.person).await;
+        let person = caller.author.person.clone();
+        let writer = log.new_writer(&self.doc, self.number, &person).await;
         let writer = writer.map_err(|error| self.fail(&error))?;
-        self.holders.insert(writer, author.person.clone());
-        let (connection, events) = Connection::open(author, writer, can_write);
+        self.holders.insert(writer, person);
+        let (connection, events) = Connection::open(caller, writer, can_write);
         self.tell(&connection.here(), None);
         for other in self.connections.values() {
             connection.send(other.here());
@@ -342,15 +343,15 @@ impl Session {
     async fn writer(&mut self, id: WriterId) -> Result<Author, DocRefusal> {
         self.ready()?;
         let connection = self.connections.get(&id).ok_or(DocRefusal::Ended)?;
-        let author = connection.author.clone();
+        let caller = connection.caller.clone();
         if !connection.can_write {
             return Err(DocRefusal::ReadOnly);
         }
-        if !self.may(&author.person, AccessAsk::Write).await? {
+        if !self.may(&caller, AccessAsk::Write).await? {
             self.ask_again(id).await;
             return Err(DocRefusal::ReadOnly);
         }
-        Ok(author)
+        Ok(caller.author)
     }
 
     pub(super) fn add_piece(
@@ -566,20 +567,16 @@ impl Session {
     }
 
     async fn room_for_versions(&self, texts: &[&str]) -> Result<(), DocRefusal> {
-        let left = self.ports.versions.left(&self.doc).await? as usize;
-        if left >= self.owed.len() + texts.len() {
+        let left = self.ports.versions.left(&self.doc).await?;
+        let owed = self.owed.iter().map(|owed| owed.version.text.as_ref());
+        let texts = owed.chain(texts.iter().copied()).map(kept_text);
+        if left.holds(texts.clone()) {
             return Ok(());
         }
         let newest = self.ports.versions.newest(&self.doc).await?.text;
-        let owed = self.owed.iter().map(|owed| owed.version.text.as_ref());
         let mut before = newest.as_str();
-        let mut needed = 0;
-        for text in owed.chain(texts.iter().copied()) {
-            let text = kept_text(text);
-            needed += usize::from(text != before);
-            before = text;
-        }
-        if left < needed {
+        let new = texts.filter(|text| std::mem::replace(&mut before, text) != *text);
+        if !left.holds(new) {
             return Err(DocRefusal::VersionCap);
         }
         Ok(())
@@ -622,13 +619,14 @@ impl Session {
     pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<(), DocRefusal> {
         self.ready()?;
         let AgentEdit {
-            author,
+            caller,
             request,
             edits,
         } = edit;
-        if !self.may(&author.person, AccessAsk::Write).await? {
+        if !self.may(caller, AccessAsk::Write).await? {
             return Err(DocRefusal::ReadOnly);
         }
+        let author = &caller.author;
         if self.receipt(author, request).await?.is_some() {
             return Ok(());
         }
@@ -784,7 +782,7 @@ impl Session {
         };
         let left = LiveEvent::Presence {
             writer: gone.writer,
-            by: gone.author.clone(),
+            by: gone.caller.author.clone(),
             here: false,
             data: None,
         };
@@ -842,10 +840,10 @@ impl Session {
         let Some(connection) = self.connections.get(&id) else {
             return;
         };
-        let person = connection.person().clone();
+        let caller = connection.caller.clone();
         let could_write = connection.can_write;
-        let reads = self.may(&person, AccessAsk::Read).await;
-        let writes = self.may(&person, AccessAsk::Write).await;
+        let reads = self.may(&caller, AccessAsk::Read).await;
+        let writes = self.may(&caller, AccessAsk::Write).await;
         match (reads, writes) {
             (Ok(false), _) => self.disconnect(id, ConnectionEnd::AccessEnded),
             (Ok(true), Ok(writes)) if writes == could_write => {}

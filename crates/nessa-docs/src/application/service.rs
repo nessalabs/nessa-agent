@@ -1,7 +1,7 @@
 use super::connection::{LiveEvents, Piece};
 use super::ports::{AccessAsk, DocPorts, LoggedDoc, VersionRefusal};
 use super::session::{may, Session};
-use crate::domain::{Author, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, WriterId};
+use crate::domain::{Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, WriterId};
 use nessa_docs_core::edits::TextEdit;
 use nessa_docs_core::saved_log::EndReason;
 use std::collections::HashMap;
@@ -12,7 +12,7 @@ const RECOVERY_PAGE: usize = 128;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentEdit {
-    pub author: Author,
+    pub caller: Caller,
     pub request: RequestId,
     pub edits: Vec<TextEdit>,
 }
@@ -104,23 +104,23 @@ impl LiveDocs {
         all.collect()
     }
 
-    async fn may(&self, doc: &DocId, by: &Author, ask: AccessAsk) -> Result<bool, DocRefusal> {
-        may(&self.ports, doc, &by.person, ask).await
+    async fn may(&self, doc: &DocId, by: &Caller, ask: AccessAsk) -> Result<bool, DocRefusal> {
+        may(&self.ports, doc, by, ask).await
     }
 
     pub async fn join(
         &self,
         doc: &DocId,
-        author: Author,
+        caller: Caller,
         have: Option<&[u8]>,
     ) -> Result<JoinedDoc, DocRefusal> {
-        if !self.may(doc, &author, AccessAsk::Read).await? {
+        if !self.may(doc, &caller, AccessAsk::Read).await? {
             return Err(DocRefusal::NotFound);
         }
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
         let session = opened(&self.ports, doc, &mut session).await?;
-        let joined = session.join(author, have).await?;
+        let joined = session.join(caller, have).await?;
         Ok(JoinedDoc {
             live: LiveId {
                 doc: doc.clone(),
@@ -171,8 +171,8 @@ impl LiveDocs {
     }
 
     pub async fn edit(&self, doc: &DocId, edit: &AgentEdit) -> Result<u32, DocRefusal> {
-        if !self.may(doc, &edit.author, AccessAsk::Write).await? {
-            let reads = self.may(doc, &edit.author, AccessAsk::Read).await?;
+        if !self.may(doc, &edit.caller, AccessAsk::Write).await? {
+            let reads = self.may(doc, &edit.caller, AccessAsk::Read).await?;
             return Err(if reads {
                 DocRefusal::ReadOnly
             } else {
@@ -193,7 +193,7 @@ impl LiveDocs {
         }
         let mut session = slot.session.lock().await;
         let session = opened(&self.ports, doc, &mut session).await?;
-        match session.receipt(&edit.author, &edit.request).await? {
+        match session.receipt(&edit.caller.author, &edit.request).await? {
             Some(receipt) => receipt.version.ok_or(DocRefusal::SavedWithoutVersion),
             None => Ok(session.version()),
         }
@@ -272,6 +272,7 @@ impl LiveDocs {
 
     pub async fn recover(self: &Arc<Self>) -> Result<(), DocRefusal> {
         let mut after = None;
+        let mut recovered = Ok(());
         loop {
             let page = self.ports.log.docs(after.as_ref(), RECOVERY_PAGE).await;
             let page = page.map_err(|error| {
@@ -279,26 +280,35 @@ impl LiveDocs {
                 DocRefusal::Unavailable
             })?;
             let Some(last) = page.last() else {
-                return Ok(());
+                return recovered;
             };
             after = Some(last.doc.clone());
-            let recovered = page.into_iter().map(|logged| {
+            let started = page.into_iter().map(|logged| {
                 let live = self.clone();
                 tokio::spawn(async move {
-                    if let Err(refusal) = live.recover_one(&logged).await {
+                    let one = live.recover_one(&logged).await;
+                    if let Err(refusal) = &one {
                         let doc = &logged.doc;
                         tracing::warn!(%doc, ?refusal, "a live document was not recovered");
                     }
+                    one
                 })
             });
-            finish(recovered.collect()).await;
+            let started: Vec<_> = started.collect();
+            for one in started {
+                if !matches!(one.await, Ok(Ok(()) | Err(DocRefusal::NotADocument))) {
+                    recovered = Err(DocRefusal::Unavailable);
+                }
+            }
         }
     }
 
     async fn recover_one(&self, logged: &LoggedDoc) -> Result<(), DocRefusal> {
         let LoggedDoc { doc, unsettled } = logged;
-        if self.ports.versions.newest(doc).await == Err(VersionRefusal::Gone) {
-            return self.forget(doc).await;
+        match self.ports.versions.newest(doc).await {
+            Ok(_) => {}
+            Err(VersionRefusal::Gone) => return self.forget(doc).await,
+            Err(refusal) => return Err(refusal.into()),
         }
         if *unsettled {
             let slot = self.slot(doc);
