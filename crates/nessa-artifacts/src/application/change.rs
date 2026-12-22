@@ -50,6 +50,13 @@ impl WriteRequest {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum RequestScope {
+    Chat(ConversationId),
+    Owner(ArtifactOwner),
+    Artifact(ArtifactId),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteTarget {
     Named {
@@ -76,6 +83,17 @@ pub struct WritingChat {
 }
 
 impl WriteTarget {
+    pub(crate) fn request_scope(&self) -> RequestScope {
+        match self {
+            Self::Named { conversation, .. } => RequestScope::Chat(conversation.clone()),
+            Self::Unlinked { owner, .. } => RequestScope::Owner(owner.clone()),
+            Self::Artifact { id, chat } => match chat {
+                Some(chat) => RequestScope::Chat(chat.conversation.clone()),
+                None => RequestScope::Artifact(*id),
+            },
+        }
+    }
+
     pub(crate) fn chat(&self) -> Option<(&ConversationId, &Owner)> {
         match self {
             Self::Named {

@@ -4965,6 +4965,10 @@ mod tests {
     }
     mod publish_tests {
         include!("../../tests/product/socket/publish.rs");
+
+        mod artifact_shelf_tests {
+            include!("../../tests/product/socket/artifact_shelf.rs");
+        }
     }
     mod cloud_computer {
         include!("../../tests/product/socket/cloud_computer.rs");

@@ -10,8 +10,9 @@ sources:
   - design/features/gateway/page-publishing.md
   - crates/nessa-publish/src/application/first.rs
   - crates/nessa-publish/src/application/changes.rs
+  - crates/nessa-publish/src/application/taking_in.rs
   - crates/nessa-publish/src/domain/record.rs
-sourceRevision: "3250827e9186a84bd699353200508a38a06aa1d2"
+sourceRevision: "a2be6f27ae1ebb2a5c7fb9c943cb723d277280e3"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PageAccess.tla
@@ -19,10 +20,10 @@ model:
 modelCheck:
   sourceRevision: "3250827e9186a84bd699353200508a38a06aa1d2"
   checker: tlc-1.7.4
-  date: 2026-12-22T13:10:50.115Z
+  date: 2026-12-22T19:49:19.265Z
   config: tla/services/gateway/PageAccess.cfg
-  modelDigest: 8668cb50bb84abb5353be6c0d49845099030ca2e3d2962feabf906b380d0e51b
-  states: 839
+  modelDigest: 5cdaf7040d9a32669ae8f8b76922a1e016f6e1efad514fffabae734dc5d44237
+  states: 853
   held:
     - OpenOnlyByChoice
   broke: []
@@ -38,6 +39,9 @@ another computer, can't open what the person here made private.
 stateDiagram-v2
     [*] --> Private
     [*] --> Public
+    [*] --> Theirs: somebody else's page
+    Theirs --> Private: taken in, seen private or it is private
+    Theirs --> Public: taken in, seen public and it is public
     Private --> Moving: setAccess / what it moves to and from which revision is saved
     Public --> Moving: setAccess / the same
     Moving --> Private: the page is private at the next revision
@@ -60,6 +64,10 @@ stateDiagram-v2
   was still pending, so one that arrives late opens nothing.
 - **Every change from here settles a pending opening first**, because it moves
   the page past the one revision that proves it.
+- **Somebody else's page has no record until it is taken in.** The request says
+  whether the person sees it public or private, and the page is read. Only when
+  both say public does the record. Taking it in again says it again. Its owner's
+  record is never changed this way.
 - **Disagreement sends nothing.** Publishing answers `access_changed`.
 
 ## Rules the model checks

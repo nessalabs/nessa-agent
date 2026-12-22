@@ -3,6 +3,7 @@ use nessa_cloud_contract::Draft;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PagesProblem {
     NotConnected,
+    Locked,
     Unavailable,
     Unconfirmed,
     Malformed,
@@ -26,6 +27,7 @@ impl PagesProblem {
     pub fn cause(&self) -> &'static str {
         match self {
             Self::NotConnected => "not_connected",
+            Self::Locked => "vault_locked",
             Self::Unavailable => "unavailable",
             Self::Unconfirmed => "unconfirmed",
             Self::Malformed => "malformed",

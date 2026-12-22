@@ -10,10 +10,21 @@ pub struct PageView {
     pub title: Option<String>,
     pub url: String,
     pub artifact_version: Option<u32>,
+    pub draft: Option<DraftView>,
     pub badge: bool,
     pub access_fixed: bool,
     pub role: PageRole,
     pub seen: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraftView {
+    pub release: String,
+    pub url: String,
+    pub made_here: Option<(String, u32)>,
+    pub by: Option<String>,
+    pub at_ms: u64,
+    pub has_live: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +38,7 @@ pub struct ReleaseView {
     pub release: String,
     pub artifact_version: Option<u32>,
     pub note: Option<String>,
-    pub by: String,
+    pub by: Option<String>,
     pub at_ms: u64,
     pub last_live_at_ms: Option<u64>,
     pub live: bool,

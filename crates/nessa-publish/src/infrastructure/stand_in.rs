@@ -4,16 +4,16 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
-    DeletePageRequest, LimitName, LivePage, LiveSettingsRequest, Member, MemberPage, MemberState,
-    Mode, Page, PageAccess, PageKind, PageOptions, PagePage, PageRole, PageStanding, PageVisitDay,
-    PageVisits, Refusal, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
-    StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest, VisitSources,
+    DeletePageRequest, Draft, LimitName, LivePage, LiveSettingsRequest, Mode, Page, PageAccess,
+    PageKind, PageOptions, PagePage, PageRole, PageStanding, PageVisitDay, PageVisits, Refusal,
+    Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage, StartReleaseRequest,
+    SwitchPageRequest, TakeDownPageRequest, VisitSources,
 };
 
-use crate::application::PagesService;
 use tokio::sync::oneshot;
 
-use crate::domain::{digest, mode_of, ServiceProblem};
+use crate::application::{Builder, Builders, Caller, LedgerUnavailable, PagesService};
+use crate::domain::{digest, mode_of, PageProblem, ServiceProblem};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Operation {
@@ -62,6 +62,8 @@ struct Held {
     live_revision: u64,
     generation: u64,
     has_content: bool,
+    role: PageRole,
+    waits_for_a_look: bool,
 }
 
 struct World {
@@ -229,6 +231,28 @@ impl PagesStandIn {
     pub fn write_content(&self, page: &str) {
         if let Ok(held) = self.world().held(page) {
             held.has_content = true;
+        }
+    }
+
+    pub fn set_draft(&self, page: &str, release: &str) {
+        let account = self.account.clone();
+        if let Ok(held) = self.world().held(page) {
+            held.page.draft = Some(Draft {
+                release: release.to_owned(),
+                room: format!("room_{release}"),
+                address: format!("draft-{release}"),
+                url: format!("https://draft-{release}.nessa.page"),
+                over: None,
+                by: account,
+                at_ms: 1,
+            });
+        }
+    }
+
+    pub fn invite_as(&self, page: &str, role: PageRole) {
+        if let Ok(held) = self.world().held(page) {
+            held.role = role;
+            held.waits_for_a_look = true;
         }
     }
 
@@ -537,6 +561,8 @@ impl World {
             live_revision: 1,
             generation: 1,
             has_content: false,
+            role: PageRole::Owner,
+            waits_for_a_look: false,
             page: page.clone(),
         });
         Ok(page)
@@ -615,6 +641,7 @@ impl World {
 
     fn live(&mut self, page: &str) -> Result<LivePage, Box<Refusal>> {
         let held = self.held(page)?;
+        held.waits_for_a_look = false;
         Ok(LivePage {
             page: page.to_owned(),
             room: held.page.room.clone(),
@@ -624,8 +651,8 @@ impl World {
             anyone: held.anyone,
             key: None,
             generation: held.generation,
-            role: Some(PageRole::Owner),
-            live_role: Some(PageRole::Owner),
+            role: Some(held.role),
+            live_role: Some(held.role),
             keys_needed: None,
             moved_from: None,
             waits_for_content: None,
@@ -671,8 +698,9 @@ impl PagesService for PagesStandIn {
 
     async fn read_page(&self, page: &str) -> Result<Page, ServiceProblem> {
         self.waited(Operation::Read, Stage::Asked).await;
-        let answer = self.arrive(Operation::Read, None, |world| {
-            world.held(page).map(|held| held.page.clone())
+        let answer = self.arrive(Operation::Read, None, |world| match world.held(page)? {
+            held if held.waits_for_a_look => Err(not_found()),
+            held => Ok(held.page.clone()),
         });
         self.waited(Operation::Read, Stage::Answered).await;
         answer
@@ -875,27 +903,58 @@ impl PagesService for PagesStandIn {
             Ok(answer)
         })
     }
+}
 
-    async fn list_members(
+pub struct JustMe {
+    account: String,
+}
+
+impl JustMe {
+    pub fn new(account: &str) -> Self {
+        Self {
+            account: account.to_owned(),
+        }
+    }
+}
+
+#[async_trait]
+impl Builders for JustMe {
+    async fn everyone(&self, _page: &str) -> Vec<Builder> {
+        vec![Builder {
+            person: "person_me".to_owned(),
+            account: self.account.clone(),
+            name: Some("Saurav".to_owned()),
+        }]
+    }
+
+    async fn has_what_is_live(
         &self,
-        page: &str,
-        _after: Option<&str>,
-    ) -> Result<MemberPage, ServiceProblem> {
-        self.arrive(Operation::Members, None, |world| {
-            world.held(page)?;
-            Ok(MemberPage {
-                items: vec![Member {
-                    member: "member_00000000000000000001".to_owned(),
-                    revision: 1,
-                    role: PageRole::Owner,
-                    state: MemberState::Joined,
-                    account: Some(self.account.clone()),
-                    name: "Owner".to_owned(),
-                    email: None,
-                    here: false,
-                }],
-                next: None,
-            })
-        })
+        _caller: &Caller,
+        _page: &Page,
+        _artifact: &str,
+        _version: u32,
+    ) -> Result<bool, PageProblem> {
+        Ok(true)
+    }
+
+    async fn release_has_what_is_live(
+        &self,
+        _page: &Page,
+        _release: &str,
+    ) -> Result<bool, PageProblem> {
+        Ok(true)
+    }
+
+    async fn made(
+        &self,
+        _page: &str,
+        _release: &str,
+        _digest: &str,
+    ) -> Result<(), LedgerUnavailable> {
+        Ok(())
+    }
+
+    async fn page_is_gone(&self, _page: &str) -> Result<(), LedgerUnavailable> {
+        Ok(())
     }
 }

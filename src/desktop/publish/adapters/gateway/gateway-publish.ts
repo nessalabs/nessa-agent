@@ -28,13 +28,7 @@ import type { PageChange } from "../../model/page-change"
 import { heldPresses } from "./held-presses"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
 import { isChatAtWork, type AppChats } from "./merge-chat"
-import {
-  asShown,
-  gatewayOf,
-  pageCall,
-  type PageCall,
-  type PublishClient,
-} from "./page-calls"
+import { gatewayOf, pageCall, type PageCall, type PublishClient } from "./page-calls"
 import { dayLimit, firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
 import {
   addressFor,
@@ -78,7 +72,6 @@ export function gatewayPublish({
   changes,
 }: GatewayPublishPorts): PublishSource {
   const changesAsked = heldPresses<PageCall>()
-  const appsAsked = heldPresses<BringCall>()
   const mergesAsked = new Map<string, number>()
   const listeners = new Set<() => void>()
   const tell = () => {
@@ -195,8 +188,7 @@ export function gatewayPublish({
     bring: (requestId, asked) =>
       told(() =>
         on(broughtBy(asked), async ({ pages }) => {
-          const call = await appsAsked(requestId, asked, () => bringCall(pages, asked))
-          const { artifactId, version } = await call(pages, requestId)
+          const { artifactId, version } = await brought(pages, requestId, asked)
           return { artifact: { gatewayId: broughtBy(asked), artifactId }, version }
         }),
       ),
@@ -226,16 +218,10 @@ export function gatewayPublish({
   }
 }
 
-type BringCall = (pages: PagesApi, requestId: string) => ReturnType<PagesApi["checkOut"]>
-
-async function bringCall(pages: PagesApi, asked: BringFrom): Promise<BringCall> {
-  if (asked.kind === "copy") {
-    const { url } = asked
-    return (current, requestId) => current.copy({ requestId, url, place: {} })
-  }
+function brought(pages: PagesApi, requestId: string, asked: BringFrom) {
+  if (asked.kind === "copy") return pages.copy({ requestId, url: asked.url, place: {} })
   const { rawId: pageId } = parseQualifiedId(asked.pageId)
-  await asShown(pages, pageId, asked.access)
-  return (current, requestId) => current.checkOut({ requestId, pageId })
+  return pages.checkOut({ requestId, pageId, access: asked.access })
 }
 
 function broughtBy(asked: BringFrom): string {

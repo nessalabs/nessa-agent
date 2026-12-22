@@ -4,9 +4,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
-    DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, MemberPage, Mode, Page, PageKind,
-    PageOptions, PagePage, PageStanding, PageVisits, Release, ReleaseSummaryPage,
-    StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
+    DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, Mode, Page, PageKind, PageOptions,
+    PagePage, PageStanding, PageVisits, Release, ReleaseSummaryPage, StartReleaseRequest,
+    SwitchPageRequest, TakeDownPageRequest,
 };
 use nessa_cloud_sealing::ArtifactSecret;
 
@@ -81,12 +81,6 @@ pub trait PagesService: Send + Sync {
         page: &str,
         request: &LiveSettingsRequest,
     ) -> Result<LivePage, ServiceProblem>;
-
-    async fn list_members(
-        &self,
-        page: &str,
-        after: Option<&str>,
-    ) -> Result<MemberPage, ServiceProblem>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,48 +197,34 @@ pub trait PageKeys: Send + Sync {
     ) -> Result<KeySecret, KeyProblem>;
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Behind {
-    pub release: Option<String>,
-    pub by: Option<String>,
-    pub at_ms: Option<u64>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Builder {
+    pub person: String,
+    pub account: String,
+    pub name: Option<String>,
 }
 
 #[async_trait]
 pub trait Builders: Send + Sync {
+    async fn everyone(&self, page: &str) -> Vec<Builder>;
+
     async fn has_what_is_live(
         &self,
-        session: &Session,
+        caller: &Caller,
         page: &Page,
         artifact: &str,
         version: u32,
-    ) -> Result<Option<Behind>, PageProblem>;
+    ) -> Result<bool, PageProblem>;
+
+    async fn release_has_what_is_live(
+        &self,
+        page: &Page,
+        release: &str,
+    ) -> Result<bool, PageProblem>;
 
     async fn made(&self, page: &str, release: &str, digest: &str) -> Result<(), LedgerUnavailable>;
-}
 
-pub struct NobodyElse;
-
-#[async_trait]
-impl Builders for NobodyElse {
-    async fn has_what_is_live(
-        &self,
-        _session: &Session,
-        _page: &Page,
-        _artifact: &str,
-        _version: u32,
-    ) -> Result<Option<Behind>, PageProblem> {
-        Ok(None)
-    }
-
-    async fn made(
-        &self,
-        _page: &str,
-        _release: &str,
-        _digest: &str,
-    ) -> Result<(), LedgerUnavailable> {
-        Ok(())
-    }
+    async fn page_is_gone(&self, page: &str) -> Result<(), LedgerUnavailable>;
 }
 
 #[async_trait]
@@ -316,6 +296,13 @@ pub trait Ledger: Send + Sync {
 
     async fn save_page(&self, account: &str, page: &PageRecord) -> Result<(), LedgerUnavailable>;
 
+    async fn give_page_to(
+        &self,
+        account: &str,
+        page: &str,
+        artifact: &str,
+    ) -> Result<(), LedgerUnavailable>;
+
     async fn forget_page(&self, account: &str, page: &str) -> Result<(), LedgerUnavailable>;
 
     async fn request(&self, request: &str) -> Result<Option<RequestRecord>, LedgerUnavailable>;
@@ -378,6 +365,10 @@ pub enum PageAct {
     },
     TakeDown,
     Delete,
+    TakeIn {
+        artifact: String,
+        access: Mode,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

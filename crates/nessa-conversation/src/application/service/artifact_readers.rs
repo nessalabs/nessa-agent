@@ -1,8 +1,15 @@
 use super::artifact_library::{Admissions, Reached};
 use super::artifacts::store_error;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
-use crate::{application::AccessAction, domain::ConversationRefusal};
-use nessa_artifacts::application::{Artifact, ArtifactVersion};
+use crate::{
+    application::{
+        AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+        RequestShape,
+    },
+    domain::ConversationRefusal,
+};
+use nessa_artifacts::application::{Artifact, ArtifactOwner, ArtifactVersion};
+use nessa_auth::domain::AppNamespace;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, PublishedFile};
 
 impl ConversationService {
@@ -46,6 +53,43 @@ impl ConversationService {
         } else {
             ConversationError::ArtifactNotFound
         })
+    }
+
+    pub async fn editable_artifact(
+        &self,
+        caller: &ConversationCaller,
+        id: ArtifactId,
+    ) -> Result<Artifact, ConversationError> {
+        let artifact = self.readable_artifact(caller, id).await?;
+        self.may_edit_artifacts_of(caller, &artifact.owner)?;
+        Ok(artifact)
+    }
+
+    pub fn may_edit_artifacts_of(
+        &self,
+        caller: &ConversationCaller,
+        owner: &ArtifactOwner,
+    ) -> Result<(), ConversationError> {
+        caller.actor()?;
+        match self.inner.access_policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ArtifactEdit,
+            resource: AccessResource::Artifact {
+                owner: &owner.owner,
+                app_namespace: &owner.app,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        }) {
+            AccessDecision::Allow { .. } => Ok(()),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Err(ConversationError::ArtifactNotFound),
+        }
     }
 
     pub async fn readable_artifact_version(

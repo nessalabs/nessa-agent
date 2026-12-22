@@ -2,11 +2,13 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type PersonClient } from "../../src/index.ts"
 
+export const PAGES_PASSPHRASE = "eval-pages-vault-passphrase"
+
 export async function signInToPages(
   client: PersonClient,
   abort: AbortSignal,
 ): Promise<void> {
-  await client.vault.setup("eval-pages-vault-passphrase")
+  await client.vault.setup(PAGES_PASSPHRASE)
   const { signIn: started } = await client.nessaCloud.signIn()
   assert.ok(started?.url, "the gateway names where to sign in")
   await fetch(started.url, { signal: abort })

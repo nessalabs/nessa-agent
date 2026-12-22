@@ -8,9 +8,9 @@ use tokio::sync::OwnedMutexGuard;
 use super::{
     sightings::{Sight, Sightings},
     turns::Turns,
-    Accounts, After, ArtifactVersions, AuditRecord, Builders, Caller, Found, FoundLive, Ledger,
-    LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses, Session,
-    SharedContent,
+    Accounts, After, ArtifactVersions, AuditRecord, Builder, Builders, Caller, DraftView, Found,
+    FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Pauses,
+    Session, SharedContent,
 };
 use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
 
@@ -69,6 +69,10 @@ fn unread(problem: PageProblem) -> PageProblem {
     }
 }
 
+pub(super) fn person_of<'a>(everyone: &'a [Builder], account: &str) -> Option<&'a Builder> {
+    everyone.iter().find(|person| person.account == account)
+}
+
 impl Pages {
     pub fn new(world: World) -> Self {
         Self {
@@ -102,12 +106,21 @@ impl Pages {
         let account = &session.account.id;
         let ledger = &self.world.ledger;
         let unread = |problem: LedgerUnavailable| unread(problem.into());
-        let record = ledger.page(account, page).await.map_err(unread)?;
-        let turn = match &record {
-            Some(record) => self.turns.take(account, &record.artifact).await,
-            None => self.turns.take(account, page).await,
-        };
-        Ok((turn, ledger.page(account, page).await.map_err(unread)?))
+        let mut record = ledger.page(account, page).await.map_err(unread)?;
+        loop {
+            let holder = |record: &Option<PageRecord>| {
+                record
+                    .as_ref()
+                    .map_or(page, |record| &record.artifact)
+                    .to_owned()
+            };
+            let turn = self.turns.take(account, &holder(&record)).await;
+            let now = ledger.page(account, page).await.map_err(unread)?;
+            if holder(&now) == holder(&record) {
+                return Ok((turn, now));
+            }
+            record = now;
+        }
     }
 
     pub(super) async fn answered<Answer, Call, Calling>(
@@ -187,7 +200,7 @@ impl Pages {
             PageStanding::Live { release, since_ms } => (Some(release.clone()), Some(*since_ms)),
             _ => (None, None),
         };
-        let by = match &release {
+        let made_by = match &release {
             Some(release) => self
                 .find_release(session, &page.page, release)
                 .await
@@ -196,11 +209,18 @@ impl Pages {
                 .map(|found| found.created_by),
             None => None,
         };
+        let who = match made_by {
+            Some(account) => {
+                person_of(&self.world.builders.everyone(&page.page).await, &account).cloned()
+            }
+            None => None,
+        };
         Ok(Box::new(Elsewhere {
             seen,
             change: page.revision,
             release,
-            by,
+            person: who.as_ref().map(|who| who.person.clone()),
+            by: who.and_then(|who| who.name),
             at_ms,
         }))
     }
@@ -232,16 +252,42 @@ impl Pages {
         let account = &session.account.id;
         let record = self.world.ledger.page(account, &page.page).await?;
         let title = self.title(caller, record.as_ref()).await;
-        let artifact_version = match (&record, &page.standing) {
-            (Some(record), PageStanding::Live { release, .. }) => self
-                .world
-                .ledger
-                .releases(account, &page.page)
-                .await?
-                .into_iter()
-                .find(|note| note.release == *release && note.artifact == record.artifact)
-                .map(|note| note.made_from.version),
+        let live_release = match &page.standing {
+            PageStanding::Live { release, .. } => Some(release),
             _ => None,
+        };
+        let shown_draft = page.draft.as_ref().filter(|_| live.is_some());
+        let notes = match (live_release, shown_draft) {
+            (None, None) => Vec::new(),
+            _ => self.world.ledger.releases(account, &page.page).await?,
+        };
+        let artifact_version = record.as_ref().and_then(|record| {
+            notes
+                .iter()
+                .find(|note| {
+                    Some(&note.release) == live_release && note.artifact == record.artifact
+                })
+                .map(|note| note.version)
+        });
+        let draft = match shown_draft {
+            Some(draft) => Some(DraftView {
+                release: draft.release.clone(),
+                url: draft.url.clone(),
+                made_here: notes
+                    .iter()
+                    .find(|note| note.release == draft.release)
+                    .map(|note| (note.artifact.clone(), note.version)),
+                by: person_of(&self.world.builders.everyone(&page.page).await, &draft.by)
+                    .and_then(|person| person.name.clone()),
+                at_ms: draft.at_ms,
+                has_live: self
+                    .world
+                    .builders
+                    .release_has_what_is_live(&page, &draft.release)
+                    .await
+                    .unwrap_or(false),
+            }),
+            None => None,
         };
         let role = match (live.as_ref().and_then(|live| live.role), &record) {
             (Some(role), _) => role,
@@ -253,6 +299,7 @@ impl Pages {
                 .unwrap_or(PageRole::View),
         };
         Ok(PageView {
+            draft,
             url: link(&page, title.as_deref()),
             badge: session.account.badge,
             access_fixed: live
@@ -278,9 +325,10 @@ impl Pages {
             .sighted(
                 session,
                 || async {
+                    let live = self.read(|| session.pages.live_page(page)).await?;
                     Ok(Sight {
                         page: self.read_page(session, page).await?,
-                        live: Some(self.read(|| session.pages.live_page(page)).await?),
+                        live: Some(live),
                     })
                 },
                 |sight| vec![sight.clone()],

@@ -1,0 +1,489 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use nessa_artifacts::{
+    application::{
+        Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactWrite, RecordsError,
+        RequestScope, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written,
+    },
+    domain::{Refusal, WholeWriter},
+};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_builders::{
+    application::{Added, Caller, Filed, Filing, Made, Place, Shelf, VersionHere},
+    domain::{BuildersProblem, NewFile},
+    infrastructure::UnixMilliseconds,
+};
+use nessa_cloud_contract::Mode;
+use nessa_publish::application::{Pages, TakeIn};
+use nessa_sdk::{
+    application::agent_execution::{
+        permissions::ActionContext,
+        sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
+    },
+    domain::common::value_objects::MediaType,
+};
+
+use super::{not_done, person};
+use crate::conversation::application::{
+    ConversationCaller, ConversationError, ConversationService,
+};
+
+const MOST_FIRST_VERSIONS: usize = 16;
+
+pub struct ArtifactShelf {
+    conversations: Arc<ConversationService>,
+    pages: Arc<Pages>,
+    now: UnixMilliseconds,
+}
+
+struct Writer {
+    caller: ConversationCaller,
+    author: ActionContext,
+    owner: ArtifactOwner,
+    at_ms: u64,
+}
+
+fn storage<Problem>(_: Problem) -> BuildersProblem {
+    BuildersProblem::StorageUnavailable
+}
+
+fn not_read(error: ConversationError) -> BuildersProblem {
+    match error {
+        ConversationError::ArtifactNotFound => BuildersProblem::ArtifactNotFound,
+        _ => BuildersProblem::StorageUnavailable,
+    }
+}
+
+fn not_kept(error: ArtifactStoreError) -> BuildersProblem {
+    match error {
+        ArtifactStoreError::Size => BuildersProblem::NotOneFile,
+        ArtifactStoreError::NotFound => BuildersProblem::ArtifactNotFound,
+        ArtifactStoreError::Records(RecordsError::Refused(refusal)) => match refusal {
+            Refusal::NotFound => BuildersProblem::ArtifactNotFound,
+            Refusal::RequestConflict => BuildersProblem::RequestReused,
+            Refusal::VersionCap => BuildersProblem::VersionCap,
+            Refusal::Quota | Refusal::OwnerFull | Refusal::LinksFull => {
+                BuildersProblem::LibraryFull
+            }
+            Refusal::NotADocument
+            | Refusal::ReplaceRequired
+            | Refusal::Stale
+            | Refusal::Moved
+            | Refusal::ChatGone
+            | Refusal::CommentGone => BuildersProblem::StorageUnavailable,
+        },
+        ArtifactStoreError::Records(_) | ArtifactStoreError::Bytes(_) => {
+            BuildersProblem::StorageUnavailable
+        }
+    }
+}
+
+fn is_behind(error: &ArtifactStoreError) -> bool {
+    matches!(
+        error,
+        ArtifactStoreError::Records(RecordsError::Refused(Refusal::Stale | Refusal::Moved))
+    )
+}
+
+fn filed(written: &Written) -> Filed {
+    Filed {
+        artifact: written.id.to_string(),
+        version: written.version,
+    }
+}
+
+fn id_of(artifact: &str) -> Result<ArtifactId, BuildersProblem> {
+    ArtifactId::read(artifact).ok_or(BuildersProblem::ArtifactNotFound)
+}
+
+fn asked_once(id: String) -> Result<WriteRequest, BuildersProblem> {
+    let ask = id.clone();
+    WriteRequest::new(id, ask.as_bytes()).ok_or(BuildersProblem::StorageUnavailable)
+}
+
+impl Writer {
+    fn new(caller: &Caller, request: &str, at_ms: u64) -> Result<Self, BuildersProblem> {
+        let organization_id = OrganizationId::new(&caller.organization_id).map_err(storage)?;
+        let principal_id = PrincipalId::new(&caller.principal_id).map_err(storage)?;
+        Ok(Self {
+            author: ActionContext::new(&caller.principal_id, &caller.credential_id, request)
+                .map_err(storage)?,
+            owner: ArtifactOwner {
+                owner: Owner::person(organization_id.clone(), principal_id.clone()),
+                app: AppNamespace::DEFAULT,
+            },
+            at_ms,
+            caller: ConversationCaller {
+                organization_id,
+                principal_id,
+                surface_id: caller.credential_id.clone(),
+                action_id: request.to_owned(),
+                person: None,
+            },
+        })
+    }
+
+    fn write(
+        &self,
+        target: WriteTarget,
+        ask: VersionAsk,
+        request: WriteRequest,
+        media_type: &str,
+    ) -> Result<ArtifactWrite, BuildersProblem> {
+        Ok(ArtifactWrite {
+            target,
+            ask,
+            request: Some(request),
+            version: VersionDraft {
+                media_type: MediaType::parse(media_type).map_err(storage)?,
+                source: ArtifactSource::Person,
+                author: self.author.clone(),
+                contributors: Vec::new(),
+                recorded_at_ms: self.at_ms,
+            },
+        })
+    }
+}
+
+impl ArtifactShelf {
+    pub fn new(
+        conversations: Arc<ConversationService>,
+        pages: Arc<Pages>,
+        now: UnixMilliseconds,
+    ) -> Self {
+        Self {
+            conversations,
+            pages,
+            now,
+        }
+    }
+
+    fn writer(&self, caller: &Caller, request: &str) -> Result<Writer, BuildersProblem> {
+        Writer::new(caller, request, (self.now)())
+    }
+
+    fn store(&self) -> Result<&ArtifactStore, BuildersProblem> {
+        self.conversations
+            .artifact_store()
+            .ok_or(BuildersProblem::StorageUnavailable)
+    }
+
+    async fn linked(&self, page: &str) -> Result<Option<String>, BuildersProblem> {
+        self.pages.artifact_of(page).await.map_err(not_done)
+    }
+
+    async fn kept(&self, artifact: &str) -> Result<Option<Artifact>, BuildersProblem> {
+        let Some(id) = ArtifactId::read(artifact) else {
+            return Ok(None);
+        };
+        self.store()?.artifact(id).await.map_err(not_kept)
+    }
+
+    async fn made_by(
+        &self,
+        artifact: ArtifactId,
+        principal: &str,
+        request: &str,
+    ) -> Result<Option<Filed>, BuildersProblem> {
+        let versions = self.store()?.versions(artifact).await.map_err(not_kept)?;
+        Ok(versions
+            .iter()
+            .find(|version| {
+                version.author.request_id() == request && version.author.principal_id() == principal
+            })
+            .map(|version| Filed {
+                artifact: artifact.to_string(),
+                version: version.number,
+            }))
+    }
+
+    async fn make_new(
+        &self,
+        writer: &Writer,
+        request: WriteRequest,
+        file: NewFile,
+    ) -> Result<Written, BuildersProblem> {
+        self.conversations
+            .may_edit_artifacts_of(&writer.caller, &writer.owner)
+            .map_err(not_read)?;
+        let mut fresh = [0; 16];
+        getrandom::fill(&mut fresh).map_err(storage)?;
+        let target = WriteTarget::Unlinked {
+            owner: writer.owner.clone(),
+            name: ArtifactName::new(file.name).map_err(storage)?,
+            fresh: ArtifactId::from_bytes(fresh),
+        };
+        let write = writer.write(target, VersionAsk::Publish, request, file.media_type)?;
+        self.store()?
+            .write(file.bytes, write)
+            .await
+            .map_err(not_kept)
+    }
+
+    async fn first_version(
+        &self,
+        writer: &Writer,
+        page: &str,
+        before: Option<&str>,
+        file: NewFile,
+    ) -> Result<Written, BuildersProblem> {
+        let mut after = before.unwrap_or("none").to_owned();
+        for _ in 0..MOST_FIRST_VERSIONS {
+            let once = asked_once(format!("page:{page} after {after}"))?;
+            let written = self.make_new(writer, once, file.clone()).await?;
+            after = written.id.to_string();
+            if !self
+                .pages
+                .is_another_page(page, &after)
+                .await
+                .map_err(not_done)?
+            {
+                return Ok(written);
+            }
+        }
+        Err(BuildersProblem::StorageUnavailable)
+    }
+
+    async fn link(
+        &self,
+        caller: &Caller,
+        request: &str,
+        page: &str,
+        artifact: &str,
+        instead_of: Option<String>,
+        access: Mode,
+    ) -> Result<String, BuildersProblem> {
+        let take = TakeIn {
+            request: request.to_owned(),
+            page: page.to_owned(),
+            artifact: artifact.to_owned(),
+            instead_of,
+            access,
+        };
+        self.pages
+            .take_in(&person(caller), &take)
+            .await
+            .map_err(not_done)
+    }
+
+    async fn whole(&self, artifact: &Artifact) -> Result<Vec<u8>, BuildersProblem> {
+        let most = usize::try_from(PublishedFile::MAX_BYTES).map_err(storage)?;
+        self.store()?
+            .read(artifact.id, artifact.newest.number, 0, most)
+            .await
+            .map(|(_, bytes)| bytes)
+            .map_err(not_kept)
+    }
+}
+
+#[async_trait]
+impl Shelf for ArtifactShelf {
+    async fn artifact_of(&self, _: &Caller, page: &str) -> Result<Option<String>, BuildersProblem> {
+        let Some(artifact) = self.linked(page).await? else {
+            return Ok(None);
+        };
+        Ok(self.kept(&artifact).await?.map(|_| artifact))
+    }
+
+    async fn versions(
+        &self,
+        caller: &Caller,
+        artifact: &str,
+    ) -> Result<Vec<VersionHere>, BuildersProblem> {
+        let reader = self.writer(caller, "page.versions")?;
+        let artifact = self
+            .conversations
+            .readable_artifact(&reader.caller, id_of(artifact)?)
+            .await
+            .map_err(not_read)?;
+        let versions = self
+            .store()?
+            .versions(artifact.id)
+            .await
+            .map_err(not_kept)?;
+        Ok(versions
+            .iter()
+            .rev()
+            .map(|version| VersionHere {
+                number: version.number,
+                digest: version.file.digest().to_string(),
+            })
+            .collect())
+    }
+
+    async fn filed(
+        &self,
+        caller: &Caller,
+        request: &str,
+        filing: Filing<'_>,
+    ) -> Result<Option<Filed>, BuildersProblem> {
+        match filing {
+            Filing::New => {
+                let writer = self.writer(caller, request)?;
+                let answered = self
+                    .store()?
+                    .answered(
+                        RequestScope::Owner(writer.owner),
+                        writer.author,
+                        asked_once(request.to_owned())?,
+                    )
+                    .await
+                    .map_err(not_kept)?;
+                Ok(answered.as_ref().map(filed))
+            }
+            Filing::Page(page) => match self.linked(page).await?.as_deref().map(id_of) {
+                Some(Ok(artifact)) => self.made_by(artifact, &caller.principal_id, request).await,
+                _ => Ok(None),
+            },
+        }
+    }
+
+    async fn make(
+        &self,
+        caller: &Caller,
+        request: &str,
+        place: &Place,
+        file: NewFile,
+    ) -> Result<Filed, BuildersProblem> {
+        if *place != Place::default() {
+            return Err(BuildersProblem::PlaceNotFound {
+                project: place.project.is_some(),
+            });
+        }
+        let writer = self.writer(caller, request)?;
+        let written = self
+            .make_new(&writer, asked_once(request.to_owned())?, file)
+            .await?;
+        Ok(filed(&written))
+    }
+
+    async fn make_for(
+        &self,
+        caller: &Caller,
+        request: &str,
+        page: &str,
+        access: Mode,
+        file: NewFile,
+    ) -> Result<Made, BuildersProblem> {
+        let before = self.linked(page).await?;
+        let there = match &before {
+            Some(artifact) => self.kept(artifact).await?,
+            None => None,
+        };
+        if let Some(there) = there {
+            let mine = self
+                .made_by(there.id, &caller.principal_id, request)
+                .await?;
+            return Ok(mine.map_or_else(
+                || Made::AlreadyThere {
+                    artifact: there.id.to_string(),
+                },
+                Made::Filed,
+            ));
+        }
+        let writer = self.writer(caller, request)?;
+        let written = self
+            .first_version(&writer, page, before.as_deref(), file)
+            .await?;
+        let made = written.id.to_string();
+        let linked = self
+            .link(caller, request, page, &made, before, access)
+            .await?;
+        if linked != made {
+            if written.added {
+                self.store()?
+                    .delete(written.id, writer.author, writer.at_ms)
+                    .await
+                    .map_err(not_kept)?;
+            }
+            return Ok(Made::AlreadyThere { artifact: linked });
+        }
+        let mine = self
+            .made_by(written.id, &caller.principal_id, request)
+            .await?;
+        Ok(mine.map_or(Made::AlreadyThere { artifact: linked }, Made::Filed))
+    }
+
+    async fn seen(
+        &self,
+        caller: &Caller,
+        request: &str,
+        page: &str,
+        artifact: &str,
+        access: Mode,
+    ) -> Result<(), BuildersProblem> {
+        let writer = self.writer(caller, request)?;
+        self.conversations
+            .editable_artifact(&writer.caller, id_of(artifact)?)
+            .await
+            .map_err(not_read)?;
+        let linked = self
+            .link(caller, request, page, artifact, None, access)
+            .await?;
+        if linked == artifact {
+            Ok(())
+        } else {
+            Err(BuildersProblem::ArtifactNotFound)
+        }
+    }
+
+    async fn add(
+        &self,
+        caller: &Caller,
+        request: &str,
+        artifact: &str,
+        over: u32,
+        file: NewFile,
+    ) -> Result<Added, BuildersProblem> {
+        let writer = self.writer(caller, request)?;
+        let artifact = self
+            .conversations
+            .editable_artifact(&writer.caller, id_of(artifact)?)
+            .await
+            .map_err(not_read)?;
+        if let Some(filed) = self
+            .made_by(artifact.id, &caller.principal_id, request)
+            .await?
+        {
+            return Ok(Added::Filed(filed));
+        }
+        if artifact.newest.number != over {
+            return Ok(Added::Stale {
+                newest: artifact.newest.number,
+            });
+        }
+        let replaced = ArtifactReplacement::between(&self.whole(&artifact).await?, &file.bytes);
+        let write = writer.write(
+            WriteTarget::Artifact {
+                id: artifact.id,
+                chat: None,
+            },
+            VersionAsk::Whole {
+                base: over,
+                by: WholeWriter::Person,
+                replaced: Some(replaced),
+            },
+            asked_once(request.to_owned())?,
+            file.media_type,
+        )?;
+        match self.store()?.write(file.bytes, write).await {
+            Ok(written) => {
+                self.conversations.artifacts_changed(written.id).await;
+                Ok(Added::Filed(filed(&written)))
+            }
+            Err(error) if is_behind(&error) => {
+                let newest = self
+                    .store()?
+                    .artifact(artifact.id)
+                    .await
+                    .map_err(not_kept)?
+                    .ok_or(BuildersProblem::ArtifactNotFound)?
+                    .newest
+                    .number;
+                Ok(Added::Stale { newest })
+            }
+            Err(error) => Err(not_kept(error)),
+        }
+    }
+}

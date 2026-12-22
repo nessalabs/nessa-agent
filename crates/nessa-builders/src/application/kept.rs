@@ -1,7 +1,7 @@
 use serde::{de::DeserializeOwned, Serialize};
 
 use super::service::PageBuilders;
-use super::{Action, Caller, KeptRequest};
+use super::{Action, Caller, Filing, KeptRequest};
 use crate::domain::{request_key, BuildersProblem};
 
 pub(super) struct Asked {
@@ -89,8 +89,9 @@ impl PageBuilders {
         &self,
         caller: &Caller,
         asked: &Asked,
+        filing: Filing<'_>,
     ) -> Result<(), BuildersProblem> {
-        match self.parts.shelf.filed(caller, &asked.key).await? {
+        match self.parts.shelf.filed(caller, &asked.key, filing).await? {
             Some(_) if self.parts.requests.find(&asked.key).await?.is_none() => {
                 Err(BuildersProblem::RequestReused)
             }

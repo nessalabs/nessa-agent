@@ -9,8 +9,8 @@ use crate::application::{
     owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
     AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
     FacetsBound, FencedChat, LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked,
-    OpenedMark, Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, WritingChat,
-    Written,
+    OpenedMark, Released, RemovedArtifact, RepliesRead, RequestScope, WriteRequest, WriteTarget,
+    WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -187,6 +187,14 @@ fn owner_scope(owner: &ArtifactOwner) -> String {
 
 fn artifact_scope(id: &ArtifactId) -> String {
     format!("artifact:{id}")
+}
+
+fn request_scope(scope: &RequestScope) -> String {
+    match scope {
+        RequestScope::Chat(conversation) => chat_scope(conversation),
+        RequestScope::Owner(owner) => owner_scope(owner),
+        RequestScope::Artifact(id) => artifact_scope(id),
+    }
 }
 
 fn lock_scope(tx: &mut dyn Tx, scope: &str) -> Result<bool, RecordsError> {
@@ -406,13 +414,7 @@ fn write(
 ) -> Result<Written, RecordsError> {
     let chat = write.target.chat();
     let conversation = chat.map(|(conversation, _)| conversation);
-    let scope = match (&write.target, conversation) {
-        (_, Some(conversation)) => chat_scope(conversation),
-        (WriteTarget::Unlinked { owner, .. } | WriteTarget::Named { owner, .. }, None) => {
-            owner_scope(owner)
-        }
-        (WriteTarget::Artifact { id, .. }, None) => artifact_scope(id),
-    };
+    let scope = request_scope(&write.target.request_scope());
     let chat_gone = match write.target {
         WriteTarget::Artifact { chat: None, .. } => false,
         _ => lock_scope(tx, &scope)?,
@@ -1079,12 +1081,12 @@ impl ArtifactRecords for SqlArtifactRecords {
 
     async fn answered(
         &self,
-        conversation: ConversationId,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError> {
         self.read_with(move |tx| {
-            let scope = chat_scope(&conversation);
+            let scope = request_scope(&scope);
             kept_answer(tx, &scope, author.principal_id(), Some(&request))?
                 .map(answered)
                 .transpose()

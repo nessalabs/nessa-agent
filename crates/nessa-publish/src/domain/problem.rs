@@ -43,6 +43,7 @@ pub struct Elsewhere {
     pub seen: u64,
     pub change: u64,
     pub release: Option<String>,
+    pub person: Option<String>,
     pub by: Option<String>,
     pub at_ms: Option<u64>,
 }

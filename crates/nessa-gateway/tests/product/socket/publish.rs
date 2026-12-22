@@ -11,7 +11,7 @@ use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{
     application::*,
     infrastructure::{
-        stand_in::{Fault, Operation, PagesStandIn},
+        stand_in::{Fault, JustMe, Operation, PagesStandIn},
         SqliteLedger,
     },
 };
@@ -153,7 +153,7 @@ impl Publishing {
             accounts: signed.clone(),
             artifacts: Arc::new(Held),
             keys: Arc::new(OneKey),
-            builders: Arc::new(NobodyElse),
+            builders: Arc::new(JustMe::new("user_1")),
             shared: Arc::new(AppsStay),
             ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
             audit: audit.clone(),

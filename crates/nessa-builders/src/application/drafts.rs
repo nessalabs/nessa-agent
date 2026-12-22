@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::kept::Asked;
 use super::service::{Done, PageBuilders};
 use super::standing::{has, of_page};
-use super::{Action, Caller, Source};
+use super::{Action, Caller};
 use crate::domain::{request_id_for, BuildersProblem, PagesProblem};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,17 +97,6 @@ impl PageBuilders {
             .maker
             .make_release(caller, &kept.key, &ask.page, &ask.artifact, ask.version)
             .await?;
-        self.made(
-            &ask.page,
-            &made.release,
-            &plan.digest,
-            Source {
-                artifact: ask.artifact.clone(),
-                version: ask.version,
-                note: None,
-            },
-        )
-        .await?;
         let asked = SetDraftRequest {
             request_id: request_id_for("set_draft", &ask.page, request),
             release: made.release.clone(),

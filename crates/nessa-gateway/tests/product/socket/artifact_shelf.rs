@@ -1,0 +1,381 @@
+use super::*;
+use nessa_artifacts::application::ArtifactStore;
+use nessa_builders::{
+    application::{Added, Caller as Builder, Filed, Filing, Made, Place, Shelf},
+    domain::{digest_of, BuildersProblem, NewFile},
+};
+use nessa_cloud_contract::{Mode, PageRole};
+
+use crate::conversation::application::ConversationLimits;
+use crate::conversation_test_support::{bind_memory_artifacts, fixture as chats};
+use crate::nessa_cloud::builders::ArtifactShelf;
+
+struct Here {
+    publishing: Publishing,
+    ledger: Arc<SqliteLedger>,
+    shelf: Arc<ArtifactShelf>,
+    store: ArtifactStore,
+    page: String,
+    _folder: tempfile::TempDir,
+}
+
+fn person(name: &str) -> Builder {
+    Builder {
+        organization_id: "organization".into(),
+        principal_id: name.into(),
+        credential_id: "desktop".into(),
+    }
+}
+
+fn app(html: &str) -> NewFile {
+    NewFile {
+        name: "trip.html".into(),
+        media_type: "text/html",
+        digest: digest_of(html.as_bytes()),
+        bytes: html.as_bytes().to_vec(),
+    }
+}
+
+impl Here {
+    async fn new() -> Self {
+        let publishing = Publishing::new().await;
+        let page = publishing.published().await["summary"]["pageId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        publishing.cloud.invite_as(&page, PageRole::Build);
+        let folder = tempfile::tempdir().unwrap();
+        let private = folder.path().join("pages");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let ledger = Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap());
+        let pages = Arc::new(Pages::new(World {
+            accounts: publishing.signed.clone(),
+            artifacts: Arc::new(Held),
+            keys: Arc::new(OneKey),
+            builders: Arc::new(JustMe::new("user_1")),
+            shared: Arc::new(AppsStay),
+            ledger: ledger.clone(),
+            audit: publishing.audit.clone(),
+            pauses: Arc::new(NoWait),
+            entropy: Arc::new(Fixed),
+        }));
+        let (conversations, ..) = chats(ConversationLimits::default());
+        let store = bind_memory_artifacts(&conversations);
+        let shelf = Arc::new(ArtifactShelf::new(
+            Arc::new(conversations),
+            pages,
+            Arc::new(|| 7),
+        ));
+        Self {
+            publishing,
+            ledger,
+            shelf,
+            store,
+            page,
+            _folder: folder,
+        }
+    }
+
+    async fn take(&self, who: &str, request: &str, html: &str) -> Result<Made, BuildersProblem> {
+        self.shelf
+            .make_for(&person(who), request, &self.page, Mode::Public, app(html))
+            .await
+    }
+
+    async fn made(&self, request: &str, html: &str) -> Filed {
+        match self.take("ana", request, html).await.unwrap() {
+            Made::Filed(filed) => filed,
+            there => panic!("{there:?}"),
+        }
+    }
+
+    async fn bytes(&self, filed: &Filed) -> Vec<u8> {
+        let id = ArtifactId::read(&filed.artifact).unwrap();
+        self.store.read(id, filed.version, 0, 100).await.unwrap().1
+    }
+
+    async fn linked(&self) -> Option<String> {
+        self.shelf
+            .artifact_of(&person("ana"), &self.page)
+            .await
+            .unwrap()
+    }
+
+    async fn everything(&self, who: &str) -> usize {
+        let writer = person(who);
+        let owner = nessa_auth::domain::Owner::person(
+            OrganizationId::new(&writer.organization_id).unwrap(),
+            nessa_auth::domain::PrincipalId::new(&writer.principal_id).unwrap(),
+        );
+        self.store.owned(owner, None, 100).await.unwrap().len()
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_the_first_version_is_the_persons_own_artifact() {
+    let here = Here::new().await;
+    assert_eq!(here.linked().await, None);
+    let made = here.made("take-1", "<p>one</p>").await;
+    assert_eq!(made.version, 1);
+    assert_eq!(here.bytes(&made).await, b"<p>one</p>");
+    assert_eq!(here.linked().await, Some(made.artifact.clone()));
+    let kept = here
+        .store
+        .artifact(ArtifactId::read(&made.artifact).unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.name.as_str(), "trip.html");
+    assert_eq!(kept.made_in, None);
+    assert_eq!(here.everything("ana").await, 1);
+    let record = here.ledger.page("user_1", &here.page).await.unwrap();
+    assert_eq!(record.unwrap().mode, Mode::Public);
+
+    let versions = here.shelf.versions(&person("ana"), &made.artifact).await;
+    assert_eq!(versions.unwrap()[0].digest, digest_of(b"<p>one</p>"));
+    let anothers = here.shelf.versions(&person("kai"), &made.artifact).await;
+    assert_eq!(anothers.err(), Some(BuildersProblem::ArtifactNotFound));
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_a_repeat_finds_what_it_made() {
+    let here = Here::new().await;
+    let made = here.made("take-1", "<p>one</p>").await;
+    assert_eq!(here.made("take-1", "<p>later</p>").await, made);
+    let filed = |request: &'static str| {
+        let here = &here;
+        async move {
+            let filing = Filing::Page(&here.page);
+            here.shelf
+                .filed(&person("ana"), request, filing)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(filed("take-1").await, Some(made.clone()));
+    assert_eq!(filed("take-2").await, None);
+    assert_eq!(
+        here.take("ana", "take-2", "<p>two</p>").await.unwrap(),
+        Made::AlreadyThere {
+            artifact: made.artifact
+        }
+    );
+    assert_eq!(here.everything("ana").await, 1);
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_a_stop_before_the_page_is_linked() {
+    let here = Here::new().await;
+    *here.publishing.signed.0.lock().unwrap() = Err(AccountProblem::Unavailable);
+    assert!(here.take("ana", "take-1", "<p>one</p>").await.is_err());
+    assert_eq!(here.everything("ana").await, 0);
+    *here.publishing.signed.0.lock().unwrap() = Ok(Session {
+        account: Account {
+            id: "user_1".into(),
+            username: Some("saurav".into()),
+            badge: true,
+        },
+        pages: here.publishing.cloud.clone(),
+    });
+    for _ in 0..4 {
+        here.publishing
+            .cloud
+            .next(Operation::Live, Fault::NeverSent);
+    }
+    assert!(here.take("ana", "take-1", "<p>one</p>").await.is_err());
+    assert_eq!((here.everything("ana").await, here.linked().await), (1, None));
+
+    let there = here.take("ana", "take-2", "<p>two</p>").await.unwrap();
+    let Made::AlreadyThere { artifact } = there else {
+        panic!("{there:?}");
+    };
+    assert_eq!(here.linked().await, Some(artifact.clone()));
+    let made = here.made("take-1", "<p>one</p>").await;
+    assert_eq!((made.artifact, made.version), (artifact, 1));
+    assert_eq!(here.everything("ana").await, 1);
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_an_artifact_that_got_a_page_of_its_own_is_left_alone() {
+    let here = Here::new().await;
+    for _ in 0..4 {
+        here.publishing
+            .cloud
+            .next(Operation::Live, Fault::NeverSent);
+    }
+    assert!(here.take("ana", "take-1", "<p>one</p>").await.is_err());
+    let owner = nessa_auth::domain::Owner::person(
+        OrganizationId::new("organization").unwrap(),
+        nessa_auth::domain::PrincipalId::new("ana").unwrap(),
+    );
+    let first = here.store.owned(owner, None, 100).await.unwrap()[0].id;
+    let page = nessa_publish::domain::PageRecord {
+        page: format!("pg_{}", "9".repeat(32)),
+        artifact: first.to_string(),
+        owner: "ana".into(),
+        kind: nessa_cloud_contract::PageKind::App,
+        mode: Mode::Public,
+        name: None,
+        was_public: true,
+        moving: None,
+        chosen_by: "publish-1".into(),
+        role: PageRole::Owner,
+    };
+    here.ledger.save_page("user_1", &page).await.unwrap();
+
+    let made = here.made("take-1", "<p>one</p>").await;
+    assert_ne!(made.artifact, first.to_string());
+    assert_eq!(here.linked().await, Some(made.artifact.clone()));
+    assert_eq!(here.made("take-1", "<p>one</p>").await, made);
+    assert_eq!(here.everything("ana").await, 2);
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_who_may_not_edit_changes_nothing() {
+    let here = Here::new().await;
+    let made = here.made("take-1", "<p>one</p>").await;
+    let seen = |who: &'static str, request: &'static str, access: Mode| {
+        let (shelf, page, artifact) =
+            (here.shelf.clone(), here.page.clone(), made.artifact.clone());
+        async move {
+            shelf
+                .seen(&person(who), request, &page, &artifact, access)
+                .await
+        }
+    };
+    let mode = || async {
+        let record = here.ledger.page("user_1", &here.page).await.unwrap();
+        record.unwrap().mode
+    };
+    seen("ana", "take-2", Mode::Private).await.unwrap();
+    assert_eq!(
+        seen("kai", "take-3", Mode::Public).await,
+        Err(BuildersProblem::ArtifactNotFound)
+    );
+    assert_eq!(mode().await, Mode::Private);
+    seen("ana", "take-4", Mode::Public).await.unwrap();
+    assert_eq!(mode().await, Mode::Public);
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_two_people_at_once_leave_one_artifact() {
+    let here = Here::new().await;
+    let (ana, kai) = tokio::join!(
+        here.take("ana", "take-a", "<p>one</p>"),
+        here.take("kai", "take-k", "<p>one</p>"),
+    );
+    let linked = here.linked().await.unwrap();
+    let mut mine = 0;
+    for made in [ana.unwrap(), kai.unwrap()] {
+        match made {
+            Made::Filed(filed) => {
+                mine += 1;
+                assert_eq!(filed.artifact, linked);
+            }
+            Made::AlreadyThere { artifact } => assert_eq!(artifact, linked),
+        }
+    }
+    assert_eq!(mine, 1);
+    assert_eq!(
+        here.everything("ana").await + here.everything("kai").await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_a_deleted_artifact_is_made_again() {
+    let here = Here::new().await;
+    let made = here.made("take-1", "<p>one</p>").await;
+    let by = nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+        "ana", "desktop", "delete",
+    )
+    .unwrap();
+    let id = ArtifactId::read(&made.artifact).unwrap();
+    here.store.delete(id, by, 8).await.unwrap();
+    assert_eq!(here.linked().await, None);
+    let again = here.made("take-2", "<p>one</p>").await;
+    assert_ne!(again.artifact, made.artifact);
+    assert_eq!(here.linked().await, Some(again.artifact));
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_the_next_version_goes_over_the_newest() {
+    let here = Here::new().await;
+    let made = here.made("take-1", "<p>one</p>").await;
+    let add = |who: &'static str, request: &'static str, over: u32, html: &'static str| {
+        let shelf = here.shelf.clone();
+        let artifact = made.artifact.clone();
+        async move {
+            shelf
+                .add(&person(who), request, &artifact, over, app(html))
+                .await
+        }
+    };
+    let two = Filed {
+        artifact: made.artifact.clone(),
+        version: 2,
+    };
+    let added = add("ana", "take-2", 1, "<p>two</p>").await;
+    assert_eq!(added, Ok(Added::Filed(two.clone())));
+    assert_eq!(here.bytes(&two).await, b"<p>two</p>");
+    let again = add("ana", "take-2", 1, "<p>two</p>").await;
+    assert_eq!(again, Ok(Added::Filed(two.clone())));
+    let filing = Filing::Page(&here.page);
+    let found = here.shelf.filed(&person("ana"), "take-2", filing).await;
+    assert_eq!(found.unwrap(), Some(two));
+    let late = add("ana", "take-3", 1, "<p>three</p>").await;
+    assert_eq!(late, Ok(Added::Stale { newest: 2 }));
+    let stranger = add("kai", "take-4", 2, "<p>three</p>").await;
+    assert_eq!(stranger, Err(BuildersProblem::ArtifactNotFound));
+    let versions = here.shelf.versions(&person("ana"), &made.artifact).await;
+    let numbers: Vec<u32> = versions
+        .unwrap()
+        .iter()
+        .map(|version| version.number)
+        .collect();
+    assert_eq!(numbers, [2, 1]);
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_a_copy_is_made_once_and_has_no_page() {
+    let here = Here::new().await;
+    let ana = person("ana");
+    let place = Place::default();
+    let found = here.shelf.filed(&ana, "copy-1", Filing::New).await;
+    assert_eq!(found.unwrap(), None);
+    let copy = here.shelf.make(&ana, "copy-1", &place, app("<p>one</p>"));
+    let copy = copy.await.unwrap();
+    let again = here.shelf.make(&ana, "copy-1", &place, app("<p>two</p>"));
+    assert_eq!(again.await.unwrap(), copy);
+    let found = here.shelf.filed(&ana, "copy-1", Filing::New).await;
+    assert_eq!(found.unwrap(), Some(copy.clone()));
+    let anothers = here.shelf.filed(&person("kai"), "copy-1", Filing::New).await;
+    assert_eq!(anothers.unwrap(), None);
+    assert_eq!(here.bytes(&copy).await, b"<p>one</p>");
+    assert_eq!((here.everything("ana").await, here.linked().await), (1, None));
+    let in_a_folder = Place {
+        folder: Some("work".into()),
+        project: None,
+    };
+    let refused = here.shelf.make(&ana, "copy-2", &in_a_folder, app("<p>one</p>"));
+    assert_eq!(
+        refused.await.err(),
+        Some(BuildersProblem::PlaceNotFound { project: false })
+    );
+    assert_eq!(here.everything("ana").await, 1);
+}
+
+#[tokio::test]
+async fn spec_pagebuild_022_a_gateway_without_a_store_says_so() {
+    let here = Here::new().await;
+    let (conversations, ..) = chats(ConversationLimits::default());
+    let shelf = ArtifactShelf::new(
+        Arc::new(conversations),
+        here.publishing.pages.clone(),
+        Arc::new(|| 7),
+    );
+    let made = shelf
+        .make(&person("ana"), "copy-1", &Place::default(), app("<p>one</p>"))
+        .await;
+    assert_eq!(made.err(), Some(BuildersProblem::StorageUnavailable));
+}

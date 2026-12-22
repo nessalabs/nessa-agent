@@ -192,8 +192,10 @@ describe("what only a gateway can answer", () => {
       artifact: { gatewayId: "local", artifactId: "trip-here" },
       version: 1,
     })
-    expect((await refusedBy(source.bring("press-2", asked)))?.kind).toBe("changed_since")
-    expect(checkOut).toHaveBeenCalledTimes(2)
+    expect(checkOut.mock.calls.map(([params]) => params.access)).toEqual([
+      "public",
+      "public",
+    ])
   })
 
   it("[CLOUDUI-013|test|merge-asks-the-chat] a merge lays the live version over yours and asks the app's chat once", async () => {

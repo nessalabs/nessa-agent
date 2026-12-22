@@ -13,8 +13,7 @@ use tokio::sync::watch;
 
 use crate::application::{Ledger, LedgerUnavailable};
 use crate::domain::{
-    mode_of, name_of, Asked, Making, Moving, PageRecord, PageSlot, Published, ReleaseNote,
-    RequestRecord,
+    mode_of, name_of, Asked, Making, Moving, PageRecord, PageSlot, ReleaseNote, RequestRecord,
 };
 use nessa_cloud_contract::{Mode, PageAccess};
 
@@ -292,6 +291,25 @@ impl Ledger for SqliteLedger {
         Ok(())
     }
 
+    async fn give_page_to(
+        &self,
+        account: &str,
+        page: &str,
+        artifact: &str,
+    ) -> Result<(), LedgerUnavailable> {
+        let row = [account.to_owned(), page.to_owned(), artifact.to_owned()];
+        self.with(move |held| {
+            held.execute(
+                "UPDATE pages SET artifact = ?3 WHERE account = ?1 AND page = ?2",
+                row,
+            )
+            .map(|_| ())
+        })
+        .await?;
+        self.changes.send_replace(());
+        Ok(())
+    }
+
     async fn forget_page(&self, account: &str, page: &str) -> Result<(), LedgerUnavailable> {
         let row = [account.to_owned(), page.to_owned()];
         self.with(move |held| {
@@ -388,18 +406,15 @@ impl Ledger for SqliteLedger {
         let row = [account.to_owned(), page.to_owned()];
         self.with(move |held| {
             held.prepare(
-                "SELECT release, artifact, version, digest, note FROM releases \
+                "SELECT release, artifact, version, note FROM releases \
                  WHERE account = ?1 AND page = ?2",
             )?
             .query_map(row, |row| {
                 Ok(ReleaseNote {
                     release: row.get(0)?,
                     artifact: row.get(1)?,
-                    made_from: Published {
-                        version: row.get(2)?,
-                        digest: row.get(3)?,
-                    },
-                    note: row.get(4)?,
+                    version: row.get(2)?,
+                    note: row.get(3)?,
                 })
             })?
             .collect()
@@ -416,16 +431,15 @@ impl Ledger for SqliteLedger {
         let (account, page, note) = (account.to_owned(), page.to_owned(), note.clone());
         self.with(move |held| {
             held.execute(
-                "INSERT INTO releases (account, page, release, artifact, version, digest, note) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                "INSERT INTO releases (account, page, release, artifact, version, note) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
                  ON CONFLICT (account, page, release) DO NOTHING",
                 params![
                     account,
                     page,
                     note.release,
                     note.artifact,
-                    note.made_from.version,
-                    note.made_from.digest,
+                    note.version,
                     note.note
                 ],
             )

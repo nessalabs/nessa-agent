@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest, DeletePageRequest,
-    LivePage, LiveSettingsRequest, MemberPage, Page, PagePage, PageVisits, Refused, Release,
+    LivePage, LiveSettingsRequest, Page, PagePage, PageVisits, Refused, Release,
     ReleaseSummaryPage, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
 };
 use reqwest::{header::CONTENT_TYPE, Client, Method, RequestBuilder};
@@ -57,9 +57,10 @@ impl HttpPages {
         &self,
         request: RequestBuilder,
         sending: usize,
+        most_bytes: usize,
     ) -> Result<Answer, ServiceProblem> {
         let mut response = request
-            .timeout(within(sending))
+            .timeout(within(sending.max(most_bytes)))
             .bearer_auth(self.token.as_str())
             .send()
             .await
@@ -71,9 +72,14 @@ impl HttpPages {
                 }
             })?;
         let status = response.status().as_u16();
+        let most_bytes = if response.status().is_success() {
+            most_bytes
+        } else {
+            MOST_ANSWER_BYTES
+        };
         let mut body = Vec::new();
         while let Some(part) = response.chunk().await.map_err(|_| ServiceProblem::Lost)? {
-            if part.len() > MOST_ANSWER_BYTES - body.len() {
+            if part.len() > most_bytes - body.len() {
                 return Err(ServiceProblem::Lost);
             }
             body.extend_from_slice(&part);
@@ -85,18 +91,27 @@ impl HttpPages {
         &self,
         method: Method,
         path: &[&str],
+        query: &[(&str, String)],
         body: Option<Vec<u8>>,
+        most_bytes: usize,
     ) -> Result<Answer, ServiceProblem> {
         let sending = body.as_ref().map_or(0, Vec::len);
-        let mut request = self.http.request(method, self.address(path)?);
+        let mut url = self.address(path)?;
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        let mut request = self.http.request(method, url);
         if let Some(body) = body {
             request = request.header(CONTENT_TYPE, "application/json").body(body);
         }
-        self.finish(request, sending).await
+        self.finish(request, sending, most_bytes).await
     }
 
     async fn get<Found: DeserializeOwned>(&self, path: &[&str]) -> Result<Found, ServiceProblem> {
-        read(self.send(Method::GET, path, None).await?)
+        read(
+            self.send(Method::GET, path, &[], None, MOST_ANSWER_BYTES)
+                .await?,
+        )
     }
 
     async fn rows<Found: DeserializeOwned>(
@@ -105,13 +120,12 @@ impl HttpPages {
         limit: u32,
         after: Option<&str>,
     ) -> Result<Found, ServiceProblem> {
-        let mut url = self.address(path)?;
-        url.query_pairs_mut()
-            .append_pair("limit", &limit.to_string());
-        if let Some(after) = after {
-            url.query_pairs_mut().append_pair("after", after);
-        }
-        read(self.finish(self.http.get(url), 0).await?)
+        let mut query = vec![("limit", limit.to_string())];
+        query.extend(after.map(|after| ("after", after.to_owned())));
+        read(
+            self.send(Method::GET, path, &query, None, MOST_ANSWER_BYTES)
+                .await?,
+        )
     }
 
     async fn post<Body: Serialize + Sync, Found: DeserializeOwned>(
@@ -119,7 +133,16 @@ impl HttpPages {
         path: &[&str],
         body: &Body,
     ) -> Result<Found, ServiceProblem> {
-        read(self.send(Method::POST, path, Some(json(body)?)).await?)
+        read(
+            self.send(
+                Method::POST,
+                path,
+                &[],
+                Some(json(body)?),
+                MOST_ANSWER_BYTES,
+            )
+            .await?,
+        )
     }
 }
 
@@ -200,8 +223,14 @@ impl PagesService for HttpPages {
     ) -> Result<(), ServiceProblem> {
         let body = json(request)?;
         good(
-            self.send(Method::POST, &["pages", page, "delete"], Some(body))
-                .await?,
+            self.send(
+                Method::POST,
+                &["pages", page, "delete"],
+                &[],
+                Some(body),
+                MOST_ANSWER_BYTES,
+            )
+            .await?,
         )
         .map(|_| ())
     }
@@ -227,7 +256,7 @@ impl PagesService for HttpPages {
             .put(url)
             .header(CONTENT_TYPE, "application/octet-stream")
             .body(bytes.to_vec());
-        good(self.finish(request, bytes.len()).await?).map(|_| ())
+        good(self.finish(request, bytes.len(), MOST_ANSWER_BYTES).await?).map(|_| ())
     }
 
     async fn list_releases(
@@ -253,15 +282,6 @@ impl PagesService for HttpPages {
         request: &LiveSettingsRequest,
     ) -> Result<LivePage, ServiceProblem> {
         self.post(&["live", "pages", page, "settings"], request)
-            .await
-    }
-
-    async fn list_members(
-        &self,
-        page: &str,
-        after: Option<&str>,
-    ) -> Result<MemberPage, ServiceProblem> {
-        self.rows(&["live", "pages", page, "people"], ROWS_AT_ONCE, after)
             .await
     }
 }

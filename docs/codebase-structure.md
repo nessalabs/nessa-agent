@@ -3186,6 +3186,8 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
 | `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
+| `crates/nessa-gateway/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
+| `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
 ```text
 page_people, page_builds      publishing
@@ -3195,18 +3197,20 @@ application::PageBuilders ──decides with──▶ nessa-builders-core
        │ asks
        ▼
 application::ports
-  Pages           ◀── infrastructure::WirePages ──▶ PagesWire, StandInPages
-  Shelf           ◀── StandInShelf
+  Pages           ◀── infrastructure::WirePages ──▶ PagesWire ◀── SignedInWire, StandInPages
+  Shelf           ◀── ArtifactShelf, StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
   KeptRequests    ◀── infrastructure::SqlReleaseRecords
-  PageKeys, KeyTurn ◀── StandInKeys
-  ReleaseMaker    ◀── StandInMaker
+  PageKeys, KeyTurn ◀── shared_docs::BuilderKeys, PageKeysNotReady, StandInKeys
+  ReleaseMaker    ◀── PublishedReleases, StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit
 ```
 
-No server builds `PageBuilders` yet: that waits for the artifact store, the
-HTTP client of publishing and the private docs part. Until then the methods
-answer `not_available_yet`.
+Which artifact is a page's is publishing's record; the shelf asks it and keeps
+no copy. The methods answer `not_available_yet` on a gateway that has no Nessa
+Cloud or could not open its records, and publishing puts nothing live while the
+gate has nobody to ask. The keys of private pages come from shared documents;
+when those could not start, `PageKeysNotReady` refuses what needs a key.
 
 ## Cloud copies
 

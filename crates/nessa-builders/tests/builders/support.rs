@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_builders::application::{
     AuditRecord, BuildersAudit, BuildersParts, Caller, Handed, KeptRequest, KeptRequests, Outcome,
-    PageBuilders, Pages, ReleaseMaker, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
+    PageBuilders, Pages, ReleaseMaker, ReleaseRecord, ReleaseRecords, TakenRecord,
 };
-use nessa_builders::domain::{digest_of, BuildersProblem, PageHosts};
+use nessa_builders::domain::{BuildersProblem, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
     StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
@@ -193,7 +193,7 @@ impl Nessa {
             kept: records.kept.clone(),
             forget_answers: Mutex::new(false),
         });
-        let maker = StandInMaker::new(pages.clone(), shelf.clone());
+        let maker = StandInMaker::new(pages.clone(), shelf.clone(), records.clone());
         let builders = PageBuilders::new(BuildersParts {
             pages: cloud.clone(),
             shelf: shelf.clone(),
@@ -245,15 +245,6 @@ impl Nessa {
                 artifact,
                 version,
             )
-            .await?;
-        let bytes = self.shelf.versions_of(artifact)[version as usize - 1].clone();
-        let source = Source {
-            artifact: artifact.to_owned(),
-            version,
-            note: None,
-        };
-        self.builders
-            .made(page, &made.release, &digest_of(&bytes), source)
             .await?;
         Ok(made.release)
     }

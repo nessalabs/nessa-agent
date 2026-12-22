@@ -11,12 +11,11 @@ use super::{
     first::{first_is_allowed, Mine},
     service::Acting,
     After, ArtifactVersion, AuditRecord, Caller, Outcome, PageAct, PageView, Pages, PublishFirst,
-    Session,
+    ReleaseAsk, Session,
 };
 use crate::domain::{
-    digest, has_access, is_made_as, mode_of, name_of, request_id, same_address, Asked, Elsewhere,
-    Making, PageProblem, PageRecord, PageSlot, Published, Refused, ReleaseNote, RequestRecord,
-    SwitchCall,
+    digest, has_access, is_made_as, mode_of, name_of, request_id, same_address, Asked, Making,
+    PageProblem, PageRecord, PageSlot, Refused, RequestRecord, SwitchCall,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,10 +41,10 @@ pub struct Shown {
     pub stop: watch::Receiver<bool>,
 }
 
-struct Ready {
-    kind: PageKind,
-    files: Vec<File>,
-    digest: String,
+pub(super) struct Ready {
+    pub(super) kind: PageKind,
+    pub(super) files: Vec<File>,
+    pub(super) digest: String,
 }
 
 pub(super) fn page_kind(kind: Kind) -> PageKind {
@@ -55,7 +54,7 @@ pub(super) fn page_kind(kind: Kind) -> PageKind {
     }
 }
 
-fn ready(artifact: ArtifactVersion) -> Result<Ready, PageProblem> {
+pub(super) fn ready(artifact: ArtifactVersion) -> Result<Ready, PageProblem> {
     let kind = kind_of(&artifact.media_type).ok_or(PageProblem::NotPublishable)?;
     if artifact.bytes.is_empty() {
         return Err(PageProblem::NotPublishable);
@@ -406,18 +405,15 @@ impl Pages {
                 ))
             }
         };
-        if let Some(behind) = self
+        if !self
             .world
             .builders
-            .has_what_is_live(session, &mine.page, &publish.artifact, publish.version)
+            .has_what_is_live(caller, &mine.page, &publish.artifact, publish.version)
             .await?
         {
-            return Err(PageProblem::Stale(Box::new(Elsewhere {
-                release: behind.release,
-                by: behind.by,
-                at_ms: behind.at_ms,
-                ..*self.elsewhere(session, &mine.page.page).await?
-            })));
+            return Err(PageProblem::Stale(
+                self.elsewhere(session, &mine.page.page).await?,
+            ));
         }
         if let Some(url) = publish.shown.as_ref().and_then(|shown| shown.url.as_ref()) {
             if !same_address(url, &mine.page.url) {
@@ -426,33 +422,20 @@ impl Pages {
                 ));
             }
         }
+        let page = mine.page.page.clone();
+        let ask = ReleaseAsk {
+            request: publish.request.clone(),
+            page: page.clone(),
+            artifact: publish.artifact.clone(),
+            version: publish.version,
+            note: publish.note.clone(),
+        };
         publish.still_wanted()?;
         let release = self
-            .send_files(caller, session, &publish.request, &mine, &ready.files)
-            .await?;
-        let page = &mine.page.page;
-        self.world
-            .ledger
-            .save_release(
-                &session.account.id,
-                page,
-                &ReleaseNote {
-                    release: release.clone(),
-                    artifact: publish.artifact.clone(),
-                    made_from: Published {
-                        version: publish.version,
-                        digest: ready.digest.clone(),
-                    },
-                    note: publish.note.clone(),
-                },
-            )
-            .await?;
-        self.world
-            .builders
-            .made(page, &release, &ready.digest)
+            .send_release(caller, session, &ask, &mine, &ready)
             .await?;
         let switch = SwitchCall {
-            page: page.clone(),
+            page,
             revision,
             release,
         };

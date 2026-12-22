@@ -1125,6 +1125,17 @@
     "note": "Publishing needs a person's own Nessa Cloud sign-in, which only a personal gateway has. A Postgres adapter behind the same `Ledger` port would lift this."
   },
   {
+    "id": "S23",
+    "item": "`page-builders.sqlite3` `SqlReleaseRecords` (which releases were made or taken in here, and each request remembered)",
+    "sites": [
+      "crates/nessa-builders/src/infrastructure/records.rs",
+      "crates/nessa-server/src/composition/pages.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "Building together needs a person's own Nessa Cloud sign-in, as publishing does (S22). The records are a `nessa-sql` store of the leader already, so nothing else has to change to lift this."
+  },
+  {
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
