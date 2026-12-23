@@ -193,15 +193,19 @@ export type Outgoing =
       readonly params: JsonObject
     }
 
-function refusalData(
-  code: string,
-  { message, details }: { readonly message?: string; readonly details?: unknown },
-): JsonObject {
+interface Said {
+  readonly message?: string
+  readonly details?: unknown
+  readonly applied?: "no" | "unknown"
+}
+
+function refusalData(code: string, { message, details, applied }: Said): JsonObject {
   const held = details === undefined ? undefined : copyJson(details)
   return {
     code,
     ...(message === undefined ? {} : { message }),
     ...(held === undefined ? {} : { details: held }),
+    ...(applied === undefined ? {} : { applied }),
   }
 }
 
@@ -217,11 +221,7 @@ export const refuse = (id: RequestId, code: ErrorCode, message: string): Outgoin
   error: { code, message },
 })
 
-export const refuseFor = (
-  id: RequestId,
-  reason: string,
-  said: { readonly message?: string; readonly details?: unknown } = {},
-): Outgoing => ({
+export const refuseFor = (id: RequestId, reason: string, said: Said = {}): Outgoing => ({
   jsonrpc: "2.0",
   id,
   error: { code: errorCodes.refused, message: reason, data: refusalData(reason, said) },

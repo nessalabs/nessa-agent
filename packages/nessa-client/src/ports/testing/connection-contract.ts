@@ -15,7 +15,78 @@ function senderOf(link: Link) {
   return link.sender
 }
 
+export type LastingHarness = () => Pick<
+  ReturnType<ConnectionHarness>,
+  "connection" | "close" | "answer"
+>
+
+export function lastingConnectionContract(name: string, make: LastingHarness): void {
+  describe(`${name} keeps what holds for every connection`, () => {
+    it("shows whether it is up or closed for good", () => {
+      const { connection, close } = make()
+      expect(connection.look().status).toBe("connected")
+      close()
+      expect(connection.look()).toEqual({ status: "closed" })
+    })
+
+    it("counts each registration of one handler", () => {
+      const { connection, close } = make()
+      let told = 0
+      const handler = () => {
+        told += 1
+      }
+      connection.onChange(handler)
+      connection.onChange(handler)
+      connection.onChange(handler)()
+      close()
+      expect(told).toBe(2)
+    })
+
+    it("shows the new state to a handler it tells", () => {
+      const { connection, close } = make()
+      const seen: string[] = []
+      connection.onChange(() => seen.push(connection.look().status))
+      close()
+      expect(seen).toEqual(["closed"])
+      connection.onChange(() => seen.push("told after closing"))
+      close()
+      expect(seen).toEqual(["closed"])
+    })
+
+    it("tells each send once, under a run ID of its own", () => {
+      const { connection, answer } = make()
+      const sender = senderOf(connection.look())
+      const heard: [string, SendNews["type"]][] = []
+      const first = sender.send("a", {}, ({ type }) => heard.push(["first", type]))
+      const second = sender.send("b", {}, ({ type }) => heard.push(["second", type]))
+      expect(first.runId).not.toBe(second.runId)
+      answer(second.runId, {})
+      answer(second.runId, {})
+      answer(first.runId, {})
+      expect(heard).toEqual([
+        ["second", "answered"],
+        ["first", "answered"],
+      ])
+    })
+
+    it("tells nothing about a send that was forgotten, answered or closed", () => {
+      const { connection, answer, close } = make()
+      const heard: string[] = []
+      const sender = senderOf(connection.look())
+      const hear = ({ type }: SendNews) => heard.push(type)
+      const answered = sender.send("a", {}, hear)
+      const closed = sender.send("b", {}, hear)
+      answered.forget()
+      closed.forget()
+      answer(answered.runId, {})
+      close()
+      expect(heard).toEqual([])
+    })
+  })
+}
+
 export function connectionContract(name: string, make: ConnectionHarness): void {
+  lastingConnectionContract(name, make)
   describe(`${name} keeps the connection's contract`, () => {
     it("shows whether it is up, down or closed for good", async () => {
       const { connection, down, up, close } = make()
@@ -49,17 +120,6 @@ export function connectionContract(name: string, make: ConnectionHarness): void 
       expect(told).toBe(one)
     })
 
-    it("shows the new state to a handler it tells", () => {
-      const { connection, close } = make()
-      const seen: string[] = []
-      connection.onChange(() => seen.push(connection.look().status))
-      close()
-      expect(seen).toEqual(["closed"])
-      connection.onChange(() => seen.push("told after closing"))
-      close()
-      expect(seen).toEqual(["closed"])
-    })
-
     it("keeps one sender while it stays up, and has another after it was down", async () => {
       const { connection, down, up } = make()
       const sender = senderOf(connection.look())
@@ -82,22 +142,6 @@ export function connectionContract(name: string, make: ConnectionHarness): void 
       stop()
       say("a", 5)
       expect(heard).toEqual([1, 3, 4])
-    })
-
-    it("tells each send once, under a run ID of its own", () => {
-      const { connection, answer } = make()
-      const sender = senderOf(connection.look())
-      const heard: [string, SendNews["type"]][] = []
-      const first = sender.send("a", {}, ({ type }) => heard.push(["first", type]))
-      const second = sender.send("b", {}, ({ type }) => heard.push(["second", type]))
-      expect(first.runId).not.toBe(second.runId)
-      answer(second.runId, {})
-      answer(second.runId, {})
-      answer(first.runId, {})
-      expect(heard).toEqual([
-        ["second", "answered"],
-        ["first", "answered"],
-      ])
     })
 
     it("tells nothing about a send that was forgotten", async () => {

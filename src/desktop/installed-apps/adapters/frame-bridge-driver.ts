@@ -53,14 +53,21 @@ export interface FrameBridge extends FrameBridgeLink {
 
 function refusalOf(cause: unknown): Extract<BridgeAnswer, { kind: "error" }> {
   if (cause instanceof NessaRpcError) {
-    const { code, message, details } = cause
-    return { kind: "error", code, message, details }
+    const { code, message, details, applied } = cause
+    return { kind: "error", code, message, details, applied }
   }
-  if (cause instanceof AppSessionClosed || cause instanceof NessaConnectionClosedError)
-    return { kind: "error", code: "app_session_closed" }
+  if (cause instanceof AppSessionClosed)
+    return { kind: "error", code: "app_session_closed", applied: "no" }
+  if (cause instanceof NessaConnectionClosedError)
+    return { kind: "error", code: "app_session_closed", applied: "unknown" }
   if (cause instanceof NessaRequestTooLargeError)
-    return { kind: "error", code: "request_too_large", message: cause.message }
-  return { kind: "error", code: "unavailable" }
+    return {
+      kind: "error",
+      code: "request_too_large",
+      message: cause.message,
+      applied: "no",
+    }
+  return { kind: "error", code: "unavailable", applied: "unknown" }
 }
 
 export function frameAnswer(id: string | number, answer: BridgeAnswer): unknown {
@@ -91,11 +98,11 @@ export function frameBridge(
         : undefined
     if (show === undefined) return { kind: "result", result }
     if (ended || call.document !== state.document)
-      return { kind: "error", code: "not_focused" }
+      return { kind: "error", code: "not_focused", applied: "no" }
     const refused = show()
     return refused === undefined
       ? { kind: "result", result: {} }
-      : { kind: "error", code: refused }
+      : { kind: "error", code: refused, applied: "no" }
   }
 
   const dispatch = (event: BridgeEvent) => {

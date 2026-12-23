@@ -1,16 +1,19 @@
 import type { ClientSession } from "./client-session.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { NessaSessionUnavailableError, type ConnectionState } from "./managed-session.js"
+import type { Connection, Link, Peer, SendNews, Sent } from "../ports/connection.js"
 import type { RequestDeadline } from "../ports/session-port.js"
 import { requestParams } from "../protocol/encode.js"
 import { pageMessages } from "../protocol/page-messages.js"
 import type { PageLink } from "./page-link.js"
 
-export class PageSession implements ClientSession {
+const windowPeer: Peer = { gatewayId: "", organizationId: "", principalId: "" }
+
+export class PageSession implements ClientSession, Connection {
   readonly ready = undefined
   readonly url = undefined
   private value: ConnectionState = { status: "connected" }
-  private readonly owed = new Set<(error: Error) => void>()
+  private readonly owed = new Set<(news: SendNews) => void>()
   private readonly observers = new Set<(state: ConnectionState) => void>()
   private readonly closers = new Set<(error: Error) => void>()
 
@@ -24,17 +27,49 @@ export class PageSession implements ClientSession {
     if (this.value.status === "closed")
       return Promise.reject(new NessaSessionUnavailableError())
     return new Promise((resolve, reject) => {
-      const call = {
+      this.send(
         method,
-        params: JSON.parse(JSON.stringify(requestParams(params))) as unknown,
-        ...(deadline?.atLeastMs === undefined ? {} : { atLeastMs: deadline.atLeastMs }),
-      }
-      this.owed.add(reject)
-      this.link
-        .ask(pageMessages.call, call)
-        .then(resolve, reject)
-        .finally(() => this.owed.delete(reject))
+        params,
+        (news) => (news.type === "answered" ? resolve(news.payload) : reject(news.error)),
+        deadline?.atLeastMs,
+      )
     })
+  }
+
+  look(): Link {
+    return this.value.status === "closed"
+      ? { status: "closed" }
+      : { status: "connected", peer: windowPeer, sender: this }
+  }
+
+  send(
+    method: string,
+    params: unknown,
+    hear: (news: SendNews) => void,
+    atLeastMs?: number,
+  ): Sent {
+    const call = {
+      method,
+      params: JSON.parse(JSON.stringify(requestParams(params))) as unknown,
+      ...(atLeastMs === undefined ? {} : { atLeastMs }),
+    }
+    const once = (news: SendNews) => {
+      this.owed.delete(once)
+      hear(news)
+    }
+    const asked = this.link.send(pageMessages.call, call, once)
+    this.owed.add(once)
+    return {
+      runId: asked.id,
+      forget: () => {
+        asked.forget()
+        this.owed.delete(once)
+      },
+    }
+  }
+
+  onChange(handler: () => void): () => void {
+    return this.onState(() => handler())
   }
 
   onEvent(): () => void {
@@ -57,7 +92,7 @@ export class PageSession implements ClientSession {
     const error = new NessaConnectionClosedError(1000, "client closed connection")
     this.value = Object.freeze({ status: "closed", error })
     const told = [
-      ...[...this.owed].map((reject) => () => reject(error)),
+      ...[...this.owed].map((hear) => () => hear({ type: "lost", error })),
       ...[...this.observers].map((observer) => () => observer(this.value)),
       ...[...this.closers].map((closer) => () => closer(error)),
     ]

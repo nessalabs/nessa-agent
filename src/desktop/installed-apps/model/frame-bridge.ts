@@ -85,6 +85,7 @@ export type BridgeAnswer =
       readonly code: string
       readonly message?: string
       readonly details?: unknown
+      readonly applied: "no" | "unknown"
     }
 
 export type BridgeEffect =
@@ -161,8 +162,12 @@ function withinLimits(state: BridgeState, call: FrameCall): boolean {
   return bytes <= state.limits.bytes
 }
 
-function refuse(call: FrameCall, code: BridgeRefusal): readonly BridgeEffect[] {
-  return answerTo(call, { kind: "error", code })
+function refuse(
+  call: FrameCall,
+  code: BridgeRefusal,
+  applied: "no" | "unknown" = "no",
+): readonly BridgeEffect[] {
+  return answerTo(call, { kind: "error", code, applied })
 }
 
 function answerTo(call: FrameCall, given: BridgeAnswer): readonly BridgeEffect[] {
@@ -170,7 +175,11 @@ function answerTo(call: FrameCall, given: BridgeAnswer): readonly BridgeEffect[]
   const opens = call.tab && named?.includes(call.tab.kind) ? named : undefined
   const answer: BridgeAnswer =
     call.tab && given.kind === "result" && opens === undefined
-      ? { kind: "error", code: "unavailable" satisfies BridgeRefusal }
+      ? {
+          kind: "error",
+          code: "unavailable" satisfies BridgeRefusal,
+          applied: "unknown",
+        }
       : given
   const post: BridgeEffect = {
     kind: "post",
@@ -277,7 +286,7 @@ export function bridgeStep(
         return [state, []]
       }
       const code: BridgeRefusal = event.ended ? "app_unavailable" : "app_session_closed"
-      const owed = [...state.waiting, ...state.sent]
+      const shown = (call: FrameCall) => call.document === state.document
       return [
         {
           ...state,
@@ -287,9 +296,8 @@ export function bridgeStep(
           ended: state.ended || event.ended,
         },
         [
-          ...owed
-            .filter((call) => call.document === state.document)
-            .flatMap((call) => refuse(call, code)),
+          ...state.waiting.filter(shown).flatMap((call) => refuse(call, code)),
+          ...state.sent.filter(shown).flatMap((call) => refuse(call, code, "unknown")),
           { kind: "tabsEnded" },
         ],
       ]

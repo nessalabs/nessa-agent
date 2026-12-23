@@ -13,6 +13,7 @@ sources:
   - "packages/nessa-client/src/application/calls.test.ts"
   - "packages/nessa-client/src/application/calls-connection.test.ts"
   - "packages/nessa-client/src/application/managed-session.ts"
+  - "packages/nessa-client/src/application/page-session.ts"
   - "packages/nessa-client/src/transport/wire-session.ts"
 diagramLinks: {}
 model:
@@ -70,6 +71,8 @@ stateDiagram-v2
 ## Who does what
 
 `domain/model/call.ts` decides, and `application/calls.ts` carries it out: it sends, listens, keeps the time limit and gives everything back when the call ends. It is the only file that sends a request again. It looks at the managed connection through the `Connection` port, and a wire session does the sending and matches answers to sends.
+
+A plugin's page has the same calls over its own `Connection`, `application/page-session.ts`, which hands each send to the window. It is connected until it closes for good, so a page never waits and never sends again. When the window lost its own connection, it answers with a refusal, `app_session_closed`, that says whether the call had been sent.
 
 Around the model:
 

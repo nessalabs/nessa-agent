@@ -17,7 +17,12 @@ export type SendNews =
 export type Sent = { readonly runId: string; forget(): void }
 
 export interface RequestSender {
-  send(method: string, params: unknown, hear: (news: SendNews) => void): Sent
+  send(
+    method: string,
+    params: unknown,
+    hear: (news: SendNews) => void,
+    longerWaitMs?: number,
+  ): Sent
 }
 
 export type Peer = {
