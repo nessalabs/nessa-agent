@@ -39,12 +39,12 @@ impl AppReaches for Credentials {
         principal: &PrincipalId,
         _: u64,
     ) -> Result<Option<AppReach>, AccessError> {
-        if principal.as_str() != APP {
+        let Some(app) = principal.as_str().strip_prefix("app:person:") else {
             return Ok(None);
-        }
+        };
         match &*self.0.lock().unwrap() {
             Credential::Live(rights) => Ok(Some(AppReach {
-                app: ExtensionAppId::new("notes").unwrap(),
+                app: ExtensionAppId::new(app).unwrap(),
                 acts_for: PrincipalId::new("person").unwrap(),
                 rights: rights.clone(),
             })),
@@ -1190,7 +1190,7 @@ impl crate::application::WindowControlAudit for WindowChanges {
 }
 
 #[tokio::test]
-async fn spec_appright_010_an_app_sees_and_arranges_its_persons_window_only_with_that_right() {
+async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with_that_right() {
     use crate::application::{WindowAnswer, WindowControlVia, WindowTarget};
     use crate::domain::{
         PaneContent, WindowAction, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
@@ -1264,3 +1264,7 @@ async fn spec_appright_010_an_app_sees_and_arranges_its_persons_window_only_with
     chats.now(Credential::Gone);
     assert!(service.open_windows(&app, &person).await.is_err());
 }
+
+#[cfg(unix)]
+#[path = "app_artifacts.rs"]
+mod app_artifacts;

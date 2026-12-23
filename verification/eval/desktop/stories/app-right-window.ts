@@ -9,7 +9,7 @@ const SIDEBAR = "#workspace-sidebar"
 
 export default story(
   {
-    rule: "APPRIGHT-010",
+    rule: "APPRIGHT-014",
     scenario: "plugin-arranges-window",
     needs: ["world.local", "world.window.chromium", "agent.mock", "records.read"],
     world: appWorld(),

@@ -77,6 +77,10 @@ Sources:
 - **PAGECLIENT-006**: Nessa's CSS tokens in the page follow its theme, and
   `nessa.theme` with them. `onTheme` hears a change of theme, not of tokens alone.
   Required scenarios: tokens-follow-theme
+- **PAGECLIENT-007**: `attachments.upload` works in a page. The bytes go over the
+  plugin's session, one piece after another, and the last answer is what the chat
+  keeps. A refusal has the code the same upload has elsewhere.
+  Required scenarios: uploads-in-pieces, upload-refusal-named, page-works-with-artifacts
 
 ## Order
 
@@ -90,7 +94,7 @@ Sources:
 
 ## Verification
 
-- PAGECLIENT-002, 003, 004, 005, 006:
+- PAGECLIENT-002, 003, 004, 005, 006, 007:
   `packages/nessa-client/src/composition/page.test.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and

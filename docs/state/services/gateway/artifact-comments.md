@@ -42,7 +42,7 @@ one artifact; `artifact.comments` reads them. Each write carries a request id.
 An anchor is a quote of the commented version's stored bytes (at most 2 KiB)
 with 32 characters either side, found again in newer versions or shown as
 outdated. Caps: 500 threads per artifact, 50 replies per thread, 4 KiB of
-text, 20 writes per author per 60 seconds.
+text, 20 writes per author per 60 seconds, a plugin counted apart from its person.
 
 ```mermaid
 stateDiagram-v2

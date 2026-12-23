@@ -22,7 +22,7 @@ use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
-use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
+use crate::domain::{Channel, ChannelId, CommentAuthor, Conversation, ConversationRefusal};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
 use nessa_auth::application::{
     app_credential::{is_app_principal, AppReach, AppReaches},
@@ -159,6 +159,36 @@ impl ConversationService {
             Some(reach) => Ok(Some(reach.app)),
             None => Err(ConversationError::NotFound),
         }
+    }
+
+    pub(super) fn writing_app(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<AppReach>, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(None);
+        }
+        self.app_reach(caller)?
+            .map(Some)
+            .ok_or(ConversationError::NotFound)
+    }
+
+    pub(super) fn written_by(caller: &ConversationCaller, app: &AppReach) -> ConversationCaller {
+        ConversationCaller {
+            principal_id: app.acts_for.clone(),
+            surface_id: CommentAuthor::app_surface(&app.app),
+            ..caller.clone()
+        }
+    }
+
+    pub(super) fn opener(
+        record: &Conversation,
+        caller: &ConversationCaller,
+    ) -> Result<ConversationCaller, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(caller.clone());
+        }
+        ConversationCaller::owner_of(record, &caller.surface_id, &caller.action_id)
     }
 
     fn listed_for_app(

@@ -383,7 +383,7 @@ fn an_arrangement_names_exactly_the_fields_its_kind_takes() {
 }
 
 #[test]
-fn spec_appright_010_a_window_is_read_back_as_it_was_published() {
+fn spec_appright_014_a_window_is_read_back_as_it_was_published() {
     let mut full = two_panes();
     full["showing"] = json!("widget");
     full["widget"] = json!({ "plugin": "files", "id": "recent" });
@@ -410,7 +410,7 @@ fn spec_appright_010_a_window_is_read_back_as_it_was_published() {
 }
 
 #[test]
-fn spec_appright_010_windows_past_one_message_are_left_out_and_said_so() {
+fn spec_appright_014_windows_past_one_message_are_left_out_and_said_so() {
     let open = |revision| WorkspaceOpenWindow {
         window_id: "00000000-0000-4000-8000-0000000000aa".into(),
         revision,

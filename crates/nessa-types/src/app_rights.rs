@@ -101,8 +101,14 @@ pub enum AppRight {
     IssuesReadEverywhere,
     /// `issues.change.everywhere`
     IssuesChangeEverywhere,
+    /// `artifacts.read`
+    ArtifactsRead,
     /// `artifacts.change`
     ArtifactsChange,
+    /// `artifacts.read.everywhere`
+    ArtifactsReadEverywhere,
+    /// `artifacts.change.everywhere`
+    ArtifactsChangeEverywhere,
     /// `records.read`
     RecordsRead,
     /// `records.change`
@@ -121,7 +127,7 @@ pub enum AppRight {
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 19] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -130,7 +136,10 @@ impl AppRight {
         Self::IssuesChange,
         Self::IssuesReadEverywhere,
         Self::IssuesChangeEverywhere,
+        Self::ArtifactsRead,
         Self::ArtifactsChange,
+        Self::ArtifactsReadEverywhere,
+        Self::ArtifactsChangeEverywhere,
         Self::RecordsRead,
         Self::RecordsChange,
         Self::WorkspaceChange,
@@ -156,7 +165,10 @@ impl AppRight {
             Self::IssuesChange => "issues.change",
             Self::IssuesReadEverywhere => "issues.read.everywhere",
             Self::IssuesChangeEverywhere => "issues.change.everywhere",
+            Self::ArtifactsRead => "artifacts.read",
             Self::ArtifactsChange => "artifacts.change",
+            Self::ArtifactsReadEverywhere => "artifacts.read.everywhere",
+            Self::ArtifactsChangeEverywhere => "artifacts.change.everywhere",
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
@@ -178,7 +190,10 @@ impl AppRight {
             Self::IssuesChange => AppRightGroup::Issues,
             Self::IssuesReadEverywhere => AppRightGroup::Issues,
             Self::IssuesChangeEverywhere => AppRightGroup::Issues,
+            Self::ArtifactsRead => AppRightGroup::Artifacts,
             Self::ArtifactsChange => AppRightGroup::Artifacts,
+            Self::ArtifactsReadEverywhere => AppRightGroup::Artifacts,
+            Self::ArtifactsChangeEverywhere => AppRightGroup::Artifacts,
             Self::RecordsRead => AppRightGroup::Records,
             Self::RecordsChange => AppRightGroup::Records,
             Self::WorkspaceChange => AppRightGroup::Workspace,
@@ -200,7 +215,10 @@ impl AppRight {
             Self::IssuesChange => AppRightAccess::Change,
             Self::IssuesReadEverywhere => AppRightAccess::Read,
             Self::IssuesChangeEverywhere => AppRightAccess::Change,
+            Self::ArtifactsRead => AppRightAccess::Read,
             Self::ArtifactsChange => AppRightAccess::Change,
+            Self::ArtifactsReadEverywhere => AppRightAccess::Read,
+            Self::ArtifactsChangeEverywhere => AppRightAccess::Change,
             Self::RecordsRead => AppRightAccess::Read,
             Self::RecordsChange => AppRightAccess::Change,
             Self::WorkspaceChange => AppRightAccess::Change,
@@ -222,7 +240,10 @@ impl AppRight {
             Self::IssuesChange => AppRightReach::Own,
             Self::IssuesReadEverywhere => AppRightReach::Everywhere,
             Self::IssuesChangeEverywhere => AppRightReach::Everywhere,
+            Self::ArtifactsRead => AppRightReach::Own,
             Self::ArtifactsChange => AppRightReach::Own,
+            Self::ArtifactsReadEverywhere => AppRightReach::Everywhere,
+            Self::ArtifactsChangeEverywhere => AppRightReach::Everywhere,
             Self::RecordsRead => AppRightReach::Own,
             Self::RecordsChange => AppRightReach::Own,
             Self::WorkspaceChange => AppRightReach::Own,
@@ -255,7 +276,15 @@ impl AppRight {
                 Self::IssuesReadEverywhere,
                 Self::IssuesChangeEverywhere,
             ],
-            Self::ArtifactsChange => &[Self::ArtifactsChange],
+            Self::ArtifactsRead => &[Self::ArtifactsRead],
+            Self::ArtifactsChange => &[Self::ArtifactsRead, Self::ArtifactsChange],
+            Self::ArtifactsReadEverywhere => &[Self::ArtifactsRead, Self::ArtifactsReadEverywhere],
+            Self::ArtifactsChangeEverywhere => &[
+                Self::ArtifactsRead,
+                Self::ArtifactsChange,
+                Self::ArtifactsReadEverywhere,
+                Self::ArtifactsChangeEverywhere,
+            ],
             Self::RecordsRead => &[Self::RecordsRead],
             Self::RecordsChange => &[Self::RecordsRead, Self::RecordsChange],
             Self::WorkspaceChange => &[Self::WorkspaceChange],

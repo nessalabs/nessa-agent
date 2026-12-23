@@ -191,7 +191,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn spec_appright_010_a_plugins_change_keeps_the_plugin_and_its_person() {
+    async fn spec_appright_014_a_plugins_change_keeps_the_plugin_and_its_person() {
         let root = tempfile::tempdir().unwrap();
         let audit = DurableWindowControlAudit::new(root.path().join("audit"), Arc::new(ClockAt(7)))
             .unwrap();

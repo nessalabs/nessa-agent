@@ -879,6 +879,15 @@
           }
         }
       },
+      "attachment.keep": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "artifact.comment": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],

@@ -64,7 +64,7 @@ An installed plugin reads the same windows through `workspace.read`, and arrange
 them through `workspace.arrange` and `workspace.closePane`, on its own sign-in.
 `app.workspace_read` and `app.workspace_control` admit it to the windows of the
 person it acts for while its rights say so
-([APPRIGHT-010](../../design/features/gateway/plugin-rights.md)). The audit's
+([APPRIGHT-014](../../design/features/gateway/plugin-rights.md)). The audit's
 `via` is then `app`, with `actsFor`.
 
 ```mermaid

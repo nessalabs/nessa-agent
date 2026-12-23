@@ -4,7 +4,7 @@
   "rightGroups": {
     "chats": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "issues": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
-    "artifacts": { "change": ["own"] },
+    "artifacts": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] }
@@ -438,12 +438,14 @@
       "guest": true,
       "params": "ArtifactReadParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactReadResult"
     },
     "artifact.unpublish": {
       "params": "ArtifactUnpublishParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "controls",
       "result": "ConversationMutationResult"
     },
@@ -451,6 +453,7 @@
       "guest": true,
       "params": "ArtifactGetParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactGetResult"
     },
@@ -458,12 +461,14 @@
       "guest": true,
       "params": "ArtifactVersionsParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactVersionsResult"
     },
     "artifact.library": {
       "params": "ArtifactLibraryParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactLibraryResult"
     },
@@ -476,6 +481,7 @@
     "artifact.revise": {
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "controls",
       "result": "ArtifactWriteResult"
     },
@@ -525,6 +531,7 @@
       "guest": true,
       "params": "ArtifactCommentsParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactCommentsResult"
     },
@@ -532,6 +539,7 @@
       "guest": true,
       "params": "ArtifactRepliesParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactRepliesResult"
     },
@@ -539,6 +547,7 @@
       "guest": true,
       "params": "ArtifactCommentParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "ArtifactCommentResult"
     },
@@ -546,6 +555,7 @@
       "guest": true,
       "params": "ArtifactReplyParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "ArtifactCommentResult"
     },
@@ -553,18 +563,21 @@
       "guest": true,
       "params": "ArtifactResolveParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "ArtifactCommentResult"
     },
     "attachment.begin": {
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "uploadBegins",
       "result": "AttachmentBeginResult"
     },
     "attachment.write": {
       "params": "AttachmentWriteParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "AttachmentWriteResult"
     },

@@ -1235,7 +1235,7 @@ export interface ArtifactReadParams {
 export type ArtifactId = string
 /** One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_cap refuses another). */
 export type ArtifactVersion = number
-/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them. */
+/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: written by an installed app for the person who set it up (artifact.save or artifact.revise on the app's own session); the actor is that person and the app is named beside them. */
 export const ArtifactSourceKind = {
   Lease: "lease",
   Person: "person",
@@ -1267,6 +1267,8 @@ export interface ArtifactActor {
   personName?: string
   /** The turn the agent acted in, when kind is agent and a turn was running. */
   executionId?: string
+  /** The installed app that wrote it for that person, by app id. Only on a comment or a reply; a version names its app in source. */
+  app?: string
 }
 /** Read the newest version of one artifact by its id, for an artifact the conversation's view no longer lists among its newest. */
 export interface ArtifactGetParams {
@@ -1419,7 +1421,7 @@ export interface ArtifactUpload {
   /** Exact length of the uploaded bytes. */
   size: number
 }
-/** Record a person's new version of a markdown or HTML artifact. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version. */
+/** Record a new version of a markdown or HTML artifact, by a person or by an installed app with artifacts.change for its person. baseVersion must be the newest version (stale_version otherwise). replace is true only when the person chose to keep their own text over blocks someone else changed since their base; the gateway records such a version as an audited replacement listing the blocks it overrides. Bytes equal to the newest add no version. */
 export interface ArtifactReviseParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -1445,9 +1447,9 @@ export interface ArtifactWriteResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
-/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
+/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the named project for it, owned by the person who set the app up, and records the file there as version 1, written by the app for that person. Admitted by the app_call.right policy while the person leaves artifacts.change on. In a project that is not the app's own it needs artifacts.change.everywhere, and chats.change.everywhere for the chat it starts (app_call.shape). A person's session is refused forbidden. */
 export interface ArtifactSaveParams {
-  /** The app's own project, as nessa/app-context names it. */
+  /** The project it is saved in: the app's own, as nessa/app-context names it, or another of the person's. */
   projectId: string
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -1469,7 +1471,7 @@ export interface ArtifactSaveResult {
   /** Its version: 1. */
   version: ArtifactVersion
 }
-/** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+/** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. An installed app may ask it for the artifacts its artifacts.change reaches. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
 export interface ArtifactUnpublishParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -4185,7 +4187,10 @@ export const AppRight = {
   IssuesChange: "issues.change",
   IssuesReadEverywhere: "issues.read.everywhere",
   IssuesChangeEverywhere: "issues.change.everywhere",
+  ArtifactsRead: "artifacts.read",
   ArtifactsChange: "artifacts.change",
+  ArtifactsReadEverywhere: "artifacts.read.everywhere",
+  ArtifactsChangeEverywhere: "artifacts.change.everywhere",
   RecordsRead: "records.read",
   RecordsChange: "records.change",
   WorkspaceChange: "workspace.change",
@@ -11765,7 +11770,15 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "issues.read.everywhere",
     "issues.change.everywhere",
   ],
-  "artifacts.change": ["artifacts.change"],
+  "artifacts.read": ["artifacts.read"],
+  "artifacts.change": ["artifacts.read", "artifacts.change"],
+  "artifacts.read.everywhere": ["artifacts.read", "artifacts.read.everywhere"],
+  "artifacts.change.everywhere": [
+    "artifacts.read",
+    "artifacts.change",
+    "artifacts.read.everywhere",
+    "artifacts.change.everywhere",
+  ],
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
