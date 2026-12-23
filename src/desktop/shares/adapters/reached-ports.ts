@@ -98,8 +98,8 @@ export function reachedPorts<W extends GuestSource>(
         id: `${found.gatewayId}#${clientId(found.client)}#${clientId(laptop)}`,
         organizationId: found.organizationId,
         offers: async () => {
-          const { gatewayKey: own } = await laptop.org.linkStatus()
-          const { offers } = await found.client.shares.offers()
+          const { gatewayKey: own } = await laptop.calls.organization.getLink()
+          const { offers } = await found.client.calls.sharing.listShareOffers()
           return {
             offers: offers.filter((offer) => offer.gatewayKey !== own),
           }
@@ -121,8 +121,8 @@ export function reachedPorts<W extends GuestSource>(
           }),
       }
     },
-    received: (session, pages) => readReceived(session.shares, pages),
-    chats: (session, channelId) => readChats(session.shares, channelId),
+    received: (session, pages) => readReceived(session.calls, pages),
+    chats: (session, channelId) => readChats(session.calls, channelId),
     source: (gatewayId, connect) => clients.source(gatewayId, connect),
     lend,
     onOrganizations(listener) {
