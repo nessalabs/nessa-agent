@@ -41,7 +41,7 @@ export function memoryKeptDocs(): KeptDocsStore {
   return {
     all: async () => [...all.values()],
     add: (at, change) => write(at, change, true),
-    change: (at, change) => write(at, change, false),
+    update: (at, change) => write(at, change, false),
     takeNumber: async (at) => {
       const found = all.get(nameOf(at))
       if (found === undefined) return { canWrite: false }

@@ -28390,6 +28390,7 @@
         "writers": {
           "type": "array",
           "maxItems": 8,
+          "x-whole": "crates/nessa-docs/src/application/service.rs#MAX_KEPT_NUMBERS",
           "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
           "description": "Yjs client ids that were never given out before, for this caller only."
         }

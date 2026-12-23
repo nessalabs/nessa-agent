@@ -52,7 +52,7 @@ export function createRechecks({
         const missing = Math.max(0, UNUSED_NUMBERS - has)
         const { canWrite, writers } = await from.keep(at.stream, missing)
         if (!isCurrent()) return true
-        await docs.change(at, { canWrite, numbers: writers })
+        await docs.update(at, { canWrite, numbers: writers })
       } catch (cause) {
         if (!(cause instanceof NessaDocError)) throw cause
         if (!isAccessOver(cause)) isAnswered = false

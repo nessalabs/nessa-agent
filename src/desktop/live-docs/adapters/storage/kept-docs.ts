@@ -115,7 +115,7 @@ export function indexedDbKeptDocs(): KeptDocsStore {
         asked.onsuccess = () => answer(asked.result)
       }),
     add: (at, change) => write(at, change, true),
-    change: (at, change) => write(at, change, false),
+    update: (at, change) => write(at, change, false),
     takeNumber: (at) =>
       within<{ canWrite: boolean; number?: number }>("readwrite", (table, answer) => {
         const asked: IDBRequest<KeptRecord | undefined> = table.get(idOf(at))

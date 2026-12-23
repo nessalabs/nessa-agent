@@ -32,7 +32,7 @@ export interface KeptGateway {
 export interface KeptDocsStore {
   all(): Promise<readonly KeptRecord[]>
   add(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
-  change(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
+  update(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
   takeNumber(at: KeptAt): Promise<{ canWrite: boolean; number?: number }>
   drop(at: KeptAt): Promise<void>
   keepsKey(scope: string): Promise<boolean>
