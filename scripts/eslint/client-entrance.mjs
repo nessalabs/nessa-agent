@@ -2,6 +2,8 @@ import { relative } from "node:path"
 
 const PUBLIC = "@nessa/client"
 const OURS = `${PUBLIC}/internal`
+const TESTING = `${PUBLIC}/testing`
+const TESTS = /(?:\.test\.tsx?|\/testing\/[^/]+|\/testing\.tsx?)$/u
 const APPS = /^(?:src|verification)\//u
 
 function nameIn(source) {
@@ -22,15 +24,19 @@ export const clientEntrance = {
     messages: {
       apps: `Import from "${OURS}" here. Our own apps use that one entrance, so a test replaces the client in one place.`,
       others: `"${OURS}" is for our own apps. Use "${PUBLIC}", or ask for what is missing there.`,
+      tests: `"${TESTING}" is a stand-in for tests. Take "${OURS}" here.`,
     },
     schema: [],
   },
   create(context) {
-    const ours = APPS.test(relative(context.cwd, context.filename).replaceAll("\\", "/"))
+    const path = relative(context.cwd, context.filename).replaceAll("\\", "/")
+    const ours = APPS.test(path)
     const check = (node, source) => {
       const name = nameIn(source)
       if (ours && name === PUBLIC) context.report({ node, messageId: "apps" })
       if (!ours && name === OURS) context.report({ node, messageId: "others" })
+      if (name === TESTING && !TESTS.test(path))
+        context.report({ node, messageId: "tests" })
     }
     return {
       ImportDeclaration: (node) => check(node, node.source),

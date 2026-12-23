@@ -20,6 +20,10 @@
     "./internal": {
       "types": "./src/entrances/internal.ts",
       "import": "./src/entrances/internal.ts"
+    },
+    "./testing": {
+      "types": "./src/entrances/testing.ts",
+      "import": "./src/entrances/testing.ts"
     }
   },
   "scripts": {
