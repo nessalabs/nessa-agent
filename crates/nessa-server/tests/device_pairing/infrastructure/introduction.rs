@@ -9,7 +9,7 @@ use nessa_auth::{
 };
 use nessa_device_pairing::{
     application::{
-        IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
+        Introducing, IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
         IntroductionAuditUnavailable, IntroductionVerifier,
     },
     infrastructure::{IntroductionWiring, NativeConnectionError, NativeEnrollmentConnections},
@@ -39,7 +39,7 @@ pub struct Verifier {
 impl IntroductionVerifier for Verifier {
     fn verify<'a>(
         &'a self,
-        wire: &'a AccountIntroduction,
+        introducing: Introducing<'a>,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
         now_ms: u64,
@@ -49,6 +49,9 @@ impl IntroductionVerifier for Verifier {
                 .lock()
                 .unwrap()
                 .push((device_key, gateway_key, now_ms));
+            let Introducing::Account(wire) = introducing else {
+                return Err(IntroductionRefusal::Invalid);
+            };
             match *self.refusal.lock().unwrap() {
                 Some(refusal) => Err(refusal),
                 None => Ok(VerifiedIntroduction::new(

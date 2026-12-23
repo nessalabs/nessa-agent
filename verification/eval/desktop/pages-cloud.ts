@@ -478,7 +478,6 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
     wallNow: now,
     routes: (asked, request, response) => {
       pagesUrl = asked.origin
-      keys.accepts(cloud.accountToken())
       if (keys.answers(request, response)) return true
       if (isDown) {
         runsWhileDown.push(request.headers["x-request-id"])

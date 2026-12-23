@@ -31,6 +31,7 @@ fn sized(size: u64) -> StoredFile {
         blob,
         digest: Sha256Digest::from_bytes(digest),
         size,
+        heading: None,
     }
 }
 

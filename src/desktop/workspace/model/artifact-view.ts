@@ -59,7 +59,8 @@ function sameVersion(shown: ArtifactVersion | undefined, news: ArtifactVersion):
     shown !== undefined &&
     shown.artifactId === news.artifactId &&
     shown.version === news.version &&
-    shown.name === news.name
+    shown.name === news.name &&
+    shown.title === news.title
   )
 }
 

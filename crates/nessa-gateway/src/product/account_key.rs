@@ -269,6 +269,10 @@ async fn approvals(
     let ids: Vec<&str> = waiting.iter().map(|one| one.device.as_str()).collect();
     let names = routes.devices.named(&ids).await;
     pass.still().map_err(|over| code_of(over.into()))?;
+    let number_pending = waiting
+        .iter()
+        .any(|one| one.number.is_none())
+        .then_some(true);
     let rows = waiting
         .into_iter()
         .zip(names)
@@ -287,7 +291,12 @@ async fn approvals(
         .collect();
     let (approvals, next) = page(id, "approvals", rows, after.as_deref(), PAGE_ROWS)
         .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;
-    Ok(success(id, &AccountKeyApprovalsResult { approvals, next }))
+    let listed = AccountKeyApprovalsResult {
+        approvals,
+        next,
+        number_pending,
+    };
+    Ok(success(id, &listed))
 }
 
 async fn devices(
@@ -352,7 +361,7 @@ pub(super) fn the_page_after(
 fn kind(kind: NamedKind) -> AccountDeviceKind {
     match kind {
         NamedKind::Computer => AccountDeviceKind::Computer,
-        NamedKind::Server => AccountDeviceKind::Server,
+        NamedKind::Phone => AccountDeviceKind::Phone,
     }
 }
 

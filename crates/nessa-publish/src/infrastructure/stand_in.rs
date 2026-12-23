@@ -13,7 +13,9 @@ use nessa_cloud_contract::{
 use tokio::sync::oneshot;
 
 use crate::application::{Builder, Builders, Caller, LedgerUnavailable, PagesService};
-use crate::domain::{digest, mode_of, PageProblem, ServiceProblem};
+use crate::domain::{digest, mode_of, PageProblem, Refused, ServiceProblem};
+
+const TRIES: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Operation {
@@ -119,10 +121,6 @@ fn digests(content: &ReleaseContent) -> BTreeSet<String> {
             files.iter().map(|file| file.digest.clone()).collect()
         }
     }
-}
-
-fn refused(refusal: Box<Refusal>) -> ServiceProblem {
-    ServiceProblem::Refused(refusal)
 }
 
 impl PagesStandIn {
@@ -300,33 +298,53 @@ impl PagesStandIn {
     fn arrive<Answer>(
         &self,
         operation: Operation,
-        late: Option<Call>,
-        work: impl FnOnce(&mut World) -> Result<Answer, Box<Refusal>>,
+        late: Option<&Call>,
+        mut work: impl FnMut(&mut World) -> Result<Answer, Box<Refusal>>,
     ) -> Result<Answer, ServiceProblem> {
         let mut world = self.world();
-        world.calls.push(operation);
-        let fault = world
-            .faults
-            .get_mut(&operation)
-            .and_then(VecDeque::pop_front);
-        match fault {
-            Some(Fault::NeverSent) => Err(ServiceProblem::NotSent),
-            Some(Fault::LostOnTheWay) => Err(ServiceProblem::Lost),
-            Some(Fault::Refused(refusal)) => Err(refused(Box::new(refusal))),
-            Some(Fault::ArrivesLater) => {
-                world.late.extend(late);
-                Err(ServiceProblem::Lost)
-            }
-            Some(Fault::AnswerLost) => {
-                let _ = work(&mut world);
-                Err(ServiceProblem::Lost)
-            }
-            None => work(&mut world).map_err(refused),
+        let mut maybe_done = false;
+        for _ in 0..TRIES {
+            world.calls.push(operation);
+            let fault = world
+                .faults
+                .get_mut(&operation)
+                .and_then(VecDeque::pop_front);
+            let refusal = match fault {
+                Some(Fault::NeverSent) => continue,
+                Some(Fault::LostOnTheWay) => {
+                    maybe_done = true;
+                    continue;
+                }
+                Some(Fault::ArrivesLater) => {
+                    world.late.extend(late.cloned());
+                    maybe_done = true;
+                    continue;
+                }
+                Some(Fault::AnswerLost) => {
+                    let _ = work(&mut world);
+                    maybe_done = true;
+                    continue;
+                }
+                Some(Fault::Refused(refusal)) => Box::new(refusal),
+                None => match work(&mut world) {
+                    Ok(answer) => return Ok(answer),
+                    Err(refusal) => refusal,
+                },
+            };
+            return Err(ServiceProblem::Refused(Refused {
+                refusal,
+                maybe_done,
+            }));
         }
+        Err(if maybe_done {
+            ServiceProblem::Lost
+        } else {
+            ServiceProblem::NotSent
+        })
     }
 
     fn change(&self, operation: Operation, call: Call) -> Result<Page, ServiceProblem> {
-        self.arrive(operation, Some(call.clone()), |world| world.apply(call))
+        self.arrive(operation, Some(&call), |world| world.apply(call.clone()))
     }
 }
 
@@ -805,6 +823,7 @@ impl PagesService for PagesStandIn {
         name: &str,
         bytes: &[u8],
     ) -> Result<(), ServiceProblem> {
+        self.waited(Operation::Upload, Stage::Asked).await;
         self.arrive(Operation::Upload, None, |world| {
             let held = world.held(page)?;
             if held.page.stopped_by_nessa {

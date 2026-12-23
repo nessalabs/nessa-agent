@@ -15,9 +15,8 @@ use nessa_publish::{
         AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, Pages, Publish, PublishFirst,
         Shown, Want,
     },
-    domain::{public_address, PageProblem},
+    domain::{is_name, is_note, public_address, PageProblem},
 };
-use nessa_publish_core::bounds::{is_name, is_note};
 use nessa_session_view::view::{
     ConversationPublishAccess, ConversationPublishAsk, ConversationPublishKind,
 };
@@ -157,10 +156,11 @@ impl PagesForAgents {
                 let url = match held {
                     Some(page) => page.url.clone(),
                     None => {
-                        let username = offer
-                            .username
-                            .as_deref()
-                            .ok_or(PageProblem::UsernameNeeded.cause())?;
+                        let unknown = match offer.needs_username {
+                            true => PageProblem::UsernameNeeded,
+                            false => PageProblem::Unavailable,
+                        };
+                        let username = offer.username.as_deref().ok_or(unknown.cause())?;
                         public_address(&self.pages_url, &name, username)
                             .ok_or(PageProblem::InvalidRequest.cause())?
                     }

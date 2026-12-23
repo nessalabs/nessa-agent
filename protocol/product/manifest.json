@@ -2358,7 +2358,7 @@
       "result": "NessaCloudStatus"
     },
     "nessaCloud.signIn": {
-      "params": "NessaCloudSignInParams",
+      "params": null,
       "grant": "cloud.manage",
       "lane": "requests",
       "result": "NessaCloudStatus"

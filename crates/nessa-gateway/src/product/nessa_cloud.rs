@@ -6,13 +6,12 @@ use super::{
 use crate::nessa_cloud::{
     application::{CloudCaller, CloudError, CloudSignInView, CloudStatusView},
     directory::domain::DirectoryState,
-    domain::{CloudAccount, CloudTier, ConnectEnd, SignInProvider},
+    domain::{CloudAccount, ConnectEnd},
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    NessaCloudAccount, NessaCloudDirectoryState, NessaCloudErrorCode, NessaCloudProvider,
-    NessaCloudSignInCause, NessaCloudSignInParams, NessaCloudSignInState, NessaCloudStatus,
-    NessaCloudTier,
+    NessaCloudAccount, NessaCloudDirectoryState, NessaCloudErrorCode, NessaCloudSignInCause,
+    NessaCloudSignInState, NessaCloudStatus,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
@@ -38,15 +37,10 @@ pub(super) async fn dispatch(
             connections.status().await
         }
         "nessaCloud.signIn" => {
-            if !frame.params.is_object() {
+            if frame.params != json!({}) {
                 return failure(&frame.id, NessaCloudErrorCode::InvalidRequest.as_str());
             }
-            let Ok(params) = serde_json::from_value::<NessaCloudSignInParams>(frame.params) else {
-                return failure(&frame.id, NessaCloudErrorCode::InvalidRequest.as_str());
-            };
-            connections
-                .start_sign_in(caller, params.provider.map(map_wire_provider))
-                .await
+            connections.start_sign_in(caller).await
         }
         "nessaCloud.cancelSignIn" => {
             if frame.params != json!({}) {
@@ -106,39 +100,14 @@ fn caller_from_session(session: &AuthenticatedSession) -> CloudCaller {
     }
 }
 
-fn map_wire_provider(provider: NessaCloudProvider) -> SignInProvider {
-    match provider {
-        NessaCloudProvider::Google => SignInProvider::Google,
-        NessaCloudProvider::Apple => SignInProvider::Apple,
-        NessaCloudProvider::Github => SignInProvider::Github,
-        NessaCloudProvider::Email => SignInProvider::Email,
-    }
-}
-
-fn to_wire_provider(provider: SignInProvider) -> NessaCloudProvider {
-    match provider {
-        SignInProvider::Google => NessaCloudProvider::Google,
-        SignInProvider::Apple => NessaCloudProvider::Apple,
-        SignInProvider::Github => NessaCloudProvider::Github,
-        SignInProvider::Email => NessaCloudProvider::Email,
-    }
-}
-
-fn to_wire_tier(tier: CloudTier) -> NessaCloudTier {
-    match tier {
-        CloudTier::Free => NessaCloudTier::Free,
-        CloudTier::Pro => NessaCloudTier::Pro,
-        CloudTier::Max => NessaCloudTier::Max,
-        CloudTier::Custom => NessaCloudTier::Custom,
-    }
-}
-
 fn to_wire_cause(end: ConnectEnd) -> NessaCloudSignInCause {
     match end {
         ConnectEnd::Denied => NessaCloudSignInCause::Denied,
         ConnectEnd::Expired => NessaCloudSignInCause::Expired,
         ConnectEnd::Rejected => NessaCloudSignInCause::Rejected,
         ConnectEnd::VaultLocked => NessaCloudSignInCause::VaultLocked,
+        ConnectEnd::CloudUnreachable => NessaCloudSignInCause::NessaCloudUnreachable,
+        ConnectEnd::SignedOutByCloud => NessaCloudSignInCause::SignedOutByNessaCloud,
         ConnectEnd::StoreUnavailable => NessaCloudSignInCause::NessaCloudStorageUnavailable,
         ConnectEnd::AuditUnavailable => NessaCloudSignInCause::NessaCloudAuditUnavailable,
     }
@@ -146,17 +115,15 @@ fn to_wire_cause(end: ConnectEnd) -> NessaCloudSignInCause {
 
 fn to_wire_sign_in(sign_in: CloudSignInView) -> NessaCloudSignInState {
     match sign_in {
-        CloudSignInView::Waiting { url, provider, .. } => NessaCloudSignInState {
+        CloudSignInView::Waiting { url, .. } => NessaCloudSignInState {
             state: "waiting".into(),
             url: (!url.is_empty()).then_some(url),
-            provider: provider.map(to_wire_provider),
             cause: None,
             run_id: None,
         },
         CloudSignInView::Failed { cause, run } => NessaCloudSignInState {
             state: "failed".into(),
             url: None,
-            provider: None,
             cause: Some(to_wire_cause(cause)),
             run_id: run.map(|run| run.as_str().to_owned()),
         },
@@ -165,11 +132,9 @@ fn to_wire_sign_in(sign_in: CloudSignInView) -> NessaCloudSignInState {
 
 fn to_wire_account(account: CloudAccount) -> NessaCloudAccount {
     NessaCloudAccount {
-        user_id: account.user_id().to_owned(),
-        username: account.username().map(str::to_owned),
+        account: account.id().to_owned(),
+        name: account.name().map(str::to_owned),
         email: account.email().map(str::to_owned),
-        tier: to_wire_tier(account.tier()),
-        expires_at: account.expires_at_seconds(),
     }
 }
 

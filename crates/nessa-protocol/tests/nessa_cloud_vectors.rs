@@ -11,8 +11,7 @@ use nessa_protocol::nessa_cloud::{
     fingerprint::{short_fingerprint, short_fingerprint_of, spki_fingerprint},
     tokens::{
         open_signed_token, sign_token, verify_admission_token, verify_phone_token, verify_token,
-        PhoneCallbackBundleWire, SignedPurgeClaimsWire, TokenProblem, ADMISSION_CONTEXT,
-        PHONE_CONTEXT, PURGE_CONTEXT,
+        SignedPurgeClaimsWire, TokenProblem, ADMISSION_CONTEXT, PHONE_CONTEXT, PURGE_CONTEXT,
     },
     verify_ed25519,
 };
@@ -426,21 +425,6 @@ fn spec_ndev_010_wire_bodies_match_the_directory_shapes() {
     assert!(rebuilt.verify_native_signature(&native_signature.unwrap()));
     let (other_user, account_signature, _) = listed.record("user_other").unwrap();
     assert!(!other_user.verify_account_signature(&account_signature));
-
-    let bundle: PhoneCallbackBundleWire = serde_json::from_value(serde_json::json!({
-        "userId": "user_2abc", "username": null, "email": "a@b.c", "tier": "free",
-        "expiresAt": 1_767_992_000_u64, "devicesUrl": "https://devices.nessa.page",
-        "phoneToken": text(&v, &["phoneToken", "token"]),
-    }))
-    .unwrap();
-    assert_eq!(bundle.user_id, "user_2abc");
-    assert!(
-        serde_json::from_value::<PhoneCallbackBundleWire>(serde_json::json!({
-            "userId": "u", "username": null, "email": null, "tier": "free", "expiresAt": 1,
-            "devicesUrl": "https://x.dev", "phoneToken": "t", "extra": 1,
-        }))
-        .is_err()
-    );
 }
 
 #[test]
@@ -454,14 +438,14 @@ fn spec_ndev_011_released_defaults_name_the_devices_service() {
         NessaCloudDefaults::parse(without_devices),
         Err(DefaultsProblem::Malformed)
     );
-    let local = br#"{"webUrl":"http://localhost:3000","hooksUrl":"https://c.d","devicesUrl":"http://127.0.0.1:8787","pagesUrl":"http://localhost:8788","issuerPublicKey":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}"#;
+    let local = br#"{"webUrl":"http://localhost:3000","hooksUrl":"https://c.d","devicesUrl":"http://127.0.0.1:8787","pagesUrl":"http://localhost:8788","serviceUrl":"http://localhost:8791","issuerPublicKey":"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"}"#;
     let parsed = NessaCloudDefaults::parse(local).unwrap();
     assert_eq!(parsed.devices_origin(), "http://127.0.0.1:8787");
     assert_eq!(
         parse_service_base("http://devices.example.com"),
         Err(DefaultsProblem::Url)
     );
-    let bad_key = br#"{"webUrl":"https://a.b","hooksUrl":"https://c.d","devicesUrl":"https://e.f","pagesUrl":"https://g.h","issuerPublicKey":"zz"}"#;
+    let bad_key = br#"{"webUrl":"https://a.b","hooksUrl":"https://c.d","devicesUrl":"https://e.f","pagesUrl":"https://g.h","serviceUrl":"https://i.j","issuerPublicKey":"zz"}"#;
     assert_eq!(
         NessaCloudDefaults::parse(bad_key),
         Err(DefaultsProblem::IssuerKey)

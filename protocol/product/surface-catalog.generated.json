@@ -2588,7 +2588,7 @@
     },
     {
       "name": "nessaCloud.signIn",
-      "params": "NessaCloudSignInParams",
+      "params": null,
       "grant": "cloud.manage",
       "readOnly": false,
       "destructive": false

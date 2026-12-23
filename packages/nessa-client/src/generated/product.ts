@@ -1357,6 +1357,8 @@ export interface ArtifactLibraryRow {
   artifactId: ArtifactId
   /** The file name its newest version was published under. */
   name: string
+  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  title?: string
   /** Its newest version's media type. */
   mimeType: string
   /** Its kind, from mimeType. */
@@ -1413,19 +1415,23 @@ export interface ArtifactOpenedResult {
   /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
   marked: boolean
 }
-/** List every version of one artifact. */
+/** List the versions of one artifact, a page at a time. */
 export interface ArtifactVersionsParams {
   /** The chat it is read through. Absent, the gateway uses any way the caller may reach the artifact, with or without a chat: as its owner, or through a chat that links to it. Only a session signed in as a person on their own gateway may leave it out. */
   conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
+  /** Start after this version: the last one of the page before. Absent, start at the first. */
+  after?: ArtifactVersion
 }
-/** Every version of the artifact, oldest first. */
+/** One page of the versions of the artifact, oldest first. */
 export interface ArtifactVersionsResult {
   /** The artifact. */
   artifactId: ArtifactId
-  /** Its versions, oldest first; versions are dense (1, 2, 3...). */
+  /** This page's versions, oldest first; versions are dense (1, 2, 3...). Empty only when no version is later than after. */
   versions: ConversationArtifact[]
+  /** Whether later versions remain: ask again with after set to the last version here. A page has the name and title of its own moment, so after a rename only the last page's are current. */
+  more: boolean
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
@@ -2398,6 +2404,8 @@ export interface ConversationArtifact {
   executionId?: string
   /** The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here. */
   name: string
+  /** The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name. */
+  title?: string
   /** SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits. */
   digest: string
   /** The media type it was declared as, lowercase without parameters. Which types are valid is the SDK domain's rule (MediaType); only its byte bound is repeated here. */
@@ -6083,7 +6091,7 @@ export interface PairingIntroduction {
   deviceName: string
   /** The phone's platform. */
   platform: "ios"
-  /** The phone's Nessa Cloud account key the issuer attested, as its bytes. Approval names claimedDeviceKey, never this key. */
+  /** The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
   phoneKey: number[]
 }
 /** Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting. */
@@ -10555,16 +10563,7 @@ export interface UsageSummaryResult {
   /** Present when more rows follow: pass it as cursor to read them. Absent on the last page. */
   next?: string
 }
-/** The authentication provider hint chosen in the Nessa sign-in modal. */
-export const NessaCloudProvider = {
-  Google: "google",
-  Apple: "apple",
-  Github: "github",
-  Email: "email",
-} as const
-export type NessaCloudProvider =
-  (typeof NessaCloudProvider)[keyof typeof NessaCloudProvider]
-/** The Nessa Cloud account plan tier carried in the signed admission token. */
+/** The plan of a Nessa Cloud account. */
 export const NessaCloudTier = {
   Free: "free",
   Pro: "pro",
@@ -10572,11 +10571,6 @@ export const NessaCloudTier = {
   Custom: "custom",
 } as const
 export type NessaCloudTier = (typeof NessaCloudTier)[keyof typeof NessaCloudTier]
-/** Start a Nessa Cloud sign-in attempt on a local loopback callback. */
-export interface NessaCloudSignInParams {
-  /** Optional provider hint passed to cloud.nessalabs.ai/desktop/enroll. */
-  provider?: NessaCloudProvider
-}
 /** Typed Nessa Cloud account management refusals. No code or diagnostic contains credential values. */
 export const NessaCloudErrorCode = {
   VaultLocked: "vault_locked",
@@ -10588,25 +10582,23 @@ export const NessaCloudErrorCode = {
 } as const
 export type NessaCloudErrorCode =
   (typeof NessaCloudErrorCode)[keyof typeof NessaCloudErrorCode]
-/** Secret-free Nessa Cloud account summary. */
+/** Whose Nessa Cloud account this gateway is signed in to. Holds no secret. */
 export interface NessaCloudAccount {
-  /** Stable Nessa Cloud user identifier from the signed admission token. */
-  userId: string
-  /** Optional Nessa Cloud handle. */
-  username?: string
-  /** Optional primary email address shown in Settings. */
+  /** The account's id at Nessa Cloud. */
+  account: string
+  /** The person's name, when they gave one. */
+  name?: string
+  /** The person's email address, when Nessa Cloud knows it. */
   email?: string
-  /** Plan tier from the signed admission token. */
-  tier: NessaCloudTier
-  /** Unix timestamp in seconds when the saved admission token expires. */
-  expiresAt: number
 }
-/** Why the last Nessa Cloud sign-in attempt ended without saving a connection. */
+/** Why the last Nessa Cloud sign-in attempt ended without saving a connection, or signed_out_by_nessa_cloud when the account removed this gateway. */
 export const NessaCloudSignInCause = {
   Denied: "denied",
   Expired: "expired",
   Rejected: "rejected",
   VaultLocked: "vault_locked",
+  NessaCloudUnreachable: "nessa_cloud_unreachable",
+  SignedOutByNessaCloud: "signed_out_by_nessa_cloud",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
 } as const
@@ -10616,10 +10608,8 @@ export type NessaCloudSignInCause =
 export interface NessaCloudSignInState {
   /** Waiting for the browser to return to the local callback, or failed on the last attempt. */
   state: "waiting" | "failed"
-  /** While waiting, and only for the person who started it: the Nessa Cloud enrollment URL to open in the external browser. */
+  /** While waiting, and only for the person who started it: the Nessa Cloud sign-in page to open in the external browser. */
   url?: string
-  /** While waiting: the provider chosen in the Nessa sign-in modal, when one was selected. */
-  provider?: NessaCloudProvider
   /** When failed: why the attempt ended without saving a connection. */
   cause?: NessaCloudSignInCause
   /** When failed because this computer could not save the connection or its record: the id of the sign-in's run, shown to the person as the error code. */
@@ -12165,6 +12155,8 @@ export interface AccountKeyApprovalsResult {
   approvals: AccountApproval[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
+  /** Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known. */
+  numberPending?: boolean
 }
 /** Pass the account key to a device. It names the number this window showed, so a request that changed meanwhile is not approved. */
 export interface AccountKeyApproveParams {
@@ -12292,6 +12284,10 @@ export interface CloudUsageAmount {
 export interface CloudUsage {
   /** The Nessa Cloud account these numbers belong to, as nessaCloud.status names it. */
   account: string
+  /** The name in the account's public addresses. Absent when it has none, or when it could not be read; needsUsername says which. */
+  username?: string
+  /** true only when the account surely has no username, which a public page needs. */
+  needsUsername: boolean
   /** The account's plan. */
   tier: NessaCloudTier
   /** paused: Nessa stopped new publishes for this account. */
@@ -12300,8 +12296,8 @@ export interface CloudUsage {
   pages: CloudUsageAmount
   /** Seconds people used the account's apps together this month. */
   liveSeconds: CloudUsageAmount
-  /** Bytes of copies kept. */
-  copiedBytes: CloudUsageAmount
+  /** Bytes kept, in pages and copies together. */
+  storedBytes: CloudUsageAmount
   /** Releases and drafts published today, in UTC. */
   publishesToday: CloudUsageAmount
   /** The most people may save in one page, in bytes. */

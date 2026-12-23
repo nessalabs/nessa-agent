@@ -45,7 +45,7 @@ function usageOf(usage: NessaCloudUsage): CloudUsage {
     publishing: usage.publishing === "paused" ? "paused" : "on",
     publishedPages: meter(usage.pages),
     liveSeconds: meter(usage.liveSeconds),
-    copiedBytes: meter(usage.copiedBytes),
+    storedBytes: meter(usage.storedBytes),
     readAt: usage.readAt,
   }
 }

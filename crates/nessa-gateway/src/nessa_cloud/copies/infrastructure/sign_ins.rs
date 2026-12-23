@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_account_key::application::{Over, SignedIn as AccountSignedIn, StoreProblem};
-use nessa_copies::application::SignIns;
-use nessa_copies::domain::{KeyProblem, SignedIn, Span};
-use url::Url;
+use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_copies::application::{SignIns, SignedIn, Span};
+use nessa_copies::domain::KeyProblem;
 
 pub struct CopySignIns {
     pub signed_in: Arc<AccountSignedIn>,
-    pub base: Url,
+    pub calls: CloudCalls,
 }
 
 #[async_trait]
@@ -28,8 +28,7 @@ impl SignIns for CopySignIns {
         Ok(Some(SignedIn {
             account: session.account,
             gateway: session.device,
-            base: self.base.clone(),
-            token: holding.token().clone(),
+            calls: Arc::new(self.calls.with(holding.pass().clone())),
             span: Span {
                 vault: holding.generation(),
                 sign_in: holding.pass().number(),

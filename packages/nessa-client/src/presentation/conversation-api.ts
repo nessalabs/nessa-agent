@@ -4,15 +4,24 @@ import {
   type QuestionTarget,
   type QuestionChoice,
 } from "../domain/question-target.js"
-import {
-  executionFields,
-  issueExecutionTarget,
-  type ExecutionTarget,
-} from "../domain/execution-target.js"
+import { executionFields, type ExecutionTarget } from "../domain/execution-target.js"
 import {
   NessaConversationMutationError,
   NessaConversationControlError,
 } from "../application/conversation-mutation-error.js"
+import { boundedText, validConversationId } from "../application/command-arguments.js"
+import {
+  prepareSubmission,
+  submissionCall,
+  submissionReceipt,
+  type ConversationSubmission,
+  type PreparedSubmission,
+} from "../application/prepared-submission.js"
+import {
+  shownQuestion,
+  shownReview,
+  validShownKey,
+} from "../application/shown-in-ranges.js"
 import { RequestsInDoubt } from "../application/requests-in-doubt.js"
 import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import { ordinaryWaitMs } from "../domain/method-waits.js"
@@ -78,11 +87,6 @@ import type {
   UploadedFileAttachment,
 } from "../generated/product.js"
 import {
-  imageAttachmentsProblem,
-  linkedFilesProblem,
-  uploadedFilesProblem,
-} from "../protocol/attachment-validate.js"
-import {
   conversationIdPattern,
   decisionExplain,
   decisionForgetNote,
@@ -91,16 +95,11 @@ import {
   validOwnerAskId,
   maxPolicyRevision,
   minExpectedPolicyRevision,
-  conversationPermission,
-  conversationQuestion,
-  permissionReviewRange,
-  reviewKeyPattern,
 } from "../protocol/conversation-validate.js"
 import { decimal } from "../protocol/passive-read-validate.js"
 import { permissionFields, type PermissionTarget } from "../domain/permission-target.js"
 import { checkedRequests } from "./checked-requests.js"
 import { checkedShape, fitsProductShape } from "../protocol/product-shape.js"
-import type { ProductShapeName } from "../generated/product-shapes.js"
 
 /** Which of the caller's conversations `list()` returns. */
 export type ConversationListOptions = {
@@ -180,12 +179,6 @@ export type ConversationCreateOptions = ConversationActionOptions & {
    * the gateway's own machine. One the gateway does not name is refused as
    * `environment_not_configured`, with `uncertain` false. */
   environment?: string
-}
-/** Message admission receipt with the client-owned action identity. */
-export type ConversationSubmission = Readonly<ConversationReceipt> & {
-  /** Original conversation identity. */ readonly conversationId: string
-  /** Target owned before the admission request started. */ readonly target: ExecutionTarget
-  /** Original action identifier. */ readonly requestId: string
 }
 
 /** Agent conversation commands. Creation and message admission failures expose NessaConversationMutationError.retry(). Controls expose NessaConversationControlError with uncertain effect status and require a fresh read before another deliberate action. Read returns a bounded full replacement view, suitable for serialized polling. */
@@ -655,15 +648,6 @@ function shareCursor(cursor: ConversationSharesCursor | undefined): {
   }
 }
 
-function boundedText(value: string, name: string, maxBytes: number): string {
-  if (
-    typeof value !== "string" ||
-    !value.trim() ||
-    utf8.encode(value).byteLength > maxBytes
-  )
-    throw new TypeError(`${name} must contain 1-${maxBytes} UTF-8 bytes`)
-  return value
-}
 function observeOwner(owner: { kind: string; id: string }): {
   kind: "person" | "group"
   id: string
@@ -680,169 +664,6 @@ function observeDecimal(value: string): string {
   if (!decimal(value)) throw new TypeError("Invalid observation cursor")
   return value
 }
-function validConversationId(value: string): string {
-  if (typeof value !== "string" || !conversationIdPattern.test(value))
-    throw new TypeError("Conversation ID must be a canonical lowercase UUID")
-  return value
-}
-
-/** Complete logical message intent before create/admission starts. */
-export type SubmissionInput = {
-  readonly expectedAskId?: string
-  readonly returnsAsk?: true
-  readonly followUpOf?: string
-  readonly voiceGrantId?: string
-  readonly expectedSelection?: Readonly<ConversationExpectedSelection>
-  readonly conversationId: string
-  readonly executionId: string
-  readonly requestId: string
-  readonly mode: "queued" | "steering"
-  readonly text: string
-  readonly attachments?: readonly ImageAttachment[]
-  readonly files?: readonly LinkedFile[]
-  readonly uploads?: readonly UploadedFileAttachment[]
-  /**
-   * The person said it aloud and it was transcribed. The gateway keeps it on
-   * the turn's origin record as this client's claim; nothing else changes.
-   */
-  readonly spoken?: boolean
-  readonly artifact?: ConversationArtifactReference
-}
-declare const preparedSubmission: unique symbol
-/** Process-local immutable message and its captured control target. */
-export type PreparedSubmission = Omit<
-  SubmissionInput,
-  "attachments" | "files" | "uploads"
-> & {
-  readonly attachments: readonly Readonly<ImageAttachment>[]
-  readonly files: readonly Readonly<LinkedFile>[]
-  readonly uploads: readonly Readonly<UploadedFileAttachment>[]
-  readonly target: ExecutionTarget
-  readonly [preparedSubmission]: true
-}
-const preparedValues = new WeakSet<PreparedSubmission>()
-
-/** Validate and copy one complete message; no external effect runs here. */
-export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
-  const { conversationId, text, mode } = input
-  const attachments = input.attachments ?? []
-  const linked = input.files ?? []
-  const inputUploads = input.uploads ?? []
-  validConversationId(conversationId)
-  if (mode !== "queued" && mode !== "steering")
-    throw new TypeError("Invalid submission mode")
-  const executionId = boundedText(input.executionId, "Execution ID", 256)
-  const requestId = boundedText(input.requestId, "Request ID", 256)
-  // Capture into owned plain arrays, not caller slice/map/iterator results.
-  // Bounds cap the copy before any entry is retained; final validation remains
-  // with the published attachment validators (PS19).
-  const imageCount = Array.isArray(attachments) ? attachments.length : NaN
-  const fileCount = Array.isArray(linked) ? linked.length : NaN
-  if (
-    !Number.isSafeInteger(imageCount) ||
-    imageCount < 0 ||
-    imageCount > bounds.maxMessageImages
-  )
-    throw new TypeError("Invalid message attachments: too many images or not a list")
-  if (
-    !Number.isSafeInteger(fileCount) ||
-    fileCount < 0 ||
-    fileCount > bounds.maxMessageFiles
-  )
-    throw new TypeError("Invalid message files: too many files or not a list")
-  if (
-    !Array.isArray(inputUploads) ||
-    inputUploads.length + fileCount > bounds.maxMessageFiles
-  )
-    throw new TypeError("Invalid message uploads: too many files")
-  const uploads: Readonly<UploadedFileAttachment>[] = []
-  for (let index = 0; index < inputUploads.length; index++) {
-    const item = inputUploads[index]
-    uploads.push(
-      item && typeof item === "object" && !Array.isArray(item)
-        ? Object.freeze({ ...item })
-        : item,
-    )
-  }
-  const uploadProblem = uploadedFilesProblem(uploads)
-  if (uploadProblem) throw new TypeError(`Invalid message uploads: ${uploadProblem}`)
-  const images: Readonly<ImageAttachment>[] = []
-  const files: Readonly<LinkedFile>[] = []
-  for (let index = 0; index < imageCount; index++) {
-    const item = attachments[index]
-    images.push(
-      item && typeof item === "object" && !Array.isArray(item)
-        ? Object.freeze({ ...item })
-        : item,
-    )
-  }
-  for (let index = 0; index < fileCount; index++) {
-    const item = linked[index]
-    files.push(
-      item && typeof item === "object" && !Array.isArray(item)
-        ? Object.freeze({ ...item })
-        : item,
-    )
-  }
-  const problem = imageAttachmentsProblem(images)
-  if (problem) throw new TypeError(`Invalid message attachments: ${problem}`)
-  const filesProblem = linkedFilesProblem(files)
-  if (filesProblem) throw new TypeError(`Invalid message files: ${filesProblem}`)
-  // The copied payload decides whether text may be blank, not a changing source.
-  if (images.length === 0 && files.length === 0 && uploads.length === 0)
-    boundedText(text, "Message", 8192)
-  else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
-    throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
-  const expectedAskId = input.expectedAskId
-  if (expectedAskId !== undefined && !validOwnerAskId(expectedAskId))
-    throw new TypeError("Invalid expected ask ID")
-  if (
-    input.returnsAsk !== undefined &&
-    (input.returnsAsk !== true || expectedAskId === undefined)
-  )
-    throw new TypeError("Only an answer to an expected ask can send it back")
-  const followUpOf = input.followUpOf
-  if (
-    followUpOf !== undefined &&
-    (!validOwnerAskId(followUpOf) || expectedAskId !== undefined)
-  )
-    throw new TypeError("Invalid follow-up ask ID")
-  const expectedSelection = input.expectedSelection
-  const expected =
-    expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
-  if (expected && !fitsProductShape(expected, "ConversationExpectedSelection"))
-    throw new TypeError("Invalid expected conversation selection")
-  const prepared = Object.freeze({
-    ...(expectedAskId === undefined ? {} : { expectedAskId }),
-    ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
-    ...(followUpOf === undefined ? {} : { followUpOf }),
-    ...(input.voiceGrantId === undefined ? {} : { voiceGrantId: input.voiceGrantId }),
-    ...(expected ? { expectedSelection: expected } : {}),
-    conversationId,
-    executionId,
-    requestId,
-    mode,
-    text,
-    attachments: Object.freeze(images),
-    files: Object.freeze(files),
-    uploads: Object.freeze(uploads),
-    ...(input.spoken === true ? { spoken: true } : {}),
-    ...(input.artifact ? { artifact: Object.freeze({ ...input.artifact }) } : {}),
-    target: issueExecutionTarget(conversationId, executionId),
-  }) as PreparedSubmission
-  preparedValues.add(prepared)
-  return prepared
-}
-
-/** Check a prepared value before a substitute or transport consumes it. */
-export function preparedSubmissionFields(
-  prepared: PreparedSubmission,
-): PreparedSubmission {
-  if (!preparedValues.has(prepared))
-    throw new TypeError("Use an original prepared submission")
-  return prepared
-}
-
 const answered = <T>(value: unknown) => value as T
 
 const SENDS_A_MESSAGE: ReadonlySet<string> = new Set([
@@ -933,49 +754,6 @@ export function createConversationApi(
       answered<ConversationMutationResult>,
       false,
       permissionAnswer,
-    )
-  }
-  /**
-   * The whole of what one listed review or question shows, read range by
-   * range from its live owner with `method`, `key` naming it, each range held
-   * to the one asked; parsed only once whole and UTF-8.
-   */
-  async function readWhole(
-    method: string,
-    conversationId: string,
-    key: { review: string } | { question: string },
-    shape: ProductShapeName,
-    signal?: AbortSignal,
-  ): Promise<unknown> {
-    validConversationId(conversationId)
-    if (!reviewKeyPattern.test(Object.values(key)[0] as string))
-      throw new TypeError("Use a key from a view")
-    const maxBytes = bounds.maxReviewRangeBytes
-    const parts: Uint8Array[] = []
-    let offset = 0
-    let totalBytes: number | undefined
-    do {
-      signal?.throwIfAborted()
-      const range = permissionReviewRange(
-        await session.request(method, { conversationId, ...key, offset, maxBytes }),
-        offset,
-        maxBytes,
-        totalBytes,
-      )
-      totalBytes = range.totalBytes
-      parts.push(range.bytes)
-      offset += range.bytes.byteLength
-    } while (offset < totalBytes)
-    const whole = new Uint8Array(offset)
-    let at = 0
-    for (const part of parts) {
-      whole.set(part, at)
-      at += part.byteLength
-    }
-    return checkedShape(
-      method,
-      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(whole)),
-      shape,
     )
   }
   async function transcriptPage(
@@ -1183,51 +961,11 @@ export function createConversationApi(
         requestId: options.requestId ?? newId(),
       }),
     submit: (prepared, options = {}) => {
-      const {
-        conversationId,
-        executionId,
-        requestId,
-        text,
-        attachments,
-        files,
-        mode,
-        uploads,
-        spoken,
-        artifact,
-        expectedAskId,
-        returnsAsk,
-        followUpOf,
-        voiceGrantId,
-        expectedSelection,
-        target,
-      } = preparedSubmissionFields(prepared)
+      const { method, params } = submissionCall(prepared)
       return mutate(
-        mode === "steering"
-          ? ProductMethod.ConversationSteer
-          : ProductMethod.ConversationSend,
-        {
-          conversationId,
-          executionId,
-          requestId,
-          text,
-          attachments,
-          files,
-          ...(uploads.length ? { uploads } : {}),
-          ...(spoken ? { spoken: true } : {}),
-          ...(artifact ? { artifact } : {}),
-          ...(expectedAskId === undefined ? {} : { expectedAskId }),
-          ...(returnsAsk === true ? { returnsAsk: true } : {}),
-          ...(followUpOf === undefined ? {} : { followUpOf }),
-          ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
-          ...(expectedSelection ? { expectedSelection } : {}),
-        },
-        (value) =>
-          Object.freeze({
-            ...(value as ConversationReceipt),
-            conversationId,
-            requestId,
-            target,
-          }),
+        method,
+        params,
+        (value) => submissionReceipt(prepared, value as ConversationReceipt),
         true,
         false,
         options.waitsOnWorkspace === true ? undefined : { atLeastMs: ordinaryWaitMs },
@@ -1318,32 +1056,29 @@ export function createConversationApi(
         true,
       )
     },
-    permissionReview: async (conversationId, review, options = {}) => {
-      const shown = conversationPermission(
-        await readWhole(
-          ProductMethod.ConversationPermissionReview,
+    permissionReview: async (id, key, { signal } = {}) => {
+      const conversationId = validConversationId(id)
+      const review = validShownKey(key)
+      return shownReview(review, async (range) => {
+        signal?.throwIfAborted()
+        return session.request(ProductMethod.ConversationPermissionReview, {
           conversationId,
-          { review },
-          "ConversationPermission",
-          options.signal,
-        ),
-      )
-      if (shown.review !== review) throw new Error("Review response is another review")
-      return shown
+          review,
+          ...range,
+        })
+      })
     },
-    questionReview: async (conversationId, question, options = {}) => {
-      const shown = conversationQuestion(
-        await readWhole(
-          ProductMethod.ConversationQuestionReview,
+    questionReview: async (id, key, { signal } = {}) => {
+      const conversationId = validConversationId(id)
+      const question = validShownKey(key)
+      return shownQuestion(question, async (range) => {
+        signal?.throwIfAborted()
+        return session.request(ProductMethod.ConversationQuestionReview, {
           conversationId,
-          { question },
-          "ConversationQuestion",
-          options.signal,
-        ),
-      )
-      if (shown.question !== question)
-        throw new Error("Question response is another question")
-      return shown
+          question,
+          ...range,
+        })
+      })
     },
     cancel: (target, reason, options) => {
       const { conversationId, review, executionId, permissionId } =
