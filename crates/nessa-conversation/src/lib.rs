@@ -48,6 +48,7 @@ pub mod timer;
 #[cfg(unix)]
 pub mod workspaces;
 
+#[allow(unexpected_cfgs)]
 #[cfg(test)]
 #[path = "../../nessa-conversation-stores/src/shared.rs"]
 pub mod stores;

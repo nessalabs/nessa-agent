@@ -533,7 +533,7 @@
       "title": "Organization link: join, leave, view cache, publication and organization rule",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
-      "creates": ["crates/nessa-gateway/src/enterprise/"],
+      "creates": ["crates/nessa-enterprise/src/link/"],
       "stubs": [],
       "consumes": ["ENT-0", "P2-0", "P2-2", "P3-1"],
       "provides": ["SiblingTrust", "EnterpriseViewCache"],

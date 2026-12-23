@@ -1,5 +1,11 @@
 use super::offers::OfferLedger;
-use crate::enterprise::application::{LinkedOrganization, ViewCache};
+use crate::application::{VisitorDecision, VisitorPolicyEvaluator};
+use crate::domain::{
+    fresh, is_visitor_past_age, keys_of, sibling_facts, subject_reaches, visitor_facts,
+    visitor_session_deadline_ms, EnterpriseView, GateFastPath, HeldStatements, ShareSubject,
+    Sharing, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim, VisitorEndSlot, VisitorGateState,
+};
+use crate::link::application::{LinkedOrganization, ViewCache};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{
     AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
@@ -11,12 +17,6 @@ use nessa_auth::domain::org_statement::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
-use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
-use nessa_enterprise::domain::{
-    fresh, is_visitor_past_age, keys_of, sibling_facts, subject_reaches, visitor_facts,
-    visitor_session_deadline_ms, EnterpriseView, GateFastPath, HeldStatements, ShareSubject,
-    Sharing, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim, VisitorEndSlot, VisitorGateState,
-};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
