@@ -1,43 +1,22 @@
-use std::sync::{atomic::Ordering, Arc, Mutex};
-use std::time::Duration;
+use std::sync::Arc;
 
 use async_trait::async_trait;
-use axum::{
-    extract::State,
-    http::{header, HeaderMap, StatusCode, Uri},
-    response::{IntoResponse, Response},
-    Router,
+use nessa_account_key::application::Holding;
+use nessa_cloud_client::{
+    stand_in::{refusal, Fault},
+    Arrival,
 };
-use nessa_cloud_contract::AccountUsage;
-use serde_json::{json, Value};
-use url::Url;
+use nessa_cloud_contract::{Account, Refusal};
 
-use crate::nessa_cloud::directory_support::{cloud, Cloud};
-use crate::nessa_cloud::domain::AccountToken;
+use super::seat::{account_record, Seat};
 use crate::nessa_cloud::usage::{
-    infrastructure::HttpUsageService, CloudUsageReader, UsageRefusal, UsageService,
+    infrastructure::CloudAccountRecord, CloudUsageReader, UsageRefusal, UsageService,
 };
 
-pub const ACCOUNT: &str = "user_2abc";
-const TOKEN: &str = "account.token";
+pub const ACCOUNT: &str = "maya";
 
-pub fn example() -> Value {
-    let examples: Value = serde_json::from_str(include_str!(
-        "../../../nessa-cloud-contract/generated/examples.json"
-    ))
-    .unwrap();
-    examples["limits"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|each| &each["answer"]["body"])
-        .find(|body| body["account"] == ACCOUNT && body["readAtMs"].is_u64())
-        .unwrap()
-        .clone()
-}
-
-fn token() -> AccountToken {
-    AccountToken::new(TOKEN.into()).unwrap()
+pub fn example() -> Account {
+    account_record(ACCOUNT)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -50,9 +29,9 @@ enum Meanwhile {
 }
 
 struct Answers {
-    answer: Result<Value, UsageRefusal>,
+    answer: Result<Account, UsageRefusal>,
     meanwhile: Meanwhile,
-    cloud: Arc<Cloud>,
+    seat: Arc<Seat>,
 }
 
 impl Answers {
@@ -60,56 +39,54 @@ impl Answers {
         match self.meanwhile {
             Meanwhile::Nothing => {}
             Meanwhile::Leaves => {
-                let signed_in = self.cloud.signed_in.clone();
+                let signed_in = self.seat.signed_in.clone();
                 tokio::spawn(async move { signed_in.ends().await });
-                while !self.cloud.signed_in.is_ending() {
+                while !self.seat.signed_in.is_ending() {
                     tokio::task::yield_now().await;
                 }
             }
-            Meanwhile::LeavesAndComesBack => self.cloud.keeps(ACCOUNT, "newer.token"),
-            Meanwhile::SomebodyElse => self.cloud.keeps("user_other", "other.token"),
-            Meanwhile::Locks => self.cloud.access.0.store(0, Ordering::SeqCst),
+            Meanwhile::LeavesAndComesBack => {
+                self.seat.signs_in(ACCOUNT).await;
+            }
+            Meanwhile::SomebodyElse => {
+                self.seat.signs_in("ravi").await;
+            }
+            Meanwhile::Locks => self.seat.access.locks(),
         }
     }
 }
 
 #[async_trait]
 impl UsageService for Answers {
-    async fn usage(&self, asked: &AccountToken) -> Result<AccountUsage, UsageRefusal> {
-        assert_eq!(asked.as_str(), TOKEN);
+    async fn account(&self, _: &Arc<Holding>) -> Result<Account, UsageRefusal> {
         self.happens().await;
-        let answer = self.answer.clone();
-        answer.map(|body| serde_json::from_value(body).unwrap())
+        self.answer.clone()
     }
 }
 
 fn reads(
-    cloud: Cloud,
-    answer: Result<Value, UsageRefusal>,
+    seat: Seat,
+    answer: Result<Account, UsageRefusal>,
     meanwhile: Meanwhile,
 ) -> Arc<CloudUsageReader> {
-    let connections = cloud.held();
+    let connections = seat.held();
     let service = Answers {
         answer,
         meanwhile,
-        cloud: Arc::new(cloud),
+        seat: Arc::new(seat),
     };
     Arc::new(CloudUsageReader::new(connections, Arc::new(service)))
 }
 
-fn connected(account: &str) -> Cloud {
-    cloud(Some(account))
-}
-
-pub fn reader(answer: Result<Value, UsageRefusal>) -> Arc<CloudUsageReader> {
-    reads(connected(ACCOUNT), answer, Meanwhile::Nothing)
+pub async fn reader(answer: Result<Account, UsageRefusal>) -> Arc<CloudUsageReader> {
+    reads(Seat::of(ACCOUNT).await, answer, Meanwhile::Nothing)
 }
 
 #[tokio::test]
 async fn usage_is_answered_only_for_the_sign_in_it_was_asked_for() {
     use Meanwhile::{Leaves, LeavesAndComesBack, Locks, Nothing, SomebodyElse};
     use UsageRefusal::{NotConnected, Unavailable, VaultLocked};
-    let read = reader(Ok(example())).read().await;
+    let read = reader(Ok(example())).await.read().await;
     assert_eq!(read.unwrap().account, ACCOUNT);
     for (meanwhile, refusal) in [
         (Leaves, NotConnected),
@@ -118,140 +95,55 @@ async fn usage_is_answered_only_for_the_sign_in_it_was_asked_for() {
         (Locks, VaultLocked),
     ] {
         for answer in [Ok(example()), Err(Unavailable)] {
-            let read = reads(connected(ACCOUNT), answer, meanwhile).read().await;
-            assert_eq!(read.unwrap_err(), refusal, "{meanwhile:?}");
+            let read = reads(Seat::of(ACCOUNT).await, answer, meanwhile);
+            assert_eq!(read.read().await.unwrap_err(), refusal, "{meanwhile:?}");
         }
     }
-    let read = reader(Err(Unavailable)).read().await;
+    let read = reader(Err(Unavailable)).await.read().await;
     assert_eq!(read.unwrap_err(), Unavailable);
-    let read = reads(connected("user_other"), Ok(example()), Nothing);
+    let read = reads(Seat::of("ravi").await, Ok(example()), Nothing);
     assert_eq!(read.read().await.unwrap_err(), Unavailable);
 }
 
 #[tokio::test]
 async fn usage_is_not_asked_without_a_sign_in() {
-    let refused = |cloud: Cloud| async move {
-        let read = reads(cloud, Ok(example()), Meanwhile::Nothing).read().await;
+    let refused = |seat: Seat| async move {
+        let read = reads(seat, Ok(example()), Meanwhile::Nothing).read().await;
         read.unwrap_err()
     };
-    assert_eq!(refused(cloud(None)).await, UsageRefusal::NotConnected);
-    let locked = connected(ACCOUNT);
-    locked.access.0.store(0, Ordering::SeqCst);
+    assert_eq!(refused(Seat::new()).await, UsageRefusal::NotConnected);
+    let locked = Seat::of(ACCOUNT).await;
+    locked.access.locks();
     assert_eq!(refused(locked).await, UsageRefusal::VaultLocked);
 }
 
-#[derive(Clone)]
-enum Weather {
-    Says(u16, String),
-    Slow,
-    Elsewhere,
-}
+#[tokio::test]
+async fn usage_is_the_services_record_of_the_account_or_a_reason() {
+    let seat = Seat::of(ACCOUNT).await;
+    let service = Arc::new(CloudAccountRecord(seat.calls.clone()));
+    let reader = CloudUsageReader::new(seat.held(), service);
+    assert_eq!(reader.read().await.unwrap(), example());
+    let asked = seat.service.sent().pop().unwrap();
+    assert_eq!(asked.target, "/_api/v1/accounts/me");
 
-#[derive(Clone)]
-struct Service {
-    weather: Weather,
-    asked: Arc<Mutex<Vec<(String, String)>>>,
-}
-
-async fn answer(State(cloud): State<Service>, uri: Uri, headers: HeaderMap) -> Response {
-    cloud.asked.lock().unwrap().push((
-        uri.to_string(),
-        headers[header::AUTHORIZATION].to_str().unwrap().into(),
-    ));
-    match cloud.weather {
-        Weather::Says(status, body) => {
-            (StatusCode::from_u16(status).unwrap(), body).into_response()
-        }
-        Weather::Slow => std::future::pending().await,
-        Weather::Elsewhere => (
-            StatusCode::TEMPORARY_REDIRECT,
-            [(header::LOCATION, "/elsewhere")],
-        )
-            .into_response(),
-    }
-}
-
-async fn asks(weather: Weather) -> (Result<AccountUsage, UsageRefusal>, Vec<(String, String)>) {
-    let cloud = Service {
-        weather,
-        asked: Arc::default(),
+    let message = String::new;
+    let html = Arrival {
+        status: 200,
+        body: b"<html>".to_vec(),
     };
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let web = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
-    let router = Router::new().fallback(answer).with_state(cloud.clone());
-    let serving = tokio::spawn(async move { axum::serve(listener, router).await });
-    let service = HttpUsageService::answering_within(&web, Duration::from_millis(500)).unwrap();
-    let answer = service.usage(&token()).await;
-    serving.abort();
-    let asked = cloud.asked.lock().unwrap().clone();
-    (answer, asked)
-}
-
-#[tokio::test]
-async fn usage_is_asked_once_with_the_account_token_and_every_other_answer_is_refused() {
-    let (usage, asked) = asks(Weather::Says(200, example().to_string())).await;
-    assert_eq!(usage.unwrap().account, ACCOUNT);
-    assert_eq!(
-        asked,
-        [(
-            "/_api/v1/limits/usage".to_owned(),
-            format!("Bearer {TOKEN}")
-        )]
-    );
-
-    let refusal = |code: &str| json!({"error": {"code": code, "message": "No."}}).to_string();
-    let mut unknown_plan = example();
-    unknown_plan["plan"] = json!("platinum");
-    for (weather, expected) in [
-        (
-            Weather::Says(401, refusal("sign_in_required")),
-            UsageRefusal::NotConnected,
-        ),
-        (
-            Weather::Says(
-                401,
-                json!({"code": "sign_in_required", "message": "No."}).to_string(),
-            ),
-            UsageRefusal::Unavailable,
-        ),
-        (
-            Weather::Says(401, "<html>".into()),
-            UsageRefusal::Unavailable,
-        ),
-        (
-            Weather::Says(503, refusal("temporarily_unavailable")),
-            UsageRefusal::Unavailable,
-        ),
-        (
-            Weather::Says(400, refusal("a_code_from_later")),
-            UsageRefusal::Unavailable,
-        ),
-        (Weather::Says(200, "{}".into()), UsageRefusal::Unavailable),
-        (
-            Weather::Says(200, unknown_plan.to_string()),
-            UsageRefusal::Unavailable,
-        ),
-        (
-            Weather::Says(200, format!("{}{}", example(), " ".repeat(16 * 1024))),
-            UsageRefusal::Unavailable,
-        ),
-        (Weather::Slow, UsageRefusal::Unavailable),
-        (Weather::Elsewhere, UsageRefusal::Unavailable),
+    for fault in [
+        Fault::NeverLeaves,
+        Fault::AnswerTooLarge,
+        Fault::Says(html),
+        Fault::Says(refusal(403, Refusal::Forbidden { message: message() })),
+        Fault::Says(refusal(400, Refusal::Unknown)),
     ] {
-        let (answer, asked) = asks(weather).await;
-        assert_eq!(answer.unwrap_err(), expected);
-        assert_eq!(asked.len(), 1);
+        seat.service.next([fault]);
+        let read = reader.read().await;
+        assert_eq!(read.unwrap_err(), UsageRefusal::Unavailable);
     }
-}
-
-#[tokio::test]
-async fn usage_with_no_cloud_to_reach_is_unavailable() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let web = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
-    drop(listener);
-    let service = HttpUsageService::new(&web).unwrap();
-    assert_eq!(
-        service.usage(&token()).await.unwrap_err(),
-        UsageRefusal::Unavailable
-    );
+    let sign_in = seat.token().unwrap().sign_in().to_owned();
+    seat.service.remove(&sign_in);
+    let read = reader.read().await;
+    assert_eq!(read.unwrap_err(), UsageRefusal::NotConnected);
 }

@@ -47,6 +47,7 @@ mod closing;
 mod coordination;
 mod initialization;
 pub(crate) mod lifecycle;
+mod live_events;
 mod resumption;
 mod scheduling;
 mod submissions;
@@ -57,6 +58,9 @@ pub use attachment::{
 };
 pub use closing::{AgentCloseReport, Close};
 pub use initialization::AgentInitializationError;
+pub(crate) use lifecycle::Stopped;
+pub(crate) use live_events::{Fed, TurnFeed};
+pub(crate) use nessa_agent_ports::agent_execution::agents::saved_turns::MessageRecord;
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::agents::DiagnosticTreeLimits;
 pub use nessa_agent_ports::agent_execution::agents::{
@@ -72,5 +76,6 @@ pub use scheduling::{
     AdmissionEvidence, AdmissionEvidenceFailure, QueueAdmission, QueueRemoval, QueueReorder,
     SteeringDelivery, SteeringEvidence,
 };
+pub(crate) use submissions::Settlement;
 
 mod models;

@@ -3,7 +3,7 @@ use super::generated_types::{HealthResult, RuntimeStatus, WebhookStatus};
 
 pub use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 
-pub const LISTED_ROOM_BYTES: usize = MAX_PAYLOAD_BYTES as usize - 1024;
+pub const LISTED_ROOM_BYTES: usize = MAX_PAYLOAD_BYTES as usize - 2048;
 
 /// Successful `server.health` RPC reply.
 pub fn health_check_message(

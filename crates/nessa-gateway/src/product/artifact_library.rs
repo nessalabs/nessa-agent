@@ -171,6 +171,7 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
         conversation_id: row.conversation.map(|chat| chat.to_string()),
         artifact_id: row.artifact.id.to_string(),
         name: row.artifact.name.as_str().to_owned(),
+        title: row.artifact.title.map(|title| title.as_str().to_owned()),
         mime_type: row.artifact.file.media_type().as_str().to_owned(),
         kind: wire_kind(row.kind),
         size: row.artifact.file.size(),

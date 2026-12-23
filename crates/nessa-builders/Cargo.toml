@@ -12,6 +12,7 @@ stand-in = []
 
 [dependencies]
 nessa-builders-core = { path = "../nessa-builders-core" }
+nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-telemetry = { path = "../nessa-telemetry" }

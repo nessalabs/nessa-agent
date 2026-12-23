@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react"
-import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client/internal"
+import type { NessaCloudStatus } from "@nessa/client/internal"
 import { useVisibilityPoll } from "../../../clock"
 import { ErrorCode } from "../../cloud"
 import { WhoCanUnlockRow } from "../../account-key/ui/who-can-unlock-row"
@@ -33,9 +33,10 @@ export interface NessaCloudConnection {
   readonly busy: boolean
   readonly error: NessaCloudProblem
   readonly dialogOpen: boolean
+  readonly timesSignedIn: number
   readonly openDialog: () => Promise<void>
   readonly closeDialog: () => void
-  readonly signIn: (provider: NessaCloudProvider) => Promise<void>
+  readonly signIn: () => Promise<void>
   readonly cancelSignIn: () => Promise<void>
   readonly reopen: () => void
   readonly disconnect: () => Promise<void>
@@ -69,6 +70,7 @@ export function useNessaCloudConnection(
   const [error, setError] = useState(noNessaCloudProblem)
   const [readFailed, setReadFailed] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [timesSignedIn, setTimesSignedIn] = useState(0)
 
   const waiting = status?.signIn?.state === "waiting"
 
@@ -123,8 +125,10 @@ export function useNessaCloudConnection(
           } else {
             const connected = value.state === "connected"
             if (readError.current || (moved && connected)) setError(noNessaCloudProblem)
-            if (moved && connected && value.signIn?.state !== "waiting")
+            if (moved && connected && value.signIn?.state !== "waiting") {
               setDialogOpen(false)
+              setTimesSignedIn((times) => times + 1)
+            }
           }
           readError.current = failed !== undefined
           if (wanted.current) readNow.current()
@@ -222,9 +226,9 @@ export function useNessaCloudConnection(
     setDialogOpen(false)
   }
 
-  const signIn = (provider: NessaCloudProvider) =>
+  const signIn = () =>
     act(async (activeGateway) => {
-      const value = await activeGateway.signIn(provider)
+      const value = await activeGateway.signIn()
       if (!answered(activeGateway, value)) return
       if (value.state === "connected" && value.signIn?.state !== "waiting")
         setDialogOpen(false)
@@ -272,6 +276,7 @@ export function useNessaCloudConnection(
     busy,
     error,
     dialogOpen,
+    timesSignedIn,
     openDialog,
     closeDialog,
     signIn,
@@ -299,7 +304,7 @@ export function NessaCloudRow({
   const connected = status?.state === "connected"
   const signedIn = connected ? status.account : undefined
   const account = useAccountCloud(
-    signedIn && { accountId: signedIn.userId, until: signedIn.expiresAt },
+    signedIn && { accountId: signedIn.account, times: cloud.timesSignedIn },
     cloud.reread,
   )
   const locked = status?.state === "locked"
@@ -386,14 +391,14 @@ export function NessaCloudRow({
       </ItemRow>
       {account.sync && signedIn ? (
         <CloudSyncRow
-          key={`sync ${signedIn.userId}`}
+          key={`sync ${signedIn.account}`}
           view={account.sync}
           account={account}
-          userId={signedIn.userId}
+          userId={signedIn.account}
         />
       ) : null}
       {signedIn ? (
-        <WhoCanUnlockRow key={signedIn.userId} account={signedIn.userId} />
+        <WhoCanUnlockRow key={signedIn.account} account={signedIn.account} />
       ) : null}
 
       <NessaCloudSignInDialog
@@ -404,7 +409,7 @@ export function NessaCloudRow({
         onOpenChange={(nextOpen) => {
           if (!nextOpen) cloud.closeDialog()
         }}
-        onChooseProvider={cloud.signIn}
+        onContinue={cloud.signIn}
         onReopenBrowser={cloud.reopen}
         onCancelSignIn={cloud.cancelSignIn}
       />

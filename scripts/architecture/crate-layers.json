@@ -228,7 +228,8 @@
       "whole": true
     },
     "nessa-cloud-client": {
-      "layer": "adapters"
+      "layer": "I/O tools",
+      "beside": ["nessa-telemetry"]
     },
     "nessa-compute": {
       "layer": "adapters"
@@ -736,6 +737,11 @@
     },
     {
       "from": "nessa-gateway",
+      "to": "nessa-cloud-client",
+      "piece": "cloud"
+    },
+    {
+      "from": "nessa-gateway",
       "to": "nessa-cloud-contract",
       "piece": "cloud"
     },
@@ -867,11 +873,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-publish",
-      "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-publish-core",
       "piece": "cloud"
     },
     {

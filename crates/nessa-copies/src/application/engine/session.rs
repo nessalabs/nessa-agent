@@ -1,5 +1,6 @@
 use crate::application::SignIns;
-use crate::domain::{KeyProblem, SignedIn};
+use crate::application::SignedIn;
+use crate::domain::KeyProblem;
 use nessa_sync::publishing::application::{self as engine, Accounts, WhoIsIn, Why};
 use nessa_sync::publishing::domain::Id;
 use std::sync::Arc;

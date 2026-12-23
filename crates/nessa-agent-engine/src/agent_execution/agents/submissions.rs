@@ -3,8 +3,8 @@
 
 use super::scheduling::QueuedInvocation;
 use super::{
-    resumed_turn_id, AdmissionEvidence, AdmissionEvidenceFailure, AgentError, QueueAdmission,
-    SteeringDelivery, SteeringEvidence,
+    resumed_turn_id, AdmissionEvidence, AdmissionEvidenceFailure, AgentError, MessageRecord,
+    QueueAdmission, SteeringDelivery, SteeringEvidence,
 };
 use crate::agent_execution::{
     executions::{ExecutionRequest, SubmissionMode, Submitter},
@@ -16,7 +16,29 @@ use nessa_agent_domain::agent_execution::executions::{
 use std::collections::HashMap;
 use tokio::sync::watch;
 
-pub(super) type Settlement = Option<Result<ExecutionOutcome, AgentError>>;
+/// How a turn ended.
+#[derive(Clone, Debug)]
+pub(crate) struct Settled {
+    pub(crate) result: Result<ExecutionOutcome, AgentError>,
+    /// What had become of its message by then, when the turn failed.
+    pub(crate) record: Option<MessageRecord>,
+}
+impl Settled {
+    /// Reads the session's history once when the turn failed.
+    pub(super) async fn of(
+        manager: &SessionManager,
+        id: &ExecutionId,
+        result: Result<ExecutionOutcome, AgentError>,
+    ) -> Self {
+        let record = match &result {
+            Ok(_) => None,
+            Err(_) => manager.message_record(id).await,
+        };
+        Self { result, record }
+    }
+}
+/// `None` until the turn has ended.
+pub(crate) type Settlement = Option<Settled>;
 
 pub(super) enum SubmissionReceipt {
     Queued {
@@ -97,7 +119,8 @@ async fn successor_receipt(
                 .clone()
                 .unwrap_or(Err(AgentError::SubmissionUnresolved)),
         };
-        let (_, receiver) = watch::channel(Some(result));
+        let settled = Settled::of(manager, &next, result).await;
+        let (_, receiver) = watch::channel(Some(settled));
         return Some(
             admission_evidence(&record.acknowledgement)
                 .and_then(|evidence| queued(receiver, evidence)),
@@ -186,7 +209,8 @@ pub(super) async fn recover(
             .err()
             .unwrap_or(AgentError::SubmissionUnresolved)));
     }
-    let (_, receiver) = watch::channel(Some(result));
+    let settled = Settled::of(manager, &input.execution_id, result).await;
+    let (_, receiver) = watch::channel(Some(settled));
     Some(
         admission_evidence(&record.acknowledgement).and_then(|evidence| queued(receiver, evidence)),
     )

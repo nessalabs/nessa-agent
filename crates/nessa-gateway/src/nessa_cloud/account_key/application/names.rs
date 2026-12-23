@@ -2,14 +2,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
+use nessa_cloud_client::CallError;
+use nessa_cloud_contract::DeviceKind;
 use nessa_device_pairing::application::MachineName;
 use nessa_timer::clock;
 
 use crate::nessa_cloud::application::HeldConnections;
-use crate::nessa_cloud::directory::application::{listed_name, DevicesError};
-use crate::nessa_cloud::domain::VerifiedCloudConnection;
+use crate::nessa_cloud::directory::application::{cause, AccountDevices};
+use crate::nessa_cloud::domain::listed_name;
 
 const ASKS_AGAIN_AFTER_MS: u64 = 30_000;
 const NAMES_STAY_FRESH_MS: u64 = 5 * 60_000;
@@ -18,15 +19,14 @@ const LONGEST_WAIT: Duration = Duration::from_secs(3);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NamedKind {
     Computer,
-    Server,
+    Phone,
 }
 
 impl NamedKind {
-    pub fn of_platform(platform: &str) -> Self {
-        if platform == "linux" {
-            Self::Server
-        } else {
-            Self::Computer
+    fn of(kind: DeviceKind) -> Self {
+        match kind {
+            DeviceKind::Phone => Self::Phone,
+            DeviceKind::Computer | DeviceKind::Browser => Self::Computer,
         }
     }
 }
@@ -38,14 +38,6 @@ pub struct NamedDevice {
     pub kind: NamedKind,
 }
 
-#[async_trait]
-pub trait DeviceNames: Send + Sync {
-    async fn list(
-        &self,
-        connection: &VerifiedCloudConnection,
-    ) -> Result<Vec<NamedDevice>, DevicesError>;
-}
-
 #[derive(Default)]
 struct Listed {
     account: String,
@@ -53,14 +45,9 @@ struct Listed {
     devices: BTreeMap<String, NamedDevice>,
 }
 
-pub struct ThisDevice {
-    pub machine: Arc<dyn MachineName>,
-    pub platform: &'static str,
-}
-
 pub struct KnownDevices {
-    this: ThisDevice,
-    names: Arc<dyn DeviceNames>,
+    machine: Arc<dyn MachineName>,
+    names: Arc<dyn AccountDevices>,
     connections: HeldConnections,
     clock: Arc<dyn Clock>,
     listed: Mutex<Listed>,
@@ -77,13 +64,13 @@ fn unnamed(device: &str) -> NamedDevice {
 
 impl KnownDevices {
     pub fn new(
-        this: ThisDevice,
-        names: Arc<dyn DeviceNames>,
+        machine: Arc<dyn MachineName>,
+        names: Arc<dyn AccountDevices>,
         connections: HeldConnections,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            this,
+            machine,
             names,
             connections,
             clock,
@@ -92,12 +79,9 @@ impl KnownDevices {
     }
 
     pub fn this_one(&self, device: &str) -> NamedDevice {
-        let name = self.this.machine.machine_name();
-        let unnamed = unnamed(device);
         NamedDevice {
-            name: listed_name(name),
-            kind: NamedKind::of_platform(self.this.platform),
-            device: unnamed.device,
+            name: listed_name(self.machine.machine_name()),
+            ..unnamed(device)
         }
     }
 
@@ -122,9 +106,9 @@ impl KnownDevices {
             return;
         }
         let found = clock::timeout(LONGEST_WAIT, self.finds(devices)).await;
-        match found.unwrap_or(Err(DevicesError::Offline)) {
-            Ok(None) => {}
-            Ok(Some((account, found))) => {
+        match found {
+            Err(_) | Ok(Ok(None)) => {}
+            Ok(Ok(Some((account, found)))) => {
                 let mut listed = self.listed();
                 if listed.account == account {
                     listed.devices = found
@@ -133,8 +117,8 @@ impl KnownDevices {
                         .collect();
                 }
             }
-            Err(problem) => tracing::warn!(
-                cause = problem.cause(),
+            Ok(Err(problem)) => tracing::warn!(
+                cause = cause(&problem),
                 "the names of this account's devices could not be read"
             ),
         }
@@ -143,19 +127,21 @@ impl KnownDevices {
     async fn finds(
         &self,
         devices: &[&str],
-    ) -> Result<Option<(String, Vec<NamedDevice>)>, DevicesError> {
+    ) -> Result<Option<(String, Vec<NamedDevice>)>, CallError> {
         let Ok(Some(held)) = self.connections.holds().await else {
             return Ok(None);
         };
-        let account = held.connection.account().user_id();
-        if !self.asks_now(account, devices) {
+        let account = held.pass().session().account.clone();
+        if !self.asks_now(&account, devices) {
             return Ok(None);
         }
-        let asking = self.names.list(&held.connection);
-        let Ok(found) = held.holding.while_it_lasts(asking).await else {
-            return Ok(None);
-        };
-        Ok(Some((account.to_owned(), found?)))
+        let listed = self.names.list(&held).await?;
+        let found = listed.devices.into_iter().map(|one| NamedDevice {
+            kind: NamedKind::of(one.kind),
+            device: one.device,
+            name: one.name,
+        });
+        Ok(Some((account, found.collect())))
     }
 
     fn asks_now(&self, account: &str, devices: &[&str]) -> bool {

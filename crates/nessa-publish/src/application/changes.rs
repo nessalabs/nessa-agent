@@ -246,9 +246,7 @@ impl Pages {
             revision: ask.change,
         };
         match self
-            .answered(record.again, || {
-                session.pages.take_down_page(&ask.page, &call)
-            })
+            .answered(record.again, session.pages.take_down_page(&ask.page, &call))
             .await?
         {
             Ok(page) => Ok(page),
@@ -372,9 +370,10 @@ impl Pages {
             anyone: settings.anyone,
         };
         let refused = match self
-            .answered(record.again, || {
-                session.pages.change_live_settings(&ask.page, &call)
-            })
+            .answered(
+                record.again,
+                session.pages.change_live_settings(&ask.page, &call),
+            )
             .await?
         {
             Ok(live) => return Ok(live),
@@ -386,7 +385,7 @@ impl Pages {
         let unconfirmed = |_| PageProblem::Unconfirmed;
         if refused.maybe_done {
             let live = self
-                .read(|| session.pages.live_page(&ask.page))
+                .read(session.pages.live_page(&ask.page))
                 .await
                 .map_err(unconfirmed)?;
             if live.revision == ask.change + 1
@@ -430,7 +429,7 @@ impl Pages {
             revision: ask.change,
         };
         let answered = self
-            .answered(record.again, || session.pages.delete_page(&ask.page, &call))
+            .answered(record.again, session.pages.delete_page(&ask.page, &call))
             .await?;
         match answered {
             Ok(()) => {}
@@ -666,7 +665,7 @@ impl Pages {
         record: &PageRecord,
         wanted: Mode,
     ) -> Result<Option<u32>, PageProblem> {
-        let live = self.read(|| session.pages.live_page(&page.page)).await?;
+        let live = self.read(session.pages.live_page(&page.page)).await?;
         if self.world.shared.stays(page, &live) {
             return Err(PageProblem::SharedContentStays);
         }

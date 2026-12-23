@@ -1,6 +1,5 @@
 import {
   NessaCloudErrorCode,
-  NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
   failedRun,
@@ -12,35 +11,6 @@ import {
 } from "@nessa/client/internal"
 
 export type NessaCloudCalls = Pick<ClientGroups, "cloud">
-
-export interface NessaCloudProviderOption {
-  readonly id: NessaCloudProvider
-  readonly label: string
-  readonly shortLabel: string
-}
-
-export const NESSA_CLOUD_PROVIDERS: readonly NessaCloudProviderOption[] = [
-  {
-    id: NessaCloudProvider.Google,
-    label: "Continue with Google",
-    shortLabel: "Google",
-  },
-  {
-    id: NessaCloudProvider.Apple,
-    label: "Continue with Apple",
-    shortLabel: "Apple",
-  },
-  {
-    id: NessaCloudProvider.Github,
-    label: "Continue with GitHub",
-    shortLabel: "GitHub",
-  },
-  {
-    id: NessaCloudProvider.Email,
-    label: "Continue with email",
-    shortLabel: "email",
-  },
-]
 
 const tierLabels: Record<NessaCloudTier, string> = {
   [NessaCloudTier.Free]: "Free",
@@ -57,6 +27,10 @@ const signInFailures: Record<NessaCloudSignInCause, string> = {
     "Nessa Cloud could not verify the sign-in response. Try again.",
   [NessaCloudSignInCause.VaultLocked]:
     "Nessa was locked before sign-in finished. Unlock Nessa and try again.",
+  [NessaCloudSignInCause.NessaCloudUnreachable]:
+    "Nessa could not reach Nessa Cloud. Check your connection and try again.",
+  [NessaCloudSignInCause.SignedOutByNessaCloud]:
+    "This computer was removed from your Nessa Cloud account. Sign in again to use it.",
   [NessaCloudSignInCause.NessaCloudStorageUnavailable]:
     "Nessa could not save the Nessa Cloud connection in your vault.",
   [NessaCloudSignInCause.NessaCloudAuditUnavailable]:
@@ -82,12 +56,7 @@ export function tierLabel(tier: `${NessaCloudTier}`): string {
 }
 
 export function accountLabel(account: NessaCloudAccount): string {
-  return account.username ?? account.email ?? account.userId
-}
-
-export function providerShortLabel(provider: NessaCloudProvider | undefined): string {
-  const match = NESSA_CLOUD_PROVIDERS.find((option) => option.id === provider)
-  return match ? match.shortLabel : "your browser"
+  return account.name ?? account.email ?? account.account
 }
 
 export function nessaCloudSignInFailureText(
@@ -140,9 +109,7 @@ export function nessaCloudDetail(
   }
   if (status.signIn?.state === "waiting") {
     if (status.signIn.url === undefined) return `${nessaCloudSignInElsewhere}.`
-    return status.signIn.provider
-      ? `Finish signing in with ${providerShortLabel(status.signIn.provider)} in your browser.`
-      : "Finish signing in in your browser."
+    return "Finish in your browser."
   }
   if (status.state === "connected" && status.account) {
     const account = `Connected as ${accountLabel(status.account)}`
@@ -175,7 +142,7 @@ export function nessaCloudDirectoryText(
 
 export interface NessaCloudGateway {
   read(): Promise<NessaCloudStatus>
-  signIn(provider?: NessaCloudProvider): Promise<NessaCloudStatus>
+  signIn(): Promise<NessaCloudStatus>
   cancelSignIn(): Promise<NessaCloudStatus>
   disconnect(): Promise<NessaCloudStatus>
   open(url: string): void
@@ -189,8 +156,7 @@ export function nessaCloudGateway(
 ): NessaCloudGateway {
   return {
     read: async () => (await connected()).cloud.getStatus(),
-    signIn: async (provider) =>
-      (await connected()).cloud.signIn(provider ? { provider } : {}),
+    signIn: async () => (await connected()).cloud.signIn(),
     cancelSignIn: async () => (await connected()).cloud.cancelSignIn(),
     disconnect: async () => (await connected()).cloud.disconnect(),
     open,

@@ -87,7 +87,7 @@ export default story(
     await card(page, "plan.md").click({ button: "right" })
     await menuItem(page, "Rename").click()
     const name = page.getByRole("textbox", { name: "Name" })
-    assert.equal(await name.inputValue(), "plan", "the ending is not typed")
+    assert.equal(await name.inputValue(), "Plan", "it starts from the title")
     await name.fill("Lisbon")
     await page.keyboard.press("Enter")
     await card(page, "Lisbon.md").waitFor()

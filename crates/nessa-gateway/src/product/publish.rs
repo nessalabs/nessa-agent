@@ -21,9 +21,8 @@ use nessa_publish::{
         Caller, ChangeAsk, LiveSettings, PageView, Pages, Publish, PublishFirst, ReleaseView,
         Restore, SetAccess, VisitDay, Want,
     },
-    domain::{Elsewhere, PageProblem},
+    domain::{is_name, is_note, Elsewhere, PageProblem},
 };
-use nessa_publish_core::bounds::{is_name, is_note};
 use serde::Serialize;
 use time::OffsetDateTime;
 
