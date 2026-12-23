@@ -120,15 +120,19 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 \* The same steps for random runs, which would otherwise mostly end
-\* early. Remembered calls always get to a second send.
-Steered ==
+\* early. Remembered calls always get to a second send, a safe call finds
+\* another gateway or none, and reads run as they like.
+Steered == kind # "read" =>
   /\ (outcome' = "stopped" /\ outcome # "stopped") => (phase = "waiting" \/ sends = MaxSends)
   /\ phase = "new" => phase' = "sent"
   /\ (phase = "sent" /\ news[sends] = "none") => news'[sends] # "none"
   /\ (kind = "remembered" /\ sends < MaxSends /\ sends' < MaxSends) =>
        /\ link' # "closed" /\ gateway' = "first" /\ phase' # "ended"
        /\ news'[1] \in {"none", "lost"}
-SteeredSpec == Init /\ link = "up" /\ [][Next /\ Steered]_vars
+  /\ (kind = "safe" /\ gateway = "first") =>
+       /\ phase' # "ended" \/ link = "closed"
+       /\ news'[1] \in {"none", "lost"} /\ (link # "up" => gateway' = "other" \/ link' # "up")
+SteeredSpec == Init /\ (kind = "read" \/ link = "up") /\ [][Next /\ Steered]_vars
 
 TypeOK ==
   /\ kind \in Kinds /\ phase \in {"new", "sent", "waiting", "ended"}

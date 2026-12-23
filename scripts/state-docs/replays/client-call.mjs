@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util"
 import {
   newCall,
   stepCall,
@@ -44,13 +43,18 @@ function eventBetween(prev, next) {
 
 const step = (state, event) => stepCall(state, event, Object.is)
 
+const nameOf = (event) =>
+  event.type === "connected" && event.peer !== "first"
+    ? "connected elsewhere"
+    : event.type
+
 function stepWith(clientStep) {
   return (prev, next, impl) => {
     const event = eventBetween(prev, next)
     return event === undefined
       ? { action: "elsewhere", state: impl }
       : {
-          action: `${impl.phase} ${impl.sends ?? 0}: ${event.type}`,
+          action: `${impl.phase} ${impl.sends ?? 0}: ${nameOf(event)}`,
           state: clientStep(impl, event),
         }
   }
@@ -78,14 +82,19 @@ export const clientCallReplay = {
   config: "docs/state/tla/services/client/CallReplay.cfg",
   sources: ["packages/nessa-client/src/domain/model/call.ts"],
   defaultSeed: 263401,
-  defaultTraces: 300,
+  defaultTraces: 500,
   mustReplay: [
     "new 0: connected",
+    "new 0: not_connected",
+    "new 0: closed",
+    "new 0: cancelled",
     "sent 1: answered",
     "sent 1: refused",
     "sent 1: lost",
     "sent 1: not_sent",
+    "sent 1: timed_out",
     "waiting 1: connected",
+    "waiting 1: connected elsewhere",
     "waiting 1: closed",
     "waiting 1: timed_out",
     "sent 2: answered",
@@ -104,6 +113,11 @@ export const clientCallReplay = {
     applied: tla.applied,
   }),
   negativeControls: [
+    {
+      name: "repeats-anywhere",
+      description: "Sends again on whichever gateway the new connection reached.",
+      step: stepWith((state, event) => stepCall(state, event, () => true)),
+    },
     {
       name: "waits-to-repeat-a-once",
       description: "Waits to send again a call the contract says to send once.",

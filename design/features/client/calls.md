@@ -41,13 +41,15 @@ Sources:
 
 ## Observations and assumptions
 
-- `repeat` and `changes` come from the contract
-  (`protocol/product/manifest.json`). The client keeps no list of its own.
+- `repeat` and `changes` will come from the contract
+  (`protocol/product/manifest.json`). It doesn't have them yet: piece C of issue
+  2634 adds them and generates the table. The client keeps no list of its own.
 - The gateway keeps the promise behind `remembered`, also after a restart.
 - `safe` covers reads, changes guarded by `ifRevision`, and ending one thing
   whose ID is never used again. A plain setter is `once`, because a late first
   send would undo a newer change.
-- A method the contract says nothing about counts as `once`.
+- A method the contract says nothing about counts as `once` and as
+  changing something, so its failures say `unknown`.
 
 ## Requirements
 
@@ -55,11 +57,11 @@ Sources:
   Model rules: client-call#ToldOnce, client-call#EndedByTheNewestSend
 - **CALL-002** [model]: A method marked `once` is sent once. Any other is sent a bounded number of times, and only to the gateway its first send went to. The work is done at most once.
   Model rules: client-call#OnceIsSentOnce, client-call#RepeatsAreBounded, client-call#RepeatsStayOnOneGateway, client-call#DoneOnce
-- **CALL-003** [model]: `applied: "no"` is said only when the work was not done and will not be. `unknown` is said only when a request that changes something was sent. An answer is given only when the work was done.
+- **CALL-003** [model]: `applied: "no"` is said only when the work was not done and will not be. `unknown` is said only when a request that changes something was handed to a connection. An answer is given only when the work was done.
   Model rules: client-call#NoMeansNotDone, client-call#UnknownNeedsASend, client-call#RefusedOnlySendSaysNo, client-call#AnsweredMeansDone
 - **CALL-004** [property]: The client's own step keeps those rules from every state it can reach, agrees with the model on replayed runs, always ends at its time limit, and can be answered on a repeat.
 - **CALL-005**: A call repeats, ends and reports as the step decides: the same request ID on every send, the caller's own ID when given, one time limit for the whole call, and nothing left behind when it ends.
-  Required scenarios: repeats-with-the-same-id, uses-the-callers-id, once-is-not-repeated, cancel-before-sending, cancel-while-sent, cancel-while-waiting, time-limit-covers-repeats, another-gateway, closed-for-good, not-connected, leaves-nothing-behind
+  Required scenarios: no-contract-entry, repeats-with-the-same-id, uses-the-callers-id, once-is-not-repeated, cancel-before-sending, cancel-while-sent, cancel-while-waiting, time-limit-covers-repeats, another-gateway, closed-for-good, not-connected, leaves-nothing-behind
 - **CALL-006**: A caller sees two kinds of error. `Refusal` carries the gateway's code, `applied`, details and run ID. `CallFailed` carries a reason, `applied` and the run ID when there is one. `isRefusal` tells them apart and accepts only the codes of the method named.
   Required scenarios: refusal-carries-its-facts, failure-says-why, is-refusal-narrows, unknown-code, unreadable-answer, too-large
 - **CALL-007**: A wrong method, field or refusal code does not compile.
@@ -75,7 +77,7 @@ Sources:
 - [x] `step` The pure step, explored in full and replayed against the model.
 - [ ] `layers` Files moved into the layers, with no change in behaviour.
 - [ ] `ports` `Wire`, `Clock` and `Ids`, with the shared tests.
-- [ ] `requester` Requests typed by the contract, and the two errors.
+- [ ] `requester` (needs the table from piece C) Requests typed by the contract, and the two errors.
 - [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that
   nothing is ever repeated: the connection and commands state pages, the client
   README, `managed-session.ts`, `options.ts`, `nessa-client.ts`, and the state

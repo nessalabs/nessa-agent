@@ -17,9 +17,9 @@ model:
   config: tla/services/client/Call.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:36:23.126Z
+  date: 2026-12-23T08:50:55.500Z
   config: tla/services/client/Call.cfg
-  modelDigest: d0450f24c2543d94b346e16ba036f37e0b3cf65506b44a0e72323218d3093773
+  modelDigest: 385dac80ff46901c75eef5e5b3efcb021533d72af61de39313ab03b54a55c514
   states: 1394
   held:
     - TypeOK
@@ -81,7 +81,7 @@ stateDiagram-v2
 | Newest send: the answer can't be read | | fail | nothing | nothing |
 | Cancelled, or out of time | fail, `no` | fail | fail | nothing |
 
-A failure says `unknown` once a request that changes something may have reached the gateway, and `no` before that. A method that changes nothing always says `no`. The time limit covers the whole call, waits and repeats included.
+A failure says `unknown` once a request that changes something was handed to a connection, and `no` before that. A method that changes nothing always says `no`. The time limit covers the whole call, waits and repeats included.
 
 A waiting call looks at the connection as it is. It doesn't wait for the moment of reconnecting, because the new connection can be up before the call has heard that the old one was lost. All news carries the number of the send it is about, so a late or repeated signal from an old connection does nothing.
 
@@ -99,4 +99,4 @@ Direct model: one call of each kind (`read`, `safe`, `remembered`, `once`), at m
 
 The finite model checks safety only. That a time limit ends the call from every state, that a waiting call ends when the connection closes for good, and that a repeat can be answered are checked by exploring the TypeScript step with three sends. One test per cell of the table above pins what the caller is told, also when old news comes again. The model leaves out backoff timing, a request that is too large, unreadable answers and other calls on the same connection. It counts work as done in one step, so two sends of one `remembered` request running side by side on the gateway are the gateway's to keep apart. It assumes that the gateway keeps what it remembers, also after a restart, and that a new connection to the same gateway signs in the same person or is treated as another one.
 
-Negative controls are in `scripts/state-docs/probes/client-call.mjs`. An independent reviewer read the first version against the client on 2026-12-23. That version lost calls to late signals from an old connection, had no event for a request that never left, and its rules also held for a client that never repeats. This one fixes all three. A second reviewer found no wrong behaviour, but rows that no test reached. Every row now has one, and the replay fails if it never reaches a repeat.
+Negative controls are in `scripts/state-docs/probes/client-call.mjs`. An independent reviewer read the first version against the client on 2026-12-23. That version lost calls to late signals from an old connection, had no event for a request that never left, and its rules also held for a client that never repeats. This one fixes all three. A second reviewer found no wrong behaviour, but rows that no test reached. Every row now has one, and the replay fails if it never reaches a repeat. A third found that the replay seldom reached another gateway and never a call that ends before it is sent. It now has to reach both.

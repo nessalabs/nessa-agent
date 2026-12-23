@@ -228,6 +228,21 @@ export async function verifyNegativeControls(adapter, simulation, baselineOutcom
   return results
 }
 
+export function tracesFor(adapter, asked) {
+  return asked ?? adapter.defaultTraces ?? DEFAULT_TRACES
+}
+
+export function judgeReplay(adapter, { failure, controls, replayed }) {
+  const neverReplayed = (adapter.mustReplay ?? []).filter((name) => !replayed.has(name))
+  return {
+    ok:
+      failure === null &&
+      controls.every((entry) => entry.caught) &&
+      neverReplayed.length === 0,
+    ...(neverReplayed.length > 0 ? { neverReplayed } : {}),
+  }
+}
+
 export async function verifyModel(
   adapter,
   {
@@ -235,12 +250,13 @@ export async function verifyModel(
     runtime,
     seed,
     depth = DEFAULT_DEPTH,
-    traces = adapter.defaultTraces ?? DEFAULT_TRACES,
+    traces: askedTraces,
     runControls = true,
     signal,
   },
 ) {
   const effectiveSeed = seed ?? adapter.defaultSeed
+  const traces = tracesFor(adapter, askedTraces)
   const simulation = await simulateTraces({
     specPath: join(root, adapter.spec),
     configPath: join(root, adapter.config),
@@ -277,8 +293,6 @@ export async function verifyModel(
   const controls = runControls
     ? await verifyNegativeControls(adapter, simulation, baselineOutcomes)
     : []
-  const neverReplayed = (adapter.mustReplay ?? []).filter((name) => !replayed.has(name))
-  const controlsOk = controls.every((entry) => entry.caught)
   return {
     id: adapter.id,
     name: adapter.name,
@@ -289,8 +303,7 @@ export async function verifyModel(
     depth,
     traces: simulation.traces.length,
     stepsReplayed,
-    ok: failure === null && controlsOk && neverReplayed.length === 0,
-    ...(neverReplayed.length > 0 ? { neverReplayed } : {}),
+    ...judgeReplay(adapter, { failure, controls, replayed }),
     ...(failure ? { failure } : {}),
     controls,
   }
@@ -389,7 +402,7 @@ async function main() {
     const results = []
     for (const adapter of selected) {
       process.stderr.write(
-        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${args.traces ?? adapter.defaultTraces ?? DEFAULT_TRACES}, depth=${args.depth})...\n`,
+        `Replaying ${adapter.name} (seed=${args.seed ?? adapter.defaultSeed}, traces=${tracesFor(adapter, args.traces)}, depth=${args.depth})...\n`,
       )
       const outcome = await verifyModel(adapter, {
         root,
@@ -407,7 +420,6 @@ async function main() {
     process.exitCode = ok ? 0 : 1
     return {
       ok,
-      tracesPerModel: args.traces ?? DEFAULT_TRACES,
       depth: args.depth,
       models: results,
     }

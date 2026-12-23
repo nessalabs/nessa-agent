@@ -5,6 +5,7 @@ import {
   type Invariant,
 } from "../../../../../src/desktop/model/check-reachable"
 import {
+  MAX_SENDS,
   newCall,
   stepCall,
   type Applied,
@@ -41,7 +42,7 @@ type Action =
 
 type Step = (state: CallState<Peer>, event: CallEvent<Peer>) => CallState<Peer>
 
-const SENDS = 3
+const SENDS = MAX_SENDS
 const step: Step = (state, event) => stepCall(state, event, Object.is)
 const kinds: readonly CallRules[] = [
   { changes: false, repeat: "safe", maxSends: SENDS },
@@ -522,4 +523,8 @@ describe("one call", () => {
   it("[CALL-004|unit|once-is-lost-at-once] does not wait to repeat a call marked once", () => {
     expect(toldBy(run(once, up, lost(1)))).toEqual(["lost", "unknown"])
   })
+})
+
+it("sends a call at most three times", () => {
+  expect(MAX_SENDS).toBe(3)
 })
